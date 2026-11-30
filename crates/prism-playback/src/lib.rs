@@ -23,6 +23,16 @@ use thiserror::Error;
 #[cfg(feature = "library-decoder-spike")]
 pub mod library_decoder_spike;
 
+mod audio_buffers;
+#[cfg(test)]
+mod audio_buffers_tests;
+
+pub use audio_buffers::{
+    AudioBufferWorker, AudioChunkCache, AudioChunkDecoder, AudioChunkKey, AudioChunkRequest,
+    AudioSource, AudioSourceKey, CHUNK_FRAMES, CHUNK_PREROLL_FRAMES, FfmpegChunkDecoder,
+    plan_audio_chunks,
+};
+
 /// A visible source selected for one sequence timestamp.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VideoSourceRequest {

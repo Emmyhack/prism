@@ -180,8 +180,8 @@ pub use catalog::{
     decode_thumbnail_artifact, decode_waveform_artifact,
 };
 pub use probe::{
-    DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, fingerprint,
-    fingerprint_with_control,
+    DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,
+    MixAudioRequest, fingerprint, fingerprint_with_control,
 };
 pub use proxy::{
     FfmpegProxyGenerator, MediaFingerprint, MediaSourceSelection, ProxyProfile, ProxyRequest,
