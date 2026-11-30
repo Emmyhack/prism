@@ -842,6 +842,7 @@ fn source_edit_commands(
     source_duration: RationalTime,
     position: RationalTime,
     overwrite: bool,
+    targets: &[TrackId],
 ) -> Result<Vec<Command>, String> {
     let sequence = project
         .sequences
@@ -868,7 +869,7 @@ fn source_edit_commands(
         return Err("Selected source has no classified streams".into());
     }
     let mut commands = Vec::new();
-    let destinations = source_edit_destinations(sequence, video, audio, &mut commands)?;
+    let destinations = source_edit_destinations(sequence, video, audio, targets, &mut commands)?;
     let placements: Vec<EditPlacement> = destinations
         .iter()
         .map(|track_id| EditPlacement {
@@ -904,16 +905,26 @@ fn source_edit_commands(
     Ok(commands)
 }
 
+/// The destination track for each source stream: the first targeted track of
+/// its kind, else the first track of its kind, else a new track.
 fn source_edit_destinations(
     sequence: &Sequence,
     video: bool,
     audio: bool,
+    targets: &[TrackId],
     commands: &mut Vec<Command>,
 ) -> Result<Vec<TrackId>, String> {
     [TrackKind::Video, TrackKind::Audio]
         .into_iter()
         .filter(|kind| (*kind == TrackKind::Video && video) || (*kind == TrackKind::Audio && audio))
         .map(|kind| {
+            if let Some(track) = sequence
+                .tracks
+                .iter()
+                .find(|track| track.kind == kind && targets.contains(&track.id))
+            {
+                return Ok(track.id);
+            }
             if let Some(track) = sequence.tracks.iter().find(|track| track.kind == kind) {
                 if track.locked {
                     return Err(
@@ -1221,6 +1232,9 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         scope_mode: ui.get_program_scope_mode(),
         monitor_scope: ui.get_show_monitor_scope(),
         keyboard_preset: ui.get_keyboard_preset().to_string(),
+        targeted_tracks: targeting::parse(&ui.get_track_targets())
+            .into_iter()
+            .collect(),
         ..Default::default()
     }
 }
@@ -1247,6 +1261,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_program_scope_mode(view.scope_mode);
     ui.set_show_monitor_scope(view.monitor_scope);
     ui.set_keyboard_preset(view.keyboard_preset.clone().into());
+    ui.set_track_targets(view.targeted_tracks.join(",").into());
     ui.set_precision_open(false);
     ui.set_media_tools_open(false);
     ui.set_timeline_zoom(1.0);
@@ -1257,6 +1272,7 @@ mod clipboard;
 mod launcher;
 mod link_edits;
 mod snapping;
+mod targeting;
 use snapping::Drag;
 mod preview;
 mod project;

@@ -280,6 +280,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                     locked: track.locked,
                     muted: track.muted,
                     visible: track.visible,
+                    targeted: targeting::is_targeted(ui, track.id, track.locked),
                 })
                 .collect::<Vec<_>>()
         })

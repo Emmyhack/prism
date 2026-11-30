@@ -680,6 +680,7 @@ impl NativeExportRuntime {
         *self.redo.borrow_mut() = redo;
         self.update_history(ui);
         apply_view(ui, &view);
+        targeting::refresh(ui, self.project.borrow().as_ref());
         self.filter_cards(ui);
         self.update_ruler(ui);
         ui.set_workspace_status("Current view · not saved for this copy".into());
@@ -991,6 +992,7 @@ impl NativeExportRuntime {
             }
         };
         apply_view(ui, &view);
+        targeting::refresh(ui, self.project.borrow().as_ref());
         self.filter_cards(ui);
         self.update_ruler(ui);
     }

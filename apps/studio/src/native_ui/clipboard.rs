@@ -42,14 +42,26 @@ pub(super) fn cut_commands(project: &Project, index: i32) -> Result<Vec<Command>
     }])
 }
 
-/// Target tracks for every payload clip from the first base track where
-/// each offset lands on an unlocked track of the copied kind. Until track
-/// targeting is wired, this is Studio's paste destination rule.
+/// Target tracks for every payload clip. The base is the topmost targeted
+/// track when any track is targeted, else the first track from which every
+/// offset lands on an unlocked track of the copied kind.
 fn paste_targets(
     sequence: &Sequence,
     payload: &ClipboardPayload,
+    targets: &[TrackId],
 ) -> Result<(TrackId, Vec<TrackId>), String> {
-    (0..sequence.tracks.len())
+    // With targets, paste starts at the topmost targeted track only.
+    let bases: Vec<usize> = match targets.first() {
+        Some(top) => sequence
+            .tracks
+            .iter()
+            .position(|track| track.id == *top)
+            .into_iter()
+            .collect(),
+        None => (0..sequence.tracks.len()).collect(),
+    };
+    bases
+        .into_iter()
         .find_map(|base| {
             let targets = payload
                 .clips
@@ -61,7 +73,14 @@ fn paste_targets(
                 .collect::<Option<Vec<_>>>()?;
             Some((sequence.tracks[base].id, targets))
         })
-        .ok_or_else(|| "No unlocked tracks match the copied clips' track layout".to_owned())
+        .ok_or_else(|| {
+            if targets.is_empty() {
+                "No unlocked tracks match the copied clips' track layout".to_owned()
+            } else {
+                "The copied clips' track layout does not fit from the topmost targeted track"
+                    .to_owned()
+            }
+        })
 }
 
 /// The paste command for `payload` at `time`, with fresh IDs for every
@@ -71,13 +90,14 @@ pub(super) fn paste_command(
     payload: &ClipboardPayload,
     time: RationalTime,
     mode: PasteMode,
+    targets: &[TrackId],
 ) -> Result<Command, String> {
     let sequence = project
         .sequences
         .values()
         .next()
         .ok_or("Open a sequence first")?;
-    let (base_track_id, targets) = paste_targets(sequence, payload)?;
+    let (base_track_id, targets) = paste_targets(sequence, payload, targets)?;
     let extent = payload
         .clips
         .iter()
@@ -167,7 +187,15 @@ impl NativeExportRuntime {
                     let payload = clipboard.as_ref().ok_or("Copy or cut clips first")?;
                     let project = self.project.borrow();
                     let project = project.as_ref().ok_or("Open a project first")?;
-                    paste_command(project, payload, self.playhead.get(), mode)?
+                    let targets = project
+                        .sequences
+                        .values()
+                        .next()
+                        .map(|sequence| {
+                            super::targeting::targeted_tracks(sequence, &ui.get_track_targets())
+                        })
+                        .unwrap_or_default();
+                    paste_command(project, payload, self.playhead.get(), mode, &targets)?
                 };
                 let label = match mode {
                     PasteMode::Overwrite => "Paste clips",
@@ -224,7 +252,7 @@ mod tests {
         let mut project = project()?;
         let payload = copy_selected(&project, 1)?;
         assert_eq!(payload.clips.len(), 2, "the linked partner is copied");
-        let paste = paste_command(&project, &payload, s(7), PasteMode::Overwrite)?;
+        let paste = paste_command(&project, &payload, s(7), PasteMode::Overwrite, &[])?;
         CommandEngine::execute_transaction(&mut project, "Paste", vec![paste])?;
         assert_eq!(
             starts(&project),
@@ -239,7 +267,7 @@ mod tests {
         let mut project = project()?;
         let payload = copy_selected(&project, 1)?;
         // Insert into the middle of the linked pair: it splits and ripples.
-        let paste = paste_command(&project, &payload, s(4), PasteMode::Insert)?;
+        let paste = paste_command(&project, &payload, s(4), PasteMode::Insert, &[])?;
         CommandEngine::execute_transaction(&mut project, "Paste insert", vec![paste])?;
         let after_paste = vec![s(0), s(3), s(4), s(7)];
         assert_eq!(starts(&project), vec![after_paste.clone(), after_paste]);
@@ -264,7 +292,7 @@ mod tests {
         for track in &mut sequence.tracks {
             track.locked |= track.kind == prism_project::TrackKind::Audio;
         }
-        let error = paste_command(&project, &payload, s(7), PasteMode::Overwrite)
+        let error = paste_command(&project, &payload, s(7), PasteMode::Overwrite, &[])
             .err()
             .ok_or("paste onto a locked audio track should fail")?;
         assert!(error.contains("No unlocked tracks"));

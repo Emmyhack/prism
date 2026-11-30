@@ -127,8 +127,15 @@ fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::err
     sequence.tracks[0].clips[1].transform = scaled;
 
     // Insert at 4 s splits the linked pair and links the inserted pair.
-    let insert =
-        super::source_edit_commands(&project, media_id, RationalTime::ZERO, s(1), s(4), false)?;
+    let insert = super::source_edit_commands(
+        &project,
+        media_id,
+        RationalTime::ZERO,
+        s(1),
+        s(4),
+        false,
+        &[],
+    )?;
     assert!(matches!(insert.as_slice(), [Command::InsertEdit { .. }]));
     run(&mut project, insert)?;
     for track in layout(&project) {
@@ -146,6 +153,7 @@ fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::err
         RationalTime::new(1, 2)?,
         RationalTime::new(11, 2)?,
         true,
+        &[],
     )?;
     assert!(matches!(
         overwrite.as_slice(),
