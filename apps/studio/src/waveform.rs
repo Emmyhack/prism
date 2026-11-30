@@ -289,10 +289,19 @@ mod tests {
         worker.try_submit(request.clone())?;
         let pid_path = tool.with_extension("sh.pid");
         let started = Instant::now();
-        while !pid_path.exists() && started.elapsed() < Duration::from_secs(2) {
+        // The shell creates the file before `printf` writes the pid, so wait
+        // for a complete number rather than for the file to exist.
+        let read_pid = || {
+            std::fs::read_to_string(&pid_path)
+                .ok()
+                .filter(|pid| pid.trim().parse::<u32>().is_ok())
+        };
+        let mut pid = read_pid();
+        while pid.is_none() && started.elapsed() < Duration::from_secs(2) {
             std::thread::sleep(Duration::from_millis(5));
+            pid = read_pid();
         }
-        let pid = std::fs::read_to_string(&pid_path)?;
+        let pid = pid.ok_or("fake decoder never reported its pid")?;
         worker.try_submit(request)?;
         drop(worker);
         let exited = Instant::now();

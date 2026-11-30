@@ -16,7 +16,7 @@ use std::{
         mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError, sync_channel},
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use thiserror::Error;
 
@@ -405,7 +405,12 @@ impl<Frame: Send + 'static> AsyncDecodeWorker<Frame> {
     /// Returns [`TryRecvError::Empty`] when nothing is ready or
     /// [`TryRecvError::Disconnected`] after the worker exits and drains.
     pub fn try_result(&self) -> Result<DecodeResult<Frame>, TryRecvError> {
-        self.results.try_recv()
+        loop {
+            let result = self.results.try_recv()?;
+            if self.is_current(&result) {
+                return Ok(result);
+            }
+        }
     }
 
     /// Waits up to `timeout` for one completed current-generation result.
@@ -420,7 +425,25 @@ impl<Frame: Send + 'static> AsyncDecodeWorker<Frame> {
         &self,
         timeout: Duration,
     ) -> Result<DecodeResult<Frame>, RecvTimeoutError> {
-        self.results.recv_timeout(timeout)
+        let deadline = Instant::now().checked_add(timeout);
+        loop {
+            let remaining = deadline.map_or(timeout, |deadline| {
+                deadline.saturating_duration_since(Instant::now())
+            });
+            let result = self.results.recv_timeout(remaining)?;
+            if self.is_current(&result) {
+                return Ok(result);
+            }
+        }
+    }
+
+    /// A result may have been sent just before a cancel raised the minimum
+    /// generation; such results are stale and must not reach callers.
+    fn is_current(&self, result: &DecodeResult<Frame>) -> bool {
+        let request = match result {
+            DecodeResult::Ready { request, .. } | DecodeResult::Failed { request, .. } => request,
+        };
+        request.generation >= self.minimum_generation.load(Ordering::Acquire)
     }
 }
 
@@ -790,6 +813,43 @@ mod tests {
             worker.result_timeout(Duration::from_secs(1))?,
             DecodeResult::Ready { request, frame: 14 }
         );
+        Ok(())
+    }
+
+    #[test]
+    fn results_delivered_before_a_cancel_are_never_returned()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Request 1 decodes freely; request 2 reports that it started and
+        // then waits. The worker runs one request at a time, so once 2 has
+        // started, 1's result is already sitting in the result channel.
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let worker = AsyncDecodeWorker::spawn(4, move |request| {
+            if request.request_id != 1 {
+                started_tx
+                    .send(request.request_id)
+                    .map_err(|error| error.to_string())?;
+                release_rx.recv().map_err(|error| error.to_string())?;
+            }
+            Ok(request.request_id)
+        });
+        worker.try_submit(decode_request(1, 0))?;
+        worker.try_submit(decode_request(2, 0))?;
+        assert_eq!(started_rx.recv_timeout(Duration::from_secs(1))?, 2);
+        worker.cancel_before(1);
+        release_tx.send(())?;
+        assert!(
+            matches!(worker.try_result(), Err(mpsc::TryRecvError::Empty)),
+            "a generation-0 result delivered before the cancel must be dropped"
+        );
+        worker.try_submit(decode_request(3, 1))?;
+        assert_eq!(started_rx.recv_timeout(Duration::from_secs(1))?, 3);
+        release_tx.send(())?;
+        let DecodeResult::Ready { request, .. } = worker.result_timeout(Duration::from_secs(1))?
+        else {
+            return Err("expected the current-generation frame".into());
+        };
+        assert_eq!(request.request_id, 3);
         Ok(())
     }
 
