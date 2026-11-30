@@ -151,6 +151,17 @@ position before sequence start, or a locked track holding any affected clip
 rejects the whole operation. `deleteClips` removes the selection and partners
 with their keyframes and leaves gaps.
 
+Ripple trimming is exposed through `rippleTrim` with `edge` set to `start` or
+`end` and an exact non-zero `delta`; a positive delta moves the edge later. A
+start-edge trim keeps the clip's timeline start and trims or restores source at
+its head; an end-edge trim shortens or extends its tail. Material starting at
+or after the clip's original end on **every unlocked track**, plus sequence
+markers and titles starting there, shifts by the change in the clip's duration.
+Linked partners that share the edited edge are trimmed with it. Locked tracks
+never shift. If the shift would overlap a clip that straddles the edit point,
+move material before sequence start, or touch a locked member, the whole
+operation is rejected.
+
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
 changed for capabilities the script requested. Its transaction debugger first

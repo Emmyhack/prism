@@ -338,6 +338,28 @@ fn converts_group_operations() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn converts_ripple_trim_operation() -> Result<(), Box<dyn std::error::Error>> {
+    for (edge, expected) in [
+        ("start", prism_commands::ClipEdge::Start),
+        ("end", prism_commands::ClipEdge::End),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "ripple-trim", "apiVersion": API_VERSION,
+            "operation": {"type": "rippleTrim", "sequenceId": "00000000-0000-0000-0000-000000000001",
+                          "trackId": "00000000-0000-0000-0000-000000000002",
+                          "clipId": "00000000-0000-0000-0000-000000000003",
+                          "edge": edge, "delta": {"value": -1, "timescale": 30}}
+        }))?;
+        let Command::RippleTrim { edge, delta, .. } = request.into_command()? else {
+            return Err("rippleTrim did not convert to RippleTrim".into());
+        };
+        assert_eq!(edge, expected);
+        assert_eq!(delta, prism_timeline::RationalTime::new(-1, 30)?);
+    }
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),

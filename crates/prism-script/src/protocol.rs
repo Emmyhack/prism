@@ -1,6 +1,6 @@
 use super::{
-    API_VERSION, AnimatedProperty, ClipId, ClipRef, ClipTransform, Command, Deserialize, Error,
-    KeyframeInterpolation, LinkId, MarkerId, MediaAssetId, ProtocolTransaction,
+    API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
+    Error, KeyframeInterpolation, LinkId, MarkerId, MediaAssetId, ProtocolTransaction,
     ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest, RecipePermission, Request,
     RgbaColor, SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight,
     TitleId, TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
@@ -375,6 +375,38 @@ pub enum Operation {
         /// Distinct selected clips.
         clips: Vec<ClipRefDto>,
     },
+    /// Move one clip edge and ripple later material on unlocked tracks.
+    RippleTrim {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Owning track.
+        track_id: Uuid,
+        /// Clip to trim.
+        clip_id: Uuid,
+        /// Edge to move.
+        edge: ClipEdgeDto,
+        /// Exact edge delta; positive moves the edge later.
+        delta: RationalTimeDto,
+    },
+}
+
+/// Serialized clip edge for edge edits.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipEdgeDto {
+    /// The clip's first frame.
+    Start,
+    /// The clip's end.
+    End,
+}
+
+impl From<ClipEdgeDto> for ClipEdge {
+    fn from(value: ClipEdgeDto) -> Self {
+        match value {
+            ClipEdgeDto::Start => Self::Start,
+            ClipEdgeDto::End => Self::End,
+        }
+    }
 }
 
 /// One clip addressed by its track, for multi-clip operations.
@@ -1026,6 +1058,19 @@ impl Operation {
             Self::DeleteClips { sequence_id, clips } => Command::DeleteClips {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 clips: clips.into_iter().map(ClipRef::from).collect(),
+            },
+            Self::RippleTrim {
+                sequence_id,
+                track_id,
+                clip_id,
+                edge,
+                delta,
+            } => Command::RippleTrim {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                clip_id: ClipId::from_uuid(clip_id),
+                edge: edge.into(),
+                delta: delta.try_into()?,
             },
         })
     }

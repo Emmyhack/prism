@@ -114,7 +114,7 @@ pub(super) fn linked_peers(
         .collect()
 }
 
-fn find_clip(
+pub(super) fn find_clip(
     project: &Project,
     sequence_id: SequenceId,
     track_id: TrackId,
@@ -135,13 +135,13 @@ fn find_clip(
         .ok_or(CommandError::ClipNotFound)
 }
 
-fn clip_end(clip: &Clip) -> Result<RationalTime, CommandError> {
+pub(super) fn clip_end(clip: &Clip) -> Result<RationalTime, CommandError> {
     clip.timeline_start
         .checked_add(clip.source_duration)
         .map_err(|_| representable("timeline_end"))
 }
 
-const fn representable(field: &'static str) -> CommandError {
+pub(super) const fn representable(field: &'static str) -> CommandError {
     CommandError::InvalidTime {
         field,
         constraint: "representable",
