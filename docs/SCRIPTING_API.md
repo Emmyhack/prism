@@ -118,6 +118,50 @@ Deleting a missing key is rejected. Both operations use the command engine and
 therefore participate in transaction validation, undo, redo, persistence, and
 dry-run behavior.
 
+Linked clips are exposed through `linkClips` and `unlinkClips`. A link group
+has a script-chosen `linkId` and two or more distinct `clipIds`, each on a
+different track of the same sequence; a clip belongs to at most one group.
+Groups persist with the project (storage schema v13; older projects migrate
+with no links). Linking or unlinking a group with a member on a locked track is
+rejected. `unlinkClips` dissolves the group and leaves its clips unchanged.
+Both operations participate in transaction validation, undo, redo and dry runs.
+
+Edits to a linked clip follow its group inside the command engine, so scripts
+and Studio behave identically:
+
+- `moveClip` moves every member by the same delta;
+- `deleteClip` deletes every member, and `rippleDelete` ripple-deletes every
+  member, each member closing the gap on its own track;
+- `trimClip` applies the same edge trim to members whose start or end matched
+  the edited edge before the trim; members with different edges are unchanged;
+- `slipClip`, `slideEdit` and `rollEdit` affect only the named clip.
+
+Every member is validated: an overlap or a locked track on any member rejects
+the whole operation. `splitClip` and `duplicateClip` on a linked clip are
+rejected for now, because the other members need new identifiers the protocol
+cannot yet carry (open question in `docs/QUESTIONS.md`); unlink first.
+
+Multiselection edits are exposed through `moveClips` and `deleteClips`. Each
+takes `clips`, a non-empty list of distinct `{trackId, clipId}` pairs; linked
+partners of every selected clip are added automatically. `moveClips` shifts the
+whole selection by one exact `delta` on each clip's own track and validates the
+final layout, so adjacent selected clips can move together even where moving
+them one at a time would collide. Any overlap with an unselected clip, a
+position before sequence start, or a locked track holding any affected clip
+rejects the whole operation. `deleteClips` removes the selection and partners
+with their keyframes and leaves gaps.
+
+Ripple trimming is exposed through `rippleTrim` with `edge` set to `start` or
+`end` and an exact non-zero `delta`; a positive delta moves the edge later. A
+start-edge trim keeps the clip's timeline start and trims or restores source at
+its head; an end-edge trim shortens or extends its tail. Material starting at
+or after the clip's original end on **every unlocked track**, plus sequence
+markers and titles starting there, shifts by the change in the clip's duration.
+Linked partners that share the edited edge are trimmed with it. Locked tracks
+never shift. If the shift would overlap a clip that straddles the edit point,
+move material before sequence start, or touch a locked member, the whole
+operation is rejected.
+
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
 changed for capabilities the script requested. Its transaction debugger first

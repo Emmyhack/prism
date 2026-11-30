@@ -1,0 +1,159 @@
+//! Ripple trim under the Task 7 ripple rule: material at or after the edit
+//! point shifts on every unlocked track, with sequence markers and titles.
+
+use super::links::{clip_end, find_clip, linked_peers, representable};
+use super::operations::{ensure_track_editable, trim_clip};
+use super::{Clip, ClipId, CommandError, Event, Project, RationalTime, SequenceId, TrackId};
+use std::collections::BTreeSet;
+
+/// Which edge of a clip an edge edit moves.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClipEdge {
+    /// The clip's first frame; moving it later trims the head in.
+    Start,
+    /// The clip's end; moving it later extends the tail.
+    End,
+}
+
+/// New source start and duration after moving `edge` by `delta`.
+fn edge_trim(
+    clip: &Clip,
+    edge: ClipEdge,
+    delta: RationalTime,
+) -> Result<(RationalTime, RationalTime), CommandError> {
+    Ok(match edge {
+        ClipEdge::Start => (
+            clip.source_start
+                .checked_add(delta)
+                .map_err(|_| representable("source_start"))?,
+            clip.source_duration
+                .checked_sub(delta)
+                .map_err(|_| representable("source_duration"))?,
+        ),
+        ClipEdge::End => (
+            clip.source_start,
+            clip.source_duration
+                .checked_add(delta)
+                .map_err(|_| representable("source_duration"))?,
+        ),
+    })
+}
+
+fn shifted(time: RationalTime, shift: RationalTime) -> Result<RationalTime, CommandError> {
+    let time = time
+        .checked_add(shift)
+        .map_err(|_| representable("timeline_start"))?;
+    if time.is_negative() {
+        return Err(CommandError::InvalidTime {
+            field: "delta",
+            constraint: "must keep shifted material at or after sequence start",
+        });
+    }
+    Ok(time)
+}
+
+/// Moves one clip edge by `delta` and ripples later material by the change
+/// in the clip's duration. Linked partners that share the edited edge are
+/// trimmed with it. Locked tracks are never shifted; any resulting overlap
+/// rejects the whole command.
+pub(super) fn ripple_trim(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    edge: ClipEdge,
+    delta: RationalTime,
+) -> Result<Event, CommandError> {
+    if delta.is_zero() {
+        return Err(CommandError::InvalidTime {
+            field: "delta",
+            constraint: "non-zero",
+        });
+    }
+    let clip = find_clip(project, sequence_id, track_id, clip_id)?;
+    let edit_point = clip_end(&clip)?;
+    let (_, new_duration) = edge_trim(&clip, edge, delta)?;
+    let shift = new_duration
+        .checked_sub(clip.source_duration)
+        .map_err(|_| representable("source_duration"))?;
+    let mut trimmed = vec![(track_id, clip.clone())];
+    for (peer_track, peer) in linked_peers(project, sequence_id, clip_id) {
+        let shares_edge = match edge {
+            ClipEdge::Start => peer.timeline_start == clip.timeline_start,
+            ClipEdge::End => clip_end(&peer)? == edit_point,
+        };
+        if shares_edge {
+            trimmed.push((peer_track, peer));
+        }
+    }
+    let trimmed_ids: BTreeSet<ClipId> = trimmed.iter().map(|(_, clip)| clip.id).collect();
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    for (member_track, _) in &trimmed {
+        let track = sequence
+            .tracks
+            .iter()
+            .find(|track| track.id == *member_track)
+            .ok_or(CommandError::TrackNotFound)?;
+        ensure_track_editable(track)?;
+    }
+    for track in sequence.tracks.iter_mut().filter(|track| !track.locked) {
+        for later in track
+            .clips
+            .iter_mut()
+            .filter(|later| later.timeline_start >= edit_point && !trimmed_ids.contains(&later.id))
+        {
+            later.timeline_start = shifted(later.timeline_start, shift)?;
+        }
+    }
+    for marker in sequence
+        .markers
+        .iter_mut()
+        .filter(|marker| marker.time >= edit_point)
+    {
+        marker.time = shifted(marker.time, shift)?;
+    }
+    sequence.markers.sort_by_key(|marker| marker.time);
+    for title in sequence
+        .titles
+        .iter_mut()
+        .filter(|title| title.start >= edit_point)
+    {
+        title.start = shifted(title.start, shift)?;
+    }
+    sequence.titles.sort_by_key(|title| title.start);
+    // Trim after shifting so an extension lands in the space just opened.
+    for (member_track, member) in &trimmed {
+        let (source_start, duration) = edge_trim(member, edge, delta)?;
+        trim_clip(
+            project,
+            sequence_id,
+            *member_track,
+            member.id,
+            member.timeline_start,
+            source_start,
+            duration,
+        )?;
+    }
+    ensure_no_overlaps(project, sequence_id)?;
+    Ok(Event::ClipRippleTrimmed { id: clip_id, shift })
+}
+
+fn ensure_no_overlaps(project: &Project, sequence_id: SequenceId) -> Result<(), CommandError> {
+    let sequence = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    for track in &sequence.tracks {
+        let mut starts: Vec<&Clip> = track.clips.iter().collect();
+        starts.sort_by_key(|clip| clip.timeline_start);
+        for pair in starts.windows(2) {
+            if clip_end(pair[0])? > pair[1].timeline_start {
+                return Err(CommandError::ClipOverlap);
+            }
+        }
+    }
+    Ok(())
+}

@@ -1,8 +1,8 @@
 use super::{
-    API_VERSION, ExecutionError, ExecutionLimits, ExternalScriptRunner, PermissionGrantError,
-    PermissionGrantSet, ProcessError, ProcessLimits, ProtocolError, RecipePermission,
-    RecipeRequest, Request, RuntimeBundleError, RuntimeBundleManifest, ScriptWorker,
-    TransactionDebugger, TransactionRequest, TypeScriptCompiler,
+    API_VERSION, Command, ExecutionError, ExecutionLimits, ExternalScriptRunner,
+    PermissionGrantError, PermissionGrantSet, ProcessError, ProcessLimits, ProtocolError,
+    RecipePermission, RecipeRequest, Request, RuntimeBundleError, RuntimeBundleManifest,
+    ScriptWorker, TransactionDebugger, TransactionRequest, TypeScriptCompiler,
 };
 use prism_commands::CommandEngine;
 use prism_project::Project;
@@ -256,6 +256,106 @@ fn converts_ripple_delete_operation() -> Result<(), Box<dyn std::error::Error>> 
         }
     }))?;
     assert!(request.into_command().is_ok());
+    Ok(())
+}
+
+#[test]
+fn converts_link_operations() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let link = "00000000-0000-0000-0000-000000000009";
+    let clips = [
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000004",
+    ];
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "link", "apiVersion": API_VERSION,
+        "operation": {"type": "linkClips", "sequenceId": sequence, "linkId": link, "clipIds": clips}
+    }))?;
+    let Command::LinkClips {
+        link_id, clip_ids, ..
+    } = request.into_command()?
+    else {
+        return Err("linkClips did not convert to LinkClips".into());
+    };
+    assert_eq!(link_id.as_uuid().to_string(), link);
+    assert_eq!(
+        clip_ids
+            .iter()
+            .map(|id| id.as_uuid().to_string())
+            .collect::<Vec<_>>(),
+        clips
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "unlink", "apiVersion": API_VERSION,
+        "operation": {"type": "unlinkClips", "sequenceId": sequence, "linkId": link}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::UnlinkClips { link_id, .. } if link_id.as_uuid().to_string() == link
+    ));
+    Ok(())
+}
+
+#[test]
+fn converts_group_operations() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let clips = serde_json::json!([
+        {"trackId": "00000000-0000-0000-0000-000000000002", "clipId": "00000000-0000-0000-0000-000000000003"},
+        {"trackId": "00000000-0000-0000-0000-000000000004", "clipId": "00000000-0000-0000-0000-000000000005"}
+    ]);
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "move", "apiVersion": API_VERSION,
+        "operation": {"type": "moveClips", "sequenceId": sequence, "clips": clips,
+                      "delta": {"value": -1, "timescale": 2}}
+    }))?;
+    let Command::MoveClips {
+        clips: moved,
+        delta,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("moveClips did not convert to MoveClips".into());
+    };
+    assert_eq!(delta, prism_timeline::RationalTime::new(-1, 2)?);
+    assert_eq!(moved.len(), 2);
+    assert_eq!(
+        moved[1].clip_id.as_uuid().to_string(),
+        "00000000-0000-0000-0000-000000000005"
+    );
+    assert_eq!(
+        moved[1].track_id.as_uuid().to_string(),
+        "00000000-0000-0000-0000-000000000004"
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "delete", "apiVersion": API_VERSION,
+        "operation": {"type": "deleteClips", "sequenceId": sequence, "clips": clips}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::DeleteClips { clips, .. } if clips.len() == 2
+    ));
+    Ok(())
+}
+
+#[test]
+fn converts_ripple_trim_operation() -> Result<(), Box<dyn std::error::Error>> {
+    for (edge, expected) in [
+        ("start", prism_commands::ClipEdge::Start),
+        ("end", prism_commands::ClipEdge::End),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "ripple-trim", "apiVersion": API_VERSION,
+            "operation": {"type": "rippleTrim", "sequenceId": "00000000-0000-0000-0000-000000000001",
+                          "trackId": "00000000-0000-0000-0000-000000000002",
+                          "clipId": "00000000-0000-0000-0000-000000000003",
+                          "edge": edge, "delta": {"value": -1, "timescale": 30}}
+        }))?;
+        let Command::RippleTrim { edge, delta, .. } = request.into_command()? else {
+            return Err("rippleTrim did not convert to RippleTrim".into());
+        };
+        assert_eq!(edge, expected);
+        assert_eq!(delta, prism_timeline::RationalTime::new(-1, 30)?);
+    }
     Ok(())
 }
 

@@ -308,6 +308,90 @@ class RippleDelete:
 
 
 @dataclass(frozen=True)
+class LinkClips:
+    """Group two or more clips on distinct tracks so they edit together."""
+
+    sequence_id: str
+    link_id: str
+    clip_ids: tuple[str, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        clip_ids = list(self.clip_ids)
+        if len(clip_ids) < 2:
+            raise ValueError("a link needs at least two clips")
+        if len(set(clip_ids)) != len(clip_ids):
+            raise ValueError("linked clips must be distinct")
+        return {"type": "linkClips", "sequenceId": self.sequence_id, "linkId": self.link_id, "clipIds": clip_ids}
+
+
+def _clip_refs(clips: tuple[tuple[str, str], ...]) -> list[dict[str, str]]:
+    refs = [{"trackId": track_id, "clipId": clip_id} for track_id, clip_id in clips]
+    if not refs:
+        raise ValueError("a selection needs at least one clip")
+    if len({ref["clipId"] for ref in refs}) != len(refs):
+        raise ValueError("selected clips must be distinct")
+    return refs
+
+
+@dataclass(frozen=True)
+class MoveClips:
+    """Move a multiselection (and linked partners) by one exact delta."""
+
+    sequence_id: str
+    clips: tuple[tuple[str, str], ...]
+    delta: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.delta, RationalTime):
+            raise TypeError("delta must be RationalTime")
+        return {"type": "moveClips", "sequenceId": self.sequence_id, "clips": _clip_refs(self.clips),
+                "delta": self.delta.as_dict()}
+
+
+@dataclass(frozen=True)
+class DeleteClips:
+    """Delete a multiselection (and linked partners), leaving gaps."""
+
+    sequence_id: str
+    clips: tuple[tuple[str, str], ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteClips", "sequenceId": self.sequence_id, "clips": _clip_refs(self.clips)}
+
+
+@dataclass(frozen=True)
+class RippleTrim:
+    """Move one clip edge and ripple later material on unlocked tracks."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    edge: str
+    delta: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.edge not in {"start", "end"}:
+            raise ValueError("edge must be start or end")
+        if not isinstance(self.delta, RationalTime):
+            raise TypeError("delta must be RationalTime")
+        if self.delta.value == 0:
+            raise ValueError("delta must be non-zero")
+        return {"type": "rippleTrim", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "clipId": self.clip_id, "edge": self.edge, "delta": self.delta.as_dict()}
+
+
+@dataclass(frozen=True)
+class UnlinkClips:
+    """Dissolve a link group; its clips stay on the timeline."""
+
+    sequence_id: str
+    link_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "unlinkClips", "sequenceId": self.sequence_id, "linkId": self.link_id}
+
+
+@dataclass(frozen=True)
 class AddTransition:
     sequence_id: str
     id: str

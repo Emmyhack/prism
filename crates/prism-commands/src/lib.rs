@@ -1,371 +1,19 @@
 //! Typed, validated project mutations shared by every interface.
 
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
+use prism_core::{
+    ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId,
+};
 use prism_project::{
-    AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, Marker, MediaAsset, Project,
-    PropertyKeyframe, ProxySourceFingerprint, Sequence, SequenceCanvas, Title, Track, TrackKind,
-    Transition, TransitionAlignment, TransitionKind,
+    AnimatedProperty, Clip, ClipLinkViolation, ClipTransform, KeyframeInterpolation, Marker,
+    MediaAsset, Project, PropertyKeyframe, ProxySourceFingerprint, Sequence, SequenceCanvas, Title,
+    Track, TrackKind, Transition, TransitionAlignment, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use thiserror::Error;
 
-/// Stable command categories used by menus, toolbars, shortcuts, and panels.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CommandCategory {
-    /// Project and media management.
-    Project,
-    /// Timeline editing operations.
-    Timeline,
-    /// Playback and monitor controls.
-    Playback,
-    /// Application and workspace controls.
-    Application,
-}
+mod registry;
 
-/// Undo behavior declared by a registered command.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum UndoStrategy {
-    /// The command commits one atomic transaction and can be undone.
-    Transaction,
-    /// The command changes only ephemeral UI state.
-    Ephemeral,
-}
-
-/// A command descriptor shared by every Prism UI surface.
-#[derive(Clone, Copy, Debug)]
-pub struct CommandDescriptor {
-    /// Stable machine-readable identifier.
-    pub id: &'static str,
-    /// User-facing label.
-    pub label: &'static str,
-    /// Menu/toolbar category.
-    pub category: CommandCategory,
-    /// Default keyboard shortcut label.
-    pub shortcut: Option<&'static str>,
-    /// Declared undo behavior.
-    pub undo: UndoStrategy,
-    /// Context predicate evaluated before execution.
-    pub enabled: fn(&Project) -> bool,
-}
-
-impl CommandDescriptor {
-    /// Returns whether this command is currently enabled for the project.
-    #[must_use]
-    pub fn is_enabled(self, project: &Project) -> bool {
-        (self.enabled)(project)
-    }
-
-    /// Executes the supplied typed command through the authoritative engine.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same validation or invariant error as direct command
-    /// execution. The descriptor itself is intentionally metadata-only so
-    /// adapters cannot bypass command validation.
-    pub fn execute(
-        self,
-        project: &mut Project,
-        command: Command,
-    ) -> Result<Vec<Event>, CommandError> {
-        if !(self.enabled)(project) {
-            return Err(CommandError::Disabled { command: self.id });
-        }
-        CommandEngine::execute(project, command)
-    }
-}
-
-/// Stable registry for commands exposed by the current editing shell.
-pub struct CommandRegistry;
-
-impl CommandRegistry {
-    /// Returns the initial command set shared by menus, shortcuts, and tools.
-    #[must_use]
-    #[allow(clippy::too_many_lines)]
-    pub const fn descriptors() -> &'static [CommandDescriptor] {
-        &[
-            CommandDescriptor {
-                id: "project.import_media",
-                label: "Import Media",
-                category: CommandCategory::Project,
-                shortcut: Some("Cmd+I"),
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "project.relink_media",
-                label: "Relink Media",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "project.set_proxy",
-                label: "Set Media Proxy",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.add_marker",
-                label: "Add Marker",
-                category: CommandCategory::Timeline,
-                shortcut: Some("M"),
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.delete_marker",
-                label: "Delete Marker",
-                category: CommandCategory::Timeline,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "timeline.toggle_track_lock",
-                label: "Toggle Track Lock",
-                category: CommandCategory::Timeline,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "timeline.toggle_track_visibility",
-                label: "Toggle Track Visibility",
-                category: CommandCategory::Timeline,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "timeline.toggle_track_mute",
-                label: "Toggle Track Mute",
-                category: CommandCategory::Timeline,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "timeline.razor",
-                label: "Razor Tool",
-                category: CommandCategory::Timeline,
-                shortcut: Some("C"),
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.insert_clip",
-                label: "Insert Clip",
-                category: CommandCategory::Timeline,
-                shortcut: Some(","),
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.ripple_delete",
-                label: "Ripple Delete",
-                category: CommandCategory::Timeline,
-                shortcut: Some("Shift+Delete"),
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "timeline.add_transition",
-                label: "Add Transition",
-                category: CommandCategory::Timeline,
-                shortcut: Some("Cmd+D"),
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "timeline.undo",
-                label: "Undo",
-                category: CommandCategory::Timeline,
-                shortcut: Some("Cmd+Z"),
-                undo: UndoStrategy::Transaction,
-                enabled: has_revision,
-            },
-            CommandDescriptor {
-                id: "playback.play_pause",
-                label: "Play/Pause",
-                category: CommandCategory::Playback,
-                shortcut: Some("Space"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "playback.source_monitor",
-                label: "Source Monitor",
-                category: CommandCategory::Playback,
-                shortcut: Some("Shift+2"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "playback.program_monitor",
-                label: "Program Monitor",
-                category: CommandCategory::Playback,
-                shortcut: Some("Shift+4"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "playback.step_backward",
-                label: "Step Back One Frame",
-                category: CommandCategory::Playback,
-                shortcut: Some("Left"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "playback.step_forward",
-                label: "Step Forward One Frame",
-                category: CommandCategory::Playback,
-                shortcut: Some("Right"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "export.queue",
-                label: "Queue Export",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "export.cancel",
-                label: "Cancel Export",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "export.retry",
-                label: "Retry Export",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "export.remove",
-                label: "Remove Export Job",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "scripting.review_permissions",
-                label: "Review Script Permissions",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "scripting.run",
-                label: "Run Script",
-                category: CommandCategory::Project,
-                shortcut: None,
-                undo: UndoStrategy::Transaction,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "application.file",
-                label: "File Menu",
-                category: CommandCategory::Application,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "application.edit",
-                label: "Edit Menu",
-                category: CommandCategory::Application,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "application.window",
-                label: "Window Menu",
-                category: CommandCategory::Application,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "application.help",
-                label: "Help Menu",
-                category: CommandCategory::Application,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.clip_menu",
-                label: "Clip Menu",
-                category: CommandCategory::Timeline,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.sequence_menu",
-                label: "Sequence Menu",
-                category: CommandCategory::Timeline,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "timeline.markers_menu",
-                label: "Markers Menu",
-                category: CommandCategory::Timeline,
-                shortcut: Some("M"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "graphics.menu",
-                label: "Graphics Menu",
-                category: CommandCategory::Application,
-                shortcut: None,
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-            CommandDescriptor {
-                id: "application.save",
-                label: "Save Project",
-                category: CommandCategory::Application,
-                shortcut: Some("Cmd+S"),
-                undo: UndoStrategy::Ephemeral,
-                enabled: always_enabled,
-            },
-        ]
-    }
-
-    /// Finds a descriptor by its stable identifier.
-    #[must_use]
-    pub fn find(id: &str) -> Option<CommandDescriptor> {
-        Self::descriptors()
-            .iter()
-            .copied()
-            .find(|command| command.id == id)
-    }
-}
-
-fn always_enabled(_: &Project) -> bool {
-    true
-}
-fn has_revision(project: &Project) -> bool {
-    project.revision() > 0
-}
+pub use registry::{CommandCategory, CommandDescriptor, CommandRegistry, UndoStrategy};
 
 /// Mutation requests accepted by the authoritative command engine.
 #[derive(Debug)]
@@ -690,6 +338,63 @@ pub enum Command {
         /// Clip to remove.
         clip_id: ClipId,
     },
+    /// Groups two or more clips on distinct tracks so they edit together.
+    LinkClips {
+        /// Sequence that owns every member clip.
+        sequence_id: SequenceId,
+        /// Stable ID assigned to the new group.
+        link_id: LinkId,
+        /// Distinct member clips, each on a different track.
+        clip_ids: Vec<ClipId>,
+    },
+    /// Dissolves a link group; its clips stay on the timeline unchanged.
+    UnlinkClips {
+        /// Sequence that owns the group.
+        sequence_id: SequenceId,
+        /// Group to dissolve.
+        link_id: LinkId,
+    },
+    /// Moves a multiselection, plus linked partners, by one exact delta on
+    /// their own tracks, validated against the final layout.
+    MoveClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct selected clips.
+        clips: Vec<ClipRef>,
+        /// Exact timeline delta; positive moves later.
+        delta: RationalTime,
+    },
+    /// Deletes a multiselection plus linked partners, leaving gaps.
+    DeleteClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct selected clips.
+        clips: Vec<ClipRef>,
+    },
+    /// Moves one clip edge by an exact delta and shifts material at or after
+    /// the clip's end on every unlocked track, plus markers and titles, by the
+    /// change in the clip's duration.
+    RippleTrim {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// Clip to trim.
+        clip_id: ClipId,
+        /// Edge to move.
+        edge: ClipEdge,
+        /// Exact edge delta; positive moves the edge later.
+        delta: RationalTime,
+    },
+}
+
+/// One clip addressed by its track, as used by multi-clip commands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ClipRef {
+    /// Track holding the clip.
+    pub track_id: TrackId,
+    /// Clip identifier.
+    pub clip_id: ClipId,
 }
 
 /// Event emitted only after a successful state transition.
@@ -900,6 +605,37 @@ pub enum Event {
         /// Selected clip identifier.
         id: ClipId,
     },
+    /// A link group was created.
+    ClipsLinked {
+        /// New group identifier.
+        id: LinkId,
+        /// Number of member clips.
+        clip_count: usize,
+    },
+    /// A link group was dissolved.
+    ClipsUnlinked {
+        /// Dissolved group identifier.
+        id: LinkId,
+    },
+    /// A multiselection moved, including linked partners.
+    ClipsMoved {
+        /// Number of clips moved.
+        count: usize,
+        /// Exact delta applied.
+        delta: RationalTime,
+    },
+    /// A multiselection was deleted, including linked partners.
+    ClipsDeleted {
+        /// Number of clips deleted.
+        count: usize,
+    },
+    /// A clip edge was ripple-trimmed.
+    ClipRippleTrimmed {
+        /// Trimmed clip.
+        id: ClipId,
+        /// Exact shift applied to later material.
+        shift: RationalTime,
+    },
 }
 
 /// Structured command failure.
@@ -987,6 +723,16 @@ pub enum CommandError {
     /// A stable ID already exists.
     #[error("object identifier already exists")]
     DuplicateId,
+    /// The link group does not exist in the sequence.
+    #[error("link not found")]
+    LinkNotFound,
+    /// Split or duplicate of a linked clip needs IDs for the other members,
+    /// which the protocol cannot yet express (see docs/QUESTIONS.md).
+    #[error("split and duplicate of a linked clip are not supported yet; unlink it first")]
+    LinkedEditNeedsIds,
+    /// The requested link group violates the link contract.
+    #[error("invalid link: {0}")]
+    InvalidLink(ClipLinkViolation),
     /// The same source path is already referenced by the project.
     #[error("media source path is already imported")]
     DuplicateMediaPath,
@@ -1261,20 +1007,22 @@ impl CommandEngine {
                 clip_id,
                 new_clip_id,
                 timeline_start,
-            } => duplicate_clip(
-                project,
-                sequence_id,
-                track_id,
-                clip_id,
-                new_clip_id,
-                timeline_start,
-            ),
+            } => ensure_unlinked(project, clip_id).and_then(|()| {
+                duplicate_clip(
+                    project,
+                    sequence_id,
+                    track_id,
+                    clip_id,
+                    new_clip_id,
+                    timeline_start,
+                )
+            }),
             Command::MoveClip {
                 sequence_id,
                 track_id,
                 clip_id,
                 timeline_start,
-            } => move_clip(project, sequence_id, track_id, clip_id, timeline_start),
+            } => move_linked(project, sequence_id, track_id, clip_id, timeline_start),
             Command::SlipClip {
                 sequence_id,
                 track_id,
@@ -1318,7 +1066,7 @@ impl CommandEngine {
                 timeline_start,
                 source_start,
                 source_duration,
-            } => trim_clip(
+            } => trim_linked(
                 project,
                 sequence_id,
                 track_id,
@@ -1366,38 +1114,82 @@ impl CommandEngine {
                 clip_id,
                 right_clip_id,
                 timeline_position,
-            } => split_clip(
-                project,
-                sequence_id,
-                track_id,
-                clip_id,
-                right_clip_id,
-                timeline_position,
-            ),
+            } => ensure_unlinked(project, clip_id).and_then(|()| {
+                split_clip(
+                    project,
+                    sequence_id,
+                    track_id,
+                    clip_id,
+                    right_clip_id,
+                    timeline_position,
+                )
+            }),
             Command::DeleteClip {
                 sequence_id,
                 track_id,
                 clip_id,
-            } => delete_clip(project, sequence_id, track_id, clip_id),
+            } => delete_linked(project, sequence_id, track_id, clip_id),
             Command::RippleDelete {
                 sequence_id,
                 track_id,
                 clip_id,
-            } => ripple_delete(project, sequence_id, track_id, clip_id),
+            } => ripple_delete_linked(project, sequence_id, track_id, clip_id),
+            Command::LinkClips {
+                sequence_id,
+                link_id,
+                clip_ids,
+            } => link_clips(project, sequence_id, link_id, &clip_ids),
+            Command::UnlinkClips {
+                sequence_id,
+                link_id,
+            } => unlink_clips(project, sequence_id, link_id),
+            Command::MoveClips {
+                sequence_id,
+                clips,
+                delta,
+            } => move_clips(project, sequence_id, &clips, delta),
+            Command::DeleteClips { sequence_id, clips } => {
+                delete_clips(project, sequence_id, &clips)
+            }
+            Command::RippleTrim {
+                sequence_id,
+                track_id,
+                clip_id,
+                edge,
+                delta,
+            } => ripple_trim(project, sequence_id, track_id, clip_id, edge, delta),
         }
     }
 }
 
+mod group;
+mod links;
+mod ripple;
+
+pub use ripple::ClipEdge;
+use ripple::ripple_trim;
 mod operations;
+
+use group::{delete_clips, move_clips};
+use links::{
+    delete_linked, ensure_unlinked, link_clips, move_linked, ripple_delete_linked, trim_linked,
+    unlink_clips,
+};
 
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
-    delete_clip, delete_clip_keyframe, delete_marker, delete_title, delete_transition,
-    duplicate_clip, import_media, insert_clip, move_clip, relink_media, reorder_track,
-    ripple_delete, roll_edit, set_clip_keyframe, set_clip_transform, set_media_proxy,
-    set_sequence_canvas, set_sequence_frame_rate, set_track_locked, set_track_muted,
-    set_track_visible, slide_edit, slip_clip, split_clip, trim_clip, update_title,
+    delete_clip_keyframe, delete_marker, delete_title, delete_transition, duplicate_clip,
+    import_media, insert_clip, relink_media, reorder_track, roll_edit, set_clip_keyframe,
+    set_clip_transform, set_media_proxy, set_sequence_canvas, set_sequence_frame_rate,
+    set_track_locked, set_track_muted, set_track_visible, slide_edit, slip_clip, split_clip,
+    update_title,
 };
 
+#[cfg(test)]
+mod group_tests;
+#[cfg(test)]
+mod link_tests;
+#[cfg(test)]
+mod ripple_tests;
 #[cfg(test)]
 mod tests;

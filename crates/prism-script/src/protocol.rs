@@ -1,9 +1,9 @@
 use super::{
-    API_VERSION, AnimatedProperty, ClipId, ClipTransform, Command, Deserialize, Error,
-    KeyframeInterpolation, MarkerId, MediaAssetId, ProtocolTransaction, ProxySourceFingerprint,
-    RationalTime, RecipeError, RecipeManifest, RecipePermission, Request, RgbaColor,
-    SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight, TitleId,
-    TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
+    API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
+    Error, KeyframeInterpolation, LinkId, MarkerId, MediaAssetId, ProtocolTransaction,
+    ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest, RecipePermission, Request,
+    RgbaColor, SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight,
+    TitleId, TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
 };
 
 /// Recipe invocation received by the script worker boundary.
@@ -343,6 +343,89 @@ pub enum Operation {
         /// Clip identifier.
         clip_id: Uuid,
     },
+    /// Group two or more clips on distinct tracks so they edit together.
+    LinkClips {
+        /// Sequence that owns every member clip.
+        sequence_id: Uuid,
+        /// Stable identifier for the new group.
+        link_id: Uuid,
+        /// Distinct member clips, each on a different track.
+        clip_ids: Vec<Uuid>,
+    },
+    /// Dissolve a link group; its clips stay on the timeline.
+    UnlinkClips {
+        /// Sequence that owns the group.
+        sequence_id: Uuid,
+        /// Group to dissolve.
+        link_id: Uuid,
+    },
+    /// Move a multiselection, plus linked partners, by one exact delta.
+    MoveClips {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Distinct selected clips.
+        clips: Vec<ClipRefDto>,
+        /// Exact timeline delta; positive moves later.
+        delta: RationalTimeDto,
+    },
+    /// Delete a multiselection plus linked partners, leaving gaps.
+    DeleteClips {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Distinct selected clips.
+        clips: Vec<ClipRefDto>,
+    },
+    /// Move one clip edge and ripple later material on unlocked tracks.
+    RippleTrim {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Owning track.
+        track_id: Uuid,
+        /// Clip to trim.
+        clip_id: Uuid,
+        /// Edge to move.
+        edge: ClipEdgeDto,
+        /// Exact edge delta; positive moves the edge later.
+        delta: RationalTimeDto,
+    },
+}
+
+/// Serialized clip edge for edge edits.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipEdgeDto {
+    /// The clip's first frame.
+    Start,
+    /// The clip's end.
+    End,
+}
+
+impl From<ClipEdgeDto> for ClipEdge {
+    fn from(value: ClipEdgeDto) -> Self {
+        match value {
+            ClipEdgeDto::Start => Self::Start,
+            ClipEdgeDto::End => Self::End,
+        }
+    }
+}
+
+/// One clip addressed by its track, for multi-clip operations.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipRefDto {
+    /// Track holding the clip.
+    pub track_id: Uuid,
+    /// Clip identifier.
+    pub clip_id: Uuid,
+}
+
+impl From<ClipRefDto> for ClipRef {
+    fn from(value: ClipRefDto) -> Self {
+        Self {
+            track_id: TrackId::from_uuid(value.track_id),
+            clip_id: ClipId::from_uuid(value.clip_id),
+        }
+    }
 }
 
 /// Exact serialized time; floating-point seconds are intentionally unsupported.
@@ -946,6 +1029,48 @@ impl Operation {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 track_id: TrackId::from_uuid(track_id),
                 clip_id: ClipId::from_uuid(clip_id),
+            },
+            Self::LinkClips {
+                sequence_id,
+                link_id,
+                clip_ids,
+            } => Command::LinkClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                link_id: LinkId::from_uuid(link_id),
+                clip_ids: clip_ids.into_iter().map(ClipId::from_uuid).collect(),
+            },
+            Self::UnlinkClips {
+                sequence_id,
+                link_id,
+            } => Command::UnlinkClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                link_id: LinkId::from_uuid(link_id),
+            },
+            Self::MoveClips {
+                sequence_id,
+                clips,
+                delta,
+            } => Command::MoveClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                clips: clips.into_iter().map(ClipRef::from).collect(),
+                delta: delta.try_into()?,
+            },
+            Self::DeleteClips { sequence_id, clips } => Command::DeleteClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                clips: clips.into_iter().map(ClipRef::from).collect(),
+            },
+            Self::RippleTrim {
+                sequence_id,
+                track_id,
+                clip_id,
+                edge,
+                delta,
+            } => Command::RippleTrim {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                clip_id: ClipId::from_uuid(clip_id),
+                edge: edge.into(),
+                delta: delta.try_into()?,
             },
         })
     }

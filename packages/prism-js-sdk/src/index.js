@@ -110,6 +110,43 @@ export function rippleDelete({ sequenceId, trackId, clipId }) {
   return { type: "rippleDelete", sequenceId, trackId, clipId };
 }
 
+/** Groups two or more clips on distinct tracks so they edit together. */
+export function linkClips({ sequenceId, linkId, clipIds }) {
+  if (!Array.isArray(clipIds) || clipIds.length < 2) throw new TypeError("a link needs at least two clips");
+  if (new Set(clipIds).size !== clipIds.length) throw new TypeError("linked clips must be distinct");
+  return { type: "linkClips", sequenceId, linkId, clipIds: [...clipIds] };
+}
+
+function clipRefs(clips) {
+  if (!Array.isArray(clips) || clips.length === 0) throw new TypeError("a selection needs at least one clip");
+  if (new Set(clips.map((clip) => clip.clipId)).size !== clips.length) throw new TypeError("selected clips must be distinct");
+  return clips.map(({ trackId, clipId }) => ({ trackId, clipId }));
+}
+
+/** Moves a multiselection (and linked partners) by one exact delta. */
+export function moveClips({ sequenceId, clips, delta }) {
+  if (!(delta instanceof RationalTime)) throw new TypeError("delta must be RationalTime");
+  return { type: "moveClips", sequenceId, clips: clipRefs(clips), delta: delta.toJSON() };
+}
+
+/** Deletes a multiselection (and linked partners), leaving gaps. */
+export function deleteClips({ sequenceId, clips }) {
+  return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
+}
+
+/** Moves one clip edge and ripples later material on unlocked tracks. */
+export function rippleTrim({ sequenceId, trackId, clipId, edge, delta }) {
+  if (!["start", "end"].includes(edge)) throw new TypeError("edge must be start or end");
+  if (!(delta instanceof RationalTime)) throw new TypeError("delta must be RationalTime");
+  if (delta.value === 0) throw new TypeError("delta must be non-zero");
+  return { type: "rippleTrim", sequenceId, trackId, clipId, edge, delta: delta.toJSON() };
+}
+
+/** Dissolves a link group; its clips stay on the timeline. */
+export function unlinkClips({ sequenceId, linkId }) {
+  return { type: "unlinkClips", sequenceId, linkId };
+}
+
 export function addTransition({ sequenceId, id, outgoingClip, incomingClip, duration, alignment = "centered", kind = "dissolve" }) {
   if (!(duration instanceof RationalTime)) throw new TypeError("duration must be RationalTime");
   if (!["startAtCut", "centered", "endAtCut"].includes(alignment)) throw new TypeError("invalid transition alignment");

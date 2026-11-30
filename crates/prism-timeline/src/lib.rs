@@ -1,8 +1,10 @@
 //! Exact timeline time types and arithmetic policies.
 
 mod retiming;
+mod snap;
 
 pub use retiming::{RetimeError, RetimePoint, TimeMap};
+pub use snap::snap_to_nearest;
 
 use std::cmp::Ordering;
 use thiserror::Error;
@@ -19,8 +21,9 @@ pub enum TimeError {
     /// Division by zero was requested.
     #[error("cannot divide time by zero")]
     DivisionByZero,
-    /// Snapping requires a strictly positive grid duration.
-    #[error("snap grid must be greater than zero")]
+    /// Snapping requires a strictly positive grid duration, or a
+    /// non-negative target tolerance.
+    #[error("snap grid must be greater than zero and tolerance must not be negative")]
     InvalidSnapGrid,
 }
 
