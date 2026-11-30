@@ -634,7 +634,9 @@ impl NativeExportRuntime {
                     .nth(usize::try_from(index).map_err(|_| "Select a clip first".to_owned())?)
                     .ok_or_else(|| "Selected clip unavailable".to_owned())?;
                 let (has_video, has_audio, _) = media_stream_summary(project, clip.media_id);
-                if has_video && has_audio {
+                if let Some(refs) = selection::group(project, &ui.get_selected_clips(), index) {
+                    vec![selection::move_group(project, refs, clip.id, target)?]
+                } else if has_video && has_audio {
                     aligned_av_commands(project, index, "timeline.move_av", target)?
                 } else {
                     vec![Command::MoveClip {

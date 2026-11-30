@@ -219,6 +219,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                                 },
                             ),
                             waveform: slint::ModelRc::new(slint::VecModel::from(Vec::<f32>::new())),
+                            selected: selection::is_selected(ui, clip.id),
                         }
                     })
                 })
@@ -501,8 +502,20 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     let handler = Rc::clone(runtime);
     ui.on_clip_selected(move |index| {
         if let Some(ui) = weak.upgrade() {
+            selection::select_only(&ui, handler.project.borrow().as_ref(), index);
             handler.select_clip(&ui, index);
             ui.set_inspector_section("Clip".into());
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
+    ui.on_clip_extend_selected(move |index| {
+        if let Some(ui) = weak.upgrade() {
+            let added = selection::toggle(&ui, handler.project.borrow().as_ref(), index);
+            if added {
+                handler.select_clip(&ui, index);
+                ui.set_inspector_section("Clip".into());
+            }
         }
     });
     let weak = ui.as_weak();
