@@ -506,9 +506,17 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
-    ui.on_clip_adjusted(move |index, delta, edge| {
+    ui.on_clip_adjusted(move |index, delta, edge, lane_px| {
         if let Some(ui) = weak.upgrade()
-            && let Err(error) = handler.drag_clip(&ui, index, delta, edge.as_str())
+            && let Err(error) = handler.drag_clip(
+                &ui,
+                index,
+                Drag {
+                    delta_ratio: delta,
+                    edge: edge.as_str(),
+                    lane_px,
+                },
+            )
         {
             ui.set_feedback(error.into());
         }

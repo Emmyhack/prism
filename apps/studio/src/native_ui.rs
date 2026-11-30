@@ -1255,6 +1255,8 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 
 mod launcher;
 mod link_edits;
+mod snapping;
+use snapping::Drag;
 mod preview;
 mod project;
 mod project_edit;
@@ -1279,6 +1281,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod link_edit_tests;
+#[cfg(test)]
+mod scope_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
