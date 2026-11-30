@@ -396,6 +396,39 @@ pub enum Command {
         /// Exact edge delta; positive moves the edge later.
         delta: RationalTime,
     },
+    /// Splits clips straddling `time` on unlocked tracks, ripples later
+    /// material by the placement duration and places new clips at `time`.
+    InsertEdit {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Exact edit point.
+        time: RationalTime,
+        /// One equal-duration source range per distinct target track.
+        placements: Vec<EditPlacement>,
+        /// A new right-side ID for every clip on an unlocked track that
+        /// strictly contains `time`.
+        split_ids: Vec<LinkedClipId>,
+        /// A new link ID for every split group whose right side keeps two or
+        /// more clips.
+        split_link_ids: Vec<SplitLinkId>,
+        /// Optional group formed by the placed clips.
+        link_id: Option<LinkId>,
+    },
+    /// Replaces material under [`time`, `time + duration`) on the target
+    /// tracks with new clips, without rippling.
+    OverwriteEdit {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Exact start of the overwritten range.
+        time: RationalTime,
+        /// One equal-duration source range per distinct target track.
+        placements: Vec<EditPlacement>,
+        /// A new ID for the trailing part of every target-track clip that
+        /// spans the whole range.
+        split_ids: Vec<LinkedClipId>,
+        /// Optional group formed by the placed clips.
+        link_id: Option<LinkId>,
+    },
 }
 
 /// One clip addressed by its track, as used by multi-clip commands.
@@ -645,6 +678,18 @@ pub enum Event {
         id: ClipId,
         /// Exact shift applied to later material.
         shift: RationalTime,
+    },
+    /// An insert edit placed clips and rippled later material.
+    ClipsInserted {
+        /// Number of clips placed.
+        count: usize,
+        /// Exact shift applied to later material.
+        shift: RationalTime,
+    },
+    /// An overwrite edit placed clips over existing material.
+    ClipsOverwritten {
+        /// Number of clips placed.
+        count: usize,
     },
 }
 
@@ -1176,10 +1221,45 @@ impl CommandEngine {
                 edge,
                 delta,
             } => ripple_trim(project, sequence_id, track_id, clip_id, edge, delta),
+            Command::InsertEdit {
+                sequence_id,
+                time,
+                placements,
+                split_ids,
+                split_link_ids,
+                link_id,
+            } => insert_edit(
+                project,
+                &EditRequest {
+                    sequence_id,
+                    time,
+                    placements: &placements,
+                    split_ids: &split_ids,
+                    link_id,
+                },
+                &split_link_ids,
+            ),
+            Command::OverwriteEdit {
+                sequence_id,
+                time,
+                placements,
+                split_ids,
+                link_id,
+            } => overwrite_edit(
+                project,
+                &EditRequest {
+                    sequence_id,
+                    time,
+                    placements: &placements,
+                    split_ids: &split_ids,
+                    link_id,
+                },
+            ),
         }
     }
 }
 
+mod edits;
 mod group;
 mod linked_edit;
 mod links;
@@ -1189,6 +1269,8 @@ pub use ripple::ClipEdge;
 use ripple::ripple_trim;
 mod operations;
 
+pub use edits::{EditPlacement, SplitLinkId};
+use edits::{EditRequest, insert_edit, overwrite_edit};
 use group::{delete_clips, move_clips};
 pub use linked_edit::LinkedClipId;
 use linked_edit::{SplitIds, duplicate_linked, split_linked};
@@ -1204,6 +1286,8 @@ use operations::{
     set_track_muted, set_track_visible, slide_edit, slip_clip, update_title,
 };
 
+#[cfg(test)]
+mod edits_tests;
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]

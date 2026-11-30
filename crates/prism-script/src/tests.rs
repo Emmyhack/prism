@@ -398,6 +398,50 @@ fn converts_linked_split_and_duplicate_ids() -> Result<(), Box<dyn std::error::E
 }
 
 #[test]
+fn converts_insert_and_overwrite_edits() -> Result<(), Box<dyn std::error::Error>> {
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    let placement = serde_json::json!({"trackId": ids(2), "clipId": ids(3), "mediaId": ids(4),
+        "sourceStart": {"value": 0, "timescale": 1}, "sourceDuration": {"value": 3, "timescale": 2}});
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "insert", "apiVersion": API_VERSION,
+        "operation": {"type": "insertEdit", "sequenceId": ids(1),
+                      "time": {"value": 2, "timescale": 1}, "placements": [placement],
+                      "splitIds": [{"clipId": ids(5), "newClipId": ids(6)}],
+                      "splitLinkIds": [{"linkId": ids(7), "newLinkId": ids(8)}],
+                      "linkId": ids(9)}
+    }))?;
+    let Command::InsertEdit {
+        placements,
+        split_ids,
+        split_link_ids,
+        link_id,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("insertEdit did not convert to InsertEdit".into());
+    };
+    assert_eq!(
+        placements[0].source_duration,
+        prism_timeline::RationalTime::new(3, 2)?
+    );
+    assert_eq!(placements[0].media_id.as_uuid().to_string(), ids(4));
+    assert_eq!(split_ids[0].new_clip_id.as_uuid().to_string(), ids(6));
+    assert_eq!(split_link_ids[0].new_link_id.as_uuid().to_string(), ids(8));
+    assert_eq!(link_id.map(|id| id.as_uuid().to_string()), Some(ids(9)));
+
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "overwrite", "apiVersion": API_VERSION,
+        "operation": {"type": "overwriteEdit", "sequenceId": ids(1),
+                      "time": {"value": 0, "timescale": 1}, "placements": [placement]}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::OverwriteEdit { split_ids, link_id: None, .. } if split_ids.is_empty()
+    ));
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),

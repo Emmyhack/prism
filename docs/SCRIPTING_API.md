@@ -180,6 +180,34 @@ never shift. If the shift would overlap a clip that straddles the edit point,
 move material before sequence start, or touch a locked member, the whole
 operation is rejected.
 
+Insert and overwrite edits are exposed through `insertEdit` and
+`overwriteEdit`. Both take an exact `time` and `placements`, a non-empty list
+of `{trackId, clipId, mediaId, sourceStart, sourceDuration}` entries on
+distinct unlocked target tracks. All placements share one duration. `clipId`
+is the new clip's ID, and an optional `linkId` links the placed clips as one
+new group.
+
+- `insertEdit` splits every clip on an unlocked track that strictly contains
+  `time`. `splitIds` (`[{clipId, newClipId}]`) must name exactly those clips,
+  each with the ID of its right half. Everything starting at or after `time`
+  on every unlocked track, plus markers and titles, then shifts later by the
+  placement duration, and the new clips fill the gap. A link group with a
+  split member keeps its ID for the material before `time`. The material after
+  it forms a new group under the matching `splitLinkIds`
+  (`[{linkId, newLinkId}]`) entry, which is required exactly when that side
+  keeps two or more clips. Locked tracks are neither split nor shifted.
+- `overwriteEdit` changes only the target tracks over
+  [`time`, `time + duration`), without ripple. Clips there are shortened or
+  removed. A clip that spans the whole range keeps its ID for the part before
+  it, and its part after the range takes its `splitIds` entry. That trailing
+  part is not linked. Keyframes in removed material are discarded, and a
+  removed clip leaves its link group.
+
+A missing or extra `splitIds` or `splitLinkIds` entry rejects with a linked-ID
+mismatch. A reused ID rejects as a duplicate. An edit that would separate the
+two clips of a transition is rejected. Nothing changes when an edit is
+rejected.
+
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
 changed for capabilities the script requested. Its transaction debugger first

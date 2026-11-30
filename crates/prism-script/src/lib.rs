@@ -439,12 +439,14 @@ impl TransactionDebugger {
     }
 }
 
+mod edit_dtos;
 mod protocol;
 mod runtime;
 
+pub use edit_dtos::{EditPlacementDto, SplitLinkIdDto};
 pub use protocol::{
-    AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, Operation,
-    ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, RgbaColorDto,
+    AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
+    Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, RgbaColorDto,
     TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto, TrackKindDto,
     TransitionAlignmentDto, TransitionKindDto,
 };

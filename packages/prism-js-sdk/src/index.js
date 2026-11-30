@@ -157,6 +157,59 @@ export function rippleTrim({ sequenceId, trackId, clipId, edge, delta }) {
   return { type: "rippleTrim", sequenceId, trackId, clipId, edge, delta: delta.toJSON() };
 }
 
+/** One source range on one target track: { trackId, clipId, mediaId, sourceStart, sourceDuration }. */
+function editPlacements(placements) {
+  if (!Array.isArray(placements) || placements.length === 0) throw new RangeError("an edit needs at least one placement");
+  if (new Set(placements.map((p) => p.trackId)).size !== placements.length) throw new RangeError("each target track may be used once");
+  for (const p of placements) {
+    if (!(p.sourceStart instanceof RationalTime) || !(p.sourceDuration instanceof RationalTime)) {
+      throw new TypeError("placement times must be RationalTime");
+    }
+  }
+  const first = placements[0].sourceDuration;
+  if (placements.some((p) => p.sourceDuration.value * first.timescale !== first.value * p.sourceDuration.timescale)) {
+    throw new RangeError("placements must share one duration");
+  }
+  return placements.map(({ trackId, clipId, mediaId, sourceStart, sourceDuration }) => ({
+    trackId, clipId, mediaId, sourceStart: sourceStart.toJSON(), sourceDuration: sourceDuration.toJSON(),
+  }));
+}
+
+function idPairs(entries, key, newKey) {
+  const list = entries ?? [];
+  if (new Set(list.map((entry) => entry[key])).size !== list.length) throw new RangeError(`each ${key} may be named once`);
+  return list.map((entry) => ({ [key]: entry[key], [newKey]: entry[newKey] }));
+}
+
+function edit(type, time, linkId, fields) {
+  if (!(time instanceof RationalTime)) throw new TypeError("time must be RationalTime");
+  const operation = { type, ...fields, time: time.toJSON() };
+  if (linkId !== undefined) operation.linkId = linkId;
+  return operation;
+}
+
+/**
+ * Splits clips straddling `time` on unlocked tracks, ripples later material by
+ * the placement duration and places new clips. `splitIds` gives each
+ * straddling clip's right half an ID; `splitLinkIds` gives each split group's
+ * right-hand side a link ID when it keeps two or more clips.
+ */
+export function insertEdit({ sequenceId, time, placements, splitIds, splitLinkIds, linkId }) {
+  return edit("insertEdit", time, linkId, {
+    sequenceId, placements: editPlacements(placements),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+    splitLinkIds: idPairs(splitLinkIds, "linkId", "newLinkId"),
+  });
+}
+
+/** Replaces material under [time, time + duration) on the target tracks, without ripple. */
+export function overwriteEdit({ sequenceId, time, placements, splitIds, linkId }) {
+  return edit("overwriteEdit", time, linkId, {
+    sequenceId, placements: editPlacements(placements),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+  });
+}
+
 /** Dissolves a link group; its clips stay on the timeline. */
 export function unlinkClips({ sequenceId, linkId }) {
   return { type: "unlinkClips", sequenceId, linkId };
