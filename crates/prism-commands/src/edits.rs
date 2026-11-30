@@ -195,16 +195,47 @@ pub(super) fn insert_edit(
     split_link_ids: &[SplitLinkId],
 ) -> Result<Event, CommandError> {
     let duration = validate_placements(project, request)?;
-    let time = request.time;
-    let split = straddling(project, request.sequence_id, time);
-    let expected = split.iter().map(|(_, clip)| clip.id).collect();
-    let mapping = id_mapping(
+    open_gap(
         project,
-        request.split_ids,
-        &expected,
-        &placement_ids(request),
+        &Gap {
+            sequence_id: request.sequence_id,
+            time: request.time,
+            shift: duration,
+            split_ids: request.split_ids,
+            split_link_ids,
+            reserved: &placement_ids(request),
+        },
     )?;
-    let new_links: BTreeMap<LinkId, LinkId> = split_link_ids
+    place(project, request)?;
+    Ok(Event::ClipsInserted {
+        count: request.placements.len(),
+        shift: duration,
+    })
+}
+
+/// Where and how far an insert opens the timeline.
+pub(super) struct Gap<'a> {
+    pub(super) sequence_id: SequenceId,
+    pub(super) time: RationalTime,
+    pub(super) shift: RationalTime,
+    /// New right-side IDs for clips on unlocked tracks straddling `time`.
+    pub(super) split_ids: &'a [LinkedClipId],
+    /// New link IDs for split groups keeping two or more clips after `time`.
+    pub(super) split_link_ids: &'a [SplitLinkId],
+    /// Other IDs the edit creates, which split IDs must not reuse.
+    pub(super) reserved: &'a [ClipId],
+}
+
+/// Splits clips straddling `gap.time` on unlocked tracks, regroups split link
+/// groups by side, and ripples later material, markers and titles by
+/// `gap.shift`.
+pub(super) fn open_gap(project: &mut Project, gap: &Gap<'_>) -> Result<(), CommandError> {
+    let time = gap.time;
+    let split = straddling(project, gap.sequence_id, time);
+    let expected = split.iter().map(|(_, clip)| clip.id).collect();
+    let mapping = id_mapping(project, gap.split_ids, &expected, gap.reserved)?;
+    let new_links: BTreeMap<LinkId, LinkId> = gap
+        .split_link_ids
         .iter()
         .map(|entry| (entry.link_id, entry.new_link_id))
         .collect();
@@ -212,7 +243,7 @@ pub(super) fn insert_edit(
         .iter()
         .filter_map(|(_, clip)| project.link_of_clip(clip.id).map(|link| link.id))
         .collect();
-    if new_links.len() != split_link_ids.len()
+    if new_links.len() != gap.split_link_ids.len()
         || new_links.keys().any(|link_id| !affected.contains(link_id))
     {
         return Err(CommandError::LinkedIdsMismatch);
@@ -221,14 +252,7 @@ pub(super) fn insert_edit(
         let right_id = *mapping
             .get(&clip.id)
             .ok_or(CommandError::LinkedIdsMismatch)?;
-        split_clip(
-            project,
-            request.sequence_id,
-            *track_id,
-            clip.id,
-            right_id,
-            time,
-        )?;
+        split_clip(project, gap.sequence_id, *track_id, clip.id, right_id, time)?;
     }
     for link_id in affected {
         let link = project
@@ -236,7 +260,7 @@ pub(super) fn insert_edit(
             .cloned()
             .ok_or(CommandError::LinkNotFound)?;
         let (mut left, mut right) = (BTreeSet::new(), BTreeSet::new());
-        for (_, member) in sequence_clips(project, request.sequence_id)
+        for (_, member) in sequence_clips(project, gap.sequence_id)
             .into_iter()
             .filter(|(_, clip)| link.clips.contains(&clip.id))
         {
@@ -257,18 +281,8 @@ pub(super) fn insert_edit(
             new_links.get(&link_id).copied(),
         )?;
     }
-    shift_later(
-        project,
-        request.sequence_id,
-        time,
-        duration,
-        &BTreeSet::new(),
-    )?;
-    place(project, request)?;
-    Ok(Event::ClipsInserted {
-        count: request.placements.len(),
-        shift: duration,
-    })
+    shift_later(project, gap.sequence_id, time, gap.shift, &BTreeSet::new())?;
+    Ok(())
 }
 
 /// Every clip in the sequence with its track.

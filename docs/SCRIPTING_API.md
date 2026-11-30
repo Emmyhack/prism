@@ -215,6 +215,32 @@ titles inside the range stay where they are. If an untargeted unlocked track
 has material that the moved clips would then overlap, the extract is
 rejected. Locked tracks never move.
 
+Clipboard paste is exposed through `pasteClips`. Copy only reads the project,
+so it is not a protocol operation: hosts call `prism_commands::copy_clips`,
+which expands the selection with linked partners. It returns a version 1
+payload that is never saved in the project. Hosts serialize it with
+`ClipboardPayloadDto`, which carries each clip's `sourceId`, `trackOffset`
+(relative to the topmost copied track), `trackKind`, `offset` (relative to the
+earliest copied clip), source range, transform and keyframes, plus `links`
+among the copied clips. Cut is copy followed by `deleteClips` in the same
+transaction.
+
+`pasteClips` takes the `payload`, an exact `time` for the earliest clip, a
+`baseTrackId` for track offset zero, and `mode` set to `insert` or
+`overwrite`.
+
+- **IDs:** `clipIds` and `linkIds` give every payload clip and link exactly one
+  new ID.
+- **Insert mode:** splits and ripples every unlocked track by the payload's
+  extent (the end of its latest clip), as `insertEdit` does, with `splitIds`
+  and `splitLinkIds`.
+- **Overwrite mode:** clears [`time`, `time + extent`) on the target tracks,
+  as `overwriteEdit` does, with `splitIds`.
+- **Rejections:** each clip's target track must exist, be unlocked and match
+  its `trackKind`. A different payload version, invalid contents, or
+  keyframes that do not fit the clip or its track are rejected, and the paste
+  changes nothing.
+
 A missing or extra `splitIds` or `splitLinkIds` entry rejects with a linked-ID
 mismatch. A reused ID rejects as a duplicate. An edit that would separate the
 two clips of a transition is rejected. Nothing changes when an edit is

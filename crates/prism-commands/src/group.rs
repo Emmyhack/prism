@@ -8,7 +8,7 @@ use super::{ClipId, ClipRef, CommandError, Event, Project, RationalTime, Sequenc
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Validates a selection and adds every linked partner, grouped by track.
-fn expand_selection(
+pub(super) fn expand_selection(
     project: &Project,
     sequence_id: SequenceId,
     clips: &[ClipRef],

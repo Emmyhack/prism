@@ -1,3 +1,4 @@
+use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
@@ -420,6 +421,8 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         link_id: Option<Uuid>,
     },
+    /// Paste a clipboard payload in insert or overwrite mode.
+    PasteClips(PasteClipsDto),
     /// Remove material in a range on target tracks, leaving a gap.
     LiftRange(RangeDto),
     /// Lift a range on target tracks, then close the gap under the ripple rule.
@@ -1178,6 +1181,7 @@ impl Operation {
                 split_ids: split_ids.into_iter().map(Into::into).collect(),
                 link_id: link_id.map(LinkId::from_uuid),
             },
+            Self::PasteClips(paste) => paste.into_command()?,
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,
         })
