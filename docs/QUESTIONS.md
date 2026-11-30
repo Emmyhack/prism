@@ -1,5 +1,90 @@
 # Open questions
 
+## Task 8 audio pipeline contract
+
+Resolved 2026-11-30: the proposed contract below was approved as written, and
+`cpal` was approved as the device-output dependency. It is now authoritative
+for Task 8.
+
+Which semantics should be authoritative for the Task 8 native audio pipeline?
+
+Today export mixes audio inside an FFmpeg filtergraph (`volume` and `amix`,
+centre pan only), Studio plays audio through an `FFplay` subprocess whose
+reported position is the playback clock, and `prism-audio` holds offline mixing,
+pan, fade and meter primitives that no device path uses. Tracks persist only
+`muted`; there is no track gain, pan, solo or clip fade. The brief requires that
+export uses the same mix as playback, so the mix must move out of the FFmpeg
+graph into one Rust renderer shared by both paths.
+
+Proposed contract:
+
+1. **Format.** The mix runs at 48 kHz, interleaved stereo `f32`. Sources are
+   resampled on decode; mono sources feed both channels equally.
+2. **Decoded buffers.** Audio is decoded through the existing bounded `FFmpeg`
+   subprocess path to raw 48 kHz stereo `f32le`, in chunks keyed by source
+   fingerprint and output format and held in a bounded in-memory cache with
+   prefetch ahead of the playhead, generation-based stale rejection and
+   cooperative cancellation. No new decoder dependency; ADR-013's
+   library decoder remains the later video path and does not block Task 8.
+3. **One mix renderer** in `prism-audio`: `render(plan, start_sample, out)`
+   fills any block of the timeline mix from decoded buffers. It is pure and
+   deterministic, so playback and export produce bit-identical PCM for the
+   same project and range. Signal order per clip: source samples, clip gain
+   (the existing `AudioGain` keyframe automation, default 1, evaluated per
+   sample by the existing curve rules), clip fade in/out; then per track: track gain, pan
+   (the existing `StereoGainPan` law), mute/solo; then sum into the master bus,
+   master gain. No limiter: overs are shown by the meters and clip at export
+   encode only.
+4. **Persisted controls** (schema migration; existing projects get neutral
+   values): track `gain` (linear, 0 to 4, default 1), track `pan` (-1 to 1,
+   default 0), track `solo` (default false), clip `fade_in` and `fade_out`
+   (exact `RationalTime`, default zero, linear in amplitude, sum no longer than
+   the clip), sequence `master_gain` (linear, default 1). Commands
+   `SetTrackGain`, `SetTrackPan`, `SetTrackSolo`, `SetClipFades`,
+   `SetMasterGain`, with protocol DTOs and Python/JavaScript/TypeScript
+   builders. Video tracks ignore audio controls.
+5. **Solo rule.** If any audio track is soloed, only soloed tracks are heard;
+   mute always wins over solo.
+6. **Export** feeds the rendered master mix to the encoder as raw PCM, replacing
+   the `volume`/`amix` graph. Existing export audio gates (peak 0.184210 and
+   -15.039 LUFS) must still pass, or any change must be explained in the PR.
+7. **Realtime playback.** A dedicated output thread pulls fixed blocks from the
+   renderer into the device callback through a bounded lock-free ring; the
+   callback does no allocation, locking, I/O or logging (ADR-010). Control
+   changes reach the renderer as project snapshots between blocks with a short
+   gain ramp to avoid clicks. `FFplay` audio is removed from playback once this
+   path passes its gates; subprocess video stays.
+8. **Clock and A/V sync.** The audio master clock is samples handed to the
+   device minus the device-reported output latency. Video presentation follows
+   that clock (existing scheduler). Evidence: an exact test against a simulated
+   device that consumes blocks at a fixed rate proves zero scheduling drift;
+   an ignored real-device test logs drift and latency over ten minutes on this
+   Mac. Speaker/display sync on approved hardware stays unqualified.
+9. **Meters.** Per-track and master peak and RMS from the existing
+   `StereoMeter`, published from the output thread through atomics about 30
+   times a second and shown in Studio's mixer. Peaks hold for one second.
+10. **Studio mixer UI.** Per-audio-track gain, pan, mute, solo and meter, a
+    master fader and meter, and clip fade handles in the inspector. All edits go
+    through the command engine.
+11. **Done condition evidence.** (a) A real-media test plays three audio sources
+    with video through the simulated device and checks sample-exact placement
+    against the video frame clock. (b) The playback renderer's PCM for a whole
+    sequence equals the export renderer's PCM exactly before encoding, and the
+    decoded exported AAC matches it within 0.1 LU integrated loudness and 0.5 dB
+    peak, with a null-test residual below -40 dBFS RMS after aligning the
+    encoder delay.
+
+**Dependency decision needed.** Realtime device output needs a cross-platform
+audio I/O library. Proposed: `cpal` (Apache-2.0, CoreAudio/WASAPI/ALSA,
+widely used). Alternatives: pipe the rendered mix into `FFplay` stdin (no new
+dependency, but no reliable device latency or clock, so the A/V sync evidence in
+item 8 would rest on `FFplay`'s reported position as today), or write native
+per-platform adapters (macOS first; much larger).
+
+Proposed order, one pull request each: persisted controls and commands with
+SDKs; decoded-buffer cache; shared mix renderer; export on the renderer;
+realtime output and clock; meters; Studio mixer UI; done-condition tests.
+
 ## Task 7 IDs for linked split and duplicate
 
 Resolved 2026-11-30: option (a), explicit IDs. The user delegated the choice;
