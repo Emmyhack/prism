@@ -26,7 +26,7 @@ DTOs convert explicitly at boundaries and cannot be used as domain objects.
 ## Initial crate boundaries
 
 | Crate | Responsibility | Must not depend on |
-|---|---|---|
+| --- | --- | --- |
 | `prism-core` | typed IDs and stable primitives | UI, media, serialization |
 | `prism-timeline` | exact time and timeline algorithms | UI, codecs |
 | `prism-project` | authoritative aggregate and invariants | UI, persistence formats |
