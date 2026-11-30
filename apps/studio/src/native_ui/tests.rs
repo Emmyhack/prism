@@ -1148,7 +1148,12 @@ fn source_append_keeps_av_streams_aligned_and_undoes_atomically()
         RationalTime::new(1, 2)?,
         RationalTime::new(1, 1)?,
     )?;
-    assert_eq!(commands.len(), 2);
+    // Video, audio, and the link that keeps them editing together.
+    assert_eq!(commands.len(), 3);
+    assert!(matches!(
+        commands[2],
+        prism_commands::Command::LinkClips { .. }
+    ));
     let outcome = prism_commands::CommandEngine::execute_transaction(
         &mut project,
         "Append source range",
@@ -1165,7 +1170,13 @@ fn source_append_keeps_av_streams_aligned_and_undoes_atomically()
         assert_eq!(track.clips[1].source_start, RationalTime::new(1, 2)?);
         assert_eq!(track.clips[1].source_duration, RationalTime::new(1, 1)?);
     }
+    let appended = sequence.tracks[0].clips[1].id;
+    assert_eq!(
+        project.link_of_clip(appended).map(|link| link.clips.len()),
+        Some(2)
+    );
     outcome.undo.apply(&mut project)?;
+    assert_eq!(project.clip_links().count(), 0);
     assert!(
         project
             .sequences

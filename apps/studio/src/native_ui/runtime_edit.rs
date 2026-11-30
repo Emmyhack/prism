@@ -415,15 +415,13 @@ impl NativeExportRuntime {
                 .nth(index)
                 .ok_or_else(|| "Selected clip is no longer available".to_owned())?;
             match command {
-                "timeline.split" => Command::SplitClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    clip_id: clip.id,
-                    right_clip_id: ClipId::new(),
-                    timeline_position: self.playhead.get(),
-                    linked_ids: Vec::new(),
-                    new_link_id: None,
-                },
+                "timeline.split" => super::link_edits::split_command(
+                    project,
+                    sequence,
+                    track.id,
+                    clip,
+                    self.playhead.get(),
+                ),
                 "timeline.ripple_delete" => Command::RippleDelete {
                     sequence_id: sequence.id,
                     track_id: track.id,

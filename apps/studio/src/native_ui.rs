@@ -3,8 +3,10 @@
 use crate::stream_preview::{StreamControl, StreamPreview};
 use crate::view_preferences::ViewPreferences;
 use prism_cache::{CacheError, CacheEvictionPolicy, CacheEvictionWorker, CacheLayout};
-use prism_commands::{Command, CommandEngine, UndoRecord};
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
+use prism_commands::{Command, CommandEngine, EditPlacement, UndoRecord};
+use prism_core::{
+    ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId,
+};
 use prism_export::{ExportPreset, SequenceMp4ExportRequest};
 use prism_media::{
     FfmpegProxyGenerator, FfmpegReferenceDecoder, FfprobeInspector, MediaArtifactKind,
@@ -493,22 +495,22 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
         .next()
         .ok_or("Open a sequence first")?;
     let mut commands = Vec::new();
+    // A linked split also splits its straddling partners, so each group is
+    // split once, through its first straddling member.
+    let mut covered = BTreeSet::new();
     for track in sequence.tracks.iter().filter(|track| !track.locked) {
         for clip in &track.clips {
             let end = clip
                 .timeline_start
                 .checked_add(clip.source_duration)
                 .map_err(|e| e.to_string())?;
-            if position > clip.timeline_start && position < end {
-                commands.push(Command::SplitClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    clip_id: clip.id,
-                    right_clip_id: ClipId::new(),
-                    timeline_position: position,
-                    linked_ids: Vec::new(),
-                    new_link_id: None,
-                });
+            if position > clip.timeline_start && position < end && covered.insert(clip.id) {
+                let command =
+                    link_edits::split_command(project, sequence, track.id, clip, position);
+                if let Command::SplitClip { linked_ids, .. } = &command {
+                    covered.extend(linked_ids.iter().map(|entry| entry.clip_id));
+                }
+                commands.push(command);
             }
         }
     }
@@ -535,6 +537,31 @@ fn aligned_av_commands(
         .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
         .nth(usize::try_from(index).map_err(|_| "Select a timeline clip first")?)
         .ok_or("Selected clip is no longer available")?;
+    if project.link_of_clip(clip.id).is_some() {
+        // The engine applies these edits to the whole link group.
+        return match action {
+            "timeline.split_av" => Ok(vec![link_edits::split_command(
+                project, sequence, track.id, clip, position,
+            )]),
+            "timeline.move_av" => Ok(vec![Command::MoveClip {
+                sequence_id: sequence.id,
+                track_id: track.id,
+                clip_id: clip.id,
+                timeline_start: position,
+            }]),
+            "timeline.delete_av" => Ok(vec![Command::DeleteClip {
+                sequence_id: sequence.id,
+                track_id: track.id,
+                clip_id: clip.id,
+            }]),
+            "timeline.ripple_delete_av" => Ok(vec![Command::RippleDelete {
+                sequence_id: sequence.id,
+                track_id: track.id,
+                clip_id: clip.id,
+            }]),
+            _ => Err("Unsupported linked A/V edit".into()),
+        };
+    }
     let matches = sequence
         .tracks
         .iter()
@@ -599,6 +626,13 @@ fn aligned_av_companion_index(project: &Project, index: i32) -> Option<usize> {
         .iter()
         .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
         .nth(selected)?;
+    if let Some(link) = project.link_of_clip(clip.id) {
+        return sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .position(|other| other.id != clip.id && link.clips.contains(&other.id));
+    }
     let matches = sequence
         .tracks
         .iter()
@@ -670,6 +704,15 @@ fn duplicate_selected_commands(project: &Project, index: i32) -> Result<Vec<Comm
             .max()
             .unwrap_or(RationalTime::ZERO)
     };
+    if project.link_of_clip(clip.id).is_some() {
+        return Ok(vec![link_edits::duplicate_command(
+            project,
+            sequence,
+            track.id,
+            clip,
+            timeline_start,
+        )]);
+    }
     let mut targets = vec![(track, clip)];
     if let Some(companion) = companion {
         targets.push(clips[companion]);
@@ -709,7 +752,11 @@ fn slip_selected_commands(
         .copied()
         .ok_or_else(|| "Selected clip unavailable".to_owned())?;
     let mut targets = vec![(track.id, clip.id)];
-    if let Some(companion) = aligned_av_companion_index(project, index) {
+    let peers = link_edits::linked_peers(project, sequence, clip.id);
+    if !peers.is_empty() {
+        // Slip does not follow links in the engine; Studio slips each member.
+        targets.extend(peers.iter().map(|(track_id, peer)| (*track_id, peer.id)));
+    } else if let Some(companion) = aligned_av_companion_index(project, index) {
         let (track, clip) = clips[companion];
         targets.push((track.id, clip.id));
     }
@@ -741,6 +788,7 @@ fn append_source_commands(
     }
     let timeline_start = sequence.duration().map_err(|error| error.to_string())?;
     let mut commands = Vec::new();
+    let mut placed = Vec::new();
     for kind in [TrackKind::Video, TrackKind::Audio]
         .into_iter()
         .filter(|kind| {
@@ -763,14 +811,23 @@ fn append_source_commands(
                 },
                 |track| track.id,
             );
+        let id = ClipId::new();
+        placed.push(id);
         commands.push(Command::InsertClip {
             sequence_id: sequence.id,
             track_id,
-            id: ClipId::new(),
+            id,
             media_id,
             timeline_start,
             source_start,
             source_duration,
+        });
+    }
+    if placed.len() >= 2 {
+        commands.push(Command::LinkClips {
+            sequence_id: sequence.id,
+            link_id: LinkId::new(),
+            clip_ids: placed,
         });
     }
     Ok(commands)
@@ -803,12 +860,6 @@ fn source_edit_commands(
     let end = position
         .checked_add(source_duration)
         .map_err(|e| e.to_string())?;
-    if !sequence.transitions.is_empty() {
-        return Err(
-            "Insert/Overwrite with transitions is not supported yet; remove the transitions first"
-                .into(),
-        );
-    }
     if !project.media.contains_key(&media_id) {
         return Err("Selected source is unavailable".into());
     }
@@ -818,22 +869,38 @@ fn source_edit_commands(
     }
     let mut commands = Vec::new();
     let destinations = source_edit_destinations(sequence, video, audio, &mut commands)?;
-    if overwrite {
-        plan_source_overwrite(sequence, &destinations, position, end, &mut commands)?;
-    } else {
-        plan_source_insert(sequence, position, end, source_duration, &mut commands)?;
-    }
-    for track_id in destinations {
-        commands.push(Command::InsertClip {
-            sequence_id: sequence.id,
-            track_id,
-            id: ClipId::new(),
+    let placements: Vec<EditPlacement> = destinations
+        .iter()
+        .map(|track_id| EditPlacement {
+            track_id: *track_id,
+            clip_id: ClipId::new(),
             media_id,
-            timeline_start: position,
             source_start,
             source_duration,
-        });
-    }
+        })
+        .collect();
+    let link_id = (placements.len() >= 2).then(LinkId::new);
+    commands.push(if overwrite {
+        Command::OverwriteEdit {
+            sequence_id: sequence.id,
+            time: position,
+            split_ids: link_edits::overwrite_split_ids(sequence, &destinations, position, end),
+            placements,
+            link_id,
+        }
+    } else {
+        let split_ids = link_edits::insert_split_ids(sequence, position);
+        Command::InsertEdit {
+            sequence_id: sequence.id,
+            time: position,
+            split_link_ids: link_edits::insert_split_link_ids(
+                project, sequence, position, &split_ids,
+            ),
+            split_ids,
+            placements,
+            link_id,
+        }
+    });
     Ok(commands)
 }
 
@@ -864,119 +931,6 @@ fn source_edit_destinations(
             Ok(id)
         })
         .collect()
-}
-
-fn plan_source_overwrite(
-    sequence: &Sequence,
-    destinations: &[TrackId],
-    position: RationalTime,
-    end: RationalTime,
-    commands: &mut Vec<Command>,
-) -> Result<(), String> {
-    for track in sequence
-        .tracks
-        .iter()
-        .filter(|track| destinations.contains(&track.id))
-    {
-        for clip in &track.clips {
-            let clip_end = clip
-                .timeline_start
-                .checked_add(clip.source_duration)
-                .map_err(|error| error.to_string())?;
-            if clip.timeline_start >= end || clip_end <= position {
-                continue;
-            }
-            commands.push(Command::DeleteClip {
-                sequence_id: sequence.id,
-                track_id: track.id,
-                clip_id: clip.id,
-            });
-            if clip.timeline_start < position {
-                commands.push(Command::InsertClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    id: clip.id,
-                    media_id: clip.media_id,
-                    timeline_start: clip.timeline_start,
-                    source_start: clip.source_start,
-                    source_duration: position
-                        .checked_sub(clip.timeline_start)
-                        .map_err(|error| error.to_string())?,
-                });
-            }
-            if clip_end > end {
-                commands.push(Command::InsertClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    id: if clip.timeline_start < position {
-                        ClipId::new()
-                    } else {
-                        clip.id
-                    },
-                    media_id: clip.media_id,
-                    timeline_start: end,
-                    source_start: clip
-                        .source_start
-                        .checked_add(
-                            end.checked_sub(clip.timeline_start)
-                                .map_err(|error| error.to_string())?,
-                        )
-                        .map_err(|error| error.to_string())?,
-                    source_duration: clip_end
-                        .checked_sub(end)
-                        .map_err(|error| error.to_string())?,
-                });
-            }
-        }
-    }
-    Ok(())
-}
-
-fn plan_source_insert(
-    sequence: &Sequence,
-    position: RationalTime,
-    end: RationalTime,
-    source_duration: RationalTime,
-    commands: &mut Vec<Command>,
-) -> Result<(), String> {
-    // Move from the end backwards so each intermediate command stays overlap-free.
-    for track in sequence.tracks.iter().filter(|track| !track.locked) {
-        for clip in track.clips.iter().rev() {
-            let clip_end = clip
-                .timeline_start
-                .checked_add(clip.source_duration)
-                .map_err(|error| error.to_string())?;
-            if clip.timeline_start >= position {
-                commands.push(Command::MoveClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    clip_id: clip.id,
-                    timeline_start: clip
-                        .timeline_start
-                        .checked_add(source_duration)
-                        .map_err(|error| error.to_string())?,
-                });
-            } else if clip_end > position {
-                let right = ClipId::new();
-                commands.push(Command::SplitClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    clip_id: clip.id,
-                    right_clip_id: right,
-                    timeline_position: position,
-                    linked_ids: Vec::new(),
-                    new_link_id: None,
-                });
-                commands.push(Command::MoveClip {
-                    sequence_id: sequence.id,
-                    track_id: track.id,
-                    clip_id: right,
-                    timeline_start: end,
-                });
-            }
-        }
-    }
-    Ok(())
 }
 
 fn media_usage(project: &Project) -> BTreeMap<MediaAssetId, usize> {
@@ -1032,6 +986,11 @@ fn aligned_av_range_commands(
     {
         return Err("The requested A/V range exceeds the original source duration".into());
     }
+    if let Some(commands) =
+        linked_range_commands(project, index, timeline_start, source_start, duration)?
+    {
+        return Ok(commands);
+    }
     aligned_av_commands(project, index, "timeline.move_av", timeline_start)?
         .into_iter()
         .map(|command| {
@@ -1055,6 +1014,63 @@ fn aligned_av_range_commands(
             }
         })
         .collect()
+}
+
+/// A linked group changes its source range together: trims only carry timeline
+/// deltas to partners, so Studio unlinks, trims every aligned member and
+/// relinks under the same ID in one transaction. `None` for unlinked clips.
+fn linked_range_commands(
+    project: &Project,
+    index: i32,
+    timeline_start: RationalTime,
+    source_start: RationalTime,
+    duration: RationalTime,
+) -> Result<Option<Vec<Command>>, String> {
+    let Some(sequence) = project.sequences.values().next() else {
+        return Ok(None);
+    };
+    let Some((track, clip)) = usize::try_from(index).ok().and_then(|index| {
+        sequence
+            .tracks
+            .iter()
+            .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
+            .nth(index)
+    }) else {
+        return Ok(None);
+    };
+    let Some(link) = project.link_of_clip(clip.id) else {
+        return Ok(None);
+    };
+    let peers = link_edits::linked_peers(project, sequence, clip.id);
+    if peers.iter().any(|(_, peer)| {
+        peer.timeline_start != clip.timeline_start
+            || peer.source_start != clip.source_start
+            || peer.source_duration != clip.source_duration
+    }) {
+        return Err("Linked clips are not aligned; edit their ranges individually".into());
+    }
+    let mut commands = vec![Command::UnlinkClips {
+        sequence_id: sequence.id,
+        link_id: link.id,
+    }];
+    for (track_id, clip_id) in std::iter::once((track.id, clip.id))
+        .chain(peers.iter().map(|(track_id, peer)| (*track_id, peer.id)))
+    {
+        commands.push(Command::TrimClip {
+            sequence_id: sequence.id,
+            track_id,
+            clip_id,
+            timeline_start,
+            source_start,
+            source_duration: duration,
+        });
+    }
+    commands.push(Command::LinkClips {
+        sequence_id: sequence.id,
+        link_id: link.id,
+        clip_ids: link.clips.iter().copied().collect(),
+    });
+    Ok(Some(commands))
 }
 
 // A selected clip outside the playhead matches its source In point.
@@ -1238,6 +1254,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 }
 
 mod launcher;
+mod link_edits;
 mod preview;
 mod project;
 mod project_edit;
@@ -1260,6 +1277,8 @@ use project_edit::{bind_editor_callbacks, insert_media_into_project, insert_vide
 pub use preview::NativeUiError;
 pub use project_edit::launch;
 
+#[cfg(test)]
+mod link_edit_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
