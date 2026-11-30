@@ -1253,6 +1253,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_timeline_offset(0.0);
 }
 
+mod clipboard;
 mod launcher;
 mod link_edits;
 mod snapping;
