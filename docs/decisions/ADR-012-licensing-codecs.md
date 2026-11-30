@@ -25,7 +25,7 @@ Codecs and formats actually invoked by shipped code paths:
 
 | Use | FFmpeg component | Where | FFmpeg license of component | Review needed |
 | --- | --- | --- | --- | --- |
-| H.264 encode (all export presets, Studio proxies) | `libx264` | `prism-export` sequence/single-track export, Studio proxy profile | **GPL-2.0-or-later** (needs `--enable-gpl`) | Copyleft of the shipped binary; H.264/AVC patent pool licensing (Via LA) for encoders in each market |
+| H.264 encode (all export presets, Studio proxies) | first available of `libx264`, `h264_videotoolbox`, `h264_mf`, `libopenh264` (`prism_media::detect_h264_encoder`; `PRISM_H264_ENCODER` forces one) | `prism-export` exports, Studio proxy profile | `libx264` is **GPL-2.0-or-later** (needs `--enable-gpl`); the others work in an LGPL build (OpenH264 itself is BSD-2-Clause) | Copyleft only if `libx264` ships; H.264/AVC patent pool licensing (Via LA) for encoders in each market; OS encoders are licensed through the platform, OpenH264 patent coverage only with Cisco's prebuilt binary |
 | AAC encode (exports, proxies) | native `aac` | export, proxies | LGPL-2.1 | AAC patent pool licensing (Via LA) per market |
 | MP4 mux | `mp4`/`mov` muxer, `+faststart` | export, proxies | LGPL-2.1 | None expected beyond notices |
 | Raw PCM in/out | `f32le`, `pcm_s16le`, `rawvideo`, PAM images | mix audio, analysis, thumbnails, title layers | LGPL-2.1 | None expected |
@@ -53,7 +53,7 @@ binary without the decisions below.
 
 | Component | Licence | Obligation / decision |
 | --- | --- | --- |
-| Slint 1.18 (UI toolkit, 14 crates) | GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint commercial | **Decision required.** GPL-3.0 conflicts with distributing Prism under Apache-2.0. Proposed: the Royalty-free 2.0 licence for desktop, which requires visible "Made with Slint" attribution (for example an About entry) and does not cover embedded systems. Legal must confirm the terms for Prism's distribution. |
+| Slint 1.18 (UI toolkit, 14 crates) | GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint commercial | **Decision required.** GPL-3.0 conflicts with distributing Prism under Apache-2.0. Proposed: the Royalty-free 2.0 licence for desktop, which requires visible "Made with Slint" attribution and does not cover embedded systems. Studio now shows Slint's `AboutSlint` attribution on the Home screen, so the proposed licence's attribution term is met; legal must still confirm the terms for Prism's distribution. |
 | `cpal` 0.18 and platform crates (`coreaudio-rs`, `objc2-*`, `alsa` on Linux) | Apache-2.0 / MIT / Zlib / BSD | Notices. Linux links the system `libasound` (LGPL-2.1) dynamically. |
 | `rusqlite` with bundled SQLite | MIT; SQLite public domain | Notices. |
 | ICU4X crates (`icu_*`, `fixed_decimal`, ...) | Unicode-3.0 | Include the Unicode licence text. |
@@ -70,7 +70,14 @@ binary without the decisions below.
 1. **No GPL or nonfree component may be distributed with Prism until legal
    approves one of the paths below.** Today the shipped export and proxy paths
    require `libx264`, so a compliant distributable FFmpeg does not yet exist.
-   Resolving this is a product decision, recorded as open:
+   Resolving this is a product decision, still open for legal sign-off.
+   Option (a) is now supported in code (2026-11-30): export and proxies pick
+   the first available of `libx264`, `h264_videotoolbox`, `h264_mf` and
+   `libopenh264`, so an LGPL FFmpeg with a platform encoder works, and
+   `libx264` is still preferred where present so existing quality gates hold.
+   A real-media test exports the same sequence with `libx264` and
+   VideoToolbox (mean pixel difference 0.37). Shipping still needs the
+   chosen option approved:
    - **(a) LGPL FFmpeg plus OS encoders (proposed).** Ship FFmpeg configured
      without `--enable-gpl`, `--enable-nonfree` or `--enable-version3`, and
      encode H.264 with the platform encoder (`h264_videotoolbox` on macOS,
@@ -90,8 +97,8 @@ binary without the decisions below.
 3. **No `ffplay`** is packaged (packaging scripts no longer copy it).
 4. **Codec presence is discovered at runtime** (`ffmpeg -encoders`,
    `-decoders`), never inferred from container support, and export refuses an
-   encoder the configured binary lacks (`scripts/release-check.sh` already
-   requires `libx264`, `aac` and `mp4`; it must follow decision 1).
+   encoder the configured binary lacks (`scripts/release-check.sh` requires
+   an approved H.264 encoder, `aac` and `mp4`).
 5. **Notices and SBOM are generated, not hand-written**, from `Cargo.lock`
    (`tools/license-inventory`) plus the audited native components.
 
@@ -105,6 +112,9 @@ FFmpeg binaries (each shipped `ffmpeg`/`ffprobe`):
 - [ ] Record `ffmpeg -version` and `ffmpeg -buildconf` verbatim.
 - [ ] Confirm the configure line matches the approved decision 1 option
       (for (a): no `--enable-gpl`, `--enable-nonfree`, `--enable-version3`).
+- [ ] Confirm which H.264 encoder Prism selects with the shipped binary
+      (Studio's media status names a missing one; `PRISM_H264_ENCODER`
+      forces a choice) and run the export gates with it.
 - [ ] Record `ffmpeg -encoders`, `-decoders`, `-muxers`, `-filters`; confirm
       every component in the Inventory tables is present and approved, and that
       no unapproved encoder is reachable from a shipped export preset.

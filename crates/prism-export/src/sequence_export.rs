@@ -459,6 +459,7 @@ impl BasicMp4Exporter {
             guard.path(),
             title_layers.paths(),
             mix_audio.as_ref().map(MixAudioFile::path),
+            self.h264()?,
         )?;
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
@@ -600,6 +601,7 @@ fn build_arguments(
     output: &std::path::Path,
     title_layers: &[PathBuf],
     mix_audio: Option<&Path>,
+    h264: prism_media::H264Encoder,
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
     let mut next_input = 0_usize;
@@ -700,15 +702,12 @@ fn build_arguments(
     arguments.extend([
         OsString::from("-r"),
         OsString::from(rate(request.frame_rate)),
-        OsString::from("-c:v"),
-        OsString::from("libx264"),
-        OsString::from("-profile:v"),
-        OsString::from("high"),
-        OsString::from("-pix_fmt"),
-        OsString::from("yuv420p"),
-        OsString::from("-b:v"),
-        OsString::from(format!("{}k", request.video_bitrate_kbps)),
     ]);
+    arguments.extend(
+        h264.bitrate_arguments(request.video_bitrate_kbps)
+            .into_iter()
+            .map(OsString::from),
+    );
     if mix_input.is_some() {
         arguments.extend([
             OsString::from("-c:a"),
