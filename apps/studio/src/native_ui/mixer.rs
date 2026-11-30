@@ -113,13 +113,25 @@ fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
 
 /// Rebuilds the Mixer rows and master gain from the project.
 pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
+    let names = project
+        .sequences
+        .values()
+        .next()
+        .map(|sequence| super::track_layout::placements(&sequence.tracks))
+        .unwrap_or_default();
     let rows: Vec<MixerTrackItem> = audio_tracks(project)
         .into_iter()
         .map(|(row, track)| {
             let controls = project.track_audio(track.id);
             MixerTrackItem {
                 track_index: i32::try_from(row).unwrap_or(-1),
-                name: format!("A{}", row + 1).into(),
+                name: names
+                    .get(row)
+                    .map_or_else(
+                        || format!("A{}", row + 1),
+                        |placement| placement.name.clone(),
+                    )
+                    .into(),
                 gain_db: gain_db_text(controls.gain).into(),
                 pan: pan_text(controls.pan).into(),
                 muted: track.muted,

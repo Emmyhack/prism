@@ -327,8 +327,8 @@ impl NativeExportRuntime {
             "timeline.delete_marker" => self.delete_marker(ui),
             "timeline.toggle_dissolve" => self.toggle_dissolve(ui),
             "timeline.duplicate" => self.duplicate_clip(ui),
-            "timeline.track_up" => self.change_track(ui, ui.get_selected_track_index(), "up"),
-            "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "down"),
+            "timeline.track_up" => self.change_track(ui, ui.get_selected_track_index(), "raise"),
+            "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
                 ui.set_feedback(

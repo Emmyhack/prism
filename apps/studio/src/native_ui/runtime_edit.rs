@@ -885,25 +885,15 @@ impl NativeExportRuntime {
                     track_id: track.id,
                     visible: !track.visible,
                 },
-                "up" | "down" => {
-                    let current = usize::try_from(index).map_err(|e| e.to_string())?;
-                    let destination_index = if action == "up" {
-                        current
-                            .checked_sub(1)
-                            .ok_or_else(|| "Track is already first".to_owned())?
-                    } else {
-                        let next = current + 1;
-                        if next >= sequence.tracks.len() {
-                            return Err("Track is already last".to_owned());
-                        }
-                        next
-                    };
-                    Command::ReorderTrack {
-                        sequence_id: sequence.id,
-                        track_id: track.id,
-                        destination_index,
-                    }
-                }
+                "up" | "down" | "raise" | "lower" => Command::ReorderTrack {
+                    sequence_id: sequence.id,
+                    track_id: track.id,
+                    destination_index: super::track_layout::destination(
+                        &sequence.tracks,
+                        usize::try_from(index).map_err(|e| e.to_string())?,
+                        action,
+                    )?,
+                },
                 _ => return Err("Unknown track action".to_owned()),
             };
             (operation, selected_clip_id)

@@ -779,6 +779,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         Ok(())
     };
     super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
+    super::familiarity_tests::exercise(&ui, &runtime)?;
     runtime.add_title(&ui)?;
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);

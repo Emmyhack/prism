@@ -449,3 +449,20 @@ ADR-013 library decoder makes per-frame CPU composition through the shared
 renderer possible; (c) accept the limitation for alpha. Recommendation: (b),
 because (a) adds a second expression-based rendering path that could drift from
 export, which section 6 of the brief forbids.
+
+## Recent projects on Home
+
+Other editors list recent projects on their start screen, and the UI
+familiarity audit (`docs/development/UI_FAMILIARITY.md`, item 8) recommends
+it. Prism has no app-level settings today: every saved preference lives with
+its project. A recent list needs a small file outside any project, holding
+absolute paths to the user's projects.
+
+Options: (a) a JSON file in the platform config folder (macOS
+`~/Library/Application Support/Prism`, Windows `%APPDATA%\Prism`, Linux
+`$XDG_CONFIG_HOME/prism` or `~/.config/prism`), written atomically, capped at 10
+entries, with entries for missing files shown as missing rather than removed;
+(b) no persistent list, only the current project, as now. Recommendation: (a),
+with a "Clear recent projects" item in the File menu, because a recent list is
+expected and the paths stay on the user's machine. It needs no new dependency.
+
