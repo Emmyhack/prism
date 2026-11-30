@@ -238,3 +238,29 @@ fn deletes_selection_with_partners_keyframes_and_links() -> Result<(), Box<dyn s
     assert_eq!(fixture.project.clip_links().count(), 1);
     Ok(())
 }
+
+#[test]
+fn dragged_selection_snaps_to_other_edges_not_its_own() -> Result<(), Box<dyn std::error::Error>> {
+    let fixture = fixture()?;
+    let sequence = &fixture.project.sequences[&fixture.sequence_id];
+    let dragged = std::collections::BTreeSet::from([fixture.v[1]]);
+    let s = RationalTime::from_integer;
+    // v1 (2-4 s) is excluded; v0 and the audio clip still end at 2 s.
+    assert_eq!(
+        sequence.snap_targets(&dragged)?,
+        vec![s(0), s(2), s(6), s(8)]
+    );
+    let tolerance = RationalTime::new(1, 4)?;
+    let targets = sequence.snap_targets(&dragged)?;
+    // Dropping v1's start near 5.9 s snaps to v2's start at 6 s.
+    assert_eq!(
+        prism_timeline::snap_to_nearest(RationalTime::new(59, 10)?, &targets, tolerance)?,
+        Some(s(6))
+    );
+    // Its own old start at 4 s is not a target, so 4.1 s stays unsnapped.
+    assert_eq!(
+        prism_timeline::snap_to_nearest(RationalTime::new(41, 10)?, &targets, tolerance)?,
+        None
+    );
+    Ok(())
+}

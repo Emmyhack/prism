@@ -2,6 +2,7 @@
 
 mod links;
 mod multicam;
+mod snapping;
 
 pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
