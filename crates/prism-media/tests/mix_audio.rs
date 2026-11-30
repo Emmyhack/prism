@@ -174,3 +174,26 @@ fn stereo_48k_source_keeps_channels_and_chunks_exactly() -> TestResult {
     assert!(matches!(result, Err(MediaError::OperationCancelled)));
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and the generated media fixture"]
+fn aac_windows_inside_and_after_the_priming_delay_align_with_one_decode() -> TestResult {
+    let ffmpeg = std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?;
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let decoder = FfmpegReferenceDecoder::new(ffmpeg);
+    // The fixture's audio is one second of mono AAC with 1,024 priming samples.
+    let whole = decode(&decoder, &fixture, 1, 0, RATE, 0)?;
+    assert_eq!(whole.len(), RATE * 2);
+    for start in [1_usize, 480, 1_023, 1_024, 1_200, 4_800, 24_000] {
+        let window = decode(&decoder, &fixture, 1, u64::try_from(start)?, 4_800, 4_800)?;
+        assert_eq!(window.len(), 4_800 * 2, "window at {start}");
+        let worst = window
+            .iter()
+            .zip(&whole[start * 2..])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(worst < 1e-4, "window at {start} differs by {worst}");
+    }
+    Ok(())
+}

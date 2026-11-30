@@ -28,8 +28,9 @@ pub struct MixAudioRequest<'a> {
     pub start_frame: u64,
     /// Number of output frames wanted; fewer are returned at end of stream.
     pub frames: usize,
-    /// Frames decoded before `start_frame` and discarded, so resampler state
-    /// is warm and adjacent windows join without a discontinuity.
+    /// How far before `start_frame` decoding begins, so decoder and
+    /// resampler state are warm and adjacent windows join smoothly. The
+    /// window is then cut at `start_frame` by source timestamp.
     pub preroll_frames: usize,
 }
 
@@ -46,8 +47,12 @@ impl FfmpegReferenceDecoder {
     /// Decodes one window of a source audio stream to interleaved 48 kHz
     /// stereo `f32`, with a deadline and caller cancellation.
     ///
-    /// The window starts exactly at `start_frame` (seeking at source sample
-    /// precision) and holds at most `frames` frames.
+    /// The window starts exactly at `start_frame` and holds at most `frames`
+    /// frames. Decoding seeks coarsely to `start_frame - preroll_frames` (or
+    /// decodes from the start of the file) and keeps source timestamps, then
+    /// cuts at `start_frame` by timestamp. Seeking straight to the start would
+    /// misplace windows that begin inside a codec's priming delay (an `-ss`
+    /// inside AAC's first 1,024 samples starts output at sample 1,024).
     ///
     /// # Errors
     ///
@@ -62,12 +67,8 @@ impl FfmpegReferenceDecoder {
             sample_rate: MIX_SAMPLE_RATE,
             max_samples: request.frames,
         };
-        let preroll = usize::try_from(request.start_frame)
-            .map_or(request.preroll_frames, |start| {
-                start.min(request.preroll_frames)
-            });
-        let total = request.frames.checked_add(preroll).ok_or_else(invalid)?;
-        let maximum = total
+        let maximum = request
+            .frames
             .checked_mul(MIX_CHANNELS * 4)
             .filter(|bytes| *bytes > 0 && *bytes <= MAX_REFERENCE_AUDIO_BYTES)
             .ok_or_else(invalid)?;
@@ -76,20 +77,25 @@ impl FfmpegReferenceDecoder {
         }
         let seek_frame = request
             .start_frame
-            .checked_sub(u64::try_from(preroll).map_err(|_| invalid())?)
-            .ok_or_else(invalid)?;
+            .saturating_sub(u64::try_from(request.preroll_frames).map_err(|_| invalid())?);
         let mapping = if request.source_channels == 1 {
             "pan=stereo|c0=c0|c1=c0,"
         } else {
             ""
         };
         let filter = format!(
-            "{mapping}aresample={MIX_SAMPLE_RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=end_sample={total}"
+            "{mapping}aresample={MIX_SAMPLE_RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=start={},asetpts=PTS-STARTPTS,atrim=end_sample={}",
+            frame_timestamp(request.start_frame),
+            request.frames
         );
         let selection = format!("0:a:{}", request.audio_ordinal);
         let mut command = Command::new(&self.executable);
+        command.args(["-v", "error"]);
+        if seek_frame > 0 {
+            command.args(["-ss", &frame_timestamp(seek_frame)]);
+        }
         command
-            .args(["-v", "error", "-ss", &frame_timestamp(seek_frame), "-i"])
+            .args(["-copyts", "-start_at_zero", "-i"])
             .arg(request.path)
             .args(["-map", &selection, "-af", &filter, "-f", "f32le", "pipe:1"]);
         let output = supervised_process::capture(&mut command, maximum, 65_536, control)?;
@@ -108,7 +114,6 @@ impl FfmpegReferenceDecoder {
         Ok(output
             .stdout
             .chunks_exact(4)
-            .skip(preroll * MIX_CHANNELS)
             .map(|bytes| {
                 let mut sample = [0_u8; 4];
                 sample.copy_from_slice(bytes);

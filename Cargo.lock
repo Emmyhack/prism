@@ -3744,6 +3744,7 @@ dependencies = [
  "prism-core",
  "prism-media",
  "prism-persistence",
+ "prism-playback",
  "prism-project",
  "prism-render",
  "prism-timeline",

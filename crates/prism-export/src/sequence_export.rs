@@ -1,12 +1,13 @@
 //! Complete multitrack sequence planning and feature-gated `FFmpeg` execution.
 
+use super::mix_export::MixAudioFile;
 use super::{
     BasicMp4Exporter, ExportCancellation, ExportError, ExportPreset, ExportReport,
-    SequenceExportSegment, SingleAudioTrackExportPlan, TemporaryExport, format_timestamp,
-    plan_single_audio_track, run_encoder, temporary_output_path, validate_output_path,
-    validate_temporary_output, validate_temporary_output_with_audio,
+    SingleAudioTrackExportPlan, TemporaryExport, format_timestamp, plan_single_audio_track,
+    run_encoder, temporary_output_path, validate_output_path, validate_temporary_output,
+    validate_temporary_output_with_audio,
 };
-use prism_audio::StereoGainPan;
+use prism_audio::MIX_SAMPLE_RATE;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_project::{
     ClipTransform, Project, Sequence, SequenceCanvas, Title, Track, TrackKind, Transition,
@@ -443,8 +444,22 @@ impl BasicMp4Exporter {
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
         let title_layers = TitleLayerFiles::render(&plan, request, guard.path(), cancellation)?;
-        let arguments =
-            build_arguments(project, &plan, request, guard.path(), title_layers.paths())?;
+        let mix_audio = MixAudioFile::render(
+            (&self.ffmpeg, &self.ffprobe),
+            project,
+            sequence_id,
+            plan.duration,
+            guard.path(),
+            cancellation,
+        )?;
+        let arguments = build_arguments(
+            project,
+            &plan,
+            request,
+            guard.path(),
+            title_layers.paths(),
+            mix_audio.as_ref().map(MixAudioFile::path),
+        )?;
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
         let output = run_encoder(command, cancellation)?;
@@ -455,7 +470,7 @@ impl BasicMp4Exporter {
             });
         }
         progress(90);
-        let report = if plan.audio_tracks.is_empty() {
+        let report = if mix_audio.is_none() {
             validate_temporary_output(&self.ffprobe, guard.path(), &request.output)?
         } else {
             validate_temporary_output_with_audio(&self.ffprobe, guard.path(), &request.output)?
@@ -584,6 +599,7 @@ fn build_arguments(
     request: &SequenceMp4ExportRequest,
     output: &std::path::Path,
     title_layers: &[PathBuf],
+    mix_audio: Option<&Path>,
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
     let mut next_input = 0_usize;
@@ -640,32 +656,6 @@ fn build_arguments(
         }
         video_inputs.push(track_inputs);
     }
-    let mut audio_inputs = Vec::new();
-    for audio in &plan.audio_tracks {
-        let mut inputs = Vec::new();
-        for segment in &audio.plan.segments {
-            match segment {
-                SequenceExportSegment::Gap { .. } => inputs.push(None),
-                SequenceExportSegment::Clip {
-                    media_id,
-                    source_start,
-                    duration,
-                    ..
-                } => {
-                    append_media_input(
-                        &mut arguments,
-                        project,
-                        *media_id,
-                        *source_start,
-                        *duration,
-                    )?;
-                    inputs.push(Some(next_input));
-                    next_input = next_input.saturating_add(1);
-                }
-            }
-        }
-        audio_inputs.push(inputs);
-    }
     let mut title_inputs = Vec::with_capacity(title_layers.len());
     for path in title_layers {
         arguments.extend([
@@ -681,15 +671,31 @@ fn build_arguments(
         title_inputs.push(next_input);
         next_input = next_input.saturating_add(1);
     }
-    let filter = build_filter(plan, request, &video_inputs, &audio_inputs, &title_inputs)?;
+    let mix_input = mix_audio.map(|path| {
+        arguments.extend([
+            OsString::from("-f"),
+            OsString::from("f32le"),
+            OsString::from("-ar"),
+            OsString::from(MIX_SAMPLE_RATE.to_string()),
+            OsString::from("-ch_layout"),
+            OsString::from("stereo"),
+            OsString::from("-i"),
+            path.as_os_str().to_owned(),
+        ]);
+        next_input
+    });
+    let filter = build_filter(plan, request, &video_inputs, &title_inputs)?;
     arguments.extend([
         OsString::from("-filter_complex"),
         OsString::from(filter),
         OsString::from("-map"),
         OsString::from("[outv]"),
     ]);
-    if !plan.audio_tracks.is_empty() {
-        arguments.extend([OsString::from("-map"), OsString::from("[outa]")]);
+    if let Some(input) = mix_input {
+        arguments.extend([
+            OsString::from("-map"),
+            OsString::from(format!("{input}:a:0")),
+        ]);
     }
     arguments.extend([
         OsString::from("-r"),
@@ -703,7 +709,7 @@ fn build_arguments(
         OsString::from("-b:v"),
         OsString::from(format!("{}k", request.video_bitrate_kbps)),
     ]);
-    if !plan.audio_tracks.is_empty() {
+    if mix_input.is_some() {
         arguments.extend([
             OsString::from("-c:a"),
             OsString::from("aac"),
@@ -753,7 +759,6 @@ fn build_filter(
     plan: &SequenceExportPlan,
     request: &SequenceMp4ExportRequest,
     video_inputs: &[Vec<Vec<usize>>],
-    audio_inputs: &[Vec<Option<usize>>],
     title_inputs: &[usize],
 ) -> Result<String, ExportError> {
     let mut filter = String::new();
@@ -913,57 +918,6 @@ fn build_filter(
     }
     let _ = write!(filter, "[{composed}]format=yuv420p[outv]");
 
-    if !plan.audio_tracks.is_empty() {
-        filter.push(';');
-        for (track_index, audio) in plan.audio_tracks.iter().enumerate() {
-            for (segment_index, segment) in audio.plan.segments.iter().enumerate() {
-                match (segment, audio_inputs[track_index][segment_index]) {
-                    (SequenceExportSegment::Gap { duration, .. }, None) => {
-                        let _ = write!(
-                            filter,
-                            "anullsrc=r=48000:cl=stereo:d={}[a{track_index}_{segment_index}];",
-                            format_timestamp(*duration)?
-                        );
-                    }
-                    (SequenceExportSegment::Clip { gain, .. }, Some(input)) => {
-                        let _ = write!(
-                            filter,
-                            "[{input}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={gain:.9},asetpts=PTS-STARTPTS[a{track_index}_{segment_index}];"
-                        );
-                    }
-                    _ => return Err(ExportError::InvalidTrackLayout),
-                }
-            }
-            for segment_index in 0..audio.plan.segments.len() {
-                let _ = write!(filter, "[a{track_index}_{segment_index}]");
-            }
-            let _ = write!(
-                filter,
-                "concat=n={}:v=0:a=1,apad=whole_dur={},atrim=duration={}[at{track_index}];",
-                audio.plan.segments.len(),
-                format_timestamp(plan.duration)?,
-                format_timestamp(plan.duration)?
-            );
-        }
-        let (left, right) = StereoGainPan::new().channel_gains();
-        if (left - right).abs() > f32::EPSILON {
-            return Err(ExportError::InvalidTrackLayout);
-        }
-        for track_index in 0..plan.audio_tracks.len() {
-            let _ = write!(
-                filter,
-                "[at{track_index}]volume={left:.9}[am{track_index}];"
-            );
-        }
-        for track_index in 0..plan.audio_tracks.len() {
-            let _ = write!(filter, "[am{track_index}]");
-        }
-        let _ = write!(
-            filter,
-            "amix=inputs={}:normalize=0:dropout_transition=0[outa]",
-            plan.audio_tracks.len()
-        );
-    }
     Ok(filter)
 }
 
