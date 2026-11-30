@@ -1,5 +1,5 @@
 use super::{
-    API_VERSION, AnimatedProperty, ClipId, ClipTransform, Command, Deserialize, Error,
+    API_VERSION, AnimatedProperty, ClipId, ClipRef, ClipTransform, Command, Deserialize, Error,
     KeyframeInterpolation, LinkId, MarkerId, MediaAssetId, ProtocolTransaction,
     ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest, RecipePermission, Request,
     RgbaColor, SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight,
@@ -359,6 +359,41 @@ pub enum Operation {
         /// Group to dissolve.
         link_id: Uuid,
     },
+    /// Move a multiselection, plus linked partners, by one exact delta.
+    MoveClips {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Distinct selected clips.
+        clips: Vec<ClipRefDto>,
+        /// Exact timeline delta; positive moves later.
+        delta: RationalTimeDto,
+    },
+    /// Delete a multiselection plus linked partners, leaving gaps.
+    DeleteClips {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Distinct selected clips.
+        clips: Vec<ClipRefDto>,
+    },
+}
+
+/// One clip addressed by its track, for multi-clip operations.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipRefDto {
+    /// Track holding the clip.
+    pub track_id: Uuid,
+    /// Clip identifier.
+    pub clip_id: Uuid,
+}
+
+impl From<ClipRefDto> for ClipRef {
+    fn from(value: ClipRefDto) -> Self {
+        Self {
+            track_id: TrackId::from_uuid(value.track_id),
+            clip_id: ClipId::from_uuid(value.clip_id),
+        }
+    }
 }
 
 /// Exact serialized time; floating-point seconds are intentionally unsupported.
@@ -978,6 +1013,19 @@ impl Operation {
             } => Command::UnlinkClips {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 link_id: LinkId::from_uuid(link_id),
+            },
+            Self::MoveClips {
+                sequence_id,
+                clips,
+                delta,
+            } => Command::MoveClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                clips: clips.into_iter().map(ClipRef::from).collect(),
+                delta: delta.try_into()?,
+            },
+            Self::DeleteClips { sequence_id, clips } => Command::DeleteClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                clips: clips.into_iter().map(ClipRef::from).collect(),
             },
         })
     }

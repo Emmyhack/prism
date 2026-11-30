@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation;
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -30,6 +30,12 @@ export interface DuplicateClipOperation { readonly type: "duplicateClip"; readon
 export interface RippleDeleteOperation { readonly type: "rippleDelete"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
 /** Groups two or more clips on distinct tracks so they edit together. */
 export interface LinkClipsOperation { readonly type: "linkClips"; readonly sequenceId: string; readonly linkId: string; readonly clipIds: readonly string[]; }
+/** One clip addressed by its track, for multi-clip operations. */
+export interface ClipRef { readonly trackId: string; readonly clipId: string; }
+/** Moves a multiselection (and linked partners) by one exact delta. */
+export interface MoveClipsOperation { readonly type: "moveClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; readonly delta: RationalTime; }
+/** Deletes a multiselection (and linked partners), leaving gaps. */
+export interface DeleteClipsOperation { readonly type: "deleteClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; }
 /** Dissolves a link group; its clips stay on the timeline. */
 export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly sequenceId: string; readonly linkId: string; }
 export type TransitionAlignment = "startAtCut" | "centered" | "endAtCut";
@@ -126,6 +132,17 @@ export function linkClips(sequenceId: string, linkId: string, clipIds: readonly 
   return { type: "linkClips", sequenceId, linkId, clipIds: [...clipIds] };
 }
 export function unlinkClips(sequenceId: string, linkId: string): UnlinkClipsOperation { return { type: "unlinkClips", sequenceId, linkId }; }
+function clipRefs(clips: readonly ClipRef[]): ClipRef[] {
+  if (clips.length === 0) throw new TypeError("a selection needs at least one clip");
+  if (new Set(clips.map((clip) => clip.clipId)).size !== clips.length) throw new TypeError("selected clips must be distinct");
+  return clips.map(({ trackId, clipId }) => ({ trackId, clipId }));
+}
+export function moveClips(sequenceId: string, clips: readonly ClipRef[], delta: RationalTime): MoveClipsOperation {
+  return { type: "moveClips", sequenceId, clips: clipRefs(clips), delta };
+}
+export function deleteClips(sequenceId: string, clips: readonly ClipRef[]): DeleteClipsOperation {
+  return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
+}
 export function addTransition(sequenceId: string, id: string, outgoingClip: string, incomingClip: string, duration: RationalTime, alignment: TransitionAlignment = "centered", kind: "dissolve" = "dissolve"): AddTransitionOperation {
   if (kind !== "dissolve") throw new TypeError("kind must be dissolve");
   return { type: "addTransition", sequenceId, id, outgoingClip, incomingClip, duration, alignment, kind };

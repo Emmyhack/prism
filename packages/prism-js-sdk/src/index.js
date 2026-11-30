@@ -117,6 +117,23 @@ export function linkClips({ sequenceId, linkId, clipIds }) {
   return { type: "linkClips", sequenceId, linkId, clipIds: [...clipIds] };
 }
 
+function clipRefs(clips) {
+  if (!Array.isArray(clips) || clips.length === 0) throw new TypeError("a selection needs at least one clip");
+  if (new Set(clips.map((clip) => clip.clipId)).size !== clips.length) throw new TypeError("selected clips must be distinct");
+  return clips.map(({ trackId, clipId }) => ({ trackId, clipId }));
+}
+
+/** Moves a multiselection (and linked partners) by one exact delta. */
+export function moveClips({ sequenceId, clips, delta }) {
+  if (!(delta instanceof RationalTime)) throw new TypeError("delta must be RationalTime");
+  return { type: "moveClips", sequenceId, clips: clipRefs(clips), delta: delta.toJSON() };
+}
+
+/** Deletes a multiselection (and linked partners), leaving gaps. */
+export function deleteClips({ sequenceId, clips }) {
+  return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
+}
+
 /** Dissolves a link group; its clips stay on the timeline. */
 export function unlinkClips({ sequenceId, linkId }) {
   return { type: "unlinkClips", sequenceId, linkId };

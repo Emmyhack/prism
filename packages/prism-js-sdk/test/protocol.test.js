@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, linkClips, moveClip, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, linkClips, moveClip, moveClips, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -130,4 +130,12 @@ test("emits validated link operations", () => {
   assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a"] }), /at least two/);
   assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a", "a"] }), /distinct/);
   assert.deepEqual(unlinkClips({ sequenceId: "s", linkId: "l" }), { type: "unlinkClips", sequenceId: "s", linkId: "l" });
+});
+
+test("emits validated group operations", () => {
+  const clips = [{ trackId: "t", clipId: "a" }, { trackId: "u", clipId: "b" }];
+  assert.deepEqual(moveClips({ sequenceId: "s", clips, delta: new RationalTime(-1, 2) }), { type: "moveClips", sequenceId: "s", clips, delta: { value: -1, timescale: 2 } });
+  assert.deepEqual(deleteClips({ sequenceId: "s", clips }), { type: "deleteClips", sequenceId: "s", clips });
+  assert.throws(() => deleteClips({ sequenceId: "s", clips: [] }), /at least one/);
+  assert.throws(() => moveClips({ sequenceId: "s", clips: [clips[0], clips[0]], delta: new RationalTime(1, 1) }), /distinct/);
 });

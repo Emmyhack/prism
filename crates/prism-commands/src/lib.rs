@@ -354,6 +354,32 @@ pub enum Command {
         /// Group to dissolve.
         link_id: LinkId,
     },
+    /// Moves a multiselection, plus linked partners, by one exact delta on
+    /// their own tracks, validated against the final layout.
+    MoveClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct selected clips.
+        clips: Vec<ClipRef>,
+        /// Exact timeline delta; positive moves later.
+        delta: RationalTime,
+    },
+    /// Deletes a multiselection plus linked partners, leaving gaps.
+    DeleteClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct selected clips.
+        clips: Vec<ClipRef>,
+    },
+}
+
+/// One clip addressed by its track, as used by multi-clip commands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ClipRef {
+    /// Track holding the clip.
+    pub track_id: TrackId,
+    /// Clip identifier.
+    pub clip_id: ClipId,
 }
 
 /// Event emitted only after a successful state transition.
@@ -575,6 +601,18 @@ pub enum Event {
     ClipsUnlinked {
         /// Dissolved group identifier.
         id: LinkId,
+    },
+    /// A multiselection moved, including linked partners.
+    ClipsMoved {
+        /// Number of clips moved.
+        count: usize,
+        /// Exact delta applied.
+        delta: RationalTime,
+    },
+    /// A multiselection was deleted, including linked partners.
+    ClipsDeleted {
+        /// Number of clips deleted.
+        count: usize,
     },
 }
 
@@ -1083,13 +1121,23 @@ impl CommandEngine {
                 sequence_id,
                 link_id,
             } => unlink_clips(project, sequence_id, link_id),
+            Command::MoveClips {
+                sequence_id,
+                clips,
+                delta,
+            } => move_clips(project, sequence_id, &clips, delta),
+            Command::DeleteClips { sequence_id, clips } => {
+                delete_clips(project, sequence_id, &clips)
+            }
         }
     }
 }
 
+mod group;
 mod links;
 mod operations;
 
+use group::{delete_clips, move_clips};
 use links::{
     delete_linked, ensure_unlinked, link_clips, move_linked, ripple_delete_linked, trim_linked,
     unlink_clips,
@@ -1104,6 +1152,8 @@ use operations::{
     update_title,
 };
 
+#[cfg(test)]
+mod group_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]

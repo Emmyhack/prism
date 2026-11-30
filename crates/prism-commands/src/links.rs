@@ -94,7 +94,7 @@ pub(super) fn ensure_unlinked(project: &Project, clip_id: ClipId) -> Result<(), 
 
 /// Other members of `clip_id`'s link group, with their tracks, as they were
 /// before the edit. Empty when the clip is not linked.
-fn linked_peers(
+pub(super) fn linked_peers(
     project: &Project,
     sequence_id: SequenceId,
     clip_id: ClipId,
