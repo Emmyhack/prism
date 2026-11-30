@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { AboutSlint, ScrollView } from "std-widgets.slint";
 
 export struct TimelineClipItem {
     name: string, source-path: string, start-ratio: float, width-ratio: float, row: int, audio: bool,
@@ -411,6 +411,8 @@ export component PrismStudio inherits Window {
                         Rectangle { height: 32px; background: transparent; Image { x: 0px; y: 7px; width: 18px; height: 18px; source: @image-url("../../../assets/icons/home.svg"); colorize: #c6bdff; } Text { x: 28px; width: parent.width - 28px; height: parent.height; text: "Home"; color: #c6bdff; font-size: 13px; vertical-alignment: center; } }
                         Rectangle { vertical-stretch: 1; }
                         Text { text: "PRISM STUDIO\nA new perspective on your story."; color: #777784; font-size: 11px; wrap: word-wrap; }
+                        // Attribution required by the Slint Royalty-free licence (ADR-012).
+                        AboutSlint { height: 72px; }
                     }
                 }
                 Rectangle { horizontal-stretch: 1;

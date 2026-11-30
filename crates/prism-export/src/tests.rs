@@ -253,15 +253,18 @@ fn running_export_is_terminated_and_temp_output_is_removed_on_cancel()
     let worker = std::thread::spawn(move || {
         started.send(()).ok();
         let duration = RationalTime::new(1, 1)?;
-        super::BasicMp4Exporter::new(fake_ffmpeg, "unused-ffprobe").export_with_cancellation(
-            &BasicMp4ExportRequest {
-                source,
-                source_start: RationalTime::ZERO,
-                duration,
-                output,
-            },
-            Some(&worker_token),
-        )
+        // An explicit encoder skips detection, which the fake tool cannot answer.
+        super::BasicMp4Exporter::new(fake_ffmpeg, "unused-ffprobe")
+            .with_h264_encoder(prism_media::H264Encoder::X264)
+            .export_with_cancellation(
+                &BasicMp4ExportRequest {
+                    source,
+                    source_start: RationalTime::ZERO,
+                    duration,
+                    output,
+                },
+                Some(&worker_token),
+            )
     });
     ready.recv()?;
     std::thread::sleep(Duration::from_millis(50));
@@ -760,6 +763,7 @@ fn combined_export_rejects_mismatched_video_audio_duration()
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn std::error::Error>>
 {
     let media_id = MediaAssetId::new();
@@ -838,6 +842,7 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
             output: output.clone(),
         },
         &output,
+        prism_media::H264Encoder::X264,
     )?;
     let joined = arguments
         .iter()
@@ -858,6 +863,29 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
     assert!(joined.contains("-c:a aac"));
     assert!(joined.contains("-b:v 1000k"));
     assert!(joined.contains("-b:a 192k"));
+    let lgpl = build_video_audio_ffmpeg_arguments(
+        &project,
+        &video_plan,
+        &mix,
+        &VideoAudioMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::new(30, 1)?,
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        },
+        &output,
+        prism_media::H264Encoder::VideoToolbox,
+    )?
+    .iter()
+    .map(|argument| argument.to_string_lossy().into_owned())
+    .collect::<Vec<_>>()
+    .join(" ");
+    assert!(lgpl.contains(
+        "-c:v h264_videotoolbox -profile:v high -allow_sw 1 -pix_fmt yuv420p -b:v 1000k"
+    ));
+    assert!(!lgpl.contains("libx264"));
     fs::remove_dir_all(directory)?;
     Ok(())
 }

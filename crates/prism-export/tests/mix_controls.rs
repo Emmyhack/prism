@@ -151,3 +151,72 @@ fn track_gain_and_solo_change_the_exported_mix() -> TestResult {
     fs::remove_dir(&directory)?;
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG with h264_videotoolbox, PRISM_FFPROBE and the media fixture"]
+fn non_gpl_h264_encoder_exports_the_same_picture() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let listing = std::process::Command::new(&ffmpeg)
+        .args(["-hide_banner", "-encoders"])
+        .output()?;
+    let listing = String::from_utf8_lossy(&listing.stdout);
+    if prism_media::select_h264_encoder(&listing, Some("h264_videotoolbox")).is_none() {
+        eprintln!("skipped: this FFmpeg has no h264_videotoolbox");
+        return Ok(());
+    }
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let directory = std::env::temp_dir().join(format!("prism-lgpl-h264-{}", Uuid::new_v4()));
+    fs::create_dir(&directory)?;
+    let setup = setup(&fixture.to_string_lossy())?;
+    let mut frames = Vec::new();
+    for encoder in [
+        prism_media::H264Encoder::X264,
+        prism_media::H264Encoder::VideoToolbox,
+    ] {
+        let output = directory.join(format!("{}.mp4", encoder.ffmpeg_name()));
+        let report = BasicMp4Exporter::new(&ffmpeg, &ffprobe)
+            .with_h264_encoder(encoder)
+            .export_sequence(
+                &setup.project,
+                setup.sequence_id,
+                &SequenceMp4ExportRequest {
+                    width: 320,
+                    height: 180,
+                    frame_rate: RationalTime::new(30, 1)?,
+                    video_bitrate_kbps: 2_000,
+                    audio_bitrate_kbps: 192,
+                    output: output.clone(),
+                },
+            )?;
+        assert!(report.has_video && report.has_audio);
+        let metadata = prism_media::FfprobeInspector::new(&ffprobe).inspect(&output)?;
+        assert!(
+            metadata
+                .streams
+                .iter()
+                .any(|stream| stream.codec.as_deref() == Some("h264"))
+        );
+        frames.push(
+            FfmpegReferenceDecoder::new(&ffmpeg)
+                .decode_video_frame_rgba(&output, 0, RationalTime::new(1, 2)?, 320, 180)?
+                .rgba,
+        );
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let mean_difference = frames[0]
+        .iter()
+        .zip(&frames[1])
+        .map(|(a, b)| f64::from(a.abs_diff(*b)))
+        .sum::<f64>()
+        / frames[0].len() as f64;
+    eprintln!("lgpl-h264 mean_pixel_difference={mean_difference:.3}");
+    assert!(
+        mean_difference < 6.0,
+        "VideoToolbox picture differs by {mean_difference:.3}"
+    );
+    fs::remove_dir_all(directory)?;
+    Ok(())
+}

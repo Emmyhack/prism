@@ -822,6 +822,7 @@ pub fn build_audio_concat_filter(plan: &SingleAudioTrackExportPlan, input_offset
 pub struct BasicMp4Exporter {
     ffmpeg: PathBuf,
     ffprobe: PathBuf,
+    h264: Option<prism_media::H264Encoder>,
 }
 
 impl BasicMp4Exporter {
@@ -831,6 +832,22 @@ impl BasicMp4Exporter {
         Self {
             ffmpeg: ffmpeg.into(),
             ffprobe: ffprobe.into(),
+            h264: None,
+        }
+    }
+
+    /// Uses `encoder` for H.264 instead of detecting one from `ffmpeg`.
+    #[must_use]
+    pub const fn with_h264_encoder(mut self, encoder: prism_media::H264Encoder) -> Self {
+        self.h264 = Some(encoder);
+        self
+    }
+
+    /// The H.264 encoder: the override, else the best one `ffmpeg` offers.
+    fn h264(&self) -> Result<prism_media::H264Encoder, ExportError> {
+        match self.h264 {
+            Some(encoder) => Ok(encoder),
+            None => Ok(prism_media::detect_h264_encoder(&self.ffmpeg)?),
         }
     }
 
@@ -871,27 +888,9 @@ impl BasicMp4Exporter {
         command
             .args(["-v", "error", "-ss", &start, "-t", &duration, "-i"])
             .arg(&request.source)
-            .args([
-                "-map",
-                "0:v:0",
-                "-map",
-                "0:a:0?",
-                "-c:v",
-                "libx264",
-                "-profile:v",
-                "high",
-                "-pix_fmt",
-                "yuv420p",
-                "-crf",
-                "18",
-                "-c:a",
-                "aac",
-                "-movflags",
-                "+faststart",
-                "-f",
-                "mp4",
-                "-y",
-            ])
+            .args(["-map", "0:v:0", "-map", "0:a:0?"])
+            .args(self.h264()?.high_quality_arguments())
+            .args(["-c:a", "aac", "-movflags", "+faststart", "-f", "mp4", "-y"])
             .arg(guard.path());
         let output = run_encoder(command, cancellation)?;
         if !output.status.success() {
@@ -991,6 +990,7 @@ impl BasicMp4Exporter {
         }
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
+        let h264 = self.h264()?;
         let mut arguments = build_sequence_ffmpeg_arguments(project, &plan, request)?;
         arguments.extend([
             OsString::from("-r"),
@@ -999,14 +999,13 @@ impl BasicMp4Exporter {
                 request.frame_rate.value(),
                 request.frame_rate.timescale()
             )),
-            OsString::from("-c:v"),
-            OsString::from("libx264"),
-            OsString::from("-profile:v"),
-            OsString::from("high"),
-            OsString::from("-pix_fmt"),
-            OsString::from("yuv420p"),
-            OsString::from("-b:v"),
-            OsString::from(format!("{}k", request.video_bitrate_kbps)),
+        ]);
+        arguments.extend(
+            h264.bitrate_arguments(request.video_bitrate_kbps)
+                .into_iter()
+                .map(OsString::from),
+        );
+        arguments.extend([
             OsString::from("-movflags"),
             OsString::from("+faststart"),
             OsString::from("-f"),
@@ -1109,6 +1108,7 @@ impl BasicMp4Exporter {
             mix.path(),
             request,
             guard.path(),
+            self.h264()?,
         )?;
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
@@ -1203,6 +1203,7 @@ fn build_video_audio_ffmpeg_arguments(
     mix_audio: &Path,
     request: &VideoAudioMp4ExportRequest,
     output: &Path,
+    h264: prism_media::H264Encoder,
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
     append_video_inputs(&mut arguments, project, video_plan, request)?;
@@ -1240,14 +1241,13 @@ fn build_video_audio_ffmpeg_arguments(
             request.frame_rate.value(),
             request.frame_rate.timescale()
         )),
-        OsString::from("-c:v"),
-        OsString::from("libx264"),
-        OsString::from("-profile:v"),
-        OsString::from("high"),
-        OsString::from("-pix_fmt"),
-        OsString::from("yuv420p"),
-        OsString::from("-b:v"),
-        OsString::from(format!("{}k", request.video_bitrate_kbps)),
+    ]);
+    arguments.extend(
+        h264.bitrate_arguments(request.video_bitrate_kbps)
+            .into_iter()
+            .map(OsString::from),
+    );
+    arguments.extend([
         OsString::from("-c:a"),
         OsString::from("aac"),
         OsString::from("-b:a"),

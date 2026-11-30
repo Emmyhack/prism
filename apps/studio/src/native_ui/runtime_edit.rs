@@ -207,8 +207,16 @@ impl NativeExportRuntime {
             return Err("A proxy is already being generated".to_owned());
         }
         let source_fingerprint = fingerprint(&source).map_err(|error| error.to_string())?;
-        let profile = ProxyProfile::new(960, 540, "libx264", Some("aac".to_owned()), "mp4")
+        let encoder = prism_media::detect_h264_encoder(&media_tool("ffmpeg"))
             .map_err(|error| error.to_string())?;
+        let profile = ProxyProfile::new(
+            960,
+            540,
+            encoder.ffmpeg_name(),
+            Some("aac".to_owned()),
+            "mp4",
+        )
+        .map_err(|error| error.to_string())?;
         let request = ProxyRequest {
             source,
             output,
