@@ -84,14 +84,6 @@ pub(super) fn unlink_clips(
     Ok(Event::ClipsUnlinked { id: link_id })
 }
 
-/// Rejects edits whose linked form needs member IDs the command cannot carry.
-pub(super) fn ensure_unlinked(project: &Project, clip_id: ClipId) -> Result<(), CommandError> {
-    if project.link_of_clip(clip_id).is_some() {
-        return Err(CommandError::LinkedEditNeedsIds);
-    }
-    Ok(())
-}
-
 /// Other members of `clip_id`'s link group, with their tracks, as they were
 /// before the edit. Empty when the clip is not linked.
 pub(super) fn linked_peers(

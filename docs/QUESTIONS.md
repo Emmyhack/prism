@@ -2,6 +2,27 @@
 
 ## Task 7 IDs for linked split and duplicate
 
+Resolved 2026-11-30: option (a), explicit IDs. The user delegated the choice;
+(a) needs no dependency change and keeps every created ID visible to the
+caller before execution. Rules as implemented:
+
+- `linkedIds` names exactly the affected other members: for split, those that
+  strictly contain the split position; for duplicate, every other member.
+- Split keeps left halves and members wholly before the position in the
+  original group and forms a new group under `newLinkId` from right halves and
+  members at or after it. A side with fewer than two clips forms no group, and
+  `newLinkId` must then be omitted.
+- Duplicate copies every member at the same offset into a new group, so
+  `newLinkId` is required.
+- Missing, extra or repeated entries reject with `LinkedIdsMismatch`; reused
+  clip or link IDs reject with `DuplicateId`. Unlinked clips take neither
+  field.
+
+The same explicit-ID approach applies to later edits that create clips:
+insert, overwrite, lift, extract and paste.
+
+Original question:
+
 How should split and duplicate assign identifiers to the other members of a
 link group?
 

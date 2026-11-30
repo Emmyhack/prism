@@ -132,6 +132,16 @@ test("emits validated link operations", () => {
   assert.deepEqual(unlinkClips({ sequenceId: "s", linkId: "l" }), { type: "unlinkClips", sequenceId: "s", linkId: "l" });
 });
 
+test("emits linked split and duplicate ids", () => {
+  const split = splitClip({ sequenceId: "s", trackId: "t", clipId: "c", rightClipId: "r", timelinePosition: new RationalTime(1, 1), linkedIds: [{ clipId: "a", newClipId: "ar" }], newLinkId: "l2" });
+  assert.deepEqual(split.linkedIds, [{ clipId: "a", newClipId: "ar" }]);
+  assert.equal(split.newLinkId, "l2");
+  const plain = duplicateClip({ sequenceId: "s", trackId: "t", clipId: "c", newClipId: "d", timelineStart: new RationalTime(4, 1) });
+  assert.equal("linkedIds" in plain, false);
+  assert.equal("newLinkId" in plain, false);
+  assert.throws(() => duplicateClip({ sequenceId: "s", trackId: "t", clipId: "c", newClipId: "d", timelineStart: new RationalTime(4, 1), linkedIds: [{ clipId: "a", newClipId: "x" }, { clipId: "a", newClipId: "y" }] }), /named once/);
+});
+
 test("emits validated ripple trim", () => {
   assert.deepEqual(rippleTrim({ sequenceId: "s", trackId: "t", clipId: "c", edge: "end", delta: new RationalTime(-1, 30) }), { type: "rippleTrim", sequenceId: "s", trackId: "t", clipId: "c", edge: "end", delta: { value: -1, timescale: 30 } });
   assert.throws(() => rippleTrim({ sequenceId: "s", trackId: "t", clipId: "c", edge: "middle", delta: new RationalTime(1, 30) }), /edge/);

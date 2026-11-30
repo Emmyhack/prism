@@ -360,6 +360,44 @@ fn converts_ripple_trim_operation() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn converts_linked_split_and_duplicate_ids() -> Result<(), Box<dyn std::error::Error>> {
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    let linked = serde_json::json!([{"clipId": ids(4), "newClipId": ids(5)}]);
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "split", "apiVersion": API_VERSION,
+        "operation": {"type": "splitClip", "sequenceId": ids(1), "trackId": ids(2),
+                      "clipId": ids(3), "rightClipId": ids(6),
+                      "timelinePosition": {"value": 1, "timescale": 1},
+                      "linkedIds": linked, "newLinkId": ids(9)}
+    }))?;
+    let Command::SplitClip {
+        linked_ids,
+        new_link_id,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("splitClip did not convert to SplitClip".into());
+    };
+    assert_eq!(linked_ids.len(), 1);
+    assert_eq!(linked_ids[0].clip_id.as_uuid().to_string(), ids(4));
+    assert_eq!(linked_ids[0].new_clip_id.as_uuid().to_string(), ids(5));
+    assert_eq!(new_link_id.map(|id| id.as_uuid().to_string()), Some(ids(9)));
+
+    // Requests written before linked IDs existed still convert.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "duplicate", "apiVersion": API_VERSION,
+        "operation": {"type": "duplicateClip", "sequenceId": ids(1), "trackId": ids(2),
+                      "clipId": ids(3), "newClipId": ids(7),
+                      "timelineStart": {"value": 4, "timescale": 1}}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::DuplicateClip { linked_ids, new_link_id: None, .. } if linked_ids.is_empty()
+    ));
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),
