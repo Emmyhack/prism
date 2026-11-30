@@ -34,6 +34,10 @@ and runs the Vertical Conversion recipe on the result. It passes.
 
 ## To do with a person
 
+Follow [`docs/development/DOGFOOD.md`](development/DOGFOOD.md): a step guide
+and alpha checklist for each of the five projects, plus
+`scripts/dogfood-media.sh` for stand-in media.
+
 - Make the five Task 11 projects in Studio with real footage and log every
   friction point above this line, newest first, with the project it came from.
 - Re-run the alpha scenario by hand in Studio (not just headless) and record
