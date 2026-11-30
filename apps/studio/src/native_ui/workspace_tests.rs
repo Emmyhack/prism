@@ -304,6 +304,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
             "EXPORT",
             "HISTORY",
             "JOBS",
+            "MIXER",
             "ASSEMBLY",
             "COLLAPSED",
             "ZOOM",
@@ -368,6 +369,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
                     "SHORTCUTS" => "Shortcuts",
                     "HISTORY" => "History",
                     "JOBS" => "Jobs",
+                    "MIXER" => "Mixer",
                     "SCOPES" | "WAVEFORM" | "VECTOR" => "Scopes",
                     _ => "Properties",
                 }
@@ -752,7 +754,31 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert!(!runtime.program_preview.busy.get());
     assert!(runtime.program_preview.requested_at.get().is_none());
     assert!(runtime.mix_playback.borrow().is_none());
-    super::mixer_tests::exercise(&ui, &runtime)?;
+    // With PRISM_UI_SNAPSHOTS set, also capture the Mixer while audio plays.
+    let mixer_snapshot = || -> Result<(), Box<dyn std::error::Error>> {
+        use std::io::Write;
+        let Some(directory) = &snapshot_directory else {
+            return Ok(());
+        };
+        let (width, height) = (1440_u32, 900_u32);
+        window.set_size(slint::PhysicalSize::new(width, height));
+        ui.set_active_workspace("EDIT".into());
+        ui.set_inspector_open(true);
+        ui.set_inspector_tab("Mixer".into());
+        let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(buffer.make_mut_slice(), width as usize);
+        });
+        std::fs::create_dir_all(directory)?;
+        let mut file = std::fs::File::create(
+            std::path::Path::new(directory).join(format!("MIXER_PLAYING-{width}.ppm")),
+        )?;
+        write!(file, "P6\n{width} {height}\n255\n")?;
+        file.write_all(buffer.as_bytes())?;
+        Ok(())
+    };
+    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
     runtime.add_title(&ui)?;
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);

@@ -65,9 +65,16 @@ impl ViewPreferences {
     pub fn validate(&self) -> Result<(), io::Error> {
         if self.version != 1
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
-            || !["Properties", "History", "Jobs", "Scopes", "Shortcuts"]
-                .contains(&self.inspector_tab.as_str())
-            || !["Clip", "Source"].contains(&self.inspector_section.as_str())
+            || ![
+                "Properties",
+                "Mixer",
+                "History",
+                "Jobs",
+                "Scopes",
+                "Shortcuts",
+            ]
+            .contains(&self.inspector_tab.as_str())
+            || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
             || !["Media", "Markers", "Info"].contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
@@ -215,5 +222,30 @@ mod tests {
                 .is_err()
             );
         }
+    }
+
+    #[test]
+    fn every_inspector_tab_and_section_the_ui_offers_round_trips()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Keep in step with the inspector tab bar and section buttons in studio.slint.
+        for tab in [
+            "Properties",
+            "Mixer",
+            "History",
+            "Jobs",
+            "Scopes",
+            "Shortcuts",
+        ] {
+            for section in ["Clip", "Title", "Source"] {
+                let view = ViewPreferences {
+                    inspector_tab: tab.into(),
+                    inspector_section: section.into(),
+                    ..ViewPreferences::default()
+                };
+                view.validate()
+                    .map_err(|error| format!("{tab}/{section}: {error}"))?;
+            }
+        }
+        Ok(())
     }
 }
