@@ -28,6 +28,55 @@ pub(super) struct PreviewRequest {
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
+/// One Program-monitor frame resolved from the authoritative timeline.
+#[derive(Debug)]
+pub(super) struct ProgramPreviewTarget {
+    pub(super) path: PathBuf,
+    pub(super) source_time: RationalTime,
+    pub(super) timeline_time: RationalTime,
+    /// Persisted clip transform without keyframes. Continuous playback keys
+    /// decoder-session reuse on this value.
+    pub(super) static_transform: prism_project::ClipTransform,
+    /// Transform with keyframes evaluated at the clip-local playhead, as export
+    /// evaluates it for the same output frame.
+    pub(super) evaluated_transform: prism_project::ClipTransform,
+    pub(super) titles: Vec<prism_project::Title>,
+    pub(super) canvas: prism_project::SequenceCanvas,
+}
+
+/// Resolves the topmost visible video clip under `time`, evaluating its
+/// keyframes with the same project API that sequence export uses.
+pub(super) fn program_preview_target(
+    project: &Project,
+    sequence: &prism_project::Sequence,
+    time: RationalTime,
+    mut media_path: impl FnMut(&MediaAsset) -> PathBuf,
+) -> Option<ProgramPreviewTarget> {
+    let canvas = project.sequence_canvas(sequence.id)?;
+    sequence
+        .tracks
+        .iter()
+        .filter(|track| track.visible && track.kind == TrackKind::Video)
+        .flat_map(|track| &track.clips)
+        .find_map(|clip| {
+            let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
+            if time < clip.timeline_start || time >= end {
+                return None;
+            }
+            let asset = project.media.get(&clip.media_id)?;
+            let local_time = time.checked_sub(clip.timeline_start).ok()?;
+            Some(ProgramPreviewTarget {
+                path: media_path(asset),
+                source_time: local_time.checked_add(clip.source_start).ok()?,
+                timeline_time: time,
+                static_transform: clip.transform,
+                evaluated_transform: project.evaluate_clip_transform(clip, local_time),
+                titles: sequence.titles.clone(),
+                canvas,
+            })
+        })
+}
+
 type PreviewPayload = (
     prism_media::DecodedVideoFrame,
     RationalTime,

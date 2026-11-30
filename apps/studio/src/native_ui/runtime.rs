@@ -1312,60 +1312,38 @@ impl NativeExportRuntime {
             self.update_ruler(ui);
         }
         let target = sequence.and_then(|s| {
-            let titles = s.titles.clone();
-            let canvas = project.as_ref()?.sequence_canvas(s.id)?;
-            s.tracks
-                .iter()
-                .filter(|t| t.visible && t.kind == TrackKind::Video)
-                .flat_map(|t| &t.clips)
-                .find_map(|clip| {
-                    let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
-                    if time < clip.timeline_start || time >= end {
-                        return None;
-                    }
-                    let asset = project.as_ref()?.media.get(&clip.media_id)?;
-                    let source_time = time
-                        .checked_sub(clip.timeline_start)
-                        .ok()?
-                        .checked_add(clip.source_start)
-                        .ok()?;
-                    let proxy_is_available = self.proxy_is_available(asset);
-                    let path = if self.use_proxy.get() && proxy_is_available {
-                        asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
-                    } else {
-                        &asset.source_path
-                    };
-                    Some((
-                        PathBuf::from(path),
-                        source_time,
-                        clip.transform,
-                        time,
-                        titles.clone(),
-                        canvas,
-                    ))
+            program_preview_target(project.as_ref()?, s, time, |asset| {
+                let proxy_is_available = self.proxy_is_available(asset);
+                PathBuf::from(if self.use_proxy.get() && proxy_is_available {
+                    asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
+                } else {
+                    &asset.source_path
                 })
+            })
         });
-        if let Some((path, source_time, transform, timeline_time, titles, canvas)) = target {
+        if let Some(target) = target {
             if self.playing.get() {
                 // Keep the last completed frame visible while the next one decodes.
+                // The continuous decoder bakes one transform into its session, so
+                // keyframed motion during playback remains an open question.
                 self.program_preview.request_playback(
-                    path,
-                    source_time,
+                    target.path,
+                    target.source_time,
                     self.frame_rate(),
-                    transform,
-                    timeline_time,
-                    titles,
-                    canvas,
+                    target.static_transform,
+                    target.timeline_time,
+                    target.titles,
+                    target.canvas,
                 );
             } else {
                 ui.set_has_program_frame(false);
                 self.program_preview.request_program(
-                    path,
-                    source_time,
-                    transform,
-                    timeline_time,
-                    titles,
-                    canvas,
+                    target.path,
+                    target.source_time,
+                    target.evaluated_transform,
+                    target.timeline_time,
+                    target.titles,
+                    target.canvas,
                 );
             }
             ui.set_preview_status("Decoding frame…".into());

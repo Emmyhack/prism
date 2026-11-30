@@ -18,6 +18,40 @@ waveform generation, export speed and autosave latency remain unmeasured. The
 scrub result excludes UI event delivery and display scanout. The drift result is
 from a dummy audio backend, not physical hardware.
 
+## Task 7 Medium editing benchmark: 2026-11-30
+
+Apple Silicon Mac, Darwin 27.2.0, **release** build. Reproduce with
+`cargo test --release -p prism-persistence --test medium_benchmark -- --ignored --nocapture`.
+
+The Medium project (brief section 8) is a ten-minute sequence on the default
+1920x1080 canvas with 50 clips across 4 video and 6 audio tracks, built through
+the command engine. Media paths are synthetic: editing, undo and save cost
+depend on project structure, not decoded content. Each of 200 deterministic
+edits (move, transform, trim) follows Studio's exact path: clone the project,
+execute one transaction, `save_atomic`, keep the snapshot undo record, cap
+history at 50. Three runs:
+
+| Operation | Result (three runs) |
+|---|---:|
+| Clone + transaction, p95 | 0.024-0.026 ms |
+| Clone + transaction, max | 0.036-0.042 ms |
+| `save_atomic` per edit, p50 / p95 | 12.95-12.97 ms / 13.90-14.02 ms |
+| `save_atomic` per edit, max | 16.94-21.76 ms |
+| Undo / redo apply, max | <= 0.003 ms |
+| Resident growth holding 50 undo snapshots | 1,024-1,392 KiB |
+| Project open (`load`) | 0.61-0.63 ms |
+| Project file size | 110,592 bytes |
+
+50-step undo followed by 50-step redo restores the exact edited project state.
+
+Decision: snapshot undo does **not** show a problem at Medium scale (well under
+the 2 ms command budget and about 1.4 MiB for full history), so the brief's
+condition for replacing it with inverse records is not met and it stays.
+
+Risk: Studio runs `save_atomic` synchronously on the UI thread after every edit.
+At about 14 ms p95 for Medium it consumes most of a 16 ms frame and will grow
+with project size. Moving it off the UI thread is not part of Task 7.
+
 ## Initial budgets
 
 These are hypotheses, not achieved results:

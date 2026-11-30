@@ -1,0 +1,303 @@
+//! `SQLite` storage schema creation, migrations and version/integrity checks.
+
+use super::{Connection, OptionalExtension, PersistenceError, STORAGE_SCHEMA_VERSION};
+
+#[allow(clippy::too_many_lines)]
+pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError> {
+    connection.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         PRAGMA journal_mode = DELETE;
+         CREATE TABLE IF NOT EXISTS project (
+             singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+             id TEXT NOT NULL,
+             name TEXT NOT NULL,
+             domain_schema INTEGER NOT NULL,
+             revision INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS media (
+             id TEXT PRIMARY KEY,
+             source_path TEXT NOT NULL,
+             proxy_path TEXT,
+             proxy_source_sha256 TEXT,
+             proxy_source_bytes INTEGER
+         );
+         CREATE TABLE IF NOT EXISTS sequence (
+             id TEXT PRIMARY KEY,
+             name TEXT NOT NULL,
+             frame_rate_value INTEGER NOT NULL DEFAULT 30 CHECK(frame_rate_value > 0),
+             frame_rate_scale INTEGER NOT NULL DEFAULT 1 CHECK(frame_rate_scale > 0),
+             canvas_width INTEGER NOT NULL DEFAULT 1920 CHECK(canvas_width > 0),
+             canvas_height INTEGER NOT NULL DEFAULT 1080 CHECK(canvas_height > 0)
+         );
+         CREATE TABLE IF NOT EXISTS track (
+             id TEXT PRIMARY KEY,
+             sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             kind TEXT NOT NULL CHECK(kind IN ('video', 'audio')),
+             locked INTEGER NOT NULL CHECK(locked IN (0, 1)),
+             visible INTEGER NOT NULL DEFAULT 1 CHECK(visible IN (0, 1)),
+             muted INTEGER NOT NULL DEFAULT 0 CHECK(muted IN (0, 1)),
+             UNIQUE(sequence_id, position)
+         );
+         CREATE TABLE IF NOT EXISTS marker (
+             id TEXT PRIMARY KEY,
+             sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             time_value INTEGER NOT NULL,
+             time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+             label TEXT NOT NULL,
+             UNIQUE(sequence_id, position)
+         );
+         CREATE TABLE IF NOT EXISTS transition (
+             id TEXT PRIMARY KEY,
+             sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             outgoing_clip_id TEXT NOT NULL,
+             incoming_clip_id TEXT NOT NULL,
+             duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+             duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+             alignment TEXT NOT NULL DEFAULT 'centered' CHECK(alignment IN ('start_at_cut', 'centered', 'end_at_cut')),
+             kind TEXT NOT NULL CHECK(kind IN ('dissolve')),
+             UNIQUE(sequence_id, position)
+         );
+         CREATE TABLE IF NOT EXISTS title (
+             id TEXT PRIMARY KEY,
+             sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             text TEXT NOT NULL,
+             font_family TEXT NOT NULL,
+             font_size REAL NOT NULL CHECK(font_size > 0),
+             font_weight TEXT NOT NULL CHECK(font_weight IN ('regular', 'bold')),
+             alignment TEXT NOT NULL CHECK(alignment IN ('left', 'center', 'right')),
+             fill_red REAL NOT NULL, fill_green REAL NOT NULL, fill_blue REAL NOT NULL, fill_alpha REAL NOT NULL,
+             stroke_red REAL, stroke_green REAL, stroke_blue REAL, stroke_alpha REAL, stroke_width REAL,
+             background_red REAL, background_green REAL, background_blue REAL, background_alpha REAL,
+             start_value INTEGER NOT NULL,
+             start_scale INTEGER NOT NULL CHECK(start_scale > 0),
+             duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+             duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+             UNIQUE(sequence_id, position)
+         );
+         CREATE TABLE IF NOT EXISTS clip (
+             id TEXT PRIMARY KEY,
+             track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             media_id TEXT NOT NULL REFERENCES media(id),
+             timeline_value INTEGER NOT NULL,
+             timeline_scale INTEGER NOT NULL CHECK(timeline_scale > 0),
+             source_value INTEGER NOT NULL,
+             source_scale INTEGER NOT NULL CHECK(source_scale > 0),
+             duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+             duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+             position_x REAL NOT NULL DEFAULT 0,
+             position_y REAL NOT NULL DEFAULT 0,
+             scale_x REAL NOT NULL DEFAULT 1 CHECK(scale_x > 0),
+             scale_y REAL NOT NULL DEFAULT 1 CHECK(scale_y > 0),
+             rotation_degrees REAL NOT NULL DEFAULT 0,
+             anchor_x REAL NOT NULL DEFAULT 0.5 CHECK(anchor_x >= 0 AND anchor_x <= 1),
+             anchor_y REAL NOT NULL DEFAULT 0.5 CHECK(anchor_y >= 0 AND anchor_y <= 1),
+             opacity REAL NOT NULL DEFAULT 1 CHECK(opacity >= 0 AND opacity <= 1),
+             crop_left REAL NOT NULL DEFAULT 0 CHECK(crop_left >= 0 AND crop_left <= 1),
+             crop_top REAL NOT NULL DEFAULT 0 CHECK(crop_top >= 0 AND crop_top <= 1),
+             crop_right REAL NOT NULL DEFAULT 0 CHECK(crop_right >= 0 AND crop_right <= 1),
+             crop_bottom REAL NOT NULL DEFAULT 0 CHECK(crop_bottom >= 0 AND crop_bottom <= 1),
+             UNIQUE(track_id, position)
+         );
+         CREATE TABLE IF NOT EXISTS clip_keyframe (
+             clip_id TEXT NOT NULL REFERENCES clip(id) ON DELETE CASCADE,
+             property TEXT NOT NULL CHECK(property IN ('position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'opacity', 'audio_gain')),
+             time_value INTEGER NOT NULL CHECK(time_value >= 0),
+             time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+             value REAL NOT NULL,
+             interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear', 'ease_in', 'ease_out', 'ease_in_out')),
+             PRIMARY KEY(clip_id, property, time_value, time_scale)
+         );
+         PRAGMA user_version = 12;",
+    )?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_lines)]
+pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), PersistenceError> {
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 1 {
+        connection.execute_batch(
+            "ALTER TABLE track ADD COLUMN visible INTEGER NOT NULL DEFAULT 1 CHECK(visible IN (0, 1));
+             ALTER TABLE track ADD COLUMN muted INTEGER NOT NULL DEFAULT 0 CHECK(muted IN (0, 1));
+             PRAGMA user_version = 2;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 2 {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS marker (
+                 id TEXT PRIMARY KEY,
+                 sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 time_value INTEGER NOT NULL,
+                 time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+                 label TEXT NOT NULL,
+                 UNIQUE(sequence_id, position)
+             );
+             PRAGMA user_version = 3;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 3 {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS transition (
+                 id TEXT PRIMARY KEY,
+                 sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 outgoing_clip_id TEXT NOT NULL,
+                 incoming_clip_id TEXT NOT NULL,
+                 duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+                 duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+                 kind TEXT NOT NULL CHECK(kind IN ('dissolve')),
+                 UNIQUE(sequence_id, position)
+             );
+             PRAGMA user_version = 4;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 4 {
+        connection.execute_batch(
+            "ALTER TABLE media ADD COLUMN proxy_path TEXT;
+             PRAGMA user_version = 5;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 5 {
+        connection.execute_batch(
+            "ALTER TABLE media ADD COLUMN proxy_source_sha256 TEXT;
+             ALTER TABLE media ADD COLUMN proxy_source_bytes INTEGER;
+             PRAGMA user_version = 6;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 6 {
+        connection.execute_batch(
+            "ALTER TABLE sequence ADD COLUMN frame_rate_value INTEGER NOT NULL DEFAULT 30 CHECK(frame_rate_value > 0);
+             ALTER TABLE sequence ADD COLUMN frame_rate_scale INTEGER NOT NULL DEFAULT 1 CHECK(frame_rate_scale > 0);
+             PRAGMA user_version = 7;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 7 {
+        connection.execute_batch(
+            "ALTER TABLE transition ADD COLUMN alignment TEXT NOT NULL DEFAULT 'centered' CHECK(alignment IN ('start_at_cut', 'centered', 'end_at_cut'));
+             PRAGMA user_version = 8;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 8 {
+        connection.execute_batch(
+            "ALTER TABLE clip ADD COLUMN position_x REAL NOT NULL DEFAULT 0;
+             ALTER TABLE clip ADD COLUMN position_y REAL NOT NULL DEFAULT 0;
+             ALTER TABLE clip ADD COLUMN scale_x REAL NOT NULL DEFAULT 1 CHECK(scale_x > 0);
+             ALTER TABLE clip ADD COLUMN scale_y REAL NOT NULL DEFAULT 1 CHECK(scale_y > 0);
+             ALTER TABLE clip ADD COLUMN rotation_degrees REAL NOT NULL DEFAULT 0;
+             ALTER TABLE clip ADD COLUMN anchor_x REAL NOT NULL DEFAULT 0.5 CHECK(anchor_x >= 0 AND anchor_x <= 1);
+             ALTER TABLE clip ADD COLUMN anchor_y REAL NOT NULL DEFAULT 0.5 CHECK(anchor_y >= 0 AND anchor_y <= 1);
+             ALTER TABLE clip ADD COLUMN opacity REAL NOT NULL DEFAULT 1 CHECK(opacity >= 0 AND opacity <= 1);
+             ALTER TABLE clip ADD COLUMN crop_left REAL NOT NULL DEFAULT 0 CHECK(crop_left >= 0 AND crop_left <= 1);
+             ALTER TABLE clip ADD COLUMN crop_top REAL NOT NULL DEFAULT 0 CHECK(crop_top >= 0 AND crop_top <= 1);
+             ALTER TABLE clip ADD COLUMN crop_right REAL NOT NULL DEFAULT 0 CHECK(crop_right >= 0 AND crop_right <= 1);
+             ALTER TABLE clip ADD COLUMN crop_bottom REAL NOT NULL DEFAULT 0 CHECK(crop_bottom >= 0 AND crop_bottom <= 1);
+             PRAGMA user_version = 9;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 9 {
+        connection.execute_batch(
+            "CREATE TABLE title (
+                 id TEXT PRIMARY KEY,
+                 sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 text TEXT NOT NULL,
+                 font_family TEXT NOT NULL,
+                 font_size REAL NOT NULL CHECK(font_size > 0),
+                 font_weight TEXT NOT NULL CHECK(font_weight IN ('regular', 'bold')),
+                 alignment TEXT NOT NULL CHECK(alignment IN ('left', 'center', 'right')),
+                 fill_red REAL NOT NULL, fill_green REAL NOT NULL, fill_blue REAL NOT NULL, fill_alpha REAL NOT NULL,
+                 stroke_red REAL, stroke_green REAL, stroke_blue REAL, stroke_alpha REAL, stroke_width REAL,
+                 background_red REAL, background_green REAL, background_blue REAL, background_alpha REAL,
+                 start_value INTEGER NOT NULL,
+                 start_scale INTEGER NOT NULL CHECK(start_scale > 0),
+                 duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+                 duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+                 UNIQUE(sequence_id, position)
+             );
+             PRAGMA user_version = 10;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 10 {
+        connection.execute_batch(
+            "ALTER TABLE sequence ADD COLUMN canvas_width INTEGER NOT NULL DEFAULT 1920 CHECK(canvas_width > 0);
+             ALTER TABLE sequence ADD COLUMN canvas_height INTEGER NOT NULL DEFAULT 1080 CHECK(canvas_height > 0);
+             PRAGMA user_version = 11;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 11 {
+        connection.execute_batch(
+            "CREATE TABLE clip_keyframe (
+                 clip_id TEXT NOT NULL REFERENCES clip(id) ON DELETE CASCADE,
+                 property TEXT NOT NULL CHECK(property IN ('position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'opacity', 'audio_gain')),
+                 time_value INTEGER NOT NULL CHECK(time_value >= 0),
+                 time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+                 value REAL NOT NULL,
+                 interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear', 'ease_in', 'ease_out', 'ease_in_out')),
+                 PRIMARY KEY(clip_id, property, time_value, time_scale)
+             );
+             PRAGMA user_version = 12;",
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn check_storage_version(connection: &Connection) -> Result<(), PersistenceError> {
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 0 {
+        return Err(PersistenceError::MissingProject);
+    }
+    if version > STORAGE_SCHEMA_VERSION {
+        return Err(PersistenceError::UnsupportedStorageSchema {
+            found: version,
+            supported: STORAGE_SCHEMA_VERSION,
+        });
+    }
+    Ok(())
+}
+
+pub(super) fn check_writable_storage_version(
+    connection: &Connection,
+) -> Result<(), PersistenceError> {
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version > STORAGE_SCHEMA_VERSION {
+        return Err(PersistenceError::UnsupportedStorageSchema {
+            found: version,
+            supported: STORAGE_SCHEMA_VERSION,
+        });
+    }
+    Ok(())
+}
+
+pub(super) fn validate_database(connection: &Connection) -> Result<(), PersistenceError> {
+    let check: String = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+    if check != "ok" {
+        return Err(PersistenceError::Integrity(check));
+    }
+    let foreign_key_error = connection
+        .query_row("PRAGMA foreign_key_check", [], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()?;
+    if let Some(table) = foreign_key_error {
+        return Err(PersistenceError::Integrity(format!(
+            "foreign-key violation in table {table}"
+        )));
+    }
+    Ok(())
+}
