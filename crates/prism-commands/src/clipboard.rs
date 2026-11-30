@@ -1,0 +1,343 @@
+//! Clipboard copy and paste (Task 7).
+//!
+//! Copy is read-only: it returns a versioned payload that is never saved in
+//! the project. Cut is copy followed by `DeleteClips` in one transaction.
+//! Paste is a command; like every edit that creates objects, it takes an ID
+//! for every clip and link it creates.
+
+use super::edits::{Gap, Span, clear_range, ensure_transitions_intact, open_gap};
+use super::group::expand_selection;
+use super::linked_edit::id_mapping;
+use super::links::{clip_end, link_clips, representable};
+use super::operations::{ClipLocation, ensure_track_editable, insert_clip};
+use super::ripple::ensure_no_overlaps;
+use super::{
+    AnimatedProperty, ClipId, ClipRef, ClipTransform, CommandError, Event, LinkId, LinkedClipId,
+    MediaAssetId, Project, PropertyKeyframe, RationalTime, SequenceId, SplitLinkId, TrackId,
+    TrackKind,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The only clipboard payload version this engine reads and writes.
+pub const CLIPBOARD_VERSION: u32 = 1;
+
+/// One copied clip, positioned relative to the copied selection.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipboardClip {
+    /// Clip ID in the copied project; pastes map it to a new ID.
+    pub source_id: ClipId,
+    /// Track index relative to the topmost copied track.
+    pub track_offset: usize,
+    /// Kind of the copied clip's track; the paste target must match.
+    pub track_kind: TrackKind,
+    /// Start relative to the earliest copied clip.
+    pub offset: RationalTime,
+    /// Source media.
+    pub media_id: MediaAssetId,
+    /// Start in source time.
+    pub source_start: RationalTime,
+    /// Positive source duration.
+    pub source_duration: RationalTime,
+    /// Visual transform.
+    pub transform: ClipTransform,
+    /// Clip-local keyframes.
+    pub keyframes: Vec<PropertyKeyframe>,
+}
+
+/// A link group among copied clips.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClipboardLink {
+    /// Link ID in the copied project; pastes map it to a new ID.
+    pub source_id: LinkId,
+    /// Copied member clips, by their `source_id`.
+    pub clips: Vec<ClipId>,
+}
+
+/// A versioned, self-contained copy of clips, transforms, keyframes and links.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipboardPayload {
+    /// Payload format version; see [`CLIPBOARD_VERSION`].
+    pub version: u32,
+    /// Copied clips ordered by track offset, then offset.
+    pub clips: Vec<ClipboardClip>,
+    /// Link groups among the copied clips.
+    pub links: Vec<ClipboardLink>,
+}
+
+/// How a paste makes room for the pasted clips.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PasteMode {
+    /// Split and ripple every unlocked track, as an insert edit does.
+    Insert,
+    /// Replace material on the target tracks, as an overwrite edit does.
+    Overwrite,
+}
+
+/// Copies the selection plus every linked partner.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for an empty, duplicate or unknown selection, or
+/// when a selected clip or partner sits on a locked track.
+pub fn copy_clips(
+    project: &Project,
+    sequence_id: SequenceId,
+    clips: &[ClipRef],
+) -> Result<ClipboardPayload, CommandError> {
+    let selected = expand_selection(project, sequence_id, clips)?;
+    let sequence = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let mut found = Vec::new();
+    for (index, track) in sequence.tracks.iter().enumerate() {
+        let Some(ids) = selected.get(&track.id) else {
+            continue;
+        };
+        for clip in track.clips.iter().filter(|clip| ids.contains(&clip.id)) {
+            found.push((index, track.kind, clip));
+        }
+    }
+    let top = found.iter().map(|(index, ..)| *index).min().unwrap_or(0);
+    let earliest = found
+        .iter()
+        .map(|(.., clip)| clip.timeline_start)
+        .min()
+        .unwrap_or(RationalTime::ZERO);
+    let mut copied = Vec::new();
+    for (index, track_kind, clip) in found {
+        copied.push(ClipboardClip {
+            source_id: clip.id,
+            track_offset: index - top,
+            track_kind,
+            offset: clip
+                .timeline_start
+                .checked_sub(earliest)
+                .map_err(|_| representable("offset"))?,
+            media_id: clip.media_id,
+            source_start: clip.source_start,
+            source_duration: clip.source_duration,
+            transform: clip.transform,
+            keyframes: project.clip_keyframes(clip.id).to_vec(),
+        });
+    }
+    copied.sort_by_key(|clip| (clip.track_offset, clip.offset));
+    let ids: BTreeSet<ClipId> = copied.iter().map(|clip| clip.source_id).collect();
+    let links = project
+        .clip_links()
+        .filter(|link| link.sequence_id == sequence_id)
+        .filter_map(|link| {
+            let clips: Vec<ClipId> = link.clips.intersection(&ids).copied().collect();
+            (clips.len() >= 2).then_some(ClipboardLink {
+                source_id: link.id,
+                clips,
+            })
+        })
+        .collect();
+    Ok(ClipboardPayload {
+        version: CLIPBOARD_VERSION,
+        clips: copied,
+        links,
+    })
+}
+
+/// Identifiers a paste assigns. Every list must be complete and exact.
+pub(super) struct PasteIds<'a> {
+    /// A new ID for every payload clip.
+    pub(super) clips: &'a [LinkedClipId],
+    /// A new ID for every payload link.
+    pub(super) links: &'a [SplitLinkId],
+    /// Right-side (insert) or trailing-part (overwrite) IDs for split clips.
+    pub(super) splits: &'a [LinkedClipId],
+    /// Insert mode only: right-hand group IDs for split link groups.
+    pub(super) split_links: &'a [SplitLinkId],
+}
+
+/// A paste request after its fields are unpacked.
+pub(super) struct PasteRequest<'a> {
+    pub(super) sequence_id: SequenceId,
+    pub(super) payload: &'a ClipboardPayload,
+    pub(super) time: RationalTime,
+    pub(super) base_track_id: TrackId,
+    pub(super) mode: PasteMode,
+    pub(super) ids: PasteIds<'a>,
+}
+
+/// Resolves every payload clip to its target track and checks the targets.
+fn targets(project: &Project, request: &PasteRequest<'_>) -> Result<Vec<TrackId>, CommandError> {
+    let sequence = project
+        .sequences
+        .get(&request.sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let base = sequence
+        .tracks
+        .iter()
+        .position(|track| track.id == request.base_track_id)
+        .ok_or(CommandError::TrackNotFound)?;
+    let mut resolved = Vec::new();
+    for clip in &request.payload.clips {
+        let track = base
+            .checked_add(clip.track_offset)
+            .and_then(|index| sequence.tracks.get(index))
+            .ok_or(CommandError::TrackNotFound)?;
+        if track.kind != clip.track_kind {
+            return Err(CommandError::PasteTrackMismatch);
+        }
+        ensure_track_editable(track)?;
+        resolved.push(track.id);
+    }
+    Ok(resolved)
+}
+
+/// Validates the payload and returns its extent (end of the latest clip).
+fn extent(payload: &ClipboardPayload) -> Result<RationalTime, CommandError> {
+    if payload.version != CLIPBOARD_VERSION || payload.clips.is_empty() {
+        return Err(CommandError::InvalidClipboard);
+    }
+    let mut extent = RationalTime::ZERO;
+    for clip in &payload.clips {
+        if clip.offset.is_negative() || !clip.source_duration.is_positive() {
+            return Err(CommandError::InvalidClipboard);
+        }
+        let end = clip
+            .offset
+            .checked_add(clip.source_duration)
+            .map_err(|_| representable("offset"))?;
+        extent = extent.max(end);
+    }
+    Ok(extent)
+}
+
+/// Pastes the payload at `time` from the base track down, assigning the
+/// caller's IDs to every clip and link.
+pub(super) fn paste_clips(
+    project: &mut Project,
+    request: &PasteRequest<'_>,
+) -> Result<Event, CommandError> {
+    let payload = request.payload;
+    let extent = extent(payload)?;
+    if request.time.is_negative() {
+        return Err(CommandError::InvalidTime {
+            field: "time",
+            constraint: "non-negative",
+        });
+    }
+    let tracks = targets(project, request)?;
+    let sources: BTreeSet<ClipId> = payload.clips.iter().map(|clip| clip.source_id).collect();
+    if sources.len() != payload.clips.len() {
+        return Err(CommandError::InvalidClipboard);
+    }
+    let clip_ids = id_mapping(project, request.ids.clips, &sources, &[])?;
+    let link_ids: BTreeMap<LinkId, LinkId> = request
+        .ids
+        .links
+        .iter()
+        .map(|entry| (entry.link_id, entry.new_link_id))
+        .collect();
+    let payload_links: BTreeSet<LinkId> = payload.links.iter().map(|link| link.source_id).collect();
+    if link_ids.len() != request.ids.links.len() || !link_ids.keys().eq(payload_links.iter()) {
+        return Err(CommandError::LinkedIdsMismatch);
+    }
+    let new_ids: Vec<ClipId> = clip_ids.values().copied().collect();
+    match request.mode {
+        PasteMode::Insert => open_gap(
+            project,
+            &Gap {
+                sequence_id: request.sequence_id,
+                time: request.time,
+                shift: extent,
+                split_ids: request.ids.splits,
+                split_link_ids: request.ids.split_links,
+                reserved: &new_ids,
+            },
+        )?,
+        PasteMode::Overwrite => {
+            if !request.ids.split_links.is_empty() {
+                return Err(CommandError::LinkedIdsMismatch);
+            }
+            let end = request
+                .time
+                .checked_add(extent)
+                .map_err(|_| representable("time"))?;
+            let targets = tracks.iter().copied().collect();
+            let span = Span {
+                sequence_id: request.sequence_id,
+                targets: &targets,
+                start: request.time,
+                end,
+            };
+            clear_range(project, &span, request.ids.splits, &new_ids)?;
+        }
+    }
+    place_clips(project, request, &tracks, &clip_ids)?;
+    for link in &payload.links {
+        let members: Vec<ClipId> = link
+            .clips
+            .iter()
+            .map(|clip| clip_ids.get(clip).copied())
+            .collect::<Option<_>>()
+            .ok_or(CommandError::InvalidClipboard)?;
+        let link_id = *link_ids
+            .get(&link.source_id)
+            .ok_or(CommandError::LinkedIdsMismatch)?;
+        link_clips(project, request.sequence_id, link_id, &members)?;
+    }
+    ensure_no_overlaps(project, request.sequence_id)?;
+    ensure_transitions_intact(project, request.sequence_id)?;
+    Ok(Event::ClipsPasted {
+        count: payload.clips.len(),
+    })
+}
+
+fn place_clips(
+    project: &mut Project,
+    request: &PasteRequest<'_>,
+    tracks: &[TrackId],
+    clip_ids: &BTreeMap<ClipId, ClipId>,
+) -> Result<(), CommandError> {
+    for (clip, track_id) in request.payload.clips.iter().zip(tracks) {
+        let id = *clip_ids
+            .get(&clip.source_id)
+            .ok_or(CommandError::LinkedIdsMismatch)?;
+        let start = request
+            .time
+            .checked_add(clip.offset)
+            .map_err(|_| representable("time"))?;
+        insert_clip(
+            project,
+            ClipLocation {
+                sequence_id: request.sequence_id,
+                track_id: *track_id,
+                id,
+                media_id: clip.media_id,
+                timeline_start: start,
+                source_start: clip.source_start,
+                source_duration: clip.source_duration,
+            },
+        )?;
+        let placed = project
+            .sequences
+            .get_mut(&request.sequence_id)
+            .and_then(|sequence| sequence.tracks.iter_mut().find(|t| t.id == *track_id))
+            .and_then(|track| track.clips.iter_mut().find(|c| c.id == id))
+            .ok_or(CommandError::ClipNotFound)?;
+        if !clip.transform.is_valid() {
+            return Err(CommandError::InvalidClipTransform);
+        }
+        placed.transform = clip.transform;
+        let fits_track = |key: &PropertyKeyframe| match key.property {
+            AnimatedProperty::AudioGain => clip.track_kind == TrackKind::Audio,
+            _ => clip.track_kind == TrackKind::Video,
+        };
+        if clip_end(placed).is_err()
+            || clip
+                .keyframes
+                .iter()
+                .any(|key| !key.is_valid() || key.time >= clip.source_duration || !fits_track(key))
+        {
+            return Err(CommandError::InvalidKeyframe);
+        }
+        project.set_clip_keyframes(id, clip.keyframes.clone());
+    }
+    Ok(())
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -158,6 +158,21 @@ test("emits validated lift and extract ranges", () => {
   for (const [trackIds, start, end] of [[[], 0, 1], [["v", "v"], 0, 1], [["v"], 2, 1], [["v"], 1, 1]]) {
     assert.throws(() => liftRange({ sequenceId: "s", trackIds, start: new RationalTime(start, 1), end: new RationalTime(end, 1) }), RangeError);
   }
+});
+
+test("emits validated paste clips", () => {
+  const payload = { version: 1, clips: [{ sourceId: "c" }, { sourceId: "d" }], links: [{ sourceId: "l", clipIds: ["c", "d"] }] };
+  const clipIds = [{ clipId: "c", newClipId: "c2" }, { clipId: "d", newClipId: "d2" }];
+  const linkIds = [{ linkId: "l", newLinkId: "l2" }];
+  const paste = pasteClips({ sequenceId: "s", payload, time: new RationalTime(5, 1), baseTrackId: "t", mode: "insert", clipIds, linkIds });
+  assert.equal(paste.type, "pasteClips");
+  assert.deepEqual(paste.linkIds, linkIds);
+  assert.equal(paste.payload, payload);
+  const base = { sequenceId: "s", payload, time: new RationalTime(5, 1), baseTrackId: "t", mode: "insert", clipIds, linkIds };
+  assert.throws(() => pasteClips({ ...base, mode: "replace" }), TypeError);
+  assert.throws(() => pasteClips({ ...base, clipIds: clipIds.slice(1) }), RangeError);
+  assert.throws(() => pasteClips({ ...base, linkIds: [] }), RangeError);
+  assert.throws(() => pasteClips({ ...base, payload: { ...payload, version: 2 } }), RangeError);
 });
 
 test("emits linked split and duplicate ids", () => {

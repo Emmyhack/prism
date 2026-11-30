@@ -534,6 +534,48 @@ class ExtractRange:
         return _range("extractRange", self.sequence_id, self.track_ids, self.start, self.end, self.split_ids)
 
 
+CLIPBOARD_VERSION = 1
+
+
+@dataclass(frozen=True)
+class PasteClips:
+    """Paste a clipboard payload (the JSON a host produced from a copy) at
+    ``time`` from ``base_track_id`` down. ``clip_ids`` and ``link_ids`` give
+    every payload clip and link a new ID; ``split_ids`` and
+    ``split_link_ids`` name clips and groups the paste splits, as in
+    ``InsertEdit`` and ``OverwriteEdit``."""
+
+    sequence_id: str
+    payload: dict[str, Any]
+    time: "RationalTime"
+    base_track_id: str
+    mode: str
+    clip_ids: tuple[tuple[str, str], ...]
+    link_ids: tuple[tuple[str, str], ...] = ()
+    split_ids: tuple[tuple[str, str], ...] = ()
+    split_link_ids: tuple[tuple[str, str], ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.mode not in {"insert", "overwrite"}:
+            raise ValueError("mode must be insert or overwrite")
+        if self.payload.get("version") != CLIPBOARD_VERSION or not self.payload.get("clips"):
+            raise ValueError("payload must be a non-empty version 1 clipboard")
+        sources = {clip["sourceId"] for clip in self.payload["clips"]}
+        if {clip_id for clip_id, _ in self.clip_ids} != sources or len(self.clip_ids) != len(sources):
+            raise ValueError("clip_ids must give every payload clip exactly one new ID")
+        links = {link["sourceId"] for link in self.payload.get("links", [])}
+        if {link_id for link_id, _ in self.link_ids} != links or len(self.link_ids) != len(links):
+            raise ValueError("link_ids must give every payload link exactly one new ID")
+        return {
+            "type": "pasteClips", "sequenceId": self.sequence_id, "payload": self.payload,
+            "time": self.time.as_dict(), "baseTrackId": self.base_track_id, "mode": self.mode,
+            "clipIds": _id_pairs(self.clip_ids, "clipId", "newClipId"),
+            "linkIds": _id_pairs(self.link_ids, "linkId", "newLinkId"),
+            "splitIds": _id_pairs(self.split_ids, "clipId", "newClipId"),
+            "splitLinkIds": _id_pairs(self.split_link_ids, "linkId", "newLinkId"),
+        }
+
+
 @dataclass(frozen=True)
 class UnlinkClips:
     """Dissolve a link group; its clips stay on the timeline."""

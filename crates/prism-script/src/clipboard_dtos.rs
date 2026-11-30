@@ -1,0 +1,259 @@
+//! Protocol shape of clipboard payloads and the `pasteClips` operation.
+//!
+//! Payloads convert in both directions so a host can serialize the result of
+//! `prism_commands::copy_clips` and a script can send it back to paste.
+
+use super::edit_dtos::SplitLinkIdDto;
+use super::protocol::{
+    AnimatedPropertyDto, ClipTransformDto, KeyframeInterpolationDto, LinkedClipIdDto,
+    ProtocolError, RationalTimeDto, TrackKindDto,
+};
+use super::{
+    AnimatedProperty, ClipId, ClipTransform, Command, Deserialize, KeyframeInterpolation, LinkId,
+    MediaAssetId, RationalTime, SequenceId, Serialize, TrackId, TrackKind, Uuid,
+};
+use prism_commands::{ClipboardClip, ClipboardLink, ClipboardPayload, PasteMode};
+use prism_project::PropertyKeyframe;
+
+/// One clip-local keyframe in a clipboard payload.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyframeDto {
+    /// Animated scalar property.
+    pub property: AnimatedPropertyDto,
+    /// Exact clip-local time.
+    pub time: RationalTimeDto,
+    /// Scalar value.
+    pub value: f32,
+    /// Outgoing segment interpolation.
+    pub interpolation: KeyframeInterpolationDto,
+}
+
+/// One copied clip.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardClipDto {
+    /// Clip ID in the copied project.
+    pub source_id: Uuid,
+    /// Track index relative to the topmost copied track.
+    pub track_offset: usize,
+    /// Kind of the copied clip's track.
+    pub track_kind: TrackKindDto,
+    /// Start relative to the earliest copied clip.
+    pub offset: RationalTimeDto,
+    /// Source media.
+    pub media_id: Uuid,
+    /// Start in source time.
+    pub source_start: RationalTimeDto,
+    /// Positive source duration.
+    pub source_duration: RationalTimeDto,
+    /// Visual transform.
+    pub transform: ClipTransformDto,
+    /// Clip-local keyframes.
+    #[serde(default)]
+    pub keyframes: Vec<KeyframeDto>,
+}
+
+/// A link group among copied clips.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardLinkDto {
+    /// Link ID in the copied project.
+    pub source_id: Uuid,
+    /// Copied member clips, by `sourceId`.
+    pub clip_ids: Vec<Uuid>,
+}
+
+/// A versioned clipboard payload.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardPayloadDto {
+    /// Payload format version.
+    pub version: u32,
+    /// Copied clips.
+    pub clips: Vec<ClipboardClipDto>,
+    /// Link groups among the copied clips.
+    #[serde(default)]
+    pub links: Vec<ClipboardLinkDto>,
+}
+
+/// Paste mode on the wire.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PasteModeDto {
+    /// Split and ripple every unlocked track.
+    Insert,
+    /// Replace material on the target tracks.
+    Overwrite,
+}
+
+/// The `pasteClips` operation.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasteClipsDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Payload to paste.
+    pub payload: ClipboardPayloadDto,
+    /// Exact time of the earliest pasted clip.
+    pub time: RationalTimeDto,
+    /// Target for payload track offset zero.
+    pub base_track_id: Uuid,
+    /// Insert or overwrite.
+    pub mode: PasteModeDto,
+    /// A new ID for every payload clip.
+    pub clip_ids: Vec<LinkedClipIdDto>,
+    /// A new ID for every payload link.
+    #[serde(default)]
+    pub link_ids: Vec<SplitLinkIdDto>,
+    /// IDs for clips the paste splits.
+    #[serde(default)]
+    pub split_ids: Vec<LinkedClipIdDto>,
+    /// Insert mode only: right-hand group IDs for split link groups.
+    #[serde(default)]
+    pub split_link_ids: Vec<SplitLinkIdDto>,
+}
+
+impl PasteClipsDto {
+    /// Converts to `Command::PasteClips`.
+    pub(super) fn into_command(self) -> Result<Command, ProtocolError> {
+        Ok(Command::PasteClips {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            payload: self.payload.try_into()?,
+            time: self.time.try_into()?,
+            base_track_id: TrackId::from_uuid(self.base_track_id),
+            mode: match self.mode {
+                PasteModeDto::Insert => PasteMode::Insert,
+                PasteModeDto::Overwrite => PasteMode::Overwrite,
+            },
+            clip_ids: self.clip_ids.into_iter().map(Into::into).collect(),
+            link_ids: self.link_ids.into_iter().map(Into::into).collect(),
+            split_ids: self.split_ids.into_iter().map(Into::into).collect(),
+            split_link_ids: self.split_link_ids.into_iter().map(Into::into).collect(),
+        })
+    }
+}
+
+impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
+    type Error = ProtocolError;
+
+    fn try_from(value: ClipboardPayloadDto) -> Result<Self, Self::Error> {
+        let mut clips = Vec::new();
+        for clip in value.clips {
+            let mut keyframes = Vec::new();
+            for key in clip.keyframes {
+                keyframes.push(PropertyKeyframe {
+                    property: key.property.into(),
+                    time: key.time.try_into()?,
+                    value: key.value,
+                    interpolation: key.interpolation.into(),
+                });
+            }
+            clips.push(ClipboardClip {
+                source_id: ClipId::from_uuid(clip.source_id),
+                track_offset: clip.track_offset,
+                track_kind: clip.track_kind.into(),
+                offset: clip.offset.try_into()?,
+                media_id: MediaAssetId::from_uuid(clip.media_id),
+                source_start: clip.source_start.try_into()?,
+                source_duration: clip.source_duration.try_into()?,
+                transform: clip.transform.into(),
+                keyframes,
+            });
+        }
+        let links = value
+            .links
+            .into_iter()
+            .map(|link| ClipboardLink {
+                source_id: LinkId::from_uuid(link.source_id),
+                clips: link.clip_ids.into_iter().map(ClipId::from_uuid).collect(),
+            })
+            .collect();
+        Ok(Self {
+            version: value.version,
+            clips,
+            links,
+        })
+    }
+}
+
+fn time(value: RationalTime) -> RationalTimeDto {
+    RationalTimeDto {
+        value: value.value(),
+        timescale: value.timescale(),
+    }
+}
+
+impl From<&ClipboardPayload> for ClipboardPayloadDto {
+    fn from(value: &ClipboardPayload) -> Self {
+        Self {
+            version: value.version,
+            clips: value
+                .clips
+                .iter()
+                .map(|clip| ClipboardClipDto {
+                    source_id: clip.source_id.as_uuid(),
+                    track_offset: clip.track_offset,
+                    track_kind: match clip.track_kind {
+                        TrackKind::Video => TrackKindDto::Video,
+                        TrackKind::Audio => TrackKindDto::Audio,
+                    },
+                    offset: time(clip.offset),
+                    media_id: clip.media_id.as_uuid(),
+                    source_start: time(clip.source_start),
+                    source_duration: time(clip.source_duration),
+                    transform: transform(clip.transform),
+                    keyframes: clip.keyframes.iter().map(|key| keyframe(*key)).collect(),
+                })
+                .collect(),
+            links: value
+                .links
+                .iter()
+                .map(|link| ClipboardLinkDto {
+                    source_id: link.source_id.as_uuid(),
+                    clip_ids: link.clips.iter().map(|id| id.as_uuid()).collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn transform(value: ClipTransform) -> ClipTransformDto {
+    ClipTransformDto {
+        position_x: value.position_x,
+        position_y: value.position_y,
+        scale_x: value.scale_x,
+        scale_y: value.scale_y,
+        rotation_degrees: value.rotation_degrees,
+        anchor_x: value.anchor_x,
+        anchor_y: value.anchor_y,
+        opacity: value.opacity,
+        crop_left: value.crop_left,
+        crop_top: value.crop_top,
+        crop_right: value.crop_right,
+        crop_bottom: value.crop_bottom,
+    }
+}
+
+fn keyframe(value: PropertyKeyframe) -> KeyframeDto {
+    KeyframeDto {
+        property: match value.property {
+            AnimatedProperty::PositionX => AnimatedPropertyDto::PositionX,
+            AnimatedProperty::PositionY => AnimatedPropertyDto::PositionY,
+            AnimatedProperty::ScaleX => AnimatedPropertyDto::ScaleX,
+            AnimatedProperty::ScaleY => AnimatedPropertyDto::ScaleY,
+            AnimatedProperty::Rotation => AnimatedPropertyDto::Rotation,
+            AnimatedProperty::Opacity => AnimatedPropertyDto::Opacity,
+            AnimatedProperty::AudioGain => AnimatedPropertyDto::AudioGain,
+        },
+        time: time(value.time),
+        value: value.value,
+        interpolation: match value.interpolation {
+            KeyframeInterpolation::Hold => KeyframeInterpolationDto::Hold,
+            KeyframeInterpolation::Linear => KeyframeInterpolationDto::Linear,
+            KeyframeInterpolation::EaseIn => KeyframeInterpolationDto::EaseIn,
+            KeyframeInterpolation::EaseOut => KeyframeInterpolationDto::EaseOut,
+            KeyframeInterpolation::EaseInOut => KeyframeInterpolationDto::EaseInOut,
+        },
+    }
+}

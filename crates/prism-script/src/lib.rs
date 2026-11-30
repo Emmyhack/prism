@@ -439,10 +439,15 @@ impl TransactionDebugger {
     }
 }
 
+mod clipboard_dtos;
 mod edit_dtos;
 mod protocol;
 mod runtime;
 
+pub use clipboard_dtos::{
+    ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,
+    PasteModeDto,
+};
 pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
 pub use protocol::{
     AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
