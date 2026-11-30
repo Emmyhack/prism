@@ -315,8 +315,8 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 false,
                 "Type tool",
-                M("Text/title authoring is not implemented yet"),
-                "Reserved; never activates Prism Trim",
+                C("timeline.add_title"),
+                "Add a default title at the playhead",
             ),
             binding(
                 "b",
@@ -500,10 +500,10 @@ mod tests {
             resolve("r", false, false, false, true),
             Some(Target::Missing(_))
         ));
-        assert!(matches!(
+        assert_eq!(
             resolve("t", false, false, false, true),
-            Some(Target::Missing(_))
-        ));
+            Some(Target::Command("timeline.add_title"))
+        );
         assert!(matches!(
             resolve(",", false, false, false, true),
             Some(Target::Command("source.insert"))

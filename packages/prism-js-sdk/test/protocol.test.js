@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteMarker, deleteTransition, duplicateClip, importMedia, insertClip, moveClip, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipTransform, setMediaProxy, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, moveClip, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -55,6 +55,7 @@ test("emits project-building operations", () => {
   const time = new RationalTime(0, 1);
   assert.equal(importMedia({ id: "m", sourcePath: "source.mp4" }).type, "importMedia");
   assert.equal(createSequence({ id: "s", name: "Main" }).type, "createSequence");
+  assert.deepEqual(setSequenceCanvas({ sequenceId: "s", width: 1280, height: 720 }), { type: "setSequenceCanvas", sequenceId: "s", width: 1280, height: 720 });
   assert.equal(createTrack({ sequenceId: "s", id: "t", kind: "video" }).kind, "video");
   assert.equal(insertClip({ sequenceId: "s", trackId: "t", id: "c", mediaId: "m", timelineStart: time, sourceStart: time, sourceDuration: new RationalTime(1, 1) }).type, "insertClip");
   const sourceSha256 = "a".repeat(64);
@@ -87,6 +88,14 @@ test("emits marker operations", () => {
   assert.deepEqual(deleteMarker({ sequenceId: "s", markerId: "m" }), { type: "deleteMarker", sequenceId: "s", markerId: "m" });
 });
 
+test("emits validated title operations", () => {
+  const title = { id: "x", text: "Prism", fontFamily: "Inter", fontSize: 64, fontWeight: "bold", alignment: "center", start: new RationalTime(1, 2), duration: new RationalTime(3, 1) };
+  assert.equal(addTitle({ sequenceId: "s", title }).title.fill.alpha, 1);
+  assert.equal(updateTitle({ sequenceId: "s", title }).type, "updateTitle");
+  assert.deepEqual(deleteTitle({ sequenceId: "s", titleId: "x" }), { type: "deleteTitle", sequenceId: "s", titleId: "x" });
+  assert.throws(() => addTitle({ sequenceId: "s", title: { ...title, fontSize: 0 } }), /fontSize/);
+});
+
 test("emits duplicate clip operation", () => {
   assert.equal(duplicateClip({ sequenceId: "s", trackId: "t", clipId: "c", newClipId: "d", timelineStart: new RationalTime(4, 1) }).type, "duplicateClip");
 });
@@ -100,6 +109,13 @@ test("emits validated clip transform operation", () => {
   assert.equal(operation.type, "setClipTransform");
   assert.equal(operation.transform.scaleX, 1);
   assert.throws(() => clipTransform({ cropLeft: 0.5, cropRight: 0.5 }), /crop/);
+});
+
+test("emits validated keyframe operations", () => {
+  const time = new RationalTime(1, 2);
+  assert.equal(setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time, value: 0.5, interpolation: "easeInOut" }).interpolation, "easeInOut");
+  assert.equal(deleteClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time }).type, "deleteClipKeyframe");
+  assert.throws(() => setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "bad", time, value: 1 }), /property/);
 });
 
 test("emits transition operations", () => {

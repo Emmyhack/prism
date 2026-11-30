@@ -209,6 +209,8 @@ impl NativeExportRuntime {
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
             }
+            "timeline.set_keyframe" => self.edit_keyframe(ui, false),
+            "timeline.delete_keyframe" => self.edit_keyframe(ui, true),
             "timeline.move_left"
             | "timeline.move_right"
             | "timeline.trim_in_left"
@@ -316,6 +318,13 @@ impl NativeExportRuntime {
                 self.edit_clip_or_aligned(command, ui)
             }
             "timeline.add_marker" => self.add_marker(ui),
+            "timeline.add_title" => self.add_title(ui),
+            "timeline.select_title" => {
+                self.update_title_inspector(ui);
+                Ok(())
+            }
+            "timeline.apply_title" => self.apply_title(ui),
+            "timeline.delete_title" => self.delete_title(ui),
             "timeline.delete_marker" => self.delete_marker(ui),
             "timeline.toggle_dissolve" => self.toggle_dissolve(ui),
             "timeline.duplicate" => self.duplicate_clip(ui),
@@ -1303,6 +1312,8 @@ impl NativeExportRuntime {
             self.update_ruler(ui);
         }
         let target = sequence.and_then(|s| {
+            let titles = s.titles.clone();
+            let canvas = project.as_ref()?.sequence_canvas(s.id)?;
             s.tracks
                 .iter()
                 .filter(|t| t.visible && t.kind == TrackKind::Video)
@@ -1324,17 +1335,38 @@ impl NativeExportRuntime {
                     } else {
                         &asset.source_path
                     };
-                    Some((PathBuf::from(path), source_time, clip.transform))
+                    Some((
+                        PathBuf::from(path),
+                        source_time,
+                        clip.transform,
+                        time,
+                        titles.clone(),
+                        canvas,
+                    ))
                 })
         });
-        if let Some((path, time, transform)) = target {
+        if let Some((path, source_time, transform, timeline_time, titles, canvas)) = target {
             if self.playing.get() {
                 // Keep the last completed frame visible while the next one decodes.
-                self.program_preview
-                    .request_playback(path, time, self.frame_rate(), transform);
+                self.program_preview.request_playback(
+                    path,
+                    source_time,
+                    self.frame_rate(),
+                    transform,
+                    timeline_time,
+                    titles,
+                    canvas,
+                );
             } else {
                 ui.set_has_program_frame(false);
-                self.program_preview.request_program(path, time, transform);
+                self.program_preview.request_program(
+                    path,
+                    source_time,
+                    transform,
+                    timeline_time,
+                    titles,
+                    canvas,
+                );
             }
             ui.set_preview_status("Decoding frame…".into());
         } else {

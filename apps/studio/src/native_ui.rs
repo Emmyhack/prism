@@ -4,7 +4,7 @@ use crate::stream_preview::{StreamControl, StreamPreview};
 use crate::view_preferences::ViewPreferences;
 use prism_cache::{CacheError, CacheEvictionPolicy, CacheEvictionWorker, CacheLayout};
 use prism_commands::{Command, CommandEngine, UndoRecord};
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
+use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
 use prism_export::{ExportPreset, SequenceMp4ExportRequest};
 use prism_media::{
     FfmpegProxyGenerator, FfmpegReferenceDecoder, FfprobeInspector, MediaArtifactKind,
@@ -12,7 +12,9 @@ use prism_media::{
     ProxyRequest, ProxyStatus, StreamKind, decode_thumbnail_artifact, fingerprint,
 };
 use prism_project::{
-    ClipTransform, MediaAsset, Project, ProxySourceFingerprint, Sequence, TrackKind, TransitionKind,
+    AnimatedProperty, ClipTransform, KeyframeInterpolation, MediaAsset, Project,
+    ProxySourceFingerprint, RgbaColor, Sequence, Title, TitleAlignment, TitleFontWeight,
+    TitleStroke, TrackKind, TransitionKind,
 };
 use prism_studio::desktop::{
     AutosavePreferences, AutosavePreferencesStore, ExportController, ExportStatus, ExportWorker,
@@ -155,6 +157,47 @@ fn format_bytes(bytes: u64) -> String {
     } else {
         format!("{bytes} B")
     }
+}
+
+fn parse_positive_title_float(text: &str, field: &str) -> Result<f32, String> {
+    let value = text
+        .trim()
+        .parse::<f32>()
+        .map_err(|_| format!("{field} must be a number"))?;
+    if !value.is_finite() || value <= 0.0 {
+        return Err(format!("{field} must be greater than zero"));
+    }
+    Ok(value)
+}
+
+fn parse_title_color(text: &str) -> Result<RgbaColor, String> {
+    let hex = text.trim().strip_prefix('#').unwrap_or(text.trim());
+    if hex.len() != 8 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Colors must use #RRGGBBAA hexadecimal notation".to_owned());
+    }
+    let channel = |start| {
+        u8::from_str_radix(&hex[start..start + 2], 16)
+            .map(|value| f32::from(value) / 255.0)
+            .map_err(|_| "Colors must use #RRGGBBAA hexadecimal notation".to_owned())
+    };
+    Ok(RgbaColor {
+        red: channel(0)?,
+        green: channel(2)?,
+        blue: channel(4)?,
+        alpha: channel(6)?,
+    })
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn format_title_color(color: RgbaColor) -> String {
+    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02X}{:02X}{:02X}{:02X}",
+        channel(color.red),
+        channel(color.green),
+        channel(color.blue),
+        channel(color.alpha)
+    )
 }
 
 fn waveform_bars(points: &[prism_audio::WaveformPoint], bar_count: usize) -> Vec<f32> {

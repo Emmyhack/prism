@@ -31,6 +31,13 @@ export function createSequence({ id, name }) {
   return { type: "createSequence", id, name };
 }
 
+export function setSequenceCanvas({ sequenceId, width, height }) {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
+    throw new TypeError("canvas dimensions must be positive integers");
+  }
+  return { type: "setSequenceCanvas", sequenceId, width, height };
+}
+
 export function createTrack({ sequenceId, id, kind }) {
   if (kind !== "video" && kind !== "audio") throw new TypeError("kind must be video or audio");
   return { type: "createTrack", sequenceId, id, kind };
@@ -67,6 +74,32 @@ export function addMarker({ sequenceId, id, time, label }) {
 export function deleteMarker({ sequenceId, markerId }) {
   return { type: "deleteMarker", sequenceId, markerId };
 }
+
+function normalizedColor(color, field) {
+  if (!color || ![color.red, color.green, color.blue, color.alpha].every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
+    throw new TypeError(`${field} must contain normalized RGBA channels`);
+  }
+  return { red: color.red, green: color.green, blue: color.blue, alpha: color.alpha };
+}
+
+export function titleValue({ id, text, fontFamily, fontSize, fontWeight = "regular", alignment = "center", fill = { red: 1, green: 1, blue: 1, alpha: 1 }, stroke = null, background = null, start, duration }) {
+  if (!text?.trim() || !fontFamily?.trim()) throw new TypeError("title text and fontFamily must not be empty");
+  if (!Number.isFinite(fontSize) || fontSize <= 0) throw new TypeError("fontSize must be positive");
+  if (!["regular", "bold"].includes(fontWeight)) throw new TypeError("invalid fontWeight");
+  if (!["left", "center", "right"].includes(alignment)) throw new TypeError("invalid alignment");
+  if (!(start instanceof RationalTime) || !(duration instanceof RationalTime) || duration.value <= 0) throw new TypeError("title timing must use RationalTime with positive duration");
+  if (stroke !== null && (!Number.isFinite(stroke.width) || stroke.width <= 0)) throw new TypeError("stroke width must be positive");
+  return {
+    id, text, fontFamily, fontSize, fontWeight, alignment, fill: normalizedColor(fill, "fill"),
+    stroke: stroke === null ? null : { color: normalizedColor(stroke.color, "stroke.color"), width: stroke.width },
+    background: background === null ? null : normalizedColor(background, "background"),
+    start: start.toJSON(), duration: duration.toJSON(),
+  };
+}
+
+export function addTitle({ sequenceId, title }) { return { type: "addTitle", sequenceId, title: titleValue(title) }; }
+export function updateTitle({ sequenceId, title }) { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
+export function deleteTitle({ sequenceId, titleId }) { return { type: "deleteTitle", sequenceId, titleId }; }
 
 export function duplicateClip({ sequenceId, trackId, clipId, newClipId, timelineStart }) {
   if (!(timelineStart instanceof RationalTime)) throw new TypeError("timelineStart must be RationalTime");
@@ -111,6 +144,23 @@ export function clipTransform({ positionX = 0, positionY = 0, scaleX = 1, scaleY
 export function setClipTransform({ sequenceId, trackId, clipId, transform }) {
   const validated = clipTransform(transform);
   return { type: "setClipTransform", sequenceId, trackId, clipId, transform: validated };
+}
+
+const KEYFRAME_PROPERTIES = new Set(["positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"]);
+const KEYFRAME_INTERPOLATIONS = new Set(["hold", "linear", "easeIn", "easeOut", "easeInOut"]);
+
+export function setClipKeyframe({ sequenceId, trackId, clipId, property, time, value, interpolation = "linear" }) {
+  if (!KEYFRAME_PROPERTIES.has(property)) throw new TypeError("unsupported keyframe property");
+  if (!(time instanceof RationalTime)) throw new TypeError("time must be a RationalTime");
+  if (!Number.isFinite(value)) throw new TypeError("keyframe value must be finite");
+  if (!KEYFRAME_INTERPOLATIONS.has(interpolation)) throw new TypeError("unsupported keyframe interpolation");
+  return { type: "setClipKeyframe", sequenceId, trackId, clipId, property, time: time.toJSON(), value, interpolation };
+}
+
+export function deleteClipKeyframe({ sequenceId, trackId, clipId, property, time }) {
+  if (!KEYFRAME_PROPERTIES.has(property)) throw new TypeError("unsupported keyframe property");
+  if (!(time instanceof RationalTime)) throw new TypeError("time must be a RationalTime");
+  return { type: "deleteClipKeyframe", sequenceId, trackId, clipId, property, time: time.toJSON() };
 }
 
 export class RationalTime {

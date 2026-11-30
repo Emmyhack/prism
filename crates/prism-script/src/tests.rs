@@ -4,6 +4,7 @@ use super::{
     RecipeRequest, Request, RuntimeBundleError, RuntimeBundleManifest, ScriptWorker,
     TransactionDebugger, TransactionRequest, TypeScriptCompiler,
 };
+use prism_commands::CommandEngine;
 use prism_project::Project;
 use std::sync::atomic::AtomicBool;
 use uuid::Uuid;
@@ -30,6 +31,27 @@ fn accepts_current_api_version() -> Result<(), serde_json::Error> {
     );
     let request: Request = serde_json::from_str(&json)?;
     assert!(request.into_command().is_ok());
+    Ok(())
+}
+
+#[test]
+fn protocol_sets_validated_sequence_canvas() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence_id = "00000000-0000-0000-0000-000000000001";
+    let json = format!(
+        r#"{{"requestId":"canvas","apiVersion":"{API_VERSION}","operation":{{"type":"setSequenceCanvas","sequenceId":"{sequence_id}","width":1280,"height":720}}}}"#
+    );
+    let request: Request = serde_json::from_str(&json)?;
+    let mut project = Project::new("Protocol");
+    let create: Request = serde_json::from_str(&format!(
+        r#"{{"requestId":"create","apiVersion":"{API_VERSION}","operation":{{"type":"createSequence","id":"{sequence_id}","name":"Main"}}}}"#
+    ))?;
+    CommandEngine::execute(&mut project, create.into_command()?)?;
+    CommandEngine::execute(&mut project, request.into_command()?)?;
+    let id = prism_core::SequenceId::from_uuid(Uuid::parse_str(sequence_id)?);
+    assert_eq!(
+        project.sequence_canvas(id),
+        Some(prism_project::SequenceCanvas::new(1_280, 720)?)
+    );
     Ok(())
 }
 
@@ -106,6 +128,57 @@ fn converts_marker_operations() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn converts_title_operations_and_executes_through_command_engine()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence_id = "00000000-0000-0000-0000-000000000001";
+    let title_id = "00000000-0000-0000-0000-000000000002";
+    let title = serde_json::json!({
+        "id": title_id,
+        "text": "Prism",
+        "fontFamily": "Inter",
+        "fontSize": 64.0,
+        "fontWeight": "bold",
+        "alignment": "center",
+        "fill": {"red": 1.0, "green": 0.8, "blue": 0.2, "alpha": 1.0},
+        "stroke": {"color": {"red": 0.0, "green": 0.0, "blue": 0.0, "alpha": 1.0}, "width": 2.0},
+        "background": null,
+        "start": {"value": 1, "timescale": 2},
+        "duration": {"value": 3, "timescale": 1}
+    });
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "titles",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Create title",
+        "dryRun": false,
+        "operations": [
+            {"type": "createSequence", "id": sequence_id, "name": "Main"},
+            {"type": "addTitle", "sequenceId": sequence_id, "title": title}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol title");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("missing sequence")?;
+    assert_eq!(sequence.titles[0].text, "Prism");
+
+    for operation in [
+        serde_json::json!({"type": "updateTitle", "sequenceId": sequence_id, "title": title}),
+        serde_json::json!({"type": "deleteTitle", "sequenceId": sequence_id, "titleId": title_id}),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "title-change", "apiVersion": API_VERSION, "operation": operation
+        }))?;
+        assert!(request.into_command().is_ok());
+    }
+    Ok(())
+}
+
+#[test]
 fn converts_duplicate_clip_operation() -> Result<(), Box<dyn std::error::Error>> {
     let request: Request = serde_json::from_value(serde_json::json!({
         "requestId": "duplicate",
@@ -143,6 +216,30 @@ fn converts_clip_transform_operation() -> Result<(), Box<dyn std::error::Error>>
         }
     }))?;
     assert!(request.into_command().is_ok());
+    Ok(())
+}
+
+#[test]
+fn converts_clip_keyframe_operations() -> Result<(), Box<dyn std::error::Error>> {
+    for operation in [
+        serde_json::json!({
+            "type": "setClipKeyframe", "sequenceId": "00000000-0000-0000-0000-000000000001",
+            "trackId": "00000000-0000-0000-0000-000000000002",
+            "clipId": "00000000-0000-0000-0000-000000000003", "property": "opacity",
+            "time": {"value": 1, "timescale": 2}, "value": 0.5, "interpolation": "easeInOut"
+        }),
+        serde_json::json!({
+            "type": "deleteClipKeyframe", "sequenceId": "00000000-0000-0000-0000-000000000001",
+            "trackId": "00000000-0000-0000-0000-000000000002",
+            "clipId": "00000000-0000-0000-0000-000000000003", "property": "opacity",
+            "time": {"value": 1, "timescale": 2}
+        }),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "keyframe", "apiVersion": API_VERSION, "operation": operation
+        }))?;
+        assert!(request.into_command().is_ok());
+    }
     Ok(())
 }
 

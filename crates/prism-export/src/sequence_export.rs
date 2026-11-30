@@ -8,10 +8,21 @@ use super::{
 };
 use prism_audio::StereoGainPan;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
-use prism_project::{ClipTransform, Project, Sequence, Track, TrackKind, Transition};
-use prism_render::ffmpeg_clip_transform_filter;
+use prism_project::{
+    ClipTransform, Project, Sequence, SequenceCanvas, Title, Track, TrackKind, Transition,
+};
+use prism_render::{
+    CpuFrame, ffmpeg_clip_transform_filter, ffmpeg_timed_clip_transform_filter, render_titles,
+};
 use prism_timeline::RationalTime;
-use std::{ffi::OsString, fmt::Write as _, path::PathBuf, process::Command};
+use std::{
+    ffi::OsString,
+    fmt::Write as _,
+    fs::File,
+    io::{BufWriter, Write as _},
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 /// Output settings for complete multitrack sequence export.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -142,7 +153,7 @@ pub struct SequenceVideoTrackPlan {
 }
 
 /// Deterministic audible plan for one unmuted audio track.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SequenceAudioTrackPlan {
     /// Authoritative track identifier.
     pub track_id: TrackId,
@@ -157,10 +168,14 @@ pub struct SequenceExportPlan {
     pub sequence_id: SequenceId,
     /// Full sequence duration, including gaps and inactive-track tail time.
     pub duration: RationalTime,
+    /// Persisted output-pixel coordinate space.
+    pub canvas: SequenceCanvas,
     /// Visible video tracks in authoritative track order.
     pub video_tracks: Vec<SequenceVideoTrackPlan>,
     /// Unmuted audio tracks in authoritative track order.
     pub audio_tracks: Vec<SequenceAudioTrackPlan>,
+    /// Sequence-level titles in authoritative render order.
+    pub titles: Vec<Title>,
 }
 
 /// Plans all visible video and unmuted audio tracks without launching tools.
@@ -178,6 +193,9 @@ pub fn plan_sequence_export(
         .get(&sequence_id)
         .ok_or(ExportError::SequenceNotFound)?;
     let duration = sequence.duration()?;
+    let canvas = project
+        .sequence_canvas(sequence_id)
+        .ok_or(ExportError::SequenceNotFound)?;
     if !duration.is_positive() {
         return Err(ExportError::EmptyPlan);
     }
@@ -186,7 +204,7 @@ pub fn plan_sequence_export(
     for track in &sequence.tracks {
         match track.kind {
             TrackKind::Video if track.visible && !track.clips.is_empty() => {
-                video_tracks.push(plan_video_track(sequence, track, duration)?);
+                video_tracks.push(plan_video_track(project, sequence, track, duration)?);
             }
             TrackKind::Audio if !track.muted && !track.clips.is_empty() => {
                 audio_tracks.push(SequenceAudioTrackPlan {
@@ -203,12 +221,15 @@ pub fn plan_sequence_export(
     Ok(SequenceExportPlan {
         sequence_id,
         duration,
+        canvas,
         video_tracks,
         audio_tracks,
+        titles: sequence.titles.clone(),
     })
 }
 
 fn plan_video_track(
+    project: &Project,
     sequence: &Sequence,
     track: &Track,
     sequence_duration: RationalTime,
@@ -239,14 +260,15 @@ fn plan_video_track(
         let normal_end = clip_end.checked_sub(outgoing_before)?;
         if normal_end > normal_start {
             let source_start = clip.source_start.checked_add(incoming_after)?;
-            segments.push(SequenceVideoSegment::Clip {
-                clip_id: clip.id,
-                media_id: clip.media_id,
-                timeline_start: normal_start,
+            push_clip_segments(
+                &mut segments,
+                project,
+                sequence.id,
+                clip,
+                normal_start,
                 source_start,
-                duration: normal_end.checked_sub(normal_start)?,
-                transform: clip.transform,
-            });
+                normal_end.checked_sub(normal_start)?,
+            )?;
         }
         if let Some(transition) = outgoing {
             let next = track
@@ -271,8 +293,14 @@ fn plan_video_track(
                 incoming_source_start,
                 duration: transition.duration,
                 outgoing_postroll: handles.outgoing_postroll,
-                outgoing_transform: clip.transform,
-                incoming_transform: next.transform,
+                outgoing_transform: project
+                    .evaluate_clip_transform(clip, normal_end.checked_sub(clip.timeline_start)?),
+                incoming_transform: project.evaluate_clip_transform(
+                    next,
+                    normal_end
+                        .checked_sub(next.timeline_start)
+                        .unwrap_or(RationalTime::ZERO),
+                ),
             });
             cursor = normal_end.checked_add(transition.duration)?;
         } else {
@@ -290,6 +318,48 @@ fn plan_video_track(
         track_id: track.id,
         segments,
     })
+}
+
+fn push_clip_segments(
+    segments: &mut Vec<SequenceVideoSegment>,
+    project: &Project,
+    sequence_id: SequenceId,
+    clip: &prism_project::Clip,
+    timeline_start: RationalTime,
+    source_start: RationalTime,
+    duration: RationalTime,
+) -> Result<(), ExportError> {
+    if project.clip_keyframes(clip.id).is_empty() {
+        segments.push(SequenceVideoSegment::Clip {
+            clip_id: clip.id,
+            media_id: clip.media_id,
+            timeline_start,
+            source_start,
+            duration,
+            transform: clip.transform,
+        });
+        return Ok(());
+    }
+    let frame_duration = project
+        .sequence_frame_duration(sequence_id)
+        .ok_or(ExportError::InvalidVideoSettings)?;
+    let mut elapsed = RationalTime::ZERO;
+    while elapsed < duration {
+        let remaining = duration.checked_sub(elapsed)?;
+        let segment_duration = remaining.min(frame_duration);
+        let segment_timeline = timeline_start.checked_add(elapsed)?;
+        let local_time = segment_timeline.checked_sub(clip.timeline_start)?;
+        segments.push(SequenceVideoSegment::Clip {
+            clip_id: clip.id,
+            media_id: clip.media_id,
+            timeline_start: segment_timeline,
+            source_start: source_start.checked_add(elapsed)?,
+            duration: segment_duration,
+            transform: project.evaluate_clip_transform(clip, local_time),
+        });
+        elapsed = elapsed.checked_add(segment_duration)?;
+    }
+    Ok(())
 }
 
 fn transition_between(
@@ -360,11 +430,21 @@ impl BasicMp4Exporter {
             return Err(ExportError::Cancelled);
         }
         let plan = plan_sequence_export(project, sequence_id)?;
+        if request.width != plan.canvas.width || request.height != plan.canvas.height {
+            return Err(ExportError::SequenceCanvasMismatch {
+                canvas_width: plan.canvas.width,
+                canvas_height: plan.canvas.height,
+                requested_width: request.width,
+                requested_height: request.height,
+            });
+        }
         validate_outgoing_handles(self, project, &plan)?;
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
-        let arguments = build_arguments(project, &plan, request, guard.path())?;
+        let title_layers = TitleLayerFiles::render(&plan, request, guard.path(), cancellation)?;
+        let arguments =
+            build_arguments(project, &plan, request, guard.path(), title_layers.paths())?;
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
         let output = run_encoder(command, cancellation)?;
@@ -435,12 +515,75 @@ fn validate_outgoing_handles(
     Ok(())
 }
 
+struct TitleLayerFiles {
+    paths: Vec<PathBuf>,
+}
+
+impl TitleLayerFiles {
+    fn render(
+        plan: &SequenceExportPlan,
+        request: &SequenceMp4ExportRequest,
+        temporary_output: &Path,
+        cancellation: Option<&ExportCancellation>,
+    ) -> Result<Self, ExportError> {
+        let width =
+            usize::try_from(request.width).map_err(|_| ExportError::InvalidVideoSettings)?;
+        let height =
+            usize::try_from(request.height).map_err(|_| ExportError::InvalidVideoSettings)?;
+        let mut paths = Vec::with_capacity(plan.titles.len());
+        for (index, title) in plan.titles.iter().enumerate() {
+            if cancellation.is_some_and(ExportCancellation::is_cancelled) {
+                return Err(ExportError::Cancelled);
+            }
+            let path = temporary_output.with_extension(format!("title-{index}.pam"));
+            let mut frame = CpuFrame::transparent(width, height)
+                .map_err(|_| ExportError::InvalidVideoSettings)?;
+            render_titles(&mut frame, std::slice::from_ref(title), title.start)?;
+            write_pam(&path, &frame)?;
+            paths.push(path);
+        }
+        Ok(Self { paths })
+    }
+
+    fn paths(&self) -> &[PathBuf] {
+        &self.paths
+    }
+}
+
+impl Drop for TitleLayerFiles {
+    fn drop(&mut self) {
+        for path in &self.paths {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn write_pam(path: &Path, frame: &CpuFrame) -> Result<(), ExportError> {
+    let file = File::create(path)?;
+    let mut writer = BufWriter::new(file);
+    write!(
+        writer,
+        "P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n",
+        frame.width, frame.height
+    )?;
+    for pixel in &frame.pixels {
+        for channel in [pixel.red, pixel.green, pixel.blue, pixel.alpha] {
+            let value = (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
+            writer.write_all(&[value])?;
+        }
+    }
+    writer.flush()?;
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines)]
 fn build_arguments(
     project: &Project,
     plan: &SequenceExportPlan,
     request: &SequenceMp4ExportRequest,
     output: &std::path::Path,
+    title_layers: &[PathBuf],
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
     let mut next_input = 0_usize;
@@ -461,7 +604,7 @@ fn build_arguments(
                         project,
                         *media_id,
                         *source_start,
-                        *duration,
+                        duration.checked_add(RationalTime::from_integer(1))?,
                     )?;
                     track_inputs.push(vec![next_input]);
                     next_input = next_input.saturating_add(1);
@@ -523,7 +666,22 @@ fn build_arguments(
         }
         audio_inputs.push(inputs);
     }
-    let filter = build_filter(plan, request, &video_inputs, &audio_inputs)?;
+    let mut title_inputs = Vec::with_capacity(title_layers.len());
+    for path in title_layers {
+        arguments.extend([
+            OsString::from("-loop"),
+            OsString::from("1"),
+            OsString::from("-framerate"),
+            OsString::from(rate(request.frame_rate)),
+            OsString::from("-t"),
+            OsString::from(format_timestamp(plan.duration)?),
+            OsString::from("-i"),
+            path.as_os_str().to_owned(),
+        ]);
+        title_inputs.push(next_input);
+        next_input = next_input.saturating_add(1);
+    }
+    let filter = build_filter(plan, request, &video_inputs, &audio_inputs, &title_inputs)?;
     arguments.extend([
         OsString::from("-filter_complex"),
         OsString::from(filter),
@@ -596,6 +754,7 @@ fn build_filter(
     request: &SequenceMp4ExportRequest,
     video_inputs: &[Vec<Vec<usize>>],
     audio_inputs: &[Vec<Option<usize>>],
+    title_inputs: &[usize],
 ) -> Result<String, ExportError> {
     let mut filter = String::new();
     let dimensions = format!("{}:{}", request.width, request.height);
@@ -612,26 +771,33 @@ fn build_filter(
                         format_timestamp(*duration)?
                     );
                 }
-                SequenceVideoSegment::Clip { transform, .. } => {
+                SequenceVideoSegment::Clip {
+                    duration,
+                    transform,
+                    ..
+                } => {
                     let input = video_inputs[track_index][segment_index][0];
+                    let trim_duration = format_timestamp(*duration)?;
                     if *transform == ClipTransform::default() {
                         let _ = write!(
                             filter,
-                            "[{input}:v:0]fps={frame_rate}:round=near,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba,setpts=PTS-STARTPTS[{label}];"
+                            "[{input}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
                         );
                         continue;
                     }
                     let _ = write!(
                         filter,
-                        "[{input}:v:0]fps={frame_rate}:round=near[{label}_raw];"
+                        "[{input}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS[{label}_raw];"
                     );
                     filter.push_str(
-                        &ffmpeg_clip_transform_filter(
+                        &ffmpeg_timed_clip_transform_filter(
                             &format!("{label}_raw"),
                             &format!("{label}_transformed"),
                             request.width,
                             request.height,
                             *transform,
+                            *duration,
+                            request.frame_rate,
                         )
                         .map_err(|_| ExportError::InvalidVideoSettings)?,
                     );
@@ -653,14 +819,14 @@ fn build_filter(
                     {
                         let _ = write!(
                             filter,
-                            "[{outgoing}:v:0]fps={frame_rate}:round=near,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,setpts=PTS-STARTPTS[vo{track_index}_{segment_index}];[{incoming}:v:0]fps={frame_rate}:round=near,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,setpts=PTS-STARTPTS[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
+                            "[{outgoing}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
                             format_timestamp(*duration)?
                         );
                         continue;
                     }
                     let _ = write!(
                         filter,
-                        "[{outgoing}:v:0]fps={frame_rate}:round=near[vo{track_index}_{segment_index}_raw];[{incoming}:v:0]fps={frame_rate}:round=near[vi{track_index}_{segment_index}_raw];"
+                        "[{outgoing}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near[vo{track_index}_{segment_index}_raw];[{incoming}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near[vi{track_index}_{segment_index}_raw];"
                     );
                     let outgoing_label = format!("vo{track_index}_{segment_index}");
                     let incoming_label = format!("vi{track_index}_{segment_index}");
@@ -697,12 +863,28 @@ fn build_filter(
             }
         }
         for segment_index in 0..track.segments.len() {
-            let _ = write!(filter, "[v{track_index}_{segment_index}]");
+            let duration = match track.segments[segment_index] {
+                SequenceVideoSegment::Gap { duration, .. }
+                | SequenceVideoSegment::Clip { duration, .. }
+                | SequenceVideoSegment::Dissolve { duration, .. } => duration,
+            };
+            let _ = write!(
+                filter,
+                "anullsrc=r=48000:cl=stereo:d={}[vd{track_index}_{segment_index}];",
+                format_timestamp(duration)?
+            );
+        }
+        for segment_index in 0..track.segments.len() {
+            let _ = write!(
+                filter,
+                "[v{track_index}_{segment_index}][vd{track_index}_{segment_index}]"
+            );
         }
         let _ = write!(
             filter,
-            "concat=n={}:v=1:a=0[vt{track_index}];",
-            track.segments.len()
+            "concat=n={}:v=1:a=1[vt{track_index}_raw][vda{track_index}];[vda{track_index}]anullsink;[vt{track_index}_raw]setpts=PTS-STARTPTS,trim=duration={}[vt{track_index}];",
+            track.segments.len(),
+            format_timestamp(plan.duration)?
         );
     }
     let _ = write!(
@@ -716,6 +898,16 @@ fn build_filter(
         let _ = write!(
             filter,
             "[{composed}][vt{track_index}]overlay=shortest=1:format=auto[{next}];"
+        );
+        composed = next;
+    }
+    for (title_index, (title, input)) in plan.titles.iter().zip(title_inputs).enumerate() {
+        let next = format!("title_comp{title_index}");
+        let start = format_timestamp(title.start)?;
+        let end = format_timestamp(title.start.checked_add(title.duration)?)?;
+        let _ = write!(
+            filter,
+            "[{input}:v:0]format=rgba[title{title_index}];[{composed}][title{title_index}]overlay=shortest=1:format=auto:enable='gte(t\\,{start})*lt(t\\,{end})'[{next}];"
         );
         composed = next;
     }
@@ -733,10 +925,10 @@ fn build_filter(
                             format_timestamp(*duration)?
                         );
                     }
-                    (SequenceExportSegment::Clip { .. }, Some(input)) => {
+                    (SequenceExportSegment::Clip { gain, .. }, Some(input)) => {
                         let _ = write!(
                             filter,
-                            "[{input}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{track_index}_{segment_index}];"
+                            "[{input}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={gain:.9},asetpts=PTS-STARTPTS[a{track_index}_{segment_index}];"
                         );
                     }
                     _ => return Err(ExportError::InvalidTrackLayout),
@@ -784,7 +976,8 @@ mod tests {
     use super::*;
     use prism_core::{MediaAssetId, SequenceId, TrackId, TransitionId};
     use prism_project::{
-        Clip, MediaAsset, Sequence, Track, Transition, TransitionAlignment, TransitionKind,
+        AnimatedProperty, Clip, KeyframeInterpolation, MediaAsset, PropertyKeyframe, Sequence,
+        Track, Transition, TransitionAlignment, TransitionKind,
     };
 
     #[test]
@@ -828,6 +1021,7 @@ mod tests {
                     alignment: TransitionAlignment::Centered,
                     kind: TransitionKind::Dissolve,
                 }],
+                titles: Vec::new(),
                 tracks: vec![
                     Track {
                         id: lower_id,
@@ -862,6 +1056,81 @@ mod tests {
             } if outgoing_source_start == RationalTime::new(3, 1)?
                 && incoming_source_start == RationalTime::new(4, 1)?
                 && duration == RationalTime::new(2, 1)?
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn plans_keyframed_visual_properties_at_frame_boundaries()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let media_id = MediaAssetId::new();
+        let sequence_id = SequenceId::new();
+        let track_id = TrackId::new();
+        let clip_id = ClipId::new();
+        let mut project = Project::new("Keyframed video");
+        project.media.insert(
+            media_id,
+            MediaAsset {
+                id: media_id,
+                source_path: "/fixture.mp4".to_owned(),
+                proxy_path: None,
+                proxy_source_fingerprint: None,
+            },
+        );
+        project.sequences.insert(
+            sequence_id,
+            Sequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+                markers: Vec::new(),
+                transitions: Vec::new(),
+                titles: Vec::new(),
+                tracks: vec![Track {
+                    id: track_id,
+                    kind: TrackKind::Video,
+                    clips: vec![Clip {
+                        id: clip_id,
+                        media_id,
+                        timeline_start: RationalTime::ZERO,
+                        source_start: RationalTime::ZERO,
+                        source_duration: RationalTime::new(1, 15)?,
+                        transform: ClipTransform::default(),
+                    }],
+                    locked: false,
+                    visible: true,
+                    muted: false,
+                }],
+            },
+        );
+        project.set_clip_keyframes(
+            clip_id,
+            vec![
+                PropertyKeyframe {
+                    property: AnimatedProperty::Opacity,
+                    time: RationalTime::ZERO,
+                    value: 0.0,
+                    interpolation: KeyframeInterpolation::Linear,
+                },
+                PropertyKeyframe {
+                    property: AnimatedProperty::Opacity,
+                    time: RationalTime::new(1, 30)?,
+                    value: 1.0,
+                    interpolation: KeyframeInterpolation::Linear,
+                },
+            ],
+        );
+        project.validate()?;
+
+        let plan = plan_sequence_export(&project, sequence_id)?;
+        assert_eq!(plan.video_tracks[0].segments.len(), 2);
+        assert!(matches!(
+            plan.video_tracks[0].segments[0],
+            SequenceVideoSegment::Clip { transform, .. } if transform.opacity.abs() <= f32::EPSILON
+        ));
+        assert!(matches!(
+            plan.video_tracks[0].segments[1],
+            SequenceVideoSegment::Clip { transform, .. }
+                if (transform.opacity - 1.0).abs() <= f32::EPSILON
         ));
         Ok(())
     }

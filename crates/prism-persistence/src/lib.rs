@@ -1,9 +1,13 @@
 //! `SQLite` persistence adapter for the UI-independent Prism domain model.
 
-use prism_core::{ClipId, MarkerId, MediaAssetId, ProjectId, SequenceId, TrackId, TransitionId};
+use prism_core::{
+    ClipId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId, TransitionId,
+};
 use prism_project::{
-    Clip, ClipTransform, Marker, MediaAsset, Project, ProjectError, ProxySourceFingerprint,
-    RestoredProject, Sequence, Track, TrackKind, Transition, TransitionAlignment, TransitionKind,
+    AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, Marker, MediaAsset, Project,
+    ProjectError, PropertyKeyframe, ProxySourceFingerprint, RestoredProject, RgbaColor, Sequence,
+    SequenceCanvas, Title, TitleAlignment, TitleFontWeight, TitleStroke, Track, TrackKind,
+    Transition, TransitionAlignment, TransitionKind,
 };
 use prism_timeline::{RationalTime, TimeError};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -18,10 +22,11 @@ use std::{
 use thiserror::Error;
 use uuid::Uuid;
 
-const STORAGE_SCHEMA_VERSION: u32 = 9;
+const STORAGE_SCHEMA_VERSION: u32 = 12;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
+    BTreeMap<SequenceId, SequenceCanvas>,
 );
 
 /// Persistence and stored-data validation failures.
@@ -127,11 +132,13 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     validate_database(connection)?;
     let root = read_root(connection)?;
     let media = read_media(connection)?;
-    let (mut sequences, sequence_frame_rates) = read_sequences(connection)?;
+    let (mut sequences, sequence_frame_rates, sequence_canvases) = read_sequences(connection)?;
     read_markers(connection, &mut sequences)?;
     read_transitions(connection, &mut sequences)?;
+    read_titles(connection, &mut sequences)?;
     read_tracks(connection, &mut sequences)?;
     read_clips(connection, &mut sequences, &media)?;
+    let clip_keyframes = read_keyframes(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -140,6 +147,8 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         media,
         sequences,
         sequence_frame_rates,
+        sequence_canvases,
+        clip_keyframes,
     })
     .map_err(PersistenceError::from)
 }
@@ -510,6 +519,7 @@ fn temporary_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{file_name}.{}.tmp", Uuid::new_v4()))
 }
 
+#[allow(clippy::too_many_lines)]
 fn initialize(connection: &Connection) -> Result<(), PersistenceError> {
     connection.execute_batch(
         "PRAGMA foreign_keys = ON;
@@ -532,7 +542,9 @@ fn initialize(connection: &Connection) -> Result<(), PersistenceError> {
              id TEXT PRIMARY KEY,
              name TEXT NOT NULL,
              frame_rate_value INTEGER NOT NULL DEFAULT 30 CHECK(frame_rate_value > 0),
-             frame_rate_scale INTEGER NOT NULL DEFAULT 1 CHECK(frame_rate_scale > 0)
+             frame_rate_scale INTEGER NOT NULL DEFAULT 1 CHECK(frame_rate_scale > 0),
+             canvas_width INTEGER NOT NULL DEFAULT 1920 CHECK(canvas_width > 0),
+             canvas_height INTEGER NOT NULL DEFAULT 1080 CHECK(canvas_height > 0)
          );
          CREATE TABLE IF NOT EXISTS track (
              id TEXT PRIMARY KEY,
@@ -565,6 +577,24 @@ fn initialize(connection: &Connection) -> Result<(), PersistenceError> {
              kind TEXT NOT NULL CHECK(kind IN ('dissolve')),
              UNIQUE(sequence_id, position)
          );
+         CREATE TABLE IF NOT EXISTS title (
+             id TEXT PRIMARY KEY,
+             sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             text TEXT NOT NULL,
+             font_family TEXT NOT NULL,
+             font_size REAL NOT NULL CHECK(font_size > 0),
+             font_weight TEXT NOT NULL CHECK(font_weight IN ('regular', 'bold')),
+             alignment TEXT NOT NULL CHECK(alignment IN ('left', 'center', 'right')),
+             fill_red REAL NOT NULL, fill_green REAL NOT NULL, fill_blue REAL NOT NULL, fill_alpha REAL NOT NULL,
+             stroke_red REAL, stroke_green REAL, stroke_blue REAL, stroke_alpha REAL, stroke_width REAL,
+             background_red REAL, background_green REAL, background_blue REAL, background_alpha REAL,
+             start_value INTEGER NOT NULL,
+             start_scale INTEGER NOT NULL CHECK(start_scale > 0),
+             duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+             duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+             UNIQUE(sequence_id, position)
+         );
          CREATE TABLE IF NOT EXISTS clip (
              id TEXT PRIMARY KEY,
              track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE,
@@ -590,11 +620,21 @@ fn initialize(connection: &Connection) -> Result<(), PersistenceError> {
              crop_bottom REAL NOT NULL DEFAULT 0 CHECK(crop_bottom >= 0 AND crop_bottom <= 1),
              UNIQUE(track_id, position)
          );
-         PRAGMA user_version = 9;",
+         CREATE TABLE IF NOT EXISTS clip_keyframe (
+             clip_id TEXT NOT NULL REFERENCES clip(id) ON DELETE CASCADE,
+             property TEXT NOT NULL CHECK(property IN ('position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'opacity', 'audio_gain')),
+             time_value INTEGER NOT NULL CHECK(time_value >= 0),
+             time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+             value REAL NOT NULL,
+             interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear', 'ease_in', 'ease_out', 'ease_in_out')),
+             PRIMARY KEY(clip_id, property, time_value, time_scale)
+         );
+         PRAGMA user_version = 12;",
     )?;
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)]
 fn upgrade_storage_schema(connection: &Connection) -> Result<(), PersistenceError> {
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == 1 {
@@ -684,6 +724,53 @@ fn upgrade_storage_schema(connection: &Connection) -> Result<(), PersistenceErro
              PRAGMA user_version = 9;",
         )?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 9 {
+        connection.execute_batch(
+            "CREATE TABLE title (
+                 id TEXT PRIMARY KEY,
+                 sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 text TEXT NOT NULL,
+                 font_family TEXT NOT NULL,
+                 font_size REAL NOT NULL CHECK(font_size > 0),
+                 font_weight TEXT NOT NULL CHECK(font_weight IN ('regular', 'bold')),
+                 alignment TEXT NOT NULL CHECK(alignment IN ('left', 'center', 'right')),
+                 fill_red REAL NOT NULL, fill_green REAL NOT NULL, fill_blue REAL NOT NULL, fill_alpha REAL NOT NULL,
+                 stroke_red REAL, stroke_green REAL, stroke_blue REAL, stroke_alpha REAL, stroke_width REAL,
+                 background_red REAL, background_green REAL, background_blue REAL, background_alpha REAL,
+                 start_value INTEGER NOT NULL,
+                 start_scale INTEGER NOT NULL CHECK(start_scale > 0),
+                 duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+                 duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+                 UNIQUE(sequence_id, position)
+             );
+             PRAGMA user_version = 10;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 10 {
+        connection.execute_batch(
+            "ALTER TABLE sequence ADD COLUMN canvas_width INTEGER NOT NULL DEFAULT 1920 CHECK(canvas_width > 0);
+             ALTER TABLE sequence ADD COLUMN canvas_height INTEGER NOT NULL DEFAULT 1080 CHECK(canvas_height > 0);
+             PRAGMA user_version = 11;",
+        )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 11 {
+        connection.execute_batch(
+            "CREATE TABLE clip_keyframe (
+                 clip_id TEXT NOT NULL REFERENCES clip(id) ON DELETE CASCADE,
+                 property TEXT NOT NULL CHECK(property IN ('position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'opacity', 'audio_gain')),
+                 time_value INTEGER NOT NULL CHECK(time_value >= 0),
+                 time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+                 value REAL NOT NULL,
+                 interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear', 'ease_in', 'ease_out', 'ease_in_out')),
+                 PRIMARY KEY(clip_id, property, time_value, time_scale)
+             );
+             PRAGMA user_version = 12;",
+        )?;
+    }
     Ok(())
 }
 
@@ -732,7 +819,9 @@ fn validate_database(connection: &Connection) -> Result<(), PersistenceError> {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM transition;
+        "DELETE FROM clip_keyframe;
+         DELETE FROM title;
+         DELETE FROM transition;
          DELETE FROM clip;
          DELETE FROM marker;
          DELETE FROM track;
@@ -783,19 +872,53 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
                     parent: "sequence",
                     id: sequence.id.as_uuid().to_string(),
                 })?;
+        let canvas = project
+            .sequence_canvas(sequence.id)
+            .ok_or(PersistenceError::Orphan {
+                child: "sequence canvas",
+                parent: "sequence",
+                id: sequence.id.as_uuid().to_string(),
+            })?;
         transaction.execute(
-            "INSERT INTO sequence(id, name, frame_rate_value, frame_rate_scale)
-             VALUES(?1, ?2, ?3, ?4)",
+            "INSERT INTO sequence(id, name, frame_rate_value, frame_rate_scale, canvas_width, canvas_height)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 sequence.id.as_uuid().to_string(),
                 sequence.name,
                 frame_rate.value(),
-                i64::from(frame_rate.timescale())
+                i64::from(frame_rate.timescale()),
+                i64::from(canvas.width),
+                i64::from(canvas.height)
             ],
         )?;
         write_markers(transaction, sequence)?;
         write_transitions(transaction, sequence)?;
+        write_titles(transaction, sequence)?;
         write_tracks(transaction, sequence)?;
+    }
+    write_keyframes(transaction, project)?;
+    Ok(())
+}
+
+fn write_keyframes(
+    transaction: &Transaction<'_>,
+    project: &Project,
+) -> Result<(), PersistenceError> {
+    for (clip_id, keyframes) in project.keyed_clips() {
+        for keyframe in keyframes {
+            transaction.execute(
+                "INSERT INTO clip_keyframe(clip_id, property, time_value, time_scale, value, interpolation)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    clip_id.as_uuid().to_string(),
+                    property_name(keyframe.property),
+                    keyframe.time.value(),
+                    i64::from(keyframe.time.timescale()),
+                    f64::from(keyframe.value),
+                    interpolation_name(keyframe.interpolation),
+                ],
+            )?;
+        }
     }
     Ok(())
 }
@@ -846,6 +969,35 @@ fn write_transitions(
                     TransitionKind::Dissolve => "dissolve",
                 },
             ],
+        )?;
+    }
+    Ok(())
+}
+
+fn write_titles(
+    transaction: &Transaction<'_>,
+    sequence: &Sequence,
+) -> Result<(), PersistenceError> {
+    for (position, title) in sequence.titles.iter().enumerate() {
+        let stroke = title.stroke;
+        let background = title.background;
+        transaction.execute(
+            "INSERT INTO title(id, sequence_id, position, text, font_family, font_size, font_weight, alignment,
+             fill_red, fill_green, fill_blue, fill_alpha, stroke_red, stroke_green, stroke_blue, stroke_alpha,
+             stroke_width, background_red, background_green, background_blue, background_alpha,
+             start_value, start_scale, duration_value, duration_scale)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)",
+            params![title.id.as_uuid().to_string(), sequence.id.as_uuid().to_string(),
+                to_i64_usize(position, "title.position")?, title.text, title.font_family,
+                f64::from(title.font_size), match title.font_weight { TitleFontWeight::Regular => "regular", TitleFontWeight::Bold => "bold" },
+                match title.alignment { TitleAlignment::Left => "left", TitleAlignment::Center => "center", TitleAlignment::Right => "right" },
+                f64::from(title.fill.red), f64::from(title.fill.green), f64::from(title.fill.blue), f64::from(title.fill.alpha),
+                stroke.map(|value| f64::from(value.color.red)), stroke.map(|value| f64::from(value.color.green)),
+                stroke.map(|value| f64::from(value.color.blue)), stroke.map(|value| f64::from(value.color.alpha)),
+                stroke.map(|value| f64::from(value.width)), background.map(|value| f64::from(value.red)),
+                background.map(|value| f64::from(value.green)), background.map(|value| f64::from(value.blue)),
+                background.map(|value| f64::from(value.alpha)), title.start.value(), i64::from(title.start.timescale()),
+                title.duration.value(), i64::from(title.duration.timescale())],
         )?;
     }
     Ok(())
@@ -1001,20 +1153,25 @@ fn read_media(
 }
 
 fn read_sequences(connection: &Connection) -> Result<StoredSequences, PersistenceError> {
-    let mut statement = connection
-        .prepare("SELECT id, name, frame_rate_value, frame_rate_scale FROM sequence ORDER BY id")?;
+    let mut statement = connection.prepare(
+        "SELECT id, name, frame_rate_value, frame_rate_scale, canvas_width, canvas_height
+             FROM sequence ORDER BY id",
+    )?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, i64>(2)?,
             row.get::<_, i64>(3)?,
+            row.get::<_, i64>(4)?,
+            row.get::<_, i64>(5)?,
         ))
     })?;
     let mut sequences = BTreeMap::new();
     let mut frame_rates = BTreeMap::new();
+    let mut canvases = BTreeMap::new();
     for row in rows {
-        let (raw_id, name, frame_rate_value, frame_rate_scale) = row?;
+        let (raw_id, name, frame_rate_value, frame_rate_scale, canvas_width, canvas_height) = row?;
         let id = SequenceId::from_uuid(parse_uuid("sequence.id", &raw_id)?);
         let frame_rate = RationalTime::new(
             frame_rate_value,
@@ -1027,12 +1184,21 @@ fn read_sequences(connection: &Connection) -> Result<StoredSequences, Persistenc
                 name,
                 markers: Vec::new(),
                 transitions: Vec::new(),
+                titles: Vec::new(),
                 tracks: Vec::new(),
             },
         );
         frame_rates.insert(id, frame_rate);
+        canvases.insert(
+            id,
+            SequenceCanvas::new(
+                to_u32(canvas_width, "sequence.canvas_width")?,
+                to_u32(canvas_height, "sequence.canvas_height")?,
+            )
+            .map_err(ProjectError::from)?,
+        );
     }
-    Ok((sequences, frame_rates))
+    Ok((sequences, frame_rates, canvases))
 }
 
 fn read_markers(
@@ -1125,6 +1291,142 @@ fn read_transitions(
             duration: read_time(duration_value, duration_scale, "transition.duration_scale")?,
             alignment: parse_transition_alignment(&raw_alignment)?,
             kind: parse_transition_kind(&raw_kind)?,
+        });
+    }
+    Ok(())
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_lines)]
+fn read_titles(
+    connection: &Connection,
+    sequences: &mut BTreeMap<SequenceId, Sequence>,
+) -> Result<(), PersistenceError> {
+    let mut statement = connection.prepare(
+        "SELECT id, sequence_id, text, font_family, font_size, font_weight, alignment,
+         fill_red, fill_green, fill_blue, fill_alpha, stroke_red, stroke_green, stroke_blue, stroke_alpha,
+         stroke_width, background_red, background_green, background_blue, background_alpha,
+         start_value, start_scale, duration_value, duration_scale FROM title ORDER BY sequence_id, position")?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, f32>(4)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, String>(6)?,
+            row.get::<_, f32>(7)?,
+            row.get::<_, f32>(8)?,
+            row.get::<_, f32>(9)?,
+            row.get::<_, f32>(10)?,
+            row.get::<_, Option<f32>>(11)?,
+            row.get::<_, Option<f32>>(12)?,
+            row.get::<_, Option<f32>>(13)?,
+            row.get::<_, Option<f32>>(14)?,
+            row.get::<_, Option<f32>>(15)?,
+            row.get::<_, Option<f32>>(16)?,
+            row.get::<_, Option<f32>>(17)?,
+            row.get::<_, Option<f32>>(18)?,
+            row.get::<_, Option<f32>>(19)?,
+            row.get::<_, i64>(20)?,
+            row.get::<_, i64>(21)?,
+            row.get::<_, i64>(22)?,
+            row.get::<_, i64>(23)?,
+        ))
+    })?;
+    for row in rows {
+        let (
+            raw_id,
+            raw_sequence_id,
+            text,
+            font_family,
+            font_size,
+            font_weight,
+            alignment,
+            fr,
+            fg,
+            fb,
+            fa,
+            sr,
+            sg,
+            sb,
+            sa,
+            sw,
+            br,
+            bg,
+            bb,
+            ba,
+            start_value,
+            start_scale,
+            duration_value,
+            duration_scale,
+        ) = row?;
+        let sequence_id = SequenceId::from_uuid(parse_uuid("title.sequence_id", &raw_sequence_id)?);
+        let sequence = sequences
+            .get_mut(&sequence_id)
+            .ok_or(PersistenceError::Orphan {
+                child: "title",
+                parent: "sequence",
+                id: raw_sequence_id,
+            })?;
+        let optional_color = |red, green, blue, alpha| match (red, green, blue, alpha) {
+            (Some(red), Some(green), Some(blue), Some(alpha)) => Ok(Some(RgbaColor {
+                red,
+                green,
+                blue,
+                alpha,
+            })),
+            (None, None, None, None) => Ok(None),
+            _ => Err(PersistenceError::Integrity(
+                "title optional color channels must all be present or absent".to_owned(),
+            )),
+        };
+        let stroke_color = optional_color(sr, sg, sb, sa)?;
+        let stroke = match (stroke_color, sw) {
+            (Some(color), Some(width)) => Some(TitleStroke { color, width }),
+            (None, None) => None,
+            _ => {
+                return Err(PersistenceError::Integrity(
+                    "title stroke color and width must be present together".to_owned(),
+                ));
+            }
+        };
+        sequence.titles.push(Title {
+            id: TitleId::from_uuid(parse_uuid("title.id", &raw_id)?),
+            text,
+            font_family,
+            font_size,
+            font_weight: match font_weight.as_str() {
+                "regular" => TitleFontWeight::Regular,
+                "bold" => TitleFontWeight::Bold,
+                _ => {
+                    return Err(PersistenceError::InvalidEnum {
+                        field: "title.font_weight",
+                        value: font_weight,
+                    });
+                }
+            },
+            alignment: match alignment.as_str() {
+                "left" => TitleAlignment::Left,
+                "center" => TitleAlignment::Center,
+                "right" => TitleAlignment::Right,
+                _ => {
+                    return Err(PersistenceError::InvalidEnum {
+                        field: "title.alignment",
+                        value: alignment,
+                    });
+                }
+            },
+            fill: RgbaColor {
+                red: fr,
+                green: fg,
+                blue: fb,
+                alpha: fa,
+            },
+            stroke,
+            background: optional_color(br, bg, bb, ba)?,
+            start: read_time(start_value, start_scale, "title.start_scale")?,
+            duration: read_time(duration_value, duration_scale, "title.duration_scale")?,
         });
     }
     Ok(())
@@ -1255,6 +1557,95 @@ fn read_clips(
         });
     }
     Ok(())
+}
+
+fn read_keyframes(
+    connection: &Connection,
+) -> Result<BTreeMap<ClipId, Vec<PropertyKeyframe>>, PersistenceError> {
+    let mut statement = connection.prepare(
+        "SELECT clip_id, property, time_value, time_scale, value, interpolation
+         FROM clip_keyframe ORDER BY clip_id, property, time_value * 1.0 / time_scale",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, f32>(4)?,
+            row.get::<_, String>(5)?,
+        ))
+    })?;
+    let mut keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>> = BTreeMap::new();
+    for row in rows {
+        let (raw_clip_id, property, time_value, time_scale, value, interpolation) = row?;
+        let clip_id = ClipId::from_uuid(parse_uuid("clip_keyframe.clip_id", &raw_clip_id)?);
+        keyframes
+            .entry(clip_id)
+            .or_default()
+            .push(PropertyKeyframe {
+                property: parse_property(&property)?,
+                time: read_time(time_value, time_scale, "clip_keyframe.time_scale")?,
+                value,
+                interpolation: parse_interpolation(&interpolation)?,
+            });
+    }
+    for values in keyframes.values_mut() {
+        values.sort_by_key(|keyframe| (keyframe.property, keyframe.time));
+    }
+    Ok(keyframes)
+}
+
+const fn property_name(property: AnimatedProperty) -> &'static str {
+    match property {
+        AnimatedProperty::PositionX => "position_x",
+        AnimatedProperty::PositionY => "position_y",
+        AnimatedProperty::ScaleX => "scale_x",
+        AnimatedProperty::ScaleY => "scale_y",
+        AnimatedProperty::Rotation => "rotation",
+        AnimatedProperty::Opacity => "opacity",
+        AnimatedProperty::AudioGain => "audio_gain",
+    }
+}
+
+fn parse_property(value: &str) -> Result<AnimatedProperty, PersistenceError> {
+    match value {
+        "position_x" => Ok(AnimatedProperty::PositionX),
+        "position_y" => Ok(AnimatedProperty::PositionY),
+        "scale_x" => Ok(AnimatedProperty::ScaleX),
+        "scale_y" => Ok(AnimatedProperty::ScaleY),
+        "rotation" => Ok(AnimatedProperty::Rotation),
+        "opacity" => Ok(AnimatedProperty::Opacity),
+        "audio_gain" => Ok(AnimatedProperty::AudioGain),
+        _ => Err(PersistenceError::InvalidEnum {
+            field: "clip_keyframe.property",
+            value: value.to_owned(),
+        }),
+    }
+}
+
+const fn interpolation_name(interpolation: KeyframeInterpolation) -> &'static str {
+    match interpolation {
+        KeyframeInterpolation::Hold => "hold",
+        KeyframeInterpolation::Linear => "linear",
+        KeyframeInterpolation::EaseIn => "ease_in",
+        KeyframeInterpolation::EaseOut => "ease_out",
+        KeyframeInterpolation::EaseInOut => "ease_in_out",
+    }
+}
+
+fn parse_interpolation(value: &str) -> Result<KeyframeInterpolation, PersistenceError> {
+    match value {
+        "hold" => Ok(KeyframeInterpolation::Hold),
+        "linear" => Ok(KeyframeInterpolation::Linear),
+        "ease_in" => Ok(KeyframeInterpolation::EaseIn),
+        "ease_out" => Ok(KeyframeInterpolation::EaseOut),
+        "ease_in_out" => Ok(KeyframeInterpolation::EaseInOut),
+        _ => Err(PersistenceError::InvalidEnum {
+            field: "clip_keyframe.interpolation",
+            value: value.to_owned(),
+        }),
+    }
 }
 
 fn find_track(

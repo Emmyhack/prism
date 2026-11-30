@@ -14,6 +14,7 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn update_inspector(&self, ui: &PrismStudio) {
+        self.update_title_inspector(ui);
         let project = self.project.borrow();
         Self::update_companion_selection(ui, project.as_ref());
         let pair = project
@@ -74,6 +75,7 @@ impl NativeExportRuntime {
             );
             ui.set_inspector_locked(track.locked);
             ui.set_selected_is_audio(track.kind == TrackKind::Audio);
+            Self::update_keyframe_property(ui, track.kind);
             let waveform = self
                 .waveforms
                 .borrow()
@@ -101,17 +103,29 @@ impl NativeExportRuntime {
                 })
             }));
         } else {
-            ui.set_inspector_name("".into());
-            ui.set_inspector_path("".into());
-            ui.set_inspector_locked(false);
-            ui.set_selected_is_audio(false);
-            ui.set_selected_waveform(slint::ModelRc::new(
-                slint::VecModel::from(Vec::<f32>::new()),
-            ));
-            ui.set_selected_track_index(-1);
-            ui.set_selected_has_next(false);
-            ui.set_selected_has_transition(false);
-            set_transform_fields(ui, ClipTransform::default());
+            Self::clear_clip_inspector(ui);
+        }
+    }
+
+    fn clear_clip_inspector(ui: &PrismStudio) {
+        ui.set_inspector_name("".into());
+        ui.set_inspector_path("".into());
+        ui.set_inspector_locked(false);
+        ui.set_selected_is_audio(false);
+        ui.set_selected_waveform(slint::ModelRc::new(
+            slint::VecModel::from(Vec::<f32>::new()),
+        ));
+        ui.set_selected_track_index(-1);
+        ui.set_selected_has_next(false);
+        ui.set_selected_has_transition(false);
+        set_transform_fields(ui, ClipTransform::default());
+    }
+
+    fn update_keyframe_property(ui: &PrismStudio, track_kind: TrackKind) {
+        if track_kind == TrackKind::Audio {
+            ui.set_keyframe_property("audioGain".into());
+        } else if ui.get_keyframe_property() == "audioGain" {
+            ui.set_keyframe_property("opacity".into());
         }
     }
 
@@ -206,6 +220,73 @@ impl NativeExportRuntime {
                 "Reset clip transform"
             } else {
                 "Change clip transform"
+            },
+        )
+    }
+
+    pub(super) fn edit_keyframe(&self, ui: &PrismStudio, delete: bool) -> Result<(), String> {
+        let time = parse_timing(ui.get_keyframe_time().as_str())?;
+        let property = match ui.get_keyframe_property().as_str() {
+            "positionX" => AnimatedProperty::PositionX,
+            "positionY" => AnimatedProperty::PositionY,
+            "scaleX" => AnimatedProperty::ScaleX,
+            "scaleY" => AnimatedProperty::ScaleY,
+            "rotation" => AnimatedProperty::Rotation,
+            "opacity" => AnimatedProperty::Opacity,
+            "audioGain" => AnimatedProperty::AudioGain,
+            _ => return Err("Choose a supported keyframe property".to_owned()),
+        };
+        let (sequence_id, track_id, clip_id) = {
+            let project = self.project.borrow();
+            let sequence = project
+                .as_ref()
+                .and_then(|project| project.sequences.values().next())
+                .ok_or("No sequence available")?;
+            let selected =
+                usize::try_from(ui.get_selected_clip_index()).map_err(|_| "Select a clip first")?;
+            let (track, clip) = sequence
+                .tracks
+                .iter()
+                .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
+                .nth(selected)
+                .ok_or("Selected clip unavailable")?;
+            (sequence.id, track.id, clip.id)
+        };
+        let command = if delete {
+            Command::DeleteClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time,
+            }
+        } else {
+            let value = parse_transform_value(ui.get_keyframe_value().as_str(), "Keyframe value")?;
+            let interpolation = match ui.get_keyframe_interpolation().as_str() {
+                "hold" => KeyframeInterpolation::Hold,
+                "linear" => KeyframeInterpolation::Linear,
+                "easeIn" => KeyframeInterpolation::EaseIn,
+                "easeOut" => KeyframeInterpolation::EaseOut,
+                "easeInOut" => KeyframeInterpolation::EaseInOut,
+                _ => return Err("Choose a supported keyframe interpolation".to_owned()),
+            };
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time,
+                value,
+                interpolation,
+            }
+        };
+        self.commit(
+            ui,
+            command,
+            if delete {
+                "Delete keyframe"
+            } else {
+                "Set keyframe"
             },
         )
     }

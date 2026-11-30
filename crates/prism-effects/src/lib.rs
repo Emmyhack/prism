@@ -6,13 +6,31 @@
 use prism_timeline::{RationalTime, TimeError};
 use thiserror::Error;
 
-/// One linear keyframe for a scalar effect parameter.
+/// Interpolation applied from one keyframe to the next.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum KeyframeInterpolation {
+    /// Preserve the outgoing value until the next keyframe.
+    Hold,
+    /// Interpolate at constant velocity.
+    #[default]
+    Linear,
+    /// Accelerate quadratically from the outgoing keyframe.
+    EaseIn,
+    /// Decelerate quadratically into the incoming keyframe.
+    EaseOut,
+    /// Accelerate and decelerate using cubic smoothstep.
+    EaseInOut,
+}
+
+/// One keyframe for a scalar effect parameter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Keyframe {
     /// Exact sequence time of the keyframe.
     pub time: RationalTime,
     /// Parameter value at that time.
     pub value: f32,
+    /// Segment interpolation used from this keyframe to the next.
+    pub interpolation: KeyframeInterpolation,
 }
 
 /// Automation curve validation failures.
@@ -92,7 +110,7 @@ impl AutomationCurve {
         &self.keyframes
     }
 
-    /// Evaluates the curve with endpoint clamping and linear interpolation.
+    /// Evaluates the curve with endpoint clamping and outgoing-key interpolation.
     #[must_use]
     #[allow(clippy::cast_precision_loss)]
     pub fn evaluate(&self, time: RationalTime) -> Option<f32> {
@@ -111,7 +129,14 @@ impl AutomationCurve {
         let right = self.keyframes[right_index];
         let elapsed = seconds_between(left.time, time);
         let span = seconds_between(left.time, right.time);
-        let fraction = elapsed / span;
+        let progress = elapsed / span;
+        let fraction = match left.interpolation {
+            KeyframeInterpolation::Hold => 0.0,
+            KeyframeInterpolation::Linear => progress,
+            KeyframeInterpolation::EaseIn => progress * progress,
+            KeyframeInterpolation::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
+            KeyframeInterpolation::EaseInOut => progress * progress * (3.0 - 2.0 * progress),
+        };
         Some(left.value + (right.value - left.value) * fraction)
     }
 }
@@ -315,13 +340,17 @@ fn best_match(
 
 #[cfg(test)]
 mod tests {
-    use super::{AutomationCurve, CurveError, GrayFrame, Keyframe, TrackingError, track_point};
+    use super::{
+        AutomationCurve, CurveError, GrayFrame, Keyframe, KeyframeInterpolation, TrackingError,
+        track_point,
+    };
     use prism_timeline::RationalTime;
 
     fn keyframe(value: i64, parameter: f32) -> Result<Keyframe, CurveError> {
         Ok(Keyframe {
             time: RationalTime::new(value, 1)?,
             value: parameter,
+            interpolation: KeyframeInterpolation::Linear,
         })
     }
 
@@ -333,6 +362,7 @@ mod tests {
         curve.insert(Keyframe {
             time: RationalTime::new(3, 2)?,
             value: 0.5,
+            interpolation: KeyframeInterpolation::Linear,
         })?;
         assert_eq!(curve.keyframes()[0].time, RationalTime::ZERO);
         assert!((curve.evaluate(RationalTime::new(3, 4)?).unwrap_or_default() - 0.25).abs() < 1e-6);
@@ -353,6 +383,7 @@ mod tests {
             curve.insert(Keyframe {
                 time: RationalTime::new(-1, 1)?,
                 value: 0.0,
+                interpolation: KeyframeInterpolation::Linear,
             }),
             Err(CurveError::NegativeTime)
         );
@@ -360,9 +391,38 @@ mod tests {
             curve.insert(Keyframe {
                 time: RationalTime::new(2, 1)?,
                 value: f32::NAN,
+                interpolation: KeyframeInterpolation::Linear,
             }),
             Err(CurveError::NonFiniteValue)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_every_interpolation_with_outgoing_key_semantics() -> Result<(), CurveError> {
+        let midpoint = RationalTime::new(1, 2)?;
+        let expected = [
+            (KeyframeInterpolation::Hold, 0.0),
+            (KeyframeInterpolation::Linear, 0.5),
+            (KeyframeInterpolation::EaseIn, 0.25),
+            (KeyframeInterpolation::EaseOut, 0.75),
+            (KeyframeInterpolation::EaseInOut, 0.5),
+        ];
+        for (interpolation, expected) in expected {
+            let curve = AutomationCurve::from_keyframes([
+                Keyframe {
+                    time: RationalTime::ZERO,
+                    value: 0.0,
+                    interpolation,
+                },
+                Keyframe {
+                    time: RationalTime::from_integer(1),
+                    value: 1.0,
+                    interpolation: KeyframeInterpolation::Linear,
+                },
+            ])?;
+            assert!((curve.evaluate(midpoint).unwrap_or_default() - expected).abs() < 1e-6);
+        }
         Ok(())
     }
 

@@ -4,10 +4,13 @@
 //! shader compilation, and CPU/GPU execution are backend responsibilities.
 
 mod clip_transform;
+mod title;
 
 pub use clip_transform::{
-    ClipTransformFilterError, ffmpeg_clip_transform_filter, ffmpeg_composited_clip_transform_filter,
+    ClipTransformFilterError, ffmpeg_clip_transform_filter,
+    ffmpeg_composited_clip_transform_filter, ffmpeg_timed_clip_transform_filter,
 };
+pub use title::{TitleRenderError, render_titles, render_titles_rgba8};
 
 use prism_compositor::{
     BlendMode, CompositorError, Rgba, TransitionKind, composite_over, transition_pixel,
@@ -186,6 +189,31 @@ pub struct CpuFrame {
 }
 
 impl CpuFrame {
+    /// Creates a transparent frame with validated dimensions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CpuRenderError::InvalidFrameDimensions`] when dimensions are
+    /// zero or their pixel count overflows.
+    pub fn transparent(width: usize, height: usize) -> Result<Self, CpuRenderError> {
+        let count = width
+            .checked_mul(height)
+            .ok_or(CpuRenderError::InvalidFrameDimensions)?;
+        Self::new(
+            width,
+            height,
+            vec![
+                Rgba {
+                    red: 0.0,
+                    green: 0.0,
+                    blue: 0.0,
+                    alpha: 0.0,
+                };
+                count
+            ],
+        )
+    }
+
     /// Creates a frame after validating dimensions and every pixel.
     ///
     /// # Errors

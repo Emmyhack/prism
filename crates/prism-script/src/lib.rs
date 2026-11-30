@@ -5,8 +5,11 @@
 //! project directly.
 
 use prism_commands::{Command, CommandEngine};
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TrackId};
-use prism_project::{ClipTransform, Project, ProxySourceFingerprint, TrackKind};
+use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId};
+use prism_project::{
+    AnimatedProperty, ClipTransform, KeyframeInterpolation, Project, ProxySourceFingerprint,
+    RgbaColor, SequenceCanvas, Title, TitleAlignment, TitleFontWeight, TitleStroke, TrackKind,
+};
 use prism_recipe::{RecipeError, RecipeLanguage, RecipeManifest, RecipePermission};
 use prism_timeline::RationalTime;
 use serde::{Deserialize, Serialize};
@@ -440,8 +443,9 @@ mod protocol;
 mod runtime;
 
 pub use protocol::{
-    Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, TrackKindDto,
-    TransitionAlignmentDto, TransitionKindDto,
+    AnimatedPropertyDto, KeyframeInterpolationDto, Operation, ProtocolError, RationalTimeDto,
+    RecipeExecutionPlan, RecipeRequest, RgbaColorDto, TitleAlignmentDto, TitleDto,
+    TitleFontWeightDto, TitleStrokeDto, TrackKindDto, TransitionAlignmentDto, TransitionKindDto,
 };
 pub use runtime::{
     ExecutionError, ExecutionLimits, ExecutionResult, ExternalScriptRunner, ProcessError,

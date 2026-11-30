@@ -120,6 +120,7 @@ impl StreamPreview {
         base: RationalTime,
         frame_rate: RationalTime,
         transform: prism_project::ClipTransform,
+        canvas: prism_project::SequenceCanvas,
         ffmpeg: &Path,
         ffprobe: &Path,
         control: StreamControl,
@@ -149,7 +150,8 @@ impl StreamPreview {
                 _ => None,
             })
             .ok_or("No video dimensions available")?;
-        let (width, height) = preview_size(width, height)?;
+        let _ = preview_size(width, height)?;
+        let (width, height) = (canvas.width, canvas.height);
         let catch_up_frames = frame_rate
             .value()
             .checked_add(i64::from(frame_rate.timescale()).saturating_sub(1))
@@ -169,7 +171,7 @@ impl StreamPreview {
             .args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
         if transform == prism_project::ClipTransform::default() {
             command.args(["-map", "0:v:0", "-vf"]).arg(format!(
-                "fps={}/{},scale={width}:{height}",
+                "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
                 frame_rate.value(),
                 frame_rate.timescale()
             ));
@@ -236,12 +238,15 @@ impl StreamPreview {
         time: RationalTime,
         frame_rate: RationalTime,
         transform: prism_project::ClipTransform,
+        canvas: prism_project::SequenceCanvas,
     ) -> bool {
         self.control.active()
             && self.epoch == self.control.epoch.load(Ordering::Acquire)
             && self.path == path
             && self.frame_rate == frame_rate
             && self.transform == transform
+            && self.width == canvas.width
+            && self.height == canvas.height
             && self.index(time).is_some_and(|index| {
                 index.saturating_add(1) >= self.next_index
                     && index < self.next_index.saturating_add(self.catch_up_frames)
@@ -308,6 +313,7 @@ mod tests {
                 RationalTime::ZERO,
                 RationalTime::from_integer(30),
                 prism_project::ClipTransform::default(),
+                prism_project::DEFAULT_SEQUENCE_CANVAS,
                 Path::new("/nonexistent/ffmpeg"),
                 Path::new("/nonexistent/ffprobe"),
                 control,
@@ -347,6 +353,7 @@ mod tests {
             RationalTime::ZERO,
             RationalTime::new(30_000, 1_001)?,
             prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?,
             &ffmpeg,
             &ffprobe,
             control.clone(),
@@ -360,7 +367,8 @@ mod tests {
             &path,
             position,
             frame_rate,
-            prism_project::ClipTransform::default()
+            prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         assert!(!preview.reusable(
             &path,
@@ -369,7 +377,8 @@ mod tests {
             prism_project::ClipTransform {
                 opacity: 0.5,
                 ..prism_project::ClipTransform::default()
-            }
+            },
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         let (later, _) = preview.frame(position)?;
         assert_eq!(control.pid(), Some(pid));
@@ -378,25 +387,29 @@ mod tests {
             &path,
             RationalTime::ZERO,
             frame_rate,
-            prism_project::ClipTransform::default()
+            prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         assert!(!preview.reusable(
             Path::new("other.mp4"),
             position,
             frame_rate,
-            prism_project::ClipTransform::default()
+            prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         assert!(!preview.reusable(
             &path,
             RationalTime::new(5, 1)?,
             frame_rate,
-            prism_project::ClipTransform::default()
+            prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         assert!(!preview.reusable(
             &path,
             position,
             RationalTime::from_integer(25),
-            prism_project::ClipTransform::default()
+            prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         control.stop();
         assert!(control.pid().is_none());
@@ -405,7 +418,8 @@ mod tests {
             &path,
             position,
             frame_rate,
-            prism_project::ClipTransform::default()
+            prism_project::ClipTransform::default(),
+            prism_project::SequenceCanvas::new(320, 180)?
         ));
         assert!(preview.frame(RationalTime::new(3, 4)?).is_err());
         assert!(

@@ -94,6 +94,30 @@ before spawning and derives `project.read`, `project.write`, and
 `media.import` requirements again from the decoded transaction before mutation.
 Timeline markers are exposed through shared `addMarker` and `deleteMarker` operations. Marker times use exact rational values, and the core validates labels, ordering, and unique IDs.
 
+Timed text overlays are exposed through `addTitle`, `updateTitle`, and
+`deleteTitle`. A title carries its stable ID, text, font family, positive pixel
+size, `regular` or `bold` weight, horizontal alignment, normalized RGBA fill,
+optional positive-width stroke, optional background, and exact rational start
+and duration. SDK validation provides early feedback; the command engine remains
+the authoritative validation and undo boundary.
+
+Sequence output geometry is exposed through `setSequenceCanvas`. Width and
+height are positive integer pixels, persist with the project, and define the
+coordinate space used by transforms, titles, preview, and export. Existing and
+new sequences default to 1920x1080; alpha complete-sequence exports must match
+the persisted canvas exactly.
+
+Clip animation is exposed through `setClipKeyframe` and `deleteClipKeyframe`.
+Keyframe time is exact, clip-local, and must fall in the half-open source range.
+The scalar properties are `positionX`, `positionY`, `scaleX`, `scaleY`,
+`rotation`, `opacity`, and `audioGain`; visual properties are valid only on
+video clips and audio gain only on audio clips. Interpolation belongs to the
+outgoing key and is one of `hold`, `linear`, `easeIn`, `easeOut`, or
+`easeInOut`. Setting the same property and time replaces that key atomically.
+Deleting a missing key is rejected. Both operations use the command engine and
+therefore participate in transaction validation, undo, redo, persistence, and
+dry-run behavior.
+
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
 changed for capabilities the script requested. Its transaction debugger first

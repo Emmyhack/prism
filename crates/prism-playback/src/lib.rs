@@ -5,7 +5,7 @@
 
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_media::{DecodedVideoFrame, FfmpegReferenceDecoder};
-use prism_project::{ClipTransform, Project, TrackKind};
+use prism_project::{AnimatedProperty, ClipTransform, Project, TrackKind};
 use prism_timeline::{RationalTime, TimeError};
 use std::{
     collections::BTreeMap,
@@ -52,7 +52,7 @@ pub struct VideoFramePlan {
 }
 
 /// A source selected from an unmuted audio track at one sequence timestamp.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AudioSourceRequest {
     /// Track containing the selected clip.
     pub track_id: TrackId,
@@ -62,10 +62,12 @@ pub struct AudioSourceRequest {
     pub media_id: MediaAssetId,
     /// Exact timestamp to request from the source decoder.
     pub source_time: RationalTime,
+    /// Evaluated linear clip gain.
+    pub gain: f32,
 }
 
 /// Audio sources active at one exact sequence timestamp.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AudioFramePlan {
     /// Requested sequence timestamp.
     pub sequence_time: RationalTime,
@@ -491,7 +493,7 @@ pub fn evaluate_video_frame(
                 clip_id: clip.id,
                 media_id: clip.media_id,
                 source_time: clip.source_start.checked_add(offset)?,
-                transform: clip.transform,
+                transform: project.evaluate_clip_transform(clip, offset),
             });
             break;
         }
@@ -539,6 +541,7 @@ pub fn evaluate_audio_frame(
                 clip_id: clip.id,
                 media_id: clip.media_id,
                 source_time: clip.source_start.checked_add(offset)?,
+                gain: project.evaluate_clip_property(clip, AnimatedProperty::AudioGain, offset),
             });
             break;
         }
@@ -600,6 +603,7 @@ mod tests {
                 name: "Main".to_owned(),
                 markers: Vec::new(),
                 transitions: Vec::new(),
+                titles: Vec::new(),
                 tracks: vec![
                     Track {
                         id: TrackId::new(),

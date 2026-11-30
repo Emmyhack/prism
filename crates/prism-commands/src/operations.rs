@@ -1,7 +1,8 @@
 use super::{
-    Clip, ClipId, ClipTransform, CommandError, Event, Marker, MarkerId, MediaAsset, MediaAssetId,
-    Project, ProxySourceFingerprint, RationalTime, Sequence, SequenceId, Track, TrackId, TrackKind,
-    Transition, TransitionId,
+    AnimatedProperty, Clip, ClipId, ClipTransform, CommandError, Event, Marker, MarkerId,
+    MediaAsset, MediaAssetId, Project, PropertyKeyframe, ProxySourceFingerprint, RationalTime,
+    Sequence, SequenceCanvas, SequenceId, Title, TitleId, Track, TrackId, TrackKind, Transition,
+    TransitionId,
 };
 
 pub(super) fn import_media(
@@ -115,10 +116,86 @@ pub(super) fn create_sequence(
             name,
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: Vec::new(),
         },
     );
     Ok(Event::SequenceCreated { id })
+}
+
+pub(super) fn add_title(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    title: Title,
+) -> Result<Event, CommandError> {
+    if !title.is_valid() {
+        return Err(CommandError::InvalidTitle);
+    }
+    if project.sequences.values().any(|sequence| {
+        sequence
+            .titles
+            .iter()
+            .any(|existing| existing.id == title.id)
+    }) {
+        return Err(CommandError::DuplicateId);
+    }
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let id = title.id;
+    let position = sequence
+        .titles
+        .partition_point(|existing| existing.start <= title.start);
+    sequence.titles.insert(position, title);
+    Ok(Event::TitleAdded { sequence_id, id })
+}
+
+pub(super) fn update_title(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    title: Title,
+) -> Result<Event, CommandError> {
+    if !title.is_valid() {
+        return Err(CommandError::InvalidTitle);
+    }
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let position = sequence
+        .titles
+        .iter()
+        .position(|existing| existing.id == title.id)
+        .ok_or(CommandError::TitleNotFound)?;
+    let id = title.id;
+    sequence.titles.remove(position);
+    let destination = sequence
+        .titles
+        .partition_point(|existing| existing.start <= title.start);
+    sequence.titles.insert(destination, title);
+    Ok(Event::TitleUpdated { sequence_id, id })
+}
+
+pub(super) fn delete_title(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    title_id: TitleId,
+) -> Result<Event, CommandError> {
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let position = sequence
+        .titles
+        .iter()
+        .position(|title| title.id == title_id)
+        .ok_or(CommandError::TitleNotFound)?;
+    sequence.titles.remove(position);
+    Ok(Event::TitleDeleted {
+        sequence_id,
+        id: title_id,
+    })
 }
 
 pub(super) fn set_sequence_frame_rate(
@@ -132,6 +209,20 @@ pub(super) fn set_sequence_frame_rate(
     Ok(Event::SequenceFrameRateChanged {
         sequence_id,
         frame_rate,
+    })
+}
+
+pub(super) fn set_sequence_canvas(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    canvas: SequenceCanvas,
+) -> Result<Event, CommandError> {
+    project
+        .set_sequence_canvas(sequence_id, canvas)
+        .map_err(|error| CommandError::Invariant(error.to_string()))?;
+    Ok(Event::SequenceCanvasChanged {
+        sequence_id,
+        canvas,
     })
 }
 
@@ -465,6 +556,8 @@ pub(super) fn duplicate_clip(
         .find(|clip| clip.id == new_clip_id)
         .ok_or(CommandError::ClipNotFound)?;
     duplicate.transform = transform;
+    let keyframes = project.clip_keyframes(clip_id).to_vec();
+    project.set_clip_keyframes(new_clip_id, keyframes);
     Ok(Event::ClipDuplicated {
         source_id: clip_id,
         id: new_clip_id,
@@ -721,6 +814,13 @@ pub(super) fn trim_clip(
     source_duration: RationalTime,
 ) -> Result<Event, CommandError> {
     validate_clip_time(timeline_start, source_start, source_duration)?;
+    if project
+        .clip_keyframes(clip_id)
+        .iter()
+        .any(|keyframe| keyframe.time >= source_duration)
+    {
+        return Err(CommandError::InvalidKeyframe);
+    }
     let track = find_track_mut(project, sequence_id, track_id)?;
     ensure_track_editable(track)?;
     if !track.clips.iter().any(|clip| clip.id == clip_id) {
@@ -762,6 +862,77 @@ pub(super) fn set_clip_transform(
     Ok(Event::ClipTransformChanged { id: clip_id })
 }
 
+pub(super) fn set_clip_keyframe(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    keyframe: PropertyKeyframe,
+) -> Result<Event, CommandError> {
+    let (kind, duration) = {
+        let track = find_track_mut(project, sequence_id, track_id)?;
+        ensure_track_editable(track)?;
+        let clip = track
+            .clips
+            .iter()
+            .find(|clip| clip.id == clip_id)
+            .ok_or(CommandError::ClipNotFound)?;
+        (track.kind, clip.source_duration)
+    };
+    let property_matches_track = match keyframe.property {
+        AnimatedProperty::AudioGain => kind == TrackKind::Audio,
+        _ => kind == TrackKind::Video,
+    };
+    if !keyframe.is_valid() || keyframe.time >= duration || !property_matches_track {
+        return Err(CommandError::InvalidKeyframe);
+    }
+    let mut keyframes = project.clip_keyframes(clip_id).to_vec();
+    if let Some(existing) = keyframes
+        .iter_mut()
+        .find(|existing| existing.property == keyframe.property && existing.time == keyframe.time)
+    {
+        *existing = keyframe;
+    } else {
+        keyframes.push(keyframe);
+        keyframes.sort_by_key(|keyframe| (keyframe.property, keyframe.time));
+    }
+    project.set_clip_keyframes(clip_id, keyframes);
+    Ok(Event::ClipKeyframeSet {
+        id: clip_id,
+        property: keyframe.property,
+        time: keyframe.time,
+    })
+}
+
+pub(super) fn delete_clip_keyframe(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    property: AnimatedProperty,
+    time: RationalTime,
+) -> Result<Event, CommandError> {
+    {
+        let track = find_track_mut(project, sequence_id, track_id)?;
+        ensure_track_editable(track)?;
+        if !track.clips.iter().any(|clip| clip.id == clip_id) {
+            return Err(CommandError::ClipNotFound);
+        }
+    }
+    let mut keyframes = project.clip_keyframes(clip_id).to_vec();
+    let position = keyframes
+        .iter()
+        .position(|keyframe| keyframe.property == property && keyframe.time == time)
+        .ok_or(CommandError::KeyframeNotFound)?;
+    keyframes.remove(position);
+    project.set_clip_keyframes(clip_id, keyframes);
+    Ok(Event::ClipKeyframeDeleted {
+        id: clip_id,
+        property,
+        time,
+    })
+}
+
 pub(super) fn split_clip(
     project: &mut Project,
     sequence_id: SequenceId,
@@ -770,6 +941,7 @@ pub(super) fn split_clip(
     right_clip_id: ClipId,
     timeline_position: RationalTime,
 ) -> Result<Event, CommandError> {
+    let original_keyframes = project.clip_keyframes(clip_id).to_vec();
     let track = find_track_mut(project, sequence_id, track_id)?;
     ensure_track_editable(track)?;
     if track.clips.iter().any(|clip| clip.id == right_clip_id) {
@@ -814,6 +986,21 @@ pub(super) fn split_clip(
             transform: original.transform,
         },
     );
+    let mut left_keyframes = Vec::new();
+    let mut right_keyframes = Vec::new();
+    for mut keyframe in original_keyframes {
+        if keyframe.time < left_duration {
+            left_keyframes.push(keyframe);
+        } else {
+            keyframe.time = keyframe
+                .time
+                .checked_sub(left_duration)
+                .map_err(|error| CommandError::Commit(error.to_string()))?;
+            right_keyframes.push(keyframe);
+        }
+    }
+    project.set_clip_keyframes(clip_id, left_keyframes);
+    project.set_clip_keyframes(right_clip_id, right_keyframes);
     Ok(Event::ClipSplit {
         left_id: clip_id,
         right_id: right_clip_id,
@@ -826,14 +1013,17 @@ pub(super) fn delete_clip(
     track_id: TrackId,
     clip_id: ClipId,
 ) -> Result<Event, CommandError> {
-    let track = find_track_mut(project, sequence_id, track_id)?;
-    ensure_track_editable(track)?;
-    let index = track
-        .clips
-        .iter()
-        .position(|clip| clip.id == clip_id)
-        .ok_or(CommandError::ClipNotFound)?;
-    track.clips.remove(index);
+    {
+        let track = find_track_mut(project, sequence_id, track_id)?;
+        ensure_track_editable(track)?;
+        let index = track
+            .clips
+            .iter()
+            .position(|clip| clip.id == clip_id)
+            .ok_or(CommandError::ClipNotFound)?;
+        track.clips.remove(index);
+    }
+    project.remove_clip_keyframes(clip_id);
     Ok(Event::ClipDeleted { id: clip_id })
 }
 
@@ -843,29 +1033,33 @@ pub(super) fn ripple_delete(
     track_id: TrackId,
     clip_id: ClipId,
 ) -> Result<Event, CommandError> {
-    let track = find_track_mut(project, sequence_id, track_id)?;
-    ensure_track_editable(track)?;
-    let index = track
-        .clips
-        .iter()
-        .position(|clip| clip.id == clip_id)
-        .ok_or(CommandError::ClipNotFound)?;
-    let removed = track.clips.remove(index);
-    let mut shifted_count = 0;
-    for clip in track
-        .clips
-        .iter_mut()
-        .filter(|clip| clip.timeline_start > removed.timeline_start)
-    {
-        clip.timeline_start = clip
-            .timeline_start
-            .checked_sub(removed.source_duration)
-            .map_err(|_| CommandError::InvalidTime {
-                field: "timeline_start",
-                constraint: "representable",
-            })?;
-        shifted_count += 1;
-    }
+    let shifted_count = {
+        let track = find_track_mut(project, sequence_id, track_id)?;
+        ensure_track_editable(track)?;
+        let index = track
+            .clips
+            .iter()
+            .position(|clip| clip.id == clip_id)
+            .ok_or(CommandError::ClipNotFound)?;
+        let removed = track.clips.remove(index);
+        let mut shifted_count = 0;
+        for clip in track
+            .clips
+            .iter_mut()
+            .filter(|clip| clip.timeline_start > removed.timeline_start)
+        {
+            clip.timeline_start = clip
+                .timeline_start
+                .checked_sub(removed.source_duration)
+                .map_err(|_| CommandError::InvalidTime {
+                    field: "timeline_start",
+                    constraint: "representable",
+                })?;
+            shifted_count += 1;
+        }
+        shifted_count
+    };
+    project.remove_clip_keyframes(clip_id);
     Ok(Event::ClipRippleDeleted {
         id: clip_id,
         shifted_count,

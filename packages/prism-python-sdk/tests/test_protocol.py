@@ -1,14 +1,22 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteMarker, DeleteTransition, DuplicateClip, ImportMedia, InsertClip, MoveClip, SetClipTransform, SetMediaProxy,
-    RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TransactionRequest, TrimClip,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, ImportMedia, InsertClip, MoveClip, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UpdateTitle,
 )
 
 
 class ProtocolTests(unittest.TestCase):
     def test_exports_protocol_version(self) -> None:
         self.assertEqual(API_VERSION, "1")
+
+    def test_emits_sequence_canvas(self) -> None:
+        self.assertEqual(
+            SetSequenceCanvas("s", 1280, 720).as_dict(),
+            {"type": "setSequenceCanvas", "sequenceId": "s", "width": 1280, "height": 720},
+        )
+        with self.assertRaises(ValueError):
+            SetSequenceCanvas("s", 0, 720).as_dict()
 
     def test_emits_cli_compatible_exact_transaction(self) -> None:
         request = TransactionRequest(
@@ -114,6 +122,14 @@ class ProtocolTests(unittest.TestCase):
         )
         self.assertEqual(DeleteMarker("s", "m").as_dict()["type"], "deleteMarker")
 
+    def test_emits_title_operations(self) -> None:
+        title = TitleValue("x", "Prism", "Inter", 64, RationalTime(1, 2), RationalTime(3, 1), font_weight="bold")
+        self.assertEqual(AddTitle("s", title).as_dict()["title"]["alignment"], "center")
+        self.assertEqual(UpdateTitle("s", title).as_dict()["type"], "updateTitle")
+        self.assertEqual(DeleteTitle("s", "x").as_dict()["type"], "deleteTitle")
+        with self.assertRaises(ValueError):
+            AddTitle("s", TitleValue("x", "Prism", "Inter", 0, RationalTime(0, 1), RationalTime(1, 1))).as_dict()
+
     def test_emits_duplicate_clip_operation(self) -> None:
         self.assertEqual(DuplicateClip("s", "t", "c", "d", RationalTime(4, 1)).as_dict()["type"], "duplicateClip")
 
@@ -126,6 +142,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(operation["transform"]["positionX"], 80)
         with self.assertRaises(ValueError):
             ClipTransform(scale_x=0).as_dict()
+
+    def test_emits_validated_keyframe_operations(self) -> None:
+        time = RationalTime(1, 2)
+        operation = SetClipKeyframe("s", "t", "c", "opacity", time, 0.5, "easeInOut").as_dict()
+        self.assertEqual(operation["interpolation"], "easeInOut")
+        self.assertEqual(DeleteClipKeyframe("s", "t", "c", "opacity", time).as_dict()["type"], "deleteClipKeyframe")
+        with self.assertRaises(ValueError):
+            SetClipKeyframe("s", "t", "c", "bad", time, 1).as_dict()
 
     def test_emits_transition_operations(self) -> None:
         self.assertEqual(

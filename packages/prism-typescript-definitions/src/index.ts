@@ -16,10 +16,16 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation;
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
+export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
+export interface TitleStroke { readonly color: RgbaColor; readonly width: number; }
+export interface TitleValue { readonly id: string; readonly text: string; readonly fontFamily: string; readonly fontSize: number; readonly fontWeight: "regular" | "bold"; readonly alignment: "left" | "center" | "right"; readonly fill: RgbaColor; readonly stroke: TitleStroke | null; readonly background: RgbaColor | null; readonly start: RationalTime; readonly duration: RationalTime; }
+export interface AddTitleOperation { readonly type: "addTitle"; readonly sequenceId: string; readonly title: TitleValue; }
+export interface UpdateTitleOperation { readonly type: "updateTitle"; readonly sequenceId: string; readonly title: TitleValue; }
+export interface DeleteTitleOperation { readonly type: "deleteTitle"; readonly sequenceId: string; readonly titleId: string; }
 export interface DuplicateClipOperation { readonly type: "duplicateClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly newClipId: string; readonly timelineStart: RationalTime; }
 export interface RippleDeleteOperation { readonly type: "rippleDelete"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
 export type TransitionAlignment = "startAtCut" | "centered" | "endAtCut";
@@ -28,6 +34,7 @@ export interface DeleteTransitionOperation { readonly type: "deleteTransition"; 
 export interface ImportMediaOperation { readonly type: "importMedia"; readonly id: string; readonly sourcePath: string; }
 export interface SetMediaProxyOperation { readonly type: "setMediaProxy"; readonly mediaId: string; readonly proxyPath: string | null; readonly sourceSha256: string | null; readonly sourceBytes: number | null; }
 export interface CreateSequenceOperation { readonly type: "createSequence"; readonly id: string; readonly name: string; }
+export interface SetSequenceCanvasOperation { readonly type: "setSequenceCanvas"; readonly sequenceId: string; readonly width: number; readonly height: number; }
 export interface CreateTrackOperation { readonly type: "createTrack"; readonly sequenceId: string; readonly id: string; readonly kind: "video" | "audio"; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
 export interface SetTrackVisibleOperation { readonly type: "setTrackVisible"; readonly sequenceId: string; readonly trackId: string; readonly visible: boolean; }
@@ -41,6 +48,10 @@ export interface SlideEditOperation { readonly type: "slideEdit"; readonly seque
 export interface TrimClipOperation { readonly type: "trimClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly timelineStart: RationalTime; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; }
 export interface ClipTransform { readonly positionX: number; readonly positionY: number; readonly scaleX: number; readonly scaleY: number; readonly rotationDegrees: number; readonly anchorX: number; readonly anchorY: number; readonly opacity: number; readonly cropLeft: number; readonly cropTop: number; readonly cropRight: number; readonly cropBottom: number; }
 export interface SetClipTransformOperation { readonly type: "setClipTransform"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly transform: ClipTransform; }
+export type AnimatedProperty = "positionX" | "positionY" | "scaleX" | "scaleY" | "rotation" | "opacity" | "audioGain";
+export type KeyframeInterpolation = "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut";
+export interface SetClipKeyframeOperation { readonly type: "setClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; readonly value: number; readonly interpolation: KeyframeInterpolation; }
+export interface DeleteClipKeyframeOperation { readonly type: "deleteClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; }
 export interface SplitClipOperation { readonly type: "splitClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly rightClipId: string; readonly timelinePosition: RationalTime; }
 export interface DeleteClipOperation { readonly type: "deleteClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
 export interface TransactionRequest { readonly requestId: string; readonly apiVersion: typeof API_VERSION; readonly expectedRevision: number; readonly label: string; readonly dryRun: boolean; readonly operations: readonly Operation[]; }
@@ -64,6 +75,10 @@ export function setMediaProxy(mediaId: string, proxyPath: string | null, sourceS
   return { type: "setMediaProxy", mediaId, proxyPath, sourceSha256, sourceBytes };
 }
 export function createSequence(id: string, name: string): CreateSequenceOperation { return { type: "createSequence", id, name }; }
+export function setSequenceCanvas(sequenceId: string, width: number, height: number): SetSequenceCanvasOperation {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) throw new TypeError("canvas dimensions must be positive integers");
+  return { type: "setSequenceCanvas", sequenceId, width, height };
+}
 export function createTrack(sequenceId: string, id: string, kind: "video" | "audio"): CreateTrackOperation {
   if (kind !== "video" && kind !== "audio") throw new TypeError("kind must be video or audio");
   return { type: "createTrack", sequenceId, id, kind };
@@ -89,6 +104,14 @@ export function addMarker(sequenceId: string, id: string, time: RationalTime, la
   return { type: "addMarker", sequenceId, id, time, label };
 }
 export function deleteMarker(sequenceId: string, markerId: string): DeleteMarkerOperation { return { type: "deleteMarker", sequenceId, markerId }; }
+export function titleValue(value: Omit<TitleValue, "fill" | "stroke" | "background"> & Partial<Pick<TitleValue, "fill" | "stroke" | "background">>): TitleValue {
+  const result: TitleValue = { fill: { red: 1, green: 1, blue: 1, alpha: 1 }, stroke: null, background: null, ...value };
+  if (!result.text.trim() || !result.fontFamily.trim() || !Number.isFinite(result.fontSize) || result.fontSize <= 0) throw new TypeError("invalid title text or typography");
+  return result;
+}
+export function addTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): AddTitleOperation { return { type: "addTitle", sequenceId, title: titleValue(title) }; }
+export function updateTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): UpdateTitleOperation { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
+export function deleteTitle(sequenceId: string, titleId: string): DeleteTitleOperation { return { type: "deleteTitle", sequenceId, titleId }; }
 export function duplicateClip(sequenceId: string, trackId: string, clipId: string, newClipId: string, timelineStart: RationalTime): DuplicateClipOperation {
   return { type: "duplicateClip", sequenceId, trackId, clipId, newClipId, timelineStart };
 }
@@ -119,6 +142,13 @@ export function clipTransform(value: Partial<ClipTransform> = {}): ClipTransform
 }
 export function setClipTransform(sequenceId: string, trackId: string, clipId: string, transform: Partial<ClipTransform>): SetClipTransformOperation {
   return { type: "setClipTransform", sequenceId, trackId, clipId, transform: clipTransform(transform) };
+}
+export function setClipKeyframe(sequenceId: string, trackId: string, clipId: string, property: AnimatedProperty, time: RationalTime, value: number, interpolation: KeyframeInterpolation = "linear"): SetClipKeyframeOperation {
+  if (!Number.isFinite(value)) throw new TypeError("keyframe value must be finite");
+  return { type: "setClipKeyframe", sequenceId, trackId, clipId, property, time, value, interpolation };
+}
+export function deleteClipKeyframe(sequenceId: string, trackId: string, clipId: string, property: AnimatedProperty, time: RationalTime): DeleteClipKeyframeOperation {
+  return { type: "deleteClipKeyframe", sequenceId, trackId, clipId, property, time };
 }
 export function splitClip(sequenceId: string, trackId: string, clipId: string, rightClipId: string, timelinePosition: RationalTime): SplitClipOperation {
   return { type: "splitClip", sequenceId, trackId, clipId, rightClipId, timelinePosition };

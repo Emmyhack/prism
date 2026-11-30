@@ -1,7 +1,9 @@
 use super::{
-    API_VERSION, ClipId, ClipTransform, Command, Deserialize, Error, MarkerId, MediaAssetId,
-    ProtocolTransaction, ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest,
-    RecipePermission, Request, SequenceId, Serialize, TrackId, TrackKind, TransactionRequest, Uuid,
+    API_VERSION, AnimatedProperty, ClipId, ClipTransform, Command, Deserialize, Error,
+    KeyframeInterpolation, MarkerId, MediaAssetId, ProtocolTransaction, ProxySourceFingerprint,
+    RationalTime, RecipeError, RecipeManifest, RecipePermission, Request, RgbaColor,
+    SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight, TitleId,
+    TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
 };
 
 /// Recipe invocation received by the script worker boundary.
@@ -56,6 +58,15 @@ pub enum Operation {
         /// User-visible name.
         name: String,
     },
+    /// Set the sequence output-pixel canvas.
+    SetSequenceCanvas {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Positive canvas width.
+        width: u32,
+        /// Positive canvas height.
+        height: u32,
+    },
     /// Add a named exact-time sequence marker.
     AddMarker {
         /// Owning sequence.
@@ -73,6 +84,27 @@ pub enum Operation {
         sequence_id: Uuid,
         /// Marker identifier.
         marker_id: Uuid,
+    },
+    /// Add a timed text overlay.
+    AddTitle {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Complete title value.
+        title: TitleDto,
+    },
+    /// Replace an existing timed text overlay.
+    UpdateTitle {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Complete replacement title value.
+        title: TitleDto,
+    },
+    /// Delete a timed text overlay.
+    DeleteTitle {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Title identifier.
+        title_id: Uuid,
     },
     /// Add a transition between adjacent clips.
     AddTransition {
@@ -250,6 +282,36 @@ pub enum Operation {
         /// Complete transform value.
         transform: ClipTransformDto,
     },
+    /// Create or replace one clip-local scalar keyframe.
+    SetClipKeyframe {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Owning track.
+        track_id: Uuid,
+        /// Animated clip.
+        clip_id: Uuid,
+        /// Animated scalar property.
+        property: AnimatedPropertyDto,
+        /// Exact clip-local time.
+        time: RationalTimeDto,
+        /// Scalar property value.
+        value: f32,
+        /// Outgoing segment interpolation.
+        interpolation: KeyframeInterpolationDto,
+    },
+    /// Delete one clip-local scalar keyframe.
+    DeleteClipKeyframe {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Owning track.
+        track_id: Uuid,
+        /// Animated clip.
+        clip_id: Uuid,
+        /// Animated scalar property.
+        property: AnimatedPropertyDto,
+        /// Exact clip-local key time.
+        time: RationalTimeDto,
+    },
     /// Split an existing clip.
     SplitClip {
         /// Owning sequence.
@@ -293,6 +355,80 @@ pub struct RationalTimeDto {
     pub timescale: u32,
 }
 
+/// Serialized normalized RGBA color.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RgbaColorDto {
+    /// Red channel.
+    pub red: f32,
+    /// Green channel.
+    pub green: f32,
+    /// Blue channel.
+    pub blue: f32,
+    /// Alpha channel.
+    pub alpha: f32,
+}
+
+/// Serialized title outline.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleStrokeDto {
+    /// Outline color.
+    pub color: RgbaColorDto,
+    /// Outline width in output pixels.
+    pub width: f32,
+}
+
+/// Serialized title alignment.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleAlignmentDto {
+    /// Left aligned.
+    Left,
+    /// Horizontally centered.
+    Center,
+    /// Right aligned.
+    Right,
+}
+
+/// Serialized title font weight.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleFontWeightDto {
+    /// Regular face.
+    Regular,
+    /// Bold face.
+    Bold,
+}
+
+/// Serialized timed text overlay.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleDto {
+    /// Stable title identifier.
+    pub id: Uuid,
+    /// Displayed text.
+    pub text: String,
+    /// Requested font family.
+    pub font_family: String,
+    /// Font size in output pixels.
+    pub font_size: f32,
+    /// Font weight.
+    pub font_weight: TitleFontWeightDto,
+    /// Horizontal alignment.
+    pub alignment: TitleAlignmentDto,
+    /// Glyph fill.
+    pub fill: RgbaColorDto,
+    /// Optional glyph outline.
+    pub stroke: Option<TitleStrokeDto>,
+    /// Optional text-box background.
+    pub background: Option<RgbaColorDto>,
+    /// Exact sequence start.
+    pub start: RationalTimeDto,
+    /// Exact visible duration.
+    pub duration: RationalTimeDto,
+}
+
 /// Serialized clip visual transform using the approved Task 6 coordinate model.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -321,6 +457,42 @@ pub struct ClipTransformDto {
     pub crop_right: f32,
     /// Normalized bottom crop.
     pub crop_bottom: f32,
+}
+
+/// Serialized scalar property supported by clip keyframes.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AnimatedPropertyDto {
+    /// Horizontal position.
+    PositionX,
+    /// Vertical position.
+    PositionY,
+    /// Horizontal scale.
+    ScaleX,
+    /// Vertical scale.
+    ScaleY,
+    /// Clockwise rotation.
+    Rotation,
+    /// Visual opacity.
+    Opacity,
+    /// Linear audio gain.
+    AudioGain,
+}
+
+/// Serialized outgoing keyframe interpolation.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KeyframeInterpolationDto {
+    /// Preserve the outgoing value.
+    Hold,
+    /// Constant velocity.
+    Linear,
+    /// Quadratic acceleration.
+    EaseIn,
+    /// Quadratic deceleration.
+    EaseOut,
+    /// Cubic smoothstep acceleration/deceleration.
+    EaseInOut,
 }
 
 /// Serialized track kind.
@@ -369,6 +541,9 @@ pub enum ProtocolError {
     /// Proxy fingerprint fields were only partially supplied.
     #[error("invalid proxy fingerprint: SHA-256 and byte length must be supplied together")]
     InvalidProxyFingerprint,
+    /// Sequence canvas dimensions were invalid.
+    #[error("invalid sequence canvas dimensions")]
+    InvalidSequenceCanvas,
     /// Recipe metadata or inputs failed validation.
     #[error("invalid recipe: {0}")]
     InvalidRecipe(RecipeError),
@@ -494,6 +669,15 @@ impl Operation {
                 id: SequenceId::from_uuid(id),
                 name,
             },
+            Self::SetSequenceCanvas {
+                sequence_id,
+                width,
+                height,
+            } => Command::SetSequenceCanvas {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                canvas: SequenceCanvas::new(width, height)
+                    .map_err(|_| ProtocolError::InvalidSequenceCanvas)?,
+            },
             Self::AddMarker {
                 sequence_id,
                 id,
@@ -511,6 +695,21 @@ impl Operation {
             } => Command::DeleteMarker {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 marker_id: MarkerId::from_uuid(marker_id),
+            },
+            Self::AddTitle { sequence_id, title } => Command::AddTitle {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                title: title.try_into()?,
+            },
+            Self::UpdateTitle { sequence_id, title } => Command::UpdateTitle {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                title: title.try_into()?,
+            },
+            Self::DeleteTitle {
+                sequence_id,
+                title_id,
+            } => Command::DeleteTitle {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                title_id: TitleId::from_uuid(title_id),
             },
             Self::AddTransition {
                 sequence_id,
@@ -687,6 +886,36 @@ impl Operation {
                 clip_id: ClipId::from_uuid(clip_id),
                 transform: transform.into(),
             },
+            Self::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time,
+                value,
+                interpolation,
+            } => Command::SetClipKeyframe {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                clip_id: ClipId::from_uuid(clip_id),
+                property: property.into(),
+                time: time.try_into()?,
+                value,
+                interpolation: interpolation.into(),
+            },
+            Self::DeleteClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time,
+            } => Command::DeleteClipKeyframe {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                clip_id: ClipId::from_uuid(clip_id),
+                property: property.into(),
+                time: time.try_into()?,
+            },
             Self::SplitClip {
                 sequence_id,
                 track_id,
@@ -730,6 +959,65 @@ impl TryFrom<RationalTimeDto> for RationalTime {
     }
 }
 
+impl From<RgbaColorDto> for RgbaColor {
+    fn from(value: RgbaColorDto) -> Self {
+        Self {
+            red: value.red,
+            green: value.green,
+            blue: value.blue,
+            alpha: value.alpha,
+        }
+    }
+}
+
+impl From<TitleStrokeDto> for TitleStroke {
+    fn from(value: TitleStrokeDto) -> Self {
+        Self {
+            color: value.color.into(),
+            width: value.width,
+        }
+    }
+}
+
+impl From<TitleAlignmentDto> for TitleAlignment {
+    fn from(value: TitleAlignmentDto) -> Self {
+        match value {
+            TitleAlignmentDto::Left => Self::Left,
+            TitleAlignmentDto::Center => Self::Center,
+            TitleAlignmentDto::Right => Self::Right,
+        }
+    }
+}
+
+impl From<TitleFontWeightDto> for TitleFontWeight {
+    fn from(value: TitleFontWeightDto) -> Self {
+        match value {
+            TitleFontWeightDto::Regular => Self::Regular,
+            TitleFontWeightDto::Bold => Self::Bold,
+        }
+    }
+}
+
+impl TryFrom<TitleDto> for Title {
+    type Error = ProtocolError;
+
+    fn try_from(value: TitleDto) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: TitleId::from_uuid(value.id),
+            text: value.text,
+            font_family: value.font_family,
+            font_size: value.font_size,
+            font_weight: value.font_weight.into(),
+            alignment: value.alignment.into(),
+            fill: value.fill.into(),
+            stroke: value.stroke.map(Into::into),
+            background: value.background.map(Into::into),
+            start: value.start.try_into()?,
+            duration: value.duration.try_into()?,
+        })
+    }
+}
+
 impl From<TrackKindDto> for TrackKind {
     fn from(value: TrackKindDto) -> Self {
         match value {
@@ -754,6 +1042,32 @@ impl From<ClipTransformDto> for ClipTransform {
             crop_top: value.crop_top,
             crop_right: value.crop_right,
             crop_bottom: value.crop_bottom,
+        }
+    }
+}
+
+impl From<AnimatedPropertyDto> for AnimatedProperty {
+    fn from(value: AnimatedPropertyDto) -> Self {
+        match value {
+            AnimatedPropertyDto::PositionX => Self::PositionX,
+            AnimatedPropertyDto::PositionY => Self::PositionY,
+            AnimatedPropertyDto::ScaleX => Self::ScaleX,
+            AnimatedPropertyDto::ScaleY => Self::ScaleY,
+            AnimatedPropertyDto::Rotation => Self::Rotation,
+            AnimatedPropertyDto::Opacity => Self::Opacity,
+            AnimatedPropertyDto::AudioGain => Self::AudioGain,
+        }
+    }
+}
+
+impl From<KeyframeInterpolationDto> for KeyframeInterpolation {
+    fn from(value: KeyframeInterpolationDto) -> Self {
+        match value {
+            KeyframeInterpolationDto::Hold => Self::Hold,
+            KeyframeInterpolationDto::Linear => Self::Linear,
+            KeyframeInterpolationDto::EaseIn => Self::EaseIn,
+            KeyframeInterpolationDto::EaseOut => Self::EaseOut,
+            KeyframeInterpolationDto::EaseInOut => Self::EaseInOut,
         }
     }
 }

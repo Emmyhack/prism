@@ -241,6 +241,21 @@ export component PrismStudio inherits Window {
     in property <string> inspector-name: "";
     in property <string> inspector-track: "";
     in property <string> inspector-path: "";
+    in-out property <int> selected-title-index: -1;
+    in-out property <string> title-text: "";
+    in-out property <string> title-font-family: "Inter";
+    in-out property <string> title-font-size: "64";
+    in-out property <string> title-font-weight: "Bold";
+    in-out property <string> title-alignment: "Center";
+    in-out property <string> title-fill: "#FFFFFFFF";
+    in-out property <bool> title-stroke-enabled: false;
+    in-out property <string> title-stroke-color: "#000000FF";
+    in-out property <string> title-stroke-width: "2";
+    in-out property <bool> title-background-enabled: false;
+    in-out property <string> title-background: "#00000080";
+    in-out property <string> title-start: "0";
+    in-out property <string> title-duration: "3";
+    in property <int> title-count: 0;
     in property <string> selected-proxy: "";
     in property <string> proxy-status: "MISSING";
     in property <int> recovery-count: 0;
@@ -280,6 +295,10 @@ export component PrismStudio inherits Window {
     in-out property <string> clip-transform-crop-top: "0";
     in-out property <string> clip-transform-crop-right: "0";
     in-out property <string> clip-transform-crop-bottom: "0";
+    in-out property <string> keyframe-property: "opacity";
+    in-out property <string> keyframe-time: "0";
+    in-out property <string> keyframe-value: "1";
+    in-out property <string> keyframe-interpolation: "linear";
     in property <string> source-timecode: "00:00:00:00";
     in property <string> source-duration-label: "00:00:00:00";
     in property <string> source-in-label: "—";
@@ -673,9 +692,9 @@ export component PrismStudio inherits Window {
                             PanelBar { title: root.inspector-tab; detail: "PRISM / INSPECT"; }
                             if root.inspector-tab == "Properties" : ScrollView { VerticalLayout { padding: 14px; spacing: 11px;
                                 HorizontalLayout { height: 30px; spacing: 6px;
-                                    for section in ["Clip", "Source"] : Action { label: section; height: 28px; active: root.inspector-section == section; quiet: true; clicked => { root.inspector-section = section; } }
+                                    for section in ["Clip", "Title", "Source"] : Action { label: section; height: 28px; active: root.inspector-section == section; quiet: true; clicked => { root.inspector-section = section; } }
                                 }
-                                Text { text: root.inspector-section == "Clip" ? (root.inspector-name == "" ? "Choose a clip" : root.inspector-name) : (root.selected-media == "" ? "Choose source footage" : root.selected-media); color: #e5deed; font-size: 16px; wrap: word-wrap; }
+                                Text { text: root.inspector-section == "Clip" ? (root.inspector-name == "" ? "Choose a clip" : root.inspector-name) : root.inspector-section == "Title" ? (root.selected-title-index < 0 ? "Choose a title" : root.title-text) : (root.selected-media == "" ? "Choose source footage" : root.selected-media); color: #e5deed; font-size: 16px; wrap: word-wrap; }
                                 if root.inspector-section == "Clip" : Text { text: root.selected-clip-index >= 0 ? root.inspector-track + (root.inspector-locked ? " / LOCKED" : root.selected-is-audio ? " / AUDIO CLIP" : " / VIDEO CLIP") : "Select a clip in the timeline to edit its timing. Browse Source to manage your media."; color: #89869c; font-size: 11px; wrap: word-wrap; }
                                 if root.inspector-section == "Clip" : VerticalLayout { spacing: 11px;
                                 if root.selected-clip-index >= 0 && root.selected-is-audio : WaveformStrip { peaks: root.selected-waveform; }
@@ -726,6 +745,17 @@ export component PrismStudio inherits Window {
                                 if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Crop R / B · opposite sums must stay below 1"; color: #9994a8; font-size: 10px; wrap: word-wrap; }
                                 if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-transform-crop-right; enabled: !root.inspector-locked; } Field { text <=> root.clip-transform-crop-bottom; enabled: !root.inspector-locked; } }
                                 if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Action { label: "Apply transform"; primary: true; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.apply_transform"); } } Action { label: "Reset"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.reset_transform"); } } }
+                                if root.selected-clip-index >= 0 : Text { text: "KEYFRAMES · CLIP-LOCAL"; color: #a69ac1; font-size: 9px; height: 18px; }
+                                if root.selected-clip-index >= 0 && root.selected-is-audio : Action { label: "Audio gain"; active: true; quiet: true; clicked => { root.keyframe-property = "audioGain"; } }
+                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 28px; spacing: 4px;
+                                    for property in ["positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity"] : Action { label: property; active: root.keyframe-property == property; quiet: true; clicked => { root.keyframe-property = property; } }
+                                }
+                                if root.selected-clip-index >= 0 : Text { text: "Local time / value"; color: #9994a8; font-size: 10px; }
+                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.keyframe-time; enabled: !root.inspector-locked; } Field { text <=> root.keyframe-value; enabled: !root.inspector-locked; } }
+                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 4px;
+                                    for interpolation in ["hold", "linear", "easeIn", "easeOut", "easeInOut"] : Action { label: interpolation; active: root.keyframe-interpolation == interpolation; quiet: true; clicked => { root.keyframe-interpolation = interpolation; } }
+                                }
+                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Action { label: "Set key"; primary: true; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.set_keyframe"); } } Action { label: "Delete key"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.delete_keyframe"); } } }
                                 if root.selected-clip-index >= 0 : Action { label: root.selected-has-transition ? "Remove dissolve" : "Add dissolve at clip end"; enabled: !root.inspector-locked && root.selected-has-next; clicked => { root.command-invoked("timeline.toggle_dissolve"); } }
                                 if root.selected-clip-index >= 0 : Action { with-icon: true; icon: @image-url("../../../assets/icons/duplicate.svg"); label: "Duplicate to track end"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.duplicate"); } }
                                 if root.selected-clip-index >= 0 : HorizontalLayout { height: 29px; spacing: 6px;
@@ -741,6 +771,35 @@ export component PrismStudio inherits Window {
                                 if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Roll Out −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.roll_out_left"); } } Action { label: "Roll Out +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.roll_out_right"); } } }
                                 if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Slide −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.slide_left"); } } Action { label: "Slide +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.slide_right"); } } }
                                 }
+                                }
+                                if root.inspector-section == "Title" : VerticalLayout { spacing: 11px;
+                                    Text { text: root.title-count == 0 ? "No titles in this sequence. Press T to add one at the playhead." : "TITLE " + (root.selected-title-index + 1) + " OF " + root.title-count; color: #9994a8; font-size: 10px; wrap: word-wrap; }
+                                    if root.title-count > 0 : HorizontalLayout { height: 28px; spacing: 6px;
+                                        Action { label: "Previous"; enabled: root.selected-title-index > 0; clicked => { root.selected-title-index -= 1; root.command-invoked("timeline.select_title"); } }
+                                        Action { label: "Next"; enabled: root.selected-title-index + 1 < root.title-count; clicked => { root.selected-title-index += 1; root.command-invoked("timeline.select_title"); } }
+                                    }
+                                    if root.selected-title-index >= 0 : Text { text: "TEXT"; color: #a69ac1; font-size: 9px; }
+                                    if root.selected-title-index >= 0 : Field { text <=> root.title-text; }
+                                    if root.selected-title-index >= 0 : Text { text: "Font family / size · output pixels"; color: #9994a8; font-size: 10px; }
+                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-font-family; } Field { text <=> root.title-font-size; } }
+                                    if root.selected-title-index >= 0 : Text { text: "Weight"; color: #9994a8; font-size: 10px; }
+                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px;
+                                        for weight in ["Regular", "Bold"] : Action { label: weight; active: root.title-font-weight == weight; clicked => { root.title-font-weight = weight; } }
+                                    }
+                                    if root.selected-title-index >= 0 : Text { text: "Alignment"; color: #9994a8; font-size: 10px; }
+                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px;
+                                        for alignment in ["Left", "Center", "Right"] : Action { label: alignment; active: root.title-alignment == alignment; clicked => { root.title-alignment = alignment; } }
+                                    }
+                                    if root.selected-title-index >= 0 : Text { text: "Fill · #RRGGBBAA"; color: #9994a8; font-size: 10px; }
+                                    if root.selected-title-index >= 0 : Field { text <=> root.title-fill; }
+                                    if root.selected-title-index >= 0 : Action { label: "Stroke"; active: root.title-stroke-enabled; clicked => { root.title-stroke-enabled = !root.title-stroke-enabled; } }
+                                    if root.selected-title-index >= 0 && root.title-stroke-enabled : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-stroke-color; } Field { text <=> root.title-stroke-width; } }
+                                    if root.selected-title-index >= 0 : Action { label: "Background"; active: root.title-background-enabled; clicked => { root.title-background-enabled = !root.title-background-enabled; } }
+                                    if root.selected-title-index >= 0 && root.title-background-enabled : Field { text <=> root.title-background; }
+                                    if root.selected-title-index >= 0 : Text { text: "Start / duration · seconds or exact fraction"; color: #9994a8; font-size: 10px; }
+                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-start; } Field { text <=> root.title-duration; } }
+                                    if root.selected-title-index >= 0 : Action { label: "Apply title"; primary: true; clicked => { root.command-invoked("timeline.apply_title"); } }
+                                    if root.selected-title-index >= 0 : Action { label: "Delete title"; clicked => { root.command-invoked("timeline.delete_title"); } }
                                 }
                                 if root.inspector-section == "Source" : VerticalLayout { spacing: 11px;
                                 Rectangle { height: 1px; background: #393540; }

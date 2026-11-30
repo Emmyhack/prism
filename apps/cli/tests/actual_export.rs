@@ -4,7 +4,7 @@ use prism_commands::{Command, CommandEngine};
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_media::FfprobeInspector;
 use prism_persistence::{load, save_atomic};
-use prism_project::{Project, TrackKind};
+use prism_project::{Project, SequenceCanvas, TrackKind};
 use prism_timeline::RationalTime;
 use std::{fs, path::PathBuf, process::Command as ProcessCommand};
 use uuid::Uuid;
@@ -85,6 +85,7 @@ fn podcast_folder_recipe_runs_from_folder_to_mp4() -> Result<(), Box<dyn std::er
 
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+#[allow(clippy::too_many_lines)]
 fn cli_loads_saved_project_and_exports_selected_track() -> Result<(), Box<dyn std::error::Error>> {
     let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
     let ffprobe =
@@ -110,6 +111,10 @@ fn cli_loads_saved_project_and_exports_selected_track() -> Result<(), Box<dyn st
             Command::CreateSequence {
                 id: sequence_id,
                 name: "Main".to_owned(),
+            },
+            Command::SetSequenceCanvas {
+                sequence_id,
+                canvas: SequenceCanvas::new(320, 180)?,
             },
             Command::CreateTrack {
                 sequence_id,
