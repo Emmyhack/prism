@@ -360,6 +360,27 @@ class DeleteClips:
 
 
 @dataclass(frozen=True)
+class RippleTrim:
+    """Move one clip edge and ripple later material on unlocked tracks."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    edge: str
+    delta: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.edge not in {"start", "end"}:
+            raise ValueError("edge must be start or end")
+        if not isinstance(self.delta, RationalTime):
+            raise TypeError("delta must be RationalTime")
+        if self.delta.value == 0:
+            raise ValueError("delta must be non-zero")
+        return {"type": "rippleTrim", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "clipId": self.clip_id, "edge": self.edge, "delta": self.delta.as_dict()}
+
+
+@dataclass(frozen=True)
 class UnlinkClips:
     """Dissolve a link group; its clips stay on the timeline."""
 

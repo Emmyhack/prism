@@ -371,6 +371,21 @@ pub enum Command {
         /// Distinct selected clips.
         clips: Vec<ClipRef>,
     },
+    /// Moves one clip edge by an exact delta and shifts material at or after
+    /// the clip's end on every unlocked track, plus markers and titles, by the
+    /// change in the clip's duration.
+    RippleTrim {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// Clip to trim.
+        clip_id: ClipId,
+        /// Edge to move.
+        edge: ClipEdge,
+        /// Exact edge delta; positive moves the edge later.
+        delta: RationalTime,
+    },
 }
 
 /// One clip addressed by its track, as used by multi-clip commands.
@@ -613,6 +628,13 @@ pub enum Event {
     ClipsDeleted {
         /// Number of clips deleted.
         count: usize,
+    },
+    /// A clip edge was ripple-trimmed.
+    ClipRippleTrimmed {
+        /// Trimmed clip.
+        id: ClipId,
+        /// Exact shift applied to later material.
+        shift: RationalTime,
     },
 }
 
@@ -1129,12 +1151,23 @@ impl CommandEngine {
             Command::DeleteClips { sequence_id, clips } => {
                 delete_clips(project, sequence_id, &clips)
             }
+            Command::RippleTrim {
+                sequence_id,
+                track_id,
+                clip_id,
+                edge,
+                delta,
+            } => ripple_trim(project, sequence_id, track_id, clip_id, edge, delta),
         }
     }
 }
 
 mod group;
 mod links;
+mod ripple;
+
+pub use ripple::ClipEdge;
+use ripple::ripple_trim;
 mod operations;
 
 use group::{delete_clips, move_clips};
@@ -1156,5 +1189,7 @@ use operations::{
 mod group_tests;
 #[cfg(test)]
 mod link_tests;
+#[cfg(test)]
+mod ripple_tests;
 #[cfg(test)]
 mod tests;

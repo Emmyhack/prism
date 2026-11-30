@@ -134,6 +134,14 @@ export function deleteClips({ sequenceId, clips }) {
   return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
 }
 
+/** Moves one clip edge and ripples later material on unlocked tracks. */
+export function rippleTrim({ sequenceId, trackId, clipId, edge, delta }) {
+  if (!["start", "end"].includes(edge)) throw new TypeError("edge must be start or end");
+  if (!(delta instanceof RationalTime)) throw new TypeError("delta must be RationalTime");
+  if (delta.value === 0) throw new TypeError("delta must be non-zero");
+  return { type: "rippleTrim", sequenceId, trackId, clipId, edge, delta: delta.toJSON() };
+}
+
 /** Dissolves a link group; its clips stay on the timeline. */
 export function unlinkClips({ sequenceId, linkId }) {
   return { type: "unlinkClips", sequenceId, linkId };

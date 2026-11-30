@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, linkClips, moveClip, moveClips, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, linkClips, moveClip, moveClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -130,6 +130,12 @@ test("emits validated link operations", () => {
   assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a"] }), /at least two/);
   assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a", "a"] }), /distinct/);
   assert.deepEqual(unlinkClips({ sequenceId: "s", linkId: "l" }), { type: "unlinkClips", sequenceId: "s", linkId: "l" });
+});
+
+test("emits validated ripple trim", () => {
+  assert.deepEqual(rippleTrim({ sequenceId: "s", trackId: "t", clipId: "c", edge: "end", delta: new RationalTime(-1, 30) }), { type: "rippleTrim", sequenceId: "s", trackId: "t", clipId: "c", edge: "end", delta: { value: -1, timescale: 30 } });
+  assert.throws(() => rippleTrim({ sequenceId: "s", trackId: "t", clipId: "c", edge: "middle", delta: new RationalTime(1, 30) }), /edge/);
+  assert.throws(() => rippleTrim({ sequenceId: "s", trackId: "t", clipId: "c", edge: "start", delta: new RationalTime(0, 30) }), /non-zero/);
 });
 
 test("emits validated group operations", () => {
