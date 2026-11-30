@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, ImportMedia, InsertClip, LinkClips, MoveClip, MoveClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -174,6 +174,43 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LinkClips("s", "l", ("a", "a")).as_dict()
         self.assertEqual(UnlinkClips("s", "l").as_dict(), {"type": "unlinkClips", "sequenceId": "s", "linkId": "l"})
+
+    def test_emits_linked_split_and_duplicate_ids(self) -> None:
+        split = SplitClip("s", "t", "c", "r", RationalTime(1, 1), (("a", "ar"),), "l2").as_dict()
+        self.assertEqual(split["linkedIds"], [{"clipId": "a", "newClipId": "ar"}])
+        self.assertEqual(split["newLinkId"], "l2")
+        plain = DuplicateClip("s", "t", "c", "d", RationalTime(4, 1)).as_dict()
+        self.assertNotIn("linkedIds", plain)
+        self.assertNotIn("newLinkId", plain)
+        with self.assertRaises(ValueError):
+            DuplicateClip("s", "t", "c", "d", RationalTime(4, 1), (("a", "x"), ("a", "y")), "l2").as_dict()
+
+    def test_emits_validated_insert_and_overwrite(self) -> None:
+        video = EditPlacement("v", "p", "m", RationalTime(0, 1), RationalTime(1, 1))
+        audio = EditPlacement("a", "q", "m", RationalTime(0, 1), RationalTime(2, 2))
+        insert = InsertEdit("s", RationalTime(2, 1), (video, audio), (("x", "xr"),), (("l", "lr"),), "n").as_dict()
+        self.assertEqual(insert["type"], "insertEdit")
+        self.assertEqual(insert["placements"][1]["sourceDuration"], {"value": 2, "timescale": 2})
+        self.assertEqual(insert["splitIds"], [{"clipId": "x", "newClipId": "xr"}])
+        self.assertEqual(insert["splitLinkIds"], [{"linkId": "l", "newLinkId": "lr"}])
+        self.assertEqual(insert["linkId"], "n")
+        overwrite = OverwriteEdit("s", RationalTime(0, 1), (video,)).as_dict()
+        self.assertEqual(overwrite["splitIds"], [])
+        self.assertNotIn("linkId", overwrite)
+        longer = EditPlacement("a", "q", "m", RationalTime(0, 1), RationalTime(3, 1))
+        for placements in [(), (video, video), (video, longer)]:
+            with self.assertRaises(ValueError):
+                OverwriteEdit("s", RationalTime(0, 1), placements).as_dict()
+
+    def test_emits_validated_lift_and_extract(self) -> None:
+        lift = LiftRange("s", ("v", "a"), RationalTime(1, 2), RationalTime(3, 1), (("c", "ct"),)).as_dict()
+        self.assertEqual(lift["type"], "liftRange")
+        self.assertEqual(lift["trackIds"], ["v", "a"])
+        self.assertEqual(lift["splitIds"], [{"clipId": "c", "newClipId": "ct"}])
+        self.assertEqual(ExtractRange("s", ("v",), RationalTime(0, 1), RationalTime(1, 1)).as_dict()["type"], "extractRange")
+        for tracks, start, end in [((), 0, 1), (("v", "v"), 0, 1), (("v",), 2, 1), (("v",), 1, 1)]:
+            with self.assertRaises(ValueError):
+                LiftRange("s", tracks, RationalTime(start, 1), RationalTime(end, 1)).as_dict()
 
     def test_emits_validated_ripple_trim(self) -> None:
         trim = RippleTrim("s", "t", "c", "end", RationalTime(-1, 30)).as_dict()

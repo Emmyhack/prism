@@ -101,9 +101,24 @@ export function addTitle({ sequenceId, title }) { return { type: "addTitle", seq
 export function updateTitle({ sequenceId, title }) { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
 export function deleteTitle({ sequenceId, titleId }) { return { type: "deleteTitle", sequenceId, titleId }; }
 
-export function duplicateClip({ sequenceId, trackId, clipId, newClipId, timelineStart }) {
+/** Adds optional linked-clip IDs ({ clipId, newClipId } entries) and a new link ID. */
+function withLinkedIds(operation, linkedIds, newLinkId) {
+  const entries = linkedIds ?? [];
+  const members = entries.map((entry) => entry.clipId);
+  if (new Set(members).size !== members.length) throw new RangeError("each linked clip may be named once");
+  if (entries.length > 0) {
+    operation.linkedIds = entries.map(({ clipId, newClipId }) => ({ clipId, newClipId }));
+  }
+  if (newLinkId !== undefined) operation.newLinkId = newLinkId;
+  return operation;
+}
+
+export function duplicateClip({ sequenceId, trackId, clipId, newClipId, timelineStart, linkedIds, newLinkId }) {
   if (!(timelineStart instanceof RationalTime)) throw new TypeError("timelineStart must be RationalTime");
-  return { type: "duplicateClip", sequenceId, trackId, clipId, newClipId, timelineStart: timelineStart.toJSON() };
+  return withLinkedIds(
+    { type: "duplicateClip", sequenceId, trackId, clipId, newClipId, timelineStart: timelineStart.toJSON() },
+    linkedIds, newLinkId,
+  );
 }
 
 export function rippleDelete({ sequenceId, trackId, clipId }) {
@@ -141,6 +156,76 @@ export function rippleTrim({ sequenceId, trackId, clipId, edge, delta }) {
   if (delta.value === 0) throw new TypeError("delta must be non-zero");
   return { type: "rippleTrim", sequenceId, trackId, clipId, edge, delta: delta.toJSON() };
 }
+
+/** One source range on one target track: { trackId, clipId, mediaId, sourceStart, sourceDuration }. */
+function editPlacements(placements) {
+  if (!Array.isArray(placements) || placements.length === 0) throw new RangeError("an edit needs at least one placement");
+  if (new Set(placements.map((p) => p.trackId)).size !== placements.length) throw new RangeError("each target track may be used once");
+  for (const p of placements) {
+    if (!(p.sourceStart instanceof RationalTime) || !(p.sourceDuration instanceof RationalTime)) {
+      throw new TypeError("placement times must be RationalTime");
+    }
+  }
+  const first = placements[0].sourceDuration;
+  if (placements.some((p) => p.sourceDuration.value * first.timescale !== first.value * p.sourceDuration.timescale)) {
+    throw new RangeError("placements must share one duration");
+  }
+  return placements.map(({ trackId, clipId, mediaId, sourceStart, sourceDuration }) => ({
+    trackId, clipId, mediaId, sourceStart: sourceStart.toJSON(), sourceDuration: sourceDuration.toJSON(),
+  }));
+}
+
+function idPairs(entries, key, newKey) {
+  const list = entries ?? [];
+  if (new Set(list.map((entry) => entry[key])).size !== list.length) throw new RangeError(`each ${key} may be named once`);
+  return list.map((entry) => ({ [key]: entry[key], [newKey]: entry[newKey] }));
+}
+
+function edit(type, time, linkId, fields) {
+  if (!(time instanceof RationalTime)) throw new TypeError("time must be RationalTime");
+  const operation = { type, ...fields, time: time.toJSON() };
+  if (linkId !== undefined) operation.linkId = linkId;
+  return operation;
+}
+
+/**
+ * Splits clips straddling `time` on unlocked tracks, ripples later material by
+ * the placement duration and places new clips. `splitIds` gives each
+ * straddling clip's right half an ID; `splitLinkIds` gives each split group's
+ * right-hand side a link ID when it keeps two or more clips.
+ */
+export function insertEdit({ sequenceId, time, placements, splitIds, splitLinkIds, linkId }) {
+  return edit("insertEdit", time, linkId, {
+    sequenceId, placements: editPlacements(placements),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+    splitLinkIds: idPairs(splitLinkIds, "linkId", "newLinkId"),
+  });
+}
+
+/** Replaces material under [time, time + duration) on the target tracks, without ripple. */
+export function overwriteEdit({ sequenceId, time, placements, splitIds, linkId }) {
+  return edit("overwriteEdit", time, linkId, {
+    sequenceId, placements: editPlacements(placements),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+  });
+}
+
+function range(type, { sequenceId, trackIds, start, end, splitIds }) {
+  if (!Array.isArray(trackIds) || trackIds.length === 0) throw new RangeError("a range edit needs at least one target track");
+  if (new Set(trackIds).size !== trackIds.length) throw new RangeError("target tracks must be distinct");
+  if (!(start instanceof RationalTime) || !(end instanceof RationalTime)) throw new TypeError("start and end must be RationalTime");
+  if (start.value * end.timescale >= end.value * start.timescale) throw new RangeError("range start must be before its end");
+  return {
+    type, sequenceId, trackIds: [...trackIds], start: start.toJSON(), end: end.toJSON(),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+  };
+}
+
+/** Removes material in [start, end) on the target tracks, leaving a gap. */
+export function liftRange(fields) { return range("liftRange", fields); }
+
+/** Lifts [start, end) on the target tracks, then closes the gap under the ripple rule. */
+export function extractRange(fields) { return range("extractRange", fields); }
 
 /** Dissolves a link group; its clips stay on the timeline. */
 export function unlinkClips({ sequenceId, linkId }) {
@@ -253,12 +338,12 @@ export function trimClip({ sequenceId, trackId, clipId, timelineStart, sourceSta
   };
 }
 
-export function splitClip({ sequenceId, trackId, clipId, rightClipId, timelinePosition }) {
+export function splitClip({ sequenceId, trackId, clipId, rightClipId, timelinePosition, linkedIds, newLinkId }) {
   if (!(timelinePosition instanceof RationalTime)) throw new TypeError("timelinePosition must be a RationalTime");
-  return {
+  return withLinkedIds({
     type: "splitClip", sequenceId, trackId, clipId, rightClipId,
     timelinePosition: timelinePosition.toJSON(),
-  };
+  }, linkedIds, newLinkId);
 }
 
 export function deleteClip({ sequenceId, trackId, clipId }) {

@@ -283,18 +283,39 @@ class DeleteTitle:
 
 @dataclass(frozen=True)
 class DuplicateClip:
+    """Duplicate a clip. For a linked clip, ``linked_ids`` maps every other
+    member to its duplicate's ID as ``(clip_id, new_clip_id)`` pairs and
+    ``new_link_id`` names the group the duplicates form."""
+
     sequence_id: str
     track_id: str
     clip_id: str
     new_clip_id: str
     timeline_start: RationalTime
+    linked_ids: tuple[tuple[str, str], ...] = ()
+    new_link_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        return _with_linked_ids({
             "type": "duplicateClip", "sequenceId": self.sequence_id, "trackId": self.track_id,
             "clipId": self.clip_id, "newClipId": self.new_clip_id,
             "timelineStart": self.timeline_start.as_dict(),
-        }
+        }, self.linked_ids, self.new_link_id)
+
+
+def _with_linked_ids(
+    operation: dict[str, Any], linked_ids: tuple[tuple[str, str], ...], new_link_id: str | None
+) -> dict[str, Any]:
+    members = [clip_id for clip_id, _ in linked_ids]
+    if len(set(members)) != len(members):
+        raise ValueError("each linked clip may be named once")
+    if linked_ids:
+        operation["linkedIds"] = [
+            {"clipId": clip_id, "newClipId": new_clip_id} for clip_id, new_clip_id in linked_ids
+        ]
+    if new_link_id is not None:
+        operation["newLinkId"] = new_link_id
+    return operation
 
 
 @dataclass(frozen=True)
@@ -378,6 +399,139 @@ class RippleTrim:
             raise ValueError("delta must be non-zero")
         return {"type": "rippleTrim", "sequenceId": self.sequence_id, "trackId": self.track_id,
                 "clipId": self.clip_id, "edge": self.edge, "delta": self.delta.as_dict()}
+
+
+@dataclass(frozen=True)
+class EditPlacement:
+    """One source range placed on one target track by an insert or overwrite."""
+
+    track_id: str
+    clip_id: str
+    media_id: str
+    source_start: "RationalTime"
+    source_duration: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "trackId": self.track_id, "clipId": self.clip_id, "mediaId": self.media_id,
+            "sourceStart": self.source_start.as_dict(), "sourceDuration": self.source_duration.as_dict(),
+        }
+
+
+def _placements(placements: tuple[EditPlacement, ...]) -> list[dict[str, Any]]:
+    if not placements:
+        raise ValueError("an edit needs at least one placement")
+    if len({placement.track_id for placement in placements}) != len(placements):
+        raise ValueError("each target track may be used once")
+    first = placements[0].source_duration
+    if any(
+        placement.source_duration.value * first.timescale != first.value * placement.source_duration.timescale
+        for placement in placements
+    ):
+        raise ValueError("placements must share one duration")
+    return [placement.as_dict() for placement in placements]
+
+
+def _id_pairs(pairs: tuple[tuple[str, str], ...], key: str, new_key: str) -> list[dict[str, str]]:
+    if len({first for first, _ in pairs}) != len(pairs):
+        raise ValueError(f"each {key} may be named once")
+    return [{key: first, new_key: second} for first, second in pairs]
+
+
+@dataclass(frozen=True)
+class InsertEdit:
+    """Split clips straddling ``time`` on unlocked tracks, ripple later
+    material by the placement duration, and place new clips at ``time``.
+    ``split_ids`` pairs each straddling clip with its right half's ID;
+    ``split_link_ids`` pairs each split group with the ID of its right-hand
+    group when that side keeps two or more clips."""
+
+    sequence_id: str
+    time: "RationalTime"
+    placements: tuple[EditPlacement, ...]
+    split_ids: tuple[tuple[str, str], ...] = ()
+    split_link_ids: tuple[tuple[str, str], ...] = ()
+    link_id: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        operation: dict[str, Any] = {
+            "type": "insertEdit", "sequenceId": self.sequence_id, "time": self.time.as_dict(),
+            "placements": _placements(self.placements),
+            "splitIds": _id_pairs(self.split_ids, "clipId", "newClipId"),
+            "splitLinkIds": _id_pairs(self.split_link_ids, "linkId", "newLinkId"),
+        }
+        if self.link_id is not None:
+            operation["linkId"] = self.link_id
+        return operation
+
+
+@dataclass(frozen=True)
+class OverwriteEdit:
+    """Replace material under [time, time + duration) on the target tracks
+    with new clips, without rippling. ``split_ids`` pairs each clip spanning
+    the whole range with the ID of its trailing part."""
+
+    sequence_id: str
+    time: "RationalTime"
+    placements: tuple[EditPlacement, ...]
+    split_ids: tuple[tuple[str, str], ...] = ()
+    link_id: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        operation: dict[str, Any] = {
+            "type": "overwriteEdit", "sequenceId": self.sequence_id, "time": self.time.as_dict(),
+            "placements": _placements(self.placements),
+            "splitIds": _id_pairs(self.split_ids, "clipId", "newClipId"),
+        }
+        if self.link_id is not None:
+            operation["linkId"] = self.link_id
+        return operation
+
+
+def _range(kind: str, sequence_id: str, track_ids: tuple[str, ...], start: "RationalTime",
+           end: "RationalTime", split_ids: tuple[tuple[str, str], ...]) -> dict[str, Any]:
+    if not track_ids:
+        raise ValueError("a range edit needs at least one target track")
+    if len(set(track_ids)) != len(track_ids):
+        raise ValueError("target tracks must be distinct")
+    if start.value * end.timescale >= end.value * start.timescale:
+        raise ValueError("range start must be before its end")
+    return {
+        "type": kind, "sequenceId": sequence_id, "trackIds": list(track_ids),
+        "start": start.as_dict(), "end": end.as_dict(),
+        "splitIds": _id_pairs(split_ids, "clipId", "newClipId"),
+    }
+
+
+@dataclass(frozen=True)
+class LiftRange:
+    """Remove material in [start, end) on the target tracks, leaving a gap.
+    ``split_ids`` pairs each clip spanning the whole range with the ID of its
+    trailing part."""
+
+    sequence_id: str
+    track_ids: tuple[str, ...]
+    start: "RationalTime"
+    end: "RationalTime"
+    split_ids: tuple[tuple[str, str], ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return _range("liftRange", self.sequence_id, self.track_ids, self.start, self.end, self.split_ids)
+
+
+@dataclass(frozen=True)
+class ExtractRange:
+    """Lift [start, end) on the target tracks, then move later material on
+    every unlocked track, plus markers and titles, earlier to close the gap."""
+
+    sequence_id: str
+    track_ids: tuple[str, ...]
+    start: "RationalTime"
+    end: "RationalTime"
+    split_ids: tuple[tuple[str, str], ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return _range("extractRange", self.sequence_id, self.track_ids, self.start, self.end, self.split_ids)
 
 
 @dataclass(frozen=True)
@@ -642,21 +796,27 @@ class TrimClip:
 
 @dataclass(frozen=True)
 class SplitClip:
+    """Split a clip. For a linked clip, ``linked_ids`` maps every other member
+    that strictly contains the position to its right half's ID, and
+    ``new_link_id`` names the right-hand group when it has two or more clips."""
+
     sequence_id: str
     track_id: str
     clip_id: str
     right_clip_id: str
     timeline_position: RationalTime
+    linked_ids: tuple[tuple[str, str], ...] = ()
+    new_link_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        return _with_linked_ids({
             "type": "splitClip",
             "sequenceId": self.sequence_id,
             "trackId": self.track_id,
             "clipId": self.clip_id,
             "rightClipId": self.right_clip_id,
             "timelinePosition": self.timeline_position.as_dict(),
-        }
+        }, self.linked_ids, self.new_link_id)
 
 
 @dataclass(frozen=True)

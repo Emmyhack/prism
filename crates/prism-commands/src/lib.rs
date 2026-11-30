@@ -199,6 +199,10 @@ pub enum Command {
         new_clip_id: ClipId,
         /// New sequence position for the duplicate.
         timeline_start: RationalTime,
+        /// For a linked clip: a new ID for every other member of its group.
+        linked_ids: Vec<LinkedClipId>,
+        /// For a linked clip: the ID of the group the duplicates form.
+        new_link_id: Option<LinkId>,
     },
     /// Moves a clip on its current track.
     MoveClip {
@@ -319,6 +323,12 @@ pub enum Command {
         right_clip_id: ClipId,
         /// Exact split position in sequence time.
         timeline_position: RationalTime,
+        /// For a linked clip: a new right-side ID for every other member that
+        /// strictly contains the split position.
+        linked_ids: Vec<LinkedClipId>,
+        /// For a linked clip: the ID of the right-hand group, required exactly
+        /// when two or more clips end up on the right of the split.
+        new_link_id: Option<LinkId>,
     },
     /// Removes a clip from a track.
     DeleteClip {
@@ -385,6 +395,68 @@ pub enum Command {
         edge: ClipEdge,
         /// Exact edge delta; positive moves the edge later.
         delta: RationalTime,
+    },
+    /// Splits clips straddling `time` on unlocked tracks, ripples later
+    /// material by the placement duration and places new clips at `time`.
+    InsertEdit {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Exact edit point.
+        time: RationalTime,
+        /// One equal-duration source range per distinct target track.
+        placements: Vec<EditPlacement>,
+        /// A new right-side ID for every clip on an unlocked track that
+        /// strictly contains `time`.
+        split_ids: Vec<LinkedClipId>,
+        /// A new link ID for every split group whose right side keeps two or
+        /// more clips.
+        split_link_ids: Vec<SplitLinkId>,
+        /// Optional group formed by the placed clips.
+        link_id: Option<LinkId>,
+    },
+    /// Replaces material under [`time`, `time + duration`) on the target
+    /// tracks with new clips, without rippling.
+    OverwriteEdit {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Exact start of the overwritten range.
+        time: RationalTime,
+        /// One equal-duration source range per distinct target track.
+        placements: Vec<EditPlacement>,
+        /// A new ID for the trailing part of every target-track clip that
+        /// spans the whole range.
+        split_ids: Vec<LinkedClipId>,
+        /// Optional group formed by the placed clips.
+        link_id: Option<LinkId>,
+    },
+    /// Removes material in [`start`, `end`) on the target tracks, leaving a gap.
+    LiftRange {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct unlocked target tracks.
+        track_ids: Vec<TrackId>,
+        /// Exact range start.
+        start: RationalTime,
+        /// Exact range end, after `start`.
+        end: RationalTime,
+        /// A new ID for the trailing part of every target-track clip that
+        /// spans the whole range.
+        split_ids: Vec<LinkedClipId>,
+    },
+    /// Lifts [`start`, `end`) on the target tracks, then closes the gap under
+    /// the ripple rule.
+    ExtractRange {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct unlocked target tracks.
+        track_ids: Vec<TrackId>,
+        /// Exact range start.
+        start: RationalTime,
+        /// Exact range end, after `start`.
+        end: RationalTime,
+        /// A new ID for the trailing part of every target-track clip that
+        /// spans the whole range.
+        split_ids: Vec<LinkedClipId>,
     },
 }
 
@@ -636,6 +708,30 @@ pub enum Event {
         /// Exact shift applied to later material.
         shift: RationalTime,
     },
+    /// An insert edit placed clips and rippled later material.
+    ClipsInserted {
+        /// Number of clips placed.
+        count: usize,
+        /// Exact shift applied to later material.
+        shift: RationalTime,
+    },
+    /// An overwrite edit placed clips over existing material.
+    ClipsOverwritten {
+        /// Number of clips placed.
+        count: usize,
+    },
+    /// A range was lifted from target tracks, leaving a gap.
+    RangeLifted {
+        /// Number of target tracks.
+        track_count: usize,
+    },
+    /// A range was extracted and later material moved earlier.
+    RangeExtracted {
+        /// Number of target tracks.
+        track_count: usize,
+        /// Exact (negative) shift applied to later material.
+        shift: RationalTime,
+    },
 }
 
 /// Structured command failure.
@@ -726,10 +822,12 @@ pub enum CommandError {
     /// The link group does not exist in the sequence.
     #[error("link not found")]
     LinkNotFound,
-    /// Split or duplicate of a linked clip needs IDs for the other members,
-    /// which the protocol cannot yet express (see docs/QUESTIONS.md).
-    #[error("split and duplicate of a linked clip are not supported yet; unlink it first")]
-    LinkedEditNeedsIds,
+    /// A linked split or duplicate did not name exactly one new clip ID per
+    /// affected member, or a new link ID was missing or unexpected.
+    #[error(
+        "linked edit needs one new clip ID per affected linked clip, and a new link ID exactly when a new group forms"
+    )]
+    LinkedIdsMismatch,
     /// The requested link group violates the link contract.
     #[error("invalid link: {0}")]
     InvalidLink(ClipLinkViolation),
@@ -1007,16 +1105,18 @@ impl CommandEngine {
                 clip_id,
                 new_clip_id,
                 timeline_start,
-            } => ensure_unlinked(project, clip_id).and_then(|()| {
-                duplicate_clip(
-                    project,
-                    sequence_id,
-                    track_id,
-                    clip_id,
-                    new_clip_id,
-                    timeline_start,
-                )
-            }),
+                linked_ids,
+                new_link_id,
+            } => duplicate_linked(
+                project,
+                sequence_id,
+                track_id,
+                clip_id,
+                new_clip_id,
+                timeline_start,
+                &linked_ids,
+                new_link_id,
+            ),
             Command::MoveClip {
                 sequence_id,
                 track_id,
@@ -1114,16 +1214,20 @@ impl CommandEngine {
                 clip_id,
                 right_clip_id,
                 timeline_position,
-            } => ensure_unlinked(project, clip_id).and_then(|()| {
-                split_clip(
-                    project,
-                    sequence_id,
-                    track_id,
-                    clip_id,
+                linked_ids,
+                new_link_id,
+            } => split_linked(
+                project,
+                sequence_id,
+                track_id,
+                clip_id,
+                timeline_position,
+                &SplitIds {
                     right_clip_id,
-                    timeline_position,
-                )
-            }),
+                    linked_ids: &linked_ids,
+                    new_link_id,
+                },
+            ),
             Command::DeleteClip {
                 sequence_id,
                 track_id,
@@ -1158,11 +1262,80 @@ impl CommandEngine {
                 edge,
                 delta,
             } => ripple_trim(project, sequence_id, track_id, clip_id, edge, delta),
+            Command::InsertEdit {
+                sequence_id,
+                time,
+                placements,
+                split_ids,
+                split_link_ids,
+                link_id,
+            } => insert_edit(
+                project,
+                &EditRequest {
+                    sequence_id,
+                    time,
+                    placements: &placements,
+                    split_ids: &split_ids,
+                    link_id,
+                },
+                &split_link_ids,
+            ),
+            Command::OverwriteEdit {
+                sequence_id,
+                time,
+                placements,
+                split_ids,
+                link_id,
+            } => overwrite_edit(
+                project,
+                &EditRequest {
+                    sequence_id,
+                    time,
+                    placements: &placements,
+                    split_ids: &split_ids,
+                    link_id,
+                },
+            ),
+            Command::LiftRange {
+                sequence_id,
+                track_ids,
+                start,
+                end,
+                split_ids,
+            } => lift(
+                project,
+                &RangeRequest {
+                    sequence_id,
+                    track_ids: &track_ids,
+                    start,
+                    end,
+                    split_ids: &split_ids,
+                },
+            ),
+            Command::ExtractRange {
+                sequence_id,
+                track_ids,
+                start,
+                end,
+                split_ids,
+            } => extract(
+                project,
+                &RangeRequest {
+                    sequence_id,
+                    track_ids: &track_ids,
+                    start,
+                    end,
+                    split_ids: &split_ids,
+                },
+            ),
         }
     }
 }
 
+mod edits;
 mod group;
+mod lift;
+mod linked_edit;
 mod links;
 mod ripple;
 
@@ -1170,25 +1343,34 @@ pub use ripple::ClipEdge;
 use ripple::ripple_trim;
 mod operations;
 
+pub use edits::{EditPlacement, SplitLinkId};
+use edits::{EditRequest, insert_edit, overwrite_edit};
 use group::{delete_clips, move_clips};
+use lift::{RangeRequest, extract, lift};
+pub use linked_edit::LinkedClipId;
+use linked_edit::{SplitIds, duplicate_linked, split_linked};
 use links::{
-    delete_linked, ensure_unlinked, link_clips, move_linked, ripple_delete_linked, trim_linked,
-    unlink_clips,
+    delete_linked, link_clips, move_linked, ripple_delete_linked, trim_linked, unlink_clips,
 };
 
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
-    delete_clip_keyframe, delete_marker, delete_title, delete_transition, duplicate_clip,
-    import_media, insert_clip, relink_media, reorder_track, roll_edit, set_clip_keyframe,
-    set_clip_transform, set_media_proxy, set_sequence_canvas, set_sequence_frame_rate,
-    set_track_locked, set_track_muted, set_track_visible, slide_edit, slip_clip, split_clip,
-    update_title,
+    delete_clip_keyframe, delete_marker, delete_title, delete_transition, import_media,
+    insert_clip, relink_media, reorder_track, roll_edit, set_clip_keyframe, set_clip_transform,
+    set_media_proxy, set_sequence_canvas, set_sequence_frame_rate, set_track_locked,
+    set_track_muted, set_track_visible, slide_edit, slip_clip, update_title,
 };
 
 #[cfg(test)]
+mod edits_tests;
+#[cfg(test)]
 mod group_tests;
 #[cfg(test)]
+mod lift_tests;
+#[cfg(test)]
 mod link_tests;
+#[cfg(test)]
+mod linked_edit_tests;
 #[cfg(test)]
 mod ripple_tests;
 #[cfg(test)]

@@ -4,7 +4,7 @@
 //! Conversion is the validation boundary; serialized input never mutates a
 //! project directly.
 
-use prism_commands::{ClipEdge, ClipRef, Command, CommandEngine};
+use prism_commands::{ClipEdge, ClipRef, Command, CommandEngine, LinkedClipId};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId};
 use prism_project::{
     AnimatedProperty, ClipTransform, KeyframeInterpolation, Project, ProxySourceFingerprint,
@@ -439,12 +439,14 @@ impl TransactionDebugger {
     }
 }
 
+mod edit_dtos;
 mod protocol;
 mod runtime;
 
+pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
 pub use protocol::{
-    AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, Operation,
-    ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, RgbaColorDto,
+    AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
+    Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, RgbaColorDto,
     TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto, TrackKindDto,
     TransitionAlignmentDto, TransitionKindDto,
 };

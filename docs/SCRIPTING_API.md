@@ -137,9 +137,27 @@ and Studio behave identically:
 - `slipClip`, `slideEdit` and `rollEdit` affect only the named clip.
 
 Every member is validated: an overlap or a locked track on any member rejects
-the whole operation. `splitClip` and `duplicateClip` on a linked clip are
-rejected for now, because the other members need new identifiers the protocol
-cannot yet carry (open question in `docs/QUESTIONS.md`); unlink first.
+the whole operation.
+
+`splitClip` and `duplicateClip` on a linked clip also act on the group, and
+the caller supplies every new identifier, because commands never invent IDs:
+
+- `linkedIds` is a list of `{clipId, newClipId}` entries. For `splitClip` it
+  names exactly the other members that strictly contain `timelinePosition`,
+  each with the ID of its new right half. For `duplicateClip` it names every
+  other member, each with the ID of its duplicate.
+- `newLinkId` names the group the new clips form. A split keeps left halves
+  and members wholly before the position in the original group, and puts right
+  halves and members at or after it in the new group. Either side with fewer
+  than two clips forms no group, and `newLinkId` must then be omitted.
+  Duplicates are placed at the same offset as the named clip and always form a
+  new group, so `duplicateClip` on a linked clip requires `newLinkId`.
+
+A missing, extra or repeated member, or a missing or unexpected `newLinkId`,
+rejects the operation with a linked-ID mismatch error. A new ID that is
+already used, or a `newLinkId` that names an existing group, is rejected as
+a duplicate ID. On an unlinked clip both fields must be omitted, so requests
+written before they existed are unchanged.
 
 Multiselection edits are exposed through `moveClips` and `deleteClips`. Each
 takes `clips`, a non-empty list of distinct `{trackId, clipId}` pairs; linked
@@ -161,6 +179,46 @@ Linked partners that share the edited edge are trimmed with it. Locked tracks
 never shift. If the shift would overlap a clip that straddles the edit point,
 move material before sequence start, or touch a locked member, the whole
 operation is rejected.
+
+Insert and overwrite edits are exposed through `insertEdit` and
+`overwriteEdit`. Both take an exact `time` and `placements`, a non-empty list
+of `{trackId, clipId, mediaId, sourceStart, sourceDuration}` entries on
+distinct unlocked target tracks. All placements share one duration. `clipId`
+is the new clip's ID, and an optional `linkId` links the placed clips as one
+new group.
+
+- `insertEdit` splits every clip on an unlocked track that strictly contains
+  `time`. `splitIds` (`[{clipId, newClipId}]`) must name exactly those clips,
+  each with the ID of its right half. Everything starting at or after `time`
+  on every unlocked track, plus markers and titles, then shifts later by the
+  placement duration, and the new clips fill the gap. A link group with a
+  split member keeps its ID for the material before `time`. The material after
+  it forms a new group under the matching `splitLinkIds`
+  (`[{linkId, newLinkId}]`) entry, which is required exactly when that side
+  keeps two or more clips. Locked tracks are neither split nor shifted.
+- `overwriteEdit` changes only the target tracks over
+  [`time`, `time + duration`), without ripple. Clips there are shortened or
+  removed. A clip that spans the whole range keeps its ID for the part before
+  it, and its part after the range takes its `splitIds` entry. That trailing
+  part is not linked. Keyframes in removed material are discarded, and a
+  removed clip leaves its link group.
+
+Lift and extract are exposed through `liftRange` and `extractRange`. Each
+takes `trackIds`, a non-empty list of distinct unlocked target tracks, and an
+exact range with `start` before `end`. `liftRange` removes the material in
+[`start`, `end`) on the target tracks and leaves a gap. It splits, shortens and
+removes clips exactly as overwrite does, so `splitIds` names each clip that
+spans the whole range. `extractRange` lifts, then closes the gap under the
+ripple rule: everything starting at or after `end` on every unlocked track,
+plus markers and titles, moves earlier by the range duration. Markers and
+titles inside the range stay where they are. If an untargeted unlocked track
+has material that the moved clips would then overlap, the extract is
+rejected. Locked tracks never move.
+
+A missing or extra `splitIds` or `splitLinkIds` entry rejects with a linked-ID
+mismatch. A reused ID rejects as a duplicate. An edit that would separate the
+two clips of a transition is rejected. Nothing changes when an edit is
+rejected.
 
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be

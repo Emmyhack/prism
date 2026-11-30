@@ -360,6 +360,119 @@ fn converts_ripple_trim_operation() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn converts_linked_split_and_duplicate_ids() -> Result<(), Box<dyn std::error::Error>> {
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    let linked = serde_json::json!([{"clipId": ids(4), "newClipId": ids(5)}]);
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "split", "apiVersion": API_VERSION,
+        "operation": {"type": "splitClip", "sequenceId": ids(1), "trackId": ids(2),
+                      "clipId": ids(3), "rightClipId": ids(6),
+                      "timelinePosition": {"value": 1, "timescale": 1},
+                      "linkedIds": linked, "newLinkId": ids(9)}
+    }))?;
+    let Command::SplitClip {
+        linked_ids,
+        new_link_id,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("splitClip did not convert to SplitClip".into());
+    };
+    assert_eq!(linked_ids.len(), 1);
+    assert_eq!(linked_ids[0].clip_id.as_uuid().to_string(), ids(4));
+    assert_eq!(linked_ids[0].new_clip_id.as_uuid().to_string(), ids(5));
+    assert_eq!(new_link_id.map(|id| id.as_uuid().to_string()), Some(ids(9)));
+
+    // Requests written before linked IDs existed still convert.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "duplicate", "apiVersion": API_VERSION,
+        "operation": {"type": "duplicateClip", "sequenceId": ids(1), "trackId": ids(2),
+                      "clipId": ids(3), "newClipId": ids(7),
+                      "timelineStart": {"value": 4, "timescale": 1}}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::DuplicateClip { linked_ids, new_link_id: None, .. } if linked_ids.is_empty()
+    ));
+    Ok(())
+}
+
+#[test]
+fn converts_insert_and_overwrite_edits() -> Result<(), Box<dyn std::error::Error>> {
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    let placement = serde_json::json!({"trackId": ids(2), "clipId": ids(3), "mediaId": ids(4),
+        "sourceStart": {"value": 0, "timescale": 1}, "sourceDuration": {"value": 3, "timescale": 2}});
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "insert", "apiVersion": API_VERSION,
+        "operation": {"type": "insertEdit", "sequenceId": ids(1),
+                      "time": {"value": 2, "timescale": 1}, "placements": [placement],
+                      "splitIds": [{"clipId": ids(5), "newClipId": ids(6)}],
+                      "splitLinkIds": [{"linkId": ids(7), "newLinkId": ids(8)}],
+                      "linkId": ids(9)}
+    }))?;
+    let Command::InsertEdit {
+        placements,
+        split_ids,
+        split_link_ids,
+        link_id,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("insertEdit did not convert to InsertEdit".into());
+    };
+    assert_eq!(
+        placements[0].source_duration,
+        prism_timeline::RationalTime::new(3, 2)?
+    );
+    assert_eq!(placements[0].media_id.as_uuid().to_string(), ids(4));
+    assert_eq!(split_ids[0].new_clip_id.as_uuid().to_string(), ids(6));
+    assert_eq!(split_link_ids[0].new_link_id.as_uuid().to_string(), ids(8));
+    assert_eq!(link_id.map(|id| id.as_uuid().to_string()), Some(ids(9)));
+
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "overwrite", "apiVersion": API_VERSION,
+        "operation": {"type": "overwriteEdit", "sequenceId": ids(1),
+                      "time": {"value": 0, "timescale": 1}, "placements": [placement]}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::OverwriteEdit { split_ids, link_id: None, .. } if split_ids.is_empty()
+    ));
+    Ok(())
+}
+
+#[test]
+fn converts_lift_and_extract_ranges() -> Result<(), Box<dyn std::error::Error>> {
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    for (kind, extract) in [("liftRange", false), ("extractRange", true)] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": kind, "apiVersion": API_VERSION,
+            "operation": {"type": kind, "sequenceId": ids(1), "trackIds": [ids(2), ids(3)],
+                          "start": {"value": 1, "timescale": 2},
+                          "end": {"value": 3, "timescale": 1},
+                          "splitIds": [{"clipId": ids(4), "newClipId": ids(5)}]}
+        }))?;
+        match request.into_command()? {
+            Command::LiftRange {
+                track_ids,
+                start,
+                split_ids,
+                ..
+            } if !extract => {
+                assert_eq!(track_ids.len(), 2);
+                assert_eq!(start, prism_timeline::RationalTime::new(1, 2)?);
+                assert_eq!(split_ids[0].new_clip_id.as_uuid().to_string(), ids(5));
+            }
+            Command::ExtractRange { end, .. } if extract => {
+                assert_eq!(end, prism_timeline::RationalTime::from_integer(3));
+            }
+            other => return Err(format!("{kind} converted to {other:?}").into()),
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),

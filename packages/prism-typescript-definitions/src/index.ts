@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation;
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -26,7 +26,7 @@ export interface TitleValue { readonly id: string; readonly text: string; readon
 export interface AddTitleOperation { readonly type: "addTitle"; readonly sequenceId: string; readonly title: TitleValue; }
 export interface UpdateTitleOperation { readonly type: "updateTitle"; readonly sequenceId: string; readonly title: TitleValue; }
 export interface DeleteTitleOperation { readonly type: "deleteTitle"; readonly sequenceId: string; readonly titleId: string; }
-export interface DuplicateClipOperation { readonly type: "duplicateClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly newClipId: string; readonly timelineStart: RationalTime; }
+export interface DuplicateClipOperation { readonly type: "duplicateClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly newClipId: string; readonly timelineStart: RationalTime; readonly linkedIds?: readonly LinkedClipId[]; readonly newLinkId?: string; }
 export interface RippleDeleteOperation { readonly type: "rippleDelete"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
 /** Groups two or more clips on distinct tracks so they edit together. */
 export interface LinkClipsOperation { readonly type: "linkClips"; readonly sequenceId: string; readonly linkId: string; readonly clipIds: readonly string[]; }
@@ -37,6 +37,14 @@ export interface MoveClipsOperation { readonly type: "moveClips"; readonly seque
 /** Deletes a multiselection (and linked partners), leaving gaps. */
 export interface DeleteClipsOperation { readonly type: "deleteClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; }
 /** Moves one clip edge and ripples later material on unlocked tracks. */
+/** One source range placed on one target track by an insert or overwrite. */
+export interface EditPlacement { readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; }
+/** New link ID for the right-hand side of a group an insert splits. */
+export interface SplitLinkId { readonly linkId: string; readonly newLinkId: string; }
+export interface InsertEditOperation { readonly type: "insertEdit"; readonly sequenceId: string; readonly time: RationalTime; readonly placements: readonly EditPlacement[]; readonly splitIds: readonly LinkedClipId[]; readonly splitLinkIds: readonly SplitLinkId[]; readonly linkId?: string; }
+export interface OverwriteEditOperation { readonly type: "overwriteEdit"; readonly sequenceId: string; readonly time: RationalTime; readonly placements: readonly EditPlacement[]; readonly splitIds: readonly LinkedClipId[]; readonly linkId?: string; }
+/** `liftRange` leaves a gap; `extractRange` closes it under the ripple rule. */
+export interface RangeOperation { readonly type: "liftRange" | "extractRange"; readonly sequenceId: string; readonly trackIds: readonly string[]; readonly start: RationalTime; readonly end: RationalTime; readonly splitIds: readonly LinkedClipId[]; }
 export interface RippleTrimOperation { readonly type: "rippleTrim"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly edge: "start" | "end"; readonly delta: RationalTime; }
 /** Dissolves a link group; its clips stay on the timeline. */
 export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly sequenceId: string; readonly linkId: string; }
@@ -64,7 +72,9 @@ export type AnimatedProperty = "positionX" | "positionY" | "scaleX" | "scaleY" |
 export type KeyframeInterpolation = "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut";
 export interface SetClipKeyframeOperation { readonly type: "setClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; readonly value: number; readonly interpolation: KeyframeInterpolation; }
 export interface DeleteClipKeyframeOperation { readonly type: "deleteClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; }
-export interface SplitClipOperation { readonly type: "splitClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly rightClipId: string; readonly timelinePosition: RationalTime; }
+export interface SplitClipOperation { readonly type: "splitClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly rightClipId: string; readonly timelinePosition: RationalTime; readonly linkedIds?: readonly LinkedClipId[]; readonly newLinkId?: string; }
+/** New clip ID assigned for one other member of a linked clip's group. */
+export interface LinkedClipId { readonly clipId: string; readonly newClipId: string; }
 export interface DeleteClipOperation { readonly type: "deleteClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
 export interface TransactionRequest { readonly requestId: string; readonly apiVersion: typeof API_VERSION; readonly expectedRevision: number; readonly label: string; readonly dryRun: boolean; readonly operations: readonly Operation[]; }
 
@@ -124,8 +134,17 @@ export function titleValue(value: Omit<TitleValue, "fill" | "stroke" | "backgrou
 export function addTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): AddTitleOperation { return { type: "addTitle", sequenceId, title: titleValue(title) }; }
 export function updateTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): UpdateTitleOperation { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
 export function deleteTitle(sequenceId: string, titleId: string): DeleteTitleOperation { return { type: "deleteTitle", sequenceId, titleId }; }
-export function duplicateClip(sequenceId: string, trackId: string, clipId: string, newClipId: string, timelineStart: RationalTime): DuplicateClipOperation {
-  return { type: "duplicateClip", sequenceId, trackId, clipId, newClipId, timelineStart };
+function linkedFields(linkedIds: readonly LinkedClipId[], newLinkId: string | undefined): { linkedIds?: readonly LinkedClipId[]; newLinkId?: string } {
+  const members = linkedIds.map((entry) => entry.clipId);
+  if (new Set(members).size !== members.length) throw new RangeError("each linked clip may be named once");
+  return {
+    ...(linkedIds.length > 0 ? { linkedIds: linkedIds.map(({ clipId, newClipId }) => ({ clipId, newClipId })) } : {}),
+    ...(newLinkId === undefined ? {} : { newLinkId }),
+  };
+}
+
+export function duplicateClip(sequenceId: string, trackId: string, clipId: string, newClipId: string, timelineStart: RationalTime, linkedIds: readonly LinkedClipId[] = [], newLinkId?: string): DuplicateClipOperation {
+  return { type: "duplicateClip", sequenceId, trackId, clipId, newClipId, timelineStart, ...linkedFields(linkedIds, newLinkId) };
 }
 export function rippleDelete(sequenceId: string, trackId: string, clipId: string): RippleDeleteOperation { return { type: "rippleDelete", sequenceId, trackId, clipId }; }
 export function linkClips(sequenceId: string, linkId: string, clipIds: readonly string[]): LinkClipsOperation {
@@ -138,6 +157,50 @@ export function rippleTrim(sequenceId: string, trackId: string, clipId: string, 
   if (edge !== "start" && edge !== "end") throw new TypeError("edge must be start or end");
   if (delta.value === 0) throw new TypeError("delta must be non-zero");
   return { type: "rippleTrim", sequenceId, trackId, clipId, edge, delta };
+}
+function editPlacements(placements: readonly EditPlacement[]): EditPlacement[] {
+  if (placements.length === 0) throw new RangeError("an edit needs at least one placement");
+  if (new Set(placements.map((p) => p.trackId)).size !== placements.length) throw new RangeError("each target track may be used once");
+  const first = placements[0].sourceDuration;
+  if (placements.some((p) => p.sourceDuration.value * first.timescale !== first.value * p.sourceDuration.timescale)) {
+    throw new RangeError("placements must share one duration");
+  }
+  return placements.map(({ trackId, clipId, mediaId, sourceStart, sourceDuration }) => ({ trackId, clipId, mediaId, sourceStart, sourceDuration }));
+}
+function uniqueBy<T>(entries: readonly T[], key: (entry: T) => string, label: string): T[] {
+  if (new Set(entries.map(key)).size !== entries.length) throw new RangeError(`each ${label} may be named once`);
+  return [...entries];
+}
+/** Splits clips straddling `time` on unlocked tracks, ripples later material and places new clips. */
+export function insertEdit(sequenceId: string, time: RationalTime, placements: readonly EditPlacement[], splitIds: readonly LinkedClipId[] = [], splitLinkIds: readonly SplitLinkId[] = [], linkId?: string): InsertEditOperation {
+  return {
+    type: "insertEdit", sequenceId, time, placements: editPlacements(placements),
+    splitIds: uniqueBy(splitIds, (entry) => entry.clipId, "clipId"),
+    splitLinkIds: uniqueBy(splitLinkIds, (entry) => entry.linkId, "linkId"),
+    ...(linkId === undefined ? {} : { linkId }),
+  };
+}
+/** Replaces material under [time, time + duration) on the target tracks, without ripple. */
+export function overwriteEdit(sequenceId: string, time: RationalTime, placements: readonly EditPlacement[], splitIds: readonly LinkedClipId[] = [], linkId?: string): OverwriteEditOperation {
+  return {
+    type: "overwriteEdit", sequenceId, time, placements: editPlacements(placements),
+    splitIds: uniqueBy(splitIds, (entry) => entry.clipId, "clipId"),
+    ...(linkId === undefined ? {} : { linkId }),
+  };
+}
+function range(type: RangeOperation["type"], sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[]): RangeOperation {
+  if (trackIds.length === 0) throw new RangeError("a range edit needs at least one target track");
+  if (new Set(trackIds).size !== trackIds.length) throw new RangeError("target tracks must be distinct");
+  if (start.value * end.timescale >= end.value * start.timescale) throw new RangeError("range start must be before its end");
+  return { type, sequenceId, trackIds: [...trackIds], start, end, splitIds: uniqueBy(splitIds, (entry) => entry.clipId, "clipId") };
+}
+/** Removes material in [start, end) on the target tracks, leaving a gap. */
+export function liftRange(sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[] = []): RangeOperation {
+  return range("liftRange", sequenceId, trackIds, start, end, splitIds);
+}
+/** Lifts [start, end) on the target tracks, then closes the gap under the ripple rule. */
+export function extractRange(sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[] = []): RangeOperation {
+  return range("extractRange", sequenceId, trackIds, start, end, splitIds);
 }
 function clipRefs(clips: readonly ClipRef[]): ClipRef[] {
   if (clips.length === 0) throw new TypeError("a selection needs at least one clip");
@@ -184,8 +247,8 @@ export function setClipKeyframe(sequenceId: string, trackId: string, clipId: str
 export function deleteClipKeyframe(sequenceId: string, trackId: string, clipId: string, property: AnimatedProperty, time: RationalTime): DeleteClipKeyframeOperation {
   return { type: "deleteClipKeyframe", sequenceId, trackId, clipId, property, time };
 }
-export function splitClip(sequenceId: string, trackId: string, clipId: string, rightClipId: string, timelinePosition: RationalTime): SplitClipOperation {
-  return { type: "splitClip", sequenceId, trackId, clipId, rightClipId, timelinePosition };
+export function splitClip(sequenceId: string, trackId: string, clipId: string, rightClipId: string, timelinePosition: RationalTime, linkedIds: readonly LinkedClipId[] = [], newLinkId?: string): SplitClipOperation {
+  return { type: "splitClip", sequenceId, trackId, clipId, rightClipId, timelinePosition, ...linkedFields(linkedIds, newLinkId) };
 }
 export function deleteClip(sequenceId: string, trackId: string, clipId: string): DeleteClipOperation { return { type: "deleteClip", sequenceId, trackId, clipId }; }
 export function transaction(requestId: string, expectedRevision: number, label: string, operations: readonly Operation[], dryRun = true): TransactionRequest {
