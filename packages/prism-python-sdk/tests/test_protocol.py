@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, ImportMedia, InsertClip, LinkClips, MoveClip, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, ImportMedia, InsertClip, LinkClips, MoveClip, MoveClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -174,6 +174,16 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LinkClips("s", "l", ("a", "a")).as_dict()
         self.assertEqual(UnlinkClips("s", "l").as_dict(), {"type": "unlinkClips", "sequenceId": "s", "linkId": "l"})
+
+    def test_emits_validated_group_operations(self) -> None:
+        moved = MoveClips("s", (("t", "a"), ("u", "b")), RationalTime(-1, 2)).as_dict()
+        self.assertEqual(moved["clips"], [{"trackId": "t", "clipId": "a"}, {"trackId": "u", "clipId": "b"}])
+        self.assertEqual(moved["delta"], {"value": -1, "timescale": 2})
+        self.assertEqual(DeleteClips("s", (("t", "a"),)).as_dict()["type"], "deleteClips")
+        with self.assertRaises(ValueError):
+            DeleteClips("s", ()).as_dict()
+        with self.assertRaises(ValueError):
+            MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
 
 
 if __name__ == "__main__":

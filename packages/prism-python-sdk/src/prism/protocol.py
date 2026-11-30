@@ -324,6 +324,41 @@ class LinkClips:
         return {"type": "linkClips", "sequenceId": self.sequence_id, "linkId": self.link_id, "clipIds": clip_ids}
 
 
+def _clip_refs(clips: tuple[tuple[str, str], ...]) -> list[dict[str, str]]:
+    refs = [{"trackId": track_id, "clipId": clip_id} for track_id, clip_id in clips]
+    if not refs:
+        raise ValueError("a selection needs at least one clip")
+    if len({ref["clipId"] for ref in refs}) != len(refs):
+        raise ValueError("selected clips must be distinct")
+    return refs
+
+
+@dataclass(frozen=True)
+class MoveClips:
+    """Move a multiselection (and linked partners) by one exact delta."""
+
+    sequence_id: str
+    clips: tuple[tuple[str, str], ...]
+    delta: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.delta, RationalTime):
+            raise TypeError("delta must be RationalTime")
+        return {"type": "moveClips", "sequenceId": self.sequence_id, "clips": _clip_refs(self.clips),
+                "delta": self.delta.as_dict()}
+
+
+@dataclass(frozen=True)
+class DeleteClips:
+    """Delete a multiselection (and linked partners), leaving gaps."""
+
+    sequence_id: str
+    clips: tuple[tuple[str, str], ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteClips", "sequenceId": self.sequence_id, "clips": _clip_refs(self.clips)}
+
+
 @dataclass(frozen=True)
 class UnlinkClips:
     """Dissolve a link group; its clips stay on the timeline."""

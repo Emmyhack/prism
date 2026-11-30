@@ -297,6 +297,47 @@ fn converts_link_operations() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn converts_group_operations() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let clips = serde_json::json!([
+        {"trackId": "00000000-0000-0000-0000-000000000002", "clipId": "00000000-0000-0000-0000-000000000003"},
+        {"trackId": "00000000-0000-0000-0000-000000000004", "clipId": "00000000-0000-0000-0000-000000000005"}
+    ]);
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "move", "apiVersion": API_VERSION,
+        "operation": {"type": "moveClips", "sequenceId": sequence, "clips": clips,
+                      "delta": {"value": -1, "timescale": 2}}
+    }))?;
+    let Command::MoveClips {
+        clips: moved,
+        delta,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("moveClips did not convert to MoveClips".into());
+    };
+    assert_eq!(delta, prism_timeline::RationalTime::new(-1, 2)?);
+    assert_eq!(moved.len(), 2);
+    assert_eq!(
+        moved[1].clip_id.as_uuid().to_string(),
+        "00000000-0000-0000-0000-000000000005"
+    );
+    assert_eq!(
+        moved[1].track_id.as_uuid().to_string(),
+        "00000000-0000-0000-0000-000000000004"
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "delete", "apiVersion": API_VERSION,
+        "operation": {"type": "deleteClips", "sequenceId": sequence, "clips": clips}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::DeleteClips { clips, .. } if clips.len() == 2
+    ));
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),

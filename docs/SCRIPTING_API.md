@@ -141,6 +141,16 @@ the whole operation. `splitClip` and `duplicateClip` on a linked clip are
 rejected for now, because the other members need new identifiers the protocol
 cannot yet carry (open question in `docs/QUESTIONS.md`); unlink first.
 
+Multiselection edits are exposed through `moveClips` and `deleteClips`. Each
+takes `clips`, a non-empty list of distinct `{trackId, clipId}` pairs; linked
+partners of every selected clip are added automatically. `moveClips` shifts the
+whole selection by one exact `delta` on each clip's own track and validates the
+final layout, so adjacent selected clips can move together even where moving
+them one at a time would collide. Any overlap with an unselected clip, a
+position before sequence start, or a locked track holding any affected clip
+rejects the whole operation. `deleteClips` removes the selection and partners
+with their keyframes and leaves gaps.
+
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
 changed for capabilities the script requested. Its transaction debugger first
