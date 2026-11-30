@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 
 export struct TimelineClipItem {
     name: string, source-path: string, start-ratio: float, width-ratio: float, row: int, audio: bool,
-    waveform-start-ratio: float, waveform-width-ratio: float, waveform: [float],
+    waveform-start-ratio: float, waveform-width-ratio: float, waveform: [float], selected: bool,
 }
 export struct TimelineMarkerItem { label: string, ratio: float, timecode: string }
 export struct ShortcutItem { keys: string, name: string, detail: string, available: bool }
@@ -215,6 +215,10 @@ export component PrismStudio inherits Window {
     in property <[MediaCard]> media-cards;
     callback filter-changed();
     in property <[TimelineClipItem]> timeline-clips;
+    // Multiselection: selected clip IDs, comma-separated; Studio state only.
+    in-out property <string> selected-clips;
+    // Set on pointer down when Shift, Ctrl or Cmd extends the selection.
+    in-out property <bool> extend-selection;
     in property <[TrackItem]> tracks;
     // Targeted track IDs, comma-separated; view state saved with the workspace.
     in-out property <string> track-targets;
@@ -319,6 +323,7 @@ export component PrismStudio inherits Window {
     pure callback media-matches(string, string) -> bool;
     callback media-selected(int);
     callback clip-selected(int);
+    callback clip-extend-selected(int);
     // Index, delta as a share of the sequence, edit kind, lane width in px (0 when unknown).
     callback clip-adjusted(int, float, string, float);
     callback seek(float);
@@ -654,8 +659,8 @@ export component PrismStudio inherits Window {
                                                     for clip[index] in root.timeline-clips : Rectangle {
                                                         x: parent.width * (clip.start-ratio - root.timeline-offset) * root.timeline-zoom; y: 32px + clip.row * 60px;
                                                         width: Math.max(3px, parent.width * clip.width-ratio * root.timeline-zoom - 2px); height: 51px; clip: true; border-radius: 3px;
-                                                        background: root.selected-clip-index == index || root.selected-companion-index == index ? (clip.audio ? #477d70 : #756099) : clip.audio ? #315e53 : #4f436a;
-                                                        border-width: 1px; border-color: root.selected-clip-index == index || root.selected-companion-index == index ? #decef6 : clip.audio ? #539a85 : #8d73ad;
+                                                        background: root.selected-clip-index == index || root.selected-companion-index == index || clip.selected ? (clip.audio ? #477d70 : #756099) : clip.audio ? #315e53 : #4f436a;
+                                                        border-width: 1px; border-color: root.selected-clip-index == index || root.selected-companion-index == index || clip.selected ? #decef6 : clip.audio ? #539a85 : #8d73ad;
                                                         Rectangle { x: 0px; y: 0px; width: parent.width; height: 17px; background: #ffffff0a; }
                                                         Text { x: 6px; y: 5px; width: parent.width - 12px; text: clip.name; color: #e8dff3; font-size: 9px; overflow: elide; }
                                                         if clip.audio : Rectangle { x: 4px; y: 20px; width: parent.width - 8px; height: 27px; background: #14262255;
@@ -670,7 +675,7 @@ export component PrismStudio inherits Window {
                                                             if clip.waveform.length == 0 : Text { text: "WAVEFORM"; color: #88a59d; font-size: 7px; vertical-alignment: center; horizontal-alignment: center; }
                                                         }
                                                         if !clip.audio : Text { x: 6px; y: 32px; text: "VIDEO"; color: #c1afd6; font-size: 7px; }
-                                                        clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
+                                                        clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
                                                         TouchArea { width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "in", parent.width / 1px / clip.width-ratio); } } }
                                                         TouchArea { x: parent.width - 7px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "out", parent.width / 1px / clip.width-ratio); } } }
                                                     }

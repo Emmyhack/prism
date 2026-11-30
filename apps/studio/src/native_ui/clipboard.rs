@@ -10,6 +10,7 @@ use prism_core::{ClipId, LinkId, TrackId};
 use prism_project::{Project, Sequence};
 use prism_timeline::RationalTime;
 
+#[cfg(test)]
 /// The selected clip, addressed by track, in the first sequence.
 fn selected(project: &Project, index: i32) -> Result<(&Sequence, ClipRef), String> {
     let sequence = project
@@ -27,12 +28,24 @@ fn selected(project: &Project, index: i32) -> Result<(&Sequence, ClipRef), Strin
     Ok((sequence, ClipRef { track_id, clip_id }))
 }
 
+#[cfg(test)]
 /// Copies the selected clip and its linked partners.
 pub(super) fn copy_selected(project: &Project, index: i32) -> Result<ClipboardPayload, String> {
-    let (sequence, clip) = selected(project, index)?;
-    copy_clips(project, sequence.id, &[clip]).map_err(|error| error.to_string())
+    let (_, clip) = selected(project, index)?;
+    copy_refs(project, &[clip])
 }
 
+/// Copies `clips` (a selection) and their linked partners.
+pub(super) fn copy_refs(project: &Project, clips: &[ClipRef]) -> Result<ClipboardPayload, String> {
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("Open a sequence first")?;
+    copy_clips(project, sequence.id, clips).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
 /// The commands that cut the selected clip and its partners after copying.
 pub(super) fn cut_commands(project: &Project, index: i32) -> Result<Vec<Command>, String> {
     let (sequence, clip) = selected(project, index)?;
@@ -155,10 +168,19 @@ impl NativeExportRuntime {
                 let (payload, cut) = {
                     let project = self.project.borrow();
                     let project = project.as_ref().ok_or("Open a project first")?;
-                    let payload = copy_selected(project, index)?;
+                    let refs =
+                        super::selection::group_or_clip(project, &ui.get_selected_clips(), index)?;
+                    let payload = copy_refs(project, &refs)?;
                     let cut = (command == "timeline.cut")
-                        .then(|| cut_commands(project, index))
-                        .transpose()?;
+                        .then(|| {
+                            project.sequences.values().next().map(|sequence| {
+                                vec![Command::DeleteClips {
+                                    sequence_id: sequence.id,
+                                    clips: refs.clone(),
+                                }]
+                            })
+                        })
+                        .flatten();
                     (payload, cut)
                 };
                 let count = payload.clips.len();
@@ -166,6 +188,7 @@ impl NativeExportRuntime {
                 if let Some(commands) = cut {
                     self.commit_commands(ui, commands, "Cut clips")?;
                     ui.set_selected_clip_index(-1);
+                    ui.set_selected_clips("".into());
                     self.update_inspector(ui);
                 }
                 let verb = if command == "timeline.cut" {

@@ -1271,6 +1271,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 mod clipboard;
 mod launcher;
 mod link_edits;
+mod selection;
 mod snapping;
 mod targeting;
 use snapping::Drag;

@@ -189,6 +189,23 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert!(ui.get_track_targets().is_empty());
     ui.invoke_command_invoked("timeline.split".into());
     assert_eq!(ui.get_timeline_clips().row_count(), 2);
+    // A plain click selects one clip; a modifier click adds the other, and
+    // both rows show as selected. Clicking it again removes it.
+    ui.invoke_clip_selected(0);
+    ui.invoke_clip_extend_selected(1);
+    let selected = |index| {
+        ui.get_timeline_clips()
+            .row_data(index)
+            .is_some_and(|clip| clip.selected)
+    };
+    assert!(selected(0) && selected(1));
+    assert_eq!(
+        ui.get_selected_clip_index(),
+        1,
+        "the added clip becomes primary"
+    );
+    ui.invoke_clip_extend_selected(1);
+    assert!(selected(0) && !selected(1));
     let saved = prism_persistence::load(&path)?;
     let sequence = saved.sequences.values().next().ok_or("missing sequence")?;
     assert_eq!(

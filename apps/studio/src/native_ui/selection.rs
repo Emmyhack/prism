@@ -1,0 +1,301 @@
+//! Studio timeline multiselection (Task 7 contract item 9).
+//!
+//! The selection is Studio state: a set of clip IDs kept in the
+//! `selected-clips` UI property (comma-separated canonical UUIDs). The
+//! primary `selected-clip-index` still drives the inspector. Group edits go
+//! through the engine's `MoveClips` and `DeleteClips`, which add linked
+//! partners and validate the final layout.
+
+use super::PrismStudio;
+use super::runtime::NativeExportRuntime;
+use prism_commands::{ClipRef, Command};
+use prism_core::ClipId;
+use prism_project::Project;
+use prism_timeline::RationalTime;
+use slint::Model;
+use std::collections::BTreeSet;
+
+fn key(clip_id: ClipId) -> String {
+    clip_id.as_uuid().to_string()
+}
+
+fn parse(text: &str) -> BTreeSet<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn format(ids: &BTreeSet<String>) -> String {
+    ids.iter().cloned().collect::<Vec<_>>().join(",")
+}
+
+/// Every clip of the first sequence in timeline-model order.
+fn clips(project: &Project) -> Vec<ClipRef> {
+    project
+        .sequences
+        .values()
+        .next()
+        .into_iter()
+        .flat_map(|sequence| &sequence.tracks)
+        .flat_map(|track| {
+            track.clips.iter().map(move |clip| ClipRef {
+                track_id: track.id,
+                clip_id: clip.id,
+            })
+        })
+        .collect()
+}
+
+fn clip_at(project: &Project, index: i32) -> Option<ClipRef> {
+    clips(project).get(usize::try_from(index).ok()?).copied()
+}
+
+/// Whether `clip_id` is in the selection, for building timeline rows.
+pub(super) fn is_selected(ui: &PrismStudio, clip_id: ClipId) -> bool {
+    parse(&ui.get_selected_clips()).contains(&key(clip_id))
+}
+
+/// Updates each timeline row's `selected` flag from `selected-clips`.
+pub(super) fn refresh(ui: &PrismStudio, project: Option<&Project>) {
+    let Some(project) = project else {
+        return;
+    };
+    let selected = parse(&ui.get_selected_clips());
+    let rows = ui.get_timeline_clips();
+    for (index, clip) in clips(project).into_iter().enumerate() {
+        if let Some(mut row) = rows.row_data(index) {
+            let flag = selected.contains(&key(clip.clip_id));
+            if row.selected != flag {
+                row.selected = flag;
+                rows.set_row_data(index, row);
+            }
+        }
+    }
+}
+
+/// A plain click: the selection becomes just the clip at `index`.
+pub(super) fn select_only(ui: &PrismStudio, project: Option<&Project>, index: i32) {
+    let text = project
+        .and_then(|project| clip_at(project, index))
+        .map(|clip| key(clip.clip_id))
+        .unwrap_or_default();
+    ui.set_selected_clips(text.into());
+    refresh(ui, project);
+}
+
+/// A Shift/Ctrl/Cmd click: adds or removes the clip at `index`. Returns
+/// whether the clip is selected afterwards.
+pub(super) fn toggle(ui: &PrismStudio, project: Option<&Project>, index: i32) -> bool {
+    let Some(clip) = project.and_then(|project| clip_at(project, index)) else {
+        return false;
+    };
+    let mut selected = parse(&ui.get_selected_clips());
+    let id = key(clip.clip_id);
+    let added = !selected.remove(&id);
+    if added {
+        selected.insert(id);
+    }
+    ui.set_selected_clips(format(&selected).into());
+    refresh(ui, project);
+    added
+}
+
+/// The selected clips that still exist, in timeline order.
+fn selected_refs(project: &Project, text: &str) -> Vec<ClipRef> {
+    let selected = parse(text);
+    clips(project)
+        .into_iter()
+        .filter(|clip| selected.contains(&key(clip.clip_id)))
+        .collect()
+}
+
+/// The group a clip edit at `index` applies to: the whole selection when it
+/// holds two or more clips including that one, else `None`.
+pub(super) fn group(project: &Project, text: &str, index: i32) -> Option<Vec<ClipRef>> {
+    let clip = clip_at(project, index)?;
+    let refs = selected_refs(project, text);
+    (refs.len() >= 2 && refs.contains(&clip)).then_some(refs)
+}
+
+/// The clips a clipboard copy or cut takes: the group, else the clip itself.
+pub(super) fn group_or_clip(
+    project: &Project,
+    text: &str,
+    index: i32,
+) -> Result<Vec<ClipRef>, String> {
+    if let Some(refs) = group(project, text, index) {
+        return Ok(refs);
+    }
+    clip_at(project, index)
+        .map(|clip| vec![clip])
+        .ok_or_else(|| "Select a timeline clip first".to_owned())
+}
+
+/// `DeleteClips` for a group delete. Ripple delete of a multiselection has
+/// no engine command, so it is refused rather than applied to one clip.
+pub(super) fn delete_group(
+    project: &Project,
+    refs: Vec<ClipRef>,
+    ripple: bool,
+) -> Result<Command, String> {
+    if ripple {
+        return Err("Ripple delete works on one clip; delete the selection instead".to_owned());
+    }
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("Open a sequence first")?;
+    Ok(Command::DeleteClips {
+        sequence_id: sequence.id,
+        clips: refs,
+    })
+}
+
+/// `MoveClips` moving the group so the dragged clip starts at `target`.
+pub(super) fn move_group(
+    project: &Project,
+    refs: Vec<ClipRef>,
+    dragged: ClipId,
+    target: RationalTime,
+) -> Result<Command, String> {
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("Open a sequence first")?;
+    let start = sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|clip| clip.id == dragged)
+        .map(|clip| clip.timeline_start)
+        .ok_or("Selected clip is no longer available")?;
+    let delta = target
+        .checked_sub(start)
+        .map_err(|error| error.to_string())?;
+    Ok(Command::MoveClips {
+        sequence_id: sequence.id,
+        clips: refs,
+        delta,
+    })
+}
+
+impl NativeExportRuntime {
+    /// The multiselection the primary selected clip belongs to, if any.
+    pub(super) fn selection_group(&self, ui: &PrismStudio) -> Option<Vec<ClipRef>> {
+        let project = self.project.borrow();
+        group(
+            project.as_ref()?,
+            &ui.get_selected_clips(),
+            ui.get_selected_clip_index(),
+        )
+    }
+
+    /// Deletes the whole multiselection (with linked partners) atomically.
+    pub(super) fn delete_selection(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        let refs = self
+            .selection_group(ui)
+            .ok_or("Select two or more clips first")?;
+        let count = refs.len();
+        let operation = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            delete_group(project, refs, command == "timeline.ripple_delete")?
+        };
+        self.commit_commands(ui, vec![operation], &format!("Delete {count} clips"))?;
+        ui.set_selected_clip_index(-1);
+        ui.set_selected_clips("".into());
+        self.update_inspector(ui);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{delete_group, group, group_or_clip, key, move_group};
+    use prism_commands::CommandEngine;
+    use prism_project::Project;
+    use prism_timeline::RationalTime;
+
+    fn s(seconds: i64) -> RationalTime {
+        RationalTime::from_integer(seconds)
+    }
+
+    /// Unlinked pair at 0-3 s (indexes 0 and 2) and a linked pair at 3-6 s
+    /// (indexes 1 and 3).
+    fn project() -> Result<Project, Box<dyn std::error::Error>> {
+        let mut project = Project::new("Selection");
+        super::super::insert_stream_media_into_project(
+            &mut project,
+            std::path::Path::new("interview.mp4"),
+            s(3),
+            true,
+            true,
+            None,
+        )?;
+        let media_id = *project.media.keys().next().ok_or("missing media")?;
+        let append =
+            super::super::append_source_commands(&project, media_id, RationalTime::ZERO, s(3))?;
+        CommandEngine::execute_transaction(&mut project, "Append", append)?;
+        Ok(project)
+    }
+
+    fn text(project: &Project, indexes: &[usize]) -> String {
+        let clips = super::clips(project);
+        indexes
+            .iter()
+            .map(|index| key(clips[*index].clip_id))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    fn video_starts(project: &Project) -> Vec<RationalTime> {
+        project
+            .sequences
+            .values()
+            .next()
+            .map_or_else(Vec::new, |sequence| {
+                sequence.tracks[0]
+                    .clips
+                    .iter()
+                    .map(|clip| clip.timeline_start)
+                    .collect()
+            })
+    }
+
+    #[test]
+    fn groups_need_two_clips_including_the_edited_one() -> Result<(), Box<dyn std::error::Error>> {
+        let project = project()?;
+        assert!(group(&project, &text(&project, &[0]), 0).is_none());
+        assert!(group(&project, &text(&project, &[0, 1]), 3).is_none());
+        assert_eq!(
+            group(&project, &text(&project, &[0, 1]), 1).map(|g| g.len()),
+            Some(2)
+        );
+        assert_eq!(group_or_clip(&project, "", 2)?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn group_move_and_delete_apply_to_the_selection_and_partners()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut project = project()?;
+        // Both video clips: moving the second one to 4 s moves both by 1 s,
+        // and the linked audio of the second follows.
+        let refs = group(&project, &text(&project, &[0, 1]), 1).ok_or("missing group")?;
+        let dragged = refs[1].clip_id;
+        let command = move_group(&project, refs, dragged, s(4))?;
+        CommandEngine::execute_transaction(&mut project, "Move selection", vec![command])?;
+        assert_eq!(video_starts(&project), vec![s(1), s(4)]);
+
+        let refs = group(&project, &text(&project, &[0, 1]), 0).ok_or("missing group")?;
+        assert!(delete_group(&project, refs.clone(), true).is_err());
+        let command = delete_group(&project, refs, false)?;
+        CommandEngine::execute_transaction(&mut project, "Delete selection", vec![command])?;
+        assert!(video_starts(&project).is_empty());
+        Ok(())
+    }
+}

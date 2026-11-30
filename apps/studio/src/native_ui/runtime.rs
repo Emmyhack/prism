@@ -317,6 +317,9 @@ impl NativeExportRuntime {
             | "timeline.ripple_delete_av"
             | "timeline.move_av"
             | "timeline.trim_av" => self.edit_aligned_av(command, ui),
+            "timeline.delete" | "timeline.ripple_delete" if self.selection_group(ui).is_some() => {
+                self.delete_selection(command, ui)
+            }
             "timeline.split" | "timeline.delete" | "timeline.ripple_delete" => {
                 self.edit_clip_or_aligned(command, ui)
             }
