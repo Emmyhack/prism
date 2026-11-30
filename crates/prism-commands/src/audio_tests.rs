@@ -1,0 +1,460 @@
+//! Audio mix control commands under the approved Task 8 contract.
+
+use super::{
+    AudioCommand, AudioEvent, ClipRef, Command, CommandEngine, CommandError, Event, LinkedClipId,
+    PasteMode, copy_clips,
+};
+use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
+use prism_project::{ClipFades, Project, TrackAudio, TrackKind};
+use prism_timeline::RationalTime;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// Video track `v` with clip A 0-4 s; audio track `a` with clip X 0-4 s;
+/// audio track `b` (empty).
+struct Fixture {
+    project: Project,
+    sequence_id: SequenceId,
+    video: TrackId,
+    audio: TrackId,
+    spare: TrackId,
+    a: ClipId,
+    x: ClipId,
+}
+
+fn s(seconds: i64) -> RationalTime {
+    RationalTime::from_integer(seconds)
+}
+
+fn half() -> TestResult<RationalTime> {
+    Ok(RationalTime::new(1, 2)?)
+}
+
+fn fixture() -> TestResult<Fixture> {
+    let mut project = Project::new("Audio");
+    let media_id = MediaAssetId::new();
+    let sequence_id = SequenceId::new();
+    let (video, audio, spare) = (TrackId::new(), TrackId::new(), TrackId::new());
+    let (a, x) = (ClipId::new(), ClipId::new());
+    let mut commands = vec![
+        Command::ImportMedia {
+            id: media_id,
+            source_path: "/media/a.mov".to_owned(),
+        },
+        Command::CreateSequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+        },
+    ];
+    for (id, kind) in [
+        (video, TrackKind::Video),
+        (audio, TrackKind::Audio),
+        (spare, TrackKind::Audio),
+    ] {
+        commands.push(Command::CreateTrack {
+            sequence_id,
+            id,
+            kind,
+        });
+    }
+    for (track_id, id) in [(video, a), (audio, x)] {
+        commands.push(Command::InsertClip {
+            sequence_id,
+            track_id,
+            id,
+            media_id,
+            timeline_start: RationalTime::ZERO,
+            source_start: RationalTime::ZERO,
+            source_duration: s(4),
+        });
+    }
+    CommandEngine::execute_transaction(&mut project, "Fixture", commands)?;
+    Ok(Fixture {
+        project,
+        sequence_id,
+        video,
+        audio,
+        spare,
+        a,
+        x,
+    })
+}
+
+fn run(project: &mut Project, command: AudioCommand) -> Result<Event, CommandError> {
+    CommandEngine::execute_transaction(project, "Audio", vec![Command::Audio(command)])
+        .map(|outcome| outcome.events[0].clone())
+}
+
+/// Fixture with X faded in by 0.5 s and out by 1 s.
+fn faded() -> TestResult<Fixture> {
+    let mut fixture = fixture()?;
+    run(
+        &mut fixture.project,
+        AudioCommand::SetClipFades {
+            sequence_id: fixture.sequence_id,
+            track_id: fixture.audio,
+            clip_id: fixture.x,
+            fade_in: half()?,
+            fade_out: s(1),
+        },
+    )?;
+    Ok(fixture)
+}
+
+fn fades(fade_in: RationalTime, fade_out: RationalTime) -> ClipFades {
+    ClipFades { fade_in, fade_out }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn track_and_master_controls_validate_store_and_undo() -> TestResult {
+    let mut f = fixture()?;
+    let (sequence_id, track_id) = (f.sequence_id, f.audio);
+    let event = run(
+        &mut f.project,
+        AudioCommand::SetTrackGain {
+            sequence_id,
+            track_id,
+            gain: 0.5,
+        },
+    )?;
+    assert_eq!(
+        event,
+        Event::AudioChanged(AudioEvent::TrackAudioChanged { track_id })
+    );
+    let outcome = CommandEngine::execute_transaction(
+        &mut f.project,
+        "Pan and solo",
+        vec![
+            Command::Audio(AudioCommand::SetTrackPan {
+                sequence_id,
+                track_id,
+                pan: -0.25,
+            }),
+            Command::Audio(AudioCommand::SetTrackSolo {
+                sequence_id,
+                track_id,
+                solo: true,
+            }),
+            Command::Audio(AudioCommand::SetMasterGain {
+                sequence_id,
+                gain: 2.0,
+            }),
+        ],
+    )?;
+    assert_eq!(
+        f.project.track_audio(track_id),
+        TrackAudio {
+            gain: 0.5,
+            pan: -0.25,
+            solo: true
+        }
+    );
+    assert!((f.project.master_gain(sequence_id) - 2.0).abs() < f32::EPSILON);
+    outcome.undo.apply(&mut f.project)?;
+    assert_eq!(
+        f.project.track_audio(track_id),
+        TrackAudio {
+            gain: 0.5,
+            ..TrackAudio::default()
+        }
+    );
+    assert!((f.project.master_gain(sequence_id) - 1.0).abs() < f32::EPSILON);
+
+    // Returning to neutral stores nothing.
+    run(
+        &mut f.project,
+        AudioCommand::SetTrackGain {
+            sequence_id,
+            track_id,
+            gain: 1.0,
+        },
+    )?;
+    assert!(f.project.audio().tracks.is_empty());
+
+    for gain in [4.5, f32::NAN, -0.1] {
+        let error = run(
+            &mut f.project,
+            AudioCommand::SetTrackGain {
+                sequence_id,
+                track_id,
+                gain,
+            },
+        );
+        assert!(
+            matches!(error, Err(CommandError::InvalidAudio(_))),
+            "{gain}"
+        );
+    }
+    assert!(matches!(
+        run(
+            &mut f.project,
+            AudioCommand::SetTrackPan {
+                sequence_id,
+                track_id,
+                pan: 1.5
+            }
+        ),
+        Err(CommandError::InvalidAudio(_))
+    ));
+    assert!(matches!(
+        run(
+            &mut f.project,
+            AudioCommand::SetTrackSolo {
+                sequence_id,
+                track_id: f.video,
+                solo: true
+            }
+        ),
+        Err(CommandError::InvalidAudio(_))
+    ));
+    assert_eq!(
+        run(
+            &mut f.project,
+            AudioCommand::SetMasterGain {
+                sequence_id: SequenceId::new(),
+                gain: 1.0
+            }
+        ),
+        Err(CommandError::SequenceNotFound)
+    );
+    Ok(())
+}
+
+#[test]
+fn track_controls_stay_editable_on_locked_tracks_but_fades_do_not() -> TestResult {
+    let mut f = fixture()?;
+    let (sequence_id, track_id) = (f.sequence_id, f.audio);
+    CommandEngine::execute(
+        &mut f.project,
+        Command::SetTrackLocked {
+            sequence_id,
+            track_id,
+            locked: true,
+        },
+    )?;
+    run(
+        &mut f.project,
+        AudioCommand::SetTrackGain {
+            sequence_id,
+            track_id,
+            gain: 2.0,
+        },
+    )?;
+    assert_eq!(
+        run(
+            &mut f.project,
+            AudioCommand::SetClipFades {
+                sequence_id,
+                track_id,
+                clip_id: f.x,
+                fade_in: s(1),
+                fade_out: RationalTime::ZERO,
+            }
+        ),
+        Err(CommandError::TrackLocked)
+    );
+    Ok(())
+}
+
+#[test]
+fn fades_must_fit_an_audio_clip() -> TestResult {
+    let mut f = faded()?;
+    assert_eq!(f.project.clip_fades(f.x), fades(half()?, s(1)));
+    let (sequence_id, audio, x) = (f.sequence_id, f.audio, f.x);
+    for (fade_in, fade_out) in [(s(3), s(2)), (s(-1), s(1))] {
+        assert!(matches!(
+            run(
+                &mut f.project,
+                AudioCommand::SetClipFades {
+                    sequence_id,
+                    track_id: audio,
+                    clip_id: x,
+                    fade_in,
+                    fade_out,
+                }
+            ),
+            Err(CommandError::InvalidAudio(_))
+        ));
+    }
+    assert!(matches!(
+        run(
+            &mut f.project,
+            AudioCommand::SetClipFades {
+                sequence_id,
+                track_id: f.video,
+                clip_id: f.a,
+                fade_in: s(1),
+                fade_out: s(1),
+            }
+        ),
+        Err(CommandError::InvalidAudio(_))
+    ));
+    // Fades exactly filling the clip are accepted.
+    run(
+        &mut f.project,
+        AudioCommand::SetClipFades {
+            sequence_id,
+            track_id: audio,
+            clip_id: x,
+            fade_in: s(1),
+            fade_out: s(3),
+        },
+    )?;
+    Ok(())
+}
+
+#[test]
+fn split_and_lift_keep_each_fade_with_its_edge() -> TestResult {
+    let mut f = faded()?;
+    let right = ClipId::new();
+    CommandEngine::execute(
+        &mut f.project,
+        Command::SplitClip {
+            sequence_id: f.sequence_id,
+            track_id: f.audio,
+            clip_id: f.x,
+            right_clip_id: right,
+            timeline_position: s(2),
+            linked_ids: Vec::new(),
+            new_link_id: None,
+        },
+    )?;
+    assert_eq!(
+        f.project.clip_fades(f.x),
+        fades(half()?, RationalTime::ZERO)
+    );
+    assert_eq!(f.project.clip_fades(right), fades(RationalTime::ZERO, s(1)));
+
+    // Lifting the middle of a faded clip leaves a head and a tail.
+    let mut f = faded()?;
+    let tail = ClipId::new();
+    CommandEngine::execute(
+        &mut f.project,
+        Command::LiftRange {
+            sequence_id: f.sequence_id,
+            track_ids: vec![f.audio],
+            start: s(1),
+            end: s(2),
+            split_ids: vec![LinkedClipId {
+                clip_id: f.x,
+                new_clip_id: tail,
+            }],
+        },
+    )?;
+    assert_eq!(
+        f.project.clip_fades(f.x),
+        fades(half()?, RationalTime::ZERO)
+    );
+    assert_eq!(f.project.clip_fades(tail), fades(RationalTime::ZERO, s(1)));
+
+    // Lifting the clip's end drops its fade-out with that edge.
+    let mut f = faded()?;
+    CommandEngine::execute(
+        &mut f.project,
+        Command::LiftRange {
+            sequence_id: f.sequence_id,
+            track_ids: vec![f.audio],
+            start: s(3),
+            end: s(4),
+            split_ids: Vec::new(),
+        },
+    )?;
+    assert_eq!(
+        f.project.clip_fades(f.x),
+        fades(half()?, RationalTime::ZERO)
+    );
+    Ok(())
+}
+
+#[test]
+fn duplicate_and_paste_copy_fades_and_delete_drops_them() -> TestResult {
+    let mut f = faded()?;
+    let copy = ClipId::new();
+    CommandEngine::execute(
+        &mut f.project,
+        Command::DuplicateClip {
+            sequence_id: f.sequence_id,
+            track_id: f.audio,
+            clip_id: f.x,
+            new_clip_id: copy,
+            timeline_start: s(10),
+            linked_ids: Vec::new(),
+            new_link_id: None,
+        },
+    )?;
+    assert_eq!(f.project.clip_fades(copy), fades(half()?, s(1)));
+
+    let payload = copy_clips(
+        &f.project,
+        f.sequence_id,
+        &[ClipRef {
+            track_id: f.audio,
+            clip_id: f.x,
+        }],
+    )?;
+    assert_eq!(payload.clips[0].fades, fades(half()?, s(1)));
+    let pasted = ClipId::new();
+    CommandEngine::execute(
+        &mut f.project,
+        Command::PasteClips {
+            sequence_id: f.sequence_id,
+            payload: payload.clone(),
+            time: s(20),
+            base_track_id: f.spare,
+            mode: PasteMode::Overwrite,
+            clip_ids: vec![LinkedClipId {
+                clip_id: f.x,
+                new_clip_id: pasted,
+            }],
+            link_ids: Vec::new(),
+            split_ids: Vec::new(),
+            split_link_ids: Vec::new(),
+        },
+    )?;
+    assert_eq!(f.project.clip_fades(pasted), fades(half()?, s(1)));
+
+    for clip_id in [f.x, copy] {
+        CommandEngine::execute(
+            &mut f.project,
+            Command::DeleteClip {
+                sequence_id: f.sequence_id,
+                track_id: f.audio,
+                clip_id,
+            },
+        )?;
+    }
+    assert_eq!(
+        f.project
+            .audio()
+            .clip_fades
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![pasted],
+        "deleted clips leave no fades behind"
+    );
+
+    // A payload carrying fades for a video clip is rejected.
+    let mut video_payload = payload;
+    video_payload.clips[0].track_kind = TrackKind::Video;
+    let result = CommandEngine::execute(
+        &mut f.project,
+        Command::PasteClips {
+            sequence_id: f.sequence_id,
+            payload: video_payload,
+            time: s(30),
+            base_track_id: f.video,
+            mode: PasteMode::Overwrite,
+            clip_ids: vec![LinkedClipId {
+                clip_id: f.x,
+                new_clip_id: ClipId::new(),
+            }],
+            link_ids: Vec::new(),
+            split_ids: Vec::new(),
+            split_link_ids: Vec::new(),
+        },
+    );
+    assert_eq!(result.err(), Some(CommandError::InvalidClipboard));
+    Ok(())
+}

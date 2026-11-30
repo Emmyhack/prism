@@ -1,0 +1,184 @@
+//! Audio mix control commands (Task 8): track gain, pan and solo, clip fades
+//! and sequence master gain.
+//!
+//! Track controls and master gain are mix settings, so they stay editable on
+//! locked tracks, like mute. Fades edit a clip, so a locked track rejects
+//! them. Every control applies to audio tracks only.
+
+use super::operations::find_track_mut;
+use super::{CommandError, Event};
+use prism_core::{ClipId, SequenceId, TrackId};
+use prism_project::{ClipFades, Project, TrackKind, is_valid_gain};
+use prism_timeline::RationalTime;
+
+/// An audio mix control change, wrapped by [`super::Command::Audio`].
+#[derive(Clone, Copy, Debug)]
+pub enum AudioCommand {
+    /// Sets an audio track's linear gain (0 to 4).
+    SetTrackGain {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// New linear gain.
+        gain: f32,
+    },
+    /// Sets an audio track's stereo pan (-1 left to 1 right).
+    SetTrackPan {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// New pan position.
+        pan: f32,
+    },
+    /// Solos or unsolos an audio track.
+    SetTrackSolo {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// New solo state.
+        solo: bool,
+    },
+    /// Sets the linear fades at an audio clip's start and end.
+    SetClipFades {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Unlocked audio track holding the clip.
+        track_id: TrackId,
+        /// Clip to update.
+        clip_id: ClipId,
+        /// Fade-in length; non-negative.
+        fade_in: RationalTime,
+        /// Fade-out length; non-negative, and the sum fits the clip.
+        fade_out: RationalTime,
+    },
+    /// Sets a sequence's linear master gain (0 to 4).
+    SetMasterGain {
+        /// Sequence to update.
+        sequence_id: SequenceId,
+        /// New linear gain.
+        gain: f32,
+    },
+}
+
+/// The outcome of an [`AudioCommand`], wrapped by [`Event::AudioChanged`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AudioEvent {
+    /// A track's gain, pan or solo changed; read it with `track_audio`.
+    TrackAudioChanged {
+        /// Updated track.
+        track_id: TrackId,
+    },
+    /// A clip's fades changed.
+    ClipFadesChanged {
+        /// Updated clip.
+        clip_id: ClipId,
+        /// New fade-in length.
+        fade_in: RationalTime,
+        /// New fade-out length.
+        fade_out: RationalTime,
+    },
+    /// A sequence's master gain changed; read it with `master_gain`.
+    MasterGainChanged {
+        /// Updated sequence.
+        sequence_id: SequenceId,
+    },
+}
+
+fn audio_track_mut(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+) -> Result<&mut prism_project::Track, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    if track.kind != TrackKind::Audio {
+        return Err(CommandError::InvalidAudio(
+            "audio controls apply to audio tracks",
+        ));
+    }
+    Ok(track)
+}
+
+pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Event, CommandError> {
+    let event = match command {
+        AudioCommand::SetTrackGain {
+            sequence_id,
+            track_id,
+            gain,
+        } => {
+            audio_track_mut(project, sequence_id, track_id)?;
+            if !is_valid_gain(gain) {
+                return Err(CommandError::InvalidAudio("gain must be from 0 to 4"));
+            }
+            let controls = project.track_audio(track_id);
+            project.set_track_audio(track_id, prism_project::TrackAudio { gain, ..controls });
+            AudioEvent::TrackAudioChanged { track_id }
+        }
+        AudioCommand::SetTrackPan {
+            sequence_id,
+            track_id,
+            pan,
+        } => {
+            audio_track_mut(project, sequence_id, track_id)?;
+            if !(pan.is_finite() && (-1.0..=1.0).contains(&pan)) {
+                return Err(CommandError::InvalidAudio("pan must be from -1 to 1"));
+            }
+            let controls = project.track_audio(track_id);
+            project.set_track_audio(track_id, prism_project::TrackAudio { pan, ..controls });
+            AudioEvent::TrackAudioChanged { track_id }
+        }
+        AudioCommand::SetTrackSolo {
+            sequence_id,
+            track_id,
+            solo,
+        } => {
+            audio_track_mut(project, sequence_id, track_id)?;
+            let controls = project.track_audio(track_id);
+            project.set_track_audio(track_id, prism_project::TrackAudio { solo, ..controls });
+            AudioEvent::TrackAudioChanged { track_id }
+        }
+        AudioCommand::SetClipFades {
+            sequence_id,
+            track_id,
+            clip_id,
+            fade_in,
+            fade_out,
+        } => {
+            let track = audio_track_mut(project, sequence_id, track_id)?;
+            if track.locked {
+                return Err(CommandError::TrackLocked);
+            }
+            let duration = track
+                .clips
+                .iter()
+                .find(|clip| clip.id == clip_id)
+                .ok_or(CommandError::ClipNotFound)?
+                .source_duration;
+            let fades = ClipFades { fade_in, fade_out };
+            if !fades.fits(duration) {
+                return Err(CommandError::InvalidAudio(
+                    "fades must be non-negative and fit inside the clip",
+                ));
+            }
+            project.set_clip_fades(clip_id, fades);
+            AudioEvent::ClipFadesChanged {
+                clip_id,
+                fade_in,
+                fade_out,
+            }
+        }
+        AudioCommand::SetMasterGain { sequence_id, gain } => {
+            if !project.sequences.contains_key(&sequence_id) {
+                return Err(CommandError::SequenceNotFound);
+            }
+            if !is_valid_gain(gain) {
+                return Err(CommandError::InvalidAudio("gain must be from 0 to 4"));
+            }
+            project.set_master_gain(sequence_id, gain);
+            AudioEvent::MasterGainChanged { sequence_id }
+        }
+    };
+    Ok(Event::AudioChanged(event))
+}

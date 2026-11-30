@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -197,4 +197,16 @@ test("emits validated group operations", () => {
   assert.deepEqual(deleteClips({ sequenceId: "s", clips }), { type: "deleteClips", sequenceId: "s", clips });
   assert.throws(() => deleteClips({ sequenceId: "s", clips: [] }), /at least one/);
   assert.throws(() => moveClips({ sequenceId: "s", clips: [clips[0], clips[0]], delta: new RationalTime(1, 1) }), /distinct/);
+});
+
+test("emits validated audio controls", () => {
+  assert.deepEqual(setTrackGain({ sequenceId: "s", trackId: "t", gain: 0.5 }), { type: "setTrackGain", sequenceId: "s", trackId: "t", gain: 0.5 });
+  assert.deepEqual(setTrackPan({ sequenceId: "s", trackId: "t", pan: -1 }), { type: "setTrackPan", sequenceId: "s", trackId: "t", pan: -1 });
+  assert.deepEqual(setTrackSolo({ sequenceId: "s", trackId: "t", solo: true }), { type: "setTrackSolo", sequenceId: "s", trackId: "t", solo: true });
+  assert.deepEqual(setClipFades({ sequenceId: "s", trackId: "t", clipId: "c", fadeIn: new RationalTime(1, 2), fadeOut: new RationalTime(0, 1) }), { type: "setClipFades", sequenceId: "s", trackId: "t", clipId: "c", fadeIn: { value: 1, timescale: 2 }, fadeOut: { value: 0, timescale: 1 } });
+  assert.deepEqual(setMasterGain({ sequenceId: "s", gain: 4 }), { type: "setMasterGain", sequenceId: "s", gain: 4 });
+  for (const gain of [4.5, -0.1, Number.NaN, "1"]) assert.throws(() => setTrackGain({ sequenceId: "s", trackId: "t", gain }), /gain/);
+  assert.throws(() => setTrackPan({ sequenceId: "s", trackId: "t", pan: 1.5 }), /pan/);
+  assert.throws(() => setTrackSolo({ sequenceId: "s", trackId: "t", solo: 1 }), /solo/);
+  assert.throws(() => setClipFades({ sequenceId: "s", trackId: "t", clipId: "c", fadeIn: new RationalTime(-1, 2), fadeOut: new RationalTime(0, 1) }), /negative/);
 });

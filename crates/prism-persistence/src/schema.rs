@@ -1,5 +1,6 @@
 //! `SQLite` storage schema creation, migrations and version/integrity checks.
 
+use super::audio::AUDIO_TABLES;
 use super::links::CLIP_LINK_TABLE;
 use super::{Connection, OptionalExtension, PersistenceError, STORAGE_SCHEMA_VERSION};
 
@@ -115,7 +116,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
          );",
     )?;
     connection.execute_batch(CLIP_LINK_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 13;")?;
+    connection.execute_batch(AUDIO_TABLES)?;
+    connection.execute_batch("PRAGMA user_version = 14;")?;
     Ok(())
 }
 
@@ -261,6 +263,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Existing projects have no links; the new table starts empty.
         connection.execute_batch(CLIP_LINK_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 13;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 13 {
+        // Existing projects have neutral audio controls; the tables start empty.
+        connection.execute_batch(AUDIO_TABLES)?;
+        connection.execute_batch("PRAGMA user_version = 14;")?;
     }
     Ok(())
 }

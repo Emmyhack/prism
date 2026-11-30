@@ -397,3 +397,43 @@ export function transaction({ requestId, expectedRevision, label, operations, dr
     operations,
   };
 }
+
+function audioGain(gain) {
+  if (typeof gain !== "number" || !Number.isFinite(gain) || gain < 0 || gain > 4) {
+    throw new RangeError("gain must be from 0 to 4");
+  }
+  return gain;
+}
+
+/** Sets an audio track's linear gain (0 to 4). */
+export function setTrackGain({ sequenceId, trackId, gain }) {
+  return { type: "setTrackGain", sequenceId, trackId, gain: audioGain(gain) };
+}
+
+/** Sets an audio track's pan from -1 (left) to 1 (right). */
+export function setTrackPan({ sequenceId, trackId, pan }) {
+  if (typeof pan !== "number" || !Number.isFinite(pan) || pan < -1 || pan > 1) {
+    throw new RangeError("pan must be from -1 to 1");
+  }
+  return { type: "setTrackPan", sequenceId, trackId, pan };
+}
+
+/** Solos or unsolos an audio track. */
+export function setTrackSolo({ sequenceId, trackId, solo }) {
+  if (typeof solo !== "boolean") throw new TypeError("solo must be a boolean");
+  return { type: "setTrackSolo", sequenceId, trackId, solo };
+}
+
+/** Sets linear fades at an audio clip's start and end. */
+export function setClipFades({ sequenceId, trackId, clipId, fadeIn, fadeOut }) {
+  if (!(fadeIn instanceof RationalTime) || !(fadeOut instanceof RationalTime)) {
+    throw new TypeError("fades must be RationalTime");
+  }
+  if (fadeIn.value < 0 || fadeOut.value < 0) throw new RangeError("fades must not be negative");
+  return { type: "setClipFades", sequenceId, trackId, clipId, fadeIn: fadeIn.toJSON(), fadeOut: fadeOut.toJSON() };
+}
+
+/** Sets a sequence's linear master gain (0 to 4). */
+export function setMasterGain({ sequenceId, gain }) {
+  return { type: "setMasterGain", sequenceId, gain: audioGain(gain) };
+}

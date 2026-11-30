@@ -221,8 +221,8 @@ which expands the selection with linked partners. It returns a version 1
 payload that is never saved in the project. Hosts serialize it with
 `ClipboardPayloadDto`, which carries each clip's `sourceId`, `trackOffset`
 (relative to the topmost copied track), `trackKind`, `offset` (relative to the
-earliest copied clip), source range, transform and keyframes, plus `links`
-among the copied clips. Cut is copy followed by `deleteClips` in the same
+earliest copied clip), source range, transform, keyframes and optional audio `fadeIn`/`fadeOut`
+(omitted when zero), plus `links` among the copied clips. Cut is copy followed by `deleteClips` in the same
 transaction.
 
 `pasteClips` takes the `payload`, an exact `time` for the earliest clip, a
@@ -245,6 +245,24 @@ A missing or extra `splitIds` or `splitLinkIds` entry rejects with a linked-ID
 mismatch. A reused ID rejects as a duplicate. An edit that would separate the
 two clips of a transition is rejected. Nothing changes when an edit is
 rejected.
+
+Audio mix controls (Task 8) apply to audio tracks only; a video track is
+rejected. Gains are linear amplitude factors from 0 to 4, and pan runs from -1
+(left) to 1 (right).
+
+- `setTrackGain`, `setTrackPan` and `setTrackSolo` change one audio track. Like
+  `setTrackMuted`, they are mix settings and stay editable on locked tracks.
+- `setClipFades` sets exact `fadeIn` and `fadeOut` lengths on an audio clip.
+  Both must be non-negative and together fit inside the clip, and the clip's
+  track must be unlocked. Later trims keep the stored fades.
+- `setMasterGain` sets a sequence's master gain.
+
+Fades follow clip edges. A split or a lift leaves the fade-in on the part that
+keeps the clip's start and the fade-out on the part that keeps its end, and a
+fade whose edge is cut away is dropped. Duplicate and paste copy fades.
+Deleting a clip removes its fades. Neutral values (gain 1, pan 0, no solo, zero
+fades, master gain 1) are not stored, and saved projects from before these
+controls open with neutral values.
 
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be

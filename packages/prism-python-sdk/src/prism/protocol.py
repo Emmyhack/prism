@@ -905,3 +905,83 @@ class TransactionRequest:
 
     def to_json(self) -> str:
         return json.dumps(self.as_dict(), indent=2, sort_keys=True) + "\n"
+
+
+def _audio_gain(gain: float) -> float:
+    if isinstance(gain, bool) or not isinstance(gain, (int, float)) or not math.isfinite(gain) or not 0 <= gain <= 4:
+        raise ValueError("gain must be from 0 to 4")
+    return float(gain)
+
+
+@dataclass(frozen=True)
+class SetTrackGain:
+    """Set an audio track's linear gain (0 to 4)."""
+
+    sequence_id: str
+    track_id: str
+    gain: float
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "setTrackGain", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "gain": _audio_gain(self.gain)}
+
+
+@dataclass(frozen=True)
+class SetTrackPan:
+    """Set an audio track's pan from -1 (left) to 1 (right)."""
+
+    sequence_id: str
+    track_id: str
+    pan: float
+
+    def as_dict(self) -> dict[str, Any]:
+        if isinstance(self.pan, bool) or not isinstance(self.pan, (int, float)) or not math.isfinite(self.pan) \
+                or not -1 <= self.pan <= 1:
+            raise ValueError("pan must be from -1 to 1")
+        return {"type": "setTrackPan", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "pan": float(self.pan)}
+
+
+@dataclass(frozen=True)
+class SetTrackSolo:
+    """Solo or unsolo an audio track."""
+
+    sequence_id: str
+    track_id: str
+    solo: bool
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.solo, bool):
+            raise TypeError("solo must be a boolean")
+        return {"type": "setTrackSolo", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "solo": self.solo}
+
+
+@dataclass(frozen=True)
+class SetClipFades:
+    """Set linear fades at an audio clip's start and end."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    fade_in: RationalTime
+    fade_out: RationalTime
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.fade_in, RationalTime) or not isinstance(self.fade_out, RationalTime):
+            raise TypeError("fades must be RationalTime")
+        if self.fade_in.value < 0 or self.fade_out.value < 0:
+            raise ValueError("fades must not be negative")
+        return {"type": "setClipFades", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "clipId": self.clip_id, "fadeIn": self.fade_in.as_dict(), "fadeOut": self.fade_out.as_dict()}
+
+
+@dataclass(frozen=True)
+class SetMasterGain:
+    """Set a sequence's linear master gain (0 to 4)."""
+
+    sequence_id: str
+    gain: float
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "setMasterGain", "sequenceId": self.sequence_id, "gain": _audio_gain(self.gain)}
