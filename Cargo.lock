@@ -3794,6 +3794,7 @@ name = "prism-playback"
 version = "0.1.0"
 dependencies = [
  "ffmpeg-next",
+ "prism-audio",
  "prism-core",
  "prism-media",
  "prism-project",
