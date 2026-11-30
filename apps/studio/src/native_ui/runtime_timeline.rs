@@ -561,9 +561,13 @@ impl NativeExportRuntime {
         &self,
         ui: &PrismStudio,
         index: i32,
-        delta_ratio: f32,
-        edge: &str,
+        drag: Drag<'_>,
     ) -> Result<(), String> {
+        let Drag {
+            delta_ratio,
+            edge,
+            lane_px,
+        } = drag;
         if !delta_ratio.is_finite() {
             return Err("Invalid timeline drag".to_owned());
         }
@@ -575,20 +579,29 @@ impl NativeExportRuntime {
             .as_ref()
             .and_then(|project| project.sequences.values().next()?.duration().ok())
             .ok_or_else(|| "No sequence available".to_owned())?;
+        #[allow(clippy::cast_possible_truncation)]
+        let raw = RationalTime::new(
+            (sequence_duration.as_seconds_f64() * f64::from(delta_ratio) * 300.0).round() as i64,
+            300,
+        )
+        .map_err(|error| error.to_string())?;
         let delta = if ui.get_snap_enabled() {
-            let frame = self.frame_duration();
-            #[allow(clippy::cast_possible_truncation)]
-            let frames = (sequence_duration.as_seconds_f64() * f64::from(delta_ratio)
-                / frame.as_seconds_f64())
-            .round() as i64;
-            frame
-                .checked_mul_i64(frames)
-                .map_err(|error| error.to_string())?
-        } else {
-            #[allow(clippy::cast_possible_truncation)]
-            let ticks = (sequence_duration.as_seconds_f64() * f64::from(delta_ratio) * 300.0)
+            if let Some(snapped) =
+                self.snap_to_targets(index, edge, raw, sequence_duration, lane_px)
+            {
+                snapped
+            } else {
+                let frame = self.frame_duration();
+                #[allow(clippy::cast_possible_truncation)]
+                let frames = (sequence_duration.as_seconds_f64() * f64::from(delta_ratio)
+                    / frame.as_seconds_f64())
                 .round() as i64;
-            RationalTime::new(ticks, 300).map_err(|error| error.to_string())?
+                frame
+                    .checked_mul_i64(frames)
+                    .map_err(|error| error.to_string())?
+            }
+        } else {
+            raw
         };
         if delta.is_zero() {
             return Ok(());
@@ -713,6 +726,52 @@ impl NativeExportRuntime {
             return Err(error);
         }
         Ok(())
+    }
+
+    /// Snaps a move or edge drag of clip `index` to timeline targets. The
+    /// dragged clip and the clips that move with it are not targets.
+    fn snap_to_targets(
+        &self,
+        index: i32,
+        edge: &str,
+        raw: RationalTime,
+        sequence_duration: RationalTime,
+        lane_px: f32,
+    ) -> Option<RationalTime> {
+        let tolerance = snapping::tolerance(sequence_duration, lane_px)?;
+        let project = self.project.borrow();
+        let project = project.as_ref()?;
+        let sequence = project.sequences.values().next()?;
+        let clips: Vec<_> = sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .collect();
+        let clip = clips.get(usize::try_from(index).ok()?)?;
+        let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
+        let edges = match edge {
+            "move" => vec![clip.timeline_start, end],
+            "in" => vec![clip.timeline_start],
+            "out" => vec![end],
+            _ => return None,
+        };
+        let mut exclude = std::collections::BTreeSet::from([clip.id]);
+        exclude.extend(
+            super::link_edits::linked_peers(project, sequence, clip.id)
+                .into_iter()
+                .map(|(_, peer)| peer.id),
+        );
+        if let Some(companion) = aligned_av_companion_index(project, index) {
+            exclude.extend(clips.get(companion).map(|companion| companion.id));
+        }
+        snapping::snapped_delta(
+            sequence,
+            &exclude,
+            self.playhead.get(),
+            &edges,
+            raw,
+            tolerance,
+        )
     }
 
     pub(super) fn update_ruler(&self, ui: &PrismStudio) {

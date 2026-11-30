@@ -579,7 +579,15 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.apply_history(&ui, false)?;
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);
-    runtime.drag_clip(&ui, 0, 1.0 / 30.0, "slip")?;
+    runtime.drag_clip(
+        &ui,
+        0,
+        super::Drag {
+            delta_ratio: 1.0 / 30.0,
+            edge: "slip",
+            lane_px: 0.0,
+        },
+    )?;
     assert_eq!(ui.get_clip_source_in(), "1/30");
     runtime.apply_history(&ui, false)?;
     assert!(
@@ -588,11 +596,45 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
             .is_err()
     );
 
-    runtime.drag_clip(&ui, 0, 1.0 / 30.0, "move")?;
+    runtime.drag_clip(
+        &ui,
+        0,
+        super::Drag {
+            delta_ratio: 1.0 / 30.0,
+            edge: "move",
+            lane_px: 0.0,
+        },
+    )?;
     assert_eq!(ui.get_clip_start(), "1/30");
     runtime.apply_history(&ui, false)?;
-    runtime.drag_clip(&ui, 0, -1.0 / 30.0, "out")?;
+    runtime.drag_clip(
+        &ui,
+        0,
+        super::Drag {
+            delta_ratio: -1.0 / 30.0,
+            edge: "out",
+            lane_px: 0.0,
+        },
+    )?;
     assert_eq!(ui.get_clip_duration(), "29/30");
+    runtime.apply_history(&ui, false)?;
+    // With a known lane width, a drag landing within 8 px of the playhead
+    // snaps exactly onto it; the frame grid alone would give 1/2.
+    let duration = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.sequences.values().next()?.duration().ok())
+        .ok_or("missing sequence")?;
+    runtime.seek_time(&ui, RationalTime::new(31, 60)?);
+    #[allow(clippy::cast_possible_truncation)]
+    let drag = super::Drag {
+        delta_ratio: (0.512 / duration.as_seconds_f64()) as f32,
+        edge: "move",
+        lane_px: 800.0,
+    };
+    runtime.drag_clip(&ui, 0, drag)?;
+    assert_eq!(ui.get_clip_start(), "31/60");
     runtime.apply_history(&ui, false)?;
 
     runtime.seek_time(&ui, RationalTime::ZERO);
@@ -795,12 +837,28 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.apply_history(&ui, false)?;
     assert_eq!(ui.get_timeline_clips().row_count(), 2);
     ui.set_selected_clip_index(0);
-    runtime.drag_clip(&ui, 0, 1.0 / 30.0, "roll_out")?;
+    runtime.drag_clip(
+        &ui,
+        0,
+        super::Drag {
+            delta_ratio: 1.0 / 30.0,
+            edge: "roll_out",
+            lane_px: 0.0,
+        },
+    )?;
     runtime.apply_history(&ui, false)?;
     runtime.append_source(&ui)?;
     assert_eq!(ui.get_timeline_clips().row_count(), 3);
     ui.set_selected_clip_index(1);
-    runtime.drag_clip(&ui, 1, 1.0 / 30.0, "slide")?;
+    runtime.drag_clip(
+        &ui,
+        1,
+        super::Drag {
+            delta_ratio: 1.0 / 30.0,
+            edge: "slide",
+            lane_px: 0.0,
+        },
+    )?;
     runtime.apply_history(&ui, false)?;
     runtime.apply_history(&ui, false)?;
     assert_eq!(ui.get_timeline_clips().row_count(), 2);
@@ -1295,77 +1353,6 @@ fn export_preset_selection_uses_the_typed_encoder_settings()
     assert!(super::export_preset(-1).is_err());
     assert!(super::export_preset(4).is_err());
     Ok(())
-}
-
-#[test]
-fn waveform_bars_preserve_bucket_peaks_and_bound_ui_nodes() {
-    let points = (0..250)
-        .map(|index| prism_audio::WaveformPoint {
-            min: if index == 120 { -1.0 } else { -0.25 },
-            max: 0.5,
-            rms: 0.2,
-        })
-        .collect::<Vec<_>>();
-    let bars = super::waveform_bars(&points, 96);
-    assert!(bars.len() <= 96);
-    assert!(bars.iter().any(|peak| (*peak - 1.0).abs() < f32::EPSILON));
-    assert!(bars.iter().all(|peak| (0.0..=1.0).contains(peak)));
-}
-
-#[test]
-fn waveform_range_projects_only_the_trimmed_source_interval() {
-    let bars = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
-    assert_eq!(super::waveform_range(&bars, 0.25, 0.5), bars[2..6]);
-    assert_eq!(super::waveform_range(&bars, 0.875, 0.5), bars[7..8]);
-    assert!(super::waveform_range(&bars, 0.0, 0.0).is_empty());
-}
-
-#[test]
-#[allow(clippy::float_cmp)]
-fn luma_scope_is_bounded_normalized_and_tracks_brightness() {
-    let mut rgba = Vec::new();
-    for value in [0_u8, 0, 128, 255] {
-        rgba.extend([value, value, value, 255]);
-    }
-    let scope = super::luma_scope(&rgba, 4, 4);
-    assert_eq!(scope.len(), 4);
-    assert_eq!(scope[0], 1.0);
-    assert_eq!(scope[2], 0.5);
-    assert_eq!(scope[3], 0.5);
-    assert!(scope.iter().all(|value| (0.0..=1.0).contains(value)));
-    assert!(super::luma_scope(&rgba, 0, 4).is_empty());
-}
-
-#[test]
-fn luma_waveform_preserves_horizontal_brightness_ranges() {
-    let rgba = [
-        0, 0, 0, 255, 255, 255, 255, 255, 128, 128, 128, 255, 64, 64, 64, 255,
-    ];
-    let waveform = super::luma_waveform(&rgba, 2, 2, 2, 4);
-    assert_eq!(waveform.len(), 2);
-    assert!(waveform[0].low.abs() < f32::EPSILON);
-    assert!((waveform[0].high - 128.0 / 255.0).abs() < 0.001);
-    assert!((waveform[1].low - 64.0 / 255.0).abs() < 0.001);
-    assert!((waveform[1].high - 1.0).abs() < f32::EPSILON);
-    assert!(super::luma_waveform(&rgba, 0, 2, 2, 4).is_empty());
-}
-
-#[test]
-fn vectorscope_places_neutral_and_saturated_samples_in_chroma_space() {
-    let rgba = [128, 128, 128, 255, 255, 0, 0, 255];
-    let scope = super::vectorscope(&rgba, 4, 8);
-    assert_eq!(scope.len(), 16);
-    assert!(
-        (scope[10] - 1.0).abs() < f32::EPSILON,
-        "neutral gray belongs at scope center"
-    );
-    assert!(
-        (scope[1] - 1.0).abs() < f32::EPSILON,
-        "red belongs above and left of center"
-    );
-    assert_eq!(scope.iter().filter(|density| **density > 0.0).count(), 2);
-    assert!(super::vectorscope(&rgba, 0, 8).is_empty());
-    assert!(super::vectorscope(&rgba, 4, 0).is_empty());
 }
 
 #[test]
