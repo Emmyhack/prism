@@ -1,5 +1,36 @@
 # Open questions
 
+## Task 7 IDs for linked split and duplicate
+
+How should split and duplicate assign identifiers to the other members of a
+link group?
+
+The approved Task 7 contract says split and duplicate of a linked clip apply to
+the whole group, and duplicate creates a new group. `SplitClip` and
+`DuplicateClip` each carry exactly one caller-chosen new clip ID, and duplicate
+would also need a new link ID. Commands never invent identifiers today: scripts
+choose every ID so transactions are deterministic, replayable and
+dry-run-equivalent. Generating random IDs inside the engine would break that.
+
+Options:
+
+(a) **Explicit IDs (recommended).** Add an optional, backward-compatible
+`linkedIds` list to `SplitClip` / `DuplicateClip` (and their protocol
+operations) mapping each other member clip ID to its new clip ID, plus
+`newLinkId` for duplicate. A linked split or duplicate without a complete
+mapping is rejected with a clear error naming the missing members. Unlinked
+clips need nothing new. Scripts and Studio already read link groups, so they
+can supply the IDs.
+
+(b) **Derived IDs.** Derive member IDs deterministically from the supplied ID
+and each member ID (UUID v5). This keeps the command shape but enables a new
+`uuid` crate feature (a dependency change under rule 7), and makes IDs
+invisible to the caller until it reads the result.
+
+Until this is decided, split and duplicate of a linked clip are rejected with
+`LinkedEditNeedsIds` rather than silently affecting only one member. Move,
+delete, ripple delete and shared-edge trims already follow the group.
+
 ## Task 7 editing semantics
 
 Resolved 2026-11-30: the proposed contract below was approved as written. It is

@@ -1020,6 +1020,10 @@ pub enum CommandError {
     /// The link group does not exist in the sequence.
     #[error("link not found")]
     LinkNotFound,
+    /// Split or duplicate of a linked clip needs IDs for the other members,
+    /// which the protocol cannot yet express (see docs/QUESTIONS.md).
+    #[error("split and duplicate of a linked clip are not supported yet; unlink it first")]
+    LinkedEditNeedsIds,
     /// The requested link group violates the link contract.
     #[error("invalid link: {0}")]
     InvalidLink(ClipLinkViolation),
@@ -1297,20 +1301,22 @@ impl CommandEngine {
                 clip_id,
                 new_clip_id,
                 timeline_start,
-            } => duplicate_clip(
-                project,
-                sequence_id,
-                track_id,
-                clip_id,
-                new_clip_id,
-                timeline_start,
-            ),
+            } => ensure_unlinked(project, clip_id).and_then(|()| {
+                duplicate_clip(
+                    project,
+                    sequence_id,
+                    track_id,
+                    clip_id,
+                    new_clip_id,
+                    timeline_start,
+                )
+            }),
             Command::MoveClip {
                 sequence_id,
                 track_id,
                 clip_id,
                 timeline_start,
-            } => move_clip(project, sequence_id, track_id, clip_id, timeline_start),
+            } => move_linked(project, sequence_id, track_id, clip_id, timeline_start),
             Command::SlipClip {
                 sequence_id,
                 track_id,
@@ -1354,7 +1360,7 @@ impl CommandEngine {
                 timeline_start,
                 source_start,
                 source_duration,
-            } => trim_clip(
+            } => trim_linked(
                 project,
                 sequence_id,
                 track_id,
@@ -1402,24 +1408,26 @@ impl CommandEngine {
                 clip_id,
                 right_clip_id,
                 timeline_position,
-            } => split_clip(
-                project,
-                sequence_id,
-                track_id,
-                clip_id,
-                right_clip_id,
-                timeline_position,
-            ),
+            } => ensure_unlinked(project, clip_id).and_then(|()| {
+                split_clip(
+                    project,
+                    sequence_id,
+                    track_id,
+                    clip_id,
+                    right_clip_id,
+                    timeline_position,
+                )
+            }),
             Command::DeleteClip {
                 sequence_id,
                 track_id,
                 clip_id,
-            } => delete_clip(project, sequence_id, track_id, clip_id),
+            } => delete_linked(project, sequence_id, track_id, clip_id),
             Command::RippleDelete {
                 sequence_id,
                 track_id,
                 clip_id,
-            } => ripple_delete(project, sequence_id, track_id, clip_id),
+            } => ripple_delete_linked(project, sequence_id, track_id, clip_id),
             Command::LinkClips {
                 sequence_id,
                 link_id,
@@ -1436,15 +1444,18 @@ impl CommandEngine {
 mod links;
 mod operations;
 
-use links::{link_clips, unlink_clips};
+use links::{
+    delete_linked, ensure_unlinked, link_clips, move_linked, ripple_delete_linked, trim_linked,
+    unlink_clips,
+};
 
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
-    delete_clip, delete_clip_keyframe, delete_marker, delete_title, delete_transition,
-    duplicate_clip, import_media, insert_clip, move_clip, relink_media, reorder_track,
-    ripple_delete, roll_edit, set_clip_keyframe, set_clip_transform, set_media_proxy,
-    set_sequence_canvas, set_sequence_frame_rate, set_track_locked, set_track_muted,
-    set_track_visible, slide_edit, slip_clip, split_clip, trim_clip, update_title,
+    delete_clip_keyframe, delete_marker, delete_title, delete_transition, duplicate_clip,
+    import_media, insert_clip, relink_media, reorder_track, roll_edit, set_clip_keyframe,
+    set_clip_transform, set_media_proxy, set_sequence_canvas, set_sequence_frame_rate,
+    set_track_locked, set_track_muted, set_track_visible, slide_edit, slip_clip, split_clip,
+    update_title,
 };
 
 #[cfg(test)]
