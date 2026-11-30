@@ -2,8 +2,9 @@
 
 ## Task 8 audio pipeline contract
 
-Open, 2026-11-30. Implementation waits for approval of this contract and of the
-device-output dependency below.
+Resolved 2026-11-30: the proposed contract below was approved as written, and
+`cpal` was approved as the device-output dependency. It is now authoritative
+for Task 8.
 
 Which semantics should be authoritative for the Task 8 native audio pipeline?
 
