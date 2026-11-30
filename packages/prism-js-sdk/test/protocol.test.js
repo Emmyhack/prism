@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, insertEdit, linkClips, moveClip, moveClips, overwriteEdit, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -146,6 +146,17 @@ test("emits validated insert and overwrite edits", () => {
   const longer = { ...audio, sourceDuration: new RationalTime(3, 1) };
   for (const placements of [[], [video, video], [video, longer]]) {
     assert.throws(() => overwriteEdit({ sequenceId: "s", time: new RationalTime(0, 1), placements }), RangeError);
+  }
+});
+
+test("emits validated lift and extract ranges", () => {
+  const lift = liftRange({ sequenceId: "s", trackIds: ["v", "a"], start: new RationalTime(1, 2), end: new RationalTime(3, 1), splitIds: [{ clipId: "c", newClipId: "ct" }] });
+  assert.equal(lift.type, "liftRange");
+  assert.deepEqual(lift.trackIds, ["v", "a"]);
+  assert.deepEqual(lift.splitIds, [{ clipId: "c", newClipId: "ct" }]);
+  assert.equal(extractRange({ sequenceId: "s", trackIds: ["v"], start: new RationalTime(0, 1), end: new RationalTime(1, 1) }).type, "extractRange");
+  for (const [trackIds, start, end] of [[[], 0, 1], [["v", "v"], 0, 1], [["v"], 2, 1], [["v"], 1, 1]]) {
+    assert.throws(() => liftRange({ sequenceId: "s", trackIds, start: new RationalTime(start, 1), end: new RationalTime(end, 1) }), RangeError);
   }
 });
 

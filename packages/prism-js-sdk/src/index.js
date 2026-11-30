@@ -210,6 +210,23 @@ export function overwriteEdit({ sequenceId, time, placements, splitIds, linkId }
   });
 }
 
+function range(type, { sequenceId, trackIds, start, end, splitIds }) {
+  if (!Array.isArray(trackIds) || trackIds.length === 0) throw new RangeError("a range edit needs at least one target track");
+  if (new Set(trackIds).size !== trackIds.length) throw new RangeError("target tracks must be distinct");
+  if (!(start instanceof RationalTime) || !(end instanceof RationalTime)) throw new TypeError("start and end must be RationalTime");
+  if (start.value * end.timescale >= end.value * start.timescale) throw new RangeError("range start must be before its end");
+  return {
+    type, sequenceId, trackIds: [...trackIds], start: start.toJSON(), end: end.toJSON(),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+  };
+}
+
+/** Removes material in [start, end) on the target tracks, leaving a gap. */
+export function liftRange(fields) { return range("liftRange", fields); }
+
+/** Lifts [start, end) on the target tracks, then closes the gap under the ripple rule. */
+export function extractRange(fields) { return range("extractRange", fields); }
+
 /** Dissolves a link group; its clips stay on the timeline. */
 export function unlinkClips({ sequenceId, linkId }) {
   return { type: "unlinkClips", sequenceId, linkId };

@@ -203,6 +203,18 @@ new group.
   part is not linked. Keyframes in removed material are discarded, and a
   removed clip leaves its link group.
 
+Lift and extract are exposed through `liftRange` and `extractRange`. Each
+takes `trackIds`, a non-empty list of distinct unlocked target tracks, and an
+exact range with `start` before `end`. `liftRange` removes the material in
+[`start`, `end`) on the target tracks and leaves a gap. It splits, shortens and
+removes clips exactly as overwrite does, so `splitIds` names each clip that
+spans the whole range. `extractRange` lifts, then closes the gap under the
+ripple rule: everything starting at or after `end` on every unlocked track,
+plus markers and titles, moves earlier by the range duration. Markers and
+titles inside the range stay where they are. If an untargeted unlocked track
+has material that the moved clips would then overlap, the extract is
+rejected. Locked tracks never move.
+
 A missing or extra `splitIds` or `splitLinkIds` entry rejects with a linked-ID
 mismatch. A reused ID rejects as a duplicate. An edit that would separate the
 two clips of a transition is rejected. Nothing changes when an edit is

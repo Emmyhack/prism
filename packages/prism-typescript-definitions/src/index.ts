@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation;
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -43,6 +43,8 @@ export interface EditPlacement { readonly trackId: string; readonly clipId: stri
 export interface SplitLinkId { readonly linkId: string; readonly newLinkId: string; }
 export interface InsertEditOperation { readonly type: "insertEdit"; readonly sequenceId: string; readonly time: RationalTime; readonly placements: readonly EditPlacement[]; readonly splitIds: readonly LinkedClipId[]; readonly splitLinkIds: readonly SplitLinkId[]; readonly linkId?: string; }
 export interface OverwriteEditOperation { readonly type: "overwriteEdit"; readonly sequenceId: string; readonly time: RationalTime; readonly placements: readonly EditPlacement[]; readonly splitIds: readonly LinkedClipId[]; readonly linkId?: string; }
+/** `liftRange` leaves a gap; `extractRange` closes it under the ripple rule. */
+export interface RangeOperation { readonly type: "liftRange" | "extractRange"; readonly sequenceId: string; readonly trackIds: readonly string[]; readonly start: RationalTime; readonly end: RationalTime; readonly splitIds: readonly LinkedClipId[]; }
 export interface RippleTrimOperation { readonly type: "rippleTrim"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly edge: "start" | "end"; readonly delta: RationalTime; }
 /** Dissolves a link group; its clips stay on the timeline. */
 export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly sequenceId: string; readonly linkId: string; }
@@ -185,6 +187,20 @@ export function overwriteEdit(sequenceId: string, time: RationalTime, placements
     splitIds: uniqueBy(splitIds, (entry) => entry.clipId, "clipId"),
     ...(linkId === undefined ? {} : { linkId }),
   };
+}
+function range(type: RangeOperation["type"], sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[]): RangeOperation {
+  if (trackIds.length === 0) throw new RangeError("a range edit needs at least one target track");
+  if (new Set(trackIds).size !== trackIds.length) throw new RangeError("target tracks must be distinct");
+  if (start.value * end.timescale >= end.value * start.timescale) throw new RangeError("range start must be before its end");
+  return { type, sequenceId, trackIds: [...trackIds], start, end, splitIds: uniqueBy(splitIds, (entry) => entry.clipId, "clipId") };
+}
+/** Removes material in [start, end) on the target tracks, leaving a gap. */
+export function liftRange(sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[] = []): RangeOperation {
+  return range("liftRange", sequenceId, trackIds, start, end, splitIds);
+}
+/** Lifts [start, end) on the target tracks, then closes the gap under the ripple rule. */
+export function extractRange(sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[] = []): RangeOperation {
+  return range("extractRange", sequenceId, trackIds, start, end, splitIds);
 }
 function clipRefs(clips: readonly ClipRef[]): ClipRef[] {
   if (clips.length === 0) throw new TypeError("a selection needs at least one clip");

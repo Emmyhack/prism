@@ -429,6 +429,35 @@ pub enum Command {
         /// Optional group formed by the placed clips.
         link_id: Option<LinkId>,
     },
+    /// Removes material in [`start`, `end`) on the target tracks, leaving a gap.
+    LiftRange {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct unlocked target tracks.
+        track_ids: Vec<TrackId>,
+        /// Exact range start.
+        start: RationalTime,
+        /// Exact range end, after `start`.
+        end: RationalTime,
+        /// A new ID for the trailing part of every target-track clip that
+        /// spans the whole range.
+        split_ids: Vec<LinkedClipId>,
+    },
+    /// Lifts [`start`, `end`) on the target tracks, then closes the gap under
+    /// the ripple rule.
+    ExtractRange {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct unlocked target tracks.
+        track_ids: Vec<TrackId>,
+        /// Exact range start.
+        start: RationalTime,
+        /// Exact range end, after `start`.
+        end: RationalTime,
+        /// A new ID for the trailing part of every target-track clip that
+        /// spans the whole range.
+        split_ids: Vec<LinkedClipId>,
+    },
 }
 
 /// One clip addressed by its track, as used by multi-clip commands.
@@ -690,6 +719,18 @@ pub enum Event {
     ClipsOverwritten {
         /// Number of clips placed.
         count: usize,
+    },
+    /// A range was lifted from target tracks, leaving a gap.
+    RangeLifted {
+        /// Number of target tracks.
+        track_count: usize,
+    },
+    /// A range was extracted and later material moved earlier.
+    RangeExtracted {
+        /// Number of target tracks.
+        track_count: usize,
+        /// Exact (negative) shift applied to later material.
+        shift: RationalTime,
     },
 }
 
@@ -1255,12 +1296,45 @@ impl CommandEngine {
                     link_id,
                 },
             ),
+            Command::LiftRange {
+                sequence_id,
+                track_ids,
+                start,
+                end,
+                split_ids,
+            } => lift(
+                project,
+                &RangeRequest {
+                    sequence_id,
+                    track_ids: &track_ids,
+                    start,
+                    end,
+                    split_ids: &split_ids,
+                },
+            ),
+            Command::ExtractRange {
+                sequence_id,
+                track_ids,
+                start,
+                end,
+                split_ids,
+            } => extract(
+                project,
+                &RangeRequest {
+                    sequence_id,
+                    track_ids: &track_ids,
+                    start,
+                    end,
+                    split_ids: &split_ids,
+                },
+            ),
         }
     }
 }
 
 mod edits;
 mod group;
+mod lift;
 mod linked_edit;
 mod links;
 mod ripple;
@@ -1272,6 +1346,7 @@ mod operations;
 pub use edits::{EditPlacement, SplitLinkId};
 use edits::{EditRequest, insert_edit, overwrite_edit};
 use group::{delete_clips, move_clips};
+use lift::{RangeRequest, extract, lift};
 pub use linked_edit::LinkedClipId;
 use linked_edit::{SplitIds, duplicate_linked, split_linked};
 use links::{
@@ -1290,6 +1365,8 @@ use operations::{
 mod edits_tests;
 #[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod lift_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]

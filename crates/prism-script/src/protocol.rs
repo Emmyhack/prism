@@ -1,4 +1,4 @@
-use super::edit_dtos::{self, EditPlacementDto, SplitLinkIdDto};
+use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
     Error, KeyframeInterpolation, LinkId, LinkedClipId, MarkerId, MediaAssetId,
@@ -420,6 +420,10 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         link_id: Option<Uuid>,
     },
+    /// Remove material in a range on target tracks, leaving a gap.
+    LiftRange(RangeDto),
+    /// Lift a range on target tracks, then close the gap under the ripple rule.
+    ExtractRange(RangeDto),
     /// Replace material under a range on the target tracks, without ripple.
     OverwriteEdit {
         /// Owning sequence.
@@ -1174,6 +1178,8 @@ impl Operation {
                 split_ids: split_ids.into_iter().map(Into::into).collect(),
                 link_id: link_id.map(LinkId::from_uuid),
             },
+            Self::LiftRange(range) => range.into_command(false)?,
+            Self::ExtractRange(range) => range.into_command(true)?,
         })
     }
 }
