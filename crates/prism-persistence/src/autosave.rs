@@ -181,7 +181,7 @@ pub enum AutosaveSubmit {
 }
 
 enum AutosaveMessage {
-    Project(Project),
+    Project(Box<Project>),
     Shutdown,
 }
 
@@ -236,7 +236,7 @@ impl AutosaveScheduler {
     pub fn try_submit(&self, project: &Project) -> AutosaveSubmit {
         match self
             .sender
-            .try_send(AutosaveMessage::Project(project.clone()))
+            .try_send(AutosaveMessage::Project(Box::new(project.clone())))
         {
             Ok(()) => AutosaveSubmit::Queued,
             Err(TrySendError::Full(_)) => AutosaveSubmit::QueueFull,

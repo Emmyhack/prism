@@ -479,5 +479,10 @@ fn apply_cut(
         (None, Some(tail)) => project.set_clip_keyframes(tail.id, tail_keys),
         (None, None) => project.detach_clip_from_link(cut.clip.id),
     }
+    project.partition_clip_fades(
+        cut.clip.id,
+        cut.head.map(|_| cut.clip.id),
+        tail_clip.as_ref().map(|tail| tail.id),
+    );
     Ok(())
 }

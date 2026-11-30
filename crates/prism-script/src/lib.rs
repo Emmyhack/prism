@@ -439,11 +439,13 @@ impl TransactionDebugger {
     }
 }
 
+mod audio_dtos;
 mod clipboard_dtos;
 mod edit_dtos;
 mod protocol;
 mod runtime;
 
+pub use audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
 pub use clipboard_dtos::{
     ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,
     PasteModeDto,

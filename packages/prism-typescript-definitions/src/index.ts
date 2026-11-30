@@ -17,7 +17,8 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation;
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -48,7 +49,7 @@ export interface RangeOperation { readonly type: "liftRange" | "extractRange"; r
 export const CLIPBOARD_VERSION = 1;
 export interface ClipboardKeyframe { readonly property: string; readonly time: RationalTime; readonly value: number; readonly interpolation: string; }
 /** One copied clip; positions are relative to the copied selection. */
-export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly keyframes?: readonly ClipboardKeyframe[]; }
+export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; }
 export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
 /** A versioned clipboard payload produced by a host copy. */
 export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; }
@@ -284,4 +285,32 @@ export function transaction(requestId: string, expectedRevision: number, label: 
   if (!Array.isArray(operations)) throw new TypeError("operations must be an array");
   if (typeof dryRun !== "boolean") throw new TypeError("dryRun must be a boolean");
   return { requestId, apiVersion: API_VERSION, expectedRevision, label, dryRun, operations };
+}
+
+/** Task 8 audio mix controls. Gains are linear (0 to 4); pan runs from -1 (left) to 1 (right). */
+export interface SetTrackGainOperation { readonly type: "setTrackGain"; readonly sequenceId: string; readonly trackId: string; readonly gain: number; }
+export interface SetTrackPanOperation { readonly type: "setTrackPan"; readonly sequenceId: string; readonly trackId: string; readonly pan: number; }
+export interface SetTrackSoloOperation { readonly type: "setTrackSolo"; readonly sequenceId: string; readonly trackId: string; readonly solo: boolean; }
+export interface SetClipFadesOperation { readonly type: "setClipFades"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly fadeIn: RationalTime; readonly fadeOut: RationalTime; }
+export interface SetMasterGainOperation { readonly type: "setMasterGain"; readonly sequenceId: string; readonly gain: number; }
+function audioGain(gain: number): number {
+  if (!Number.isFinite(gain) || gain < 0 || gain > 4) throw new RangeError("gain must be from 0 to 4");
+  return gain;
+}
+export function setTrackGain(sequenceId: string, trackId: string, gain: number): SetTrackGainOperation {
+  return { type: "setTrackGain", sequenceId, trackId, gain: audioGain(gain) };
+}
+export function setTrackPan(sequenceId: string, trackId: string, pan: number): SetTrackPanOperation {
+  if (!Number.isFinite(pan) || pan < -1 || pan > 1) throw new RangeError("pan must be from -1 to 1");
+  return { type: "setTrackPan", sequenceId, trackId, pan };
+}
+export function setTrackSolo(sequenceId: string, trackId: string, solo: boolean): SetTrackSoloOperation {
+  return { type: "setTrackSolo", sequenceId, trackId, solo };
+}
+export function setClipFades(sequenceId: string, trackId: string, clipId: string, fadeIn: RationalTime, fadeOut: RationalTime): SetClipFadesOperation {
+  if (fadeIn.value < 0 || fadeOut.value < 0) throw new RangeError("fades must not be negative");
+  return { type: "setClipFades", sequenceId, trackId, clipId, fadeIn, fadeOut };
+}
+export function setMasterGain(sequenceId: string, gain: number): SetMasterGainOperation {
+  return { type: "setMasterGain", sequenceId, gain: audioGain(gain) };
 }

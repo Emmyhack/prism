@@ -1,5 +1,12 @@
 {
   "version": "0.2",
   "language": "en",
-  "words": ["timebase"]
+  "words": [
+    "ALSA",
+    "CoreAudio",
+    "cpal",
+    "f32le",
+    "timebase",
+    "WASAPI"
+  ]
 }

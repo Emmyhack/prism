@@ -13,7 +13,7 @@ use super::{
     MediaAssetId, RationalTime, SequenceId, Serialize, TrackId, TrackKind, Uuid,
 };
 use prism_commands::{ClipboardClip, ClipboardLink, ClipboardPayload, PasteMode};
-use prism_project::PropertyKeyframe;
+use prism_project::{ClipFades, PropertyKeyframe};
 
 /// One clip-local keyframe in a clipboard payload.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -52,6 +52,12 @@ pub struct ClipboardClipDto {
     /// Clip-local keyframes.
     #[serde(default)]
     pub keyframes: Vec<KeyframeDto>,
+    /// Audio fade-in length; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_in: Option<RationalTimeDto>,
+    /// Audio fade-out length; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_out: Option<RationalTimeDto>,
 }
 
 /// A link group among copied clips.
@@ -159,6 +165,14 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 source_duration: clip.source_duration.try_into()?,
                 transform: clip.transform.into(),
                 keyframes,
+                fades: ClipFades {
+                    fade_in: clip
+                        .fade_in
+                        .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
+                    fade_out: clip
+                        .fade_out
+                        .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
+                },
             });
         }
         let links = value
@@ -204,6 +218,10 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     source_duration: time(clip.source_duration),
                     transform: transform(clip.transform),
                     keyframes: clip.keyframes.iter().map(|key| keyframe(*key)).collect(),
+                    fade_in: (clip.fades.fade_in != RationalTime::ZERO)
+                        .then(|| time(clip.fades.fade_in)),
+                    fade_out: (clip.fades.fade_out != RationalTime::ZERO)
+                        .then(|| time(clip.fades.fade_out)),
                 })
                 .collect(),
             links: value

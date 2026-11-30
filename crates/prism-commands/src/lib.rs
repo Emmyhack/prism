@@ -152,6 +152,8 @@ pub enum Command {
         /// New visibility state.
         visible: bool,
     },
+    /// Changes an audio mix control (Task 8).
+    Audio(AudioCommand),
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -597,6 +599,8 @@ pub enum Event {
         /// New visibility state.
         visible: bool,
     },
+    /// An audio mix control changed.
+    AudioChanged(AudioEvent),
     /// A track mute state changed.
     TrackMuteChanged {
         /// Track whose mute state changed.
@@ -778,6 +782,9 @@ pub enum CommandError {
     /// A proxy mutation supplied an invalid or inconsistent source fingerprint.
     #[error("proxy source fingerprint must be a non-empty lowercase SHA-256 identity")]
     InvalidProxyFingerprint,
+    /// An audio mix control is out of range or targets the wrong object.
+    #[error("invalid audio control: {0}")]
+    InvalidAudio(&'static str),
     /// A transaction must contain at least one mutation.
     #[error("transaction must contain at least one command")]
     EmptyTransaction,
@@ -983,6 +990,7 @@ impl CommandEngine {
         for command in commands {
             events.push(Self::apply(&mut staged, command)?);
         }
+        staged.retain_live_clip_audio();
         staged
             .validate()
             .map_err(|error| CommandError::Invariant(error.to_string()))?;
@@ -1016,6 +1024,7 @@ impl CommandEngine {
             .into_iter()
             .map(|command| Self::apply(&mut staged, command))
             .collect::<Result<Vec<_>, _>>()?;
+        staged.retain_live_clip_audio();
         staged
             .validate()
             .map_err(|error| CommandError::Invariant(error.to_string()))?;
@@ -1101,6 +1110,7 @@ impl CommandEngine {
                 track_id,
                 visible,
             } => set_track_visible(project, sequence_id, track_id, visible),
+            Command::Audio(command) => audio::apply(project, command),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,
@@ -1390,6 +1400,7 @@ impl CommandEngine {
     }
 }
 
+mod audio;
 mod clipboard;
 mod edits;
 mod group;
@@ -1398,6 +1409,7 @@ mod linked_edit;
 mod links;
 mod ripple;
 
+pub use audio::{AudioCommand, AudioEvent};
 pub use ripple::ClipEdge;
 use ripple::ripple_trim;
 mod operations;
@@ -1424,6 +1436,8 @@ use operations::{
     set_track_muted, set_track_visible, slide_edit, slip_clip, update_title,
 };
 
+#[cfg(test)]
+mod audio_tests;
 #[cfg(test)]
 mod clipboard_tests;
 #[cfg(test)]

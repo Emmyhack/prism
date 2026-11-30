@@ -19,6 +19,7 @@ use std::{
 use thiserror::Error;
 use uuid::Uuid;
 
+mod audio;
 mod autosave;
 mod links;
 mod schema;
@@ -32,7 +33,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 13;
+const STORAGE_SCHEMA_VERSION: u32 = 14;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -150,6 +151,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     read_clips(connection, &mut sequences, &media)?;
     let clip_keyframes = read_keyframes(connection)?;
     let clip_links = links::read_links(connection)?;
+    let audio = audio::read_audio(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -161,6 +163,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         sequence_canvases,
         clip_keyframes,
         clip_links,
+        audio,
     })
     .map_err(PersistenceError::from)
 }
@@ -237,7 +240,10 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM clip_link;
+        "DELETE FROM clip_fade;
+         DELETE FROM track_audio;
+         DELETE FROM sequence_audio;
+         DELETE FROM clip_link;
          DELETE FROM clip_keyframe;
          DELETE FROM title;
          DELETE FROM transition;
@@ -317,6 +323,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     }
     write_keyframes(transaction, project)?;
     links::write_links(transaction, project)?;
+    audio::write_audio(transaction, project)?;
     Ok(())
 }
 
@@ -1150,6 +1157,8 @@ fn to_u64(value: i64, field: &'static str) -> Result<u64, PersistenceError> {
     u64::try_from(value).map_err(|_| PersistenceError::InvalidInteger { field, value })
 }
 
+#[cfg(test)]
+mod audio_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
