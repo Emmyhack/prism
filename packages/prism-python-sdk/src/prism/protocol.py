@@ -308,6 +308,34 @@ class RippleDelete:
 
 
 @dataclass(frozen=True)
+class LinkClips:
+    """Group two or more clips on distinct tracks so they edit together."""
+
+    sequence_id: str
+    link_id: str
+    clip_ids: tuple[str, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        clip_ids = list(self.clip_ids)
+        if len(clip_ids) < 2:
+            raise ValueError("a link needs at least two clips")
+        if len(set(clip_ids)) != len(clip_ids):
+            raise ValueError("linked clips must be distinct")
+        return {"type": "linkClips", "sequenceId": self.sequence_id, "linkId": self.link_id, "clipIds": clip_ids}
+
+
+@dataclass(frozen=True)
+class UnlinkClips:
+    """Dissolve a link group; its clips stay on the timeline."""
+
+    sequence_id: str
+    link_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "unlinkClips", "sequenceId": self.sequence_id, "linkId": self.link_id}
+
+
+@dataclass(frozen=True)
 class AddTransition:
     sequence_id: str
     id: str

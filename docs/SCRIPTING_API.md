@@ -118,6 +118,18 @@ Deleting a missing key is rejected. Both operations use the command engine and
 therefore participate in transaction validation, undo, redo, persistence, and
 dry-run behavior.
 
+Linked clips are exposed through `linkClips` and `unlinkClips`. A link group
+has a script-chosen `linkId` and two or more distinct `clipIds`, each on a
+different track of the same sequence; a clip belongs to at most one group.
+Groups persist with the project (storage schema v13; older projects migrate
+with no links). Linking or unlinking a group with a member on a locked track is
+rejected. `unlinkClips` dissolves the group and leaves its clips unchanged.
+Deleting or ripple-deleting a member removes it from its group, and a group left
+with one member is dissolved. Both operations participate in transaction
+validation, undo, redo and dry runs. Edits that follow a link group (move,
+delete, split, duplicate and shared-edge trims) arrive in a later Task 7 change;
+until then each edit affects only the clip it names.
+
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
 changed for capabilities the script requested. Its transaction debugger first

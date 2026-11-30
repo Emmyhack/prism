@@ -1,5 +1,6 @@
 //! `SQLite` storage schema creation, migrations and version/integrity checks.
 
+use super::links::CLIP_LINK_TABLE;
 use super::{Connection, OptionalExtension, PersistenceError, STORAGE_SCHEMA_VERSION};
 
 #[allow(clippy::too_many_lines)]
@@ -111,9 +112,10 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
              value REAL NOT NULL,
              interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear', 'ease_in', 'ease_out', 'ease_in_out')),
              PRIMARY KEY(clip_id, property, time_value, time_scale)
-         );
-         PRAGMA user_version = 12;",
+         );",
     )?;
+    connection.execute_batch(CLIP_LINK_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 13;")?;
     Ok(())
 }
 
@@ -253,6 +255,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
              );
              PRAGMA user_version = 12;",
         )?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 12 {
+        // Existing projects have no links; the new table starts empty.
+        connection.execute_batch(CLIP_LINK_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 13;")?;
     }
     Ok(())
 }

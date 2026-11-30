@@ -1,12 +1,14 @@
 //! Authoritative in-memory project model, independent of persistence formats.
 
+mod links;
 mod multicam;
 
+pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 
 use prism_core::{
-    ClipId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId, TransitionId,
+    ClipId, LinkId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId, TransitionId,
 };
 use prism_effects::{AutomationCurve, Keyframe};
 use prism_timeline::{RationalTime, TimeError};
@@ -125,6 +127,7 @@ pub struct Project {
     sequence_frame_rates: BTreeMap<SequenceId, RationalTime>,
     sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
     clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
+    clip_links: BTreeMap<LinkId, ClipLink>,
     revision: u64,
 }
 
@@ -141,6 +144,7 @@ impl Project {
             sequence_frame_rates: BTreeMap::new(),
             sequence_canvases: BTreeMap::new(),
             clip_keyframes: BTreeMap::new(),
+            clip_links: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -167,6 +171,7 @@ impl Project {
             sequence_frame_rates: state.sequence_frame_rates,
             sequence_canvases: state.sequence_canvases,
             clip_keyframes: state.clip_keyframes,
+            clip_links: state.clip_links,
             revision: state.revision,
         };
         project.validate()?;
@@ -439,7 +444,7 @@ impl Project {
                 previous = Some(key);
             }
         }
-        Ok(())
+        self.validate_clip_links()
     }
 }
 
@@ -650,6 +655,8 @@ pub struct RestoredProject {
     pub sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
     /// Ordered scalar keyframes keyed by their owning clip.
     pub clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
+    /// Persisted linked-clip groups keyed by identifier.
+    pub clip_links: BTreeMap<LinkId, ClipLink>,
 }
 
 /// A nondestructive reference to source media.
@@ -1193,6 +1200,14 @@ pub enum ProjectValidationError {
     InvalidTitle {
         /// Invalid title identifier.
         title_id: String,
+    },
+    /// A linked-clip group violates the link contract.
+    #[error("link {link_id} is invalid: {reason}")]
+    InvalidClipLink {
+        /// Invalid link identifier.
+        link_id: String,
+        /// Violated rule.
+        reason: ClipLinkViolation,
     },
     /// Titles were not stored in nondecreasing start-time order.
     #[error("sequence titles are not ordered by start time")]

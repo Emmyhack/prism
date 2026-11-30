@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, moveClip, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, updateTitle } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, linkClips, moveClip, recipeRequest, reorderTrack, rippleDelete, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -123,4 +123,11 @@ test("emits transition operations", () => {
   assert.equal(addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2), alignment: "endAtCut" }).alignment, "endAtCut");
   assert.throws(() => addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2), alignment: "unknown" }), /alignment/);
   assert.deepEqual(deleteTransition({ sequenceId: "s", transitionId: "x" }), { type: "deleteTransition", sequenceId: "s", transitionId: "x" });
+});
+
+test("emits validated link operations", () => {
+  assert.deepEqual(linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a", "b"] }), { type: "linkClips", sequenceId: "s", linkId: "l", clipIds: ["a", "b"] });
+  assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a"] }), /at least two/);
+  assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a", "a"] }), /distinct/);
+  assert.deepEqual(unlinkClips({ sequenceId: "s", linkId: "l" }), { type: "unlinkClips", sequenceId: "s", linkId: "l" });
 });

@@ -102,6 +102,8 @@ pub enum MarkerTag {}
 pub enum TransitionTag {}
 /// Marker for a sequence title identifier.
 pub enum TitleTag {}
+/// Marker for a linked-clip group identifier.
+pub enum LinkTag {}
 
 /// Project identifier.
 pub type ProjectId = Id<ProjectTag>;
@@ -119,3 +121,5 @@ pub type MarkerId = Id<MarkerTag>;
 pub type TransitionId = Id<TransitionTag>;
 /// Stable identifier for a sequence title.
 pub type TitleId = Id<TitleTag>;
+/// Stable identifier for a persisted linked-clip group.
+pub type LinkId = Id<LinkTag>;
