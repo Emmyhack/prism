@@ -1335,3 +1335,63 @@ fn mixed_media_imports_append_after_the_complete_sequence() -> Result<(), Box<dy
     assert_eq!(sequence.duration()?, RationalTime::new(5, 1)?);
     Ok(())
 }
+
+#[test]
+fn still_images_import_with_a_default_duration() -> Result<(), String> {
+    use super::project::{STILL_IMAGE_DURATION, import_duration};
+    let still = std::path::Path::new("/media/logo.PNG");
+    assert_eq!(import_duration(still, true, None)?, STILL_IMAGE_DURATION);
+    let clip = std::path::Path::new("/media/take.mp4");
+    let four = RationalTime::from_integer(4);
+    assert_eq!(import_duration(clip, true, Some(four))?, four);
+    assert!(
+        import_duration(clip, true, None).is_err(),
+        "video still needs a duration"
+    );
+    assert!(
+        import_duration(still, false, None).is_err(),
+        "an image without a picture stream"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn importing_a_png_creates_a_five_second_video_clip() -> Result<(), Box<dyn std::error::Error>> {
+    let ffmpeg = std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?;
+    let directory = std::env::temp_dir().join(format!("prism-image-import-{}", std::process::id()));
+    std::fs::create_dir_all(&directory)?;
+    let image = directory.join("logo.png");
+    let status = std::process::Command::new(ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=orange:size=640x360:duration=1",
+            "-frames:v",
+            "1",
+        ])
+        .arg(&image)
+        .status()?;
+    assert!(status.success());
+    let mut project = Project::new("Images");
+    super::project::import_media_into_project(&mut project, &image)?;
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("missing sequence")?;
+    let clips: Vec<_> = sequence
+        .tracks
+        .iter()
+        .flat_map(|track| track.clips.iter().map(move |clip| (track.kind, clip)))
+        .collect();
+    assert_eq!(clips.len(), 1, "one picture clip and no audio clip");
+    assert_eq!(clips[0].0, TrackKind::Video);
+    assert_eq!(clips[0].1.source_duration, RationalTime::from_integer(5));
+    std::fs::remove_dir_all(directory)?;
+    Ok(())
+}
