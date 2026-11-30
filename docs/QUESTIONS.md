@@ -1,5 +1,89 @@
 # Open questions
 
+## Task 6 title rendering semantics
+
+Resolved 2026-11-29: the proposed minimal alpha contract below was approved. It
+is now the authoritative layout contract for Task 6 titles.
+
+What layout and font-resolution contract should be authoritative for persisted
+titles and shared preview/export rendering?
+
+The current title domain has text, font family, pixel size, regular/bold weight,
+left/center/right alignment, fill, optional stroke and background, plus exact
+start and duration. It does not define several appearance-critical semantics:
+
+- the title box position, width, height, margins, or vertical alignment;
+- whether horizontal alignment is relative to the full frame, a title-safe area,
+  or a content-sized text box;
+- multiline wrapping, explicit newline handling, line spacing, and overflow;
+- whether the optional background covers the glyph bounds, line box, title box,
+  or full frame, and what padding it uses;
+- how a persisted font-family name resolves to a concrete font file on each
+  platform, what happens when it is unavailable, and how regular/bold faces are
+  selected; and
+- whether font size and stroke width scale with output resolution or remain
+  literal output pixels.
+
+These choices must be fixed before preview/export rendering. FFmpeg `drawtext`
+font discovery and native UI font discovery can otherwise select different files,
+and platform fallback can make golden frames nondeterministic.
+
+A proposed minimal alpha contract for approval is: one sequence-level title box
+covering the title-safe rectangle (5% inset on every output edge); bottom vertical
+alignment; left/center/right alignment within that box; explicit newlines with no
+automatic wrapping; background covering the text line bounds with padding equal
+to 0.25 times the font size; font size and stroke width in output pixels; and an
+explicit resolved font-file path stored or embedded at project creation, with a
+packaged OFL-licensed fallback used when the requested family cannot be resolved.
+Preview and export would consume the same resolved layout/filter description.
+
+## Task 6 title rasterizer dependency
+
+Resolved 2026-11-29: approved. `prism-render` may use `ab_glyph` 0.2.32
+and Prism may package the Inter regular/bold fallback faces with their OFL-1.1
+license.
+
+May `prism-render` add `ab_glyph` 0.2.32 as a direct dependency and may Prism
+package static regular and bold Inter 4.1 font files under the SIL Open Font
+License 1.1 as its deterministic fallback?
+
+The approved title contract requires real font metrics, regular/bold face
+selection, glyph rasterization, strokes, explicit multiline layout and identical
+pixels in preview and export. Prism currently exposes no text rasterizer. The
+local FFmpeg 9.0.2 build has neither `drawtext` nor `subtitles`/`ass`, so an
+FFmpeg filter implementation is not portable even across the current supported
+development environment. `ab_glyph` 0.2.32 is already present in `Cargo.lock` as
+a transitive dependency, but declaring it in `prism-render` still changes the
+dependency graph owned by that crate and therefore needs approval under operating
+rule 7. The two font assets are also necessary to avoid platform font discovery
+and nondeterministic fallback. No manifest or font asset will be changed until
+this is approved.
+
+## Task 6 sequence canvas for title preview
+
+Resolved 2026-11-29: the proposed persisted 1920x1080 canvas and exact-match
+alpha export rule were approved.
+
+Should Task 6 add persisted sequence canvas width and height, with an explicit
+migration default, so output-pixel title layout has one authoritative coordinate
+space in both preview and export?
+
+The approved title contract defines font size, stroke width, safe-area inset and
+background padding in output pixels. Export has a width and height in
+`SequenceMp4ExportRequest`, but `Sequence` persists only frame rate and has no
+canvas dimensions. Studio still-frame preview uses decoded source dimensions,
+while continuous playback scales each source to at most 960x540. Therefore a
+48-pixel title cannot be layout-equivalent in Studio and a 1920x1080 export
+without either a persisted sequence canvas or an undocumented scaling rule.
+
+The proposed contract is: persist positive canvas width and height on every
+sequence; migrate existing projects to 1920x1080; create new sequences at
+1920x1080; render preview in that coordinate space and scale the completed frame
+to the viewer; require export requests either to match the sequence canvas or to
+use an explicit scale-to-output rule. For the current alpha, the simplest rule is
+to require an exact canvas match and return a useful validation error otherwise.
+This is a schema and protocol change and will not be inferred without approval.
+
 ## Task 6 clip-transform semantics
 
 Resolved 2026-11-27: the proposed model below was approved. It is now the
@@ -49,6 +133,46 @@ also did not start and reported the exact independent annotation
 repository owner select a supported macOS runner configuration while clearing
 the billing lock? The Task 3 format, warnings-denied Clippy, full workspace,
 SDK, and all ignored real-media gates passed locally.
+
+## Task 6 reusable keyframe contract
+
+Resolved 2026-11-29: approved. The proposed clip-local scalar-property model,
+easing equations, endpoint behavior, static fallback, and internal
+`prism-project` → `prism-effects` dependency are authoritative.
+
+Which persisted property shape and easing equations should be authoritative for
+Task 6 keyframes, and may `prism-project` add the existing internal
+`prism-effects` crate as a dependency?
+
+The brief requires keyframes with `property, time, value` and Hold, Linear,
+Ease In, Ease Out and Ease In Out interpolation. It names position and scale as
+properties, while the approved transform model stores independent X/Y scalar
+components. Persisting one vector keyframe versus two scalar component curves is
+a compatibility decision: it changes whether one axis can be animated without
+creating a key on the other axis. The exact easing functions are likewise not
+defined; quadratic easing and cubic smoothstep produce visibly different output
+from the same saved project.
+
+The proposed contract is:
+
+- keyframe time is clip-local exact rational time in the half-open range
+  `[0, clip.source_duration)`, so moving a clip preserves its animation;
+- persisted scalar properties are `positionX`, `positionY`, `scaleX`, `scaleY`,
+  `rotation`, `opacity`, and `audioGain`; the UI may present paired position and
+  scale controls while the command/protocol remain explicit;
+- interpolation belongs to the outgoing keyframe and evaluates Hold as `0`,
+  Linear as `t`, Ease In as `t²`, Ease Out as `1-(1-t)²`, and Ease In Out as
+  cubic smoothstep `3t²-2t³` over normalized segment progress;
+- values before/after the keyed range clamp to the first/last keyframe; and
+- unkeyed properties continue to use the clip's static transform or unity audio
+  gain.
+
+The existing `prism-effects` crate already owns ordered exact-time scalar curves,
+but only supports linear interpolation and is not part of persisted project
+state. Extending and reusing it from `prism-project` requires adding one internal
+crate dependency. Operating rule 7 forbids dependency additions without
+approval, so no keyframe schema or code will be added until this contract and
+dependency are approved.
 
 ## Playback hardware qualification
 

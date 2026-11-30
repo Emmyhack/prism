@@ -18,6 +18,7 @@ pub(crate) enum AudioInput {
         path: PathBuf,
         start: RationalTime,
         duration: RationalTime,
+        gain: f32,
     },
 }
 impl AudioInput {
@@ -88,6 +89,7 @@ pub(crate) fn plan(
             SequenceExportSegment::Clip {
                 media_id,
                 source_start,
+                gain,
                 ..
             } => AudioInput::Source {
                 path: PathBuf::from(
@@ -101,6 +103,7 @@ pub(crate) fn plan(
                     .checked_add(from.checked_sub(start).map_err(|error| error.to_string())?)
                     .map_err(|error| error.to_string())?,
                 duration,
+                gain: *gain,
             },
         });
     }
@@ -168,7 +171,11 @@ pub(crate) fn decoder_arguments(plan: &AudioPreviewPlan) -> Result<Vec<OsString>
                 ]);
             }
         }
-        write!(filter, "[{index}:a:0]aresample=48000,aformat=sample_fmts=flt:channel_layouts=stereo,asetpts=PTS-STARTPTS,apad=whole_dur={seconds},atrim=duration={seconds},asetpts=PTS-STARTPTS[a{index}];").map_err(|error| error.to_string())?;
+        let gain = match input {
+            AudioInput::Silence(_) => 1.0,
+            AudioInput::Source { gain, .. } => *gain,
+        };
+        write!(filter, "[{index}:a:0]aresample=48000,aformat=sample_fmts=flt:channel_layouts=stereo,volume={gain:.9},asetpts=PTS-STARTPTS,apad=whole_dur={seconds},atrim=duration={seconds},asetpts=PTS-STARTPTS[a{index}];").map_err(|error| error.to_string())?;
     }
     for index in 0..plan.inputs.len() {
         write!(filter, "[a{index}]").map_err(|error| error.to_string())?;
@@ -320,7 +327,8 @@ mod tests {
             AudioInput::Source {
                 path: PathBuf::from("take.wav"),
                 start: RationalTime::new(1, 2)?,
-                duration: RationalTime::new(1, 2)?
+                duration: RationalTime::new(1, 2)?,
+                gain: 1.0,
             }
         );
         assert_eq!(
@@ -332,7 +340,8 @@ mod tests {
             AudioInput::Source {
                 path: PathBuf::from("take.wav"),
                 start: RationalTime::new(1, 4)?,
-                duration: RationalTime::new(1, 1)?
+                duration: RationalTime::new(1, 1)?,
+                gain: 1.0,
             }
         );
         let gap = plan(&project, RationalTime::new(3, 2)?)?.ok_or("Missing gap plan")?;
@@ -455,12 +464,14 @@ mod tests {
                     path: source.clone(),
                     start: RationalTime::ZERO,
                     duration: quarter,
+                    gain: 1.0,
                 },
                 AudioInput::Silence(quarter),
                 AudioInput::Source {
                     path: source,
                     start: RationalTime::new(1, 2)?,
                     duration: quarter,
+                    gain: 1.0,
                 },
             ],
             duration: RationalTime::new(3, 4)?,
@@ -519,6 +530,7 @@ mod tests {
                 path: source,
                 start: RationalTime::ZERO,
                 duration: RationalTime::from_integer(600),
+                gain: 1.0,
             }],
             duration: RationalTime::from_integer(600),
         };

@@ -1,9 +1,10 @@
 //! Typed, validated project mutations shared by every interface.
 
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
+use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
 use prism_project::{
-    Clip, ClipTransform, Marker, MediaAsset, Project, ProxySourceFingerprint, Sequence, Track,
-    TrackKind, Transition, TransitionAlignment, TransitionKind,
+    AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, Marker, MediaAsset, Project,
+    PropertyKeyframe, ProxySourceFingerprint, Sequence, SequenceCanvas, Title, Track, TrackKind,
+    Transition, TransitionAlignment, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use thiserror::Error;
@@ -399,12 +400,40 @@ pub enum Command {
         /// User-visible sequence name.
         name: String,
     },
+    /// Adds a timed text overlay to a sequence.
+    AddTitle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Complete validated title value.
+        title: Title,
+    },
+    /// Replaces an existing timed text overlay.
+    UpdateTitle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Complete replacement with the same stable identifier.
+        title: Title,
+    },
+    /// Removes a timed text overlay.
+    DeleteTitle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Title to remove.
+        title_id: TitleId,
+    },
     /// Changes a sequence's exact frames-per-second setting.
     SetSequenceFrameRate {
         /// Sequence to update.
         sequence_id: SequenceId,
         /// Exact frames per second.
         frame_rate: RationalTime,
+    },
+    /// Changes a sequence's authoritative output-pixel canvas.
+    SetSequenceCanvas {
+        /// Sequence to update.
+        sequence_id: SequenceId,
+        /// New validated canvas.
+        canvas: SequenceCanvas,
     },
     /// Adds a named exact-time marker to a sequence.
     AddMarker {
@@ -600,6 +629,36 @@ pub enum Command {
         /// Complete validated transform value.
         transform: ClipTransform,
     },
+    /// Creates or replaces one clip-local scalar property keyframe.
+    SetClipKeyframe {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// Clip to animate.
+        clip_id: ClipId,
+        /// Scalar property to animate.
+        property: AnimatedProperty,
+        /// Exact clip-local time.
+        time: RationalTime,
+        /// Property value at this time.
+        value: f32,
+        /// Interpolation from this keyframe to the next.
+        interpolation: KeyframeInterpolation,
+    },
+    /// Deletes one clip-local scalar property keyframe.
+    DeleteClipKeyframe {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// Clip whose keyframe is removed.
+        clip_id: ClipId,
+        /// Keyed property.
+        property: AnimatedProperty,
+        /// Exact clip-local key time.
+        time: RationalTime,
+    },
     /// Splits one clip into adjacent left and right clips.
     SplitClip {
         /// Owning sequence.
@@ -656,12 +715,40 @@ pub enum Event {
         /// Created sequence.
         id: SequenceId,
     },
+    /// A title was added.
+    TitleAdded {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Added title.
+        id: TitleId,
+    },
+    /// A title was updated.
+    TitleUpdated {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Updated title.
+        id: TitleId,
+    },
+    /// A title was removed.
+    TitleDeleted {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Removed title.
+        id: TitleId,
+    },
     /// A sequence frame-rate setting changed.
     SequenceFrameRateChanged {
         /// Updated sequence.
         sequence_id: SequenceId,
         /// New exact frames per second.
         frame_rate: RationalTime,
+    },
+    /// A sequence output-pixel canvas changed.
+    SequenceCanvasChanged {
+        /// Updated sequence.
+        sequence_id: SequenceId,
+        /// New canvas.
+        canvas: SequenceCanvas,
     },
     /// A marker was added.
     MarkerAdded {
@@ -759,6 +846,24 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// A clip property keyframe was created or replaced.
+    ClipKeyframeSet {
+        /// Animated clip.
+        id: ClipId,
+        /// Animated property.
+        property: AnimatedProperty,
+        /// Exact clip-local key time.
+        time: RationalTime,
+    },
+    /// A clip property keyframe was removed.
+    ClipKeyframeDeleted {
+        /// Animated clip.
+        id: ClipId,
+        /// Animated property.
+        property: AnimatedProperty,
+        /// Exact clip-local key time.
+        time: RationalTime,
+    },
     /// One clip was divided into two adjacent clips.
     ClipSplit {
         /// Existing left clip.
@@ -838,6 +943,9 @@ pub enum CommandError {
     /// A transition ID was not found.
     #[error("transition not found")]
     TransitionNotFound,
+    /// A title ID was not found.
+    #[error("title not found")]
+    TitleNotFound,
     /// A track destination index was outside the sequence's current range.
     #[error("track destination index is out of range")]
     InvalidTrackIndex,
@@ -861,6 +969,15 @@ pub enum CommandError {
     /// A clip visual transform contained non-finite or out-of-range values.
     #[error("clip transform contains invalid values")]
     InvalidClipTransform,
+    /// A keyframe time, value, or property/track combination is invalid.
+    #[error("clip keyframe contains invalid values")]
+    InvalidKeyframe,
+    /// No keyframe exists for the requested property and exact time.
+    #[error("clip keyframe not found")]
+    KeyframeNotFound,
+    /// A title contained invalid text, timing, typography, or colors.
+    #[error("title contains invalid values")]
+    InvalidTitle,
     /// Two clips would occupy intersecting ranges on one track.
     #[error("clip overlaps another clip on the track")]
     ClipOverlap,
@@ -1043,10 +1160,22 @@ impl CommandEngine {
                 source_fingerprint,
             } => set_media_proxy(project, media_id, proxy_path, source_fingerprint),
             Command::CreateSequence { id, name } => create_sequence(project, id, name),
+            Command::AddTitle { sequence_id, title } => add_title(project, sequence_id, title),
+            Command::UpdateTitle { sequence_id, title } => {
+                update_title(project, sequence_id, title)
+            }
+            Command::DeleteTitle {
+                sequence_id,
+                title_id,
+            } => delete_title(project, sequence_id, title_id),
             Command::SetSequenceFrameRate {
                 sequence_id,
                 frame_rate,
             } => set_sequence_frame_rate(project, sequence_id, frame_rate),
+            Command::SetSequenceCanvas {
+                sequence_id,
+                canvas,
+            } => set_sequence_canvas(project, sequence_id, canvas),
             Command::AddMarker {
                 sequence_id,
                 id,
@@ -1204,6 +1333,33 @@ impl CommandEngine {
                 clip_id,
                 transform,
             } => set_clip_transform(project, sequence_id, track_id, clip_id, transform),
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time,
+                value,
+                interpolation,
+            } => set_clip_keyframe(
+                project,
+                sequence_id,
+                track_id,
+                clip_id,
+                PropertyKeyframe {
+                    property,
+                    time,
+                    value,
+                    interpolation,
+                },
+            ),
+            Command::DeleteClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time,
+            } => delete_clip_keyframe(project, sequence_id, track_id, clip_id, property, time),
             Command::SplitClip {
                 sequence_id,
                 track_id,
@@ -1235,11 +1391,12 @@ impl CommandEngine {
 mod operations;
 
 use operations::{
-    ClipLocation, add_marker, add_transition, create_sequence, create_track, delete_clip,
-    delete_marker, delete_transition, duplicate_clip, import_media, insert_clip, move_clip,
-    relink_media, reorder_track, ripple_delete, roll_edit, set_clip_transform, set_media_proxy,
-    set_sequence_frame_rate, set_track_locked, set_track_muted, set_track_visible, slide_edit,
-    slip_clip, split_clip, trim_clip,
+    ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
+    delete_clip, delete_clip_keyframe, delete_marker, delete_title, delete_transition,
+    duplicate_clip, import_media, insert_clip, move_clip, relink_media, reorder_track,
+    ripple_delete, roll_edit, set_clip_keyframe, set_clip_transform, set_media_proxy,
+    set_sequence_canvas, set_sequence_frame_rate, set_track_locked, set_track_muted,
+    set_track_visible, slide_edit, slip_clip, split_clip, trim_clip, update_title,
 };
 
 #[cfg(test)]

@@ -81,6 +81,18 @@ class CreateSequence:
 
 
 @dataclass(frozen=True)
+class SetSequenceCanvas:
+    sequence_id: str
+    width: int
+    height: int
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.width, int) or not isinstance(self.height, int) or self.width <= 0 or self.height <= 0:
+            raise ValueError("canvas dimensions must be positive integers")
+        return {"type": "setSequenceCanvas", "sequenceId": self.sequence_id, "width": self.width, "height": self.height}
+
+
+@dataclass(frozen=True)
 class CreateTrack:
     sequence_id: str
     id: str
@@ -180,6 +192,93 @@ class DeleteMarker:
 
     def as_dict(self) -> dict[str, Any]:
         return {"type": "deleteMarker", "sequenceId": self.sequence_id, "markerId": self.marker_id}
+
+
+@dataclass(frozen=True)
+class RgbaColor:
+    red: float
+    green: float
+    blue: float
+    alpha: float
+
+    def as_dict(self) -> dict[str, float]:
+        values = (self.red, self.green, self.blue, self.alpha)
+        if not all(math.isfinite(value) and 0 <= value <= 1 for value in values):
+            raise ValueError("color channels must be finite and normalized")
+        return {"red": self.red, "green": self.green, "blue": self.blue, "alpha": self.alpha}
+
+
+@dataclass(frozen=True)
+class TitleStroke:
+    color: RgbaColor
+    width: float
+
+    def as_dict(self) -> dict[str, Any]:
+        if not math.isfinite(self.width) or self.width <= 0:
+            raise ValueError("title stroke width must be positive")
+        return {"color": self.color.as_dict(), "width": self.width}
+
+
+@dataclass(frozen=True)
+class TitleValue:
+    id: str
+    text: str
+    font_family: str
+    font_size: float
+    start: RationalTime
+    duration: RationalTime
+    font_weight: str = "regular"
+    alignment: str = "center"
+    fill: RgbaColor = RgbaColor(1.0, 1.0, 1.0, 1.0)
+    stroke: TitleStroke | None = None
+    background: RgbaColor | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.text.strip() or not self.font_family.strip():
+            raise ValueError("title text and font_family must not be empty")
+        if not math.isfinite(self.font_size) or self.font_size <= 0:
+            raise ValueError("font_size must be positive")
+        if self.font_weight not in {"regular", "bold"}:
+            raise ValueError("font_weight must be regular or bold")
+        if self.alignment not in {"left", "center", "right"}:
+            raise ValueError("alignment must be left, center, or right")
+        if self.duration.value <= 0:
+            raise ValueError("title duration must be positive")
+        return {
+            "id": self.id, "text": self.text, "fontFamily": self.font_family,
+            "fontSize": self.font_size, "fontWeight": self.font_weight,
+            "alignment": self.alignment, "fill": self.fill.as_dict(),
+            "stroke": None if self.stroke is None else self.stroke.as_dict(),
+            "background": None if self.background is None else self.background.as_dict(),
+            "start": self.start.as_dict(), "duration": self.duration.as_dict(),
+        }
+
+
+@dataclass(frozen=True)
+class AddTitle:
+    sequence_id: str
+    title: TitleValue
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "addTitle", "sequenceId": self.sequence_id, "title": self.title.as_dict()}
+
+
+@dataclass(frozen=True)
+class UpdateTitle:
+    sequence_id: str
+    title: TitleValue
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "updateTitle", "sequenceId": self.sequence_id, "title": self.title.as_dict()}
+
+
+@dataclass(frozen=True)
+class DeleteTitle:
+    sequence_id: str
+    title_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteTitle", "sequenceId": self.sequence_id, "titleId": self.title_id}
 
 
 @dataclass(frozen=True)
@@ -303,6 +402,50 @@ class SetClipTransform:
         if not isinstance(self.transform, ClipTransform):
             raise TypeError("transform must be ClipTransform")
         return {"type": "setClipTransform", "sequenceId": self.sequence_id, "trackId": self.track_id, "clipId": self.clip_id, "transform": self.transform.as_dict()}
+
+
+@dataclass(frozen=True)
+class SetClipKeyframe:
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    property: str
+    time: "RationalTime"
+    value: float
+    interpolation: str = "linear"
+
+    def as_dict(self) -> dict[str, Any]:
+        properties = {"positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"}
+        interpolations = {"hold", "linear", "easeIn", "easeOut", "easeInOut"}
+        if self.property not in properties:
+            raise ValueError("unsupported keyframe property")
+        if not isinstance(self.time, RationalTime):
+            raise TypeError("time must be RationalTime")
+        if not isinstance(self.value, (int, float)) or not math.isfinite(self.value):
+            raise ValueError("keyframe value must be finite")
+        if self.interpolation not in interpolations:
+            raise ValueError("unsupported keyframe interpolation")
+        return {"type": "setClipKeyframe", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "clipId": self.clip_id, "property": self.property, "time": self.time.as_dict(),
+                "value": self.value, "interpolation": self.interpolation}
+
+
+@dataclass(frozen=True)
+class DeleteClipKeyframe:
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    property: str
+    time: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        properties = {"positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"}
+        if self.property not in properties:
+            raise ValueError("unsupported keyframe property")
+        if not isinstance(self.time, RationalTime):
+            raise TypeError("time must be RationalTime")
+        return {"type": "deleteClipKeyframe", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "clipId": self.clip_id, "property": self.property, "time": self.time.as_dict()}
 
 
 @dataclass(frozen=True)

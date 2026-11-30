@@ -1,4 +1,5 @@
 use prism_project::ClipTransform;
+use prism_timeline::RationalTime;
 use std::fmt::Write as _;
 use thiserror::Error;
 
@@ -42,7 +43,7 @@ pub fn ffmpeg_clip_transform_filter(
     let mut filter = String::new();
     let _ = write!(
         filter,
-        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease,format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0,scale=iw*{scale_x:.9}:ih*{scale_y:.9},rotate={angle:.12}:ow=rotw({angle:.12}):oh=roth({angle:.12}):c=none,colorchannelmixer=aa={opacity:.9}[{output_label}_layer];color=c=black@0:s={width}x{height},format=rgba[{output_label}_canvas];[{output_label}_canvas][{output_label}_layer]overlay=x=(W-w)/2+{position_x:.9}:y=(H-h)/2+{position_y:.9}:format=auto[{output_label}]",
+        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease,format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0,scale=iw*{scale_x:.9}:ih*{scale_y:.9},rotate={angle:.12}:ow=rotw({angle:.12}):oh=roth({angle:.12}):c=none,colorchannelmixer=aa={opacity:.9}[{output_label}_layer];color=c=black@0:s={width}x{height},format=rgba[{output_label}_canvas];[{output_label}_canvas][{output_label}_layer]overlay=x=(W-w)/2+{position_x:.9}:y=(H-h)/2+{position_y:.9}:shortest=1:format=auto[{output_label}]",
         left = transform.crop_left,
         right = transform.crop_right,
         top = transform.crop_top,
@@ -56,6 +57,36 @@ pub fn ffmpeg_clip_transform_filter(
         position_y = transform.position_y,
     );
     Ok(filter)
+}
+
+/// Compiles a transform whose transparent canvas has an exact finite duration.
+/// This form is used for frame-sized export segments so concat observes EOF.
+///
+/// # Errors
+///
+/// Returns [`ClipTransformFilterError`] when the output dimensions, transform,
+/// duration, or frame rate cannot produce a valid filter graph.
+pub fn ffmpeg_timed_clip_transform_filter(
+    input_label: &str,
+    output_label: &str,
+    width: u32,
+    height: u32,
+    transform: ClipTransform,
+    duration: RationalTime,
+    frame_rate: RationalTime,
+) -> Result<String, ClipTransformFilterError> {
+    let filter = ffmpeg_clip_transform_filter(input_label, output_label, width, height, transform)?;
+    if transform == ClipTransform::default() {
+        return Ok(filter);
+    }
+    let canvas = format!("color=c=black@0:s={width}x{height},format=rgba");
+    let finite_canvas = format!(
+        "color=c=black@0:s={width}x{height}:r={}/{}:d={:.9},format=rgba",
+        frame_rate.value(),
+        frame_rate.timescale(),
+        duration.as_seconds_f64(),
+    );
+    Ok(filter.replacen(&canvas, &finite_canvas, 1))
 }
 
 /// Compiles a clip transform and composites its transparent result over the

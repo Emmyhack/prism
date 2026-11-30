@@ -1,7 +1,173 @@
 use super::{Command, CommandEngine, CommandError, CommandRegistry, Event};
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
-use prism_project::{ClipTransform, Project, ProxySourceFingerprint, TrackKind, TransitionKind};
+use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
+use prism_project::{
+    AnimatedProperty, ClipTransform, KeyframeInterpolation, Project, ProxySourceFingerprint,
+    RgbaColor, Title, TitleAlignment, TitleFontWeight, TrackKind, TransitionKind,
+};
 use prism_timeline::{RationalTime, TimeError};
+
+fn title(id: TitleId, text: &str, start: RationalTime) -> Result<Title, TimeError> {
+    Ok(Title {
+        id,
+        text: text.to_owned(),
+        font_family: "Inter".to_owned(),
+        font_size: 64.0,
+        font_weight: TitleFontWeight::Bold,
+        alignment: TitleAlignment::Center,
+        fill: RgbaColor {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        },
+        stroke: None,
+        background: None,
+        start,
+        duration: RationalTime::new(2, 1)?,
+    })
+}
+
+#[test]
+fn sequence_canvas_command_is_validated_and_undoable() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Canvas");
+    let sequence_id = SequenceId::new();
+    CommandEngine::execute(
+        &mut project,
+        Command::CreateSequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+        },
+    )?;
+    let outcome = CommandEngine::execute_transaction(
+        &mut project,
+        "Set canvas",
+        vec![Command::SetSequenceCanvas {
+            sequence_id,
+            canvas: prism_project::SequenceCanvas::new(1_280, 720)?,
+        }],
+    )?;
+    assert_eq!(
+        project.sequence_canvas(sequence_id),
+        Some(prism_project::SequenceCanvas::new(1_280, 720)?)
+    );
+    let redo = outcome.undo.apply(&mut project)?;
+    assert_eq!(
+        project.sequence_canvas(sequence_id),
+        Some(prism_project::DEFAULT_SEQUENCE_CANVAS)
+    );
+    let _undo = redo.apply(&mut project)?;
+    assert_eq!(
+        project.sequence_canvas(sequence_id),
+        Some(prism_project::SequenceCanvas::new(1_280, 720)?)
+    );
+    Ok(())
+}
+
+#[test]
+fn title_commands_validate_order_update_delete_and_undo() -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut project = Project::new("Test");
+    let sequence_id = SequenceId::new();
+    CommandEngine::execute(
+        &mut project,
+        Command::CreateSequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+        },
+    )?;
+    let later_id = TitleId::new();
+    let earlier_id = TitleId::new();
+    CommandEngine::execute(
+        &mut project,
+        Command::AddTitle {
+            sequence_id,
+            title: title(later_id, "Later", RationalTime::new(3, 1)?)?,
+        },
+    )?;
+    CommandEngine::execute(
+        &mut project,
+        Command::AddTitle {
+            sequence_id,
+            title: title(earlier_id, "Earlier", RationalTime::new(1, 1)?)?,
+        },
+    )?;
+    assert_eq!(project.sequences[&sequence_id].titles[0].id, earlier_id);
+    let outcome = CommandEngine::execute_transaction(
+        &mut project,
+        "Update title",
+        vec![Command::UpdateTitle {
+            sequence_id,
+            title: title(earlier_id, "Updated", RationalTime::new(4, 1)?)?,
+        }],
+    )?;
+    assert_eq!(project.sequences[&sequence_id].titles[1].text, "Updated");
+    outcome.undo.apply(&mut project)?;
+    assert_eq!(project.sequences[&sequence_id].titles[0].text, "Earlier");
+    CommandEngine::execute(
+        &mut project,
+        Command::DeleteTitle {
+            sequence_id,
+            title_id: earlier_id,
+        },
+    )?;
+    assert_eq!(project.sequences[&sequence_id].titles.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn title_commands_reject_invalid_duplicate_and_missing_values()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Test");
+    let sequence_id = SequenceId::new();
+    CommandEngine::execute(
+        &mut project,
+        Command::CreateSequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+        },
+    )?;
+    let id = TitleId::new();
+    let valid = title(id, "Title", RationalTime::ZERO)?;
+    CommandEngine::execute(
+        &mut project,
+        Command::AddTitle {
+            sequence_id,
+            title: valid.clone(),
+        },
+    )?;
+    assert_eq!(
+        CommandEngine::execute(
+            &mut project,
+            Command::AddTitle {
+                sequence_id,
+                title: valid
+            }
+        ),
+        Err(CommandError::DuplicateId)
+    );
+    let invalid = title(TitleId::new(), "   ", RationalTime::ZERO)?;
+    assert_eq!(
+        CommandEngine::execute(
+            &mut project,
+            Command::AddTitle {
+                sequence_id,
+                title: invalid
+            }
+        ),
+        Err(CommandError::InvalidTitle)
+    );
+    assert_eq!(
+        CommandEngine::execute(
+            &mut project,
+            Command::DeleteTitle {
+                sequence_id,
+                title_id: TitleId::new()
+            }
+        ),
+        Err(CommandError::TitleNotFound)
+    );
+    Ok(())
+}
 
 #[test]
 fn registry_exposes_stable_descriptors_and_context_predicates() -> Result<(), CommandError> {
@@ -548,6 +714,94 @@ fn clip_transform_is_validated_and_undoable() -> Result<(), Box<dyn std::error::
         project.sequences[&sequence_id].tracks[0].clips[0].transform,
         transform
     );
+    Ok(())
+}
+
+#[test]
+fn clip_keyframes_are_typed_evaluated_and_undoable() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Keyframes");
+    let media_id = MediaAssetId::new();
+    let sequence_id = SequenceId::new();
+    let track_id = TrackId::new();
+    let clip_id = ClipId::new();
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Build",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: "source.mov".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind: TrackKind::Video,
+            },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: clip_id,
+                media_id,
+                timeline_start: RationalTime::ZERO,
+                source_start: RationalTime::ZERO,
+                source_duration: RationalTime::from_integer(2),
+            },
+        ],
+    )?;
+    let outcome = CommandEngine::execute_transaction(
+        &mut project,
+        "Animate opacity",
+        vec![
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property: AnimatedProperty::Opacity,
+                time: RationalTime::ZERO,
+                value: 0.0,
+                interpolation: KeyframeInterpolation::EaseIn,
+            },
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property: AnimatedProperty::Opacity,
+                time: RationalTime::from_integer(1),
+                value: 1.0,
+                interpolation: KeyframeInterpolation::Linear,
+            },
+        ],
+    )?;
+    let clip = &project.sequences[&sequence_id].tracks[0].clips[0];
+    assert!(
+        (project.evaluate_clip_property(clip, AnimatedProperty::Opacity, RationalTime::new(1, 2)?)
+            - 0.25)
+            .abs()
+            < 1e-6
+    );
+    let redo = outcome.undo.apply(&mut project)?;
+    assert!(project.clip_keyframes(clip_id).is_empty());
+    let _undo = redo.apply(&mut project)?;
+    assert_eq!(project.clip_keyframes(clip_id).len(), 2);
+    assert!(matches!(
+        CommandEngine::execute(
+            &mut project,
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property: AnimatedProperty::Opacity,
+                time: RationalTime::from_integer(2),
+                value: 0.5,
+                interpolation: KeyframeInterpolation::Linear,
+            }
+        ),
+        Err(CommandError::InvalidKeyframe)
+    ));
     Ok(())
 }
 

@@ -289,6 +289,7 @@ fn inspection_json_preserves_ids_order_and_exact_times() -> Result<(), Box<dyn s
                 label: "Beat".to_owned(),
             }],
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,

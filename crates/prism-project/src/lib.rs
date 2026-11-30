@@ -3,8 +3,12 @@
 mod multicam;
 
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
+pub use prism_effects::KeyframeInterpolation;
 
-use prism_core::{ClipId, MarkerId, MediaAssetId, ProjectId, SequenceId, TrackId, TransitionId};
+use prism_core::{
+    ClipId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId, TransitionId,
+};
+use prism_effects::{AutomationCurve, Keyframe};
 use prism_timeline::{RationalTime, TimeError};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
@@ -14,6 +18,96 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 
 /// Default sequence rate used for projects created without explicit settings.
 pub const DEFAULT_SEQUENCE_FRAME_RATE: RationalTime = RationalTime::from_integer(30);
+
+/// Default full-HD sequence canvas used by migrated and newly created projects.
+pub const DEFAULT_SEQUENCE_CANVAS: SequenceCanvas = SequenceCanvas {
+    width: 1_920,
+    height: 1_080,
+};
+
+/// Scalar clip property supported by reusable keyframe automation.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum AnimatedProperty {
+    /// Horizontal translation in output pixels.
+    PositionX,
+    /// Vertical translation in output pixels.
+    PositionY,
+    /// Horizontal scale multiplier.
+    ScaleX,
+    /// Vertical scale multiplier.
+    ScaleY,
+    /// Clockwise rotation in degrees.
+    Rotation,
+    /// Normalized visual opacity.
+    Opacity,
+    /// Linear audio gain multiplier.
+    AudioGain,
+}
+
+/// One persisted scalar keyframe at clip-local exact time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PropertyKeyframe {
+    /// Property controlled by this keyframe.
+    pub property: AnimatedProperty,
+    /// Exact time relative to the clip start.
+    pub time: RationalTime,
+    /// Scalar value at this time.
+    pub value: f32,
+    /// Interpolation used from this keyframe to the next.
+    pub interpolation: KeyframeInterpolation,
+}
+
+impl PropertyKeyframe {
+    /// Returns whether this keyframe has valid time and property-specific value.
+    #[must_use]
+    pub fn is_valid(self) -> bool {
+        self.time.is_non_negative()
+            && self.value.is_finite()
+            && match self.property {
+                AnimatedProperty::ScaleX | AnimatedProperty::ScaleY => self.value > 0.0,
+                AnimatedProperty::Opacity => (0.0..=1.0).contains(&self.value),
+                AnimatedProperty::AudioGain => self.value >= 0.0,
+                AnimatedProperty::PositionX
+                | AnimatedProperty::PositionY
+                | AnimatedProperty::Rotation => true,
+            }
+    }
+}
+
+/// Authoritative output-pixel coordinate space for a sequence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SequenceCanvas {
+    /// Canvas width in pixels.
+    pub width: u32,
+    /// Canvas height in pixels.
+    pub height: u32,
+}
+
+impl SequenceCanvas {
+    /// Creates a positive canvas whose pixel count fits the render safety cap.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectValidationError::InvalidSequenceCanvas`] for zero,
+    /// overflowing, or excessively large dimensions.
+    pub fn new(width: u32, height: u32) -> Result<Self, ProjectValidationError> {
+        let canvas = Self { width, height };
+        if !canvas.is_valid() {
+            return Err(ProjectValidationError::InvalidSequenceCanvas);
+        }
+        Ok(canvas)
+    }
+
+    /// Returns whether dimensions are positive and within the render safety cap.
+    #[must_use]
+    pub fn is_valid(self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && u64::from(self.width)
+                .checked_mul(u64::from(self.height))
+                .is_some_and(|pixels| pixels <= 134_217_728)
+    }
+}
 
 /// A Prism project aggregate.
 #[derive(Clone, Debug)]
@@ -29,6 +123,8 @@ pub struct Project {
     /// Editable sequences.
     pub sequences: BTreeMap<SequenceId, Sequence>,
     sequence_frame_rates: BTreeMap<SequenceId, RationalTime>,
+    sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
+    clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     revision: u64,
 }
 
@@ -43,6 +139,8 @@ impl Project {
             media: BTreeMap::new(),
             sequences: BTreeMap::new(),
             sequence_frame_rates: BTreeMap::new(),
+            sequence_canvases: BTreeMap::new(),
+            clip_keyframes: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -67,6 +165,8 @@ impl Project {
             media: state.media,
             sequences: state.sequences,
             sequence_frame_rates: state.sequence_frame_rates,
+            sequence_canvases: state.sequence_canvases,
+            clip_keyframes: state.clip_keyframes,
             revision: state.revision,
         };
         project.validate()?;
@@ -77,6 +177,81 @@ impl Project {
     #[must_use]
     pub const fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Returns ordered keyframes for one clip.
+    #[must_use]
+    pub fn clip_keyframes(&self, clip_id: ClipId) -> &[PropertyKeyframe] {
+        self.clip_keyframes.get(&clip_id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Iterates clips that own persisted keyframes.
+    pub fn keyed_clips(&self) -> impl Iterator<Item = (ClipId, &[PropertyKeyframe])> {
+        self.clip_keyframes
+            .iter()
+            .map(|(clip_id, keyframes)| (*clip_id, keyframes.as_slice()))
+    }
+
+    /// Replaces the complete validated keyframe set for one clip.
+    pub fn set_clip_keyframes(&mut self, clip_id: ClipId, keyframes: Vec<PropertyKeyframe>) {
+        if keyframes.is_empty() {
+            self.clip_keyframes.remove(&clip_id);
+        } else {
+            self.clip_keyframes.insert(clip_id, keyframes);
+        }
+    }
+
+    /// Removes all automation owned by a deleted clip.
+    pub fn remove_clip_keyframes(&mut self, clip_id: ClipId) {
+        self.clip_keyframes.remove(&clip_id);
+    }
+
+    /// Evaluates a keyed property at clip-local time, falling back to static state.
+    #[must_use]
+    pub fn evaluate_clip_property(
+        &self,
+        clip: &Clip,
+        property: AnimatedProperty,
+        local_time: RationalTime,
+    ) -> f32 {
+        let fallback = match property {
+            AnimatedProperty::PositionX => clip.transform.position_x,
+            AnimatedProperty::PositionY => clip.transform.position_y,
+            AnimatedProperty::ScaleX => clip.transform.scale_x,
+            AnimatedProperty::ScaleY => clip.transform.scale_y,
+            AnimatedProperty::Rotation => clip.transform.rotation_degrees,
+            AnimatedProperty::Opacity => clip.transform.opacity,
+            AnimatedProperty::AudioGain => 1.0,
+        };
+        let keyframes = self.clip_keyframes(clip.id).iter().filter_map(|keyframe| {
+            (keyframe.property == property).then_some(Keyframe {
+                time: keyframe.time,
+                value: keyframe.value,
+                interpolation: keyframe.interpolation,
+            })
+        });
+        AutomationCurve::from_keyframes(keyframes)
+            .ok()
+            .and_then(|curve| curve.evaluate(local_time))
+            .unwrap_or(fallback)
+    }
+
+    /// Evaluates all currently keyframeable visual properties for one clip.
+    #[must_use]
+    pub fn evaluate_clip_transform(&self, clip: &Clip, local_time: RationalTime) -> ClipTransform {
+        ClipTransform {
+            position_x: self.evaluate_clip_property(clip, AnimatedProperty::PositionX, local_time),
+            position_y: self.evaluate_clip_property(clip, AnimatedProperty::PositionY, local_time),
+            scale_x: self.evaluate_clip_property(clip, AnimatedProperty::ScaleX, local_time),
+            scale_y: self.evaluate_clip_property(clip, AnimatedProperty::ScaleY, local_time),
+            rotation_degrees: self.evaluate_clip_property(
+                clip,
+                AnimatedProperty::Rotation,
+                local_time,
+            ),
+            opacity: self.evaluate_clip_property(clip, AnimatedProperty::Opacity, local_time),
+            ..clip.transform
+        }
     }
 
     /// Returns the exact frames-per-second setting for a sequence.
@@ -96,6 +271,44 @@ impl Project {
         let rate = self.sequence_frame_rate(sequence_id)?;
         let scale = u32::try_from(rate.value()).ok()?;
         RationalTime::new(i64::from(rate.timescale()), scale).ok()
+    }
+
+    /// Returns the authoritative output-pixel canvas for a sequence.
+    #[must_use]
+    pub fn sequence_canvas(&self, sequence_id: SequenceId) -> Option<SequenceCanvas> {
+        self.sequences.get(&sequence_id).map(|_| {
+            self.sequence_canvases
+                .get(&sequence_id)
+                .copied()
+                .unwrap_or(DEFAULT_SEQUENCE_CANVAS)
+        })
+    }
+
+    /// Sets the output-pixel canvas for an existing sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns a validation error for an orphan setting or invalid dimensions.
+    pub fn set_sequence_canvas(
+        &mut self,
+        sequence_id: SequenceId,
+        canvas: SequenceCanvas,
+    ) -> Result<(), ProjectValidationError> {
+        if !self.sequences.contains_key(&sequence_id) {
+            return Err(ProjectValidationError::SequenceSettingOrphan);
+        }
+        if !canvas.is_valid() {
+            return Err(ProjectValidationError::InvalidSequenceCanvas);
+        }
+        self.sequence_canvases.insert(sequence_id, canvas);
+        Ok(())
+    }
+
+    /// Iterates explicitly stored sequence canvas settings.
+    pub fn sequence_canvases(&self) -> impl Iterator<Item = (SequenceId, SequenceCanvas)> + '_ {
+        self.sequence_canvases
+            .iter()
+            .map(|(sequence_id, canvas)| (*sequence_id, *canvas))
     }
 
     /// Sets the exact frames-per-second setting for an existing sequence.
@@ -148,16 +361,21 @@ impl Project {
         if self.name.trim().is_empty() {
             return Err(ProjectValidationError::EmptyName { object: "project" }.into());
         }
-        let mut track_ids = BTreeSet::new();
-        let mut clip_ids = BTreeSet::new();
-        let mut marker_ids = BTreeSet::new();
-        let mut transition_ids = BTreeSet::new();
+        let mut ids = ValidationIds::default();
         for (sequence_id, frame_rate) in &self.sequence_frame_rates {
             if !self.sequences.contains_key(sequence_id) {
                 return Err(ProjectValidationError::SequenceSettingOrphan.into());
             }
             if !frame_rate.is_positive() || *frame_rate > RationalTime::from_integer(1_000) {
                 return Err(ProjectValidationError::InvalidSequenceFrameRate.into());
+            }
+        }
+        for (sequence_id, canvas) in &self.sequence_canvases {
+            if !self.sequences.contains_key(sequence_id) {
+                return Err(ProjectValidationError::SequenceSettingOrphan.into());
+            }
+            if !canvas.is_valid() {
+                return Err(ProjectValidationError::InvalidSequenceCanvas.into());
             }
         }
         for (asset_key, asset) in &self.media {
@@ -191,18 +409,47 @@ impl Project {
             }
         }
         for (sequence_key, sequence) in &self.sequences {
-            validate_sequence(
-                *sequence_key,
-                sequence,
-                &self.media,
-                &mut track_ids,
-                &mut clip_ids,
-                &mut marker_ids,
-                &mut transition_ids,
-            )?;
+            validate_sequence(*sequence_key, sequence, &self.media, &mut ids)?;
+        }
+        for (clip_id, keyframes) in &self.clip_keyframes {
+            let clip = self
+                .sequences
+                .values()
+                .flat_map(|sequence| &sequence.tracks)
+                .flat_map(|track| &track.clips)
+                .find(|clip| clip.id == *clip_id)
+                .ok_or(ProjectValidationError::KeyframeClipMissing {
+                    clip_id: clip_id.as_uuid().to_string(),
+                })?;
+            let mut previous = None;
+            for keyframe in keyframes {
+                if !keyframe.is_valid() || keyframe.time >= clip.source_duration {
+                    return Err(ProjectValidationError::InvalidKeyframe {
+                        clip_id: clip_id.as_uuid().to_string(),
+                    }
+                    .into());
+                }
+                let key = (keyframe.property, keyframe.time);
+                if previous.is_some_and(|previous| previous >= key) {
+                    return Err(ProjectValidationError::KeyframeOrder {
+                        clip_id: clip_id.as_uuid().to_string(),
+                    }
+                    .into());
+                }
+                previous = Some(key);
+            }
         }
         Ok(())
     }
+}
+
+#[derive(Default)]
+struct ValidationIds {
+    tracks: BTreeSet<TrackId>,
+    clips: BTreeSet<ClipId>,
+    markers: BTreeSet<MarkerId>,
+    transitions: BTreeSet<TransitionId>,
+    titles: BTreeSet<TitleId>,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -210,10 +457,7 @@ fn validate_sequence(
     key: SequenceId,
     sequence: &Sequence,
     media: &BTreeMap<MediaAssetId, MediaAsset>,
-    track_ids: &mut BTreeSet<TrackId>,
-    clip_ids: &mut BTreeSet<ClipId>,
-    marker_ids: &mut BTreeSet<MarkerId>,
-    transition_ids: &mut BTreeSet<TransitionId>,
+    ids: &mut ValidationIds,
 ) -> Result<(), ProjectError> {
     if key != sequence.id {
         return Err(ProjectValidationError::KeyMismatch { object: "sequence" }.into());
@@ -223,7 +467,7 @@ fn validate_sequence(
     }
     let mut previous_marker_time = None;
     for marker in &sequence.markers {
-        if !marker_ids.insert(marker.id) {
+        if !ids.markers.insert(marker.id) {
             return Err(ProjectValidationError::DuplicateId { object: "marker" }.into());
         }
         if marker.label.trim().is_empty() {
@@ -240,11 +484,27 @@ fn validate_sequence(
         }
         previous_marker_time = Some(marker.time);
     }
+    let mut previous_title_start = None;
+    for title in &sequence.titles {
+        if !ids.titles.insert(title.id) {
+            return Err(ProjectValidationError::DuplicateId { object: "title" }.into());
+        }
+        if !title.is_valid() {
+            return Err(ProjectValidationError::InvalidTitle {
+                title_id: title.id.as_uuid().to_string(),
+            }
+            .into());
+        }
+        if previous_title_start.is_some_and(|start| title.start < start) {
+            return Err(ProjectValidationError::TitleOrder.into());
+        }
+        previous_title_start = Some(title.start);
+    }
     for track in &sequence.tracks {
-        if !track_ids.insert(track.id) {
+        if !ids.tracks.insert(track.id) {
             return Err(ProjectValidationError::DuplicateId { object: "track" }.into());
         }
-        validate_track(track, media, clip_ids)?;
+        validate_track(track, media, &mut ids.clips)?;
     }
     let clip_ids_in_sequence = sequence
         .tracks
@@ -252,7 +512,7 @@ fn validate_sequence(
         .flat_map(|track| track.clips.iter().map(|clip| clip.id))
         .collect::<BTreeSet<_>>();
     for transition in &sequence.transitions {
-        if !transition_ids.insert(transition.id) {
+        if !ids.transitions.insert(transition.id) {
             return Err(ProjectValidationError::DuplicateId {
                 object: "transition",
             }
@@ -386,6 +646,10 @@ pub struct RestoredProject {
     pub sequences: BTreeMap<SequenceId, Sequence>,
     /// Exact frames-per-second settings keyed by sequence.
     pub sequence_frame_rates: BTreeMap<SequenceId, RationalTime>,
+    /// Output-pixel canvas settings keyed by sequence.
+    pub sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
+    /// Ordered scalar keyframes keyed by their owning clip.
+    pub clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
 }
 
 /// A nondestructive reference to source media.
@@ -437,6 +701,8 @@ pub struct Sequence {
     pub markers: Vec<Marker>,
     /// Nondestructive transitions between adjacent clips.
     pub transitions: Vec<Transition>,
+    /// Ordered timed text overlays.
+    pub titles: Vec<Title>,
     /// Ordered tracks.
     pub tracks: Vec<Track>,
 }
@@ -475,6 +741,12 @@ impl Sequence {
                 }
             }
         }
+        for title in &self.titles {
+            let title_end = title.start.checked_add(title.duration)?;
+            if title_end > end {
+                end = title_end;
+            }
+        }
         Ok(end)
     }
 
@@ -508,6 +780,103 @@ pub struct Marker {
     pub time: RationalTime,
     /// User-visible marker label.
     pub label: String,
+}
+
+/// Horizontal text alignment within the output frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TitleAlignment {
+    /// Align text to the left edge.
+    Left,
+    /// Center text horizontally.
+    Center,
+    /// Align text to the right edge.
+    Right,
+}
+
+/// Supported title font weights.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TitleFontWeight {
+    /// Regular font face.
+    Regular,
+    /// Bold font face.
+    Bold,
+}
+
+/// Normalized, non-premultiplied RGBA color.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RgbaColor {
+    /// Red channel.
+    pub red: f32,
+    /// Green channel.
+    pub green: f32,
+    /// Blue channel.
+    pub blue: f32,
+    /// Alpha channel.
+    pub alpha: f32,
+}
+
+impl RgbaColor {
+    /// Returns whether all channels are finite and normalized.
+    #[must_use]
+    pub fn is_valid(self) -> bool {
+        [self.red, self.green, self.blue, self.alpha]
+            .into_iter()
+            .all(|channel| channel.is_finite() && (0.0..=1.0).contains(&channel))
+    }
+}
+
+/// Simple outline rendered around title glyphs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitleStroke {
+    /// Outline color.
+    pub color: RgbaColor,
+    /// Outline width in output pixels.
+    pub width: f32,
+}
+
+/// A timed text overlay owned by a sequence.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Title {
+    /// Stable title identifier.
+    pub id: TitleId,
+    /// Text displayed by the title.
+    pub text: String,
+    /// Font family requested at render time.
+    pub font_family: String,
+    /// Font size in output pixels.
+    pub font_size: f32,
+    /// Font weight.
+    pub font_weight: TitleFontWeight,
+    /// Horizontal alignment.
+    pub alignment: TitleAlignment,
+    /// Glyph fill color.
+    pub fill: RgbaColor,
+    /// Optional glyph outline.
+    pub stroke: Option<TitleStroke>,
+    /// Optional full text-box background color.
+    pub background: Option<RgbaColor>,
+    /// Exact start in sequence time.
+    pub start: RationalTime,
+    /// Exact visible duration.
+    pub duration: RationalTime,
+}
+
+impl Title {
+    /// Returns whether text, timing, typography, and colors are renderable.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        !self.text.trim().is_empty()
+            && !self.font_family.trim().is_empty()
+            && self.font_size.is_finite()
+            && self.font_size > 0.0
+            && self.start.is_non_negative()
+            && self.duration.is_positive()
+            && self.fill.is_valid()
+            && self.stroke.is_none_or(|stroke| {
+                stroke.color.is_valid() && stroke.width.is_finite() && stroke.width > 0.0
+            })
+            && self.background.is_none_or(RgbaColor::is_valid)
+    }
 }
 
 /// Supported timeline transition type.
@@ -744,6 +1113,9 @@ pub enum ProjectValidationError {
     /// A sequence frame rate is zero, negative, or outside the supported bound.
     #[error("sequence frame rate must be positive and no greater than 1000 fps")]
     InvalidSequenceFrameRate,
+    /// A sequence canvas is zero, overflowing, or beyond the render safety cap.
+    #[error("sequence canvas dimensions are invalid or exceed the render safety cap")]
+    InvalidSequenceCanvas,
     /// A user-visible object name is blank.
     #[error("{object} name must not be empty")]
     EmptyName {
@@ -798,6 +1170,33 @@ pub enum ProjectValidationError {
         /// Invalid clip identifier.
         clip_id: String,
     },
+    /// Keyframe state references a clip absent from the project.
+    #[error("keyframes reference missing clip {clip_id}")]
+    KeyframeClipMissing {
+        /// Missing clip identifier.
+        clip_id: String,
+    },
+    /// A keyframe has invalid time or value for its property.
+    #[error("clip {clip_id} has an invalid keyframe")]
+    InvalidKeyframe {
+        /// Invalid clip identifier.
+        clip_id: String,
+    },
+    /// Clip keyframes are duplicated or not ordered by property and time.
+    #[error("clip {clip_id} keyframes are not strictly ordered")]
+    KeyframeOrder {
+        /// Invalid clip identifier.
+        clip_id: String,
+    },
+    /// A title contained invalid text, timing, typography, or colors.
+    #[error("title {title_id} contains invalid values")]
+    InvalidTitle {
+        /// Invalid title identifier.
+        title_id: String,
+    },
+    /// Titles were not stored in nondecreasing start-time order.
+    #[error("sequence titles are not ordered by start time")]
+    TitleOrder,
     /// Track clips were not chronological or occupied intersecting ranges.
     #[error("track {track_id} clips are out of order or overlap")]
     ClipOrderOrOverlap {
@@ -880,6 +1279,7 @@ mod tests {
                 name: "Main".to_owned(),
                 markers: Vec::new(),
                 transitions: Vec::new(),
+                titles: Vec::new(),
                 tracks: vec![Track {
                     id: TrackId::new(),
                     kind: TrackKind::Video,
@@ -914,6 +1314,7 @@ mod tests {
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,
@@ -960,6 +1361,7 @@ mod tests {
                 name: "Main".to_owned(),
                 markers: Vec::new(),
                 transitions: Vec::new(),
+                titles: Vec::new(),
                 tracks: vec![Track {
                     id: TrackId::new(),
                     kind: TrackKind::Video,
@@ -1020,6 +1422,7 @@ mod tests {
                     },
                 ],
                 transitions: Vec::new(),
+                titles: Vec::new(),
                 tracks: Vec::new(),
             },
         );

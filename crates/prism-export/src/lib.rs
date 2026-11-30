@@ -457,7 +457,7 @@ pub struct ExportReport {
 }
 
 /// One exact segment in a single-video-track export plan.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SequenceExportSegment {
     /// Transparent/black sequence time without a clip on the selected track.
     Gap {
@@ -478,11 +478,13 @@ pub enum SequenceExportSegment {
         source_start: RationalTime,
         /// Exact source/sequence duration before retiming exists.
         duration: RationalTime,
+        /// Evaluated linear audio gain for this segment.
+        gain: f32,
     },
 }
 
 /// Deterministic export interpretation of one video track.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SingleTrackExportPlan {
     /// Source sequence.
     pub sequence_id: SequenceId,
@@ -495,7 +497,7 @@ pub struct SingleTrackExportPlan {
 }
 
 /// Deterministic export interpretation of one audio track.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SingleAudioTrackExportPlan {
     /// Source sequence.
     pub sequence_id: SequenceId,
@@ -550,6 +552,23 @@ pub enum ExportError {
     /// Explicit sequence output dimensions or frame rate were invalid.
     #[error("sequence export video settings are invalid")]
     InvalidVideoSettings,
+    /// Requested dimensions do not match the sequence's persisted canvas.
+    #[error(
+        "export dimensions {requested_width}x{requested_height} do not match sequence canvas {canvas_width}x{canvas_height}"
+    )]
+    SequenceCanvasMismatch {
+        /// Persisted canvas width.
+        canvas_width: u32,
+        /// Persisted canvas height.
+        canvas_height: u32,
+        /// Requested export width.
+        requested_width: u32,
+        /// Requested export height.
+        requested_height: u32,
+    },
+    /// Shared title layout or rasterization failed.
+    #[error("title rendering failed: {0}")]
+    TitleRender(#[from] prism_render::TitleRenderError),
     /// Input source does not exist as a regular file.
     #[error("export source is not a regular file: {0}")]
     InvalidSource(PathBuf),
@@ -647,6 +666,7 @@ pub fn plan_single_video_track(
             timeline_start: clip.timeline_start,
             source_start: clip.source_start,
             duration: clip.source_duration,
+            gain: 1.0,
         });
         cursor = clip.timeline_start.checked_add(clip.source_duration)?;
     }
@@ -700,13 +720,44 @@ pub fn plan_single_audio_track(
                 duration: clip.timeline_start.checked_sub(cursor)?,
             });
         }
-        segments.push(SequenceExportSegment::Clip {
-            clip_id: clip.id,
-            media_id: clip.media_id,
-            timeline_start: clip.timeline_start,
-            source_start: clip.source_start,
-            duration: clip.source_duration,
-        });
+        if project
+            .clip_keyframes(clip.id)
+            .iter()
+            .any(|keyframe| keyframe.property == prism_project::AnimatedProperty::AudioGain)
+        {
+            let frame_duration = project
+                .sequence_frame_duration(sequence_id)
+                .ok_or(ExportError::InvalidTrackLayout)?;
+            let mut elapsed = RationalTime::ZERO;
+            while elapsed < clip.source_duration {
+                let duration = clip
+                    .source_duration
+                    .checked_sub(elapsed)?
+                    .min(frame_duration);
+                segments.push(SequenceExportSegment::Clip {
+                    clip_id: clip.id,
+                    media_id: clip.media_id,
+                    timeline_start: clip.timeline_start.checked_add(elapsed)?,
+                    source_start: clip.source_start.checked_add(elapsed)?,
+                    duration,
+                    gain: project.evaluate_clip_property(
+                        clip,
+                        prism_project::AnimatedProperty::AudioGain,
+                        elapsed,
+                    ),
+                });
+                elapsed = elapsed.checked_add(duration)?;
+            }
+        } else {
+            segments.push(SequenceExportSegment::Clip {
+                clip_id: clip.id,
+                media_id: clip.media_id,
+                timeline_start: clip.timeline_start,
+                source_start: clip.source_start,
+                duration: clip.source_duration,
+                gain: 1.0,
+            });
+        }
         cursor = clip.timeline_start.checked_add(clip.source_duration)?;
     }
     Ok(SingleAudioTrackExportPlan {
@@ -730,12 +781,22 @@ pub fn build_audio_concat_filter(plan: &SingleAudioTrackExportPlan, input_offset
         return "anullsrc=r=48000:cl=stereo,atrim=duration=0[outa]".to_owned();
     }
     let mut filter = String::new();
-    for (segment_index, _) in plan.segments.iter().enumerate() {
+    for (segment_index, segment) in plan.segments.iter().enumerate() {
         let input_index = input_offset + segment_index;
-        let _ = write!(
-            filter,
-            "[{input_index}:a:0]aresample=async=1:first_pts=0,asetpts=PTS-STARTPTS[a{segment_index}];"
-        );
+        match segment {
+            SequenceExportSegment::Clip { gain, .. } => {
+                let _ = write!(
+                    filter,
+                    "[{input_index}:a:0]aresample=async=1:first_pts=0,volume={gain:.9},asetpts=PTS-STARTPTS[a{segment_index}];"
+                );
+            }
+            SequenceExportSegment::Gap { .. } => {
+                let _ = write!(
+                    filter,
+                    "[{input_index}:a:0]aresample=async=1:first_pts=0,asetpts=PTS-STARTPTS[a{segment_index}];"
+                );
+            }
+        }
     }
     for segment_index in 0..plan.segments.len() {
         let _ = write!(filter, "[a{segment_index}]");

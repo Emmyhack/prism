@@ -7,7 +7,8 @@ use super::{
 };
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId, TransitionId};
 use prism_project::{
-    Clip, MediaAsset, Project, Sequence, Track, TrackKind, Transition, TransitionKind,
+    AnimatedProperty, Clip, KeyframeInterpolation, MediaAsset, Project, PropertyKeyframe, Sequence,
+    Track, TrackKind, Transition, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use std::{fs, path::PathBuf};
@@ -187,6 +188,7 @@ fn pre_cancelled_track_export_does_not_launch_encoder() -> Result<(), Box<dyn st
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,
@@ -299,6 +301,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,
@@ -345,6 +348,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
             timeline_start: RationalTime::new(1, 1)?,
             source_start: RationalTime::new(10, 1)?,
             duration: RationalTime::new(2, 1)?,
+            gain: 1.0,
         }
     );
     assert_eq!(
@@ -362,6 +366,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
             timeline_start: RationalTime::new(4, 1)?,
             source_start: RationalTime::new(20, 1)?,
             duration: RationalTime::new(1, 1)?,
+            gain: 1.0,
         }
     );
     Ok(())
@@ -398,6 +403,7 @@ fn sequence_plan_refuses_to_silently_drop_transitions() -> Result<(), Box<dyn st
                 alignment: prism_project::TransitionAlignment::Centered,
                 kind: TransitionKind::Dissolve,
             }],
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,
@@ -445,6 +451,7 @@ fn sequence_plan_rejects_audio_track() {
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Audio,
@@ -485,6 +492,7 @@ fn audio_sequence_plan_preserves_trims_and_silence_gaps() -> Result<(), Box<dyn 
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Audio,
@@ -521,6 +529,7 @@ fn audio_sequence_plan_preserves_trims_and_silence_gaps() -> Result<(), Box<dyn 
             timeline_start: RationalTime::new(2, 1)?,
             source_start: RationalTime::new(7, 1)?,
             duration: RationalTime::new(3, 2)?,
+            gain: 1.0,
         }
     );
     Ok(())
@@ -538,6 +547,7 @@ fn audio_sequence_plan_rejects_muted_track() {
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Audio,
@@ -571,13 +581,14 @@ fn audio_filter_labels_inputs_and_concatenates_segments() -> Result<(), Box<dyn 
                 timeline_start: RationalTime::new(1, 1)?,
                 source_start: RationalTime::ZERO,
                 duration: RationalTime::new(2, 1)?,
+                gain: 1.0,
             },
         ],
         duration: RationalTime::new(3, 1)?,
     };
     assert_eq!(
         build_audio_concat_filter(&plan, 4),
-        "[4:a:0]aresample=async=1:first_pts=0,asetpts=PTS-STARTPTS[a0];[5:a:0]aresample=async=1:first_pts=0,asetpts=PTS-STARTPTS[a1];[a0][a1]concat=n=2:v=0:a=1[outa]"
+        "[4:a:0]aresample=async=1:first_pts=0,asetpts=PTS-STARTPTS[a0];[5:a:0]aresample=async=1:first_pts=0,volume=1.000000000,asetpts=PTS-STARTPTS[a1];[a0][a1]concat=n=2:v=0:a=1[outa]"
     );
     let empty = super::SingleAudioTrackExportPlan {
         sequence_id: SequenceId::new(),
@@ -589,6 +600,81 @@ fn audio_filter_labels_inputs_and_concatenates_segments() -> Result<(), Box<dyn 
         build_audio_concat_filter(&empty, 0),
         "anullsrc=r=48000:cl=stereo,atrim=duration=0[outa]"
     );
+    Ok(())
+}
+
+#[test]
+fn audio_sequence_plan_samples_keyframed_gain_at_frame_boundaries()
+-> Result<(), Box<dyn std::error::Error>> {
+    let media_id = MediaAssetId::new();
+    let sequence_id = SequenceId::new();
+    let track_id = TrackId::new();
+    let clip_id = ClipId::new();
+    let mut project = Project::new("Keyframed audio");
+    project.media.insert(
+        media_id,
+        MediaAsset {
+            id: media_id,
+            source_path: "source.wav".to_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks: vec![Track {
+                id: track_id,
+                kind: TrackKind::Audio,
+                clips: vec![Clip {
+                    id: clip_id,
+                    media_id,
+                    timeline_start: RationalTime::ZERO,
+                    source_start: RationalTime::ZERO,
+                    source_duration: RationalTime::new(1, 15)?,
+                    transform: prism_project::ClipTransform::default(),
+                }],
+                locked: false,
+                visible: true,
+                muted: false,
+            }],
+        },
+    );
+    project.set_clip_keyframes(
+        clip_id,
+        vec![
+            PropertyKeyframe {
+                property: AnimatedProperty::AudioGain,
+                time: RationalTime::ZERO,
+                value: 0.0,
+                interpolation: KeyframeInterpolation::Linear,
+            },
+            PropertyKeyframe {
+                property: AnimatedProperty::AudioGain,
+                time: RationalTime::new(1, 30)?,
+                value: 1.0,
+                interpolation: KeyframeInterpolation::Linear,
+            },
+        ],
+    );
+    project.validate()?;
+
+    let plan = plan_single_audio_track(&project, sequence_id, track_id)?;
+    assert_eq!(plan.segments.len(), 2);
+    assert!(
+        matches!(plan.segments[0], SequenceExportSegment::Clip { gain, .. } if gain.abs() <= f32::EPSILON)
+    );
+    assert!(matches!(
+        plan.segments[1],
+        SequenceExportSegment::Clip { gain, .. } if (gain - 1.0).abs() <= f32::EPSILON
+    ));
+    assert!(build_audio_concat_filter(&plan, 0).contains("volume=0.000000000"));
+    assert!(build_audio_concat_filter(&plan, 0).contains("volume=1.000000000"));
     Ok(())
 }
 
@@ -616,6 +702,7 @@ fn combined_export_rejects_mismatched_video_audio_duration()
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![
                 Track {
                     id: video_track_id,
@@ -700,6 +787,7 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![
                 Track {
                     id: video_track_id,
@@ -782,6 +870,7 @@ fn sequence_plan_rejects_hidden_video_track() {
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,

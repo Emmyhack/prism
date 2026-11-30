@@ -18,10 +18,13 @@ pub(super) struct PreviewRequest {
     pub(super) generation: u64,
     pub(super) path: PathBuf,
     pub(super) time: RationalTime,
+    pub(super) timeline_time: RationalTime,
     pub(super) cache_root: Option<PathBuf>,
     pub(super) playback: bool,
     pub(super) frame_rate: RationalTime,
     pub(super) transform: Option<prism_project::ClipTransform>,
+    pub(super) titles: Vec<prism_project::Title>,
+    pub(super) canvas: Option<prism_project::SequenceCanvas>,
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
@@ -128,6 +131,9 @@ impl PreviewWorker {
                                 request.time,
                                 request.frame_rate,
                                 request.transform.unwrap_or_default(),
+                                request
+                                    .canvas
+                                    .unwrap_or(prism_project::DEFAULT_SEQUENCE_CANVAS),
                             )
                         }) {
                             stream.take();
@@ -136,16 +142,27 @@ impl PreviewWorker {
                                 request.time,
                                 request.frame_rate,
                                 request.transform.unwrap_or_default(),
+                                request
+                                    .canvas
+                                    .unwrap_or(prism_project::DEFAULT_SEQUENCE_CANVAS),
                                 &media_tool("ffmpeg"),
                                 &media_tool("ffprobe"),
                                 decode_control.clone(),
                                 &request.cancelled,
                             )?);
                         }
-                        let (frame, duration) = stream
+                        let (mut frame, duration) = stream
                             .as_mut()
                             .ok_or("Video decoder unavailable")?
                             .frame(request.time)?;
+                        prism_render::render_titles_rgba8(
+                            &mut frame.rgba,
+                            frame.width,
+                            frame.height,
+                            &request.titles,
+                            request.timeline_time,
+                        )
+                        .map_err(|error| error.to_string())?;
                         Ok((frame, duration, None, false))
                     })()
                 } else {
@@ -153,9 +170,18 @@ impl PreviewWorker {
                         &request.path,
                         request.time,
                         request.transform,
+                        request.canvas,
                         &request.cancelled,
                     )
-                    .and_then(|(frame, duration)| {
+                    .and_then(|(mut frame, duration)| {
+                        prism_render::render_titles_rgba8(
+                            &mut frame.rgba,
+                            frame.width,
+                            frame.height,
+                            &request.titles,
+                            request.timeline_time,
+                        )
+                        .map_err(|error| error.to_string())?;
                         if thumbnails {
                             let longest = u64::from(frame.width.max(frame.height)).max(1);
                             let width = u32::try_from(u64::from(frame.width) * 160 / longest)
@@ -208,10 +234,13 @@ impl PreviewWorker {
             generation: self.generation.get(),
             path,
             time,
+            timeline_time: time,
             cache_root: None,
             playback: false,
             frame_rate: RationalTime::from_integer(30),
             transform: None,
+            titles: Vec::new(),
+            canvas: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -222,6 +251,9 @@ impl PreviewWorker {
         path: PathBuf,
         time: RationalTime,
         transform: prism_project::ClipTransform,
+        timeline_time: RationalTime,
+        titles: Vec<prism_project::Title>,
+        canvas: prism_project::SequenceCanvas,
     ) {
         self.invalidate();
         self.busy.set(true);
@@ -230,22 +262,29 @@ impl PreviewWorker {
             generation: self.generation.get(),
             path,
             time,
+            timeline_time,
             cache_root: None,
             playback: false,
             frame_rate: RationalTime::from_integer(30),
             transform: Some(transform),
+            titles,
+            canvas: Some(canvas),
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
     }
 
     // Playback must let the active decode finish. Scrubbing still supersedes it.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn request_playback(
         &self,
         path: PathBuf,
         time: RationalTime,
         frame_rate: RationalTime,
         transform: prism_project::ClipTransform,
+        timeline_time: RationalTime,
+        titles: Vec<prism_project::Title>,
+        canvas: prism_project::SequenceCanvas,
     ) {
         if !self.busy.get() {
             self.stream_control.activate();
@@ -256,10 +295,13 @@ impl PreviewWorker {
                 generation: self.generation.get(),
                 path,
                 time,
+                timeline_time,
                 cache_root: None,
                 playback: true,
                 frame_rate,
                 transform: Some(transform),
+                titles,
+                canvas: Some(canvas),
                 cancelled: self.stream_control.request_token(),
             });
             self.flush();
@@ -274,10 +316,13 @@ impl PreviewWorker {
             generation: self.generation.get(),
             path,
             time: RationalTime::ZERO,
+            timeline_time: RationalTime::ZERO,
             cache_root,
             playback: false,
             frame_rate: RationalTime::from_integer(30),
             transform: None,
+            titles: Vec::new(),
+            canvas: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -331,6 +376,7 @@ pub(super) fn decode_preview(
     path: &Path,
     time: RationalTime,
     transform: Option<prism_project::ClipTransform>,
+    canvas: Option<prism_project::SequenceCanvas>,
     cancelled: &AtomicBool,
 ) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
     let metadata = FfprobeInspector::new(media_tool("ffprobe"))
@@ -350,9 +396,12 @@ pub(super) fn decode_preview(
             _ => None,
         })
         .ok_or_else(|| "No video stream available".to_owned())?;
-    let (Some(width), Some(height)) = (video.width, video.height) else {
+    let (Some(source_width), Some(source_height)) = (video.width, video.height) else {
         return Err("Video dimensions unavailable".to_owned());
     };
+    let (width, height) = canvas.map_or((source_width, source_height), |canvas| {
+        (canvas.width, canvas.height)
+    });
     let decoder = FfmpegReferenceDecoder::new(media_tool("ffmpeg"));
     let control = prism_media::MediaProcessControl {
         timeout: Duration::from_secs(5),

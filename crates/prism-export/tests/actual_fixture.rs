@@ -2,7 +2,7 @@
 
 use prism_audio::{AudioAnalysis, measure_integrated_loudness};
 use prism_commands::{Command, CommandEngine};
-use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId, TransitionId};
+use prism_core::{ClipId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
 use prism_export::{
     BasicMp4ExportRequest, BasicMp4Exporter, SequenceMp4ExportRequest, SingleTrackMp4ExportRequest,
     VideoAudioMp4ExportRequest, plan_single_video_track,
@@ -10,8 +10,9 @@ use prism_export::{
 use prism_media::{FfmpegReferenceDecoder, FfprobeInspector, StreamKind};
 use prism_persistence::{load, save_atomic};
 use prism_project::{
-    Clip, ClipTransform, MediaAsset, Project, Sequence, Track, TrackKind, Transition,
-    TransitionAlignment, TransitionKind,
+    AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, MediaAsset, Project, RgbaColor,
+    Sequence, SequenceCanvas, Title, TitleAlignment, TitleFontWeight, TitleStroke, Track,
+    TrackKind, Transition, TransitionAlignment, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use std::{fs, path::PathBuf};
@@ -102,6 +103,7 @@ fn renders_single_track_clips_and_black_gaps() -> Result<(), Box<dyn std::error:
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: track_id,
                 kind: TrackKind::Video,
@@ -207,6 +209,7 @@ fn muxes_synchronized_video_and_audio_tracks() -> Result<(), Box<dyn std::error:
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![
                 clip(TrackKind::Video, video_track_id),
                 clip(TrackKind::Audio, audio_track_id),
@@ -404,6 +407,7 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
                     kind: TransitionKind::Dissolve,
                 },
             ],
+            titles: Vec::new(),
             tracks: vec![
                 Track {
                     id: video_track_id,
@@ -449,6 +453,7 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
         },
     );
     project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
     let report = BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
         &project,
         sequence_id,
@@ -499,7 +504,7 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
 #[allow(clippy::too_many_lines)]
-fn exports_command_applied_clip_transform_with_golden_frame()
+fn exports_command_applied_keyframed_transform_with_golden_frame()
 -> Result<(), Box<dyn std::error::Error>> {
     let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
     let ffprobe =
@@ -560,6 +565,28 @@ fn exports_command_applied_clip_transform_with_golden_frame()
                 clip_id,
                 transform,
             },
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property: AnimatedProperty::Opacity,
+                time: RationalTime::ZERO,
+                value: 0.2,
+                interpolation: KeyframeInterpolation::EaseInOut,
+            },
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property: AnimatedProperty::Opacity,
+                time: RationalTime::new(2, 5)?,
+                value: 1.0,
+                interpolation: KeyframeInterpolation::Linear,
+            },
+            Command::SetSequenceCanvas {
+                sequence_id,
+                canvas: SequenceCanvas::new(320, 180)?,
+            },
         ],
     )?;
     BasicMp4Exporter::new(&ffmpeg, ffprobe).export_sequence(
@@ -575,10 +602,11 @@ fn exports_command_applied_clip_transform_with_golden_frame()
         },
     )?;
     let decoder = FfmpegReferenceDecoder::new(ffmpeg);
-    let frame = decoder.decode_video_frame_rgba(&output, 0, RationalTime::new(1, 4)?, 320, 180)?;
+    let sample_time = RationalTime::new(7, 30)?;
+    let frame = decoder.decode_video_frame_rgba(&output, 0, sample_time, 320, 180)?;
     assert_eq!(
         frame.sha256(),
-        "3b169138e25047078ccf7185f5db63c5ee67e59fcb21e203eedc6637fc797bbb"
+        "fc125d20abf4f0edcbbcaa61207ab782778c87dfd5f79da36d631d1e51a9bf12"
     );
     let mut preview_graph = "[0:v:0]setpts=PTS-STARTPTS[program_raw];".to_owned();
     preview_graph.push_str(&prism_render::ffmpeg_composited_clip_transform_filter(
@@ -586,12 +614,15 @@ fn exports_command_applied_clip_transform_with_golden_frame()
         "program",
         320,
         180,
-        transform,
+        project.evaluate_clip_transform(
+            &project.sequences[&sequence_id].tracks[0].clips[0],
+            sample_time,
+        ),
     )?);
     let cancelled = std::sync::atomic::AtomicBool::new(false);
     let preview = decoder.decode_video_frame_rgba_filtered_with_control(
         &fixture,
-        RationalTime::new(1, 10)?,
+        RationalTime::new(1, 10)?.checked_add(sample_time)?,
         320,
         180,
         &preview_graph,
@@ -603,7 +634,7 @@ fn exports_command_applied_clip_transform_with_golden_frame()
     )?;
     assert_eq!(
         preview.sha256(),
-        "1b74382aaeab6d9c6177c19855e54a61c3ca9996e0a9151c8fbb70b24a7289c2"
+        "6b56d6381cab737209cced82928cae5040f094e2c4e0403bf0f929d2ab9fbb8b"
     );
     let absolute_error: u64 = frame
         .rgba
@@ -620,6 +651,155 @@ fn exports_command_applied_clip_transform_with_golden_frame()
         "preview/export mean absolute pixel error exceeded 6; total={absolute_error}; channels={channel_error:?}; exported_center={:?}; preview_center={:?}",
         &frame.rgba[115_840..115_844],
         &preview.rgba[115_840..115_844]
+    );
+    fs::remove_file(&output)?;
+    fs::remove_dir(&test_directory)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+#[allow(clippy::too_many_lines)]
+fn exports_command_applied_title_with_preview_equivalence() -> Result<(), Box<dyn std::error::Error>>
+{
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let test_directory =
+        std::env::temp_dir().join(format!("prism-title-export-test-{}", Uuid::new_v4()));
+    fs::create_dir(&test_directory)?;
+    let output = test_directory.join("title.mp4");
+    let media_id = MediaAssetId::new();
+    let sequence_id = SequenceId::new();
+    let track_id = TrackId::new();
+    let title = Title {
+        id: TitleId::new(),
+        text: "Prism\nProgrammable video".to_owned(),
+        font_family: "Inter".to_owned(),
+        font_size: 24.0,
+        font_weight: TitleFontWeight::Bold,
+        alignment: TitleAlignment::Center,
+        fill: RgbaColor {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        },
+        stroke: Some(TitleStroke {
+            color: RgbaColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            },
+            width: 1.0,
+        }),
+        background: Some(RgbaColor {
+            red: 0.05,
+            green: 0.1,
+            blue: 0.2,
+            alpha: 0.75,
+        }),
+        start: RationalTime::new(1, 10)?,
+        duration: RationalTime::new(3, 10)?,
+    };
+    let mut project = Project::new("Title export");
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Build titled timeline",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: fixture.to_string_lossy().into_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::SetSequenceCanvas {
+                sequence_id,
+                canvas: SequenceCanvas::new(320, 180)?,
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind: TrackKind::Video,
+            },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: ClipId::new(),
+                media_id,
+                timeline_start: RationalTime::ZERO,
+                source_start: RationalTime::new(1, 10)?,
+                source_duration: RationalTime::new(1, 2)?,
+            },
+            Command::AddTitle {
+                sequence_id,
+                title: title.clone(),
+            },
+        ],
+    )?;
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+        &project,
+        sequence_id,
+        &SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::new(30, 1)?,
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        },
+    )?;
+    let decoder = FfmpegReferenceDecoder::new(&ffmpeg);
+    let timeline_time = RationalTime::new(1, 4)?;
+    let exported = decoder.decode_video_frame_rgba(&output, 0, timeline_time, 320, 180)?;
+    assert_eq!(
+        exported.sha256(),
+        "65187dda0079bc1108a37c390d822f99ab6a532153c3021b449a586dd3b3e4c3"
+    );
+
+    let source_time = RationalTime::new(7, 20)?;
+    let mut graph = "[0:v:0]setpts=PTS-STARTPTS[program_raw];".to_owned();
+    graph.push_str(&prism_render::ffmpeg_composited_clip_transform_filter(
+        "program_raw",
+        "program",
+        320,
+        180,
+        ClipTransform::default(),
+    )?);
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
+    let mut preview = decoder.decode_video_frame_rgba_filtered_with_control(
+        &fixture,
+        source_time,
+        320,
+        180,
+        &graph,
+        "program",
+        prism_media::MediaProcessControl {
+            timeout: std::time::Duration::from_secs(5),
+            cancelled: &cancelled,
+        },
+    )?;
+    prism_render::render_titles_rgba8(
+        &mut preview.rgba,
+        preview.width,
+        preview.height,
+        &[title],
+        timeline_time,
+    )?;
+    let absolute_error: u64 = exported
+        .rgba
+        .iter()
+        .zip(&preview.rgba)
+        .map(|(left, right)| u64::from(left.abs_diff(*right)))
+        .sum();
+    assert!(
+        absolute_error <= u64::try_from(exported.rgba.len())?.saturating_mul(7),
+        "preview/export mean absolute pixel error exceeded 7: {absolute_error}"
     );
     fs::remove_file(&output)?;
     fs::remove_dir(&test_directory)?;

@@ -25,6 +25,9 @@ fn real_video_frames_complete_under_repeated_playback_ticks()
             RationalTime::new(1, 2)?,
             RationalTime::from_integer(30),
             prism_project::ClipTransform::default(),
+            RationalTime::new(1, 2)?,
+            Vec::new(),
+            prism_project::DEFAULT_SEQUENCE_CANVAS,
         );
         if let Some(frame) = worker.poll_decoded() {
             let (frame, _, _, _) = frame?;
@@ -65,6 +68,9 @@ fn transformed_program_preview_matches_golden_frame() -> Result<(), Box<dyn std:
             crop_bottom: 0.1,
             ..prism_project::ClipTransform::default()
         },
+        RationalTime::new(1, 10)?,
+        Vec::new(),
+        prism_project::DEFAULT_SEQUENCE_CANVAS,
     );
     let started = std::time::Instant::now();
     let frame = loop {
@@ -136,6 +142,9 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         RationalTime::ZERO,
         RationalTime::from_integer(30),
         prism_project::ClipTransform::default(),
+        RationalTime::ZERO,
+        Vec::new(),
+        prism_project::DEFAULT_SEQUENCE_CANVAS,
     );
     let first = requests.recv().unwrap();
     // Simulate a decode taking longer than multiple playback timer ticks.
@@ -145,6 +154,9 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
             RationalTime::new(tick, 20).unwrap(),
             RationalTime::from_integer(30),
             prism_project::ClipTransform::default(),
+            RationalTime::new(tick, 20).unwrap(),
+            Vec::new(),
+            prism_project::DEFAULT_SEQUENCE_CANVAS,
         );
         assert_eq!(worker.generation.get(), first.generation);
     }
@@ -176,6 +188,9 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         RationalTime::new(1, 1).unwrap(),
         RationalTime::from_integer(30),
         prism_project::ClipTransform::default(),
+        RationalTime::new(1, 1).unwrap(),
+        Vec::new(),
+        prism_project::DEFAULT_SEQUENCE_CANVAS,
     );
     let second = requests.recv().unwrap();
     worker.request(path, RationalTime::new(2, 1).unwrap());

@@ -100,6 +100,8 @@ pub enum MediaAssetTag {}
 pub enum MarkerTag {}
 /// Marker for a sequence transition identifier.
 pub enum TransitionTag {}
+/// Marker for a sequence title identifier.
+pub enum TitleTag {}
 
 /// Project identifier.
 pub type ProjectId = Id<ProjectTag>;
@@ -115,3 +117,5 @@ pub type MediaAssetId = Id<MediaAssetTag>;
 pub type MarkerId = Id<MarkerTag>;
 /// Stable identifier for a sequence transition.
 pub type TransitionId = Id<TransitionTag>;
+/// Stable identifier for a sequence title.
+pub type TitleId = Id<TitleTag>;

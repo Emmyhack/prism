@@ -33,6 +33,7 @@ fn timeline_trim_and_placement_select_expected_source_frame()
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: TrackId::new(),
                 kind: TrackKind::Video,
@@ -95,6 +96,7 @@ fn evaluated_frame_is_decoded_off_thread() -> Result<(), Box<dyn std::error::Err
             name: "Main".to_owned(),
             markers: Vec::new(),
             transitions: Vec::new(),
+            titles: Vec::new(),
             tracks: vec![Track {
                 id: TrackId::new(),
                 kind: TrackKind::Video,

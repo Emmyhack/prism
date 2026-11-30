@@ -52,8 +52,19 @@ trims = config.get("trims", {})
 sequence_id = str(uuid.uuid4())
 video_track_id = str(uuid.uuid4())
 audio_track_id = str(uuid.uuid4())
+canvas_by_preset = {
+    "youtube-1080p": (1920, 1080),
+    "youtube-4k": (3840, 2160),
+    "vertical-1080x1920": (1080, 1920),
+    "square-1080x1080": (1080, 1080),
+}
+try:
+    canvas_width, canvas_height = canvas_by_preset[inputs["preset"]]
+except KeyError as error:
+    raise ValueError(f"unsupported export preset: {inputs['preset']}") from error
 operations = [
     {"type": "createSequence", "id": sequence_id, "name": config.get("name", "Podcast edit")},
+    {"type": "setSequenceCanvas", "sequenceId": sequence_id, "width": canvas_width, "height": canvas_height},
     {"type": "createTrack", "sequenceId": sequence_id, "id": video_track_id, "kind": "video"},
     {"type": "createTrack", "sequenceId": sequence_id, "id": audio_track_id, "kind": "audio"},
 ]

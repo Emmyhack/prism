@@ -512,6 +512,36 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);
     assert_eq!(ui.get_clip_transform_position_x(), "24");
+    ui.set_keyframe_property("opacity".into());
+    ui.set_keyframe_time("0".into());
+    ui.set_keyframe_value("0".into());
+    ui.set_keyframe_interpolation("easeIn".into());
+    runtime.edit_keyframe(&ui, false)?;
+    ui.set_keyframe_time("0.75".into());
+    ui.set_keyframe_value("1".into());
+    ui.set_keyframe_interpolation("linear".into());
+    runtime.edit_keyframe(&ui, false)?;
+    let keyed = prism_persistence::load(&path)?;
+    let keyed_clip = &keyed.sequences.values().next().ok_or("sequence")?.tracks[0].clips[0];
+    assert!(
+        (keyed.evaluate_clip_property(
+            keyed_clip,
+            prism_project::AnimatedProperty::Opacity,
+            RationalTime::new(3, 8)?,
+        ) - 0.25)
+            .abs()
+            < 1e-6
+    );
+    runtime.apply_history(&ui, false)?;
+    assert_eq!(
+        prism_persistence::load(&path)?
+            .clip_keyframes(keyed_clip.id)
+            .len(),
+        1
+    );
+    runtime.apply_history(&ui, true)?;
+    ui.set_selected_clip_index(0);
+    runtime.update_inspector(&ui);
     runtime.apply_transform(&ui, true)?;
     assert_eq!(
         prism_persistence::load(&path)?
@@ -699,6 +729,56 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert!(runtime.program_preview.requested_at.get().is_none());
     assert!(runtime.audio_process.borrow().is_none());
     assert!(runtime.audio_decoder.borrow().is_none());
+    runtime.add_title(&ui)?;
+    assert_eq!(ui.get_inspector_section(), "Title");
+    assert_eq!(ui.get_selected_title_index(), 0);
+    ui.set_title_text("Edited in Studio".into());
+    ui.set_title_font_size("72".into());
+    ui.set_title_font_weight("Regular".into());
+    ui.set_title_alignment("Right".into());
+    ui.set_title_fill("#33CCFFFF".into());
+    ui.set_title_stroke_enabled(true);
+    ui.set_title_stroke_color("#102030FF".into());
+    ui.set_title_stroke_width("3".into());
+    ui.set_title_background_enabled(true);
+    ui.set_title_background("#00000080".into());
+    ui.set_title_start("1/2".into());
+    ui.set_title_duration("5/2".into());
+    runtime.apply_title(&ui)?;
+    let titled = prism_persistence::load(&path)?;
+    let title = &titled
+        .sequences
+        .values()
+        .next()
+        .ok_or("missing sequence")?
+        .titles[0];
+    assert_eq!(title.text, "Edited in Studio");
+    assert_eq!(title.start, RationalTime::new(1, 2)?);
+    assert_eq!(title.duration, RationalTime::new(5, 2)?);
+    assert_eq!(title.font_size, 72.0);
+    assert!(title.stroke.is_some());
+    assert!(title.background.is_some());
+    runtime.apply_history(&ui, false)?;
+    let undone = prism_persistence::load(&path)?;
+    assert_eq!(
+        undone
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?
+            .titles[0]
+            .text,
+        "Title 1"
+    );
+    runtime.apply_history(&ui, true)?;
+    assert_eq!(ui.get_title_text(), "Edited in Studio");
+    runtime.delete_title(&ui)?;
+    assert_eq!(ui.get_title_count(), 0);
+    assert_eq!(ui.get_selected_title_index(), -1);
+    runtime.apply_history(&ui, false)?;
+    ui.set_selected_title_index(0);
+    runtime.update_title_inspector(&ui);
+    assert_eq!(ui.get_title_text(), "Edited in Studio");
     let sequence_position = runtime.playhead.get();
     runtime.source_duration.set(RationalTime::new(1, 1)?);
     runtime.source_in.set(RationalTime::new(1, 4)?);
@@ -1178,6 +1258,29 @@ fn inspector_timing_parser_is_exact_and_rejects_invalid_values()
         "",
     ] {
         assert!(parse_timing(input).is_err(), "accepted {input}");
+    }
+    Ok(())
+}
+
+#[test]
+fn title_inspector_color_parser_is_exact_and_rejects_invalid_values()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::{format_title_color, parse_positive_title_float, parse_title_color};
+    let color = parse_title_color("#33CCFF80")?;
+    assert_eq!(format_title_color(color), "#33CCFF80");
+    assert_eq!(
+        format_title_color(parse_title_color("ffffffff")?),
+        "#FFFFFFFF"
+    );
+    for input in ["#FFF", "#GG0000FF", "#001122", "", "#0011223344"] {
+        assert!(parse_title_color(input).is_err(), "accepted {input}");
+    }
+    assert!((parse_positive_title_float("64", "Size")? - 64.0).abs() < f32::EPSILON);
+    for input in ["0", "-1", "NaN", "inf", ""] {
+        assert!(
+            parse_positive_title_float(input, "Size").is_err(),
+            "accepted {input}"
+        );
     }
     Ok(())
 }

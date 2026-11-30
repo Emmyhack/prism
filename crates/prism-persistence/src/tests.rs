@@ -4,8 +4,12 @@ use super::{
     save_backup, save_to_connection, upgrade_storage_schema,
 };
 use prism_commands::{Command, CommandEngine};
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
-use prism_project::{ClipTransform, Project, ProxySourceFingerprint, TrackKind, TransitionKind};
+use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
+use prism_project::{
+    AnimatedProperty, ClipTransform, KeyframeInterpolation, Project, ProxySourceFingerprint,
+    RgbaColor, SequenceCanvas, Title, TitleAlignment, TitleFontWeight, TitleStroke, TrackKind,
+    TransitionKind,
+};
 use prism_timeline::RationalTime;
 use rusqlite::Connection;
 use std::time::Duration;
@@ -30,6 +34,10 @@ fn sample_project() -> Result<Project, Box<dyn std::error::Error>> {
             Command::SetSequenceFrameRate {
                 sequence_id,
                 frame_rate: RationalTime::new(30_000, 1_001)?,
+            },
+            Command::SetSequenceCanvas {
+                sequence_id,
+                canvas: SequenceCanvas::new(1_280, 720)?,
             },
             Command::CreateTrack {
                 sequence_id,
@@ -104,6 +112,18 @@ fn sqlite_round_trip_preserves_domain_state() -> Result<(), Box<dyn std::error::
             transform,
         },
     )?;
+    CommandEngine::execute(
+        &mut project,
+        Command::SetClipKeyframe {
+            sequence_id,
+            track_id,
+            clip_id: first_clip_id,
+            property: AnimatedProperty::Opacity,
+            time: RationalTime::new(1, 2)?,
+            value: 0.25,
+            interpolation: KeyframeInterpolation::EaseInOut,
+        },
+    )?;
     let second_clip_id = ClipId::new();
     CommandEngine::execute(
         &mut project,
@@ -146,6 +166,44 @@ fn sqlite_round_trip_preserves_domain_state() -> Result<(), Box<dyn std::error::
             muted: true,
         },
     )?;
+    let title_id = TitleId::new();
+    CommandEngine::execute(
+        &mut project,
+        Command::AddTitle {
+            sequence_id,
+            title: Title {
+                id: title_id,
+                text: "Prism".to_owned(),
+                font_family: "Inter".to_owned(),
+                font_size: 72.0,
+                font_weight: TitleFontWeight::Bold,
+                alignment: TitleAlignment::Center,
+                fill: RgbaColor {
+                    red: 1.0,
+                    green: 0.8,
+                    blue: 0.2,
+                    alpha: 1.0,
+                },
+                stroke: Some(TitleStroke {
+                    color: RgbaColor {
+                        red: 0.0,
+                        green: 0.0,
+                        blue: 0.0,
+                        alpha: 1.0,
+                    },
+                    width: 3.0,
+                }),
+                background: Some(RgbaColor {
+                    red: 0.1,
+                    green: 0.2,
+                    blue: 0.3,
+                    alpha: 0.5,
+                }),
+                start: RationalTime::new(1, 2)?,
+                duration: RationalTime::new(3, 1)?,
+            },
+        },
+    )?;
     let mut connection = Connection::open_in_memory()?;
     save_to_connection(&mut connection, &project)?;
     let loaded = load_from_connection(&connection)?;
@@ -156,6 +214,10 @@ fn sqlite_round_trip_preserves_domain_state() -> Result<(), Box<dyn std::error::
     assert_eq!(
         loaded.sequence_frame_rate(sequence_id),
         Some(RationalTime::new(30_000, 1_001)?)
+    );
+    assert_eq!(
+        loaded.sequence_canvas(sequence_id),
+        Some(SequenceCanvas::new(1_280, 720)?)
     );
     assert_eq!(
         loaded.media[&media_id].proxy_path.as_deref(),
@@ -175,6 +237,10 @@ fn sqlite_round_trip_preserves_domain_state() -> Result<(), Box<dyn std::error::
     assert_eq!(loaded_sequence.markers[0].label, "Beat");
     assert_eq!(loaded_sequence.transitions[0].id, transition_id);
     assert_eq!(
+        loaded_sequence.titles[0],
+        project.sequences[&sequence_id].titles[0]
+    );
+    assert_eq!(
         loaded_sequence.transitions[0].alignment,
         prism_project::TransitionAlignment::Centered
     );
@@ -187,6 +253,10 @@ fn sqlite_round_trip_preserves_domain_state() -> Result<(), Box<dyn std::error::
         RationalTime::new(5, 1)?
     );
     assert_eq!(loaded_sequence.tracks[0].clips[0].transform, transform);
+    assert_eq!(
+        loaded.clip_keyframes(first_clip_id),
+        project.clip_keyframes(first_clip_id)
+    );
     Ok(())
 }
 
@@ -218,8 +288,12 @@ fn migrates_v1_track_state_with_safe_defaults() -> Result<(), Box<dyn std::error
         loaded.sequence_frame_rate(sequence_id),
         Some(RationalTime::from_integer(30))
     );
+    assert_eq!(
+        loaded.sequence_canvas(sequence_id),
+        Some(prism_project::DEFAULT_SEQUENCE_CANVAS)
+    );
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 9);
+    assert_eq!(version, 12);
     Ok(())
 }
 
@@ -237,6 +311,10 @@ fn migrates_v7_transitions_to_centered_alignment() -> Result<(), Box<dyn std::er
                  duration_scale INTEGER NOT NULL,
                  kind TEXT NOT NULL
              );
+             CREATE TABLE sequence (
+                 id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                 frame_rate_value INTEGER NOT NULL, frame_rate_scale INTEGER NOT NULL
+             );
              CREATE TABLE clip (id TEXT PRIMARY KEY);
              INSERT INTO transition VALUES(
                  '00000000-0000-0000-0000-000000000001',
@@ -251,7 +329,7 @@ fn migrates_v7_transitions_to_centered_alignment() -> Result<(), Box<dyn std::er
         connection.query_row("SELECT alignment FROM transition", [], |row| row.get(0))?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     assert_eq!(alignment, "centered");
-    assert_eq!(version, 9);
+    assert_eq!(version, 12);
     Ok(())
 }
 
@@ -270,6 +348,10 @@ fn migrates_v8_clips_to_identity_transform() -> Result<(), Box<dyn std::error::E
              source_scale INTEGER NOT NULL,
              duration_value INTEGER NOT NULL,
              duration_scale INTEGER NOT NULL
+         );
+         CREATE TABLE sequence (
+             id TEXT PRIMARY KEY, name TEXT NOT NULL,
+             frame_rate_value INTEGER NOT NULL, frame_rate_scale INTEGER NOT NULL
          );
          INSERT INTO clip VALUES('clip', 'track', 0, 'media', 0, 1, 0, 1, 1, 1);
          PRAGMA user_version = 8;",
@@ -299,7 +381,7 @@ fn migrates_v8_clips_to_identity_transform() -> Result<(), Box<dyn std::error::E
     )?;
     assert_eq!(transform, ClipTransform::default());
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 9);
+    assert_eq!(version, 12);
     Ok(())
 }
 

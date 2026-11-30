@@ -486,6 +486,204 @@ impl NativeExportRuntime {
         )
     }
 
+    pub(super) fn add_title(&self, ui: &PrismStudio) -> Result<(), String> {
+        let (sequence_id, title_number) = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map(|sequence| (sequence.id, sequence.titles.len() + 1))
+            .ok_or_else(|| "No sequence available".to_owned())?;
+        self.commit(
+            ui,
+            Command::AddTitle {
+                sequence_id,
+                title: Title {
+                    id: TitleId::new(),
+                    text: format!("Title {title_number}"),
+                    font_family: "Inter".to_owned(),
+                    font_size: 64.0,
+                    font_weight: TitleFontWeight::Bold,
+                    alignment: TitleAlignment::Center,
+                    fill: RgbaColor {
+                        red: 1.0,
+                        green: 1.0,
+                        blue: 1.0,
+                        alpha: 1.0,
+                    },
+                    stroke: None,
+                    background: None,
+                    start: self.playhead.get(),
+                    duration: RationalTime::from_integer(3),
+                },
+            },
+            "Add title",
+        )?;
+        let title_count = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map_or(0, |sequence| sequence.titles.len());
+        ui.set_selected_title_index(i32::try_from(title_count.saturating_sub(1)).unwrap_or(-1));
+        ui.set_inspector_open(true);
+        ui.set_inspector_tab("Properties".into());
+        ui.set_inspector_section("Title".into());
+        self.update_title_inspector(ui);
+        Ok(())
+    }
+
+    pub(super) fn update_title_inspector(&self, ui: &PrismStudio) {
+        let project = self.project.borrow();
+        let titles = project
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map(|sequence| sequence.titles.as_slice())
+            .unwrap_or_default();
+        ui.set_title_count(i32::try_from(titles.len()).unwrap_or(i32::MAX));
+        let index = usize::try_from(ui.get_selected_title_index()).ok();
+        let selected = index.and_then(|index| titles.get(index));
+        if let Some(title) = selected {
+            ui.set_title_text(title.text.clone().into());
+            ui.set_title_font_family(title.font_family.clone().into());
+            ui.set_title_font_size(title.font_size.to_string().into());
+            ui.set_title_font_weight(
+                match title.font_weight {
+                    TitleFontWeight::Regular => "Regular",
+                    TitleFontWeight::Bold => "Bold",
+                }
+                .into(),
+            );
+            ui.set_title_alignment(
+                match title.alignment {
+                    TitleAlignment::Left => "Left",
+                    TitleAlignment::Center => "Center",
+                    TitleAlignment::Right => "Right",
+                }
+                .into(),
+            );
+            ui.set_title_fill(format_title_color(title.fill).into());
+            ui.set_title_stroke_enabled(title.stroke.is_some());
+            if let Some(stroke) = title.stroke {
+                ui.set_title_stroke_color(format_title_color(stroke.color).into());
+                ui.set_title_stroke_width(stroke.width.to_string().into());
+            }
+            ui.set_title_background_enabled(title.background.is_some());
+            if let Some(background) = title.background {
+                ui.set_title_background(format_title_color(background).into());
+            }
+            ui.set_title_start(timing_text(title.start));
+            ui.set_title_duration(timing_text(title.duration));
+        } else {
+            ui.set_selected_title_index(-1);
+        }
+    }
+
+    pub(super) fn apply_title(&self, ui: &PrismStudio) -> Result<(), String> {
+        let index = usize::try_from(ui.get_selected_title_index())
+            .map_err(|_| "Select a title first".to_owned())?;
+        let (sequence_id, id) = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .and_then(|sequence| {
+                sequence
+                    .titles
+                    .get(index)
+                    .map(|title| (sequence.id, title.id))
+            })
+            .ok_or_else(|| "Selected title is unavailable".to_owned())?;
+        let text = ui.get_title_text().trim().to_owned();
+        let font_family = ui.get_title_font_family().trim().to_owned();
+        let font_size = parse_positive_title_float(ui.get_title_font_size().as_str(), "Font size")?;
+        let stroke = if ui.get_title_stroke_enabled() {
+            Some(TitleStroke {
+                color: parse_title_color(ui.get_title_stroke_color().as_str())?,
+                width: parse_positive_title_float(
+                    ui.get_title_stroke_width().as_str(),
+                    "Stroke width",
+                )?,
+            })
+        } else {
+            None
+        };
+        let background = ui
+            .get_title_background_enabled()
+            .then(|| parse_title_color(ui.get_title_background().as_str()))
+            .transpose()?;
+        let title = Title {
+            id,
+            text,
+            font_family,
+            font_size,
+            font_weight: match ui.get_title_font_weight().as_str() {
+                "Regular" => TitleFontWeight::Regular,
+                "Bold" => TitleFontWeight::Bold,
+                _ => return Err("Choose Regular or Bold font weight".to_owned()),
+            },
+            alignment: match ui.get_title_alignment().as_str() {
+                "Left" => TitleAlignment::Left,
+                "Center" => TitleAlignment::Center,
+                "Right" => TitleAlignment::Right,
+                _ => return Err("Choose Left, Center, or Right alignment".to_owned()),
+            },
+            fill: parse_title_color(ui.get_title_fill().as_str())?,
+            stroke,
+            background,
+            start: parse_timing(ui.get_title_start().as_str())?,
+            duration: parse_timing(ui.get_title_duration().as_str())?,
+        };
+        if !title.is_valid() {
+            return Err("Title text, timing, typography, or colors are invalid".to_owned());
+        }
+        self.commit(
+            ui,
+            Command::UpdateTitle { sequence_id, title },
+            "Update title",
+        )?;
+        self.update_title_inspector(ui);
+        Ok(())
+    }
+
+    pub(super) fn delete_title(&self, ui: &PrismStudio) -> Result<(), String> {
+        let index = usize::try_from(ui.get_selected_title_index())
+            .map_err(|_| "Select a title first".to_owned())?;
+        let (sequence_id, title_id) = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .and_then(|sequence| {
+                sequence
+                    .titles
+                    .get(index)
+                    .map(|title| (sequence.id, title.id))
+            })
+            .ok_or_else(|| "Selected title is unavailable".to_owned())?;
+        self.commit(
+            ui,
+            Command::DeleteTitle {
+                sequence_id,
+                title_id,
+            },
+            "Delete title",
+        )?;
+        let remaining = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map_or(0, |sequence| sequence.titles.len());
+        ui.set_selected_title_index(if remaining == 0 {
+            -1
+        } else {
+            i32::try_from(index.min(remaining - 1)).unwrap_or(-1)
+        });
+        self.update_title_inspector(ui);
+        Ok(())
+    }
+
     pub(super) fn rename_marker(&self, ui: &PrismStudio) -> Result<(), String> {
         let label = ui.get_marker_label().trim().to_owned();
         if label.is_empty() {

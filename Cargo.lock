@@ -3815,6 +3815,7 @@ name = "prism-project"
 version = "0.1.0"
 dependencies = [
  "prism-core",
+ "prism-effects",
  "prism-timeline",
  "thiserror 2.0.21",
 ]
@@ -3832,8 +3833,11 @@ dependencies = [
 name = "prism-render"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
  "prism-compositor",
+ "prism-core",
  "prism-project",
+ "prism-timeline",
  "thiserror 2.0.21",
 ]
 
