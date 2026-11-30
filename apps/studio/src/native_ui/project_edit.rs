@@ -282,11 +282,15 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                     muted: track.muted,
                     visible: track.visible,
                     targeted: targeting::is_targeted(ui, track.id, track.locked),
+                    solo: super::mixer::track_solo(project, track.id),
+                    level: 0.0,
+                    hold: 0.0,
                 })
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
     ui.set_tracks(slint::ModelRc::new(slint::VecModel::from(tracks)));
+    super::mixer::apply_mixer(ui, project);
     ui.set_sequence_name(sequence.map_or("Main sequence", |s| s.name.as_str()).into());
     let frame_rate = sequence
         .and_then(|sequence| project.sequence_frame_rate(sequence.id))
@@ -547,6 +551,15 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     ui.on_track_action(move |index, action| {
         if let Some(ui) = weak.upgrade()
             && let Err(error) = handler.change_track(&ui, index, action.as_str())
+        {
+            ui.set_feedback(error.into());
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
+    ui.on_mixer_action(move |row, action, value| {
+        if let Some(ui) = weak.upgrade()
+            && let Err(error) = handler.mixer_action(&ui, row, action.as_str(), value.as_str())
         {
             ui.set_feedback(error.into());
         }

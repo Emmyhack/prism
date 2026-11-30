@@ -267,3 +267,52 @@ fn missing_source_data_is_silent_and_reported() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+#[allow(clippy::cast_possible_truncation)]
+fn metered_rendering_is_identical_and_reports_post_fader_levels() -> TestResult {
+    let mut loud = track(vec![clip(0, 0, 0, 4)]);
+    loud.gain = 2.0;
+    loud.pan = -1.0;
+    let silent = track(vec![clip(1, 100, 0, 4)]);
+    let mut plan = plan(vec![loud, silent]);
+    plan.master_gain = 0.5;
+    let (unmetered, _) = render(&plan, 0, 4)?;
+    let mut out = vec![0.0; 8];
+    let mut levels = super::mix::MixLevels::default();
+    super::mix::render_mix_metered(
+        &plan,
+        &mut source(),
+        0,
+        &mut out,
+        &mut MixScratch::default(),
+        &mut levels,
+    )?;
+    let bits = |samples: &[f32]| {
+        samples
+            .iter()
+            .map(|sample| sample.to_bits())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bits(&out), bits(&unmetered));
+    assert_eq!(levels.tracks.len(), 2);
+    // Track 0: source 0 left (1.000..1.003) doubled, hard left; right silent.
+    assert!(close(
+        levels.tracks[0].peak_left,
+        Synthetic::sample(0, 3).0 * 2.0
+    ));
+    assert!(levels.tracks[0].peak_right.abs() < 1e-6);
+    assert_eq!(
+        levels.tracks[1],
+        super::mix::BlockLevels::default(),
+        "no clip in the block"
+    );
+    assert!(close(levels.master.peak_left, Synthetic::sample(0, 3).0));
+    let rms: f32 = ((0..4)
+        .map(|n| f64::from(Synthetic::sample(0, n).0).powi(2))
+        .sum::<f64>()
+        / 4.0)
+        .sqrt() as f32;
+    assert!(close(levels.master.rms_left, rms));
+    Ok(())
+}

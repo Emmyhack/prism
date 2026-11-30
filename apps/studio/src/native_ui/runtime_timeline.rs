@@ -91,6 +91,9 @@ impl NativeExportRuntime {
             ui.set_clip_source_in(timing_text(clip.source_start));
             ui.set_clip_duration(timing_text(clip.source_duration));
             set_transform_fields(ui, clip.transform);
+            if track.kind == TrackKind::Audio {
+                Self::show_clip_fades(ui, project, clip.id);
+            }
             let next = track
                 .clips
                 .iter()
@@ -949,6 +952,7 @@ impl NativeExportRuntime {
 
     #[allow(clippy::collapsible_if, clippy::too_many_lines)]
     pub(super) fn poll(&self, ui: &PrismStudio) {
+        self.update_meters(ui);
         let cache_result = self
             .cache_eviction
             .borrow()
@@ -1042,10 +1046,10 @@ impl NativeExportRuntime {
         if self.playing.get() {
             if let Some(started) = self.playback_started.get() {
                 let observed = self
-                    .audio_clock
+                    .mix_playback
                     .borrow()
                     .as_ref()
-                    .map(crate::audio_clock::AudioClock::position);
+                    .map(super::mix_playback::MixPlayback::elapsed);
                 ui.set_playback_buffering(observed == Some(None));
                 let delta = match observed {
                     Some(position) => position,
@@ -1067,15 +1071,13 @@ impl NativeExportRuntime {
                     ui.set_feedback("Audio playback clock unavailable · playback stopped".into());
                 }
                 let stalled = self
-                    .audio_clock
+                    .mix_playback
                     .borrow()
                     .as_ref()
-                    .is_some_and(crate::audio_clock::AudioClock::stalled);
+                    .is_some_and(super::mix_playback::MixPlayback::stalled);
                 if self.playing.get() && stalled {
                     self.stop_playback(ui);
                     ui.set_feedback("Audio playback clock stalled · playback stopped".into());
-                } else if self.playing.get() {
-                    self.follow_audio_timeline(ui);
                 }
             }
         }

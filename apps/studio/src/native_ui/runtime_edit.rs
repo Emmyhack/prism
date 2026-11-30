@@ -257,15 +257,8 @@ impl NativeExportRuntime {
             .ok_or_else(|| "Save a project first".to_owned())?;
         // Publish to the UI only after the validated edit has been saved successfully.
         prism_persistence::save_atomic(&updated, &path).map_err(|e| e.to_string())?;
-        let audio_changed = self.project.borrow().as_ref().and_then(|project| {
-            crate::audio_preview::plan(project, self.playhead.get())
-                .ok()
-                .flatten()
-        }) != crate::audio_preview::plan(&updated, self.playhead.get())
-            .ok()
-            .flatten();
-        if self.playing.get() && audio_changed {
-            self.stop_playback(ui);
+        if self.playing.get() {
+            self.refresh_playback_mix(ui, &updated);
         }
         apply_project_summary(ui, &updated, &path);
         self.refresh_timeline_waveforms(ui);
@@ -872,6 +865,13 @@ impl NativeExportRuntime {
                     track_id: track.id,
                     muted: !track.muted,
                 },
+                "solo" => Command::Audio(prism_commands::AudioCommand::SetTrackSolo {
+                    sequence_id: sequence.id,
+                    track_id: track.id,
+                    solo: !project
+                        .as_ref()
+                        .is_some_and(|project| project.track_audio(track.id).solo),
+                }),
                 "visible" => Command::SetTrackVisible {
                     sequence_id: sequence.id,
                     track_id: track.id,
@@ -1259,15 +1259,8 @@ impl NativeExportRuntime {
             return Err(error.to_string());
         }
         to.borrow_mut().push(inverse);
-        let audio_changed = self.project.borrow().as_ref().and_then(|project| {
-            crate::audio_preview::plan(project, self.playhead.get())
-                .ok()
-                .flatten()
-        }) != crate::audio_preview::plan(&updated, self.playhead.get())
-            .ok()
-            .flatten();
-        if self.playing.get() && audio_changed {
-            self.stop_playback(ui);
+        if self.playing.get() {
+            self.refresh_playback_mix(ui, &updated);
         }
         apply_project_summary(ui, &updated, &path);
         self.refresh_timeline_waveforms(ui);

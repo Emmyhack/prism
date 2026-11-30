@@ -97,6 +97,55 @@ pub struct MixScratch {
     track: Vec<f32>,
 }
 
+/// Peak and RMS of one stereo signal over one rendered block.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlockLevels {
+    /// Left-channel peak amplitude.
+    pub peak_left: f32,
+    /// Right-channel peak amplitude.
+    pub peak_right: f32,
+    /// Left-channel RMS amplitude.
+    pub rms_left: f32,
+    /// Right-channel RMS amplitude.
+    pub rms_right: f32,
+}
+
+impl BlockLevels {
+    /// Levels of `samples` (interleaved stereo) scaled per channel.
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn measure(samples: &[f32], left_gain: f32, right_gain: f32) -> Self {
+        let frames = samples.len() / 2;
+        if frames == 0 {
+            return Self::default();
+        }
+        let (mut peak, mut sum) = ([0.0_f32; 2], [0.0_f64; 2]);
+        for frame in samples.chunks_exact(2) {
+            for (channel, gain) in [(0, left_gain), (1, right_gain)] {
+                let value = frame[channel] * gain;
+                peak[channel] = peak[channel].max(value.abs());
+                sum[channel] += f64::from(value) * f64::from(value);
+            }
+        }
+        let rms = |channel: usize| (sum[channel] / frames as f64).sqrt() as f32;
+        Self {
+            peak_left: peak[0],
+            peak_right: peak[1],
+            rms_left: rms(0),
+            rms_right: rms(1),
+        }
+    }
+}
+
+/// Post-fader levels of every plan track and of the master bus for the
+/// most recently rendered block.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MixLevels {
+    /// One entry per plan track, after track gain and pan.
+    pub tracks: Vec<BlockLevels>,
+    /// The master bus, after master gain.
+    pub master: BlockLevels,
+}
+
 /// What a render could not supply.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MixReport {
@@ -153,17 +202,45 @@ fn fade_at(clip: &MixClip, local: i64) -> f32 {
 ///
 /// Returns [`AudioError`] for an odd buffer, a non-finite gain or an
 /// out-of-range pan.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss
-)]
 pub fn render_mix(
     plan: &MixPlan,
     source: &mut impl MixSource,
     start_frame: i64,
     out: &mut [f32],
     scratch: &mut MixScratch,
+) -> Result<MixReport, AudioError> {
+    render(plan, source, start_frame, out, scratch, None)
+}
+
+/// [`render_mix`] that also measures post-fader track and master levels
+/// into `levels`. The rendered samples are identical.
+///
+/// # Errors
+///
+/// Returns the same errors as [`render_mix`].
+pub fn render_mix_metered(
+    plan: &MixPlan,
+    source: &mut impl MixSource,
+    start_frame: i64,
+    out: &mut [f32],
+    scratch: &mut MixScratch,
+    levels: &mut MixLevels,
+) -> Result<MixReport, AudioError> {
+    render(plan, source, start_frame, out, scratch, Some(levels))
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+fn render(
+    plan: &MixPlan,
+    source: &mut impl MixSource,
+    start_frame: i64,
+    out: &mut [f32],
+    scratch: &mut MixScratch,
+    mut levels: Option<&mut MixLevels>,
 ) -> Result<MixReport, AudioError> {
     if !out.len().is_multiple_of(2) {
         return Err(AudioError::OddInterleavedBuffer);
@@ -178,7 +255,13 @@ pub fn render_mix(
         .ok_or(AudioError::SampleCountOverflow)?;
     scratch.track.resize(out.len(), 0.0);
     let mut report = MixReport::default();
-    for track in &plan.tracks {
+    if let Some(levels) = levels.as_deref_mut() {
+        levels.tracks.clear();
+        levels
+            .tracks
+            .resize(plan.tracks.len(), BlockLevels::default());
+    }
+    for (track_index, track) in plan.tracks.iter().enumerate() {
         let mut processor = StereoGainPan::new();
         processor.set_gain(track.gain)?;
         processor.set_pan(track.pan)?;
@@ -214,6 +297,9 @@ pub fn render_mix(
         if !audible {
             continue;
         }
+        if let Some(levels) = levels.as_deref_mut() {
+            levels.tracks[track_index] = BlockLevels::measure(&scratch.track, left, right);
+        }
         for (mixed, frame) in out.chunks_exact_mut(2).zip(scratch.track.chunks_exact(2)) {
             mixed[0] += frame[0] * left;
             mixed[1] += frame[1] * right;
@@ -221,6 +307,9 @@ pub fn render_mix(
     }
     for sample in out.iter_mut() {
         *sample *= plan.master_gain;
+    }
+    if let Some(levels) = levels {
+        levels.master = BlockLevels::measure(out, 1.0, 1.0);
     }
     Ok(report)
 }

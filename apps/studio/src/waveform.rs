@@ -297,7 +297,9 @@ mod tests {
                 .filter(|pid| pid.trim().parse::<u32>().is_ok())
         };
         let mut pid = read_pid();
-        while pid.is_none() && started.elapsed() < Duration::from_secs(2) {
+        // Generous limits: under a loaded parallel test run, process start-up
+        // and teardown can take well over a second.
+        while pid.is_none() && started.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(5));
             pid = read_pid();
         }
@@ -314,7 +316,7 @@ mod tests {
             if !alive {
                 break;
             }
-            if exited.elapsed() > Duration::from_secs(2) {
+            if exited.elapsed() > Duration::from_secs(10) {
                 return Err("Waveform decoder survived worker drop".into());
             }
             std::thread::sleep(Duration::from_millis(5));

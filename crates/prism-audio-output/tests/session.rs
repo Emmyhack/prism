@@ -1,0 +1,308 @@
+//! Playback sessions driven by a hand-stepped device at exact virtual times.
+
+use prism_audio::{MixClip, MixPlan, MixScratch, MixSource, MixTrack, render_mix};
+use prism_audio_output::{
+    OutputConsumer, PlaybackPlan, PlaybackSession, RAMP_FRAMES, SessionConfig,
+};
+use prism_playback::{
+    AudioChunkDecoder, AudioChunkRequest, AudioSource, AudioSourceKey, CHUNK_FRAMES,
+};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+const DEVICE_BLOCK: usize = 480;
+const LATENCY: u64 = 960;
+/// Frames faded in after the session starts or seeks.
+const FADE: usize = 256;
+
+/// Source `s` frame `n`: left `(s + 1) * ((n % 1009) - 504) / 1000`, right
+/// its negation.
+#[allow(clippy::cast_precision_loss)]
+fn sample(source: usize, frame: i64) -> (f32, f32) {
+    let value = (source as f32 + 1.0) * ((frame.rem_euclid(1_009) - 504) as f32) / 1_000.0;
+    (value, -value)
+}
+
+fn source_index(key: &AudioSourceKey) -> usize {
+    usize::from(key.sha256.as_bytes()[0] - b'a')
+}
+
+struct FakeDecoder;
+
+impl AudioChunkDecoder for FakeDecoder {
+    fn decode(&mut self, request: &AudioChunkRequest, _: &AtomicBool) -> Result<Vec<f32>, String> {
+        let source = source_index(&request.key.source);
+        let start = i64::try_from(request.key.index).map_err(|e| e.to_string())? * 48_000;
+        Ok((0..CHUNK_FRAMES)
+            .flat_map(|n| {
+                let (left, right) = sample(source, start + i64::try_from(n).unwrap_or(0));
+                [left, right]
+            })
+            .collect())
+    }
+}
+
+/// The same samples, read directly, for offline reference renders.
+struct Direct;
+
+impl MixSource for Direct {
+    fn read(&mut self, source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        for (index, frame) in out.chunks_exact_mut(2).enumerate() {
+            let (left, right) = sample(source, start_frame + i64::try_from(index).unwrap_or(0));
+            frame[0] = left;
+            frame[1] = right;
+        }
+        out.len() / 2
+    }
+}
+
+fn audio_source(name: &str) -> AudioSource {
+    AudioSource {
+        path: PathBuf::from(format!("/media/{name}.wav")),
+        key: AudioSourceKey {
+            sha256: name.repeat(64),
+            byte_length: 1,
+            audio_ordinal: 0,
+        },
+        channels: 2,
+    }
+}
+
+/// Two tracks: source a from frame 0 for 10 s; source b at 0.5-8 s.
+fn plan(master_gain: f32) -> PlaybackPlan {
+    let clip = |source, timeline_start, source_start, frames| MixClip {
+        source,
+        timeline_start,
+        source_start,
+        frames,
+        gain: Vec::new(),
+        fade_in: 0,
+        fade_out: 0,
+    };
+    PlaybackPlan {
+        plan: MixPlan {
+            tracks: vec![
+                MixTrack {
+                    gain: 1.0,
+                    pan: -0.4,
+                    clips: vec![clip(0, 0, 1_000, 480_000)],
+                },
+                MixTrack {
+                    gain: 0.7,
+                    pan: 0.6,
+                    clips: vec![clip(1, 24_000, 3_000, 360_000)],
+                },
+            ],
+            master_gain,
+        },
+        sources: vec![audio_source("a"), audio_source("b")],
+    }
+}
+
+fn reference(plan: &PlaybackPlan, start: i64, frames: usize) -> TestResult<Vec<f32>> {
+    let mut out = vec![0.0; frames * 2];
+    render_mix(
+        &plan.plan,
+        &mut Direct,
+        start,
+        &mut out,
+        &mut MixScratch::default(),
+    )?;
+    Ok(out)
+}
+
+struct Harness {
+    session: PlaybackSession,
+    consumer: OutputConsumer,
+    now: u64,
+    played: Vec<f32>,
+}
+
+impl Harness {
+    fn start(plan: PlaybackPlan) -> TestResult<Self> {
+        let (session, consumer) =
+            PlaybackSession::start(0, plan, FakeDecoder, SessionConfig::default());
+        let harness = Self {
+            session,
+            consumer,
+            now: 0,
+            played: Vec::new(),
+        };
+        harness.wait_buffered()?;
+        Ok(harness)
+    }
+
+    /// Waits until the output thread has comfortably more than a device
+    /// block buffered.
+    fn wait_buffered(&self) -> TestResult {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        // The output thread tops the ring up a block at a time towards 4,096
+        // frames, so anything over a device block is enough to proceed.
+        while self.session.buffered_frames() < 2_048 {
+            if Instant::now() > deadline {
+                return Err("the output thread never filled the ring".into());
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
+    }
+
+    /// Runs one device callback at the current virtual time, then advances
+    /// virtual time by one block.
+    fn step(&mut self) -> TestResult<Vec<f32>> {
+        self.wait_buffered()?;
+        let mut out = vec![0.0; DEVICE_BLOCK * 2];
+        self.consumer.fill(&mut out, LATENCY, self.now);
+        self.now += 10_000_000;
+        self.played.extend_from_slice(&out);
+        Ok(out)
+    }
+}
+
+fn bits(samples: &[f32]) -> Vec<u32> {
+    samples.iter().map(|sample| sample.to_bits()).collect()
+}
+
+#[test]
+fn plays_sample_exact_mix_and_reports_the_audible_frame() -> TestResult {
+    let mut harness = Harness::start(plan(1.0))?;
+    let clock = harness.session.clock();
+    harness.session.play();
+    let blocks = 200; // 2 s
+    for block in 0..blocks {
+        let at = harness.now;
+        harness.step()?;
+        let handed = i64::try_from(block * DEVICE_BLOCK)?;
+        // Exactly what was handed to the device, minus output latency.
+        assert_eq!(clock.position_frames_at(at), handed - 960, "block {block}");
+        // Halfway through the block, half a block later (5 ms = 240 frames).
+        assert_eq!(clock.position_frames_at(at + 5_000_000), handed - 960 + 240);
+        // A stalled device never lets the clock run more than a block ahead.
+        assert_eq!(
+            clock.position_frames_at(at + 1_000_000_000),
+            handed - 960 + 480
+        );
+    }
+    let expected = reference(&plan(1.0), 0, blocks * DEVICE_BLOCK)?;
+    let skip = FADE.max(RAMP_FRAMES as usize) * 2;
+    assert_eq!(bits(&harness.played[skip..]), bits(&expected[skip..]));
+    assert_eq!(clock.underrun_frames(), 0);
+    Ok(())
+}
+
+#[test]
+fn pause_ramps_out_and_holds_the_clock_then_resumes_in_place() -> TestResult {
+    let mut harness = Harness::start(plan(1.0))?;
+    let clock = harness.session.clock();
+    harness.session.play();
+    for _ in 0..10 {
+        harness.step()?;
+    }
+    harness.session.pause();
+    let paused = harness.step()?;
+    let ramp = RAMP_FRAMES as usize;
+    assert!(
+        paused[ramp * 2..]
+            .iter()
+            .all(|sample| sample.to_bits() == 0)
+    );
+    let held = clock.position_frames_at(harness.now);
+    for _ in 0..5 {
+        let silent = harness.step()?;
+        assert!(silent.iter().all(|sample| sample.to_bits() == 0));
+        assert_eq!(clock.position_frames_at(harness.now + 3_000_000), held);
+    }
+    // Resuming continues from the first frame not yet played.
+    harness.session.play();
+    let resume_at = i64::try_from(10 * DEVICE_BLOCK + ramp)?;
+    let resumed = harness.step()?;
+    let expected = reference(&plan(1.0), resume_at, DEVICE_BLOCK)?;
+    assert_eq!(bits(&resumed[ramp * 2..]), bits(&expected[ramp * 2..]));
+    Ok(())
+}
+
+#[test]
+fn seek_discards_buffered_audio_and_plays_the_new_position() -> TestResult {
+    let mut harness = Harness::start(plan(1.0))?;
+    let clock = harness.session.clock();
+    harness.session.play();
+    for _ in 0..5 {
+        harness.step()?;
+    }
+    harness.session.seek(96_000);
+    // Let the output thread start the new segment.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let at = harness.now;
+        let out = harness.step()?;
+        if clock.sample().timeline_frame >= 96_000 {
+            assert_eq!(clock.sample().timeline_frame, 96_000);
+            assert_eq!(clock.position_frames_at(at), 96_000 - 960);
+            let expected = reference(&plan(1.0), 96_000, DEVICE_BLOCK)?;
+            assert_eq!(bits(&out[FADE * 2..]), bits(&expected[FADE * 2..]));
+            return Ok(());
+        }
+        if Instant::now() > deadline {
+            return Err("seek never reached the device".into());
+        }
+    }
+}
+
+#[test]
+fn plan_changes_crossfade_and_then_match_the_new_plan_exactly() -> TestResult {
+    let mut harness = Harness::start(plan(1.0))?;
+    harness.session.play();
+    for _ in 0..5 {
+        harness.step()?;
+    }
+    harness.session.set_plan(plan(0.25));
+    // The change lands after the ring's buffered depth plays out.
+    for _ in 0..60 {
+        harness.step()?;
+    }
+    let frames = harness.played.len() / 2;
+    let old = reference(&plan(1.0), 0, frames)?;
+    let new = reference(&plan(0.25), 0, frames)?;
+    let switched = (0..frames)
+        .find(|frame| {
+            harness.played[frame * 2].to_bits() != old[frame * 2].to_bits() && *frame > FADE
+        })
+        .ok_or("the new plan never played")?;
+    let settled = switched + 1_024;
+    assert_eq!(
+        bits(&harness.played[settled * 2..]),
+        bits(&new[settled * 2..])
+    );
+    for frame in switched..settled {
+        for channel in 0..2 {
+            let (a, b) = (old[frame * 2 + channel], new[frame * 2 + channel]);
+            let value = harness.played[frame * 2 + channel];
+            assert!(
+                value >= a.min(b) - 1e-6 && value <= a.max(b) + 1e-6,
+                "frame {frame} leaves the crossfade range"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn repeated_seeks_without_a_device_never_wedge_the_output_thread() {
+    let (session, consumer) =
+        PlaybackSession::start(0, plan(1.0), FakeDecoder, SessionConfig::default());
+    // No device ever runs, so stale audio from every seek stays in the ring.
+    for seek in 1..=10 {
+        session.seek(seek * 48_000);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let started = Instant::now();
+    drop(session);
+    drop(consumer);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "dropping the session hung"
+    );
+}

@@ -8,12 +8,14 @@ build = "build.rs"
 
 [dependencies]
 prism-audio = { path = "../../crates/prism-audio" }
+prism-audio-output = { path = "../../crates/prism-audio-output" }
 prism-cache = { path = "../../crates/prism-cache" }
 prism-commands = { path = "../../crates/prism-commands" }
 prism-core = { path = "../../crates/prism-core" }
 prism-export = { path = "../../crates/prism-export" }
 prism-media = { path = "../../crates/prism-media" }
 prism-persistence = { path = "../../crates/prism-persistence" }
+prism-playback = { path = "../../crates/prism-playback" }
 prism-project = { path = "../../crates/prism-project" }
 prism-recipe = { path = "../../crates/prism-recipe" }
 prism-render = { path = "../../crates/prism-render" }
@@ -22,6 +24,7 @@ prism-timeline = { path = "../../crates/prism-timeline" }
 rfd = "0.17.2"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 slint = "1.18.1"
 thiserror.workspace = true
 

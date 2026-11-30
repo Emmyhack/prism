@@ -54,13 +54,12 @@ the interface.
   audio alongside the picture; metadata and RGBA preview stages also use per-request subprocess cancellation
   and five-second deadlines. Other tool paths still need equivalent coverage.
 
-- Audio-backed playback follows the current FFplay audio clock instead of a separate
-  elapsed timer. Program displays Buffering audio until the first usable report;
-  missing startup reports or stalled clock telemetry stop playback. EOF completes
-  the transport rather than leaving it stuck at the final reported timestamp.
-  Video-only playback uses the wall clock. The reported clock is coarse and does
-  not establish sample-accurate device sync or physical output-latency calibration.
-
+- Program playback follows the native audio master clock (`prism-audio-output`):
+  the frames the device has played minus its reported output latency. Every
+  sequence plays through it, including video-only ones (a silent mix). Program
+  shows Buffering audio until the first audio reaches the device; a clock that
+  never starts within five seconds, or a device that stops calling back for two
+  seconds, stops playback with a message.
 - Project media views cycle through All, In sequence, Unused and Offline and combine
   with name search/sorting. Usage counts include clip references on all tracks of the
   active sequence, including muted/hidden tracks. Find in timeline cycles through the
@@ -89,14 +88,14 @@ the interface.
 - Save as… (Ctrl/Cmd+Shift+S) writes a new project file and makes it the active
   edit destination, preserving undo/redo. Existing files are rejected. Media remains
   referenced and project-scoped cache/autosave services restart for the copy.
-- Timeline audio preview uses one FFmpeg-to-FFplay session for the remaining audio
-  track, including exact source trims, finite silence gaps and trailing sequence
-  silence. It does not restart the player at clip boundaries. Pause/seek/shutdown
-  stop both processes, and edits or undo/redo affecting future audio stop stale
-  playback. One unmuted track and at most 128 segments are supported; larger/multiple
-  track sessions report an error. Full mixing, native device I/O and sample-accurate shared device
-  timing remain pending.
-
+- Timeline audio plays the shared mix of every audible track (the renderer export
+  uses): clip gain automation and fades, track gain, pan, mute and solo, and
+  master gain, decoded ahead of the playhead in one-second chunks. It plays on
+  the system output device through `cpal` at 48 kHz; when no usable device
+  exists Studio plays silently on a simulated device and says so. Edits and
+  undo/redo while playing crossfade to the new mix instead of stopping. Offline
+  media plays as silence with a notice. Pause, seek and shutdown stop the
+  session's output thread and device stream.
 - Match frame in Source (Shift+F) maps the selected timeline clip at the playhead
   to its original source time, respecting trimmed source In. When the playhead is
   outside that clip, it opens the clip’s source In instead. Locked clips can still
@@ -209,8 +208,8 @@ the interface.
   cache-hit presentation never has to guess image geometry.
 - Play/Pause (or Spacebar) advances the sequence clock and requests current video
   frames through the bounded preview worker. Newer requests supersede queued stale
-  frames. When an unmuted audio clip is active, Prism starts `ffplay` at the matching
-  source offset and terminates it on pause or seek.
+  frames. Audio plays through the native mix session described above, which
+  stops on pause or seek.
 - Select a clip and split at the playhead (Ctrl/Cmd+K), or delete (Delete key).
   The validated command engine rejects splits at clip edges and edits to locked tracks.
 - Use Properties to change sequence start, source In, and duration in exact seconds.

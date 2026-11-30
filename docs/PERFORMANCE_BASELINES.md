@@ -18,6 +18,29 @@ waveform generation, export speed and autosave latency remain unmeasured. The
 scrub result excludes UI event delivery and display scanout. The drift result is
 from a dummy audio backend, not physical hardware.
 
+## Task 8 native audio output: 2026-11-30
+
+Apple Silicon Mac, Darwin 27.2.0, **release** build, MacBook Pro Speakers through
+`cpal` 0.18.2 (CoreAudio), 48 kHz stereo `f32`. Reproduce with
+`PRISM_AUDIO_DEVICE_TEST=1 PRISM_AUDIO_DRIFT_SECONDS=600 cargo test --release -p
+prism-audio-output --test device -- --ignored --nocapture`. The session plays
+silence through the full output path (output thread, lock-free ring, device
+callback); the clock is frames handed to the device minus the latency `cpal`
+reports.
+
+| Measurement | Result |
+| --- | ---: |
+| Audio master clock vs monotonic time over 600.1 s | +3.86 ms (+0.0064%); worst sampled 3.862 ms |
+| Reported output latency | 12.92 ms |
+| Device callback size | 512 frames (10.7 ms); 56,312 callbacks |
+| Steady-state underruns / backend errors | 0 / 0 |
+| Ten-second run (debug build) | +0.08 ms drift, 0 underruns |
+
+Compared with Task 0's FFplay SDL-dummy clock (-5,447 ms over ten minutes), the
+native clock tracks the device's own sample clock; the residual is the audio
+hardware crystal against the system clock, which is why picture follows audio.
+This is one device on one machine; physical speaker/display sync is unmeasured.
+
 ## Task 7 Medium editing benchmark: 2026-11-30
 
 Apple Silicon Mac, Darwin 27.2.0, **release** build. Reproduce with

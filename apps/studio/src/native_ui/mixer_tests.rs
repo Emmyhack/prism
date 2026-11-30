@@ -1,0 +1,216 @@
+//! Mixer checks run inside the offscreen workspace test, which owns the
+//! Slint test platform.
+
+use super::{NativeExportRuntime, PrismStudio};
+use prism_commands::Command;
+use prism_core::{ClipId, TrackId};
+use prism_project::TrackKind;
+use prism_timeline::RationalTime;
+use slint::Model;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn audio_track(runtime: &NativeExportRuntime) -> TestResult<(usize, TrackId)> {
+    let project = runtime.project.borrow();
+    let sequence = project
+        .as_ref()
+        .and_then(|project| project.sequences.values().next())
+        .ok_or("missing sequence")?;
+    sequence
+        .tracks
+        .iter()
+        .enumerate()
+        .find(|(_, track)| track.kind == TrackKind::Audio)
+        .map(|(row, track)| (row, track.id))
+        .ok_or_else(|| "missing audio track".into())
+}
+
+/// Ensures an audio track with one clip of the project's first media.
+fn ensure_audio_clip(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult<ClipId> {
+    let (sequence_id, media_id, track) = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        let sequence = project
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?;
+        let track = sequence
+            .tracks
+            .iter()
+            .find(|track| track.kind == TrackKind::Audio)
+            .map(|track| (track.id, track.clips.first().map(|clip| clip.id)));
+        (
+            sequence.id,
+            *project.media.keys().next().ok_or("missing media")?,
+            track,
+        )
+    };
+    if let Some((_, Some(clip_id))) = track {
+        return Ok(clip_id);
+    }
+    let track_id = if let Some((track_id, _)) = track {
+        track_id
+    } else {
+        let track_id = TrackId::new();
+        runtime.commit(
+            ui,
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind: TrackKind::Audio,
+            },
+            "Add audio track",
+        )?;
+        track_id
+    };
+    let clip_id = ClipId::new();
+    runtime.commit(
+        ui,
+        Command::InsertClip {
+            sequence_id,
+            track_id,
+            id: clip_id,
+            media_id,
+            timeline_start: RationalTime::ZERO,
+            source_start: RationalTime::ZERO,
+            source_duration: RationalTime::new(4, 5)?,
+        },
+        "Add audio clip",
+    )?;
+    Ok(clip_id)
+}
+
+fn mixer_row(ui: &PrismStudio, track_row: usize) -> TestResult<(usize, super::MixerTrackItem)> {
+    let rows = ui.get_mixer_tracks();
+    (0..rows.row_count())
+        .filter_map(|index| rows.row_data(index).map(|item| (index, item)))
+        .find(|(_, item)| usize::try_from(item.track_index).ok() == Some(track_row))
+        .ok_or_else(|| "missing mixer strip".into())
+}
+
+/// Exercises every mixer control through the UI and checks the project,
+/// then undoes every edit it made so the surrounding test continues
+/// unchanged.
+#[allow(clippy::too_many_lines)]
+pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let playhead = runtime.playhead.get();
+    let clip_id = ensure_audio_clip(ui, runtime)?;
+    let (track_row, track_id) = audio_track(runtime)?;
+    let (strip, _) = mixer_row(ui, track_row)?;
+    let strip = i32::try_from(strip)?;
+    let controls = |runtime: &NativeExportRuntime| -> TestResult<prism_project::TrackAudio> {
+        Ok(runtime
+            .project
+            .borrow()
+            .as_ref()
+            .ok_or("missing project")?
+            .track_audio(track_id))
+    };
+
+    ui.invoke_mixer_action(strip, "gain".into(), "-6.0206".into());
+    assert!((controls(runtime)?.gain - 0.5).abs() < 1e-4);
+    assert_eq!(mixer_row(ui, track_row)?.1.gain_db, "-6.0 dB");
+    ui.invoke_mixer_action(strip, "gain-step".into(), "1".into());
+    assert_eq!(mixer_row(ui, track_row)?.1.gain_db, "-5.0 dB");
+    ui.invoke_mixer_action(strip, "pan".into(), "L50".into());
+    ui.invoke_mixer_action(strip, "pan-step".into(), "0.1".into());
+    assert!((controls(runtime)?.pan + 0.4).abs() < 1e-6);
+    assert_eq!(mixer_row(ui, track_row)?.1.pan, "L40");
+    ui.invoke_mixer_action(strip, "gain".into(), "+20".into());
+    assert!(
+        ui.get_feedback().contains("+12 dB"),
+        "out-of-range gain is refused"
+    );
+    assert_eq!(mixer_row(ui, track_row)?.1.gain_db, "-5.0 dB");
+
+    // Solo from the track header shows in both places.
+    ui.invoke_track_action(i32::try_from(track_row)?, "solo".into());
+    assert!(controls(runtime)?.solo);
+    assert!(
+        ui.get_tracks()
+            .row_data(track_row)
+            .ok_or("missing track row")?
+            .solo
+    );
+    assert!(mixer_row(ui, track_row)?.1.solo);
+    ui.invoke_mixer_action(strip, "solo".into(), String::new().into());
+    assert!(!controls(runtime)?.solo);
+    ui.invoke_mixer_action(strip, "mute".into(), String::new().into());
+    assert!(mixer_row(ui, track_row)?.1.muted);
+    ui.invoke_mixer_action(strip, "mute".into(), String::new().into());
+
+    ui.invoke_mixer_action(-1, "gain".into(), "-3".into());
+    assert_eq!(ui.get_master_gain_db(), "-3.0 dB");
+    runtime.apply_history(ui, false)?;
+    assert_eq!(
+        ui.get_master_gain_db(),
+        "+0.0 dB",
+        "undo restores master gain"
+    );
+
+    // Fades from the inspector.
+    let index = {
+        let project = runtime.project.borrow();
+        project
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .and_then(|sequence| {
+                sequence
+                    .tracks
+                    .iter()
+                    .flat_map(|track| &track.clips)
+                    .position(|clip| clip.id == clip_id)
+            })
+            .ok_or("missing clip")?
+    };
+    ui.set_selected_clip_index(i32::try_from(index)?);
+    runtime.update_inspector(ui);
+    assert!(ui.get_selected_is_audio());
+    ui.set_clip_fade_in("1/10".into());
+    ui.set_clip_fade_out("1/4".into());
+    ui.invoke_command_invoked("timeline.apply_fades".into());
+    let fades = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .ok_or("missing project")?
+        .clip_fades(clip_id);
+    assert_eq!(fades.fade_in, RationalTime::new(1, 10)?);
+    assert_eq!(fades.fade_out, RationalTime::new(1, 4)?);
+    runtime.update_inspector(ui);
+    assert_eq!(ui.get_clip_fade_out(), "1/4");
+
+    // Meters move while the mix plays (simulated device in tests).
+    ui.set_selected_clip_index(-1);
+    runtime.seek_time(ui, RationalTime::ZERO);
+    runtime.handle("playback.play_pause", ui)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        runtime.poll(ui);
+        let track_level = ui
+            .get_tracks()
+            .row_data(track_row)
+            .map_or(0.0, |row| row.level);
+        if ui.get_master_level() > 0.0
+            && track_level > 0.0
+            && mixer_row(ui, track_row)?.1.hold > 0.0
+        {
+            break;
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("meters never moved while playing".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    runtime.handle("playback.play_pause", ui)?;
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    ui.set_selected_clip_index(-1);
+    runtime.update_inspector(ui);
+    runtime.seek_time(ui, playhead);
+    Ok(())
+}

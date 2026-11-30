@@ -823,12 +823,12 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
         },
     );
     let video_plan = plan_single_video_track(&project, sequence_id, video_track_id)?;
-    let audio_plan = plan_single_audio_track(&project, sequence_id, audio_track_id)?;
     let output = directory.join("out.mp4");
+    let mix = directory.join("out.mix.f32");
     let arguments = build_video_audio_ffmpeg_arguments(
         &project,
         &video_plan,
-        &audio_plan,
+        &mix,
         &VideoAudioMp4ExportRequest {
             width: 320,
             height: 180,
@@ -845,9 +845,13 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
         .collect::<Vec<_>>()
         .join(" ");
     assert!(joined.contains("[outv]"));
-    assert!(joined.contains("[outa]"));
+    assert!(!joined.contains("[outa]"), "audio is mixed before encoding");
+    assert!(joined.contains(&format!(
+        "-f f32le -ar 48000 -ch_layout stereo -i {}",
+        mix.display()
+    )));
     assert!(joined.contains("-map [outv]"));
-    assert!(joined.contains("-map [outa]"));
+    assert!(joined.contains("-map 1:a:0"));
     assert!(joined.contains("-c:v libx264"));
     assert!(joined.contains("-profile:v high"));
     assert!(joined.contains("-pix_fmt yuv420p"));

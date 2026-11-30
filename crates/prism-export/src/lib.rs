@@ -6,6 +6,7 @@
 
 mod codec;
 mod mix_export;
+pub use mix_export::render_sequence_audio;
 mod sequence_export;
 
 pub use codec::{
@@ -777,6 +778,9 @@ pub fn plan_single_audio_track(
 
 /// Builds the deterministic `FFmpeg` filter fragment for one audio plan.
 ///
+/// Prism's exporters no longer use it: they render audio through the shared
+/// mix renderer. It remains for callers that build their own graphs.
+///
 /// The caller must provide one audio input for each plan segment in the same
 /// order (silence inputs for [`SequenceExportSegment::Gap`] and trimmed media
 /// inputs for clips). `input_offset` is the first `FFmpeg` input index reserved
@@ -1090,10 +1094,18 @@ impl BasicMp4Exporter {
         }
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
+        let mix = mix_export::MixAudioFile::render_track(
+            (&self.ffmpeg, &self.ffprobe),
+            project,
+            (sequence_id, audio_track_id),
+            audio_plan.duration,
+            guard.path(),
+            cancellation,
+        )?;
         let arguments = build_video_audio_ffmpeg_arguments(
             project,
             &video_plan,
-            &audio_plan,
+            mix.path(),
             request,
             guard.path(),
         )?;
@@ -1194,14 +1206,24 @@ fn build_sequence_ffmpeg_arguments(
 fn build_video_audio_ffmpeg_arguments(
     project: &Project,
     video_plan: &SingleTrackExportPlan,
-    audio_plan: &SingleAudioTrackExportPlan,
+    mix_audio: &Path,
     request: &VideoAudioMp4ExportRequest,
     output: &Path,
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
     append_video_inputs(&mut arguments, project, video_plan, request)?;
-    append_audio_inputs(&mut arguments, project, audio_plan)?;
-    let mut filter = build_concat_filter(
+    arguments.extend([
+        OsString::from("-f"),
+        OsString::from("f32le"),
+        OsString::from("-ar"),
+        OsString::from(prism_audio::MIX_SAMPLE_RATE.to_string()),
+        OsString::from("-ch_layout"),
+        OsString::from("stereo"),
+        OsString::from("-i"),
+        mix_audio.as_os_str().to_owned(),
+    ]);
+    let audio_input = video_plan.segments.len();
+    let filter = build_concat_filter(
         video_plan,
         &SingleTrackMp4ExportRequest {
             width: request.width,
@@ -1211,18 +1233,13 @@ fn build_video_audio_ffmpeg_arguments(
             output: output.to_path_buf(),
         },
     );
-    filter.push(';');
-    filter.push_str(&build_audio_concat_filter(
-        audio_plan,
-        video_plan.segments.len(),
-    ));
     arguments.extend([
         OsString::from("-filter_complex"),
         OsString::from(filter),
         OsString::from("-map"),
         OsString::from("[outv]"),
         OsString::from("-map"),
-        OsString::from("[outa]"),
+        OsString::from(format!("{audio_input}:a:0")),
         OsString::from("-r"),
         OsString::from(format!(
             "{}/{}",
@@ -1272,27 +1289,6 @@ fn append_video_inputs(
                     request.frame_rate.value(),
                     request.frame_rate.timescale()
                 )),
-            ]),
-            SequenceExportSegment::Clip { .. } => append_source_input(arguments, project, segment)?,
-        }
-    }
-    Ok(())
-}
-
-fn append_audio_inputs(
-    arguments: &mut Vec<OsString>,
-    project: &Project,
-    plan: &SingleAudioTrackExportPlan,
-) -> Result<(), ExportError> {
-    for segment in &plan.segments {
-        match segment {
-            SequenceExportSegment::Gap { duration, .. } => arguments.extend([
-                OsString::from("-f"),
-                OsString::from("lavfi"),
-                OsString::from("-t"),
-                OsString::from(format_timestamp(*duration)?),
-                OsString::from("-i"),
-                OsString::from("anullsrc=r=48000:cl=stereo"),
             ]),
             SequenceExportSegment::Clip { .. } => append_source_input(arguments, project, segment)?,
         }

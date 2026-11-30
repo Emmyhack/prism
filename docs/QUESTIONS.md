@@ -85,6 +85,30 @@ Proposed order, one pull request each: persisted controls and commands with
 SDKs; decoded-buffer cache; shared mix renderer; export on the renderer;
 realtime output and clock; meters; Studio mixer UI; done-condition tests.
 
+Implementation choices (2026-11-30), made where the contract left room:
+
+- **Mono level.** Mono sources feed both channels at full level (FFmpeg's
+  default upmix is 3 dB lower). Export loudness gates moved by +3 dB.
+- **Fades after trims.** `setClipFades` requires the fades to fit; later trims
+  keep them, and the renderer limits each fade to the clip's length.
+- **Studio playback cache keys.** Studio's in-memory chunk cache keys sources by
+  a SHA-256 of path, size and modification time instead of the full file, which
+  would stall the UI on large media; a changed file gets a new key. Export keeps
+  full content fingerprints.
+- **No usable device.** Studio plays on a simulated device, silently, with a
+  notice, so the clock and picture still work; tests always use it.
+- **Offline media.** Plays as silence with a notice rather than blocking
+  playback.
+- **Meters.** Measured on the output thread as blocks are rendered, so they lead
+  what is audible by at most the ring depth (about 85 ms), and refresh with the
+  UI's poll timer.
+- **Live edits.** Edits while playing send a new plan that crossfades over one
+  1,024-frame block instead of restarting playback.
+- **Single-track export.** The `export` CLI path renders its chosen audio track
+  through the shared mix with the other audio tracks muted and solos cleared.
+- **Device test.** The real-device drift test only runs with
+  `PRISM_AUDIO_DEVICE_TEST=1`, so headless CI never opens audio hardware.
+
 ## Task 7 IDs for linked split and duplicate
 
 Resolved 2026-11-30: option (a), explicit IDs. The user delegated the choice;
