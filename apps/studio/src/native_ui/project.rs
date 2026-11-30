@@ -28,10 +28,7 @@ pub(super) fn import_media_into_project(
             path.display()
         ));
     }
-    let duration = metadata
-        .duration
-        .filter(|duration| duration.is_positive())
-        .ok_or_else(|| format!("{} has no valid duration", path.display()))?;
+    let duration = import_duration(path, has_video, metadata.duration)?;
     insert_stream_media_into_project(
         project,
         path,
@@ -40,4 +37,23 @@ pub(super) fn import_media_into_project(
         has_audio,
         source_frame_rate,
     )
+}
+
+/// Clip length given to an imported still image; trim it like any clip.
+pub(super) const STILL_IMAGE_DURATION: RationalTime = RationalTime::from_integer(5);
+
+/// The clip length for an imported file: its container duration, or
+/// [`STILL_IMAGE_DURATION`] for a still image, which has none (playback and
+/// export loop it for any length).
+pub(super) fn import_duration(
+    path: &Path,
+    has_video: bool,
+    container: Option<RationalTime>,
+) -> Result<RationalTime, String> {
+    if has_video && prism_media::is_still_image(path) {
+        return Ok(STILL_IMAGE_DURATION);
+    }
+    container
+        .filter(|duration| duration.is_positive())
+        .ok_or_else(|| format!("{} has no valid duration", path.display()))
 }
