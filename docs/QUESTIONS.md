@@ -2,6 +2,9 @@
 
 ## Task 7 editing semantics
 
+Resolved 2026-11-30: the proposed contract below was approved as written. It is
+now authoritative for Task 7.
+
 Which semantics should be authoritative for the Task 7 editing operations?
 
 The brief lists insert, overwrite, ripple trim, lift, extract, snapping rules,
