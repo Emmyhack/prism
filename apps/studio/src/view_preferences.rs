@@ -26,6 +26,8 @@ pub(crate) struct ViewPreferences {
     pub scope_mode: i32,
     pub monitor_scope: bool,
     pub keyboard_preset: String,
+    /// Targeted track IDs as canonical UUID strings.
+    pub targeted_tracks: Vec<String>,
 }
 
 impl Default for ViewPreferences {
@@ -45,8 +47,18 @@ impl Default for ViewPreferences {
             scope_mode: 0,
             monitor_scope: false,
             keyboard_preset: "Premiere".into(),
+            targeted_tracks: Vec::new(),
         }
     }
+}
+
+/// Whether `text` is a lowercase hyphenated UUID, as track IDs are written.
+fn is_canonical_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.char_indices().all(|(index, character)| match index {
+            8 | 13 | 18 | 23 => character == '-',
+            _ => character.is_ascii_digit() || ('a'..='f').contains(&character),
+        })
 }
 
 impl ViewPreferences {
@@ -63,6 +75,8 @@ impl ViewPreferences {
             || !(0..=3).contains(&self.media_filter)
             || !(0..=2).contains(&self.scope_mode)
             || !["Premiere", "Prism"].contains(&self.keyboard_preset.as_str())
+            || self.targeted_tracks.len() > 256
+            || !self.targeted_tracks.iter().all(|id| is_canonical_uuid(id))
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -135,6 +149,7 @@ mod tests {
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,
+            targeted_tracks: vec!["67e55044-10b1-426f-9247-bb680e5fe0c8".into()],
             ..Default::default()
         };
         settings.save(&path)?;
@@ -142,6 +157,10 @@ mod tests {
         fs::write(&path, br#"{"layout":"Editing"}"#)?;
         let legacy = ViewPreferences::load(&path)?.ok_or("legacy preferences were not loaded")?;
         assert_eq!(legacy.keyboard_preset, "Premiere");
+        assert!(
+            legacy.targeted_tracks.is_empty(),
+            "older files have no targets"
+        );
         assert_eq!(legacy.scope_mode, 0);
         assert!(!legacy.monitor_scope);
         assert!(
@@ -186,5 +205,15 @@ mod tests {
             .validate()
             .is_err()
         );
+        for id in ["not-a-uuid", "67E55044-10B1-426F-9247-BB680E5FE0C8"] {
+            assert!(
+                ViewPreferences {
+                    targeted_tracks: vec![id.into()],
+                    ..Default::default()
+                }
+                .validate()
+                .is_err()
+            );
+        }
     }
 }

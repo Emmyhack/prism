@@ -11,7 +11,7 @@ export global ContextHelp { in-out property <string> text; }
 export struct TimelineTransitionItem { ratio: float, width-ratio: float, row: int }
 export struct MediaCard { index: int, name: string, frame: image, has-frame: bool, status: string, offline: bool, file-size: string, uses: int }
 export struct HistoryItem { label: string, applied: bool }
-export struct TrackItem { name: string, audio: bool, locked: bool, muted: bool, visible: bool }
+export struct TrackItem { name: string, audio: bool, locked: bool, muted: bool, visible: bool, targeted: bool }
 export struct LumaScopeColumn { low: float, high: float }
 
 component ScopePlot inherits Rectangle {
@@ -216,6 +216,8 @@ export component PrismStudio inherits Window {
     callback filter-changed();
     in property <[TimelineClipItem]> timeline-clips;
     in property <[TrackItem]> tracks;
+    // Targeted track IDs, comma-separated; view state saved with the workspace.
+    in-out property <string> track-targets;
     in-out property <length> monitor-height: 330px;
     in-out property <bool> compact-mode: false;
     changed width => { root.compact-mode = self.width < 1250px; }
@@ -630,6 +632,7 @@ export component PrismStudio inherits Window {
                                                         Rectangle { height: 28px; background: #292931; Text { text: "TRACKS"; color: #69697e; font-size: 8px; horizontal-alignment: center; vertical-alignment: center; } }
                                                         for track[index] in root.tracks : Rectangle { height: 59px; background: #27272f;
                                                             Text { x: 8px; y: 7px; text: track.name; color: track.audio ? #81bdac : #b6a9e5; font-size: 11px; }
+                                                            Action { x: 54px; y: 3px; width: 26px; height: 21px; label: "T"; hint: track.targeted ? "Stop targeting this track" : "Target this track for source edits and paste"; active: track.targeted; enabled: !track.locked; quiet: true; clicked => { root.track-action(index, "target"); } }
                                                             Action { x: 7px; y: 29px; width: 32px; height: 23px; icon-only: true; icon: track.locked ? @image-url("../../../assets/icons/lock.svg") : @image-url("../../../assets/icons/unlock.svg"); label: "Track lock"; hint: track.locked ? "Unlock track" : "Lock track"; active: track.locked; quiet: true; clicked => { root.track-action(index, "lock"); } }
                                                             Action { x: 43px; y: 29px; width: 32px; height: 23px; icon-only: !track.audio; icon: track.visible ? @image-url("../../../assets/icons/eye.svg") : @image-url("../../../assets/icons/eye-off.svg"); label: track.audio ? "M" : "Video output"; hint: track.audio ? "Mute track" : "Toggle video output"; active: track.audio ? track.muted : !track.visible; quiet: true; clicked => { root.track-action(index, track.audio ? "mute" : "visible"); } }
                                                         }

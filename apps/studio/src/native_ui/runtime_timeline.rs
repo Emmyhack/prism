@@ -892,6 +892,12 @@ impl NativeExportRuntime {
                 duration,
                 position,
                 overwrite,
+                &project
+                    .sequences
+                    .values()
+                    .next()
+                    .map(|sequence| targeting::targeted_tracks(sequence, &ui.get_track_targets()))
+                    .unwrap_or_default(),
             )?
         };
         self.commit_commands(

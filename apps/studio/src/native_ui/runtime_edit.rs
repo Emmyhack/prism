@@ -819,12 +819,32 @@ impl NativeExportRuntime {
         self.commit_commands(ui, operations, "Duplicate clip to track end")
     }
 
+    /// Toggles whether track `index` is a target. Targets are view state, so
+    /// this changes neither the project nor its undo history.
+    fn toggle_track_target(&self, ui: &PrismStudio, index: i32) -> Result<(), String> {
+        let project = self.project.borrow();
+        let track = project
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .and_then(|sequence| sequence.tracks.get(usize::try_from(index).ok()?))
+            .ok_or_else(|| "Track unavailable".to_owned())?;
+        if track.locked {
+            return Err("Unlock the track before targeting it".to_owned());
+        }
+        ui.set_track_targets(targeting::toggle(&ui.get_track_targets(), track.id).into());
+        targeting::refresh(ui, project.as_ref());
+        Ok(())
+    }
+
     pub(super) fn change_track(
         &self,
         ui: &PrismStudio,
         index: i32,
         action: &str,
     ) -> Result<(), String> {
+        if action == "target" {
+            return self.toggle_track_target(ui, index);
+        }
         let (operation, selected_clip_id) = {
             let project = self.project.borrow();
             let sequence = project

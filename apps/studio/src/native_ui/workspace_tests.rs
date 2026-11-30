@@ -169,7 +169,24 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
             .map(|s| s.tracks[0].clips.len()),
         Some(1)
     );
+    // A locked track cannot be targeted; once unlocked, the T toggle marks
+    // it without touching the project or its history.
+    ui.invoke_track_action(0, "target".into());
+    assert!(ui.get_track_targets().is_empty());
     ui.invoke_track_action(0, "lock".into());
+    let revision = runtime.project.borrow().as_ref().map(Project::revision);
+    ui.invoke_track_action(0, "target".into());
+    assert!(
+        ui.get_tracks()
+            .row_data(0)
+            .is_some_and(|track| track.targeted)
+    );
+    assert_eq!(
+        runtime.project.borrow().as_ref().map(Project::revision),
+        revision
+    );
+    ui.invoke_track_action(0, "target".into());
+    assert!(ui.get_track_targets().is_empty());
     ui.invoke_command_invoked("timeline.split".into());
     assert_eq!(ui.get_timeline_clips().row_count(), 2);
     let saved = prism_persistence::load(&path)?;
