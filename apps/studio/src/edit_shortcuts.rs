@@ -156,6 +156,38 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "One atomic cut across crossing clips",
         ),
         binding(
+            "c",
+            true,
+            false,
+            "Copy clips",
+            C("timeline.copy"),
+            "Copy the selected clip and linked partners",
+        ),
+        binding(
+            "x",
+            true,
+            false,
+            "Cut clips",
+            C("timeline.cut"),
+            "Copy, then delete leaving a gap",
+        ),
+        binding(
+            "v",
+            true,
+            false,
+            "Paste clips",
+            C("timeline.paste"),
+            "Overwrite at the playhead",
+        ),
+        binding(
+            "v",
+            true,
+            true,
+            "Paste insert",
+            C("timeline.paste_insert"),
+            "Insert at the playhead; shift unlocked tracks",
+        ),
+        binding(
             "z",
             true,
             false,
@@ -382,30 +414,6 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 C("source.overwrite"),
                 "Replace at playhead on first video/audio tracks; later clips stay put",
             ),
-            binding(
-                "c",
-                true,
-                false,
-                "Copy clips",
-                M("Timeline clipboard copy/paste is not implemented yet"),
-                "Text-field clipboard is unaffected",
-            ),
-            binding(
-                "v",
-                true,
-                false,
-                "Paste clips",
-                M("Timeline clipboard copy/paste is not implemented yet"),
-                "Text-field clipboard is unaffected",
-            ),
-            binding(
-                "x",
-                true,
-                false,
-                "Cut clips",
-                M("Timeline clipboard cut/paste is not implemented yet"),
-                "Text-field clipboard is unaffected",
-            ),
         ]);
     } else {
         rows.extend([
@@ -532,6 +540,24 @@ mod tests {
             resolve(",", false, false, false, false),
             Some(Target::Command("source.append"))
         );
+        for premiere in [true, false] {
+            assert_eq!(
+                resolve("c", true, false, false, premiere),
+                Some(Target::Command("timeline.copy"))
+            );
+            assert_eq!(
+                resolve("x", true, false, false, premiere),
+                Some(Target::Command("timeline.cut"))
+            );
+            assert_eq!(
+                resolve("v", true, false, false, premiere),
+                Some(Target::Command("timeline.paste"))
+            );
+            assert_eq!(
+                resolve("v", true, true, false, premiere),
+                Some(Target::Command("timeline.paste_insert"))
+            );
+        }
         assert!(resolve("n", false, false, true, true).is_none());
     }
 }
