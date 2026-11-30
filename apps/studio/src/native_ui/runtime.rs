@@ -44,6 +44,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) pending_autosave: RefCell<Option<Project>>,
     pub(super) autosave_preferences: Cell<AutosavePreferences>,
     pub(super) cache_eviction: RefCell<Option<CacheEvictionWorker>>,
+    /// Timeline clipboard; in memory only, never saved with the project.
+    pub(super) clipboard: RefCell<Option<prism_commands::ClipboardPayload>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -112,6 +114,7 @@ impl NativeExportRuntime {
             pending_autosave: RefCell::new(None),
             autosave_preferences: Cell::new(AutosavePreferences::default()),
             cache_eviction: RefCell::new(None),
+            clipboard: RefCell::new(None),
         }
     }
 
@@ -316,6 +319,9 @@ impl NativeExportRuntime {
             | "timeline.trim_av" => self.edit_aligned_av(command, ui),
             "timeline.split" | "timeline.delete" | "timeline.ripple_delete" => {
                 self.edit_clip_or_aligned(command, ui)
+            }
+            "timeline.copy" | "timeline.cut" | "timeline.paste" | "timeline.paste_insert" => {
+                self.clipboard_command(command, ui)
             }
             "timeline.add_marker" => self.add_marker(ui),
             "timeline.add_title" => self.add_title(ui),
