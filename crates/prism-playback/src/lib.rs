@@ -26,12 +26,16 @@ pub mod library_decoder_spike;
 mod audio_buffers;
 #[cfg(test)]
 mod audio_buffers_tests;
+mod mix_plan;
+#[cfg(test)]
+mod mix_plan_tests;
 
 pub use audio_buffers::{
     AudioBufferWorker, AudioChunkCache, AudioChunkDecoder, AudioChunkKey, AudioChunkRequest,
     AudioSource, AudioSourceKey, CHUNK_FRAMES, CHUNK_PREROLL_FRAMES, FfmpegChunkDecoder,
     plan_audio_chunks,
 };
+pub use mix_plan::{CachedMixSource, audible_tracks, build_mix_plan};
 
 /// A visible source selected for one sequence timestamp.
 #[derive(Clone, Debug, PartialEq)]

@@ -16,7 +16,7 @@ use prism_core::MediaAssetId;
 use prism_media::{
     FfmpegReferenceDecoder, MIX_CHANNELS, MIX_SAMPLE_RATE, MediaProcessControl, MixAudioRequest,
 };
-use prism_project::{Project, TrackKind};
+use prism_project::Project;
 use prism_timeline::{RationalTime, RoundingMode};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
@@ -175,8 +175,9 @@ fn frames(time: RationalTime, rounding: RoundingMode) -> Result<i64, EvaluationE
 }
 
 /// Chunks the timeline needs in [`from`, `from + horizon`), ordered by when
-/// playback first needs them, without duplicates. Clips on muted tracks and
-/// media missing from `sources` (offline) are skipped.
+/// playback first needs them, without duplicates. Only audible tracks count
+/// (see [`super::audible_tracks`]: mute, then solo); media missing from
+/// `sources` (offline) is skipped.
 ///
 /// # Errors
 ///
@@ -199,10 +200,7 @@ pub fn plan_audio_chunks(
     let until = from.checked_add(horizon)?;
     let chunk = i64::try_from(CHUNK_FRAMES).map_err(|_| prism_timeline::TimeError::Overflow)?;
     let mut needed: Vec<(i64, AudioChunkRequest)> = Vec::new();
-    for track in &sequence.tracks {
-        if track.kind != TrackKind::Audio || track.muted {
-            continue;
-        }
+    for track in super::mix_plan::audible_tracks(project, sequence) {
         for clip in &track.clips {
             let Some(source) = sources.get(&clip.media_id) else {
                 continue;
