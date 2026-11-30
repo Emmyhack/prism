@@ -5,6 +5,13 @@
 //! suitable for a future realtime callback or dedicated audio render thread.
 
 use std::f32::consts::FRAC_PI_4;
+
+mod mix;
+
+pub use mix::{
+    GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixReport, MixScratch, MixSource,
+    MixTrack, render_mix,
+};
 use thiserror::Error;
 
 const LOUDNESS_BLOCK_FRAMES: usize = 19_200;
@@ -1436,5 +1443,7 @@ impl PeakNormalizer {
     }
 }
 
+#[cfg(test)]
+mod mix_tests;
 #[cfg(test)]
 mod tests;

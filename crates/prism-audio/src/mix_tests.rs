@@ -1,0 +1,269 @@
+//! The shared mix renderer against synthetic sources.
+
+use super::mix::{
+    GainPoint, GainShape, MixClip, MixPlan, MixReport, MixScratch, MixSource, MixTrack, render_mix,
+};
+use super::{AudioError, StereoGainPan};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// Sources as frame-indexed closures; frames before 0 or past `length` are
+/// unavailable.
+struct Synthetic {
+    length: i64,
+    missing: Vec<usize>,
+}
+
+impl Synthetic {
+    /// Source `s` frame `n` is (left, right) = (s + 1 + n / 1000, -(s + 1)).
+    #[allow(clippy::cast_precision_loss)]
+    fn sample(source: usize, frame: i64) -> (f32, f32) {
+        let base = (source + 1) as f32;
+        (base + frame as f32 / 1000.0, -base)
+    }
+}
+
+impl MixSource for Synthetic {
+    fn read(&mut self, source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        let mut available = 0;
+        for (index, frame) in out.chunks_exact_mut(2).enumerate() {
+            let at = start_frame + i64::try_from(index).unwrap_or(i64::MAX);
+            if self.missing.contains(&source) || at < 0 || at >= self.length {
+                frame.fill(0.0);
+            } else {
+                let (left, right) = Self::sample(source, at);
+                frame[0] = left;
+                frame[1] = right;
+                available += 1;
+            }
+        }
+        available
+    }
+}
+
+fn source() -> Synthetic {
+    Synthetic {
+        length: 1_000_000,
+        missing: Vec::new(),
+    }
+}
+
+fn clip(source: usize, timeline_start: i64, source_start: i64, frames: i64) -> MixClip {
+    MixClip {
+        source,
+        timeline_start,
+        source_start,
+        frames,
+        gain: Vec::new(),
+        fade_in: 0,
+        fade_out: 0,
+    }
+}
+
+fn track(clips: Vec<MixClip>) -> MixTrack {
+    MixTrack {
+        gain: 1.0,
+        pan: 0.0,
+        clips,
+    }
+}
+
+fn plan(tracks: Vec<MixTrack>) -> MixPlan {
+    MixPlan {
+        tracks,
+        master_gain: 1.0,
+    }
+}
+
+fn render(plan: &MixPlan, start: i64, frames: usize) -> Result<(Vec<f32>, MixReport), AudioError> {
+    let mut out = vec![1.0; frames * 2];
+    let report = render_mix(
+        plan,
+        &mut source(),
+        start,
+        &mut out,
+        &mut MixScratch::default(),
+    )?;
+    Ok((out, report))
+}
+
+fn center() -> f32 {
+    StereoGainPan::new().channel_gains().0
+}
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() <= 1e-5 * a.abs().max(1.0)
+}
+
+#[test]
+fn places_clips_by_timeline_and_source_frame_with_the_shared_pan_law() -> TestResult {
+    // Source 0 frames 500.. play at timeline 10..20; gaps are silent.
+    let plan = plan(vec![track(vec![clip(0, 10, 500, 10)])]);
+    let (out, report) = render(&plan, 5, 20)?;
+    assert_eq!(report, MixReport::default());
+    for (index, frame) in out.chunks_exact(2).enumerate() {
+        let timeline = 5 + i64::try_from(index)?;
+        if (10..20).contains(&timeline) {
+            let (left, right) = Synthetic::sample(0, 500 + timeline - 10);
+            assert!(close(frame[0], left * center()), "{timeline}");
+            assert!(close(frame[1], right * center()), "{timeline}");
+        } else {
+            assert_eq!(frame, [0.0, 0.0], "silence outside the clip at {timeline}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn track_gain_pan_and_master_gain_scale_the_sum() -> TestResult {
+    let mut left_track = track(vec![clip(0, 0, 0, 4)]);
+    left_track.pan = -1.0;
+    left_track.gain = 2.0;
+    let mut right_track = track(vec![clip(1, 0, 0, 4)]);
+    right_track.pan = 1.0;
+    let mut plan = plan(vec![left_track, right_track]);
+    plan.master_gain = 0.5;
+    let (out, _) = render(&plan, 0, 4)?;
+    for (index, frame) in out.chunks_exact(2).enumerate() {
+        let n = i64::try_from(index)?;
+        // Hard left keeps only source 0's left channel, doubled then halved;
+        // hard right keeps only source 1's right channel, halved.
+        assert!(close(frame[0], Synthetic::sample(0, n).0));
+        assert!(close(frame[1], Synthetic::sample(1, n).1 * 0.5));
+    }
+    Ok(())
+}
+
+#[test]
+fn fades_ramp_linearly_and_overlapping_fades_multiply() -> TestResult {
+    let mut faded = clip(0, 0, 0, 10);
+    faded.fade_in = 4;
+    faded.fade_out = 2;
+    let (out, _) = render(&plan(vec![track(vec![faded.clone()])]), 0, 10)?;
+    let expected = [0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5];
+    for (index, gain) in expected.iter().enumerate() {
+        let n = i64::try_from(index)?;
+        let want = Synthetic::sample(0, n).0 * center() * gain;
+        assert!(close(out[index * 2], want), "frame {index}");
+    }
+    // A clip trimmed shorter than its fades limits them to its length.
+    faded.frames = 2;
+    faded.fade_in = 8;
+    faded.fade_out = 8;
+    let (out, _) = render(&plan(vec![track(vec![faded])]), 0, 2)?;
+    assert_eq!(out[0].to_bits(), 0.0_f32.to_bits());
+    assert!(close(
+        out[2],
+        Synthetic::sample(0, 1).0 * center() * 0.5 * 0.5
+    ));
+    Ok(())
+}
+
+#[test]
+fn gain_automation_follows_each_interpolation_shape() -> TestResult {
+    for (shape, at_quarter) in [
+        (GainShape::Hold, 1.0),
+        (GainShape::Linear, 1.25),
+        (GainShape::EaseIn, 1.0625),
+        (GainShape::EaseOut, 1.4375),
+        (GainShape::EaseInOut, 1.15625),
+    ] {
+        let mut automated = clip(0, 0, 0, 8);
+        automated.gain = vec![
+            GainPoint {
+                frame: 2.0,
+                value: 1.0,
+                shape,
+            },
+            GainPoint {
+                frame: 6.0,
+                value: 2.0,
+                shape: GainShape::Linear,
+            },
+        ];
+        let (out, _) = render(&plan(vec![track(vec![automated])]), 0, 8)?;
+        let gain = |frame: usize| {
+            out[frame * 2] / (Synthetic::sample(0, i64::try_from(frame).unwrap_or(0)).0 * center())
+        };
+        assert!(
+            close(gain(0), 1.0),
+            "{shape:?} clamps before the first point"
+        );
+        assert!(close(gain(3), at_quarter), "{shape:?}: {}", gain(3));
+        assert!(close(gain(7), 2.0), "{shape:?} clamps after the last point");
+    }
+    Ok(())
+}
+
+#[test]
+fn any_block_split_renders_bit_identical_samples() -> TestResult {
+    let mut first = clip(0, 3, 100, 997);
+    first.fade_in = 120;
+    first.fade_out = 333;
+    first.gain = vec![
+        GainPoint {
+            frame: 0.0,
+            value: 0.5,
+            shape: GainShape::EaseInOut,
+        },
+        GainPoint {
+            frame: 700.5,
+            value: 1.5,
+            shape: GainShape::Linear,
+        },
+    ];
+    let mut second = track(vec![clip(1, 0, 7, 400), clip(1, 400, 900, 700)]);
+    second.pan = 0.3;
+    second.gain = 0.8;
+    let mut plan = plan(vec![track(vec![first]), second]);
+    plan.master_gain = 1.1;
+    let (whole, _) = render(&plan, 0, 1_200)?;
+    let mut scratch = MixScratch::default();
+    let mut joined = Vec::new();
+    let mut start = 0_i64;
+    for block in [1_usize, 63, 256, 7, 480, 393] {
+        let mut out = vec![0.0; block * 2];
+        render_mix(&plan, &mut source(), start, &mut out, &mut scratch)?;
+        joined.extend(out);
+        start += i64::try_from(block)?;
+    }
+    assert_eq!(start, 1_200);
+    let bits = |samples: &[f32]| {
+        samples
+            .iter()
+            .map(|sample| sample.to_bits())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bits(&joined), bits(&whole));
+    Ok(())
+}
+
+#[test]
+fn missing_source_data_is_silent_and_reported() -> TestResult {
+    let plan = plan(vec![
+        track(vec![clip(0, 0, 0, 10)]),
+        track(vec![clip(1, 0, 0, 10)]),
+    ]);
+    let mut source = Synthetic {
+        length: 1_000,
+        missing: vec![1],
+    };
+    let mut out = vec![0.0; 20];
+    let report = render_mix(&plan, &mut source, 0, &mut out, &mut MixScratch::default())?;
+    assert_eq!(report.missing_frames, 10);
+    assert!(
+        close(out[1], Synthetic::sample(0, 0).1 * center()),
+        "source 0 still plays"
+    );
+    assert_eq!(
+        render_mix(
+            &plan,
+            &mut source,
+            0,
+            &mut [0.0; 3],
+            &mut MixScratch::default()
+        ),
+        Err(AudioError::OddInterleavedBuffer)
+    );
+    Ok(())
+}

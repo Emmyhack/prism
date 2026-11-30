@@ -1,0 +1,170 @@
+//! Builds the shared mix plan from a project (Task 8 contract items 3 and 5)
+//! and feeds the renderer from the decoded chunk cache.
+//!
+//! Times convert to mix-rate frames by rounding to the nearest frame, so
+//! clips that touch on the timeline touch in frames too.
+
+use super::EvaluationError;
+use super::audio_buffers::{
+    AudioChunkCache, AudioChunkKey, AudioSource, AudioSourceKey, CHUNK_FRAMES,
+};
+use prism_audio::{GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixSource, MixTrack};
+use prism_core::{MediaAssetId, SequenceId};
+use prism_project::{AnimatedProperty, KeyframeInterpolation, Project, Sequence, Track, TrackKind};
+use prism_timeline::{RationalTime, RoundingMode};
+use std::collections::BTreeMap;
+
+const _: () = assert!(MIX_SAMPLE_RATE == prism_media::MIX_SAMPLE_RATE);
+
+/// Audio tracks that are heard: unmuted, and soloed whenever any audio track
+/// in the sequence is soloed. Mute wins over solo.
+pub fn audible_tracks<'a>(
+    project: &'a Project,
+    sequence: &'a Sequence,
+) -> impl Iterator<Item = &'a Track> + 'a {
+    let any_solo = sequence
+        .tracks
+        .iter()
+        .any(|track| track.kind == TrackKind::Audio && project.track_audio(track.id).solo);
+    sequence.tracks.iter().filter(move |track| {
+        track.kind == TrackKind::Audio
+            && !track.muted
+            && (!any_solo || project.track_audio(track.id).solo)
+    })
+}
+
+fn frame(time: RationalTime) -> Result<i64, EvaluationError> {
+    Ok(time.to_ticks(MIX_SAMPLE_RATE, RoundingMode::NearestTiesAway)?)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn exact_frame(time: RationalTime) -> f64 {
+    time.value() as f64 * f64::from(MIX_SAMPLE_RATE) / f64::from(time.timescale())
+}
+
+const fn shape(interpolation: KeyframeInterpolation) -> GainShape {
+    match interpolation {
+        KeyframeInterpolation::Hold => GainShape::Hold,
+        KeyframeInterpolation::Linear => GainShape::Linear,
+        KeyframeInterpolation::EaseIn => GainShape::EaseIn,
+        KeyframeInterpolation::EaseOut => GainShape::EaseOut,
+        KeyframeInterpolation::EaseInOut => GainShape::EaseInOut,
+    }
+}
+
+/// The mix plan for a sequence plus the source table its clips index.
+/// Clips whose media is missing from `sources` (offline) are left out and
+/// play as silence.
+///
+/// # Errors
+///
+/// Returns [`EvaluationError`] for a missing sequence or unrepresentable
+/// time arithmetic.
+pub fn build_mix_plan(
+    project: &Project,
+    sequence_id: SequenceId,
+    sources: &BTreeMap<MediaAssetId, AudioSource>,
+) -> Result<(MixPlan, Vec<AudioSourceKey>), EvaluationError> {
+    let sequence = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(EvaluationError::SequenceNotFound)?;
+    let mut table: Vec<AudioSourceKey> = Vec::new();
+    let mut tracks = Vec::new();
+    for track in audible_tracks(project, sequence) {
+        let mut clips = Vec::new();
+        for clip in &track.clips {
+            let Some(source) = sources.get(&clip.media_id) else {
+                continue;
+            };
+            let index = table
+                .iter()
+                .position(|key| *key == source.key)
+                .unwrap_or_else(|| {
+                    table.push(source.key.clone());
+                    table.len() - 1
+                });
+            let start = frame(clip.timeline_start)?;
+            let end = frame(clip.timeline_start.checked_add(clip.source_duration)?)?;
+            let fades = project.clip_fades(clip.id);
+            clips.push(MixClip {
+                source: index,
+                timeline_start: start,
+                source_start: frame(clip.source_start)?,
+                frames: end - start,
+                gain: project
+                    .clip_keyframes(clip.id)
+                    .iter()
+                    .filter(|key| key.property == AnimatedProperty::AudioGain)
+                    .map(|key| GainPoint {
+                        frame: exact_frame(key.time),
+                        value: key.value,
+                        shape: shape(key.interpolation),
+                    })
+                    .collect(),
+                fade_in: frame(fades.fade_in)?,
+                fade_out: frame(fades.fade_out)?,
+            });
+        }
+        let controls = project.track_audio(track.id);
+        tracks.push(MixTrack {
+            gain: controls.gain,
+            pan: controls.pan,
+            clips,
+        });
+    }
+    Ok((
+        MixPlan {
+            tracks,
+            master_gain: project.master_gain(sequence_id),
+        },
+        table,
+    ))
+}
+
+/// Feeds [`prism_audio::render_mix`] from decoded chunks. Chunks not yet
+/// decoded read as silence and count as unavailable.
+pub struct CachedMixSource<'a> {
+    keys: &'a [AudioSourceKey],
+    cache: &'a mut AudioChunkCache,
+}
+
+impl<'a> CachedMixSource<'a> {
+    /// Reads sources indexed by `keys` (from [`build_mix_plan`]) from `cache`.
+    #[must_use]
+    pub const fn new(keys: &'a [AudioSourceKey], cache: &'a mut AudioChunkCache) -> Self {
+        Self { keys, cache }
+    }
+}
+
+impl MixSource for CachedMixSource<'_> {
+    fn read(&mut self, source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        out.fill(0.0);
+        let Some(key) = self.keys.get(source) else {
+            return 0;
+        };
+        let chunk = i64::try_from(CHUNK_FRAMES).unwrap_or(i64::MAX);
+        let wanted = out.len() / 2;
+        let mut available = 0;
+        let mut written = 0;
+        while written < wanted {
+            let at = start_frame.saturating_add(i64::try_from(written).unwrap_or(i64::MAX));
+            let index = at.div_euclid(chunk);
+            let within = usize::try_from(at.rem_euclid(chunk)).unwrap_or(0);
+            let span = (CHUNK_FRAMES - within).min(wanted - written);
+            if let Ok(index) = u64::try_from(index)
+                && let Some(samples) = self.cache.get(&AudioChunkKey {
+                    source: key.clone(),
+                    index,
+                })
+            {
+                let have = (samples.len() / 2).saturating_sub(within).min(span);
+                out[written * 2..(written + have) * 2]
+                    .copy_from_slice(&samples[within * 2..(within + have) * 2]);
+                available += have;
+            }
+            written += span;
+        }
+        available
+    }
+}

@@ -10,6 +10,7 @@ library-decoder-spike = ["dep:ffmpeg-next"]
 
 [dependencies]
 ffmpeg-next = { workspace = true, optional = true }
+prism-audio = { path = "../prism-audio" }
 prism-core = { path = "../prism-core" }
 prism-media = { path = "../prism-media" }
 prism-project = { path = "../prism-project" }
