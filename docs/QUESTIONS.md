@@ -192,6 +192,9 @@ qualification decision for the Task 1 ADR and Task 8 design.
 
 ## Keyframed visual motion during continuous playback
 
+Resolved 2026-11-30: option (b) approved. Animated visual playback is deferred
+to Task 8; Task 6 is complete for paused/scrubbed preview and export.
+
 Should keyframed visual properties animate during continuous Program playback
 in Task 6, or is that deferred to the Task 8 library-backed playback pipeline?
 
