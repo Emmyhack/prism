@@ -620,6 +620,25 @@ pub(super) fn execute_recipe_plan(
             runtime_path,
             remaining,
         )?;
+        // Scripts read the project only through the protocol snapshot.
+        let mut environment = vec![
+            ("PRISM_PROJECT_REVISION", revision.clone()),
+            ("PRISM_RECIPE_INPUTS", input_json.clone()),
+        ];
+        if permissions
+            .granted
+            .contains(&super::RecipePermission::ProjectRead)
+        {
+            std::fs::create_dir_all(&output_directory)
+                .map_err(|error| CliError::Command(error.to_string()))?;
+            let snapshot = output_directory.join("project.json");
+            std::fs::write(
+                &snapshot,
+                serde_json::to_vec(&prism_script::ProjectSnapshotDto::from(&project))?,
+            )
+            .map_err(|error| CliError::Command(error.to_string()))?;
+            environment.push(("PRISM_PROJECT_SNAPSHOT", snapshot.display().to_string()));
+        }
         let executable_script = match compiler {
             Some(compiler) => TypeScriptCompiler::new(compiler, limits).compile(
                 script_path,
@@ -633,10 +652,7 @@ pub(super) fn execute_recipe_plan(
         let output = ExternalScriptRunner::new(interpreter, limits).run_authorized(
             &executable_script,
             &[],
-            &[
-                ("PRISM_PROJECT_REVISION", revision),
-                ("PRISM_RECIPE_INPUTS", input_json),
-            ],
+            &environment,
             &plan.manifest.permissions,
             &permissions.granted,
             &cancelled,
@@ -669,9 +685,7 @@ pub(super) fn execute_recipe_plan(
             event_count: execution.event_count,
         })
     })();
-    if plan.manifest.language == RecipeLanguage::TypeScript {
-        let _ = std::fs::remove_dir_all(output_directory);
-    }
+    let _ = std::fs::remove_dir_all(output_directory);
     result
 }
 
@@ -685,7 +699,10 @@ pub(super) fn resolve_recipe_runtime(
         RecipeLanguage::Python if runtime_flag == "--python" && remaining.is_empty() => {
             Ok((PathBuf::from(runtime_path), None))
         }
-        RecipeLanguage::JavaScript if runtime_flag == "--node" && remaining.is_empty() => {
+        // Node 23.6 and later run TypeScript directly by stripping types.
+        RecipeLanguage::JavaScript | RecipeLanguage::TypeScript
+            if runtime_flag == "--node" && remaining.is_empty() =>
+        {
             Ok((PathBuf::from(runtime_path), None))
         }
         RecipeLanguage::TypeScript

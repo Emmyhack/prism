@@ -112,6 +112,23 @@ fn converts_track_visibility_and_mute_operations() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn converts_sequence_frame_rate_operation() -> Result<(), Box<dyn std::error::Error>> {
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "rate", "apiVersion": API_VERSION,
+        "operation": {"type": "setSequenceFrameRate", "sequenceId": "00000000-0000-0000-0000-000000000001",
+                      "frameRate": {"value": 30000, "timescale": 1001}}
+    }))?;
+    let Command::SetSequenceFrameRate { frame_rate, .. } = request.into_command()? else {
+        return Err("expected SetSequenceFrameRate".into());
+    };
+    assert_eq!(
+        frame_rate,
+        prism_timeline::RationalTime::new(30_000, 1_001)?
+    );
+    Ok(())
+}
+
+#[test]
 fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>> {
     use prism_commands::AudioCommand;
     let seq = "00000000-0000-0000-0000-000000000001";

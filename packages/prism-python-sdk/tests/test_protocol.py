@@ -2,7 +2,7 @@ import unittest
 
 from prism import (
     API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
-    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
+    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
 
@@ -266,6 +266,13 @@ class ProtocolTests(unittest.TestCase):
             SetTrackSolo("s", "t", 1).as_dict()  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             SetClipFades("s", "t", "c", RationalTime(-1, 2), RationalTime(0, 1)).as_dict()
+
+
+    def test_emits_sequence_frame_rate(self) -> None:
+        self.assertEqual(SetSequenceFrameRate("s", RationalTime(30000, 1001)).as_dict()["frameRate"],
+                         {"value": 30000, "timescale": 1001})
+        with self.assertRaises(ValueError):
+            SetSequenceFrameRate("s", RationalTime(0, 1)).as_dict()
 
 
 if __name__ == "__main__":

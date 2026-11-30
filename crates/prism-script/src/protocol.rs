@@ -71,6 +71,13 @@ pub enum Operation {
         /// Positive canvas height.
         height: u32,
     },
+    /// Set a sequence's exact frames per second.
+    SetSequenceFrameRate {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Exact positive frame rate, at most 1000 fps.
+        frame_rate: RationalTimeDto,
+    },
     /// Add a named exact-time sequence marker.
     AddMarker {
         /// Owning sequence.
@@ -844,6 +851,13 @@ impl Operation {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 canvas: SequenceCanvas::new(width, height)
                     .map_err(|_| ProtocolError::InvalidSequenceCanvas)?,
+            },
+            Self::SetSequenceFrameRate {
+                sequence_id,
+                frame_rate,
+            } => Command::SetSequenceFrameRate {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                frame_rate: frame_rate.try_into()?,
             },
             Self::AddMarker {
                 sequence_id,

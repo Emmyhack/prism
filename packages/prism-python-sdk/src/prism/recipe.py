@@ -1,0 +1,105 @@
+"""Helpers for first-party and user recipes.
+
+A recipe reads its inputs and, with the ``project.read`` permission, a
+read-only snapshot of the project in protocol shape (never storage details).
+It answers with one transaction (and optionally one export) printed as JSON;
+the host validates permissions, the revision and every operation before
+anything changes.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import subprocess
+from typing import Any
+import uuid
+
+__all__ = [
+    "emit", "exact", "inputs", "media_tool", "new_id", "probe", "project", "revision", "seconds",
+]
+
+_MAX_TIMESCALE = 2**32 - 1
+
+
+def inputs() -> dict[str, Any]:
+    """The validated recipe inputs; decimals stay exact."""
+    return json.loads(os.environ.get("PRISM_RECIPE_INPUTS", "{}"), parse_float=Decimal)
+
+
+def revision() -> int:
+    """The project revision the transaction must expect."""
+    return int(os.environ["PRISM_PROJECT_REVISION"])
+
+
+def project() -> dict[str, Any]:
+    """The read-only project snapshot (requires the project.read permission)."""
+    path = os.environ.get("PRISM_PROJECT_SNAPSHOT")
+    if not path:
+        raise PermissionError("the project snapshot needs the project.read permission")
+    return json.loads(Path(path).read_text(encoding="utf-8"), parse_float=Decimal)
+
+
+def exact(value: Any) -> dict[str, int]:
+    """An exact protocol time from a Fraction, int, Decimal or decimal string."""
+    fraction = Fraction(value)
+    if fraction.denominator > _MAX_TIMESCALE:
+        raise ValueError(f"time {value} needs a timescale above 2^32 - 1")
+    return {"value": fraction.numerator, "timescale": fraction.denominator}
+
+
+def seconds(time: dict[str, int]) -> Fraction:
+    """A protocol time as an exact Fraction of seconds."""
+    return Fraction(int(time["value"]), int(time["timescale"]))
+
+
+def new_id() -> str:
+    """A fresh object ID for operations that create objects."""
+    return str(uuid.uuid4())
+
+
+def media_tool(name: str) -> str:
+    """The configured ffmpeg or ffprobe executable."""
+    variable = {"ffmpeg": "PRISM_FFMPEG", "ffprobe": "PRISM_FFPROBE"}[name]
+    executable = os.environ.get(variable)
+    if not executable:
+        raise RuntimeError(f"{variable} is not set")
+    return executable
+
+
+def probe(path: str | Path) -> dict[str, Any]:
+    """Duration (exact; None for still images), video size and audio presence of a media file."""
+    result = subprocess.run(
+        [media_tool("ffprobe"), "-v", "error", "-show_entries",
+         "format=duration:stream=codec_type,width,height,channels", "-of", "json", str(path)],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    metadata = json.loads(result.stdout, parse_float=Decimal)
+    streams = metadata.get("streams", [])
+    video = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
+    audio = next((stream for stream in streams if stream.get("codec_type") == "audio"), None)
+    return {
+        "duration": (Fraction(Decimal(metadata["format"]["duration"]))
+                     if metadata.get("format", {}).get("duration") else None),
+        "width": int(video["width"]) if video else None,
+        "height": int(video["height"]) if video else None,
+        "has_video": video is not None,
+        "has_audio": audio is not None,
+        "channels": int(audio.get("channels", 2)) if audio else 0,
+    }
+
+
+def emit(operations: list[dict[str, Any]], label: str, export: dict[str, Any] | None = None,
+         dry_run: bool = False) -> None:
+    """Prints the recipe's answer: one transaction and an optional export."""
+    transaction = {
+        "requestId": new_id(), "apiVersion": "1", "expectedRevision": revision(),
+        "label": label, "dryRun": dry_run, "operations": operations,
+    }
+    answer: dict[str, Any] = {"transaction": transaction}
+    if export is not None:
+        answer["export"] = export
+    print(json.dumps(answer if export is not None else transaction, separators=(",", ":")))

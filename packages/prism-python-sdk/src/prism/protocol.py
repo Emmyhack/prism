@@ -985,3 +985,17 @@ class SetMasterGain:
 
     def as_dict(self) -> dict[str, Any]:
         return {"type": "setMasterGain", "sequenceId": self.sequence_id, "gain": _audio_gain(self.gain)}
+
+
+@dataclass(frozen=True)
+class SetSequenceFrameRate:
+    """Set a sequence's exact frames per second."""
+
+    sequence_id: str
+    frame_rate: RationalTime
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.frame_rate, RationalTime) or self.frame_rate.value <= 0:
+            raise ValueError("frame_rate must be a positive RationalTime")
+        return {"type": "setSequenceFrameRate", "sequenceId": self.sequence_id,
+                "frameRate": self.frame_rate.as_dict()}

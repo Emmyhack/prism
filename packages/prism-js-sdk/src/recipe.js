@@ -1,0 +1,127 @@
+/**
+ * Helpers for first-party and user recipes (Node).
+ *
+ * A recipe reads its inputs and, with the `project.read` permission, a
+ * read-only snapshot of the project in protocol shape (never storage
+ * details). It answers with one transaction (and optionally one export)
+ * printed as JSON; the host validates permissions, the revision and every
+ * operation before anything changes.
+ */
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const MAX_TIMESCALE = 2n ** 32n - 1n;
+
+function gcd(a, b) {
+  a = a < 0n ? -a : a;
+  b = b < 0n ? -b : b;
+  while (b !== 0n) [a, b] = [b, a % b];
+  return a;
+}
+
+/** An exact rational number of seconds. */
+export class Rational {
+  constructor(numerator, denominator = 1n) {
+    let n = BigInt(numerator);
+    let d = BigInt(denominator);
+    if (d === 0n) throw new RangeError("denominator must not be zero");
+    if (d < 0n) [n, d] = [-n, -d];
+    const divisor = gcd(n, d) || 1n;
+    this.n = n / divisor;
+    this.d = d / divisor;
+  }
+
+  /** From a protocol time, a Rational, an integer or a decimal string/number. */
+  static from(value) {
+    if (value instanceof Rational) return value;
+    if (value && typeof value === "object") return new Rational(value.value, value.timescale);
+    const text = String(value);
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+    if (!match) throw new TypeError(`not an exact decimal: ${text}`);
+    const digits = match[3] ?? "";
+    const n = BigInt(`${match[2]}${digits}`) * (match[1] ? -1n : 1n);
+    return new Rational(n, 10n ** BigInt(digits.length));
+  }
+
+  add(other) { const o = Rational.from(other); return new Rational(this.n * o.d + o.n * this.d, this.d * o.d); }
+  sub(other) { const o = Rational.from(other); return new Rational(this.n * o.d - o.n * this.d, this.d * o.d); }
+  mul(other) { const o = Rational.from(other); return new Rational(this.n * o.n, this.d * o.d); }
+  div(other) { const o = Rational.from(other); return new Rational(this.n * o.d, this.d * o.n); }
+  cmp(other) { const o = Rational.from(other); const left = this.n * o.d; const right = o.n * this.d; return left < right ? -1 : left > right ? 1 : 0; }
+  lt(other) { return this.cmp(other) < 0; }
+  gt(other) { return this.cmp(other) > 0; }
+  isZero() { return this.n === 0n; }
+  toNumber() { return Number(this.n) / Number(this.d); }
+
+  /** The protocol time `{ value, timescale }`. */
+  toJSON() {
+    if (this.d > MAX_TIMESCALE) throw new RangeError("time needs a timescale above 2^32 - 1");
+    if (this.n > BigInt(Number.MAX_SAFE_INTEGER) || this.n < -BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new RangeError("time value is not a safe integer");
+    }
+    return { value: Number(this.n), timescale: Number(this.d) };
+  }
+}
+
+/** The validated recipe inputs. */
+export function inputs() {
+  return JSON.parse(process.env.PRISM_RECIPE_INPUTS ?? "{}");
+}
+
+/** The project revision the transaction must expect. */
+export function revision() {
+  const value = Number(process.env.PRISM_PROJECT_REVISION);
+  if (!Number.isSafeInteger(value)) throw new TypeError("PRISM_PROJECT_REVISION is not set");
+  return value;
+}
+
+/** The read-only project snapshot (requires the project.read permission). */
+export function project() {
+  const path = process.env.PRISM_PROJECT_SNAPSHOT;
+  if (!path) throw new Error("the project snapshot needs the project.read permission");
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+/** A fresh object ID for operations that create objects. */
+export function newId() {
+  return randomUUID();
+}
+
+/** The configured ffmpeg or ffprobe executable. */
+export function mediaTool(name) {
+  const variable = { ffmpeg: "PRISM_FFMPEG", ffprobe: "PRISM_FFPROBE" }[name];
+  const executable = variable && process.env[variable];
+  if (!executable) throw new Error(`${variable ?? name} is not set`);
+  return executable;
+}
+
+/** Duration (exact; null for still images), video size and audio presence of a media file. */
+export function probe(path) {
+  const output = execFileSync(mediaTool("ffprobe"), [
+    "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,channels",
+    "-of", "json", path,
+  ], { encoding: "utf8", timeout: 30_000 });
+  const metadata = JSON.parse(output);
+  const streams = metadata.streams ?? [];
+  const video = streams.find((stream) => stream.codec_type === "video");
+  const audio = streams.find((stream) => stream.codec_type === "audio");
+  return {
+    duration: metadata.format?.duration ? Rational.from(metadata.format.duration) : null,
+    width: video ? Number(video.width) : null,
+    height: video ? Number(video.height) : null,
+    hasVideo: Boolean(video),
+    hasAudio: Boolean(audio),
+    channels: audio ? Number(audio.channels ?? 2) : 0,
+  };
+}
+
+/** Prints the recipe's answer: one transaction and an optional export. */
+export function emit({ operations, label, exportRequest = null, dryRun = false }) {
+  const transaction = {
+    requestId: newId(), apiVersion: "1", expectedRevision: revision(),
+    label, dryRun, operations,
+  };
+  const answer = exportRequest ? { transaction, export: exportRequest } : transaction;
+  process.stdout.write(`${JSON.stringify(answer)}\n`);
+}

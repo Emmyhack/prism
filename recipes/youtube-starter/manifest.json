@@ -1,0 +1,27 @@
+{
+  "id": "prism.first-party.youtube-starter",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "language": "javascript",
+  "entry": "main.js",
+  "permissions": [
+    "export.create",
+    "filesystem.read",
+    "media.import",
+    "media.read",
+    "project.read",
+    "project.write"
+  ],
+  "parameters": {
+    "intro": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "main": { "type": "string", "minimum": null, "maximum": null, "default": null },
+    "outro": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "name": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "title": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "titleSeconds": { "type": "number", "minimum": 0.1, "maximum": 30, "default": 3 },
+    "chapters": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "fadeSeconds": { "type": "number", "minimum": 0, "maximum": 10, "default": 0.5 },
+    "output": { "type": "string", "minimum": null, "maximum": null, "default": null },
+    "preset": { "type": "string", "minimum": null, "maximum": null, "default": "youtube-1080p" }
+  }
+}

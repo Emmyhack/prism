@@ -38,6 +38,12 @@ export function setSequenceCanvas({ sequenceId, width, height }) {
   return { type: "setSequenceCanvas", sequenceId, width, height };
 }
 
+/** Sets a sequence's exact frame rate (frames per second as a RationalTime). */
+export function setSequenceFrameRate({ sequenceId, frameRate }) {
+  if (!(frameRate instanceof RationalTime) || frameRate.value <= 0) throw new TypeError("frameRate must be a positive RationalTime");
+  return { type: "setSequenceFrameRate", sequenceId, frameRate: frameRate.toJSON() };
+}
+
 export function createTrack({ sequenceId, id, kind }) {
   if (kind !== "video" && kind !== "audio") throw new TypeError("kind must be video or audio");
   return { type: "createTrack", sequenceId, id, kind };

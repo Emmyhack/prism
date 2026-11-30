@@ -1,0 +1,51 @@
+import contextlib
+from fractions import Fraction
+import io
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from prism import recipe
+
+
+class RecipeHelperTests(unittest.TestCase):
+    def test_exact_times_round_trip(self) -> None:
+        self.assertEqual(recipe.exact(Fraction(3, 2)), {"value": 3, "timescale": 2})
+        self.assertEqual(recipe.exact("0.25"), {"value": 1, "timescale": 4})
+        self.assertEqual(recipe.seconds({"value": 1001, "timescale": 30000}), Fraction(1001, 30000))
+        with self.assertRaises(ValueError):
+            recipe.exact(Fraction(1, 2**33))
+
+    def test_inputs_keep_decimals_exact_and_project_needs_permission(self) -> None:
+        with mock.patch.dict(os.environ, {"PRISM_RECIPE_INPUTS": '{"pad": 0.1}'}, clear=False):
+            self.assertEqual(Fraction(recipe.inputs()["pad"]), Fraction(1, 10))
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(PermissionError):
+                recipe.project()
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "project.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "sequences": []}, handle)
+            with mock.patch.dict(os.environ, {"PRISM_PROJECT_SNAPSHOT": path}, clear=False):
+                self.assertEqual(recipe.project()["version"], 1)
+
+    def test_emit_prints_a_transaction_with_an_optional_export(self) -> None:
+        with mock.patch.dict(os.environ, {"PRISM_PROJECT_REVISION": "7"}, clear=False):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                recipe.emit([{"type": "createSequence", "id": "s", "name": "S"}], "Label")
+            transaction = json.loads(out.getvalue())
+            self.assertEqual(transaction["expectedRevision"], 7)
+            self.assertEqual(transaction["label"], "Label")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                recipe.emit([], "Export", {"sequenceId": "s", "output": "o.mp4", "preset": "youtube-1080p"})
+            answer = json.loads(out.getvalue())
+            self.assertEqual(answer["export"]["preset"], "youtube-1080p")
+            self.assertFalse(answer["transaction"]["dryRun"])
+
+
+if __name__ == "__main__":
+    unittest.main()
