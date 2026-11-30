@@ -124,11 +124,22 @@ different track of the same sequence; a clip belongs to at most one group.
 Groups persist with the project (storage schema v13; older projects migrate
 with no links). Linking or unlinking a group with a member on a locked track is
 rejected. `unlinkClips` dissolves the group and leaves its clips unchanged.
-Deleting or ripple-deleting a member removes it from its group, and a group left
-with one member is dissolved. Both operations participate in transaction
-validation, undo, redo and dry runs. Edits that follow a link group (move,
-delete, split, duplicate and shared-edge trims) arrive in a later Task 7 change;
-until then each edit affects only the clip it names.
+Both operations participate in transaction validation, undo, redo and dry runs.
+
+Edits to a linked clip follow its group inside the command engine, so scripts
+and Studio behave identically:
+
+- `moveClip` moves every member by the same delta;
+- `deleteClip` deletes every member, and `rippleDelete` ripple-deletes every
+  member, each member closing the gap on its own track;
+- `trimClip` applies the same edge trim to members whose start or end matched
+  the edited edge before the trim; members with different edges are unchanged;
+- `slipClip`, `slideEdit` and `rollEdit` affect only the named clip.
+
+Every member is validated: an overlap or a locked track on any member rejects
+the whole operation. `splitClip` and `duplicateClip` on a linked clip are
+rejected for now, because the other members need new identifiers the protocol
+cannot yet carry (open question in `docs/QUESTIONS.md`); unlink first.
 
 Studio exposes a typed scripting workspace model combining the script catalog,
 permission decisions, and runtime-bundle status. Permission grants can only be
