@@ -743,14 +743,7 @@ fn append_media_input(
     if !path.is_file() {
         return Err(ExportError::InvalidSource(path));
     }
-    arguments.extend([
-        OsString::from("-ss"),
-        OsString::from(format_timestamp(source_start)?),
-        OsString::from("-t"),
-        OsString::from(format_timestamp(duration)?),
-        OsString::from("-i"),
-        path.into_os_string(),
-    ]);
+    arguments.extend(super::inputs::media_input(path, source_start, duration)?);
     Ok(())
 }
 

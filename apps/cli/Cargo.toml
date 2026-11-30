@@ -24,3 +24,6 @@ uuid.workspace = true
 workspace = true
 
 [dev-dependencies]
+prism-audio = { path = "../../crates/prism-audio" }
+prism-audio-output = { path = "../../crates/prism-audio-output" }
+prism-playback = { path = "../../crates/prism-playback" }

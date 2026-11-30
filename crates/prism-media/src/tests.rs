@@ -542,3 +542,14 @@ fn proxy_generator_finalizes_output_and_honors_cancellation()
     std::fs::remove_dir_all(directory)?;
     Ok(())
 }
+
+#[test]
+fn still_images_are_recognised_by_extension() {
+    use super::is_still_image;
+    for still in ["a.png", "b.JPG", "c.jpeg", "d.tiff", "e.webp"] {
+        assert!(is_still_image(Path::new(still)), "{still}");
+    }
+    for moving in ["a.mp4", "b.mov", "c.gif", "d", "e.png.mp4"] {
+        assert!(!is_still_image(Path::new(moving)), "{moving}");
+    }
+}

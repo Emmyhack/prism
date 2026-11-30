@@ -303,7 +303,12 @@ impl FfmpegReferenceDecoder {
         control: MediaProcessControl<'_>,
     ) -> Result<DecodedVideoFrame, MediaError> {
         let expected = checked_rgba_length(width, height)?;
-        let seek = format_seek_timestamp(timestamp)?;
+        // A still image has only frame zero, which every time shows.
+        let seek = format_seek_timestamp(if super::is_still_image(path) {
+            RationalTime::ZERO
+        } else {
+            timestamp
+        })?;
         let selection = format!("0:v:{video_ordinal}");
         let mut command = Command::new(&self.executable);
         command
@@ -360,7 +365,12 @@ impl FfmpegReferenceDecoder {
         control: MediaProcessControl<'_>,
     ) -> Result<DecodedVideoFrame, MediaError> {
         let expected = checked_rgba_length(width, height)?;
-        let seek = format_seek_timestamp(timestamp)?;
+        // A still image has only frame zero, which every time shows.
+        let seek = format_seek_timestamp(if super::is_still_image(path) {
+            RationalTime::ZERO
+        } else {
+            timestamp
+        })?;
         let selection = format!("[{output_label}]");
         let mut command = Command::new(&self.executable);
         command

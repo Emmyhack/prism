@@ -3838,11 +3838,14 @@ dependencies = [
 name = "prism-cli"
 version = "0.1.0"
 dependencies = [
+ "prism-audio",
+ "prism-audio-output",
  "prism-commands",
  "prism-core",
  "prism-export",
  "prism-media",
  "prism-persistence",
+ "prism-playback",
  "prism-project",
  "prism-recipe",
  "prism-script",

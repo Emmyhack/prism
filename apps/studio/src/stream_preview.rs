@@ -18,6 +18,20 @@ pub(crate) struct StreamControl {
     child: Arc<Mutex<Option<Child>>>,
     cancellation: Arc<Mutex<Arc<AtomicBool>>>,
 }
+
+/// Seeks into `path` at `base`, or loops it when it is a still image (one
+/// frame with no duration, so seeking past it yields nothing).
+fn open_input(command: &mut Command, path: &Path, base: RationalTime) {
+    if prism_media::is_still_image(path) {
+        command.args(["-loop", "1"]);
+    } else {
+        command
+            .arg("-ss")
+            .arg(format!("{:.9}", base.as_seconds_f64()));
+    }
+    command.arg("-i").arg(path);
+}
+
 impl StreamControl {
     pub fn request_token(&self) -> Arc<AtomicBool> {
         let Ok(mut token) = self.cancellation.lock() else {
@@ -163,12 +177,9 @@ impl StreamPreview {
             return Err("Video playback stopped".into());
         }
         let mut command = Command::new(ffmpeg);
-        command
-            .args(["-nostdin", "-v", "error", "-ss"])
-            .arg(format!("{:.9}", base.as_seconds_f64()))
-            .arg("-i")
-            .arg(path)
-            .args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
+        command.args(["-nostdin", "-v", "error"]);
+        open_input(&mut command, path, base);
+        command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
         if transform == prism_project::ClipTransform::default() {
             command.args(["-map", "0:v:0", "-vf"]).arg(format!(
                 "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
