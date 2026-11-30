@@ -9,6 +9,7 @@ license.workspace = true
 prism-audio = { path = "../prism-audio" }
 prism-core = { path = "../prism-core" }
 prism-media = { path = "../prism-media" }
+prism-playback = { path = "../prism-playback" }
 prism-project = { path = "../prism-project" }
 prism-render = { path = "../prism-render" }
 prism-timeline = { path = "../prism-timeline" }

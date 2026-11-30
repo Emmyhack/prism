@@ -5,6 +5,7 @@
 //! effects, and production codec distribution remain separate milestones.
 
 mod codec;
+mod mix_export;
 mod sequence_export;
 
 pub use codec::{
@@ -598,6 +599,12 @@ pub enum ExportError {
         /// Diagnostic output with lossy UTF-8 conversion.
         stderr: String,
     },
+    /// Shared mix rendering or source audio decoding failed.
+    #[error("export audio could not be rendered: {0}")]
+    AudioDecode(String),
+    /// An audible clip's media has no audio stream.
+    #[error("export audio source has no audio stream: {0}")]
+    MissingAudioStream(PathBuf),
     /// The caller cancelled the encoder before finalization.
     #[error("export cancelled")]
     Cancelled,

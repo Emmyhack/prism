@@ -494,8 +494,13 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
             "e6124509df1f35e8cc19c12c691f8cc83dadb92364d236cb2b67506713c9b56a",
         ]
     );
-    assert!((analysis.peak - 0.184_210).abs() <= 0.000_010);
-    assert!((loudness.lufs - -15.039).abs() <= 0.010);
+    // Task 8: audio is rendered by the shared mix renderer, which maps the
+    // mono fixture to both channels at full level. The previous FFmpeg graph
+    // used FFmpeg's mono-to-stereo upmix, 3 dB lower, so these gates moved
+    // from peak 0.184210 / -15.039 LUFS by about +3 dB (+2.998 LU measured;
+    // 20 log10(sqrt 2) = 3.010).
+    assert!((analysis.peak - 0.264_041).abs() <= 0.000_010);
+    assert!((loudness.lufs - -12.041).abs() <= 0.010);
     fs::remove_file(&output)?;
     fs::remove_dir(&test_directory)?;
     Ok(())

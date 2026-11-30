@@ -35,7 +35,7 @@ pub use audio_buffers::{
     AudioSource, AudioSourceKey, CHUNK_FRAMES, CHUNK_PREROLL_FRAMES, FfmpegChunkDecoder,
     plan_audio_chunks,
 };
-pub use mix_plan::{CachedMixSource, audible_tracks, build_mix_plan};
+pub use mix_plan::{CachedMixSource, audible_tracks, build_mix_plan, plan_mix_chunks};
 
 /// A visible source selected for one sequence timestamp.
 #[derive(Clone, Debug, PartialEq)]

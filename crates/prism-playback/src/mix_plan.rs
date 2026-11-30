@@ -12,7 +12,7 @@ use prism_audio::{GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixSo
 use prism_core::{MediaAssetId, SequenceId};
 use prism_project::{AnimatedProperty, KeyframeInterpolation, Project, Sequence, Track, TrackKind};
 use prism_timeline::{RationalTime, RoundingMode};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const _: () = assert!(MIX_SAMPLE_RATE == prism_media::MIX_SAMPLE_RATE);
 
@@ -120,6 +120,51 @@ pub fn build_mix_plan(
         },
         table,
     ))
+}
+
+/// The chunks [`prism_audio::render_mix`] reads for timeline frames
+/// [`start_frame`, `start_frame + frames`) of `plan`, in track and clip
+/// order, without duplicates. Derived from the plan's own frame positions,
+/// so it names exactly the source frames the renderer will request.
+#[must_use]
+pub fn plan_mix_chunks(
+    plan: &MixPlan,
+    keys: &[AudioSourceKey],
+    start_frame: i64,
+    frames: i64,
+) -> Vec<AudioChunkKey> {
+    let chunk = i64::try_from(CHUNK_FRAMES).unwrap_or(i64::MAX);
+    let end_frame = start_frame.saturating_add(frames);
+    let mut seen = BTreeSet::new();
+    let mut chunks = Vec::new();
+    for clip in plan.tracks.iter().flat_map(|track| &track.clips) {
+        let from = clip.timeline_start.max(start_frame);
+        let to = clip
+            .timeline_start
+            .saturating_add(clip.frames)
+            .min(end_frame);
+        let Some(source) = keys.get(clip.source) else {
+            continue;
+        };
+        if from >= to {
+            continue;
+        }
+        let first = clip.source_start.saturating_add(from - clip.timeline_start);
+        let last = first.saturating_add(to - from - 1);
+        for index in first.max(0).div_euclid(chunk)..=last.div_euclid(chunk) {
+            let Ok(index) = u64::try_from(index) else {
+                continue;
+            };
+            let key = AudioChunkKey {
+                source: source.clone(),
+                index,
+            };
+            if seen.insert(key.clone()) {
+                chunks.push(key);
+            }
+        }
+    }
+    chunks
 }
 
 /// Feeds [`prism_audio::render_mix`] from decoded chunks. Chunks not yet
