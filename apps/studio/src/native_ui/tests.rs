@@ -84,7 +84,7 @@ fn transformed_program_preview_matches_golden_frame() -> Result<(), Box<dyn std:
     };
     assert_eq!(
         frame.sha256(),
-        "1b74382aaeab6d9c6177c19855e54a61c3ca9996e0a9151c8fbb70b24a7289c2"
+        "a61fed5c6d9c4b57e0981a93ba91d6d248743e79c09fc50856897f63760d465b"
     );
     Ok(())
 }
