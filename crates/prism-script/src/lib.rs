@@ -4,7 +4,7 @@
 //! Conversion is the validation boundary; serialized input never mutates a
 //! project directly.
 
-use prism_commands::{ClipEdge, ClipRef, Command, CommandEngine};
+use prism_commands::{ClipEdge, ClipRef, Command, CommandEngine, LinkedClipId};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId};
 use prism_project::{
     AnimatedProperty, ClipTransform, KeyframeInterpolation, Project, ProxySourceFingerprint,

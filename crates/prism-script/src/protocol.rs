@@ -1,9 +1,10 @@
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
-    Error, KeyframeInterpolation, LinkId, MarkerId, MediaAssetId, ProtocolTransaction,
-    ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest, RecipePermission, Request,
-    RgbaColor, SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight,
-    TitleId, TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
+    Error, KeyframeInterpolation, LinkId, LinkedClipId, MarkerId, MediaAssetId,
+    ProtocolTransaction, ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest,
+    RecipePermission, Request, RgbaColor, SequenceCanvas, SequenceId, Serialize, Title,
+    TitleAlignment, TitleFontWeight, TitleId, TitleStroke, TrackId, TrackKind, TransactionRequest,
+    Uuid,
 };
 
 /// Recipe invocation received by the script worker boundary.
@@ -205,6 +206,12 @@ pub enum Operation {
         new_clip_id: Uuid,
         /// New sequence start.
         timeline_start: RationalTimeDto,
+        /// For a linked clip: a new ID for every affected other member.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        linked_ids: Vec<LinkedClipIdDto>,
+        /// For a linked clip: the ID of the group the new clips form.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_link_id: Option<Uuid>,
     },
     /// Move an existing clip.
     MoveClip {
@@ -324,6 +331,12 @@ pub enum Operation {
         right_clip_id: Uuid,
         /// Sequence split position.
         timeline_position: RationalTimeDto,
+        /// For a linked clip: a new ID for every affected other member.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        linked_ids: Vec<LinkedClipIdDto>,
+        /// For a linked clip: the ID of the group the new clips form.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_link_id: Option<Uuid>,
     },
     /// Delete an existing clip.
     DeleteClip {
@@ -424,6 +437,25 @@ impl From<ClipRefDto> for ClipRef {
         Self {
             track_id: TrackId::from_uuid(value.track_id),
             clip_id: ClipId::from_uuid(value.clip_id),
+        }
+    }
+}
+
+/// The new clip ID a linked split or duplicate assigns for one member.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedClipIdDto {
+    /// Existing linked member clip.
+    pub clip_id: Uuid,
+    /// Caller-chosen ID for the clip created from that member.
+    pub new_clip_id: Uuid,
+}
+
+impl From<LinkedClipIdDto> for LinkedClipId {
+    fn from(value: LinkedClipIdDto) -> Self {
+        Self {
+            clip_id: ClipId::from_uuid(value.clip_id),
+            new_clip_id: ClipId::from_uuid(value.new_clip_id),
         }
     }
 }
@@ -886,12 +918,16 @@ impl Operation {
                 clip_id,
                 new_clip_id,
                 timeline_start,
+                linked_ids,
+                new_link_id,
             } => Command::DuplicateClip {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 track_id: TrackId::from_uuid(track_id),
                 clip_id: ClipId::from_uuid(clip_id),
                 new_clip_id: ClipId::from_uuid(new_clip_id),
                 timeline_start: timeline_start.try_into()?,
+                linked_ids: linked_ids.into_iter().map(Into::into).collect(),
+                new_link_id: new_link_id.map(LinkId::from_uuid),
             },
             Self::MoveClip {
                 sequence_id,
@@ -1005,12 +1041,16 @@ impl Operation {
                 clip_id,
                 right_clip_id,
                 timeline_position,
+                linked_ids,
+                new_link_id,
             } => Command::SplitClip {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 track_id: TrackId::from_uuid(track_id),
                 clip_id: ClipId::from_uuid(clip_id),
                 right_clip_id: ClipId::from_uuid(right_clip_id),
                 timeline_position: timeline_position.try_into()?,
+                linked_ids: linked_ids.into_iter().map(Into::into).collect(),
+                new_link_id: new_link_id.map(LinkId::from_uuid),
             },
             Self::DeleteClip {
                 sequence_id,

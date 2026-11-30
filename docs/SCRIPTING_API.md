@@ -137,9 +137,27 @@ and Studio behave identically:
 - `slipClip`, `slideEdit` and `rollEdit` affect only the named clip.
 
 Every member is validated: an overlap or a locked track on any member rejects
-the whole operation. `splitClip` and `duplicateClip` on a linked clip are
-rejected for now, because the other members need new identifiers the protocol
-cannot yet carry (open question in `docs/QUESTIONS.md`); unlink first.
+the whole operation.
+
+`splitClip` and `duplicateClip` on a linked clip also act on the group, and
+the caller supplies every new identifier, because commands never invent IDs:
+
+- `linkedIds` is a list of `{clipId, newClipId}` entries. For `splitClip` it
+  names exactly the other members that strictly contain `timelinePosition`,
+  each with the ID of its new right half. For `duplicateClip` it names every
+  other member, each with the ID of its duplicate.
+- `newLinkId` names the group the new clips form. A split keeps left halves
+  and members wholly before the position in the original group, and puts right
+  halves and members at or after it in the new group. Either side with fewer
+  than two clips forms no group, and `newLinkId` must then be omitted.
+  Duplicates are placed at the same offset as the named clip and always form a
+  new group, so `duplicateClip` on a linked clip requires `newLinkId`.
+
+A missing, extra or repeated member, or a missing or unexpected `newLinkId`,
+rejects the operation with a linked-ID mismatch error. A new ID that is
+already used, or a `newLinkId` that names an existing group, is rejected as
+a duplicate ID. On an unlinked clip both fields must be omitted, so requests
+written before they existed are unchanged.
 
 Multiselection edits are exposed through `moveClips` and `deleteClips`. Each
 takes `clips`, a non-empty list of distinct `{trackId, clipId}` pairs; linked

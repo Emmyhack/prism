@@ -506,6 +506,8 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
                     clip_id: clip.id,
                     right_clip_id: ClipId::new(),
                     timeline_position: position,
+                    linked_ids: Vec::new(),
+                    new_link_id: None,
                 });
             }
         }
@@ -565,6 +567,8 @@ fn aligned_av_commands(
                 clip_id: clip.id,
                 right_clip_id: ClipId::new(),
                 timeline_position: position,
+                linked_ids: Vec::new(),
+                new_link_id: None,
             }),
             "timeline.move_av" => Ok(Command::MoveClip {
                 sequence_id: sequence.id,
@@ -678,6 +682,8 @@ fn duplicate_selected_commands(project: &Project, index: i32) -> Result<Vec<Comm
             clip_id: clip.id,
             new_clip_id: ClipId::new(),
             timeline_start,
+            linked_ids: Vec::new(),
+            new_link_id: None,
         })
         .collect())
 }
@@ -958,6 +964,8 @@ fn plan_source_insert(
                     clip_id: clip.id,
                     right_clip_id: right,
                     timeline_position: position,
+                    linked_ids: Vec::new(),
+                    new_link_id: None,
                 });
                 commands.push(Command::MoveClip {
                     sequence_id: sequence.id,

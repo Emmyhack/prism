@@ -421,6 +421,8 @@ impl NativeExportRuntime {
                     clip_id: clip.id,
                     right_clip_id: ClipId::new(),
                     timeline_position: self.playhead.get(),
+                    linked_ids: Vec::new(),
+                    new_link_id: None,
                 },
                 "timeline.ripple_delete" => Command::RippleDelete {
                     sequence_id: sequence.id,

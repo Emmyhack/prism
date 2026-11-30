@@ -283,18 +283,39 @@ class DeleteTitle:
 
 @dataclass(frozen=True)
 class DuplicateClip:
+    """Duplicate a clip. For a linked clip, ``linked_ids`` maps every other
+    member to its duplicate's ID as ``(clip_id, new_clip_id)`` pairs and
+    ``new_link_id`` names the group the duplicates form."""
+
     sequence_id: str
     track_id: str
     clip_id: str
     new_clip_id: str
     timeline_start: RationalTime
+    linked_ids: tuple[tuple[str, str], ...] = ()
+    new_link_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        return _with_linked_ids({
             "type": "duplicateClip", "sequenceId": self.sequence_id, "trackId": self.track_id,
             "clipId": self.clip_id, "newClipId": self.new_clip_id,
             "timelineStart": self.timeline_start.as_dict(),
-        }
+        }, self.linked_ids, self.new_link_id)
+
+
+def _with_linked_ids(
+    operation: dict[str, Any], linked_ids: tuple[tuple[str, str], ...], new_link_id: str | None
+) -> dict[str, Any]:
+    members = [clip_id for clip_id, _ in linked_ids]
+    if len(set(members)) != len(members):
+        raise ValueError("each linked clip may be named once")
+    if linked_ids:
+        operation["linkedIds"] = [
+            {"clipId": clip_id, "newClipId": new_clip_id} for clip_id, new_clip_id in linked_ids
+        ]
+    if new_link_id is not None:
+        operation["newLinkId"] = new_link_id
+    return operation
 
 
 @dataclass(frozen=True)
@@ -642,21 +663,27 @@ class TrimClip:
 
 @dataclass(frozen=True)
 class SplitClip:
+    """Split a clip. For a linked clip, ``linked_ids`` maps every other member
+    that strictly contains the position to its right half's ID, and
+    ``new_link_id`` names the right-hand group when it has two or more clips."""
+
     sequence_id: str
     track_id: str
     clip_id: str
     right_clip_id: str
     timeline_position: RationalTime
+    linked_ids: tuple[tuple[str, str], ...] = ()
+    new_link_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        return _with_linked_ids({
             "type": "splitClip",
             "sequenceId": self.sequence_id,
             "trackId": self.track_id,
             "clipId": self.clip_id,
             "rightClipId": self.right_clip_id,
             "timelinePosition": self.timeline_position.as_dict(),
-        }
+        }, self.linked_ids, self.new_link_id)
 
 
 @dataclass(frozen=True)

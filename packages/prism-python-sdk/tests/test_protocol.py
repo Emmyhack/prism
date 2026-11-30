@@ -175,6 +175,16 @@ class ProtocolTests(unittest.TestCase):
             LinkClips("s", "l", ("a", "a")).as_dict()
         self.assertEqual(UnlinkClips("s", "l").as_dict(), {"type": "unlinkClips", "sequenceId": "s", "linkId": "l"})
 
+    def test_emits_linked_split_and_duplicate_ids(self) -> None:
+        split = SplitClip("s", "t", "c", "r", RationalTime(1, 1), (("a", "ar"),), "l2").as_dict()
+        self.assertEqual(split["linkedIds"], [{"clipId": "a", "newClipId": "ar"}])
+        self.assertEqual(split["newLinkId"], "l2")
+        plain = DuplicateClip("s", "t", "c", "d", RationalTime(4, 1)).as_dict()
+        self.assertNotIn("linkedIds", plain)
+        self.assertNotIn("newLinkId", plain)
+        with self.assertRaises(ValueError):
+            DuplicateClip("s", "t", "c", "d", RationalTime(4, 1), (("a", "x"), ("a", "y")), "l2").as_dict()
+
     def test_emits_validated_ripple_trim(self) -> None:
         trim = RippleTrim("s", "t", "c", "end", RationalTime(-1, 30)).as_dict()
         self.assertEqual(trim["edge"], "end")

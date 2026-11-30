@@ -161,6 +161,8 @@ pub(super) fn run_duplicate_video_clip(arguments: &[OsString]) -> Result<CliOutc
             clip_id,
             new_clip_id,
             timeline_start,
+            linked_ids: Vec::new(),
+            new_link_id: None,
         },
     )
     .map_err(|error| CliError::Command(error.to_string()))?;
@@ -222,6 +224,8 @@ pub(super) fn run_split_video_clip(arguments: &[OsString]) -> Result<CliOutcome,
             clip_id,
             right_clip_id,
             timeline_position,
+            linked_ids: Vec::new(),
+            new_link_id: None,
         }],
     )
     .map_err(|error| CliError::Command(error.to_string()))?;

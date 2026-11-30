@@ -600,6 +600,8 @@ fn duplicate_clip_reuses_source_range_at_requested_position()
             clip_id,
             new_clip_id: duplicate_id,
             timeline_start: RationalTime::new(4, 1)?,
+            linked_ids: Vec::new(),
+            new_link_id: None,
         },
     )?;
     assert_eq!(
@@ -1183,6 +1185,8 @@ fn locked_tracks_reject_all_clip_mutations() -> Result<(), Box<dyn std::error::E
             clip_id,
             right_clip_id: ClipId::new(),
             timeline_position: RationalTime::new(2, 1)?,
+            linked_ids: Vec::new(),
+            new_link_id: None,
         },
         Command::DeleteClip {
             sequence_id,
@@ -1328,6 +1332,8 @@ fn split_trim_and_delete_preserve_exact_source_ranges() -> Result<(), Box<dyn st
             clip_id: left_id,
             right_clip_id: right_id,
             timeline_position: two,
+            linked_ids: Vec::new(),
+            new_link_id: None,
         },
     )?;
     let clips = &project.sequences[&sequence_id].tracks[0].clips;
