@@ -107,8 +107,9 @@ fn media_runtime_status() -> Result<String, String> {
     let encoders = String::from_utf8_lossy(&encoders.stdout);
     let muxers = String::from_utf8_lossy(&muxers.stdout);
     let mut unavailable = Vec::new();
-    if !encoders.contains("libx264") {
-        unavailable.push("H.264 (libx264) encoder");
+    let forced = std::env::var("PRISM_H264_ENCODER").ok();
+    if prism_media::select_h264_encoder(&encoders, forced.as_deref()).is_none() {
+        unavailable.push("H.264 encoder (libx264, h264_videotoolbox, h264_mf or libopenh264)");
     }
     if !encoders.lines().any(|line| line.contains(" aac ")) {
         unavailable.push("AAC encoder");

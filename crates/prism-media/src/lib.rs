@@ -144,6 +144,12 @@ pub enum MediaError {
     /// Proxy playback was requested without an available relinked proxy.
     #[error("proxy media is unavailable")]
     ProxyUnavailable,
+    /// The configured `FFmpeg` offers no H.264 encoder Prism can drive.
+    #[error("FFmpeg has no usable H.264 encoder (wanted one of: {wanted})")]
+    NoH264Encoder {
+        /// Encoder names that were acceptable.
+        wanted: String,
+    },
 }
 
 const MAX_REFERENCE_FRAME_BYTES: usize = 512 * 1024 * 1024;
@@ -187,6 +193,7 @@ pub fn is_still_image(path: &Path) -> bool {
 }
 
 mod catalog;
+mod h264;
 mod probe;
 mod proxy;
 
@@ -196,6 +203,7 @@ pub use catalog::{
     StreamKind, StreamMetadata, VideoMetadata, decode_stereo_waveform_artifact,
     decode_thumbnail_artifact, decode_waveform_artifact,
 };
+pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
 pub use probe::{
     DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,
     MixAudioRequest, fingerprint, fingerprint_with_control,
