@@ -1240,7 +1240,7 @@ mod runtime_timeline;
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
 use preview::{
     PreviewWorker, ProxyGeneration, display_timecode, display_timecode_at_rate, parse_timing,
-    timing_text,
+    program_preview_target, timing_text,
 };
 use project::import_media_into_project;
 use project_edit::{apply_project_summary, insert_stream_media_into_project};
@@ -1254,5 +1254,7 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod visual_pipeline_tests;
 #[cfg(test)]
 mod workspace_tests;

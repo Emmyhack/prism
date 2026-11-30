@@ -189,3 +189,24 @@ that video timeline scheduling uses that exact audio-master position. These are
 reproducible software-path baselines, but they do not replace speaker/display
 measurement. This question is not a Task 0 blocker; it is a required playback
 qualification decision for the Task 1 ADR and Task 8 design.
+
+## Keyframed visual motion during continuous playback
+
+Should keyframed visual properties animate during continuous Program playback
+in Task 6, or is that deferred to the Task 8 library-backed playback pipeline?
+
+Paused and scrubbed Program preview now evaluates clip keyframes at the
+clip-local playhead and matches export (`protocol_built_visual_timeline_preview_matches_export`,
+1.967 mean absolute pixel error). Continuous playback reuses one FFmpeg stream
+session whose filter graph bakes in a single transform, and reuse is keyed on
+that transform. Passing a per-frame evaluated transform would restart FFmpeg on
+every frame of an animated clip and make playback unusable, so playback keeps
+showing the static transform. Animated audio gain is unaffected because audio
+preview reuses the export plan's per-frame gain segments.
+
+Options: (a) generate time-varying FFmpeg filter expressions so one stream
+session animates the transform; (b) defer animated playback to Task 8, where the
+ADR-013 library decoder makes per-frame CPU composition through the shared
+renderer possible; (c) accept the limitation for alpha. Recommendation: (b),
+because (a) adds a second expression-based rendering path that could drift from
+export, which section 6 of the brief forbids.
