@@ -29,7 +29,7 @@ and runs the Vertical Conversion recipe on the result. It passes.
 | --- | --- | --- | --- |
 | 3 | Export and proxy generation hard-require GPL `libx264`. | Blocks distribution | ADR-012 decision 1. Users with an LGPL-only FFmpeg cannot export. |
 | 4 | Duplicating before transforming does not carry the later transform (expected), but there is no "apply transform to selection" for several clips at once. | Minor | Multiselection covers move and delete only. |
-| 5 | Studio has no image duration default: an image needs an explicit clip duration through commands; check the Studio import path with real images during dogfooding. | Unknown | Verify in the Studio dogfood pass. |
+| 5 | Importing a PNG or JPEG in Studio failed with "has no valid duration": FFprobe reports no container duration for still images. | Blocker (images could not be imported in Studio) | Fixed: stills import as a 5-second video clip (trim like any clip); playback and export loop them for any length. Regression: unit test plus a real-PNG import test. |
 | 6 | A recipe can return only one export, so a "social export pack" (several aspect ratios) needs several runs. | Minor | Recipe output format change. |
 
 ## To do with a person
