@@ -110,6 +110,18 @@ export function rippleDelete({ sequenceId, trackId, clipId }) {
   return { type: "rippleDelete", sequenceId, trackId, clipId };
 }
 
+/** Groups two or more clips on distinct tracks so they edit together. */
+export function linkClips({ sequenceId, linkId, clipIds }) {
+  if (!Array.isArray(clipIds) || clipIds.length < 2) throw new TypeError("a link needs at least two clips");
+  if (new Set(clipIds).size !== clipIds.length) throw new TypeError("linked clips must be distinct");
+  return { type: "linkClips", sequenceId, linkId, clipIds: [...clipIds] };
+}
+
+/** Dissolves a link group; its clips stay on the timeline. */
+export function unlinkClips({ sequenceId, linkId }) {
+  return { type: "unlinkClips", sequenceId, linkId };
+}
+
 export function addTransition({ sequenceId, id, outgoingClip, incomingClip, duration, alignment = "centered", kind = "dissolve" }) {
   if (!(duration instanceof RationalTime)) throw new TypeError("duration must be RationalTime");
   if (!["startAtCut", "centered", "endAtCut"].includes(alignment)) throw new TypeError("invalid transition alignment");

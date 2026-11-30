@@ -1,10 +1,12 @@
 //! Typed, validated project mutations shared by every interface.
 
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
+use prism_core::{
+    ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId,
+};
 use prism_project::{
-    AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, Marker, MediaAsset, Project,
-    PropertyKeyframe, ProxySourceFingerprint, Sequence, SequenceCanvas, Title, Track, TrackKind,
-    Transition, TransitionAlignment, TransitionKind,
+    AnimatedProperty, Clip, ClipLinkViolation, ClipTransform, KeyframeInterpolation, Marker,
+    MediaAsset, Project, PropertyKeyframe, ProxySourceFingerprint, Sequence, SequenceCanvas, Title,
+    Track, TrackKind, Transition, TransitionAlignment, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use thiserror::Error;
@@ -690,6 +692,22 @@ pub enum Command {
         /// Clip to remove.
         clip_id: ClipId,
     },
+    /// Groups two or more clips on distinct tracks so they edit together.
+    LinkClips {
+        /// Sequence that owns every member clip.
+        sequence_id: SequenceId,
+        /// Stable ID assigned to the new group.
+        link_id: LinkId,
+        /// Distinct member clips, each on a different track.
+        clip_ids: Vec<ClipId>,
+    },
+    /// Dissolves a link group; its clips stay on the timeline unchanged.
+    UnlinkClips {
+        /// Sequence that owns the group.
+        sequence_id: SequenceId,
+        /// Group to dissolve.
+        link_id: LinkId,
+    },
 }
 
 /// Event emitted only after a successful state transition.
@@ -900,6 +918,18 @@ pub enum Event {
         /// Selected clip identifier.
         id: ClipId,
     },
+    /// A link group was created.
+    ClipsLinked {
+        /// New group identifier.
+        id: LinkId,
+        /// Number of member clips.
+        clip_count: usize,
+    },
+    /// A link group was dissolved.
+    ClipsUnlinked {
+        /// Dissolved group identifier.
+        id: LinkId,
+    },
 }
 
 /// Structured command failure.
@@ -987,6 +1017,12 @@ pub enum CommandError {
     /// A stable ID already exists.
     #[error("object identifier already exists")]
     DuplicateId,
+    /// The link group does not exist in the sequence.
+    #[error("link not found")]
+    LinkNotFound,
+    /// The requested link group violates the link contract.
+    #[error("invalid link: {0}")]
+    InvalidLink(ClipLinkViolation),
     /// The same source path is already referenced by the project.
     #[error("media source path is already imported")]
     DuplicateMediaPath,
@@ -1384,11 +1420,23 @@ impl CommandEngine {
                 track_id,
                 clip_id,
             } => ripple_delete(project, sequence_id, track_id, clip_id),
+            Command::LinkClips {
+                sequence_id,
+                link_id,
+                clip_ids,
+            } => link_clips(project, sequence_id, link_id, &clip_ids),
+            Command::UnlinkClips {
+                sequence_id,
+                link_id,
+            } => unlink_clips(project, sequence_id, link_id),
         }
     }
 }
 
+mod links;
 mod operations;
+
+use links::{link_clips, unlink_clips};
 
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
@@ -1399,5 +1447,7 @@ use operations::{
     set_track_visible, slide_edit, slip_clip, split_clip, trim_clip, update_title,
 };
 
+#[cfg(test)]
+mod link_tests;
 #[cfg(test)]
 mod tests;

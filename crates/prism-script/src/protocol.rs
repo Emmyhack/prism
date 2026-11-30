@@ -1,9 +1,9 @@
 use super::{
     API_VERSION, AnimatedProperty, ClipId, ClipTransform, Command, Deserialize, Error,
-    KeyframeInterpolation, MarkerId, MediaAssetId, ProtocolTransaction, ProxySourceFingerprint,
-    RationalTime, RecipeError, RecipeManifest, RecipePermission, Request, RgbaColor,
-    SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight, TitleId,
-    TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
+    KeyframeInterpolation, LinkId, MarkerId, MediaAssetId, ProtocolTransaction,
+    ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest, RecipePermission, Request,
+    RgbaColor, SequenceCanvas, SequenceId, Serialize, Title, TitleAlignment, TitleFontWeight,
+    TitleId, TitleStroke, TrackId, TrackKind, TransactionRequest, Uuid,
 };
 
 /// Recipe invocation received by the script worker boundary.
@@ -342,6 +342,22 @@ pub enum Operation {
         track_id: Uuid,
         /// Clip identifier.
         clip_id: Uuid,
+    },
+    /// Group two or more clips on distinct tracks so they edit together.
+    LinkClips {
+        /// Sequence that owns every member clip.
+        sequence_id: Uuid,
+        /// Stable identifier for the new group.
+        link_id: Uuid,
+        /// Distinct member clips, each on a different track.
+        clip_ids: Vec<Uuid>,
+    },
+    /// Dissolve a link group; its clips stay on the timeline.
+    UnlinkClips {
+        /// Sequence that owns the group.
+        sequence_id: Uuid,
+        /// Group to dissolve.
+        link_id: Uuid,
     },
 }
 
@@ -946,6 +962,22 @@ impl Operation {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 track_id: TrackId::from_uuid(track_id),
                 clip_id: ClipId::from_uuid(clip_id),
+            },
+            Self::LinkClips {
+                sequence_id,
+                link_id,
+                clip_ids,
+            } => Command::LinkClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                link_id: LinkId::from_uuid(link_id),
+                clip_ids: clip_ids.into_iter().map(ClipId::from_uuid).collect(),
+            },
+            Self::UnlinkClips {
+                sequence_id,
+                link_id,
+            } => Command::UnlinkClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                link_id: LinkId::from_uuid(link_id),
             },
         })
     }

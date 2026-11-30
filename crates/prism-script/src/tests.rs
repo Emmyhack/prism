@@ -1,8 +1,8 @@
 use super::{
-    API_VERSION, ExecutionError, ExecutionLimits, ExternalScriptRunner, PermissionGrantError,
-    PermissionGrantSet, ProcessError, ProcessLimits, ProtocolError, RecipePermission,
-    RecipeRequest, Request, RuntimeBundleError, RuntimeBundleManifest, ScriptWorker,
-    TransactionDebugger, TransactionRequest, TypeScriptCompiler,
+    API_VERSION, Command, ExecutionError, ExecutionLimits, ExternalScriptRunner,
+    PermissionGrantError, PermissionGrantSet, ProcessError, ProcessLimits, ProtocolError,
+    RecipePermission, RecipeRequest, Request, RuntimeBundleError, RuntimeBundleManifest,
+    ScriptWorker, TransactionDebugger, TransactionRequest, TypeScriptCompiler,
 };
 use prism_commands::CommandEngine;
 use prism_project::Project;
@@ -256,6 +256,43 @@ fn converts_ripple_delete_operation() -> Result<(), Box<dyn std::error::Error>> 
         }
     }))?;
     assert!(request.into_command().is_ok());
+    Ok(())
+}
+
+#[test]
+fn converts_link_operations() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let link = "00000000-0000-0000-0000-000000000009";
+    let clips = [
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000004",
+    ];
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "link", "apiVersion": API_VERSION,
+        "operation": {"type": "linkClips", "sequenceId": sequence, "linkId": link, "clipIds": clips}
+    }))?;
+    let Command::LinkClips {
+        link_id, clip_ids, ..
+    } = request.into_command()?
+    else {
+        return Err("linkClips did not convert to LinkClips".into());
+    };
+    assert_eq!(link_id.as_uuid().to_string(), link);
+    assert_eq!(
+        clip_ids
+            .iter()
+            .map(|id| id.as_uuid().to_string())
+            .collect::<Vec<_>>(),
+        clips
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "unlink", "apiVersion": API_VERSION,
+        "operation": {"type": "unlinkClips", "sequenceId": sequence, "linkId": link}
+    }))?;
+    assert!(matches!(
+        request.into_command()?,
+        Command::UnlinkClips { link_id, .. } if link_id.as_uuid().to_string() == link
+    ));
     Ok(())
 }
 

@@ -5,7 +5,7 @@
 //! project directly.
 
 use prism_commands::{Command, CommandEngine};
-use prism_core::{ClipId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId};
+use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId};
 use prism_project::{
     AnimatedProperty, ClipTransform, KeyframeInterpolation, Project, ProxySourceFingerprint,
     RgbaColor, SequenceCanvas, Title, TitleAlignment, TitleFontWeight, TitleStroke, TrackKind,

@@ -1024,6 +1024,7 @@ pub(super) fn delete_clip(
         track.clips.remove(index);
     }
     project.remove_clip_keyframes(clip_id);
+    project.detach_clip_from_link(clip_id);
     Ok(Event::ClipDeleted { id: clip_id })
 }
 
@@ -1060,6 +1061,7 @@ pub(super) fn ripple_delete(
         shifted_count
     };
     project.remove_clip_keyframes(clip_id);
+    project.detach_clip_from_link(clip_id);
     Ok(Event::ClipRippleDeleted {
         id: clip_id,
         shifted_count,
