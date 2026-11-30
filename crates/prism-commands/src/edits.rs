@@ -131,7 +131,7 @@ fn place(project: &mut Project, request: &EditRequest<'_>) -> Result<(), Command
 }
 
 /// Every transition must still join two adjacent clips on one track.
-fn ensure_transitions_intact(
+pub(super) fn ensure_transitions_intact(
     project: &Project,
     sequence_id: SequenceId,
 ) -> Result<(), CommandError> {
@@ -282,7 +282,7 @@ fn sequence_clips(project: &Project, sequence_id: SequenceId) -> Vec<(TrackId, C
         .collect()
 }
 
-/// What an overwrite keeps of one clip under the range [`start`, `end`).
+/// What clearing a range keeps of one clip under it.
 struct Cut {
     track_id: TrackId,
     clip: Clip,
@@ -292,17 +292,14 @@ struct Cut {
     tail: Option<RationalTime>,
 }
 
-/// Clips on the target tracks that overlap [`start`, `end`).
-fn cuts(
-    project: &Project,
-    request: &EditRequest<'_>,
-    end: RationalTime,
-) -> Result<Vec<Cut>, CommandError> {
-    let targets: BTreeSet<TrackId> = request.placements.iter().map(|p| p.track_id).collect();
+/// Clips on the `targets` tracks that overlap [`start`, `end`).
+fn cuts(project: &Project, span: &Span<'_>) -> Result<Vec<Cut>, CommandError> {
     let mut found = Vec::new();
-    for (track_id, clip) in sequence_clips(project, request.sequence_id) {
+    for (track_id, clip) in sequence_clips(project, span.sequence_id) {
         let clip_finish = clip_end(&clip)?;
-        if !targets.contains(&track_id) || clip.timeline_start >= end || clip_finish <= request.time
+        if !span.targets.contains(&track_id)
+            || clip.timeline_start >= span.end
+            || clip_finish <= span.start
         {
             continue;
         }
@@ -310,10 +307,12 @@ fn cuts(
             time.checked_sub(clip.timeline_start)
                 .map_err(|_| representable("timeline_start"))
         };
-        let head = (clip.timeline_start < request.time)
-            .then(|| offset(request.time))
+        let head = (clip.timeline_start < span.start)
+            .then(|| offset(span.start))
             .transpose()?;
-        let tail = (clip_finish > end).then(|| offset(end)).transpose()?;
+        let tail = (clip_finish > span.end)
+            .then(|| offset(span.end))
+            .transpose()?;
         found.push(Cut {
             track_id,
             clip,
@@ -324,11 +323,45 @@ fn cuts(
     Ok(found)
 }
 
+/// A time range on a set of target tracks.
+pub(super) struct Span<'a> {
+    pub(super) sequence_id: SequenceId,
+    pub(super) targets: &'a BTreeSet<TrackId>,
+    pub(super) start: RationalTime,
+    pub(super) end: RationalTime,
+}
+
+/// Removes material under the span on its target tracks. A clip spanning the
+/// whole range keeps its ID before the range; its part after the range takes
+/// its `split_ids` entry, which must be distinct from `reserved` and unused.
+/// Covered keyframes are discarded and fully removed clips leave their links.
+pub(super) fn clear_range(
+    project: &mut Project,
+    span: &Span<'_>,
+    split_ids: &[LinkedClipId],
+    reserved: &[ClipId],
+) -> Result<(), CommandError> {
+    let cuts = cuts(project, span)?;
+    let expected = cuts
+        .iter()
+        .filter(|cut| cut.head.is_some() && cut.tail.is_some())
+        .map(|cut| cut.clip.id)
+        .collect();
+    let mapping = id_mapping(project, split_ids, &expected, reserved)?;
+    for cut in &cuts {
+        apply_cut(
+            project,
+            span.sequence_id,
+            cut,
+            mapping.get(&cut.clip.id).copied(),
+        )?;
+    }
+    Ok(())
+}
+
 /// Overwrite edit: on the target tracks only, removes material under
-/// [`time`, `time + duration`) and places the new clips there. A clip that
-/// spans the whole range keeps its ID for the part before it and takes its
-/// `split_ids` entry for the part after it, which is not linked. Keyframes in
-/// removed material are discarded. Nothing ripples.
+/// [`time`, `time + duration`) with [`clear_range`] and places the new clips
+/// there. Nothing ripples.
 pub(super) fn overwrite_edit(
     project: &mut Project,
     request: &EditRequest<'_>,
@@ -338,26 +371,14 @@ pub(super) fn overwrite_edit(
         .time
         .checked_add(duration)
         .map_err(|_| representable("time"))?;
-    let cuts = cuts(project, request, end)?;
-    let expected = cuts
-        .iter()
-        .filter(|cut| cut.head.is_some() && cut.tail.is_some())
-        .map(|cut| cut.clip.id)
-        .collect();
-    let mapping = id_mapping(
-        project,
-        request.split_ids,
-        &expected,
-        &placement_ids(request),
-    )?;
-    for cut in &cuts {
-        apply_cut(
-            project,
-            request.sequence_id,
-            cut,
-            mapping.get(&cut.clip.id).copied(),
-        )?;
-    }
+    let targets = request.placements.iter().map(|p| p.track_id).collect();
+    let span = Span {
+        sequence_id: request.sequence_id,
+        targets: &targets,
+        start: request.time,
+        end,
+    };
+    clear_range(project, &span, request.split_ids, &placement_ids(request))?;
     place(project, request)?;
     Ok(Event::ClipsOverwritten {
         count: request.placements.len(),

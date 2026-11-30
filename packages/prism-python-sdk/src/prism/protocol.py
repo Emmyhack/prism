@@ -488,6 +488,52 @@ class OverwriteEdit:
         return operation
 
 
+def _range(kind: str, sequence_id: str, track_ids: tuple[str, ...], start: "RationalTime",
+           end: "RationalTime", split_ids: tuple[tuple[str, str], ...]) -> dict[str, Any]:
+    if not track_ids:
+        raise ValueError("a range edit needs at least one target track")
+    if len(set(track_ids)) != len(track_ids):
+        raise ValueError("target tracks must be distinct")
+    if start.value * end.timescale >= end.value * start.timescale:
+        raise ValueError("range start must be before its end")
+    return {
+        "type": kind, "sequenceId": sequence_id, "trackIds": list(track_ids),
+        "start": start.as_dict(), "end": end.as_dict(),
+        "splitIds": _id_pairs(split_ids, "clipId", "newClipId"),
+    }
+
+
+@dataclass(frozen=True)
+class LiftRange:
+    """Remove material in [start, end) on the target tracks, leaving a gap.
+    ``split_ids`` pairs each clip spanning the whole range with the ID of its
+    trailing part."""
+
+    sequence_id: str
+    track_ids: tuple[str, ...]
+    start: "RationalTime"
+    end: "RationalTime"
+    split_ids: tuple[tuple[str, str], ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return _range("liftRange", self.sequence_id, self.track_ids, self.start, self.end, self.split_ids)
+
+
+@dataclass(frozen=True)
+class ExtractRange:
+    """Lift [start, end) on the target tracks, then move later material on
+    every unlocked track, plus markers and titles, earlier to close the gap."""
+
+    sequence_id: str
+    track_ids: tuple[str, ...]
+    start: "RationalTime"
+    end: "RationalTime"
+    split_ids: tuple[tuple[str, str], ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return _range("extractRange", self.sequence_id, self.track_ids, self.start, self.end, self.split_ids)
+
+
 @dataclass(frozen=True)
 class UnlinkClips:
     """Dissolve a link group; its clips stay on the timeline."""

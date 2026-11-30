@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ImportMedia, InsertClip, InsertEdit, LinkClips, MoveClip, MoveClips, OverwriteEdit, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -201,6 +201,16 @@ class ProtocolTests(unittest.TestCase):
         for placements in [(), (video, video), (video, longer)]:
             with self.assertRaises(ValueError):
                 OverwriteEdit("s", RationalTime(0, 1), placements).as_dict()
+
+    def test_emits_validated_lift_and_extract(self) -> None:
+        lift = LiftRange("s", ("v", "a"), RationalTime(1, 2), RationalTime(3, 1), (("c", "ct"),)).as_dict()
+        self.assertEqual(lift["type"], "liftRange")
+        self.assertEqual(lift["trackIds"], ["v", "a"])
+        self.assertEqual(lift["splitIds"], [{"clipId": "c", "newClipId": "ct"}])
+        self.assertEqual(ExtractRange("s", ("v",), RationalTime(0, 1), RationalTime(1, 1)).as_dict()["type"], "extractRange")
+        for tracks, start, end in [((), 0, 1), (("v", "v"), 0, 1), (("v",), 2, 1), (("v",), 1, 1)]:
+            with self.assertRaises(ValueError):
+                LiftRange("s", tracks, RationalTime(start, 1), RationalTime(end, 1)).as_dict()
 
     def test_emits_validated_ripple_trim(self) -> None:
         trim = RippleTrim("s", "t", "c", "end", RationalTime(-1, 30)).as_dict()

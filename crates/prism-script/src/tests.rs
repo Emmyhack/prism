@@ -442,6 +442,37 @@ fn converts_insert_and_overwrite_edits() -> Result<(), Box<dyn std::error::Error
 }
 
 #[test]
+fn converts_lift_and_extract_ranges() -> Result<(), Box<dyn std::error::Error>> {
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    for (kind, extract) in [("liftRange", false), ("extractRange", true)] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": kind, "apiVersion": API_VERSION,
+            "operation": {"type": kind, "sequenceId": ids(1), "trackIds": [ids(2), ids(3)],
+                          "start": {"value": 1, "timescale": 2},
+                          "end": {"value": 3, "timescale": 1},
+                          "splitIds": [{"clipId": ids(4), "newClipId": ids(5)}]}
+        }))?;
+        match request.into_command()? {
+            Command::LiftRange {
+                track_ids,
+                start,
+                split_ids,
+                ..
+            } if !extract => {
+                assert_eq!(track_ids.len(), 2);
+                assert_eq!(start, prism_timeline::RationalTime::new(1, 2)?);
+                assert_eq!(split_ids[0].new_clip_id.as_uuid().to_string(), ids(5));
+            }
+            Command::ExtractRange { end, .. } if extract => {
+                assert_eq!(end, prism_timeline::RationalTime::from_integer(3));
+            }
+            other => return Err(format!("{kind} converted to {other:?}").into()),
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),

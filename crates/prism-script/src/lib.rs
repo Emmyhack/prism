@@ -443,7 +443,7 @@ mod edit_dtos;
 mod protocol;
 mod runtime;
 
-pub use edit_dtos::{EditPlacementDto, SplitLinkIdDto};
+pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
 pub use protocol::{
     AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
     Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, RgbaColorDto,
