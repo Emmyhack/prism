@@ -93,7 +93,11 @@ fn mixer_row(ui: &PrismStudio, track_row: usize) -> TestResult<(usize, super::Mi
 /// then undoes every edit it made so the surrounding test continues
 /// unchanged.
 #[allow(clippy::too_many_lines)]
-pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+pub(super) fn exercise(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    while_playing: &dyn Fn() -> TestResult,
+) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let playhead = runtime.playhead.get();
     let clip_id = ensure_audio_clip(ui, runtime)?;
@@ -204,6 +208,7 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    while_playing()?;
     runtime.handle("playback.play_pause", ui)?;
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
