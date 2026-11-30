@@ -121,7 +121,23 @@ struct RecipeExportRequest {
 #[serde(rename_all = "camelCase")]
 struct RecipeCompleteOutput {
     transaction: TransactionRequest,
-    export: RecipeExportRequest,
+    /// One export (the original form).
+    #[serde(default)]
+    export: Option<RecipeExportRequest>,
+    /// Several exports, run in order after the transaction.
+    #[serde(default)]
+    exports: Vec<RecipeExportRequest>,
+}
+
+/// Most exports one recipe run may request.
+const MAX_RECIPE_EXPORTS: usize = 8;
+
+impl RecipeCompleteOutput {
+    fn into_parts(self) -> (TransactionRequest, Vec<RecipeExportRequest>) {
+        let mut exports: Vec<RecipeExportRequest> = self.export.into_iter().collect();
+        exports.extend(self.exports);
+        (self.transaction, exports)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,13 +148,18 @@ enum RecipeWorkerOutput {
 }
 
 fn recipe_export_runtime(
-    export: Option<&RecipeExportRequest>,
+    exports: &[RecipeExportRequest],
     request: &TransactionRequest,
     permissions: &ScriptPermissionFile,
-) -> Result<Option<(PathBuf, PathBuf, ExportPreset)>, CliError> {
-    let Some(export) = export else {
+) -> Result<Option<(PathBuf, PathBuf, Vec<ExportPreset>)>, CliError> {
+    if exports.is_empty() {
         return Ok(None);
-    };
+    }
+    if exports.len() > MAX_RECIPE_EXPORTS {
+        return Err(CliError::Command(format!(
+            "a recipe may request at most {MAX_RECIPE_EXPORTS} exports"
+        )));
+    }
     if request.dry_run {
         return Err(CliError::Command(
             "a recipe export cannot use a dry-run transaction".to_owned(),
@@ -158,11 +179,11 @@ fn recipe_export_runtime(
     let ffprobe = std::env::var_os("PRISM_FFPROBE")
         .map(PathBuf::from)
         .ok_or_else(|| CliError::Command("PRISM_FFPROBE is not set".to_owned()))?;
-    Ok(Some((
-        ffmpeg,
-        ffprobe,
-        ExportPreset::parse(&export.preset)?,
-    )))
+    let presets = exports
+        .iter()
+        .map(|export| ExportPreset::parse(&export.preset))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Some((ffmpeg, ffprobe, presets)))
 }
 
 fn read_permissions(path: impl AsRef<Path>) -> Result<ScriptPermissionFile, CliError> {
@@ -181,6 +202,8 @@ pub enum CliOutcome {
     Information(String),
     /// A finalized media export.
     Exported(ExportReport),
+    /// Several finalized exports from one recipe run, in order.
+    ExportedMany(Vec<ExportReport>),
     /// A finalized proxy artifact.
     ProxyGenerated {
         /// Finalized proxy path.

@@ -19,6 +19,18 @@ fn main() -> ExitCode {
             );
             ExitCode::SUCCESS
         }
+        Ok(prism_cli::CliOutcome::ExportedMany(reports)) => {
+            for report in reports {
+                println!(
+                    "Exported {} bytes to {} (duration {}/{})",
+                    report.byte_length,
+                    report.output.display(),
+                    report.duration.value(),
+                    report.duration.timescale()
+                );
+            }
+            ExitCode::SUCCESS
+        }
         Ok(prism_cli::CliOutcome::ProxyGenerated { path }) => {
             println!("Generated proxy {}", path.display());
             ExitCode::SUCCESS

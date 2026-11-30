@@ -30,7 +30,7 @@ and runs the Vertical Conversion recipe on the result. It passes.
 | 3 | Export and proxy generation hard-required GPL `libx264`, so an LGPL-only FFmpeg could not export. | Blocked distribution | Fixed in code: the first available approved H.264 encoder is used (VideoToolbox, Media Foundation, OpenH264); legal approval of ADR-012 decision 1 still pending. |
 | 4 | Duplicating before transforming does not carry the later transform (expected), but there is no "apply transform to selection" for several clips at once. | Minor | Multiselection covers move and delete only. |
 | 5 | Importing a PNG or JPEG in Studio failed with "has no valid duration": FFprobe reports no container duration for still images. | Blocker (images could not be imported in Studio) | Fixed: stills import as a 5-second video clip (trim like any clip); playback and export loop them for any length. Regression: unit test plus a real-PNG import test. |
-| 6 | A recipe can return only one export, so a "social export pack" (several aspect ratios) needs several runs. | Minor | Recipe output format change. |
+| 6 | A recipe could return only one export, so a "social export pack" (several aspect ratios) needed several runs. | Minor | Fixed: recipes may return an `exports` list (up to eight); the new Social Export Pack recipe exports YouTube, vertical and square versions in one run. |
 
 ## To do with a person
 

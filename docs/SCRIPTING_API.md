@@ -91,9 +91,15 @@ strips types; they must use erasable TypeScript syntax and `.ts` import paths.
 `setSequenceFrameRate` sets a sequence's exact frames per second (positive, at
 most 1000) from scripts.
 
+A recipe's answer may carry one `export` or an `exports` list (at most eight),
+run in order after its transaction; every preset is validated before the
+transaction applies. The SDK `emit` helpers write the list form. The TypeScript
+SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
+
 First-party recipes live in `recipes/`, each with a manifest, entry and short
 README: `podcast-folder` (Python), `podcast-cleanup` (Python),
-`youtube-starter` (JavaScript) and `vertical-conversion` (TypeScript). Each
+`youtube-starter` (JavaScript), `vertical-conversion` (TypeScript) and
+`social-export-pack` (TypeScript). Each
 runs on real media in an ignored integration test.
 Worker hosts must call the authorization-aware planning path with an explicit
 permission grant set; manifest declarations alone never grant access.

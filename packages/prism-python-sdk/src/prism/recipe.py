@@ -93,13 +93,17 @@ def probe(path: str | Path) -> dict[str, Any]:
 
 
 def emit(operations: list[dict[str, Any]], label: str, export: dict[str, Any] | None = None,
-         dry_run: bool = False) -> None:
-    """Prints the recipe's answer: one transaction and an optional export."""
+         dry_run: bool = False, exports: list[dict[str, Any]] | None = None) -> None:
+    """Prints the recipe's answer: one transaction and up to eight exports
+    (``export`` for one, ``exports`` for several, run in order)."""
     transaction = {
         "requestId": new_id(), "apiVersion": "1", "expectedRevision": revision(),
         "label": label, "dryRun": dry_run, "operations": operations,
     }
+    every = ([export] if export is not None else []) + list(exports or [])
+    if len(every) > 8:
+        raise ValueError("a recipe may request at most 8 exports")
     answer: dict[str, Any] = {"transaction": transaction}
-    if export is not None:
-        answer["export"] = export
-    print(json.dumps(answer if export is not None else transaction, separators=(",", ":")))
+    if every:
+        answer["exports"] = every
+    print(json.dumps(answer if every else transaction, separators=(",", ":")))

@@ -43,8 +43,17 @@ class RecipeHelperTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 recipe.emit([], "Export", {"sequenceId": "s", "output": "o.mp4", "preset": "youtube-1080p"})
             answer = json.loads(out.getvalue())
-            self.assertEqual(answer["export"]["preset"], "youtube-1080p")
+            self.assertEqual(answer["exports"][0]["preset"], "youtube-1080p")
             self.assertFalse(answer["transaction"]["dryRun"])
+            several = [{"sequenceId": str(index), "output": f"{index}.mp4", "preset": "youtube-1080p"}
+                       for index in range(3)]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                recipe.emit([], "Pack", exports=several)
+            self.assertEqual([item["output"] for item in json.loads(out.getvalue())["exports"]],
+                             ["0.mp4", "1.mp4", "2.mp4"])
+            with self.assertRaises(ValueError):
+                recipe.emit([], "Too many", exports=several * 3)
 
 
 if __name__ == "__main__":

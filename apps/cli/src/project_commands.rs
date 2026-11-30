@@ -658,25 +658,32 @@ pub(super) fn execute_recipe_plan(
             &cancelled,
         )?;
         let worker_output: RecipeWorkerOutput = serde_json::from_slice(&output.stdout)?;
-        let (request, export) = match worker_output {
-            RecipeWorkerOutput::Transaction(request) => (request, None),
-            RecipeWorkerOutput::Complete(output) => (output.transaction, Some(output.export)),
+        let (request, exports) = match worker_output {
+            RecipeWorkerOutput::Transaction(request) => (request, Vec::new()),
+            RecipeWorkerOutput::Complete(output) => output.into_parts(),
         };
-        let export_runtime = recipe_export_runtime(export.as_ref(), &request, permissions)?;
+        let export_runtime = recipe_export_runtime(&exports, &request, permissions)?;
         let execution = ScriptWorker::default()
             .execute_authorized(&mut project, request, &cancelled, &permissions.granted)
             .map_err(|error| CliError::Command(error.to_string()))?;
         if !execution.dry_run {
             save_atomic(&project, project_path)?;
         }
-        if let (Some(export), Some((ffmpeg, ffprobe, preset))) = (export, export_runtime) {
-            return Ok(CliOutcome::Exported(
-                BasicMp4Exporter::new(ffmpeg, ffprobe).export_sequence(
+        if let Some((ffmpeg, ffprobe, presets)) = export_runtime {
+            let exporter = BasicMp4Exporter::new(ffmpeg, ffprobe);
+            let mut reports = Vec::with_capacity(exports.len());
+            for (export, preset) in exports.into_iter().zip(presets) {
+                reports.push(exporter.export_sequence(
                     &project,
                     SequenceId::from_uuid(export.sequence_id),
                     &SequenceMp4ExportRequest::from_preset(preset, export.output),
-                )?,
-            ));
+                )?);
+            }
+            return Ok(if reports.len() == 1 {
+                CliOutcome::Exported(reports.remove(0))
+            } else {
+                CliOutcome::ExportedMany(reports)
+            });
         }
         Ok(CliOutcome::ScriptTransaction {
             path: project_path.to_path_buf(),
