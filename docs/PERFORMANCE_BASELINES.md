@@ -7,7 +7,7 @@ Apple Silicon Mac, Darwin 27.2.0, debug build, Rust 1.94.1, Homebrew FFmpeg
 AAC. See `docs/BASELINE.md` for exact generation and reproduction commands.
 
 | Operation | Cache/sample conditions | Result |
-|---|---|---:|
+| --- | --- | ---: |
 | Studio paused scrub, request to decoded frame | 10 seeks at one-minute intervals; subprocess path; warm build | median 96.736 ms, max 144.823 ms |
 | FFplay SDL-dummy audio-master vs monotonic wall time | 599.910 seconds of clock progress | -5,447 ms (-0.90%) |
 | Encoded A/V stream end delta | FFprobe, 600-second synthetic source | 0 ms |
@@ -32,7 +32,7 @@ execute one transaction, `save_atomic`, keep the snapshot undo record, cap
 history at 50. Three runs:
 
 | Operation | Result (three runs) |
-|---|---:|
+| --- | ---: |
 | Clone + transaction, p95 | 0.024-0.026 ms |
 | Clone + transaction, max | 0.036-0.042 ms |
 | `save_atomic` per edit, p50 / p95 | 12.95-12.97 ms / 13.90-14.02 ms |
@@ -57,7 +57,7 @@ with project size. Moving it off the UI thread is not part of Task 7.
 These are hypotheses, not achieved results:
 
 | Operation | Phase 1 target |
-|---|---:|
+| --- | ---: |
 | In-memory single clip command p95 | < 2 ms |
 | Timeline viewport input response p95 | < 16 ms |
 | Warm cached 1080p frame seek p95 | < 50 ms |

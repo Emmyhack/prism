@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -211,6 +211,23 @@ class ProtocolTests(unittest.TestCase):
         for tracks, start, end in [((), 0, 1), (("v", "v"), 0, 1), (("v",), 2, 1), (("v",), 1, 1)]:
             with self.assertRaises(ValueError):
                 LiftRange("s", tracks, RationalTime(start, 1), RationalTime(end, 1)).as_dict()
+
+    def test_emits_validated_paste_clips(self) -> None:
+        payload = {"version": 1, "clips": [{"sourceId": "c"}, {"sourceId": "d"}],
+                   "links": [{"sourceId": "l", "clipIds": ["c", "d"]}]}
+        paste = PasteClips("s", payload, RationalTime(5, 1), "t", "insert",
+                           (("c", "c2"), ("d", "d2")), (("l", "l2"),)).as_dict()
+        self.assertEqual(paste["type"], "pasteClips")
+        self.assertEqual(paste["linkIds"], [{"linkId": "l", "newLinkId": "l2"}])
+        self.assertIs(paste["payload"], payload)
+        for mode, clip_ids, link_ids, version in [
+            ("replace", (("c", "c2"), ("d", "d2")), (("l", "l2"),), 1),
+            ("insert", (("c", "c2"),), (("l", "l2"),), 1),
+            ("insert", (("c", "c2"), ("d", "d2")), (), 1),
+            ("insert", (("c", "c2"), ("d", "d2")), (("l", "l2"),), 2),
+        ]:
+            with self.assertRaises(ValueError):
+                PasteClips("s", {**payload, "version": version}, RationalTime(5, 1), "t", mode, clip_ids, link_ids).as_dict()
 
     def test_emits_validated_ripple_trim(self) -> None:
         trim = RippleTrim("s", "t", "c", "end", RationalTime(-1, 30)).as_dict()

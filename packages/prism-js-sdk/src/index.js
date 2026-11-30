@@ -227,6 +227,37 @@ export function liftRange(fields) { return range("liftRange", fields); }
 /** Lifts [start, end) on the target tracks, then closes the gap under the ripple rule. */
 export function extractRange(fields) { return range("extractRange", fields); }
 
+export const CLIPBOARD_VERSION = 1;
+
+function coversExactly(entries, key, expected, label) {
+  const named = new Set(entries.map((entry) => entry[key]));
+  if (named.size !== entries.length || named.size !== expected.size || [...expected].some((id) => !named.has(id))) {
+    throw new RangeError(`${label} must give every payload item exactly one new ID`);
+  }
+}
+
+/**
+ * Pastes a clipboard payload (the JSON a host produced from a copy) at `time`
+ * from `baseTrackId` down, in "insert" or "overwrite" mode. `clipIds` and
+ * `linkIds` give every payload clip and link a new ID.
+ */
+export function pasteClips({ sequenceId, payload, time, baseTrackId, mode, clipIds, linkIds, splitIds, splitLinkIds }) {
+  if (!["insert", "overwrite"].includes(mode)) throw new TypeError("mode must be insert or overwrite");
+  if (!(time instanceof RationalTime)) throw new TypeError("time must be RationalTime");
+  if (payload?.version !== CLIPBOARD_VERSION || !Array.isArray(payload.clips) || payload.clips.length === 0) {
+    throw new RangeError("payload must be a non-empty version 1 clipboard");
+  }
+  coversExactly(clipIds ?? [], "clipId", new Set(payload.clips.map((clip) => clip.sourceId)), "clipIds");
+  coversExactly(linkIds ?? [], "linkId", new Set((payload.links ?? []).map((link) => link.sourceId)), "linkIds");
+  return {
+    type: "pasteClips", sequenceId, payload, time: time.toJSON(), baseTrackId, mode,
+    clipIds: idPairs(clipIds, "clipId", "newClipId"),
+    linkIds: idPairs(linkIds, "linkId", "newLinkId"),
+    splitIds: idPairs(splitIds, "clipId", "newClipId"),
+    splitLinkIds: idPairs(splitLinkIds, "linkId", "newLinkId"),
+  };
+}
+
 /** Dissolves a link group; its clips stay on the timeline. */
 export function unlinkClips({ sequenceId, linkId }) {
   return { type: "unlinkClips", sequenceId, linkId };

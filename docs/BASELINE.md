@@ -7,7 +7,7 @@ FFplay 9.0.2. Commands were run from the repository root.
 ## Quality gates
 
 | Gate | Result |
-|---|---|
+| --- | --- |
 | `cargo fmt --all -- --check` | Passed |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passed |
 | `cargo test --workspace --all-features` | Passed: 295 tests; 0 failed; 19 ignored real-media/measurement tests |

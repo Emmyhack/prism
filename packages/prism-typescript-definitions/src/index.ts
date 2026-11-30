@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation;
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -45,6 +45,14 @@ export interface InsertEditOperation { readonly type: "insertEdit"; readonly seq
 export interface OverwriteEditOperation { readonly type: "overwriteEdit"; readonly sequenceId: string; readonly time: RationalTime; readonly placements: readonly EditPlacement[]; readonly splitIds: readonly LinkedClipId[]; readonly linkId?: string; }
 /** `liftRange` leaves a gap; `extractRange` closes it under the ripple rule. */
 export interface RangeOperation { readonly type: "liftRange" | "extractRange"; readonly sequenceId: string; readonly trackIds: readonly string[]; readonly start: RationalTime; readonly end: RationalTime; readonly splitIds: readonly LinkedClipId[]; }
+export const CLIPBOARD_VERSION = 1;
+export interface ClipboardKeyframe { readonly property: string; readonly time: RationalTime; readonly value: number; readonly interpolation: string; }
+/** One copied clip; positions are relative to the copied selection. */
+export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly keyframes?: readonly ClipboardKeyframe[]; }
+export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
+/** A versioned clipboard payload produced by a host copy. */
+export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; }
+export interface PasteClipsOperation { readonly type: "pasteClips"; readonly sequenceId: string; readonly payload: ClipboardPayload; readonly time: RationalTime; readonly baseTrackId: string; readonly mode: "insert" | "overwrite"; readonly clipIds: readonly LinkedClipId[]; readonly linkIds: readonly SplitLinkId[]; readonly splitIds: readonly LinkedClipId[]; readonly splitLinkIds: readonly SplitLinkId[]; }
 export interface RippleTrimOperation { readonly type: "rippleTrim"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly edge: "start" | "end"; readonly delta: RationalTime; }
 /** Dissolves a link group; its clips stay on the timeline. */
 export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly sequenceId: string; readonly linkId: string; }
@@ -201,6 +209,25 @@ export function liftRange(sequenceId: string, trackIds: readonly string[], start
 /** Lifts [start, end) on the target tracks, then closes the gap under the ripple rule. */
 export function extractRange(sequenceId: string, trackIds: readonly string[], start: RationalTime, end: RationalTime, splitIds: readonly LinkedClipId[] = []): RangeOperation {
   return range("extractRange", sequenceId, trackIds, start, end, splitIds);
+}
+function coversExactly(named: readonly string[], expected: ReadonlySet<string>, label: string): void {
+  const set = new Set(named);
+  if (set.size !== named.length || set.size !== expected.size || [...expected].some((id) => !set.has(id))) {
+    throw new RangeError(`${label} must give every payload item exactly one new ID`);
+  }
+}
+/** Pastes a clipboard payload at `time` from `baseTrackId` down. */
+export function pasteClips(sequenceId: string, payload: ClipboardPayload, time: RationalTime, baseTrackId: string, mode: "insert" | "overwrite", clipIds: readonly LinkedClipId[], linkIds: readonly SplitLinkId[] = [], splitIds: readonly LinkedClipId[] = [], splitLinkIds: readonly SplitLinkId[] = []): PasteClipsOperation {
+  if (mode !== "insert" && mode !== "overwrite") throw new TypeError("mode must be insert or overwrite");
+  if (payload.version !== CLIPBOARD_VERSION || payload.clips.length === 0) throw new RangeError("payload must be a non-empty version 1 clipboard");
+  coversExactly(clipIds.map((entry) => entry.clipId), new Set(payload.clips.map((clip) => clip.sourceId)), "clipIds");
+  coversExactly(linkIds.map((entry) => entry.linkId), new Set((payload.links ?? []).map((link) => link.sourceId)), "linkIds");
+  return {
+    type: "pasteClips", sequenceId, payload, time, baseTrackId, mode,
+    clipIds: [...clipIds], linkIds: [...linkIds],
+    splitIds: uniqueBy(splitIds, (entry) => entry.clipId, "clipId"),
+    splitLinkIds: uniqueBy(splitLinkIds, (entry) => entry.linkId, "linkId"),
+  };
 }
 function clipRefs(clips: readonly ClipRef[]): ClipRef[] {
   if (clips.length === 0) throw new TypeError("a selection needs at least one clip");

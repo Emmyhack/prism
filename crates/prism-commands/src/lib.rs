@@ -458,6 +458,27 @@ pub enum Command {
         /// spans the whole range.
         split_ids: Vec<LinkedClipId>,
     },
+    /// Pastes a clipboard payload at `time`, from `base_track_id` down.
+    PasteClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Payload produced by [`copy_clips`].
+        payload: ClipboardPayload,
+        /// Exact time of the earliest pasted clip.
+        time: RationalTime,
+        /// Target for payload track offset zero.
+        base_track_id: TrackId,
+        /// Insert (split and ripple) or overwrite.
+        mode: PasteMode,
+        /// A new ID for every payload clip.
+        clip_ids: Vec<LinkedClipId>,
+        /// A new ID for every payload link.
+        link_ids: Vec<SplitLinkId>,
+        /// IDs for clips the paste splits, as in insert and overwrite edits.
+        split_ids: Vec<LinkedClipId>,
+        /// Insert mode only: right-hand group IDs for split link groups.
+        split_link_ids: Vec<SplitLinkId>,
+    },
 }
 
 /// One clip addressed by its track, as used by multi-clip commands.
@@ -725,6 +746,11 @@ pub enum Event {
         /// Number of target tracks.
         track_count: usize,
     },
+    /// A clipboard payload was pasted.
+    ClipsPasted {
+        /// Number of clips pasted.
+        count: usize,
+    },
     /// A range was extracted and later material moved earlier.
     RangeExtracted {
         /// Number of target tracks.
@@ -828,6 +854,12 @@ pub enum CommandError {
         "linked edit needs one new clip ID per affected linked clip, and a new link ID exactly when a new group forms"
     )]
     LinkedIdsMismatch,
+    /// A clipboard payload has an unsupported version or invalid contents.
+    #[error("clipboard payload is invalid or from an unsupported version")]
+    InvalidClipboard,
+    /// A paste target track is missing or of a different kind.
+    #[error("paste target track kind does not match the copied clip")]
+    PasteTrackMismatch,
     /// The requested link group violates the link contract.
     #[error("invalid link: {0}")]
     InvalidLink(ClipLinkViolation),
@@ -1328,10 +1360,37 @@ impl CommandEngine {
                     split_ids: &split_ids,
                 },
             ),
+            Command::PasteClips {
+                sequence_id,
+                payload,
+                time,
+                base_track_id,
+                mode,
+                clip_ids,
+                link_ids,
+                split_ids,
+                split_link_ids,
+            } => paste_clips(
+                project,
+                &PasteRequest {
+                    sequence_id,
+                    payload: &payload,
+                    time,
+                    base_track_id,
+                    mode,
+                    ids: PasteIds {
+                        clips: &clip_ids,
+                        links: &link_ids,
+                        splits: &split_ids,
+                        split_links: &split_link_ids,
+                    },
+                },
+            ),
         }
     }
 }
 
+mod clipboard;
 mod edits;
 mod group;
 mod lift;
@@ -1343,6 +1402,10 @@ pub use ripple::ClipEdge;
 use ripple::ripple_trim;
 mod operations;
 
+pub use clipboard::{
+    CLIPBOARD_VERSION, ClipboardClip, ClipboardLink, ClipboardPayload, PasteMode, copy_clips,
+};
+use clipboard::{PasteIds, PasteRequest, paste_clips};
 pub use edits::{EditPlacement, SplitLinkId};
 use edits::{EditRequest, insert_edit, overwrite_edit};
 use group::{delete_clips, move_clips};
@@ -1361,6 +1424,8 @@ use operations::{
     set_track_muted, set_track_visible, slide_edit, slip_clip, update_title,
 };
 
+#[cfg(test)]
+mod clipboard_tests;
 #[cfg(test)]
 mod edits_tests;
 #[cfg(test)]

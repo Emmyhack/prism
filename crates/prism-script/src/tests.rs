@@ -473,6 +473,66 @@ fn converts_lift_and_extract_ranges() -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[test]
+fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std::error::Error>> {
+    use prism_commands::{ClipboardClip, ClipboardLink, ClipboardPayload, PasteMode};
+    use prism_core::{ClipId, LinkId, MediaAssetId};
+    use prism_project::{AnimatedProperty, ClipTransform, KeyframeInterpolation, TrackKind};
+    let ids = |n: u8| format!("00000000-0000-0000-0000-0000000000{n:02}");
+    let id = |n: u8| uuid::Uuid::parse_str(&ids(n));
+    let key = prism_project::PropertyKeyframe {
+        property: AnimatedProperty::Opacity,
+        time: prism_timeline::RationalTime::new(1, 2)?,
+        value: 0.5,
+        interpolation: KeyframeInterpolation::EaseIn,
+    };
+    let payload = ClipboardPayload {
+        version: prism_commands::CLIPBOARD_VERSION,
+        clips: vec![ClipboardClip {
+            source_id: ClipId::from_uuid(id(3)?),
+            track_offset: 1,
+            track_kind: TrackKind::Video,
+            offset: prism_timeline::RationalTime::from_integer(2),
+            media_id: MediaAssetId::from_uuid(id(4)?),
+            source_start: prism_timeline::RationalTime::ZERO,
+            source_duration: prism_timeline::RationalTime::from_integer(3),
+            transform: ClipTransform::default(),
+            keyframes: vec![key],
+        }],
+        links: vec![ClipboardLink {
+            source_id: LinkId::from_uuid(id(7)?),
+            clips: vec![ClipId::from_uuid(id(3)?)],
+        }],
+    };
+    let wire = serde_json::to_value(crate::ClipboardPayloadDto::from(&payload))?;
+    assert_eq!(wire["clips"][0]["trackKind"], "video");
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "paste", "apiVersion": API_VERSION,
+        "operation": {"type": "pasteClips", "sequenceId": ids(1), "payload": wire,
+                      "time": {"value": 5, "timescale": 1}, "baseTrackId": ids(2),
+                      "mode": "overwrite",
+                      "clipIds": [{"clipId": ids(3), "newClipId": ids(5)}],
+                      "linkIds": [{"linkId": ids(7), "newLinkId": ids(8)}]}
+    }))?;
+    let Command::PasteClips {
+        payload: decoded,
+        mode,
+        clip_ids,
+        link_ids,
+        split_ids,
+        ..
+    } = request.into_command()?
+    else {
+        return Err("pasteClips did not convert to PasteClips".into());
+    };
+    assert_eq!(decoded, payload);
+    assert_eq!(mode, PasteMode::Overwrite);
+    assert_eq!(clip_ids[0].new_clip_id.as_uuid(), id(5)?);
+    assert_eq!(link_ids[0].new_link_id.as_uuid(), id(8)?);
+    assert!(split_ids.is_empty());
+    Ok(())
+}
+
+#[test]
 fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":"dissolve"}),
