@@ -20,13 +20,14 @@ pub struct LinkedClipId {
     pub new_clip_id: ClipId,
 }
 
-/// Validates that `linked_ids` names exactly the `expected` members and that
-/// every new ID is distinct, differs from `primary_new` and is unused.
-fn id_mapping(
+/// Validates that `linked_ids` names exactly the `expected` clips and that
+/// every new ID is distinct, differs from the other new IDs in `reserved` and
+/// is unused in the project.
+pub(super) fn id_mapping(
     project: &Project,
     linked_ids: &[LinkedClipId],
     expected: &BTreeSet<ClipId>,
-    primary_new: ClipId,
+    reserved: &[ClipId],
 ) -> Result<BTreeMap<ClipId, ClipId>, CommandError> {
     let mapping: BTreeMap<ClipId, ClipId> = linked_ids
         .iter()
@@ -35,8 +36,8 @@ fn id_mapping(
     if mapping.len() != linked_ids.len() || mapping.keys().ne(expected.iter()) {
         return Err(CommandError::LinkedIdsMismatch);
     }
-    let mut fresh = BTreeSet::from([primary_new]);
-    for new_id in mapping.values() {
+    let mut fresh = BTreeSet::new();
+    for new_id in reserved.iter().chain(mapping.values()) {
         if !fresh.insert(*new_id) {
             return Err(CommandError::DuplicateId);
         }
@@ -111,7 +112,7 @@ pub(super) fn split_linked(
             left.insert(peer.id);
         }
     }
-    let mapping = id_mapping(project, ids.linked_ids, &straddling, ids.right_clip_id)?;
+    let mapping = id_mapping(project, ids.linked_ids, &straddling, &[ids.right_clip_id])?;
     left.extend(mapping.keys());
     right.extend(mapping.values());
     let event = split_clip(
@@ -140,7 +141,7 @@ pub(super) fn split_linked(
 
 /// Replaces `link` with a left group (keeping its ID) and a right group under
 /// `new_link_id`, dropping either side that has fewer than two clips.
-fn regroup(
+pub(super) fn regroup(
     project: &mut Project,
     link: &ClipLink,
     left: BTreeSet<ClipId>,
@@ -202,7 +203,7 @@ pub(super) fn duplicate_linked(
         .map_err(|_| representable("timeline_start"))?;
     let peers = linked_peers(project, sequence_id, clip_id);
     let members = peers.iter().map(|(_, peer)| peer.id).collect();
-    let mapping = id_mapping(project, linked_ids, &members, new_clip_id)?;
+    let mapping = id_mapping(project, linked_ids, &members, &[new_clip_id])?;
     let new_link_id = new_link_id.ok_or(CommandError::LinkedIdsMismatch)?;
     let event = duplicate_clip(
         project,

@@ -1,3 +1,4 @@
+use super::edit_dtos::{self, EditPlacementDto, SplitLinkIdDto};
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
     Error, KeyframeInterpolation, LinkId, LinkedClipId, MarkerId, MediaAssetId,
@@ -400,6 +401,39 @@ pub enum Operation {
         edge: ClipEdgeDto,
         /// Exact edge delta; positive moves the edge later.
         delta: RationalTimeDto,
+    },
+    /// Split straddling clips, ripple, and place new clips at one time.
+    InsertEdit {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Exact edit point.
+        time: RationalTimeDto,
+        /// One equal-duration source range per distinct target track.
+        placements: Vec<EditPlacementDto>,
+        /// New right-side IDs for clips that straddle `time`.
+        #[serde(default)]
+        split_ids: Vec<LinkedClipIdDto>,
+        /// New link IDs for split groups keeping two or more clips after `time`.
+        #[serde(default)]
+        split_link_ids: Vec<SplitLinkIdDto>,
+        /// Optional group formed by the placed clips.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link_id: Option<Uuid>,
+    },
+    /// Replace material under a range on the target tracks, without ripple.
+    OverwriteEdit {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Exact start of the overwritten range.
+        time: RationalTimeDto,
+        /// One equal-duration source range per distinct target track.
+        placements: Vec<EditPlacementDto>,
+        /// New IDs for the trailing part of clips spanning the whole range.
+        #[serde(default)]
+        split_ids: Vec<LinkedClipIdDto>,
+        /// Optional group formed by the placed clips.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link_id: Option<Uuid>,
     },
 }
 
@@ -1111,6 +1145,34 @@ impl Operation {
                 clip_id: ClipId::from_uuid(clip_id),
                 edge: edge.into(),
                 delta: delta.try_into()?,
+            },
+            Self::InsertEdit {
+                sequence_id,
+                time,
+                placements,
+                split_ids,
+                split_link_ids,
+                link_id,
+            } => Command::InsertEdit {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                time: time.try_into()?,
+                placements: edit_dtos::placements(placements)?,
+                split_ids: split_ids.into_iter().map(Into::into).collect(),
+                split_link_ids: split_link_ids.into_iter().map(Into::into).collect(),
+                link_id: link_id.map(LinkId::from_uuid),
+            },
+            Self::OverwriteEdit {
+                sequence_id,
+                time,
+                placements,
+                split_ids,
+                link_id,
+            } => Command::OverwriteEdit {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                time: time.try_into()?,
+                placements: edit_dtos::placements(placements)?,
+                split_ids: split_ids.into_iter().map(Into::into).collect(),
+                link_id: link_id.map(LinkId::from_uuid),
             },
         })
     }

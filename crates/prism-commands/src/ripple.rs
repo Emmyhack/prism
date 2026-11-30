@@ -87,43 +87,21 @@ pub(super) fn ripple_trim(
         }
     }
     let trimmed_ids: BTreeSet<ClipId> = trimmed.iter().map(|(_, clip)| clip.id).collect();
-    let sequence = project
-        .sequences
-        .get_mut(&sequence_id)
-        .ok_or(CommandError::SequenceNotFound)?;
-    for (member_track, _) in &trimmed {
-        let track = sequence
-            .tracks
-            .iter()
-            .find(|track| track.id == *member_track)
-            .ok_or(CommandError::TrackNotFound)?;
-        ensure_track_editable(track)?;
-    }
-    for track in sequence.tracks.iter_mut().filter(|track| !track.locked) {
-        for later in track
-            .clips
-            .iter_mut()
-            .filter(|later| later.timeline_start >= edit_point && !trimmed_ids.contains(&later.id))
-        {
-            later.timeline_start = shifted(later.timeline_start, shift)?;
+    {
+        let sequence = project
+            .sequences
+            .get(&sequence_id)
+            .ok_or(CommandError::SequenceNotFound)?;
+        for (member_track, _) in &trimmed {
+            let track = sequence
+                .tracks
+                .iter()
+                .find(|track| track.id == *member_track)
+                .ok_or(CommandError::TrackNotFound)?;
+            ensure_track_editable(track)?;
         }
     }
-    for marker in sequence
-        .markers
-        .iter_mut()
-        .filter(|marker| marker.time >= edit_point)
-    {
-        marker.time = shifted(marker.time, shift)?;
-    }
-    sequence.markers.sort_by_key(|marker| marker.time);
-    for title in sequence
-        .titles
-        .iter_mut()
-        .filter(|title| title.start >= edit_point)
-    {
-        title.start = shifted(title.start, shift)?;
-    }
-    sequence.titles.sort_by_key(|title| title.start);
+    shift_later(project, sequence_id, edit_point, shift, &trimmed_ids)?;
     // Trim after shifting so an extension lands in the space just opened.
     for (member_track, member) in &trimmed {
         let (source_start, duration) = edge_trim(member, edge, delta)?;
@@ -141,7 +119,53 @@ pub(super) fn ripple_trim(
     Ok(Event::ClipRippleTrimmed { id: clip_id, shift })
 }
 
-fn ensure_no_overlaps(project: &Project, sequence_id: SequenceId) -> Result<(), CommandError> {
+/// The ripple rule: shifts clips starting at or after `edit_point` on every
+/// unlocked track (except `exclude`), plus markers and titles starting
+/// there, by `shift`.
+pub(super) fn shift_later(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    edit_point: RationalTime,
+    shift: RationalTime,
+    exclude: &BTreeSet<ClipId>,
+) -> Result<(), CommandError> {
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    for track in sequence.tracks.iter_mut().filter(|track| !track.locked) {
+        for later in track
+            .clips
+            .iter_mut()
+            .filter(|later| later.timeline_start >= edit_point && !exclude.contains(&later.id))
+        {
+            later.timeline_start = shifted(later.timeline_start, shift)?;
+        }
+        track.clips.sort_by_key(|clip| clip.timeline_start);
+    }
+    for marker in sequence
+        .markers
+        .iter_mut()
+        .filter(|marker| marker.time >= edit_point)
+    {
+        marker.time = shifted(marker.time, shift)?;
+    }
+    sequence.markers.sort_by_key(|marker| marker.time);
+    for title in sequence
+        .titles
+        .iter_mut()
+        .filter(|title| title.start >= edit_point)
+    {
+        title.start = shifted(title.start, shift)?;
+    }
+    sequence.titles.sort_by_key(|title| title.start);
+    Ok(())
+}
+
+pub(super) fn ensure_no_overlaps(
+    project: &Project,
+    sequence_id: SequenceId,
+) -> Result<(), CommandError> {
     let sequence = project
         .sequences
         .get(&sequence_id)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, linkClips, moveClip, moveClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, importMedia, insertClip, insertEdit, linkClips, moveClip, moveClips, overwriteEdit, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -130,6 +130,23 @@ test("emits validated link operations", () => {
   assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a"] }), /at least two/);
   assert.throws(() => linkClips({ sequenceId: "s", linkId: "l", clipIds: ["a", "a"] }), /distinct/);
   assert.deepEqual(unlinkClips({ sequenceId: "s", linkId: "l" }), { type: "unlinkClips", sequenceId: "s", linkId: "l" });
+});
+
+test("emits validated insert and overwrite edits", () => {
+  const video = { trackId: "v", clipId: "p", mediaId: "m", sourceStart: new RationalTime(0, 1), sourceDuration: new RationalTime(1, 1) };
+  const audio = { trackId: "a", clipId: "q", mediaId: "m", sourceStart: new RationalTime(0, 1), sourceDuration: new RationalTime(2, 2) };
+  const insert = insertEdit({ sequenceId: "s", time: new RationalTime(2, 1), placements: [video, audio], splitIds: [{ clipId: "x", newClipId: "xr" }], splitLinkIds: [{ linkId: "l", newLinkId: "lr" }], linkId: "n" });
+  assert.equal(insert.type, "insertEdit");
+  assert.deepEqual(insert.placements[1].sourceDuration, { value: 2, timescale: 2 });
+  assert.deepEqual(insert.splitLinkIds, [{ linkId: "l", newLinkId: "lr" }]);
+  assert.equal(insert.linkId, "n");
+  const overwrite = overwriteEdit({ sequenceId: "s", time: new RationalTime(0, 1), placements: [video] });
+  assert.deepEqual(overwrite.splitIds, []);
+  assert.equal("linkId" in overwrite, false);
+  const longer = { ...audio, sourceDuration: new RationalTime(3, 1) };
+  for (const placements of [[], [video, video], [video, longer]]) {
+    assert.throws(() => overwriteEdit({ sequenceId: "s", time: new RationalTime(0, 1), placements }), RangeError);
+  }
 });
 
 test("emits linked split and duplicate ids", () => {
