@@ -116,12 +116,15 @@ export function probe(path) {
   };
 }
 
-/** Prints the recipe's answer: one transaction and an optional export. */
-export function emit({ operations, label, exportRequest = null, dryRun = false }) {
+/** Prints the recipe's answer: one transaction and up to eight exports
+ * (`exportRequest` for one, `exportRequests` for several, run in order). */
+export function emit({ operations, label, exportRequest = null, exportRequests = [], dryRun = false }) {
   const transaction = {
     requestId: newId(), apiVersion: "1", expectedRevision: revision(),
     label, dryRun, operations,
   };
-  const answer = exportRequest ? { transaction, export: exportRequest } : transaction;
+  const exports = [...(exportRequest ? [exportRequest] : []), ...exportRequests];
+  if (exports.length > 8) throw new RangeError("a recipe may request at most 8 exports");
+  const answer = exports.length > 0 ? { transaction, exports } : transaction;
   process.stdout.write(`${JSON.stringify(answer)}\n`);
 }

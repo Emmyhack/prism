@@ -456,3 +456,44 @@ fn podcast_cleanup_removes_shared_silence_fades_cuts_and_levels_speakers() -> Te
     assert_eq!((width, height, audio), (1920, 1080, true));
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, Node 23.6+ (PRISM_NODE or PATH) and the media fixture"]
+fn social_export_pack_exports_three_shapes_in_one_run() -> TestResult {
+    let tools = Tools::new("social")?;
+    let project_path = tools.directory.join("project.prism");
+    let source_id = landscape_project(&project_path)?;
+    let prefix = tools.directory.join("episode");
+    let stdout = tools.run(
+        "social-export-pack",
+        &project_path,
+        &serde_json::json!({ "outputPrefix": prefix }),
+        ("--node", &runtime("node")?),
+    )?;
+    assert_eq!(stdout.matches("Exported ").count(), 3, "{stdout}");
+    let project = load(&project_path)?;
+    // The 1920x1080 source exports as it is; vertical and square are new copies.
+    assert_eq!(project.sequences.len(), 3);
+    let mut canvases: Vec<(u32, u32)> = project
+        .sequences
+        .keys()
+        .filter(|id| **id != source_id)
+        .filter_map(|id| project.sequence_canvas(*id))
+        .map(|canvas| (canvas.width, canvas.height))
+        .collect();
+    canvases.sort_unstable();
+    assert_eq!(canvases, vec![(1080, 1080), (1080, 1920)]);
+    for (name, shape) in [
+        ("youtube", (1920, 1080)),
+        ("vertical", (1080, 1920)),
+        ("square", (1080, 1080)),
+    ] {
+        let output = tools.directory.join(format!("episode-{name}.mp4"));
+        assert_eq!(
+            tools.output_shape(&output)?,
+            (shape.0, shape.1, true),
+            "{name}"
+        );
+    }
+    Ok(())
+}

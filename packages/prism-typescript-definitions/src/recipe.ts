@@ -157,12 +157,18 @@ export function probe(path: string): MediaProbe {
   };
 }
 
-/** Prints the recipe's answer: one transaction and an optional export. */
-export function emit(options: { operations: readonly Operation[]; label: string; exportRequest?: ExportRequest; dryRun?: boolean }): void {
+/** Prints the recipe's answer: one transaction and up to eight exports
+ * (`exportRequest` for one, `exportRequests` for several, run in order). */
+export function emit(options: {
+  operations: readonly Operation[]; label: string; exportRequest?: ExportRequest;
+  exportRequests?: readonly ExportRequest[]; dryRun?: boolean;
+}): void {
   const transaction = {
     requestId: newId(), apiVersion: "1", expectedRevision: revision(),
     label: options.label, dryRun: options.dryRun ?? false, operations: options.operations,
   };
-  const answer = options.exportRequest ? { transaction, export: options.exportRequest } : transaction;
+  const exports = [...(options.exportRequest ? [options.exportRequest] : []), ...(options.exportRequests ?? [])];
+  if (exports.length > 8) throw new RangeError("a recipe may request at most 8 exports");
+  const answer = exports.length > 0 ? { transaction, exports } : transaction;
   process.stdout.write(`${JSON.stringify(answer)}\n`);
 }

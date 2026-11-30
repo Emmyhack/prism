@@ -35,5 +35,6 @@ test("inputs, the snapshot and the emitted answer", () => {
   }
   const answer = JSON.parse(writes.join(""));
   assert.equal(answer.transaction.expectedRevision, 3);
-  assert.equal(answer.export.output, "o.mp4");
+  assert.equal(answer.exports[0].output, "o.mp4");
+  assert.throws(() => emit({ operations: [], label: "Too many", exportRequests: Array(9).fill({ sequenceId: "s", output: "o.mp4", preset: "youtube-1080p" }) }), /at most 8/);
 });
