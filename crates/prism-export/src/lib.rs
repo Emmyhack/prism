@@ -5,6 +5,7 @@
 //! effects, and production codec distribution remain separate milestones.
 
 mod codec;
+mod inputs;
 mod mix_export;
 pub use mix_export::render_sequence_audio;
 mod sequence_export;
@@ -1183,14 +1184,7 @@ fn build_sequence_ffmpeg_arguments(
                 if !source_path.is_file() {
                     return Err(ExportError::InvalidSource(source_path));
                 }
-                arguments.extend([
-                    OsString::from("-ss"),
-                    OsString::from(format_timestamp(*source_start)?),
-                    OsString::from("-t"),
-                    OsString::from(format_timestamp(*duration)?),
-                    OsString::from("-i"),
-                    source_path.into_os_string(),
-                ]);
+                arguments.extend(inputs::media_input(source_path, *source_start, *duration)?);
             }
         }
     }
@@ -1318,14 +1312,7 @@ fn append_source_input(
     if !source_path.is_file() {
         return Err(ExportError::InvalidSource(source_path));
     }
-    arguments.extend([
-        OsString::from("-ss"),
-        OsString::from(format_timestamp(*source_start)?),
-        OsString::from("-t"),
-        OsString::from(format_timestamp(*duration)?),
-        OsString::from("-i"),
-        source_path.into_os_string(),
-    ]);
+    arguments.extend(inputs::media_input(source_path, *source_start, *duration)?);
     Ok(())
 }
 

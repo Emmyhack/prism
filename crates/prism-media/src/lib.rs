@@ -169,6 +169,23 @@ pub struct MediaMetadata {
     pub streams: Vec<StreamMetadata>,
 }
 
+/// File extensions `FFmpeg`'s still-image demuxer opens. Such a file is one
+/// frame with no duration: callers must loop it rather than seek into it.
+const STILL_IMAGE_EXTENSIONS: [&str; 8] =
+    ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "jxl"];
+
+/// Whether `path` is a still image by `FFmpeg`'s extension rules (case-insensitive).
+#[must_use]
+pub fn is_still_image(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            STILL_IMAGE_EXTENSIONS
+                .iter()
+                .any(|still| extension.eq_ignore_ascii_case(still))
+        })
+}
+
 mod catalog;
 mod probe;
 mod proxy;
