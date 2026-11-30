@@ -191,7 +191,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
     }
 }
 
-fn time(value: RationalTime) -> RationalTimeDto {
+pub(super) fn time(value: RationalTime) -> RationalTimeDto {
     RationalTimeDto {
         value: value.value(),
         timescale: value.timescale(),
@@ -236,7 +236,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
     }
 }
 
-fn transform(value: ClipTransform) -> ClipTransformDto {
+pub(super) fn transform(value: ClipTransform) -> ClipTransformDto {
     ClipTransformDto {
         position_x: value.position_x,
         position_y: value.position_y,
@@ -253,7 +253,7 @@ fn transform(value: ClipTransform) -> ClipTransformDto {
     }
 }
 
-fn keyframe(value: PropertyKeyframe) -> KeyframeDto {
+pub(super) fn keyframe(value: PropertyKeyframe) -> KeyframeDto {
     KeyframeDto {
         property: match value.property {
             AnimatedProperty::PositionX => AnimatedPropertyDto::PositionX,

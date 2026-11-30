@@ -444,6 +444,7 @@ mod clipboard_dtos;
 mod edit_dtos;
 mod protocol;
 mod runtime;
+mod snapshot;
 
 pub use audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
 pub use clipboard_dtos::{
@@ -460,6 +461,11 @@ pub use protocol::{
 pub use runtime::{
     ExecutionError, ExecutionLimits, ExecutionResult, ExternalScriptRunner, ProcessError,
     ProcessLimits, ProcessOutput, ScriptWorker, TypeScriptCompiler,
+};
+pub use snapshot::{
+    ClipSnapshotDto, LinkSnapshotDto, MarkerSnapshotDto, MediaSnapshotDto,
+    PROJECT_SNAPSHOT_VERSION, ProjectSnapshotDto, SequenceSnapshotDto, TrackSnapshotDto,
+    TransitionSnapshotDto,
 };
 
 #[cfg(test)]

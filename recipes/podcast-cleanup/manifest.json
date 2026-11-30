@@ -1,0 +1,24 @@
+{
+  "id": "prism.first-party.podcast-cleanup",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "language": "python",
+  "entry": "main.py",
+  "permissions": [
+    "export.create",
+    "media.read",
+    "project.read",
+    "project.write"
+  ],
+  "parameters": {
+    "sequence": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "minSilence": { "type": "number", "minimum": 0.2, "maximum": 60, "default": 1 },
+    "thresholdDb": { "type": "number", "minimum": -90, "maximum": -10, "default": -40 },
+    "padSeconds": { "type": "number", "minimum": 0, "maximum": 5, "default": 0.2 },
+    "fadeSeconds": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.02 },
+    "level": { "type": "boolean", "minimum": null, "maximum": null, "default": true },
+    "targetLufs": { "type": "number", "minimum": -40, "maximum": -5, "default": -16 },
+    "output": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "preset": { "type": "string", "minimum": null, "maximum": null, "default": "youtube-1080p" }
+  }
+}

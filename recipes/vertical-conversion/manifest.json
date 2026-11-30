@@ -1,0 +1,19 @@
+{
+  "id": "prism.first-party.vertical-conversion",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "language": "typescript",
+  "entry": "main.ts",
+  "permissions": [
+    "export.create",
+    "media.read",
+    "project.read",
+    "project.write"
+  ],
+  "parameters": {
+    "sequence": { "type": "string", "minimum": null, "maximum": null, "default": "" },
+    "output": { "type": "string", "minimum": null, "maximum": null, "default": null },
+    "focus": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
+    "name": { "type": "string", "minimum": null, "maximum": null, "default": "" }
+  }
+}

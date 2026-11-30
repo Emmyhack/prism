@@ -18,7 +18,8 @@ export interface RationalTime { readonly value: number; readonly timescale: numb
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
-  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation;
+  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
+  | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -313,4 +314,9 @@ export function setClipFades(sequenceId: string, trackId: string, clipId: string
 }
 export function setMasterGain(sequenceId: string, gain: number): SetMasterGainOperation {
   return { type: "setMasterGain", sequenceId, gain: audioGain(gain) };
+}
+export interface SetSequenceFrameRateOperation { readonly type: "setSequenceFrameRate"; readonly sequenceId: string; readonly frameRate: RationalTime; }
+export function setSequenceFrameRate(sequenceId: string, frameRate: RationalTime): SetSequenceFrameRateOperation {
+  if (!(frameRate.value > 0 && frameRate.timescale > 0)) throw new RangeError("frameRate must be positive");
+  return { type: "setSequenceFrameRate", sequenceId, frameRate };
 }

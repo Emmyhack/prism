@@ -65,6 +65,36 @@ stages.
 The Python, JavaScript, and TypeScript SDKs expose equivalent recipe-request
 builders that emit the same `{ manifest, inputs }` envelope; they do not grant
 permissions or bypass host validation.
+
+Scripts never see storage. When the host grants `project.read`, it writes a
+read-only project snapshot in protocol shape (`ProjectSnapshotDto`, version 1)
+to a temporary file and passes its path as `PRISM_PROJECT_SNAPSHOT`: media
+paths; each sequence's frame rate, canvas, duration and master gain; tracks
+with their lock, visibility, mute, gain, pan and solo state; clips with exact
+timing, transform, fades and keyframes; markers; full titles in `addTitle`
+shape; dissolves with their alignment; and link groups. IDs are the ones
+operations accept, and the file is removed after the run. Applying a recipe's
+transaction also requires `project.read`, because the host checks it against
+the current revision.
+
+Each SDK has a recipe module with the same helpers: read the inputs (decimals
+stay exact), read the snapshot, the expected revision, exact rational time
+(`Fraction` in Python, a `BigInt`-backed `Rational` in JavaScript and
+TypeScript), fresh IDs, the configured `ffmpeg`/`ffprobe`, a media probe, and
+`emit`, which prints one transaction and an optional export:
+`packages/prism-python-sdk/src/prism/recipe.py`,
+`packages/prism-js-sdk/src/recipe.js` and
+`packages/prism-typescript-definitions/src/recipe.ts` (typed snapshot
+interfaces). TypeScript recipes can run directly on Node 23.6 or later, which
+strips types; they must use erasable TypeScript syntax and `.ts` import paths.
+
+`setSequenceFrameRate` sets a sequence's exact frames per second (positive, at
+most 1000) from scripts.
+
+First-party recipes live in `recipes/`, each with a manifest, entry and short
+README: `podcast-folder` (Python), `podcast-cleanup` (Python),
+`youtube-starter` (JavaScript) and `vertical-conversion` (TypeScript). Each
+runs on real media in an ignored integration test.
 Worker hosts must call the authorization-aware planning path with an explicit
 permission grant set; manifest declarations alone never grant access.
 An authorized recipe may return `{ transaction, export }` instead of a bare

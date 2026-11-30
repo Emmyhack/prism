@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -209,4 +209,9 @@ test("emits validated audio controls", () => {
   assert.throws(() => setTrackPan({ sequenceId: "s", trackId: "t", pan: 1.5 }), /pan/);
   assert.throws(() => setTrackSolo({ sequenceId: "s", trackId: "t", solo: 1 }), /solo/);
   assert.throws(() => setClipFades({ sequenceId: "s", trackId: "t", clipId: "c", fadeIn: new RationalTime(-1, 2), fadeOut: new RationalTime(0, 1) }), /negative/);
+});
+
+test("emits sequence frame rate", () => {
+  assert.deepEqual(setSequenceFrameRate({ sequenceId: "s", frameRate: new RationalTime(24, 1) }), { type: "setSequenceFrameRate", sequenceId: "s", frameRate: { value: 24, timescale: 1 } });
+  assert.throws(() => setSequenceFrameRate({ sequenceId: "s", frameRate: { value: 24, timescale: 1 } }), /RationalTime/);
 });

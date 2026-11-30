@@ -141,8 +141,11 @@ cargo run -p prism-cli -- run-recipe \
   --python /path/to/python
 ```
 
-JavaScript recipes use `--node`; TypeScript recipes use
-`--tsc /path/to/tsc --node /path/to/node`.
+JavaScript recipes use `--node`. TypeScript recipes use either `--node` alone
+(Node 23.6 or later runs them directly by stripping types) or
+`--tsc /path/to/tsc --node /path/to/node` to compile first. Recipes granted
+`project.read` receive a read-only project snapshot through
+`PRISM_PROJECT_SNAPSHOT`.
 All recipe languages can instead use a reviewed runtime bundle:
 
 ```sh

@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { Rational, emit, inputs, project } from "../src/recipe.js";
+
+test("rationals stay exact and serialize as protocol times", () => {
+  const third = new Rational(1n, 3n);
+  assert.deepEqual(third.add(third).add(third).toJSON(), { value: 1, timescale: 1 });
+  assert.deepEqual(Rational.from("0.25").toJSON(), { value: 1, timescale: 4 });
+  assert.deepEqual(Rational.from({ value: 1001, timescale: 30000 }).mul(30).toJSON(), { value: 1001, timescale: 1000 });
+  assert.equal(Rational.from("2").cmp("1.5"), 1);
+  assert.throws(() => new Rational(1n, 2n ** 33n).toJSON(), /timescale/);
+  assert.throws(() => Rational.from("1e3"), /exact decimal/);
+});
+
+test("inputs, the snapshot and the emitted answer", () => {
+  process.env.PRISM_RECIPE_INPUTS = '{"title":"Hi"}';
+  assert.equal(inputs().title, "Hi");
+  delete process.env.PRISM_PROJECT_SNAPSHOT;
+  assert.throws(() => project(), /project.read/);
+  const directory = mkdtempSync(join(tmpdir(), "prism-recipe-"));
+  writeFileSync(join(directory, "project.json"), '{"version":1,"sequences":[]}');
+  process.env.PRISM_PROJECT_SNAPSHOT = join(directory, "project.json");
+  assert.equal(project().version, 1);
+  process.env.PRISM_PROJECT_REVISION = "3";
+  const writes = [];
+  const original = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk) => { writes.push(String(chunk)); return true; };
+  try {
+    emit({ operations: [], label: "Test", exportRequest: { sequenceId: "s", output: "o.mp4", preset: "youtube-1080p" } });
+  } finally {
+    process.stdout.write = original;
+  }
+  const answer = JSON.parse(writes.join(""));
+  assert.equal(answer.transaction.expectedRevision, 3);
+  assert.equal(answer.export.output, "o.mp4");
+});
