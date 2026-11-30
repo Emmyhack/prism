@@ -42,8 +42,9 @@ impl MixAudioFile {
         &self.path
     }
 
-    /// Renders the audible mix of `sequence_id` over `duration`. Returns
-    /// `None` when no audible track has clips.
+    /// Renders the audible mix of `sequence_id` over `duration` into a
+    /// file beside `temporary_output`. Returns `None` when no audible track
+    /// has clips.
     pub(super) fn render(
         tools: (&Path, &Path),
         project: &Project,
@@ -52,72 +53,180 @@ impl MixAudioFile {
         temporary_output: &Path,
         cancellation: Option<&ExportCancellation>,
     ) -> Result<Option<Self>, ExportError> {
-        let (ffmpeg, ffprobe) = tools;
-        let sources = resolve_sources(ffprobe, project, sequence_id, cancellation)?;
-        let (plan, keys) = build_mix_plan(project, sequence_id, &sources)
-            .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
-        if plan.tracks.iter().all(|track| track.clips.is_empty()) {
-            return Ok(None);
-        }
-        let by_key: BTreeMap<&AudioSourceKey, &AudioSource> = sources
-            .values()
-            .map(|source| (&source.key, source))
-            .collect();
         let file = Self {
             path: temporary_output.with_extension("mix.f32"),
         };
-        let mut writer = BufWriter::new(std::fs::File::create(&file.path)?);
-        let total = duration.to_ticks(MIX_SAMPLE_RATE, RoundingMode::NearestTiesAway)?;
-        let mut cache = AudioChunkCache::new(EXPORT_CACHE_BYTES);
-        let mut decoder =
-            FfmpegChunkDecoder::new(FfmpegReferenceDecoder::new(ffmpeg), TOOL_TIMEOUT);
-        let mut scratch = MixScratch::default();
-        let block = i64::try_from(CHUNK_FRAMES).map_err(|_| ExportError::InvalidRange)?;
-        let mut samples = vec![0.0_f32; CHUNK_FRAMES * 2];
+        let mut writer: Option<BufWriter<std::fs::File>> = None;
         let mut bytes = Vec::with_capacity(CHUNK_FRAMES * 8);
-        let mut start = 0_i64;
-        while start < total {
-            if cancellation.is_some_and(ExportCancellation::is_cancelled) {
-                return Err(ExportError::Cancelled);
-            }
-            let frames = block.min(total - start);
-            for key in plan_mix_chunks(&plan, &keys, start, frames) {
-                if cache.contains(&key) {
-                    continue;
-                }
-                let source = by_key
-                    .get(&key.source)
-                    .ok_or_else(|| ExportError::AudioDecode("unknown audio source".to_owned()))?;
-                let request = AudioChunkRequest {
-                    key,
-                    path: source.path.clone(),
-                    channels: source.channels,
+        let audible = render_blocks(
+            tools,
+            project,
+            sequence_id,
+            duration,
+            cancellation,
+            |block| {
+                let writer = match writer.as_mut() {
+                    Some(writer) => writer,
+                    None => writer.insert(BufWriter::new(std::fs::File::create(&file.path)?)),
                 };
-                let samples_decoded = decoder
-                    .decode(&request, &AtomicBool::new(false))
-                    .map_err(ExportError::AudioDecode)?;
-                cache.insert(request.key, samples_decoded);
-            }
-            let out =
-                &mut samples[..usize::try_from(frames).map_err(|_| ExportError::InvalidRange)? * 2];
-            render_mix(
-                &plan,
-                &mut CachedMixSource::new(&keys, &mut cache),
-                start,
-                out,
-                &mut scratch,
-            )
-            .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
-            bytes.clear();
-            for sample in out.iter() {
-                bytes.extend_from_slice(&sample.to_le_bytes());
-            }
-            writer.write_all(&bytes)?;
-            start += frames;
+                bytes.clear();
+                for sample in block {
+                    bytes.extend_from_slice(&sample.to_le_bytes());
+                }
+                writer.write_all(&bytes)?;
+                Ok(())
+            },
+        )?;
+        if let Some(mut writer) = writer {
+            writer.flush()?;
         }
-        writer.flush()?;
-        Ok(Some(file))
+        Ok(audible.then_some(file))
     }
+
+    /// Renders only `track` of the sequence (other audio tracks muted, solos
+    /// cleared) through the shared mix, for single-track exports.
+    pub(super) fn render_track(
+        tools: (&Path, &Path),
+        project: &Project,
+        (sequence_id, track): (SequenceId, prism_core::TrackId),
+        duration: RationalTime,
+        temporary_output: &Path,
+        cancellation: Option<&ExportCancellation>,
+    ) -> Result<Self, ExportError> {
+        let mut isolated = project.clone();
+        let sequence = isolated
+            .sequences
+            .get_mut(&sequence_id)
+            .ok_or(ExportError::SequenceNotFound)?;
+        let mut audio_tracks = Vec::new();
+        for candidate in &mut sequence.tracks {
+            if candidate.kind == prism_project::TrackKind::Audio {
+                candidate.muted |= candidate.id != track;
+                audio_tracks.push(candidate.id);
+            }
+        }
+        for track_id in audio_tracks {
+            let controls = isolated.track_audio(track_id);
+            isolated.set_track_audio(
+                track_id,
+                prism_project::TrackAudio {
+                    solo: false,
+                    ..controls
+                },
+            );
+        }
+        Self::render(
+            tools,
+            &isolated,
+            sequence_id,
+            duration,
+            temporary_output,
+            cancellation,
+        )?
+        .ok_or(ExportError::EmptyPlan)
+    }
+}
+
+/// The exact samples sequence export encodes: the audible mix of
+/// `sequence_id` from frame zero for the sequence duration, as interleaved
+/// 48 kHz stereo `f32`. Empty when nothing is audible. Holds the whole mix
+/// in memory, so it suits analysis and tests rather than long sequences.
+///
+/// # Errors
+///
+/// Returns [`ExportError`] for a missing sequence, unreadable media, decode
+/// failure or cancellation.
+pub fn render_sequence_audio(
+    ffmpeg: &Path,
+    ffprobe: &Path,
+    project: &Project,
+    sequence_id: SequenceId,
+) -> Result<Vec<f32>, ExportError> {
+    let duration = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(ExportError::SequenceNotFound)?
+        .duration()?;
+    let mut samples = Vec::new();
+    render_blocks(
+        (ffmpeg, ffprobe),
+        project,
+        sequence_id,
+        duration,
+        None,
+        |block| {
+            samples.extend_from_slice(block);
+            Ok(())
+        },
+    )?;
+    Ok(samples)
+}
+
+/// Renders the mix one chunk-sized block at a time, decoding the chunks each
+/// block reads first, and hands every block to `sink`. Returns whether any
+/// audible track has clips (if not, `sink` is never called).
+fn render_blocks(
+    tools: (&Path, &Path),
+    project: &Project,
+    sequence_id: SequenceId,
+    duration: RationalTime,
+    cancellation: Option<&ExportCancellation>,
+    mut sink: impl FnMut(&[f32]) -> Result<(), ExportError>,
+) -> Result<bool, ExportError> {
+    let (ffmpeg, ffprobe) = tools;
+    let sources = resolve_sources(ffprobe, project, sequence_id, cancellation)?;
+    let (plan, keys) = build_mix_plan(project, sequence_id, &sources)
+        .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
+    if plan.tracks.iter().all(|track| track.clips.is_empty()) {
+        return Ok(false);
+    }
+    let by_key: BTreeMap<&AudioSourceKey, &AudioSource> = sources
+        .values()
+        .map(|source| (&source.key, source))
+        .collect();
+    let total = duration.to_ticks(MIX_SAMPLE_RATE, RoundingMode::NearestTiesAway)?;
+    let mut cache = AudioChunkCache::new(EXPORT_CACHE_BYTES);
+    let mut decoder = FfmpegChunkDecoder::new(FfmpegReferenceDecoder::new(ffmpeg), TOOL_TIMEOUT);
+    let mut scratch = MixScratch::default();
+    let block = i64::try_from(CHUNK_FRAMES).map_err(|_| ExportError::InvalidRange)?;
+    let mut samples = vec![0.0_f32; CHUNK_FRAMES * 2];
+    let mut start = 0_i64;
+    while start < total {
+        if cancellation.is_some_and(ExportCancellation::is_cancelled) {
+            return Err(ExportError::Cancelled);
+        }
+        let frames = block.min(total - start);
+        for key in plan_mix_chunks(&plan, &keys, start, frames) {
+            if cache.contains(&key) {
+                continue;
+            }
+            let source = by_key
+                .get(&key.source)
+                .ok_or_else(|| ExportError::AudioDecode("unknown audio source".to_owned()))?;
+            let request = AudioChunkRequest {
+                key,
+                path: source.path.clone(),
+                channels: source.channels,
+            };
+            let samples_decoded = decoder
+                .decode(&request, &AtomicBool::new(false))
+                .map_err(ExportError::AudioDecode)?;
+            cache.insert(request.key, samples_decoded);
+        }
+        let out =
+            &mut samples[..usize::try_from(frames).map_err(|_| ExportError::InvalidRange)? * 2];
+        render_mix(
+            &plan,
+            &mut CachedMixSource::new(&keys, &mut cache),
+            start,
+            out,
+            &mut scratch,
+        )
+        .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
+        sink(out)?;
+        start += frames;
+    }
+    Ok(true)
 }
 
 impl Drop for MixAudioFile {

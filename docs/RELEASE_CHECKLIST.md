@@ -6,8 +6,8 @@ release evidence.
 
 ## Automated qualification
 
-- Run `scripts/release-check.sh` with `PRISM_FFMPEG`, `PRISM_FFPROBE`, and
-  `PRISM_FFPLAY` set to the audited runtime binaries. The gate verifies the
+- Run `scripts/release-check.sh` with `PRISM_FFMPEG` and `PRISM_FFPROBE` set
+  to the audited runtime binaries. The gate verifies the
   required libx264, AAC, and MP4 capabilities before running real-media tests.
 - Require formatting, strict Clippy, all workspace tests, real-media tests, and
   optimized Studio/CLI builds to pass from the locked dependency graph.
@@ -23,9 +23,13 @@ release evidence.
 
 - Build the macOS bundle with `scripts/package-macos.sh`. Set
   `PRISM_CODEC_DIR` only to a reviewed directory containing executable
-  `ffmpeg`, `ffprobe`, and `ffplay` binaries; otherwise the app resolves the
-  explicit `PRISM_FFMPEG`, `PRISM_FFPROBE`, and `PRISM_FFPLAY` environment
-  variables before falling back to `PATH`.
+  `ffmpeg` and `ffprobe` binaries; otherwise the app resolves the explicit
+  `PRISM_FFMPEG` and `PRISM_FFPROBE` environment variables before falling back
+  to `PATH`. Playback audio no longer needs `ffplay`.
+- On each release platform, run `PRISM_AUDIO_DEVICE_TEST=1
+  PRISM_AUDIO_DRIFT_SECONDS=600 cargo test --release -p prism-audio-output
+  --test device -- --ignored --nocapture` and archive the reported latency,
+  drift and underruns.
 - Preserve the generated versioned ZIP as the distribution artifact. The build
   creates a complete ICNS icon, registers `.prism` documents, embeds dependency
   and third-party-license inventories, signs the app, and archives resource

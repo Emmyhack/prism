@@ -1,0 +1,24 @@
+[package]
+name = "prism-audio-output"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Realtime audio output and the audio master clock for Prism playback"
+
+[dependencies]
+cpal.workspace = true
+prism-audio = { path = "../prism-audio" }
+prism-playback = { path = "../prism-playback" }
+thiserror.workspace = true
+
+[dev-dependencies]
+prism-commands = { path = "../prism-commands" }
+prism-core = { path = "../prism-core" }
+prism-export = { path = "../prism-export" }
+prism-media = { path = "../prism-media" }
+prism-project = { path = "../prism-project" }
+prism-timeline = { path = "../prism-timeline" }
+
+[lints]
+workspace = true

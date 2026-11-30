@@ -46,7 +46,7 @@ if ($LASTEXITCODE -ne 0) { throw "package-windows: compiler provenance failed" }
 ) | Set-Content -Encoding ascii (Join-Path $PackageRoot "RELEASE_BUILD.txt")
 
 if ($env:PRISM_CODEC_DIR) {
-    foreach ($Tool in @("ffmpeg.exe", "ffprobe.exe", "ffplay.exe")) {
+    foreach ($Tool in @("ffmpeg.exe", "ffprobe.exe")) {
         $SourceTool = Join-Path $env:PRISM_CODEC_DIR $Tool
         if (-not (Test-Path -PathType Leaf $SourceTool)) {
             throw "package-windows: missing audited codec tool $SourceTool"

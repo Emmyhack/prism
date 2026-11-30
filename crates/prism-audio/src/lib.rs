@@ -9,8 +9,8 @@ use std::f32::consts::FRAC_PI_4;
 mod mix;
 
 pub use mix::{
-    GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixReport, MixScratch, MixSource,
-    MixTrack, render_mix,
+    BlockLevels, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixLevels, MixPlan, MixReport,
+    MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,
 };
 use thiserror::Error;
 

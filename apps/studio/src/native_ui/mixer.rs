@@ -1,0 +1,426 @@
+//! Studio mixer (Task 8 contract item 10): per-audio-track gain, pan, mute,
+//! solo and meters, a master strip, and clip fades in the inspector.
+//!
+//! Every change is an audio command, so it is validated, saved and undoable
+//! like any other edit. Meters show post-fader levels of the playing mix on
+//! a -60 to 0 dBFS scale with a one-second peak hold; they rest at zero when
+//! nothing plays.
+
+use super::preview::{parse_timing, timing_text};
+use super::runtime::NativeExportRuntime;
+use super::{MixerTrackItem, PrismStudio, TrackItem};
+use prism_audio_output::PeakHold;
+use prism_commands::{AudioCommand, Command};
+use prism_core::{SequenceId, TrackId};
+use prism_project::{MAX_AUDIO_GAIN, Project, TrackKind};
+use slint::Model;
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+/// Bottom of the meter scale.
+const METER_FLOOR_DB: f32 = -60.0;
+
+/// Peak holds for each track and the master bus.
+#[derive(Default)]
+pub(super) struct MeterHolds {
+    tracks: BTreeMap<TrackId, PeakHold>,
+    master: PeakHold,
+}
+
+/// Maps an amplitude to the 0-1 meter scale.
+pub(super) fn meter_position(amplitude: f32) -> f32 {
+    if amplitude <= 0.0 || !amplitude.is_finite() {
+        return 0.0;
+    }
+    let db = 20.0 * amplitude.log10();
+    ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).clamp(0.0, 1.0)
+}
+
+/// Linear gain as dB text; silence is "−∞ dB".
+pub(super) fn gain_db_text(gain: f32) -> String {
+    if gain <= 0.0 {
+        "−∞ dB".to_owned()
+    } else {
+        format!("{:+.1} dB", 20.0 * gain.log10())
+    }
+}
+
+/// Parses dB text ("-6", "+3.5 dB", "-inf", "−∞") to a linear gain.
+pub(super) fn parse_gain_db(text: &str) -> Result<f32, String> {
+    let text = text.trim().trim_end_matches("dB").trim();
+    if matches!(text, "-inf" | "−∞" | "-∞" | "−inf") {
+        return Ok(0.0);
+    }
+    let db: f32 = text
+        .replace('−', "-")
+        .parse()
+        .map_err(|_| "Enter a gain in dB, such as -6 or +3, or -inf for silence".to_owned())?;
+    let gain = 10_f32.powf(db / 20.0);
+    if !gain.is_finite() || gain > MAX_AUDIO_GAIN * 1.000_01 {
+        return Err("Gain can be at most +12 dB".to_owned());
+    }
+    Ok(gain.min(MAX_AUDIO_GAIN))
+}
+
+/// Pan as text: "C", "L35" or "R100".
+pub(super) fn pan_text(pan: f32) -> String {
+    let percent = (pan * 100.0).round();
+    if percent.abs() < 0.5 {
+        "C".to_owned()
+    } else if percent < 0.0 {
+        format!("L{}", -percent)
+    } else {
+        format!("R{percent}")
+    }
+}
+
+/// Parses "C", "L35", "R100" or a number from -1 to 1.
+pub(super) fn parse_pan(text: &str) -> Result<f32, String> {
+    let text = text.trim().to_ascii_uppercase();
+    let invalid = || "Enter a pan from L100 to R100, C, or a number from -1 to 1".to_owned();
+    let pan = if text == "C" {
+        0.0
+    } else if let Some(left) = text.strip_prefix('L') {
+        -left.parse::<f32>().map_err(|_| invalid())? / 100.0
+    } else if let Some(right) = text.strip_prefix('R') {
+        right.parse::<f32>().map_err(|_| invalid())? / 100.0
+    } else {
+        text.parse::<f32>().map_err(|_| invalid())?
+    };
+    if (-1.0..=1.0).contains(&pan) {
+        Ok(pan)
+    } else {
+        Err(invalid())
+    }
+}
+
+/// Audio tracks of the first sequence with their sequence row.
+fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
+    project
+        .sequences
+        .values()
+        .next()
+        .map(|sequence| {
+            sequence
+                .tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| track.kind == TrackKind::Audio)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Rebuilds the Mixer rows and master gain from the project.
+pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
+    let rows: Vec<MixerTrackItem> = audio_tracks(project)
+        .into_iter()
+        .map(|(row, track)| {
+            let controls = project.track_audio(track.id);
+            MixerTrackItem {
+                track_index: i32::try_from(row).unwrap_or(-1),
+                name: format!("A{}", row + 1).into(),
+                gain_db: gain_db_text(controls.gain).into(),
+                pan: pan_text(controls.pan).into(),
+                muted: track.muted,
+                solo: controls.solo,
+                level: 0.0,
+                hold: 0.0,
+                clipped: false,
+            }
+        })
+        .collect();
+    ui.set_mixer_tracks(slint::ModelRc::new(slint::VecModel::from(rows)));
+    let master = project
+        .sequences
+        .keys()
+        .next()
+        .map_or(1.0, |sequence_id| project.master_gain(*sequence_id));
+    ui.set_master_gain_db(gain_db_text(master).into());
+}
+
+/// The solo flag for a track row header.
+pub(super) fn track_solo(project: &Project, track_id: TrackId) -> bool {
+    project.track_audio(track_id).solo
+}
+
+fn set_track_levels(ui: &PrismStudio, row: usize, level: f32, hold: f32) {
+    let tracks = ui.get_tracks();
+    if let Some(item) = tracks.row_data(row)
+        && (item.level - level).abs() + (item.hold - hold).abs() > 1e-4
+    {
+        tracks.set_row_data(
+            row,
+            TrackItem {
+                level,
+                hold,
+                ..item
+            },
+        );
+    }
+}
+
+impl NativeExportRuntime {
+    /// Refreshes meters from the playing mix, or rests them at zero.
+    pub(super) fn update_meters(&self, ui: &PrismStudio) {
+        let snapshot = self
+            .mix_playback
+            .borrow()
+            .as_ref()
+            .map(super::mix_playback::MixPlayback::meters);
+        let project = self.project.borrow();
+        let Some(project) = project.as_ref() else {
+            return;
+        };
+        let Some(sequence) = project.sequences.values().next() else {
+            return;
+        };
+        let now = Instant::now();
+        let mut holds = self.meter_holds.borrow_mut();
+        // Meter entries follow the plan, which lists audible tracks in order.
+        let audible: Vec<TrackId> = prism_playback::audible_tracks(project, sequence)
+            .map(|track| track.id)
+            .collect();
+        let peak_of = |track_id: TrackId| -> f32 {
+            snapshot
+                .as_ref()
+                .and_then(|snapshot| {
+                    let index = audible.iter().position(|id| *id == track_id)?;
+                    snapshot.tracks.get(index)
+                })
+                .map_or(0.0, |levels| levels.peak_left.max(levels.peak_right))
+        };
+        let mixer = ui.get_mixer_tracks();
+        for (row, track) in sequence.tracks.iter().enumerate() {
+            if track.kind != TrackKind::Audio {
+                continue;
+            }
+            let peak = peak_of(track.id);
+            let held_peak = holds.tracks.entry(track.id).or_default().update(peak, now);
+            let (level, hold) = (meter_position(peak), meter_position(held_peak));
+            set_track_levels(ui, row, level, hold);
+            let mixer_row = (0..mixer.row_count()).find(|index| {
+                mixer
+                    .row_data(*index)
+                    .is_some_and(|item| usize::try_from(item.track_index).ok() == Some(row))
+            });
+            if let Some(index) = mixer_row
+                && let Some(item) = mixer.row_data(index)
+                && (item.level - level).abs() + (item.hold - hold).abs() > 1e-4
+            {
+                mixer.set_row_data(
+                    index,
+                    MixerTrackItem {
+                        level,
+                        hold,
+                        clipped: item.clipped || held_peak >= 1.0,
+                        ..item
+                    },
+                );
+            }
+        }
+        let master_peak = snapshot.as_ref().map_or(0.0, |snapshot| {
+            snapshot.master.peak_left.max(snapshot.master.peak_right)
+        });
+        let master_held = holds.master.update(master_peak, now);
+        ui.set_master_level(meter_position(master_peak));
+        ui.set_master_hold(meter_position(master_held));
+        if master_held >= 1.0 {
+            ui.set_master_clipped(true);
+        }
+    }
+
+    /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
+    pub(super) fn mixer_action(
+        &self,
+        ui: &PrismStudio,
+        row: i32,
+        action: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        let (command, label) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id: SequenceId = *project
+                .sequences
+                .keys()
+                .next()
+                .ok_or("Open a sequence first")?;
+            if row < 0 {
+                let current = project.master_gain(sequence_id);
+                let gain = step_or_parse_gain(current, action, value)?;
+                (
+                    Command::Audio(AudioCommand::SetMasterGain { sequence_id, gain }),
+                    "Master gain",
+                )
+            } else {
+                let tracks = audio_tracks(project);
+                let (_, track) = tracks
+                    .get(usize::try_from(row).map_err(|error| error.to_string())?)
+                    .ok_or("Audio track unavailable")?;
+                let track_id = track.id;
+                let controls = project.track_audio(track_id);
+                match action {
+                    "mute" => (
+                        Command::SetTrackMuted {
+                            sequence_id,
+                            track_id,
+                            muted: !track.muted,
+                        },
+                        "Track mute",
+                    ),
+                    "solo" => (
+                        Command::Audio(AudioCommand::SetTrackSolo {
+                            sequence_id,
+                            track_id,
+                            solo: !controls.solo,
+                        }),
+                        "Track solo",
+                    ),
+                    "pan" | "pan-step" => {
+                        let pan = if action == "pan" {
+                            parse_pan(value)?
+                        } else {
+                            let step: f32 = value.parse().map_err(|_| "Invalid pan step")?;
+                            ((controls.pan + step) * 10.0).round().clamp(-10.0, 10.0) / 10.0
+                        };
+                        (
+                            Command::Audio(AudioCommand::SetTrackPan {
+                                sequence_id,
+                                track_id,
+                                pan,
+                            }),
+                            "Track pan",
+                        )
+                    }
+                    _ => {
+                        let gain = step_or_parse_gain(controls.gain, action, value)?;
+                        (
+                            Command::Audio(AudioCommand::SetTrackGain {
+                                sequence_id,
+                                track_id,
+                                gain,
+                            }),
+                            "Track gain",
+                        )
+                    }
+                }
+            }
+        };
+        self.commit(ui, command, label)
+    }
+
+    /// Fills the inspector's fade fields for the selected audio clip.
+    pub(super) fn show_clip_fades(
+        ui: &PrismStudio,
+        project: &Project,
+        clip_id: prism_core::ClipId,
+    ) {
+        let fades = project.clip_fades(clip_id);
+        ui.set_clip_fade_in(timing_text(fades.fade_in));
+        ui.set_clip_fade_out(timing_text(fades.fade_out));
+    }
+
+    /// Applies the inspector's fade fields to the selected audio clip.
+    pub(super) fn apply_clip_fades(&self, ui: &PrismStudio) -> Result<(), String> {
+        let fade_in = parse_timing(&ui.get_clip_fade_in())?;
+        let fade_out = parse_timing(&ui.get_clip_fade_out())?;
+        let command = {
+            let project = self.project.borrow();
+            let sequence = project
+                .as_ref()
+                .and_then(|project| project.sequences.values().next())
+                .ok_or("Open a sequence first")?;
+            let index = usize::try_from(ui.get_selected_clip_index())
+                .map_err(|_| "Select an audio clip first")?;
+            let (track_id, clip_id) = sequence
+                .tracks
+                .iter()
+                .flat_map(|track| track.clips.iter().map(move |clip| (track.id, clip.id)))
+                .nth(index)
+                .ok_or("Selected clip is no longer available")?;
+            Command::Audio(AudioCommand::SetClipFades {
+                sequence_id: sequence.id,
+                track_id,
+                clip_id,
+                fade_in,
+                fade_out,
+            })
+        };
+        self.commit(ui, command, "Clip fades")
+    }
+}
+
+fn step_or_parse_gain(current: f32, action: &str, value: &str) -> Result<f32, String> {
+    if action == "gain-step" {
+        let step: f32 = value.parse().map_err(|_| "Invalid gain step")?;
+        // From silence, the first step up lands on -60 dB.
+        let db = if current <= 0.0 {
+            METER_FLOOR_DB
+        } else {
+            20.0 * current.log10()
+        };
+        let db = (db + step).round();
+        if db <= METER_FLOOR_DB - 1.0 {
+            return Ok(0.0);
+        }
+        return Ok(10_f32.powf(db / 20.0).min(MAX_AUDIO_GAIN));
+    }
+    parse_gain_db(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        gain_db_text, meter_position, pan_text, parse_gain_db, parse_pan, step_or_parse_gain,
+    };
+
+    #[test]
+    fn gain_and_pan_text_round_trip() -> Result<(), String> {
+        assert_eq!(gain_db_text(1.0), "+0.0 dB");
+        assert_eq!(gain_db_text(0.0), "−∞ dB");
+        assert!((parse_gain_db("-6.0206")? - 0.5).abs() < 1e-4);
+        assert!((parse_gain_db("+12 dB")? - 3.981).abs() < 1e-3);
+        assert!(parse_gain_db("+13").is_err());
+        assert!(parse_gain_db("loud").is_err());
+        assert_eq!(parse_gain_db("−∞")?.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(pan_text(0.0), "C");
+        assert_eq!(pan_text(-0.35), "L35");
+        assert_eq!(pan_text(1.0), "R100");
+        assert!((parse_pan("l50")? + 0.5).abs() < 1e-6);
+        assert!((parse_pan("R100")? - 1.0).abs() < 1e-6);
+        assert!((parse_pan("0.25")? - 0.25).abs() < 1e-6);
+        assert!(parse_pan("R150").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn gain_steps_are_whole_decibels_and_reach_silence() -> Result<(), String> {
+        let up = step_or_parse_gain(1.0, "gain-step", "1")?;
+        assert!((20.0 * up.log10() - 1.0).abs() < 1e-4);
+        assert!(
+            (step_or_parse_gain(0.0, "gain-step", "1")? - 10_f32.powf(-59.0 / 20.0)).abs() < 1e-6
+        );
+        let floor = 10_f32.powf(-60.0 / 20.0);
+        assert_eq!(
+            step_or_parse_gain(floor, "gain-step", "-1")?.to_bits(),
+            0.0_f32.to_bits()
+        );
+        assert!(step_or_parse_gain(3.9, "gain-step", "1")? <= 4.0);
+        Ok(())
+    }
+
+    #[test]
+    fn meter_maps_minus_sixty_to_zero_decibels() {
+        assert!(meter_position(0.0).abs() < f32::EPSILON);
+        assert!((meter_position(1.0) - 1.0).abs() < 1e-6);
+        assert!(
+            (meter_position(0.001) - 0.0).abs() < 1e-4,
+            "-60 dBFS is the floor"
+        );
+        assert!(
+            (meter_position(0.031_622_8) - 0.5).abs() < 1e-3,
+            "-30 dBFS is mid-scale"
+        );
+    }
+}

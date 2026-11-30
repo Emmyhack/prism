@@ -66,7 +66,7 @@ rustc_version=$($rustc_bin --version)
 } > "$resources/RELEASE_BUILD.txt"
 
 if [ -n "${PRISM_CODEC_DIR:-}" ]; then
-    for tool in ffmpeg ffprobe ffplay; do
+    for tool in ffmpeg ffprobe; do
         source_tool="$PRISM_CODEC_DIR/$tool"
         if [ ! -x "$source_tool" ]; then
             echo "package-macos: missing executable audited codec tool $source_tool" >&2

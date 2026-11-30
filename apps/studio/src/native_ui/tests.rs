@@ -724,79 +724,53 @@ fn aligned_av_ripple_delete_closes_both_tracks_atomically() -> Result<(), Box<dy
 }
 
 #[test]
-fn audio_preview_respects_source_trims_cuts_gaps_and_mute() -> Result<(), Box<dyn std::error::Error>>
+fn playback_plays_offline_audio_as_silence_with_a_notice() -> Result<(), Box<dyn std::error::Error>>
 {
-    let mut project = Project::new("Audio edit");
-    let path = std::path::Path::new("take.mp4");
-    insert_media_into_project(&mut project, path, RationalTime::new(1, 1)?, true)?;
+    let mut project = Project::new("Offline audio");
     insert_media_into_project(
         &mut project,
-        std::path::Path::new("next-take.mp4"),
+        std::path::Path::new("/offline/take.mp4"),
         RationalTime::new(1, 1)?,
         true,
     )?;
-    let audio = project
-        .sequences
-        .values_mut()
-        .next()
-        .unwrap()
-        .tracks
-        .iter_mut()
-        .find(|track| track.kind == TrackKind::Audio)
-        .unwrap();
-    audio.clips[1].timeline_start = RationalTime::new(3, 1)?;
-    audio.clips[1].source_start = RationalTime::new(1, 4)?;
-    let second_id = audio.clips[1].id;
-    let first = super::audio_preview_segment(&project, RationalTime::new(1, 2)?).unwrap();
-    assert_eq!(first.source_time, RationalTime::new(1, 2)?);
-    assert_eq!(first.remaining, RationalTime::new(1, 2)?);
-    assert!(super::audio_preview_segment(&project, RationalTime::new(1, 1)?).is_none());
-    assert!(super::audio_preview_segment(&project, RationalTime::new(2, 1)?).is_none());
-    let second = super::audio_preview_segment(&project, RationalTime::new(7, 2)?).unwrap();
-    assert_eq!(second.clip_id, second_id);
-    assert_eq!(second.source_time, RationalTime::new(3, 4)?);
-    assert_eq!(second.remaining, RationalTime::new(1, 2)?);
-    assert!(super::audio_preview_segment(&project, RationalTime::new(4, 1)?).is_none());
-    project
-        .sequences
-        .values_mut()
-        .next()
-        .unwrap()
-        .tracks
-        .iter_mut()
-        .find(|track| track.kind == TrackKind::Audio)
-        .unwrap()
-        .muted = true;
-    assert!(super::audio_preview_segment(&project, RationalTime::new(7, 2)?).is_none());
+    let mut sources = super::mix_playback::SourceTable::default();
+    let (plan, notice) = super::mix_playback::playback_plan(
+        &project,
+        &mut sources,
+        std::path::Path::new("unavailable-ffprobe"),
+    )?;
+    assert!(plan.sources.is_empty());
+    assert!(plan.plan.tracks.iter().all(|track| track.clips.is_empty()));
+    assert!(
+        notice
+            .ok_or("expected an offline notice")?
+            .contains("unavailable")
+    );
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
-fn dropping_runtime_terminates_audio_process() -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = super::NativeExportRuntime::new(None, None);
-    let child = std::process::Command::new("/bin/sleep").arg("30").spawn()?;
-    let pid = child.id();
-    *runtime.audio_process.borrow_mut() = Some(child);
-    let decoder = std::process::Command::new("/bin/sleep").arg("30").spawn()?;
-    let decoder_pid = decoder.id();
-    *runtime.audio_decoder.borrow_mut() = Some(decoder);
+fn dropping_runtime_stops_mix_playback() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Playback");
+    insert_media_into_project(
+        &mut project,
+        std::path::Path::new("/offline/take.mp4"),
+        RationalTime::new(1, 1)?,
+        true,
+    )?;
+    let runtime = super::NativeExportRuntime::new(Some(project), None);
+    let playback = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        super::mix_playback::MixPlayback::detached(
+            project,
+            &mut runtime.audio_sources.borrow_mut(),
+        )?
+    };
+    *runtime.mix_playback.borrow_mut() = Some(playback);
+    let started = std::time::Instant::now();
     drop(runtime);
-    assert!(
-        !std::process::Command::new("/bin/kill")
-            .args(["-0", &decoder_pid.to_string()])
-            .stderr(std::process::Stdio::null())
-            .status()?
-            .success()
-    );
-    assert!(
-        !std::process::Command::new("/bin/kill")
-            .args(["-0", &pid.to_string()])
-            .stderr(std::process::Stdio::null())
-            .status()?
-            .success(),
-        "dropping Studio left its audio process running"
-    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
     Ok(())
 }
 

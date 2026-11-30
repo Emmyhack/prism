@@ -12,11 +12,9 @@ pub(super) struct NativeExportRuntime {
     pub(super) playing: Cell<bool>,
     pub(super) playback_started: Cell<Option<Instant>>,
     pub(super) playback_origin: Cell<RationalTime>,
-    pub(super) audio_process: RefCell<Option<Child>>,
-    pub(super) audio_decoder: RefCell<Option<Child>>,
-    pub(super) audio_end: Cell<RationalTime>,
-    pub(super) audio_clock: RefCell<Option<crate::audio_clock::AudioClock>>,
-    pub(super) audio_clip: Cell<Option<ClipId>>,
+    pub(super) mix_playback: RefCell<Option<super::mix_playback::MixPlayback>>,
+    pub(super) audio_sources: RefCell<super::mix_playback::SourceTable>,
+    pub(super) meter_holds: RefCell<super::mixer::MeterHolds>,
     pub(super) source_position: Cell<RationalTime>,
     pub(super) source_duration: Cell<RationalTime>,
     pub(super) source_in: Cell<RationalTime>,
@@ -57,14 +55,7 @@ impl Drop for NativeExportRuntime {
         if let Some(generation) = self.proxy_generation.get_mut().as_ref() {
             generation.cancelled.store(true, Ordering::Release);
         }
-        if let Some(mut child) = self.audio_process.get_mut().take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        if let Some(mut child) = self.audio_decoder.get_mut().take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.mix_playback.get_mut().take();
     }
 }
 
@@ -82,11 +73,9 @@ impl NativeExportRuntime {
             playing: Cell::new(false),
             playback_started: Cell::new(None),
             playback_origin: Cell::new(RationalTime::ZERO),
-            audio_process: RefCell::new(None),
-            audio_decoder: RefCell::new(None),
-            audio_end: Cell::new(RationalTime::ZERO),
-            audio_clock: RefCell::new(None),
-            audio_clip: Cell::new(None),
+            mix_playback: RefCell::new(None),
+            audio_sources: RefCell::new(super::mix_playback::SourceTable::default()),
+            meter_holds: RefCell::new(super::mixer::MeterHolds::default()),
             source_position: Cell::new(RationalTime::ZERO),
             source_duration: Cell::new(RationalTime::ZERO),
             source_in: Cell::new(RationalTime::ZERO),
@@ -209,6 +198,7 @@ impl NativeExportRuntime {
             "project.save_as" => self.save_as(ui),
             "edit.undo" | "edit.redo" => self.apply_history(ui, command == "edit.redo"),
             "timeline.apply_timing" => self.apply_timing(ui),
+            "timeline.apply_fades" => self.apply_clip_fades(ui),
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
             }
@@ -377,12 +367,12 @@ impl NativeExportRuntime {
                 if playing {
                     self.playback_origin.set(self.playhead.get());
                     self.playback_started.set(Some(Instant::now()));
-                    if let Err(error) = self.start_audio_playback() {
+                    if let Err(error) = self.start_audio_playback(ui) {
                         self.stop_playback(ui);
                         ui.set_feedback(error.into());
                     }
                     ui.set_playback_buffering(
-                        self.playing.get() && self.audio_clock.borrow().is_some(),
+                        self.playing.get() && self.mix_playback.borrow().is_some(),
                     );
                 } else {
                     let retain_picture = ui.get_has_program_frame();
@@ -1382,20 +1372,6 @@ impl NativeExportRuntime {
         }
     }
 
-    pub(super) fn stop_audio_preview(&self) {
-        self.audio_clip.set(None);
-        if let Some(mut child) = self.audio_process.borrow_mut().take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        if let Some(mut child) = self.audio_decoder.borrow_mut().take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        self.audio_end.set(RationalTime::ZERO);
-        self.audio_clock.borrow_mut().take();
-    }
-
     pub(super) fn stop_playback(&self, ui: &PrismStudio) {
         self.program_preview.invalidate();
         self.playing.set(false);
@@ -1403,64 +1379,5 @@ impl NativeExportRuntime {
         self.stop_audio_preview();
         ui.set_playing(false);
         ui.set_playback_buffering(false);
-    }
-
-    pub(super) fn start_audio_playback(&self) -> Result<(), String> {
-        self.stop_audio_preview();
-        let plan = self
-            .project
-            .borrow()
-            .as_ref()
-            .map(|project| crate::audio_preview::plan(project, self.playhead.get()))
-            .transpose()?
-            .flatten();
-        let Some(plan) = plan else {
-            return Ok(());
-        };
-        let end = self
-            .playhead
-            .get()
-            .checked_add(plan.duration)
-            .map_err(|error| error.to_string())?;
-        let (decoder, player, clock) =
-            crate::audio_preview::start(&plan, &media_tool("ffmpeg"), &media_tool("ffplay"))?;
-        self.audio_end.set(end);
-        *self.audio_clock.borrow_mut() = Some(clock);
-        *self.audio_decoder.borrow_mut() = Some(decoder);
-        *self.audio_process.borrow_mut() = Some(player);
-        Ok(())
-    }
-
-    pub(super) fn follow_audio_timeline(&self, ui: &PrismStudio) {
-        // The decoder/player pair stays alive across cuts and silence gaps.
-        self.audio_clip.set(
-            self.project
-                .borrow()
-                .as_ref()
-                .and_then(|project| audio_preview_segment(project, self.playhead.get()))
-                .map(|segment| segment.clip_id),
-        );
-        let exited = self
-            .audio_process
-            .borrow_mut()
-            .as_mut()
-            .and_then(|child| child.try_wait().ok().flatten());
-        let remaining = self
-            .audio_end
-            .get()
-            .checked_sub(self.playhead.get())
-            .unwrap_or(RationalTime::ZERO);
-        if let Some(status) = exited {
-            let completed = status.success() && remaining.as_seconds_f64() <= 0.25;
-            let end = self.audio_end.get();
-            self.stop_playback(ui);
-            if completed {
-                self.seek_time(ui, end);
-            } else {
-                ui.set_feedback(
-                    "Audio preview stopped early · check source audio and playback device".into(),
-                );
-            }
-        }
     }
 }

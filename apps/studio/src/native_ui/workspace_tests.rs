@@ -682,76 +682,39 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         runtime.program_preview.generation.get(),
         decoding_generation
     );
-    let playback_started = std::time::Instant::now()
-        .checked_sub(std::time::Duration::from_millis(100))
-        .ok_or("playback start instant underflow")?;
-    let master = crate::audio_clock::AudioClock::default();
-    *runtime.audio_clock.borrow_mut() = Some(master.clone());
-    runtime.playback_started.set(Some(
-        std::time::Instant::now()
-            .checked_sub(std::time::Duration::from_secs(2))
-            .ok_or("playback start instant underflow")?,
-    ));
-    let held = runtime.playhead.get();
-    runtime.poll(&ui);
-    assert_eq!(runtime.playhead.get(), held);
-    assert!(ui.get_playback_buffering());
-    master.observe(b"0.12 M-A: 0 aq=4KB");
-    runtime.poll(&ui);
-    assert_eq!(
-        runtime.playhead.get(),
-        runtime
-            .playback_origin
-            .get()
-            .checked_add(RationalTime::new(120, 1000)?)?
-    );
-    assert!(!ui.get_playback_buffering());
-    runtime.audio_clock.borrow_mut().take();
-    runtime.playback_started.set(Some(playback_started));
-    runtime.poll(&ui);
-    assert!(runtime.playhead.get() > RationalTime::ZERO);
-    // A real child stands in for ffplay, so Pause must terminate and reap it.
-    #[cfg(unix)]
-    let audio_pid = {
-        let child = std::process::Command::new("/bin/sleep").arg("30").spawn()?;
-        let pid = child.id();
-        *runtime.audio_process.borrow_mut() = Some(child);
-        pid
-    };
-    #[cfg(unix)]
-    let decoder_pid = {
-        let child = std::process::Command::new("/bin/sleep").arg("30").spawn()?;
-        let pid = child.id();
-        *runtime.audio_decoder.borrow_mut() = Some(child);
-        pid
-    };
+    // The audio master clock (a simulated device in tests) drives the
+    // playhead once audio flows.
+    assert!(runtime.mix_playback.borrow().is_some());
+    let origin = runtime.playback_origin.get();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        runtime.poll(&ui);
+        if runtime.playhead.get() > origin && !ui.get_playback_buffering() {
+            break;
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("the audio clock never moved the playhead".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let paused_position = runtime.playhead.get();
     runtime.handle("playback.play_pause", &ui)?;
     assert!(!ui.get_playing());
     assert!(!runtime.playing.get());
     assert!(runtime.playback_started.get().is_none());
-    assert!(runtime.audio_process.borrow().is_none());
-    assert!(runtime.audio_decoder.borrow().is_none());
-    #[cfg(unix)]
-    assert!(
-        !std::process::Command::new("/bin/kill")
-            .args(["-0", &decoder_pid.to_string()])
-            .stderr(std::process::Stdio::null())
-            .status()?
-            .success()
-    );
+    assert!(runtime.mix_playback.borrow().is_none(), "pause stops audio");
     assert_eq!(runtime.playhead.get(), paused_position);
-    #[cfg(unix)]
-    assert!(
-        !std::process::Command::new("/bin/kill")
-            .args(["-0", &audio_pid.to_string()])
-            .stderr(std::process::Stdio::null())
-            .status()?
-            .success(),
-        "Pause left the audio process running"
-    );
 
-    *runtime.audio_clock.borrow_mut() = Some(crate::audio_clock::AudioClock::default());
+    // A clock that never starts stops playback after five seconds.
+    let detached = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        super::mix_playback::MixPlayback::detached(
+            project,
+            &mut runtime.audio_sources.borrow_mut(),
+        )?
+    };
+    *runtime.mix_playback.borrow_mut() = Some(detached);
     runtime.playing.set(true);
     ui.set_playing(true);
     runtime.playback_started.set(Some(
@@ -762,12 +725,16 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.poll(&ui);
     assert!(!runtime.playing.get());
     assert!(!ui.get_playback_buffering());
-    assert!(runtime.audio_clock.borrow().is_none());
+    assert!(runtime.mix_playback.borrow().is_none());
+    assert!(ui.get_feedback().contains("clock unavailable"));
+
+    // A preview watchdog timeout also stops playback and its audio.
     runtime.playing.set(true);
     ui.set_playing(true);
     runtime
         .playback_started
         .set(Some(std::time::Instant::now()));
+    runtime.start_audio_playback(&ui)?;
     runtime
         .program_preview
         .generation
@@ -779,32 +746,13 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
             .checked_sub(std::time::Duration::from_secs(6))
             .ok_or("preview request instant underflow")?,
     ));
-    #[cfg(unix)]
-    let watchdog_pids = {
-        let player = std::process::Command::new("/bin/sleep").arg("30").spawn()?;
-        let decoder = std::process::Command::new("/bin/sleep").arg("30").spawn()?;
-        let pids = [player.id(), decoder.id()];
-        *runtime.audio_process.borrow_mut() = Some(player);
-        *runtime.audio_decoder.borrow_mut() = Some(decoder);
-        pids
-    };
     runtime.poll(&ui);
-    #[cfg(unix)]
-    for pid in watchdog_pids {
-        assert!(
-            !std::process::Command::new("/bin/kill")
-                .args(["-0", &pid.to_string()])
-                .stderr(std::process::Stdio::null())
-                .status()?
-                .success()
-        );
-    }
     assert!(ui.get_preview_status().contains("timed out"));
     assert!(!runtime.playing.get());
     assert!(!runtime.program_preview.busy.get());
     assert!(runtime.program_preview.requested_at.get().is_none());
-    assert!(runtime.audio_process.borrow().is_none());
-    assert!(runtime.audio_decoder.borrow().is_none());
+    assert!(runtime.mix_playback.borrow().is_none());
+    super::mixer_tests::exercise(&ui, &runtime)?;
     runtime.add_title(&ui)?;
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);

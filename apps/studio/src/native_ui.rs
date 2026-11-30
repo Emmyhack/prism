@@ -29,7 +29,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
-    process::{Child, Command as ProcessCommand, Stdio},
+    process::{Command as ProcessCommand, Stdio},
     rc::Rc,
     sync::{
         Arc,
@@ -51,7 +51,6 @@ fn media_tool(name: &str) -> PathBuf {
     let environment = match name {
         "ffmpeg" => "PRISM_FFMPEG",
         "ffprobe" => "PRISM_FFPROBE",
-        "ffplay" => "PRISM_FFPLAY",
         _ => return PathBuf::from(name),
     };
     if let Some(path) = std::env::var_os(environment).filter(|value| !value.is_empty()) {
@@ -77,7 +76,7 @@ fn media_tool(name: &str) -> PathBuf {
 fn media_runtime_status() -> Result<String, String> {
     let mut missing = Vec::new();
     let mut resolved = Vec::new();
-    for name in ["ffmpeg", "ffprobe", "ffplay"] {
+    for name in ["ffmpeg", "ffprobe"] {
         let path = media_tool(name);
         match ProcessCommand::new(&path)
             .arg("-version")
@@ -433,42 +432,6 @@ fn apply_export_status(ui: &PrismStudio, status: Option<&ExportStatus>) {
         ui.set_export_can_retry(false);
         ui.set_export_can_remove(false);
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct AudioPreviewSegment {
-    clip_id: ClipId,
-    path: PathBuf,
-    source_time: RationalTime,
-    remaining: RationalTime,
-}
-
-// Current preview supports one audible clip at a time; mixing is a separate engine task.
-fn audio_preview_segment(project: &Project, playhead: RationalTime) -> Option<AudioPreviewSegment> {
-    project
-        .sequences
-        .values()
-        .next()?
-        .tracks
-        .iter()
-        .filter(|track| track.kind == TrackKind::Audio && !track.muted)
-        .flat_map(|track| &track.clips)
-        .find_map(|clip| {
-            let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
-            if playhead < clip.timeline_start || playhead >= end {
-                return None;
-            }
-            let asset = project.media.get(&clip.media_id)?;
-            Some(AudioPreviewSegment {
-                clip_id: clip.id,
-                path: PathBuf::from(&asset.source_path),
-                source_time: clip
-                    .source_start
-                    .checked_add(playhead.checked_sub(clip.timeline_start).ok()?)
-                    .ok()?,
-                remaining: end.checked_sub(playhead).ok()?,
-            })
-        })
 }
 
 fn program_clip_index(project: &Project, position: RationalTime) -> Option<i32> {
@@ -1271,6 +1234,8 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 mod clipboard;
 mod launcher;
 mod link_edits;
+mod mix_playback;
+mod mixer;
 mod selection;
 mod snapping;
 mod targeting;
@@ -1299,6 +1264,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod link_edit_tests;
+#[cfg(test)]
+mod mixer_tests;
 #[cfg(test)]
 mod scope_tests;
 #[cfg(test)]
