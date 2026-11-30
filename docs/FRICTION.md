@@ -28,7 +28,7 @@ and runs the Vertical Conversion recipe on the result. It passes.
 | # | Friction | Severity | Notes |
 | --- | --- | --- | --- |
 | 3 | Export and proxy generation hard-required GPL `libx264`, so an LGPL-only FFmpeg could not export. | Blocked distribution | Fixed in code: the first available approved H.264 encoder is used (VideoToolbox, Media Foundation, OpenH264); legal approval of ADR-012 decision 1 still pending. |
-| 4 | Duplicating before transforming does not carry the later transform (expected), but there is no "apply transform to selection" for several clips at once. | Minor | Multiselection covers move and delete only. |
+| 4 | There was no way to apply one transform to several clips at once. | Minor | Fixed: with a multiselection, Apply/Reset transform changes every selected video clip in one undoable step (audio clips are skipped). |
 | 5 | Studio has no image duration default: an image needs an explicit clip duration through commands; check the Studio import path with real images during dogfooding. | Unknown | Verify in the Studio dogfood pass. |
 | 6 | A recipe can return only one export, so a "social export pack" (several aspect ratios) needs several runs. | Minor | Recipe output format change. |
 

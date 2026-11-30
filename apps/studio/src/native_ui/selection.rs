@@ -183,6 +183,38 @@ pub(super) fn move_group(
     })
 }
 
+/// `SetClipTransform` for every video clip in `refs`; audio clips are
+/// skipped. Fails when the selection holds no video clip.
+pub(super) fn transform_commands(
+    project: &Project,
+    refs: &[ClipRef],
+    transform: prism_project::ClipTransform,
+) -> Result<Vec<Command>, String> {
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("Open a sequence first")?;
+    let commands: Vec<Command> = refs
+        .iter()
+        .filter(|clip| {
+            sequence.tracks.iter().any(|track| {
+                track.id == clip.track_id && track.kind == prism_project::TrackKind::Video
+            })
+        })
+        .map(|clip| Command::SetClipTransform {
+            sequence_id: sequence.id,
+            track_id: clip.track_id,
+            clip_id: clip.clip_id,
+            transform,
+        })
+        .collect();
+    if commands.is_empty() {
+        return Err("Visual transforms require a video clip".to_owned());
+    }
+    Ok(commands)
+}
+
 impl NativeExportRuntime {
     /// The multiselection the primary selected clip belongs to, if any.
     pub(super) fn selection_group(&self, ui: &PrismStudio) -> Option<Vec<ClipRef>> {
@@ -276,6 +308,36 @@ mod tests {
             Some(2)
         );
         assert_eq!(group_or_clip(&project, "", 2)?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn group_transform_applies_to_selected_video_clips_only()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut project = project()?;
+        // Indexes 0 and 1 are the two video clips, 2 and 3 their audio.
+        let refs = group(&project, &text(&project, &[0, 1, 2]), 0).ok_or("missing group")?;
+        let transform = prism_project::ClipTransform {
+            scale_x: 0.5,
+            scale_y: 0.5,
+            ..prism_project::ClipTransform::default()
+        };
+        let commands = super::transform_commands(&project, &refs, transform)?;
+        assert_eq!(commands.len(), 2, "the audio clip is skipped");
+        CommandEngine::execute_transaction(&mut project, "Transform selection", commands)?;
+        let sequence = project
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?;
+        assert!(
+            sequence.tracks[0]
+                .clips
+                .iter()
+                .all(|clip| clip.transform == transform)
+        );
+        let audio_only = group(&project, &text(&project, &[2, 3]), 2).ok_or("missing group")?;
+        assert!(super::transform_commands(&project, &audio_only, transform).is_err());
         Ok(())
     }
 

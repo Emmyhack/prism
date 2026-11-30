@@ -136,59 +136,20 @@ impl NativeExportRuntime {
         let transform = if reset {
             ClipTransform::default()
         } else {
-            ClipTransform {
-                position_x: parse_transform_value(
-                    ui.get_clip_transform_position_x().as_str(),
-                    "Position X",
-                )?,
-                position_y: parse_transform_value(
-                    ui.get_clip_transform_position_y().as_str(),
-                    "Position Y",
-                )?,
-                scale_x: parse_transform_value(
-                    ui.get_clip_transform_scale_x().as_str(),
-                    "Scale X",
-                )?,
-                scale_y: parse_transform_value(
-                    ui.get_clip_transform_scale_y().as_str(),
-                    "Scale Y",
-                )?,
-                rotation_degrees: parse_transform_value(
-                    ui.get_clip_transform_rotation().as_str(),
-                    "Rotation",
-                )?,
-                anchor_x: parse_transform_value(
-                    ui.get_clip_transform_anchor_x().as_str(),
-                    "Anchor X",
-                )?,
-                anchor_y: parse_transform_value(
-                    ui.get_clip_transform_anchor_y().as_str(),
-                    "Anchor Y",
-                )?,
-                opacity: parse_transform_value(
-                    ui.get_clip_transform_opacity().as_str(),
-                    "Opacity",
-                )?,
-                crop_left: parse_transform_value(
-                    ui.get_clip_transform_crop_left().as_str(),
-                    "Crop left",
-                )?,
-                crop_top: parse_transform_value(
-                    ui.get_clip_transform_crop_top().as_str(),
-                    "Crop top",
-                )?,
-                crop_right: parse_transform_value(
-                    ui.get_clip_transform_crop_right().as_str(),
-                    "Crop right",
-                )?,
-                crop_bottom: parse_transform_value(
-                    ui.get_clip_transform_crop_bottom().as_str(),
-                    "Crop bottom",
-                )?,
-            }
+            transform_fields(ui)?
         };
         if !transform.is_valid() {
             return Err("Transform requires finite nonzero scales, anchor/opacity/crop values from 0 to 1, and opposite crop sums below 1".to_owned());
+        }
+        // A multiselection takes the transform on every selected video clip.
+        if let Some(group) = self.selection_group(ui) {
+            let commands = {
+                let project = self.project.borrow();
+                let project = project.as_ref().ok_or("Open a project first")?;
+                super::selection::transform_commands(project, &group, transform)?
+            };
+            let label = format!("Change {} clip transforms", commands.len());
+            return self.commit_commands(ui, commands, &label);
         }
         let command = {
             let project = self.project.borrow();
@@ -1347,4 +1308,37 @@ fn set_transform_fields(ui: &PrismStudio, transform: ClipTransform) {
     ui.set_clip_transform_crop_top(transform.crop_top.to_string().into());
     ui.set_clip_transform_crop_right(transform.crop_right.to_string().into());
     ui.set_clip_transform_crop_bottom(transform.crop_bottom.to_string().into());
+}
+
+/// The transform typed into the inspector's transform fields.
+fn transform_fields(ui: &PrismStudio) -> Result<ClipTransform, String> {
+    Ok(ClipTransform {
+        position_x: parse_transform_value(
+            ui.get_clip_transform_position_x().as_str(),
+            "Position X",
+        )?,
+        position_y: parse_transform_value(
+            ui.get_clip_transform_position_y().as_str(),
+            "Position Y",
+        )?,
+        scale_x: parse_transform_value(ui.get_clip_transform_scale_x().as_str(), "Scale X")?,
+        scale_y: parse_transform_value(ui.get_clip_transform_scale_y().as_str(), "Scale Y")?,
+        rotation_degrees: parse_transform_value(
+            ui.get_clip_transform_rotation().as_str(),
+            "Rotation",
+        )?,
+        anchor_x: parse_transform_value(ui.get_clip_transform_anchor_x().as_str(), "Anchor X")?,
+        anchor_y: parse_transform_value(ui.get_clip_transform_anchor_y().as_str(), "Anchor Y")?,
+        opacity: parse_transform_value(ui.get_clip_transform_opacity().as_str(), "Opacity")?,
+        crop_left: parse_transform_value(ui.get_clip_transform_crop_left().as_str(), "Crop left")?,
+        crop_top: parse_transform_value(ui.get_clip_transform_crop_top().as_str(), "Crop top")?,
+        crop_right: parse_transform_value(
+            ui.get_clip_transform_crop_right().as_str(),
+            "Crop right",
+        )?,
+        crop_bottom: parse_transform_value(
+            ui.get_clip_transform_crop_bottom().as_str(),
+            "Crop bottom",
+        )?,
+    })
 }
