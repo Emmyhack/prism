@@ -1,5 +1,77 @@
 # Open questions
 
+## Task 7 editing semantics
+
+Which semantics should be authoritative for the Task 7 editing operations?
+
+The brief lists insert, overwrite, ripple trim, lift, extract, snapping rules,
+linked A/V with persisted link and unlink, multiselection, track targeting and
+clipboard, but does not define their scope. Today `InsertClip` only places a
+clip into empty space, `RippleDelete` closes the gap on its own track only, and
+Studio pairs audio with video by matching position heuristically
+(`edit_aligned_av`) rather than by a persisted link. Each choice below changes
+saved projects or script behavior, so none will be inferred.
+
+Proposed contract:
+
+1. **Track targeting** is a command parameter, not project state: every new
+   operation takes an explicit ordered list of target track IDs. Studio keeps
+   its target toggles as per-project view preferences. Locked tracks are never
+   targeted and never shifted.
+2. **Ripple scope.** Insert, extract and ripple trim shift material at or after
+   the edit point on **every unlocked track** of the sequence, preserving sync.
+   Sequence markers and titles starting at or after the edit point shift by the
+   same amount. If a shift would make an untargeted unlocked track overlap, or
+   would cut through a transition, the whole transaction is rejected. Existing
+   `RippleDelete` keeps its single-track behavior for compatibility.
+3. **Insert edit** (`InsertEdit`): places source ranges on the target tracks at
+   one time, splitting any clip that straddles that time on every unlocked
+   track, then ripples as above.
+4. **Overwrite edit** (`OverwriteEdit`): places source ranges on the target
+   tracks over [time, time + duration), trimming, splitting or removing
+   whatever lies underneath on those tracks only. No ripple.
+5. **Lift** (`LiftRange`): removes material in [in, out) on the target tracks,
+   splitting straddling clips, and leaves a gap.
+6. **Extract** (`ExtractRange`): lift, then close the gap with the ripple rule.
+7. **Ripple trim** (`RippleTrim`): moves one clip edge by an exact delta and
+   ripples later material by the same delta under the ripple rule.
+8. **Linked A/V.** A persisted link group (`LinkId`, two or more clips on
+   distinct tracks of one sequence) with `LinkClips` / `UnlinkClips` commands
+   and a schema migration (existing projects have no links). Move, delete,
+   ripple delete, split and duplicate of a linked clip apply to the whole group
+   inside the engine, so scripts get the same behavior as Studio. Duplicating
+   creates a new group. Trims follow only for linked clips that share the
+   edited edge position. Slip, slide and roll do not follow. Deleting one
+   member of a group of two dissolves the group.
+9. **Multiselection** is Studio state (a set of clip IDs). Engine support is a
+   group command (`MoveClips`, `DeleteClips`) validated against the final state,
+   because sequential single-clip moves can collide transiently.
+10. **Clipboard.** Copy produces a versioned, protocol-serializable payload:
+    clips with offsets relative to the earliest copied clip and track indices
+    relative to the topmost copied track, plus transforms, keyframes and links
+    among copied clips. Cut is copy plus lift in one transaction. `PasteClips`
+    takes the payload, a time, a base target track and mode `insert` or
+    `overwrite`, assigns fresh IDs and is atomic. The clipboard is never saved
+    in the project.
+11. **Snapping** is presentation only: a pure function in `prism-timeline`
+    snapping a candidate time to the playhead, clip edges on all tracks,
+    markers, title edges and sequence start within a pixel tolerance converted
+    to exact time. Ties go to the nearest target, then the earlier one. Scripts
+    always pass exact times.
+12. **Undo** stays snapshot-based. The Medium benchmark (see
+    `docs/PERFORMANCE_BASELINES.md`) shows p95 0.025 ms per edit and about
+    1.4 MiB for 50 snapshots, so the replacement condition is not met.
+13. **Medium benchmark** for the done condition is structural: synthetic media
+    paths with the section 8 shape, as in
+    `crates/prism-persistence/tests/medium_benchmark.rs`. Task 0 rejected
+    synthetic media for *playback* evidence; editing, save and undo do not
+    depend on decoded content.
+
+Proposed implementation order, one pull request each, following the feature
+checklist: linked A/V; group move/delete; insert and overwrite; lift and
+extract; ripple trim; clipboard; snapping; Studio targeting, multiselection and
+clipboard wiring; Medium whole-session test.
+
 ## Task 6 title rendering semantics
 
 Resolved 2026-11-29: the proposed minimal alpha contract below was approved. It
