@@ -558,6 +558,8 @@ pub(super) fn duplicate_clip(
     duplicate.transform = transform;
     let keyframes = project.clip_keyframes(clip_id).to_vec();
     project.set_clip_keyframes(new_clip_id, keyframes);
+    let fades = project.clip_fades(clip_id);
+    project.set_clip_fades(new_clip_id, fades);
     Ok(Event::ClipDuplicated {
         source_id: clip_id,
         id: new_clip_id,
@@ -1001,6 +1003,7 @@ pub(super) fn split_clip(
     }
     project.set_clip_keyframes(clip_id, left_keyframes);
     project.set_clip_keyframes(right_clip_id, right_keyframes);
+    project.partition_clip_fades(clip_id, Some(clip_id), Some(right_clip_id));
     Ok(Event::ClipSplit {
         left_id: clip_id,
         right_id: right_clip_id,

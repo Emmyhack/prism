@@ -112,6 +112,60 @@ fn converts_track_visibility_and_mute_operations() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>> {
+    use prism_commands::AudioCommand;
+    let seq = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let clip = "00000000-0000-0000-0000-000000000003";
+    let operations = [
+        serde_json::json!({"type": "setTrackGain", "sequenceId": seq, "trackId": track, "gain": 0.5}),
+        serde_json::json!({"type": "setTrackPan", "sequenceId": seq, "trackId": track, "pan": -1.0}),
+        serde_json::json!({"type": "setTrackSolo", "sequenceId": seq, "trackId": track, "solo": true}),
+        serde_json::json!({"type": "setClipFades", "sequenceId": seq, "trackId": track, "clipId": clip,
+                           "fadeIn": {"value": 1, "timescale": 2}, "fadeOut": {"value": 0, "timescale": 1}}),
+        serde_json::json!({"type": "setMasterGain", "sequenceId": seq, "gain": 2.0}),
+    ];
+    let mut commands = Vec::new();
+    for operation in operations {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "audio",
+            "apiVersion": API_VERSION,
+            "operation": operation
+        }))?;
+        let Command::Audio(command) = request.into_command()? else {
+            return Err("audio operation did not convert to Command::Audio".into());
+        };
+        commands.push(command);
+    }
+    assert!(
+        matches!(commands[0], AudioCommand::SetTrackGain { gain, .. } if (gain - 0.5).abs() < f32::EPSILON)
+    );
+    assert!(
+        matches!(commands[1], AudioCommand::SetTrackPan { pan, .. } if (pan + 1.0).abs() < f32::EPSILON)
+    );
+    assert!(matches!(
+        commands[2],
+        AudioCommand::SetTrackSolo { solo: true, .. }
+    ));
+    let AudioCommand::SetClipFades {
+        clip_id,
+        fade_in,
+        fade_out,
+        ..
+    } = &commands[3]
+    else {
+        return Err("expected setClipFades".into());
+    };
+    assert_eq!(clip_id.as_uuid().to_string(), clip);
+    assert_eq!(*fade_in, prism_timeline::RationalTime::new(1, 2)?);
+    assert_eq!(*fade_out, prism_timeline::RationalTime::ZERO);
+    assert!(
+        matches!(commands[4], AudioCommand::SetMasterGain { gain, .. } if (gain - 2.0).abs() < f32::EPSILON)
+    );
+    Ok(())
+}
+
+#[test]
 fn converts_marker_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type": "addMarker", "sequenceId": "00000000-0000-0000-0000-000000000001", "id": "00000000-0000-0000-0000-000000000002", "time": {"value": 3, "timescale": 2}, "label": "Beat"}),
@@ -497,6 +551,10 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
             source_duration: prism_timeline::RationalTime::from_integer(3),
             transform: ClipTransform::default(),
             keyframes: vec![key],
+            fades: prism_project::ClipFades {
+                fade_in: prism_timeline::RationalTime::new(1, 4)?,
+                fade_out: prism_timeline::RationalTime::ZERO,
+            },
         }],
         links: vec![ClipboardLink {
             source_id: LinkId::from_uuid(id(7)?),
@@ -505,6 +563,11 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
     };
     let wire = serde_json::to_value(crate::ClipboardPayloadDto::from(&payload))?;
     assert_eq!(wire["clips"][0]["trackKind"], "video");
+    assert_eq!(wire["clips"][0]["fadeIn"]["timescale"], 4);
+    assert!(
+        wire["clips"][0].get("fadeOut").is_none(),
+        "zero fades are omitted"
+    );
     let request: Request = serde_json::from_value(serde_json::json!({
         "requestId": "paste", "apiVersion": API_VERSION,
         "operation": {"type": "pasteClips", "sequenceId": ids(1), "payload": wire,

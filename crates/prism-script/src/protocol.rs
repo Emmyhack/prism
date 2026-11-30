@@ -1,3 +1,4 @@
+use super::audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
 use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::{
@@ -423,6 +424,16 @@ pub enum Operation {
     },
     /// Paste a clipboard payload in insert or overwrite mode.
     PasteClips(PasteClipsDto),
+    /// Set an audio track's linear gain.
+    SetTrackGain(TrackGainDto),
+    /// Set an audio track's stereo pan.
+    SetTrackPan(TrackPanDto),
+    /// Solo or unsolo an audio track.
+    SetTrackSolo(TrackSoloDto),
+    /// Set an audio clip's fades.
+    SetClipFades(ClipFadesDto),
+    /// Set a sequence's master gain.
+    SetMasterGain(MasterGainDto),
     /// Remove material in a range on target tracks, leaving a gap.
     LiftRange(RangeDto),
     /// Lift a range on target tracks, then close the gap under the ripple rule.
@@ -1182,6 +1193,11 @@ impl Operation {
                 link_id: link_id.map(LinkId::from_uuid),
             },
             Self::PasteClips(paste) => paste.into_command()?,
+            Self::SetTrackGain(dto) => dto.into_command(),
+            Self::SetTrackPan(dto) => dto.into_command(),
+            Self::SetTrackSolo(dto) => dto.into_command(),
+            Self::SetClipFades(dto) => dto.into_command()?,
+            Self::SetMasterGain(dto) => dto.into_command(),
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,
         })

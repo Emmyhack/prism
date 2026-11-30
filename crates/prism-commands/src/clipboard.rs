@@ -16,6 +16,7 @@ use super::{
     MediaAssetId, Project, PropertyKeyframe, RationalTime, SequenceId, SplitLinkId, TrackId,
     TrackKind,
 };
+use prism_project::ClipFades;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The only clipboard payload version this engine reads and writes.
@@ -42,6 +43,8 @@ pub struct ClipboardClip {
     pub transform: ClipTransform,
     /// Clip-local keyframes.
     pub keyframes: Vec<PropertyKeyframe>,
+    /// Audio fades; zero for video clips.
+    pub fades: ClipFades,
 }
 
 /// A link group among copied clips.
@@ -119,6 +122,7 @@ pub fn copy_clips(
             source_duration: clip.source_duration,
             transform: clip.transform,
             keyframes: project.clip_keyframes(clip.id).to_vec(),
+            fades: project.clip_fades(clip.id),
         });
     }
     copied.sort_by_key(|clip| (clip.track_offset, clip.offset));
@@ -338,6 +342,12 @@ fn place_clips(
             return Err(CommandError::InvalidKeyframe);
         }
         project.set_clip_keyframes(id, clip.keyframes.clone());
+        if clip.fades != ClipFades::default()
+            && (clip.track_kind != TrackKind::Audio || !clip.fades.fits(clip.source_duration))
+        {
+            return Err(CommandError::InvalidClipboard);
+        }
+        project.set_clip_fades(id, clip.fades);
     }
     Ok(())
 }

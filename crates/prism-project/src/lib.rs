@@ -1,12 +1,16 @@
 //! Authoritative in-memory project model, independent of persistence formats.
 
+mod audio;
 mod links;
 mod multicam;
 mod snapping;
+mod titles;
 
+pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
 pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
+pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{
     ClipId, LinkId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId, TransitionId,
@@ -129,6 +133,7 @@ pub struct Project {
     sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
     clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     clip_links: BTreeMap<LinkId, ClipLink>,
+    audio: ProjectAudio,
     revision: u64,
 }
 
@@ -146,6 +151,7 @@ impl Project {
             sequence_canvases: BTreeMap::new(),
             clip_keyframes: BTreeMap::new(),
             clip_links: BTreeMap::new(),
+            audio: ProjectAudio::default(),
             revision: 0,
         }
     }
@@ -173,6 +179,7 @@ impl Project {
             sequence_canvases: state.sequence_canvases,
             clip_keyframes: state.clip_keyframes,
             clip_links: state.clip_links,
+            audio: state.audio,
             revision: state.revision,
         };
         project.validate()?;
@@ -445,7 +452,8 @@ impl Project {
                 previous = Some(key);
             }
         }
-        self.validate_clip_links()
+        self.validate_clip_links()?;
+        self.validate_audio()
     }
 }
 
@@ -658,6 +666,8 @@ pub struct RestoredProject {
     pub clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     /// Persisted linked-clip groups keyed by identifier.
     pub clip_links: BTreeMap<LinkId, ClipLink>,
+    /// Non-neutral audio mix controls.
+    pub audio: ProjectAudio,
 }
 
 /// A nondestructive reference to source media.
@@ -788,103 +798,6 @@ pub struct Marker {
     pub time: RationalTime,
     /// User-visible marker label.
     pub label: String,
-}
-
-/// Horizontal text alignment within the output frame.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TitleAlignment {
-    /// Align text to the left edge.
-    Left,
-    /// Center text horizontally.
-    Center,
-    /// Align text to the right edge.
-    Right,
-}
-
-/// Supported title font weights.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TitleFontWeight {
-    /// Regular font face.
-    Regular,
-    /// Bold font face.
-    Bold,
-}
-
-/// Normalized, non-premultiplied RGBA color.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RgbaColor {
-    /// Red channel.
-    pub red: f32,
-    /// Green channel.
-    pub green: f32,
-    /// Blue channel.
-    pub blue: f32,
-    /// Alpha channel.
-    pub alpha: f32,
-}
-
-impl RgbaColor {
-    /// Returns whether all channels are finite and normalized.
-    #[must_use]
-    pub fn is_valid(self) -> bool {
-        [self.red, self.green, self.blue, self.alpha]
-            .into_iter()
-            .all(|channel| channel.is_finite() && (0.0..=1.0).contains(&channel))
-    }
-}
-
-/// Simple outline rendered around title glyphs.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TitleStroke {
-    /// Outline color.
-    pub color: RgbaColor,
-    /// Outline width in output pixels.
-    pub width: f32,
-}
-
-/// A timed text overlay owned by a sequence.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Title {
-    /// Stable title identifier.
-    pub id: TitleId,
-    /// Text displayed by the title.
-    pub text: String,
-    /// Font family requested at render time.
-    pub font_family: String,
-    /// Font size in output pixels.
-    pub font_size: f32,
-    /// Font weight.
-    pub font_weight: TitleFontWeight,
-    /// Horizontal alignment.
-    pub alignment: TitleAlignment,
-    /// Glyph fill color.
-    pub fill: RgbaColor,
-    /// Optional glyph outline.
-    pub stroke: Option<TitleStroke>,
-    /// Optional full text-box background color.
-    pub background: Option<RgbaColor>,
-    /// Exact start in sequence time.
-    pub start: RationalTime,
-    /// Exact visible duration.
-    pub duration: RationalTime,
-}
-
-impl Title {
-    /// Returns whether text, timing, typography, and colors are renderable.
-    #[must_use]
-    pub fn is_valid(&self) -> bool {
-        !self.text.trim().is_empty()
-            && !self.font_family.trim().is_empty()
-            && self.font_size.is_finite()
-            && self.font_size > 0.0
-            && self.start.is_non_negative()
-            && self.duration.is_positive()
-            && self.fill.is_valid()
-            && self.stroke.is_none_or(|stroke| {
-                stroke.color.is_valid() && stroke.width.is_finite() && stroke.width > 0.0
-            })
-            && self.background.is_none_or(RgbaColor::is_valid)
-    }
 }
 
 /// Supported timeline transition type.
@@ -1115,6 +1028,12 @@ pub enum ProjectError {
 /// Structured authoritative project invariant failures.
 #[derive(Debug, Error, Eq, PartialEq)]
 pub enum ProjectValidationError {
+    /// An audio mix control is orphaned or out of range.
+    #[error("invalid audio control: {reason}")]
+    InvalidAudio {
+        /// Which rule failed.
+        reason: &'static str,
+    },
     /// A sequence setting references no sequence.
     #[error("sequence setting references a missing sequence")]
     SequenceSettingOrphan,

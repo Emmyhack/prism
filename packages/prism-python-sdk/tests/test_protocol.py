@@ -2,7 +2,7 @@ import unittest
 
 from prism import (
     API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
-    RationalTime, RecipeRequest, ReorderTrack, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
+    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
 
@@ -247,6 +247,25 @@ class ProtocolTests(unittest.TestCase):
             DeleteClips("s", ()).as_dict()
         with self.assertRaises(ValueError):
             MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
+
+
+    def test_emits_validated_audio_controls(self) -> None:
+        self.assertEqual(SetTrackGain("s", "t", 0.5).as_dict(),
+                         {"type": "setTrackGain", "sequenceId": "s", "trackId": "t", "gain": 0.5})
+        self.assertEqual(SetTrackPan("s", "t", -1).as_dict()["pan"], -1.0)
+        self.assertTrue(SetTrackSolo("s", "t", True).as_dict()["solo"])
+        fades = SetClipFades("s", "t", "c", RationalTime(1, 2), RationalTime(0, 1)).as_dict()
+        self.assertEqual(fades["fadeIn"], {"value": 1, "timescale": 2})
+        self.assertEqual(SetMasterGain("s", 4).as_dict()["gain"], 4.0)
+        for gain in (4.5, -0.1, float("nan"), True):
+            with self.assertRaises(ValueError):
+                SetTrackGain("s", "t", gain).as_dict()
+        with self.assertRaises(ValueError):
+            SetTrackPan("s", "t", 1.5).as_dict()
+        with self.assertRaises(TypeError):
+            SetTrackSolo("s", "t", 1).as_dict()  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            SetClipFades("s", "t", "c", RationalTime(-1, 2), RationalTime(0, 1)).as_dict()
 
 
 if __name__ == "__main__":
