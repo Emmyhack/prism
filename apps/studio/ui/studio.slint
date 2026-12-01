@@ -201,6 +201,14 @@ export component PrismStudio inherits Window {
     callback view-changed();
     callback command-invoked(string);
     callback open-recent(int);
+    // Dragging media from the Project panel: the item (-1 when none), its
+    // name, and the pointer in window coordinates.
+    in-out property <int> dragging-media: -1;
+    in-out property <string> drag-label;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    // Media index, share of the sequence under the pointer, track row on screen.
+    callback media-dropped(int, float, int);
     in property <[RecentProjectItem]> recent-projects;
     pure callback media-matches(string, string) -> bool;
     callback media-selected(int);
@@ -208,6 +216,9 @@ export component PrismStudio inherits Window {
     callback clip-extend-selected(int);
     // Index, delta as a share of the sequence, edit kind, lane width in px (0 when unknown).
     callback clip-adjusted(int, float, string, float);
+    // A Selection-tool drag that ends on another track: index, delta as a
+    // share of the sequence, rows down the screen (negative: up), lane width.
+    callback clip-moved-to-row(int, float, int, float);
     callback seek(float);
     callback track-action(int, string);
     in property <[MixerTrackItem]> mixer-tracks;
@@ -278,6 +289,9 @@ export component PrismStudio inherits Window {
         }
         Menu { title: "Clip";
             MenuItem { title: "Match Frame"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("source.match_frame"); } }
+            MenuItem { title: "Move Clip to Track Above"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_up"); } }
+            MenuItem { title: "Move Clip to Track Below"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_down"); } }
+            MenuSeparator { }
             MenuItem { title: "Move Track Up"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_up"); } }
             MenuItem { title: "Move Track Down"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_down"); } }
             MenuSeparator { }
@@ -296,6 +310,10 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Add Edit to All Tracks"; shortcut: @keys(Control + Shift + K); enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.split_all"); } }
             MenuItem { title: root.selected-has-transition ? "Remove Cross Dissolve" : "Apply Cross Dissolve"; enabled: root.selected-clip-index >= 0 && root.selected-has-next; activated => { root.command-invoked("timeline.toggle_dissolve"); } }
             MenuItem { title: "Add Title"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_title"); } }
+            MenuSeparator { }
+            MenuItem { title: "Add Video Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_video_track"); } }
+            MenuItem { title: "Add Audio Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_audio_track"); } }
+            MenuItem { title: "Delete Track"; enabled: root.selected-track-index >= 0; activated => { root.command-invoked("timeline.delete_track"); } }
             MenuSeparator { }
             MenuItem { title: "Snapping"; checked: root.snap-enabled; activated => { root.command-invoked("timeline.toggle_snap"); } }
             MenuItem { title: "Zoom In"; activated => { root.command-invoked("view.zoom_in"); } }
@@ -913,7 +931,25 @@ export component PrismStudio inherits Window {
                             Rectangle { x: 26px; y: 3px; width: 36px; height: 22px; background: Theme.well; Image { visible: item.has-frame; source: item.frame; width: parent.width; height: parent.height; image-fit: contain; } }
                             Text { x: 70px; width: parent.width - 122px; text: item.name; color: item.offline ? Theme.warning : Theme.text; overflow: elide; font-size: 12px; vertical-alignment: center; }
                             Text { x: parent.width - 48px; width: 40px; text: item.offline ? "Offline" : item.uses; color: item.offline ? Theme.warning : Theme.text-dim; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
-                            media-hit := TouchArea { clicked => { root.focused-panel = "lower"; root.selected-media-index = item.index; root.selected-media = item.name; root.media-selected(item.index); } }
+                            media-hit := TouchArea {
+                                clicked => { root.focused-panel = "lower"; root.selected-media-index = item.index; root.selected-media = item.name; root.media-selected(item.index); }
+                                // Drag onto the timeline: the label follows the pointer and
+                                // the release point picks the track and time.
+                                moved => {
+                                    if self.pressed && !item.offline && (root.dragging-media >= 0 || Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px) {
+                                        root.dragging-media = item.index; root.drag-label = item.name;
+                                        root.drag-x = self.absolute-position.x + self.mouse-x; root.drag-y = self.absolute-position.y + self.mouse-y;
+                                    }
+                                }
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.up && root.dragging-media >= 0 {
+                                        if root.drag-x >= lanes-area.absolute-position.x && root.drag-x <= lanes-area.absolute-position.x + lanes-area.width && root.drag-y >= lanes-area.absolute-position.y + timeline-panel.ruler-h && root.drag-y <= lanes-area.absolute-position.y + lanes-area.height {
+                                            root.media-dropped(root.dragging-media, root.timeline-offset + (root.drag-x - lanes-area.absolute-position.x) / lanes-area.width / root.timeline-zoom, Math.floor((root.drag-y - lanes-area.absolute-position.y - timeline-panel.ruler-h) / timeline-panel.row-h));
+                                        }
+                                        root.dragging-media = -1;
+                                    }
+                                }
+                            }
                             MediaMenu { width: parent.width; height: parent.height; offline: item.offline; uses: item.uses; run(command) => { root.media-command(item.index, item.name, command); } }
                         }
                         if root.media-count > 0 && root.media-cards.length == 0 : Text { height: 40px; text: "No matches"; color: Theme.text-dim; horizontal-alignment: center; vertical-alignment: center; }
@@ -1054,12 +1090,16 @@ export component PrismStudio inherits Window {
                                         MenuSeparator { }
                                         MenuItem { title: "Move Track Up"; activated => { root.track-action(index, "raise"); } }
                                         MenuItem { title: "Move Track Down"; activated => { root.track-action(index, "lower"); } }
+                                        MenuSeparator { }
+                                        MenuItem { title: "Add Video Track"; activated => { root.track-action(index, "add-video"); } }
+                                        MenuItem { title: "Add Audio Track"; activated => { root.track-action(index, "add-audio"); } }
+                                        MenuItem { title: "Delete Track"; enabled: !track.locked; activated => { root.track-action(index, "delete"); } }
                                     }
                                 }
                             }
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; height: 4px; background: Theme.gutter; }
                         }
-                        Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
+                        lanes-area := Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
                             // Ruler: timecodes, markers and the playhead head.
                             Rectangle { x: 0px; y: 0px; width: parent.width; height: timeline-panel.ruler-h; background: Theme.panel;
                                 for label[index] in root.ruler-labels : Text { visible: index == 0 || index == 2 || index == 5 || (parent.width >= 700px && index != 4) || parent.width >= 1000px; x: Math.min(index * parent.width / 5 + 4px, parent.width - 70px); y: 22px; height: 14px; text: label; color: Theme.text-dim; font-size: 10px; font-family: "monospace"; }
@@ -1074,11 +1114,21 @@ export component PrismStudio inherits Window {
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; width: parent.width; height: 4px; background: Theme.gutter; }
                             Rectangle { y: timeline-panel.ruler-h; height: parent.height - self.y;
                                 TouchArea { clicked => { keyboard.focus(); root.focused-panel = "timeline"; root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); } moved => { if self.pressed { root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom); } } }
+                                // Right-click empty timeline to add a track.
+                                ContextMenuArea {
+                                    Menu {
+                                        MenuItem { title: "Add Video Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_video_track"); } }
+                                        MenuItem { title: "Add Audio Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_audio_track"); } }
+                                    }
+                                }
                             }
-                            for clip[index] in root.timeline-clips : Rectangle {
+                            for clip[index] in root.timeline-clips : clip-box := Rectangle {
                                 property <bool> chosen: root.selected-clip-index == index || root.selected-companion-index == index || clip.selected;
+                                // While the Selection tool drags, an outline shows where the clip will land.
+                                property <length> drag-dx: clip-drag.pressed && root.active-tool == "V" ? clip-drag.mouse-x - clip-drag.pressed-x : 0px;
+                                property <length> drag-dy: clip-drag.pressed && root.active-tool == "V" && Math.abs(clip-drag.mouse-y - clip-drag.pressed-y) > timeline-panel.row-h / 2 ? Math.round((clip-drag.mouse-y - clip-drag.pressed-y) / timeline-panel.row-h) * timeline-panel.row-h : 0px;
                                 x: parent.width * (clip.start-ratio - root.timeline-offset) * root.timeline-zoom; y: timeline-panel.ruler-h + root.tracks[clip.row].display-row * timeline-panel.row-h + 1px;
-                                width: Math.max(3px, parent.width * clip.width-ratio * root.timeline-zoom - 1px); height: timeline-panel.row-h - 3px; clip: true; border-radius: 2px;
+                                width: Math.max(3px, parent.width * clip.width-ratio * root.timeline-zoom - 1px); height: timeline-panel.row-h - 3px; clip: self.drag-dx == 0px && self.drag-dy == 0px; border-radius: 2px;
                                 background: clip.audio ? (self.chosen ? Theme.audio-clip-selected : Theme.audio-clip) : (self.chosen ? Theme.video-clip-selected : Theme.video-clip);
                                 border-width: 1px; border-color: self.chosen ? #decef6 : clip.audio ? Theme.audio-clip-border : Theme.video-clip-border;
                                 if clip.audio : Rectangle { x: 1px; y: 14px; width: parent.width - 2px; height: parent.height - 15px; background: transparent;
@@ -1091,7 +1141,8 @@ export component PrismStudio inherits Window {
                                     }
                                 }
                                 Text { x: 5px; y: 1px; width: parent.width - 10px; height: 13px; text: clip.name; color: Theme.clip-text; font-size: 10px; overflow: elide; vertical-alignment: center; }
-                                clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.focused-panel = "timeline"; if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
+                                if clip-box.drag-dx != 0px || clip-box.drag-dy != 0px : Rectangle { x: clip-box.drag-dx; y: clip-box.drag-dy; width: parent.width; height: parent.height; border-radius: 2px; border-width: 2px; border-color: Theme.accent-text; background: #c6bdff22; }
+                                clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.focused-panel = "timeline"; if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; } if event.kind == PointerEventKind.up && root.active-tool == "V" && Math.abs(self.mouse-y - self.pressed-y) > timeline-panel.row-h / 2 { root.clip-moved-to-row(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, Math.round((self.mouse-y - self.pressed-y) / timeline-panel.row-h), parent.width / 1px / clip.width-ratio); return; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
                                 // Trim handles at the clip's edges. x is explicit: without it Slint
                                 // centres the element, which put the In handle mid-clip.
                                 TouchArea { x: 0px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "in", parent.width / 1px / clip.width-ratio); } } }
@@ -1109,6 +1160,8 @@ export component PrismStudio inherits Window {
                                         MenuItem { title: "Apply or Remove Cross Dissolve"; activated => { root.clip-command(index, clip.selected, "timeline.toggle_dissolve"); } }
                                         MenuSeparator { }
                                         MenuItem { title: "Match Frame"; activated => { root.clip-command(index, clip.selected, "source.match_frame"); } }
+                                        MenuItem { title: "Move Clip to Track Above"; activated => { root.clip-command(index, clip.selected, "timeline.clip_track_up"); } }
+                                        MenuItem { title: "Move Clip to Track Below"; activated => { root.clip-command(index, clip.selected, "timeline.clip_track_down"); } }
                                         MenuItem { title: "Move Track Up"; activated => { root.clip-command(index, clip.selected, "timeline.track_up"); } }
                                         MenuItem { title: "Move Track Down"; activated => { root.clip-command(index, clip.selected, "timeline.track_down"); } }
                                         if !clip.audio : MenuItem { title: "Reset Transform"; activated => { root.clip-command(index, clip.selected, "timeline.reset_transform"); } }
@@ -1119,6 +1172,12 @@ export component PrismStudio inherits Window {
                             }
                             for transition in root.timeline-transitions : Rectangle { x: parent.width * (transition.ratio - transition.width-ratio / 2 - root.timeline-offset) * root.timeline-zoom; y: timeline-panel.ruler-h + root.tracks[transition.row].display-row * timeline-panel.row-h + 2px; width: Math.max(14px, parent.width * transition.width-ratio * root.timeline-zoom); height: 12px; border-radius: 1px; background: #b48b4dcc; border-width: 1px; border-color: #e2bd72;
                                 Text { width: parent.width; text: "Cross Dissolve"; color: #211a12; font-size: 8px; overflow: elide; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            // Where dragged media will land: the track row and a line at the time.
+                            if root.dragging-media >= 0 && root.drag-x >= lanes-area.absolute-position.x && root.drag-x <= lanes-area.absolute-position.x + lanes-area.width && root.drag-y >= lanes-area.absolute-position.y + timeline-panel.ruler-h : Rectangle {
+                                y: timeline-panel.ruler-h + Math.floor((root.drag-y - lanes-area.absolute-position.y - timeline-panel.ruler-h) / timeline-panel.row-h) * timeline-panel.row-h; height: timeline-panel.row-h - 1px;
+                                background: #9285f52e; border-width: 1px; border-color: Theme.accent;
+                                Rectangle { x: root.drag-x - lanes-area.absolute-position.x; width: 2px; background: Theme.accent-text; }
                             }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: 0px; width: 1px; height: parent.height; background: Theme.accent; }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: timeline-panel.ruler-h - 14px; width: 11px; height: 12px; border-radius: 2px; background: Theme.accent; }
@@ -1148,6 +1207,11 @@ export component PrismStudio inherits Window {
                 TouchArea { clicked => { root.show-panel("Mixer"); } }
                 Tooltip { text: @markdown("Audio level of the mix. Click to open the Audio Track Mixer."); }
                 accessible-role: progress-indicator; accessible-label: "Master level meter";
+            }
+            if root.dragging-media >= 0 : Rectangle {
+                x: root.drag-x - parent.absolute-position.x + 10px; y: root.drag-y - parent.absolute-position.y + 6px;
+                width: Math.min(220px, drag-text.preferred-width + 20px); height: 24px; border-radius: 3px; background: Theme.video-clip-selected; border-width: 1px; border-color: Theme.accent-text;
+                drag-text := Text { x: 10px; width: parent.width - 20px; text: root.drag-label; color: Theme.clip-text; font-size: 11px; vertical-alignment: center; overflow: elide; }
             }
         }
         // Export: destination at the left, settings in the middle, preview at the right.

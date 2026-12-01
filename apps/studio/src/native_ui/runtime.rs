@@ -47,6 +47,8 @@ pub(super) struct NativeExportRuntime {
     /// The app-level recent-projects file; `None` in tests unless a test sets
     /// one, so they never touch the user's list.
     pub(super) recent_store: RefCell<Option<PathBuf>>,
+    /// Probed source lengths by file path (`None`: a still, or unreadable).
+    pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -112,6 +114,7 @@ impl NativeExportRuntime {
             } else {
                 crate::recent_projects::default_store()
             }),
+            source_lengths: RefCell::new(BTreeMap::new()),
         }
     }
 
@@ -347,6 +350,19 @@ impl NativeExportRuntime {
             "timeline.toggle_dissolve" => self.toggle_dissolve(ui),
             "timeline.duplicate" => self.duplicate_clip(ui),
             "timeline.track_up" => self.change_track(ui, ui.get_selected_track_index(), "raise"),
+            "timeline.clip_track_up" | "timeline.clip_track_down" => self.move_clip_rows(
+                ui,
+                ui.get_selected_clip_index(),
+                if command == "timeline.clip_track_up" {
+                    -1
+                } else {
+                    1
+                },
+                RationalTime::ZERO,
+            ),
+            "timeline.add_video_track" => self.add_track(ui, TrackKind::Video),
+            "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
+            "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
@@ -585,6 +601,23 @@ impl NativeExportRuntime {
         else {
             return Ok(());
         };
+        self.import_paths(ui, &paths, |name| {
+            rfd::FileDialog::new()
+                .set_title("Save Prism Project")
+                .set_file_name(format!("{name}.prism"))
+                .add_filter("Prism Project", &["prism"])
+                .save_file()
+        })
+    }
+
+    /// Imports `paths` into the open project, or a new one saved where
+    /// `choose_destination` says (given the project name; `None` cancels).
+    pub(super) fn import_paths(
+        &self,
+        ui: &PrismStudio,
+        paths: &[PathBuf],
+        choose_destination: impl FnOnce(&str) -> Option<PathBuf>,
+    ) -> Result<(), String> {
         let mut project = self.project.borrow().clone().unwrap_or_else(|| {
             let name = paths
                 .first()
@@ -595,17 +628,12 @@ impl NativeExportRuntime {
         });
         let mut import_history = Vec::new();
         for path in paths {
-            import_history.push(import_media_into_project(&mut project, &path)?);
+            import_history.push(import_media_into_project(&mut project, path)?);
         }
         let project_path = if let Some(path) = self.project_path.borrow().clone() {
             path
         } else {
-            let Some(path) = rfd::FileDialog::new()
-                .set_title("Save Prism Project")
-                .set_file_name(format!("{}.prism", project.name))
-                .add_filter("Prism Project", &["prism"])
-                .save_file()
-            else {
+            let Some(path) = choose_destination(&project.name) else {
                 return Ok(());
             };
             path
@@ -929,6 +957,8 @@ impl NativeExportRuntime {
         self.source_out.set(RationalTime::ZERO);
         ui.set_source_ready(false);
         self.update_source_labels(ui);
+        // A search from before must not hide the media just opened or imported.
+        ui.set_search("".into());
         self.reset_thumbnails(ui);
         self.reset_waveforms(ui);
         ui.set_inspector_name("".into());

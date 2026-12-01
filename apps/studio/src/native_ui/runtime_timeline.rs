@@ -285,17 +285,12 @@ impl NativeExportRuntime {
                 .media
                 .get(&clip.media_id)
                 .ok_or_else(|| "Media unavailable".to_owned())?;
-            let metadata = FfprobeInspector::new(media_tool("ffprobe"))
-                .inspect(Path::new(&asset.source_path))
-                .map_err(|e| e.to_string())?;
-            let available = metadata
-                .duration
-                .ok_or_else(|| "Source duration unavailable".to_owned())?;
-            if source_start
+            let end = source_start
                 .checked_add(duration)
-                .map_err(|e| e.to_string())?
-                > available
-            {
+                .map_err(|e| e.to_string())?;
+            // A still image has no length of its own: it can be any duration.
+            let available = super::source_length(Path::new(&asset.source_path))?.unwrap_or(end);
+            if end > available {
                 return Err("The requested trim exceeds the source duration".to_owned());
             }
             if aligned_av_companion_index(project, ui.get_selected_clip_index()).is_some() {
@@ -520,23 +515,17 @@ impl NativeExportRuntime {
         self.commit_commands(ui, commands, label)
     }
 
-    #[allow(clippy::too_many_lines)]
-    pub(super) fn drag_clip(
+    /// The exact time a drag of `delta_ratio` (a share of the sequence)
+    /// moves by: snapped to edits and the playhead when snapping is on,
+    /// otherwise to whole frames.
+    pub(super) fn drag_delta(
         &self,
         ui: &PrismStudio,
         index: i32,
-        drag: Drag<'_>,
-    ) -> Result<(), String> {
-        let Drag {
-            delta_ratio,
-            edge,
-            lane_px,
-        } = drag;
-        if !delta_ratio.is_finite() {
-            return Err("Invalid timeline drag".to_owned());
-        }
-        ui.set_selected_clip_index(index);
-        self.update_inspector(ui);
+        edge: &str,
+        delta_ratio: f32,
+        lane_px: f32,
+    ) -> Result<RationalTime, String> {
         let sequence_duration = self
             .project
             .borrow()
@@ -567,6 +556,27 @@ impl NativeExportRuntime {
         } else {
             raw
         };
+        Ok(delta)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    pub(super) fn drag_clip(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        drag: Drag<'_>,
+    ) -> Result<(), String> {
+        let Drag {
+            delta_ratio,
+            edge,
+            lane_px,
+        } = drag;
+        if !delta_ratio.is_finite() {
+            return Err("Invalid timeline drag".to_owned());
+        }
+        ui.set_selected_clip_index(index);
+        self.update_inspector(ui);
+        let delta = self.drag_delta(ui, index, edge, delta_ratio, lane_px)?;
         if delta.is_zero() {
             return Ok(());
         }

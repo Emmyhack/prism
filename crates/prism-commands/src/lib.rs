@@ -134,6 +134,29 @@ pub enum Command {
         /// Accepted media kind.
         kind: TrackKind,
     },
+    /// Removes a track with its clips, the transitions and links that use
+    /// those clips, and its mix settings. Locked tracks are refused.
+    DeleteTrack {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Track to remove.
+        track_id: TrackId,
+    },
+    /// Moves a clip to another track of the same kind, keeping its ID, links,
+    /// keyframes and fades. Transitions that used it are removed, since they
+    /// join neighbours on one track.
+    MoveClipToTrack {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Clip to move.
+        clip_id: ClipId,
+        /// Track it is on now.
+        from_track_id: TrackId,
+        /// Destination track.
+        to_track_id: TrackId,
+        /// New start in sequence time.
+        timeline_start: RationalTime,
+    },
     /// Changes whether a track accepts editing mutations.
     SetTrackLocked {
         /// Owning sequence.
@@ -578,6 +601,15 @@ pub enum Event {
         /// Removed transition identifier.
         id: TransitionId,
     },
+    /// A track was deleted with its clips.
+    TrackDeleted {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Deleted track.
+        id: TrackId,
+        /// Clips removed with it.
+        clip_count: usize,
+    },
     /// A track was created.
     TrackCreated {
         /// Owning sequence.
@@ -630,6 +662,15 @@ pub enum Event {
         source_id: ClipId,
         /// New duplicate identifier.
         id: ClipId,
+    },
+    /// A clip moved to another track.
+    ClipMovedToTrack {
+        /// Moved clip.
+        id: ClipId,
+        /// Destination track.
+        track_id: TrackId,
+        /// New start time.
+        timeline_start: RationalTime,
     },
     /// A clip was moved.
     ClipMoved {
@@ -864,6 +905,9 @@ pub enum CommandError {
     /// A clipboard payload has an unsupported version or invalid contents.
     #[error("clipboard payload is invalid or from an unsupported version")]
     InvalidClipboard,
+    /// A clip cannot move to a track of the other kind.
+    #[error("video clips stay on video tracks and audio clips on audio tracks")]
+    TrackKindMismatch,
     /// A paste target track is missing or of a different kind.
     #[error("paste target track kind does not match the copied clip")]
     PasteTrackMismatch,
@@ -879,52 +923,6 @@ pub enum CommandError {
     /// Staged state failed authoritative domain validation.
     #[error("project invariant failed: {0}")]
     Invariant(String),
-}
-
-/// Result of an atomic command batch.
-#[derive(Debug)]
-pub struct TransactionOutcome {
-    /// Events published in command order after commit.
-    pub events: Vec<Event>,
-    /// Snapshot-based undo record for this initial architecture.
-    pub undo: UndoRecord,
-}
-
-/// Reversible project-state record.
-#[derive(Debug)]
-pub struct UndoRecord {
-    label: String,
-    previous: Project,
-    expected_revision: u64,
-}
-
-impl UndoRecord {
-    /// User-visible transaction label.
-    #[must_use]
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    /// Restores the state before this transaction and returns a redo record.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CommandError::RevisionConflict`] if later edits made this
-    /// record stale.
-    pub fn apply(self, project: &mut Project) -> Result<Self, CommandError> {
-        if project.revision() != self.expected_revision {
-            return Err(CommandError::RevisionConflict {
-                expected: self.expected_revision,
-                actual: project.revision(),
-            });
-        }
-        let current = std::mem::replace(project, self.previous);
-        Ok(Self {
-            label: self.label,
-            previous: current,
-            expected_revision: project.revision(),
-        })
-    }
 }
 
 /// Executes commands atomically against project state.
@@ -1100,6 +1098,26 @@ impl CommandEngine {
                 id,
                 kind,
             } => create_track(project, sequence_id, id, kind),
+            Command::DeleteTrack {
+                sequence_id,
+                track_id,
+            } => tracks::delete_track(project, sequence_id, track_id),
+            Command::MoveClipToTrack {
+                sequence_id,
+                clip_id,
+                from_track_id,
+                to_track_id,
+                timeline_start,
+            } => tracks::move_clip_to_track(
+                project,
+                &tracks::TrackMove {
+                    sequence_id,
+                    clip_id,
+                    from_track_id,
+                    to_track_id,
+                    timeline_start,
+                },
+            ),
             Command::SetTrackLocked {
                 sequence_id,
                 track_id,
@@ -1408,6 +1426,9 @@ mod lift;
 mod linked_edit;
 mod links;
 mod ripple;
+mod tracks;
+mod undo;
+pub use undo::{TransactionOutcome, UndoRecord};
 
 pub use audio::{AudioCommand, AudioEvent};
 pub use ripple::ClipEdge;
@@ -1454,3 +1475,5 @@ mod linked_edit_tests;
 mod ripple_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod track_tests;

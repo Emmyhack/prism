@@ -254,11 +254,219 @@ pub(super) fn recent_projects(
     Ok(())
 }
 
+/// Add Video Track, Add Audio Track and Delete Track from the menus; undo
+/// brings a deleted track back with its clips.
+fn add_and_delete_tracks(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let names = |ui: &PrismStudio| -> Vec<String> {
+        let mut rows: Vec<(i32, String)> = ui
+            .get_tracks()
+            .iter()
+            .map(|track| (track.display_row, track.name.to_string()))
+            .collect();
+        rows.sort();
+        rows.into_iter().map(|(_, name)| name).collect()
+    };
+    let before = names(ui);
+    let clips = ui.get_timeline_clips().row_count();
+    ui.invoke_command_invoked("timeline.add_video_track".into());
+    ui.invoke_command_invoked("timeline.add_audio_track".into());
+    assert!(
+        ui.get_feedback().contains("Added track A"),
+        "{}",
+        ui.get_feedback()
+    );
+    let after = names(ui);
+    assert_eq!(after.len(), before.len() + 2);
+    assert_eq!(
+        after.first().map(String::as_str),
+        Some("V2"),
+        "new video goes on top"
+    );
+    // Right-click V1's header › Delete Track removes it and its clips.
+    let v1 = ui
+        .get_tracks()
+        .iter()
+        .position(|track| track.name == "V1")
+        .ok_or("missing V1")?;
+    ui.invoke_track_action(i32::try_from(v1)?, "delete".into());
+    assert!(
+        ui.get_feedback().contains("Undo restores it"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_timeline_clips().row_count() < clips);
+    assert_eq!(names(ui).len(), before.len() + 1);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(
+        ui.get_timeline_clips().row_count(),
+        clips,
+        "undo restores the clips"
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert_eq!(names(ui), before);
+    Ok(())
+}
+
+fn drag(window: &MinimalSoftwareWindow, from: (f32, f32), to: (f32, f32)) {
+    let button = PointerEventButton::Left;
+    let start = slint::LogicalPosition::new(from.0, from.1);
+    window.dispatch_event(WindowEvent::PointerMoved { position: start });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: start,
+        button,
+    });
+    for step in 1..=4_u8 {
+        let t = f32::from(step) / 4.0;
+        let position =
+            slint::LogicalPosition::new(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        window.dispatch_event(WindowEvent::PointerMoved { position });
+        if step == 3 {
+            draw(window, "DRAG");
+        }
+    }
+    let end = slint::LogicalPosition::new(to.0, to.1);
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: end,
+        button,
+    });
+    draw(window, "TIMELINE_CLICKS");
+}
+
+/// Which track (by on-screen name) holds the first clip, and its ID.
+fn first_clip_track(runtime: &NativeExportRuntime) -> Option<(String, prism_core::ClipId)> {
+    let project = runtime.project.borrow();
+    let sequence = project.as_ref()?.sequences.values().next()?;
+    let placements = super::track_layout::placements(&sequence.tracks);
+    sequence
+        .tracks
+        .iter()
+        .enumerate()
+        .find_map(|(index, track)| {
+            track
+                .clips
+                .first()
+                .map(|clip| (placements[index].name.clone(), clip.id))
+        })
+}
+
+/// Dragging a clip up a track with the Selection tool moves it there, keeping
+/// the clip; the Clip menu moves it back, and moving past the top video
+/// track adds one. Video never lands on audio.
+fn move_clip_between_tracks(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_layout_preset("Editing".into());
+    ui.set_active_tool("V".into());
+    ui.set_snap_enabled(false);
+    ui.set_timeline_zoom(1.0);
+    ui.set_timeline_offset(0.0);
+    ui.invoke_command_invoked("timeline.add_video_track".into());
+    draw(window, "TIMELINE_CLICKS");
+    let (track, clip) = first_clip_track(runtime).ok_or("missing clip")?;
+    assert_eq!(track, "V1");
+    // V2 is now the top row (y 497-533) and V1 the next (537-573).
+    drag(window, (965.0, 555.0), (965.0, 515.0));
+    assert_eq!(
+        first_clip_track(runtime),
+        Some(("V2".to_owned(), clip)),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_feedback().contains("Moved the clip to V2"));
+    ui.invoke_command_invoked("timeline.clip_track_down".into());
+    assert_eq!(first_clip_track(runtime), Some(("V1".to_owned(), clip)));
+    ui.invoke_command_invoked("timeline.clip_track_down".into());
+    assert!(
+        ui.get_feedback()
+            .contains("Video clips stay on video tracks"),
+        "{}",
+        ui.get_feedback()
+    );
+    let tracks = ui.get_tracks().row_count();
+    ui.invoke_command_invoked("timeline.clip_track_up".into());
+    ui.invoke_command_invoked("timeline.clip_track_up".into());
+    assert_eq!(ui.get_tracks().row_count(), tracks + 1, "a V3 was added");
+    assert_eq!(first_clip_track(runtime), Some(("V3".to_owned(), clip)));
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    ui.set_snap_enabled(true);
+    ui.set_selected_clip_index(-1);
+    runtime.update_inspector(ui);
+    Ok(())
+}
+
+/// Dragging media from the Project panel onto a track places it there (an
+/// overwrite edit at the drop time); dropping outside the timeline does nothing.
+fn drag_media_to_timeline(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_layout_preset("Editing".into());
+    ui.set_browser_tab("Media".into());
+    ui.set_search("".into());
+    ui.set_media_filter(0);
+    ui.invoke_filter_changed();
+    ui.invoke_command_invoked("timeline.add_video_track".into());
+    draw(window, "TIMELINE_CLICKS");
+    let clips = ui.get_timeline_clips().row_count();
+    // Dropped on the Program monitor: nothing changes.
+    drag(window, (120.0, 519.0), (1000.0, 250.0));
+    assert_eq!(ui.get_timeline_clips().row_count(), clips);
+    assert_eq!(ui.get_dragging_media(), -1);
+    // Dropped on V2 (the top row, y 497-533) near the start.
+    drag(window, (120.0, 519.0), (560.0, 515.0));
+    assert!(
+        ui.get_feedback().contains("Placed"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_timeline_clips().row_count() > clips);
+    let on_v2 = {
+        let project = runtime.project.borrow();
+        let sequence = project
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .ok_or("missing sequence")?;
+        let placements = super::track_layout::placements(&sequence.tracks);
+        sequence
+            .tracks
+            .iter()
+            .zip(&placements)
+            .find(|(_, placed)| placed.name == "V2")
+            .map(|(track, _)| track.clips.len())
+            .unwrap_or_default()
+    };
+    assert_eq!(on_v2, 1, "the video landed on V2");
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
     window: &MinimalSoftwareWindow,
 ) -> TestResult {
     timeline_clicks(ui, runtime, window)?;
+    add_and_delete_tracks(ui, runtime)?;
+    move_clip_between_tracks(ui, runtime, window)?;
+    drag_media_to_timeline(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }

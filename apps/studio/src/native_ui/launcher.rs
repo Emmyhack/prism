@@ -460,18 +460,21 @@ pub(super) fn launch_default_export(
     let target = project
         .sequences
         .iter()
-        .find_map(|(sequence_id, sequence)| {
-            sequence
-                .tracks
-                .iter()
-                .find(|track| {
-                    track.kind == TrackKind::Video && track.visible && !track.clips.is_empty()
+        .find(|(_, sequence)| {
+            // Visible video, audible audio (exported over black) or a title.
+            !sequence.titles.is_empty()
+                || sequence.tracks.iter().any(|track| {
+                    !track.clips.is_empty()
+                        && match track.kind {
+                            TrackKind::Video => track.visible,
+                            TrackKind::Audio => !track.muted,
+                        }
                 })
-                .map(|_| *sequence_id)
-        });
+        })
+        .map(|(sequence_id, _)| *sequence_id);
     let Some(sequence_id) = target else {
         controller
-            .fail("project has no visible non-empty video track")
+            .fail("the sequence has nothing to export")
             .map_err(|error| error.to_string())?;
         return Ok(());
     };

@@ -23,6 +23,39 @@ and runs the Vertical Conversion recipe on the result. It passes.
 | 1 | A still image with keyframes, or any still-image clip whose source start is not zero, exported as nothing: export cut keyframed clips into per-frame segments opened with `-ss`, and a still image has only frame zero. Preview frame decoding and continuous preview had the same seek. | Blocker (images vanish) | Fixed: `prism_media::is_still_image`; export opens stills with `-loop 1` (`prism-export/src/inputs.rs`), reference decoding reads frame zero, and continuous preview loops stills. Regression: unit tests plus the alpha run's pixel checks. |
 | 2 | The recipe SDKs' `probe` crashed on still images, which have no container duration, so Vertical Conversion failed on any project with an image. | Blocker for recipes | Fixed in all three SDKs: `duration` is null/None for stills; YouTube Starter rejects stills as parts with a clear message. |
 
+## Found by the automated Studio journey
+
+`apps/studio/src/native_ui/journey_tests.rs` and `journey_more_tests.rs` do
+the talking-head, podcast and montage projects (below: the talking head; the
+podcast lines up two speakers, solos, mutes and pans them, cuts dead air from
+both in sync, fades the cuts, matches levels and exports audio over black; the
+montage builds a sequence of clips and stills on music, adds beat markers,
+inserts and overwrites from the Source monitor, slips, slides, duplicates,
+copies and pastes, scales two clips together, adds a dissolve and a still
+fade-in, and exports). The talking-head journey does the project
+through Studio's UI with stand-in media (it runs inside the offscreen
+workspace test when `PRISM_TEST_FFMPEG` is set): import an H.265 intro, an
+H.264 main take and an H.265 outro; cut a flub with Cmd-K and ripple delete;
+add a dissolve, a title and a marker; put music on A2 from the start with fades
+and -12 dB track gain; put a logo on V2 for 10 s, scaled into a corner with an
+opacity fade-in; play; undo and redo; save and reopen; export 1080p H.264 and
+check the file's video and audio lengths against the timeline. It passes.
+
+| # | Friction | Severity | Status |
+| --- | --- | --- | --- |
+| 7 | Studio had no way to add or delete a track, so a second speaker or a logo track was impossible. | Blocker | Fixed: Add Video/Audio Track and Delete Track (Sequence menu, track header and empty-timeline right-click menus). |
+| 8 | A clip could not move to another track. | Blocker | Fixed: drag it up or down, or Clip › Move Clip to Track Above/Below; moving past the top video or bottom audio track adds one. |
+| 9 | Media could not be dragged from the Project panel onto the timeline. | Blocker (expected by every tester) | Fixed: drag shows the target track and time; release overwrites there. |
+| 10 | A still image (logo) could not be made longer than the 5 s it is imported with: Apply Timing asked FFprobe for a duration a still does not have ("Source duration unavailable"). | Blocker | Fixed: stills have no length limit when trimming, as they already loop in playback and export. |
+| 11 | Dropping media used the length already placed on the timeline as "the whole clip", which was short for trimmed media and failed for media not yet used. | Bug (found while fixing 10) | Fixed: the drop probes the file (stills: 5 s). |
+| 12 | Podcast: Ripple Delete on clips selected on two tracks was refused ("works on one clip"), so dead air could not be cut from both speakers in sync. | Blocker | Fixed: ripple delete of a selection closes each clip's gap on its own track, in one undo step. |
+| 13 | Podcast: an audio-only sequence could not be exported ("Add visible video clips"). | Blocker | Fixed: it exports over a black picture with the mixed audio. |
+| 14 | Montage: a search typed earlier stayed active after opening or importing into a project, hiding the new media. | Friction | Fixed: opening, creating or importing clears the Project search. |
+| 15 | Montage: media not on the timeline (never placed, or removed) could not be inserted or overwritten from the Source monitor ("no classified streams"). | Blocker | Fixed: Studio asks the file which streams it has when the timeline cannot tell. |
+| 16 | Montage: slip, slide, roll and trim could push a clip past the end of its source file; the edit was accepted and the export failed later. | Blocker (export fails at the end) | Fixed: every edit is checked against each changed clip's file length before it is committed, with a message naming the file. An edit that reaches no further than before (a split, a move) is always allowed. |
+| 17 | Montage: a dissolve was always 15 frames centred on the cut, so a clip starting or ending at its file's edge made the export fail later. | Blocker (export fails at the end) | Fixed: the dissolve fits the spare media (centred, starting or ending at the cut, shortened if needed); with none on either side it is refused with a hint to trim a few frames. |
+| 18 | A dissolve between two clips that both start and end at their files' edges (untrimmed clips) was refused; other editors allow it by holding a frame. | Friction | Fixed: the dissolve starts at the cut and the export holds the outgoing clip's last frame while the incoming clip fades in (`crates/prism-export/tests/held_dissolve.rs` checks the pixels). The project contract is unchanged: transitions still may not reach before the incoming clip's first source frame. |
+
 ## Observed while building Tasks 8-10 (not yet fixed)
 
 | # | Friction | Severity | Notes |
