@@ -17,10 +17,10 @@ fn click(window: &MinimalSoftwareWindow, x: f32, y: f32, button: PointerEventBut
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
-    draw(window);
+    draw(window, "TIMELINE_CLICKS");
 }
 
-fn draw(window: &MinimalSoftwareWindow) {
+fn draw(window: &MinimalSoftwareWindow, snapshot: &str) {
     let (width, height) = (1440_u32, 900_u32);
     let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
     window.request_redraw();
@@ -29,7 +29,7 @@ fn draw(window: &MinimalSoftwareWindow) {
     });
     if let Some(directory) = std::env::var_os("PRISM_UI_SNAPSHOTS") {
         use std::io::Write;
-        let path = std::path::Path::new(&directory).join("TIMELINE_CLICKS-1440.ppm");
+        let path = std::path::Path::new(&directory).join(format!("{snapshot}-1440.ppm"));
         if let Ok(mut file) = std::fs::File::create(path) {
             let _ = write!(file, "P6\n{width} {height}\n255\n");
             let _ = file.write_all(buffer.as_bytes());
@@ -65,12 +65,12 @@ fn timeline_clicks(
     ui.set_timeline_zoom(1.0);
     ui.set_timeline_offset(0.0);
     ui.set_selected_clip_index(-1);
-    draw(window);
-    // At 1440 × 900 the V1 lane spans y 575–625 and the timeline runs from
-    // x ≈ 404 to 1390, so the halves meet near x 897 (TIMELINE_CLICKS
+    draw(window, "TIMELINE_CLICKS");
+    // At 1440 × 900 the V1 lane spans y 497–533 and the lanes run from
+    // x ≈ 548 to 1383, so the halves meet near x 965 (TIMELINE_CLICKS
     // snapshot). Clicking each clip's middle also guards against a trim
     // handle covering it.
-    let (first, second, lane) = (650.0, 1143.0, 600.0);
+    let (first, second, lane) = (760.0, 1180.0, 515.0);
     click(window, second, lane, PointerEventButton::Left);
     assert_eq!(ui.get_selected_clip_index(), 1, "left click selects a clip");
     click(window, first, lane, PointerEventButton::Left);
@@ -83,7 +83,7 @@ fn timeline_clicks(
     );
     // Dismiss the menu by clicking empty timeline, then clicks work again.
     click(window, 700.0, 760.0, PointerEventButton::Left);
-    draw(window);
+    draw(window, "TIMELINE_CLICKS");
     click(window, second, lane, PointerEventButton::Left);
     assert_eq!(
         ui.get_selected_clip_index(),
@@ -186,6 +186,71 @@ fn track_names_and_order(ui: &PrismStudio, runtime: &NativeExportRuntime) -> Tes
     runtime.redo.borrow_mut().clear();
     ui.set_selected_clip_index(-1);
     runtime.update_inspector(ui);
+    Ok(())
+}
+
+/// Recent projects (audit item 8): opens and saves are listed newest first,
+/// a missing project is shown and refused, and the list can be cleared. Runs
+/// after Save As, so `original` and `copy` both exist on disk.
+pub(super) fn recent_projects(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+    original: &std::path::Path,
+    copy: &std::path::Path,
+) -> TestResult {
+    let store = original.with_extension("recent-projects.json");
+    *runtime.recent_store.borrow_mut() = Some(store.clone());
+    let missing = original.with_extension("moved.prism");
+    runtime.remember_project(ui, original);
+    runtime.remember_project(ui, &missing);
+    runtime.set_project_path(ui, copy.to_path_buf());
+    let listed = |ui: &PrismStudio| -> Vec<(String, bool)> {
+        ui.get_recent_projects()
+            .iter()
+            .map(|item| (item.path.to_string(), item.missing))
+            .collect()
+    };
+    let shown = |path: &std::path::Path, missing: bool| (path.display().to_string(), missing);
+    assert_eq!(
+        listed(ui),
+        [
+            shown(copy, false),
+            shown(&missing, true),
+            shown(original, false)
+        ]
+    );
+    ui.set_active_workspace("HOME".into());
+    draw(window, "HOME_RECENT");
+    ui.invoke_open_recent(1);
+    assert!(
+        ui.get_feedback().contains("is missing"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(runtime.project_path.borrow().as_deref(), Some(copy));
+    ui.set_active_workspace("HOME".into());
+    ui.invoke_open_recent(2);
+    assert_eq!(runtime.project_path.borrow().as_deref(), Some(original));
+    assert_eq!(ui.get_active_workspace(), "EDIT");
+    assert_eq!(
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(prism_project::Project::revision),
+        Some(prism_persistence::load(original)?.revision()),
+        "the original file is loaded"
+    );
+    assert_eq!(
+        listed(ui).first(),
+        Some(&shown(original, false)),
+        "opening moves it to the top"
+    );
+    ui.invoke_command_invoked("project.clear_recent".into());
+    assert_eq!(ui.get_recent_projects().row_count(), 0);
+    assert!(!store.exists());
+    *runtime.recent_store.borrow_mut() = None;
     Ok(())
 }
 

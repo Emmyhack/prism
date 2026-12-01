@@ -4,18 +4,26 @@ Launch with `cargo run -p prism-studio`, or pass `-- --open-project ./edit.prism
 The configured or packaged FFmpeg runtime is required for media import,
 previews, audio playback, and export.
 
-The interface interprets the supplied Premiere Pro references through four workspaces:
-Home for project entry, Import for footage selection, Edit for paired monitors and
-an editable timeline, and Export for destination settings and job feedback. Prism
-retains its supplied ribbon logo, with graphite surfaces and violet selection cues.
-The desktop minimum is 1100 × 720; drag the divider below the monitors to resize.
-Editing and Assembly presets change the source-monitor/media-bin allocation.
-Below 1250px, Source moves into the inspector and Program takes the available
-monitor width. The labeled right rail opens Properties, History or Jobs; Inspector collapses
-that region. Save layout remembers the preset, monitor height, panel tabs/visibility,
-snapping, safe guides and media sort order for the current project in a versioned
-`.workspace.json` sidecar. Opening the project restores it, with monitor height clamped
-to the current window. Reset layout returns to defaults; Save layout commits that reset.
+The interface follows the classic editing layout described in
+`UI_FAMILIARITY.md`, in four workspaces: Home for project entry and recent
+projects, Import for footage selection, Edit for paired monitors and an editable
+timeline, and Export for destination settings and job feedback. Panels are
+graphite on a darker gutter in Prism's own colours, with one violet accent for focus, selection, the
+playhead and the current time; Prism keeps its ribbon logo.
+
+In Edit the top row holds a panel group with the Source monitor, Effect Controls,
+the Audio Track Mixer and Scopes as tabs, and the Program monitor beside it. The
+bottom row holds the Project group (Project, Markers, Info, History, Progress),
+a vertical Tools strip, the Timeline and the Audio Meters. The group that last
+took a click has a violet outline. Drag the divider under the monitors to resize
+them. Window › Workspaces (or the header's workspace button) switches between
+Editing and Assembly; Assembly gives the Project group the full height at the
+left. The desktop minimum is 1100 × 720. Save Layout remembers the preset,
+monitor height, panel tabs, snapping, safe margins and media sort order for the
+current project in a versioned `.workspace.json` sidecar. Opening the project
+restores it, with monitor height clamped to the current window. Reset Layout
+returns to defaults; Save Layout commits that reset. Views saved before History
+and Progress moved into the Project group open with those tabs there.
 Invalid or future-version preferences fall back safely without overwriting the sidecar.
 Workspace changes do not enter project edit history.
 
@@ -24,19 +32,19 @@ Filtering and sorting preserve source identity. Cards identify missing originals
 show file size; Source properties report original-file availability and decoded preview
 size, with direct relinking when a preview cannot be loaded.
 Audio clips queue cache-first background waveform generation for their referenced source
-ranges. Jobs reports this work, every audio clip lane projects bounded real peak data,
-and selecting an audio clip renders a larger peak strip in Properties without blocking
+ranges. Progress reports this work, every audio clip lane projects bounded real peak data,
+and selecting an audio clip renders a larger peak strip in Effect Controls without blocking
 the interface.
 
 ## Supported interactions
 
-- Editing toolbars use monochrome vector icons for selection, razor, trim, slip,
-  slide and rolling edits, plus transport/frame steps, In/Out, marker, snapping,
-  lock, visibility, guides and zoom controls. Active tools keep Prism’s violet
-  state. Hover/context help, accessible labels, focus and existing shortcuts remain
-  available. File, import/export, duplicate/delete and proxy link actions pair
-  matching icons with visible names; disclosure rows use vector chevrons. See
-  `../../assets/icons/README.md` for icon conventions and references.
+- Tools, monitor transports and panel footers use monochrome vector icons for
+  selection, razor, trim, slip, slide and rolling edits, frame and edit steps,
+  In/Out, Insert, Overwrite, Append, markers, snapping, lock, visibility, safe
+  margins and zoom. Active tools and toggles turn violet. Every icon button has a
+  tooltip naming the action and its key. Property values in Effect Controls are
+  violet numbers that apply on Return or when the field loses focus. See
+  `../../assets/icons/README.md` for icon conventions.
 
 - Project resets cancel obsolete waveform decoding and use a fresh work queue and
   result receiver. Fingerprint and decode stages are deadline-bounded, with cooperative
@@ -67,7 +75,7 @@ the interface.
   its start without editing the project. The media view saves with the workspace;
   Clear filters restores All and clears search when a view has no results.
 
-- Scopes in the inspector rail opens dedicated histogram, luma waveform and chroma
+- Scopes in the Source monitor group opens dedicated histogram, luma waveform and chroma
   vectorscope views of the last decoded Program frame. Controls select the view and
   toggle an optional monitor overlay. Panel/view/overlay choices save with the
   workspace. The waveform shows sampled column ranges and 16/235 code guides; the
@@ -115,7 +123,7 @@ the interface.
 - Commands (Ctrl/Cmd+Shift+P) searches editing actions, panel navigation and tools.
   Use Up/Down and Return, click a result, or press Escape to close. Unavailable actions
   explain their requirements and eligibility is rechecked before execution.
-- Properties separates Clip and Source work. Clip timing and primary actions remain
+- Effect Controls separates Clip and Source work. Clip timing and primary actions remain
   visible; advanced precision controls expand on demand. Source puts range marking
   and Append first, with relinking/proxies inside an expandable Media & proxies group.
 - Hover toolbar controls for contextual help in the status bar. Text fields retain
@@ -128,7 +136,7 @@ the interface.
 - Primary Split, Delete, and Ripple Delete actions—including their keyboard shortcuts—
   automatically operate on both uniquely aligned clips; unpaired media retains normal
   single-clip behavior.
-- Inspector Apply timing and one-frame move/trim controls follow the same linked-pair
+- Effect Controls timing (Return applies) and one-frame move/trim controls follow the same linked-pair
   rule, so precision controls cannot silently separate synchronized A/V.
 - Duplicate to track end copies both members of a unique A/V pair to the complete
   sequence end in one undoable transaction; unpaired clips still duplicate alone.
@@ -141,8 +149,8 @@ the interface.
   newest discoverable candidate and its revision. Recovery validates it and writes to a new
   user-selected project path and never replaces the active project or autosave.
 - Every successful edit, undo, and redo queues a validated snapshot on a bounded
-  background autosave worker. Bursts coalesce to the newest pending revision, the Jobs
-  panel reports status. Jobs can enable/disable autosave and cycle retention through
+  background autosave worker. Bursts coalesce to the newest pending revision, the Progress
+  panel reports status. Progress can enable/disable autosave and cycle retention through
   1, 5, 10, or 20 revisions; these preferences persist atomically beside the project.
 - Import one or more video or audio files with native file dialogs (Ctrl/Cmd+I).
   Video sources append synchronized video/audio clips when sound is present;
@@ -151,10 +159,10 @@ the interface.
   destination. Cancellation leaves the project intact.
 - Browse real background-generated thumbnails in Import and the project media bin.
   Filter filenames without changing source identities. Failed previews retain an
-  explicit unavailable state. Jobs reports authoritative queued/running/completed and
+  explicit unavailable state. Progress reports authoritative queued/running/completed and
   unavailable counts for the decoder queue. The Media/Info tabs separate assets from
   project details.
-- Assign or clear a proxy for selected media from Properties, and switch monitor
+- Assign or clear a proxy for selected media from Effect Controls, and switch monitor
   decoding between the original and persisted proxy without changing media identity.
 - Relink Source repairs moved/offline media without changing its stable project identity.
   Replacements must contain video and cover every source range already used by clips;
@@ -165,16 +173,16 @@ the interface.
   media assignment unchanged. Assigned proxies are classified as available, missing,
   or stale from source/proxy modification times. Missing and stale proxies can be
   regenerated to a new versioned sibling without deleting the prior assignment.
-  Proxy generation state is also visible in Jobs beside media preparation and export.
+  Proxy generation state is also visible in Progress beside media preparation and export.
 - Select footage to inspect it independently of the sequence playhead. Scrub the
   Source bar, mark In/Out, and append the marked range to an unlocked video track.
   Mark Out includes the current 30 fps frame, clamped to the source duration.
-  Compact windows expose these same controls inside Properties.
+  These controls are in the Effect Controls Source tab.
 - Click/drag the timeline or a clip to scrub. Left/right arrows and monitor buttons
   step at a fixed 30 fps preview/edit grid. Time labels use non-drop 30 fps display;
   source timestamps and stored edits remain rational. The export preset retains its
   independent 30000/1001 fps setting.
-- Use one-frame Slip, Roll In/Out, and Slide controls in Properties for exact
+- Use one-frame Slip, Roll In/Out, and Slide controls in Effect Controls for exact
   three-point and boundary edits. Invalid edge operations report the missing neighbor;
   successful edits use the same atomic save and undo history as other timeline edits.
 - The T/Y/U/R timeline tools also perform trim, slip, slide, and rolling edits by
@@ -195,14 +203,14 @@ the interface.
 - Duplicate to track end copies the selected clip's exact media identity and source
   range after the last clip on its current track. The placement is overlap-safe,
   persisted, autosaved, and undoable.
-- Track ↑/↓ in Properties reorders the selected clip's track while preserving clip
+- Track ↑/↓ in Effect Controls reorders the selected clip's track while preserving clip
   selection by stable identity. Boundary actions disable automatically; successful
   reorders persist, autosave, and support undo/redo.
-- Jobs reports the saved project's derived-cache artifact count and size. Clean
+- Progress reports the saved project's derived-cache artifact count and size. Clean
   derived cache runs a traversal-safe eviction pass in the background and reports
   completion or failure without blocking editing.
 - Successfully decoded browser thumbnails are fingerprinted off the UI thread and
-  written through the bounded project cache worker. Jobs includes pending cache writes,
+  written through the bounded project cache worker. Progress includes pending cache writes,
   and completed artifacts immediately contribute to cache inventory. Thumbnail cache
   entries carry a versioned width/height header and validated RGBA payload so later
   cache-hit presentation never has to guess image geometry.
@@ -212,10 +220,10 @@ the interface.
   stops on pause or seek.
 - Select a clip and split at the playhead (Ctrl/Cmd+K), or delete (Delete key).
   The validated command engine rejects splits at clip edges and edits to locked tracks.
-- Use Properties to change sequence start, source In, and duration in exact seconds.
+- Use Effect Controls to change sequence start, source In, and duration in exact seconds.
   Values accept decimals (up to six decimal places) or rational fractions. Invalid,
   overlapping, locked-track, and out-of-source edits are rejected before persistence.
-- Move and trim a selected clip one frame at a time from Properties. These operations
+- Move and trim a selected clip one frame at a time from Effect Controls. These operations
   use the same validated command engine, atomic save, and undo/redo history as typed
   timing edits.
 - Drag a clip body to move it, or drag its left/right edge handles to trim. Pointer
@@ -266,8 +274,8 @@ existing output files through the existing export implementation.
 including locked-track rejection, saved split/delete/timing edits, undo/redo, failed
 history-save recovery, marked-source append, independent source/sequence playheads,
 exact timing parsing, filtered media identities, and software rendering at 1440 × 900
-and 1100 × 720. Rendering covers all four workflow screens plus History, Jobs,
-Assembly, collapsed-inspector, zoomed, Source, precision, Markers, Commands (with/without results), and 4K Export variants.
+and 1100 × 720. Rendering covers all four workflow screens plus History, Progress,
+Assembly, Source monitor, zoomed, Source, precision, Markers, Commands (with/without results), and 4K Export variants.
 Set `PRISM_TEST_FFMPEG=1` to additionally assert real source/program fixture decoding and thumbnail generation.
 Set `PRISM_UI_SNAPSHOTS=/tmp/prism-ui-snapshots` to export PPM render artifacts for
 visual inspection. This does not require a live desktop or screen capture permission.

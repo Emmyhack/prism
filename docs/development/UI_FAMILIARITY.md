@@ -1,102 +1,69 @@
-# UI familiarity audit
+# Studio interface: the classic editing layout
 
-Editors move between Premiere Pro, DaVinci Resolve, Final Cut Pro and CapCut
-with little retraining because those tools share one visual grammar. Prism
-should speak that grammar so a new user's hands and eyes already know where
-things are, and keep its differences where they add value rather than where
-they only look different.
+Editors move between professional editing tools with little retraining because
+those tools share one visual grammar. Studio now follows one established
+layout closely, so a new user's hands and eyes already know where things are:
+the classic arrangement shown in the reference screenshots and interface study
+in `docs/research/` (Home, Import, Edit and Export). This page records what
+Studio copies, what it deliberately does not, and the evidence.
 
-This audit compares Studio (Edit workspace at 1440 and 1100 px, Home, Import,
-Export, every inspector tab) with the conventions the four tools share, and
-lists the changes in priority order. "Shared" means at least three of the four
-do it.
+Prism copies layout, panel arrangement, proportions, labels and
+interaction conventions, and keeps its own graphite and violet colours. It
+does not copy another product's logo, icons,
+fonts, artwork or trademarked panel names: Prism's icons are its own
+(`assets/icons/README.md`), and the colour-analysis panel is called Scopes.
 
-## Conventions the major editors share
+## Layout
 
-| Area | Shared convention | Prism before this audit |
-|---|---|---|
-| Menus | Native menu bar: File, Edit, Clip, Sequence/Timeline, Markers, View, Window, Help, with shortcuts shown next to each item | No menu bar; actions only in buttons and the command palette |
-| Right-click | Context menu on clips, tracks and media with cut/copy/paste, split, delete, ripple delete, speed, enable | None |
-| Tooltips | Hover tooltip with the tool name and its shortcut | Hint text in the status bar only |
-| Layout | Viewer(s) top centre, inspector top right, timeline across the full width below (Resolve, Final Cut, CapCut; Premiere puts Effect Controls next to Source) | Inspector is a full-height right column that shortens the timeline |
-| Panel tabs | Text tabs across the top of each panel | Inspector uses a vertical strip of abbreviated labels ("Props", "Keys") |
-| Track names | V1, V2… and A1, A2… numbered per kind | Numbered by overall position, so the first audio track can be "A2" |
-| Track order | Video tracks stacked upward from V1 (higher tracks composite on top and sit higher); audio tracks below, A1 first | Creation order, top to bottom |
-| Track header | Lock, target/patch, eye (video) or mute/solo (audio), name; targeting shown by a highlighted track name | Separate "T" button with no icon |
-| Video/audio divider | A visible boundary between video and audio tracks | None |
-| Clip colours | Video blue/violet, audio green | Same (kept) |
-| Timeline timecode | Large playhead timecode at the top left of the timeline | Small 11 px label plus "V / SNAP ON" text |
-| Audio meters | Vertical master meters beside the timeline | Master meter only inside the Mixer tab |
-| Inspector | Grouped sections (Transform, Opacity, Crop, Audio) with label/value rows; values apply on Return | Long column of captions, fields and Apply buttons; raw identifiers such as `positionX` and `easeInOut` as button labels |
-| Monitors | Timecode left, transport centre, duration right; Mark In/Out; Insert/Overwrite | Same (kept) |
-| Home | New project, Open project, recent projects | New/Open and the current project; no recent list |
-| Footer tool legend | Not shown; tooltips carry the keys | Permanent "V SELECT C RAZOR…" strip |
+| Area | Studio |
+|---|---|
+| Header | Prism mark, Home, then Import, Edit and Export as text tabs (the current one bold and underlined); the project name centred; Commands, Workspaces and Progress buttons at the right. The menus (File, Edit, Clip, Sequence, Markers, Playback, View, Window, Help) are in the system menu bar on macOS and above the header elsewhere. |
+| Panels | Graphite panels on a darker gutter (Prism's own colours, violet accent), grouped with text tabs. The group that last took a click has a violet outline and a violet front tab. Tabs shrink and elide in narrow groups; the front tab keeps its full name. |
+| Edit, top row | Left: a group with **Source**, **Effect Controls**, **Audio Track Mixer** and **Scopes** (and **Keyboard Shortcuts** while open). Right: **Program**. Each monitor shows the current time in violet at the left, the duration at the right, a scrub bar, and a centred button row. |
+| Edit, bottom row | **Project** group (Project, Markers, Info, History, Progress), a vertical **Tools** strip, the **Timeline**, and **Audio Meters** at the right edge. |
+| Assembly | Window › Workspaces › Assembly, or the header's Workspaces button, gives the Project group the full height at the left. |
+| Source buttons | Mark In, Mark Out, Clear In and Out, then Insert, Overwrite and Append. |
+| Program buttons | Add Marker; Go to Previous Edit, Step Back, Play/Stop, Step Forward, Go to Next Edit; Safe Margins. |
+| Effect Controls | A list of twirl-down effects with fx badges (Motion with Reset, Opacity, Crop for video; Volume for audio), plus Time, Keyframes, Clip, Linked Audio and Video, and Precision Edits. Values are violet numbers that apply on Return or when the field loses focus. Clip / Title / Source sub-tabs cover titles and source footage. |
+| Audio Track Mixer | One vertical strip per audio track: pan, M / S / C, a meter with ±1 dB steps, the gain in dB and the track name; a Mix strip at the right. |
+| Timeline | Large violet playhead timecode over the track headers, with Snap, Add Marker and Zoom to Sequence below it; a ruler with ticks, green markers and a violet playhead head. Headers: lock, the track name as the targeting toggle, filled when targeted (V1, A1…), then eye for video or M / S for audio. Video tracks stack above V1, audio below, with a divider. Violet video clips and green audio clips with waveforms. A scroll bar with zoom buttons at its ends. |
+| Tools | Selection, Trim, Rolling Edit, Razor, Slip, Slide, in that order. |
+| Project panel | Search, a media filter, a Name / Uses list with a label colour chip and thumbnail per item, item count and Find / Import buttons in the footer. Click the column header to sort. |
+| Right-click menus | Timeline clips, media items and track headers, acting on the item clicked. |
+| Home | New project (violet) and Open project at the left; Welcome, the open project, any recovery, and a Recent table (Name, Location, Missing) with a filter field. File › Open Recent shows the same list. |
+| Import | Sources at the left, a thumbnail grid with sort, filter and search, Import settings at the right, and Browse / Continue to Edit at the bottom. |
+| Export | Destinations at the left (Media File), settings in the middle (file name and location, preset, format, video, audio, summary), a preview at the right with the range, duration and a violet Export button. |
+| Keyboard | The standard layout (the keys most editors share) is the default; the Prism layout remains. |
 
 ## What stays Prism
 
-These are real differences and stay, styled so they sit naturally inside the
-familiar frame:
+- The Prism mark and name.
+- **Command palette** (⌘/Ctrl ⇧ P), from the header's search button and View.
+- **Recipes and scripting**, from the CLI and SDKs.
+- **Exact timing**: fractions such as 3/2 anywhere a time is typed.
+- **History** of every reversible step, in the Project group.
 
-- **Command palette** (⌘/Ctrl ⇧ P): kept in the header and listed in the View
-  menu, the way VS Code and newer Premiere builds expose search.
-- **Recipes and scripting**: automation is Prism's core difference; reachable
-  from the CLI and SDKs, never hidden behind unfamiliar UI.
-- **Exact timing** (fractions such as 3/2 accepted anywhere a time is typed).
-- **History panel** showing every reversible step.
-- **Violet accent and brand**: Premiere is blue, Resolve red, Final Cut
-  yellow-blue; a distinct accent does not hurt familiarity, layout does.
-- **Workspaces Home / Import / Edit / Export** across the header: the same
-  model Premiere has used since 2023 and close to Resolve's page tabs.
+## Not provided
 
-## Changes, in priority order
+These are features of the reference layout that Prism does not have yet, so
+the interface does not pretend to have them: panel menus (≡) and free docking,
+floating and maximised panels; a Media Browser (Import uses the system file
+picker); sequence In/Out, Lift, Extract and Export Frame buttons; separate left
+and right meters (the meter shows the mix level); Track Select, Ripple Edit,
+Rate Stretch, Pen, Hand and Type tools; J/K/L shuttle; and dragging media onto
+the timeline. They are tracked in `docs/FEATURE_STATUS.md`.
 
-Each change is small and independently reviewable.
+## Evidence
 
-1. **Native menu bar** with the standard menus and shortcuts, routed to the
-   existing command IDs (no new behaviour, only a familiar way in).
-2. **Right-click menus** on timeline clips and media items.
-3. **Hover tooltips** on every icon button, naming the action and its key.
-4. **Track names and order**: per-kind numbering (V1, V2, A1, A2), video
-   tracks stacked above V1, audio below, a divider between them; targeting by
-   clicking the track name, as in Premiere.
-5. **Layout**: inspector moves to the top row beside Program with text tabs
-   across its top; the timeline spans the full width; a vertical master meter
-   sits at the timeline's right edge. "Editing" keeps the Premiere
-   arrangement (Source and Program); "Assembly" follows Resolve, Final Cut and
-   CapCut (media browser, one viewer, inspector).
-6. **Inspector as Effect Controls**: grouped Transform, Crop, Opacity, Timing
-   and Audio sections with label/value rows that apply on Return; human
-   labels for keyframe properties and easing.
-7. **Timeline header**: large playhead timecode; remove the "SNAP ON" text and
-   the permanent tool legend (the magnet state and tooltips carry them).
-8. **Home**: recent projects list.
-
-Not in scope here (behaviour, not presentation): J/K/L shuttle, dragging media
-from the browser onto the timeline, Rate Stretch, Hand and Pen tools. They are
-tracked in `docs/FEATURE_STATUS.md` and the Premiere shortcut map already
-reports each gap when its key is pressed.
-
-## Status
-
-| # | Change | Status |
-|---|---|---|
-| 1 | Native menu bar | Done: File, Edit, Clip, Sequence, Markers, Playback, View, Window, Help. Native on macOS, drawn by Slint elsewhere. Every item runs an existing command. Only ⌘ shortcuts that text fields never need are bound (New, Open, Save, Save As, Import, Add Edit, Add Edit to All Tracks, Command Palette), because menu-bar shortcuts see keys before any widget. |
-| 2 | Right-click menus | Done: timeline clips (Cut, Copy, Clear, Ripple Delete, Add Edit, Duplicate, Cross Dissolve, Match Frame, Move Track Up/Down, Reset Transform, Properties), media items (Insert, Overwrite, Append, Find in Timeline, Relink, Proxy, Import) and track headers (Lock, Target, Mute/Solo or Output, Move Track Up/Down). An item acts on the clip you right-clicked; a multi-clip selection is kept. |
-| 3 | Hover tooltips | Done: every icon button, and every text button with a hint, shows a tooltip naming the action and its key. |
-| 4 | Track names and order | Done: V1, V2… and A1, A2… per kind, in the timeline and the Mixer. Video is stacked above V1, audio below, with a divider. Clicking the track name targets it. Move Track Up and Down follow the screen and skip tracks of the other kind. |
-| 5 | Layout | Done: the inspector sits beside the viewers with text tabs (Inspector, Mixer, Scopes, History, Jobs). The timeline spans the full width, with a master meter at its right edge (click it for the Mixer). Each viewer has one header row ("Source: clip", "Program: sequence"). Keyboard Shortcuts opens from the Edit and Help menus. |
-| 6 | Inspector as Effect Controls | Done: Motion (with Reset), Opacity, Crop, Volume, Time, Keyframes and Clip groups, each collapsible, with label/value rows that apply on Return. Keyframe properties and easing have readable labels. |
-| 7 | Timeline header | Done: large playhead timecode; the "SNAP ON" text and the footer tool legend are gone. |
-| 8 | Recent projects | Open question: needs an app-level settings file outside the project (`docs/QUESTIONS.md`). |
-
-Found while testing: the clip's In trim handle had no `x`, so Slint centred it
-and the middle of every clip trimmed instead of selecting. It now sits at the
-left edge. `familiarity_tests.rs` clicks the middle of each clip with real
-pointer events to keep it there.
-
-Evidence: `native_ui/track_layout.rs` unit tests (names, rows, on-screen moves)
-and `native_ui/familiarity_tests.rs`, which runs inside the offscreen workspace
-test. It checks real left and right clicks on timeline clips, per-kind names in
-the timeline and Mixer, and Move Track Up. The full workspace suite and every
-ignored real-media test pass. Snapshots: `PRISM_UI_SNAPSHOTS=<dir> cargo test -p
-prism-studio native_workspace_renders`.
+- Offscreen renders of every screen at 1440 × 900 and 1100 × 720
+  (`PRISM_UI_SNAPSHOTS=<dir> cargo test -p prism-studio native_workspace_renders`).
+- `native_ui/familiarity_tests.rs`, inside the offscreen workspace test: real
+  left and right pointer clicks on timeline clips at their new positions,
+  per-kind track names in the timeline and Mixer, Move Track Up, and the
+  recent-projects list (order, a missing project, opening, clearing).
+- `native_ui/track_layout.rs` unit tests (names, rows, on-screen moves) and
+  `recent_projects.rs` unit tests (order, cap, unreadable and newer files).
+- `view_preferences.rs` tests: every tab the panel groups offer can be saved.
+  Views saved before History and Progress moved into the Project group reopen
+  with those tabs there.
+- Not yet tried by a person on each platform.

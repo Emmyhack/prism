@@ -452,6 +452,9 @@ export, which section 6 of the brief forbids.
 
 ## Recent projects on Home
 
+Resolved 2026-12-01: option (a) approved and built (see
+`apps/studio/src/recent_projects.rs`). The original question follows.
+
 Other editors list recent projects on their start screen, and the UI
 familiarity audit (`docs/development/UI_FAMILIARITY.md`, item 8) recommends
 it. Prism has no app-level settings today: every saved preference lives with

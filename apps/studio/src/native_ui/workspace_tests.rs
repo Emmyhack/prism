@@ -347,10 +347,11 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
                 _ => 0,
             });
             ui.set_browser_tab(
-                if workspace == "MARKERS" {
-                    "Markers"
-                } else {
-                    "Media"
+                match workspace {
+                    "MARKERS" => "Markers",
+                    "HISTORY" => "History",
+                    "JOBS" => "Jobs",
+                    _ => "Media",
                 }
                 .into(),
             );
@@ -367,8 +368,6 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
             ui.set_inspector_tab(
                 match workspace {
                     "SHORTCUTS" => "Shortcuts",
-                    "HISTORY" => "History",
-                    "JOBS" => "Jobs",
                     "MIXER" => "Mixer",
                     "SCOPES" | "WAVEFORM" | "VECTOR" => "Scopes",
                     _ => "Properties",
@@ -1256,6 +1255,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         prism_persistence::load(&path)?.revision(),
         original_revision
     );
+    super::familiarity_tests::recent_projects(&ui, &runtime, &window, &path, &copy_path)?;
     runtime.autosave_scheduler.borrow_mut().take();
     for candidate in prism_persistence::list_autosaves(&copy_path)? {
         std::fs::remove_file(candidate.path)?;

@@ -44,6 +44,9 @@ pub(super) struct NativeExportRuntime {
     pub(super) cache_eviction: RefCell<Option<CacheEvictionWorker>>,
     /// Timeline clipboard; in memory only, never saved with the project.
     pub(super) clipboard: RefCell<Option<prism_commands::ClipboardPayload>>,
+    /// The app-level recent-projects file; `None` in tests unless a test sets
+    /// one, so they never touch the user's list.
+    pub(super) recent_store: RefCell<Option<PathBuf>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -104,6 +107,11 @@ impl NativeExportRuntime {
             autosave_preferences: Cell::new(AutosavePreferences::default()),
             cache_eviction: RefCell::new(None),
             clipboard: RefCell::new(None),
+            recent_store: RefCell::new(if cfg!(test) {
+                None
+            } else {
+                crate::recent_projects::default_store()
+            }),
         }
     }
 
@@ -148,14 +156,25 @@ impl NativeExportRuntime {
                 ui.set_browser_tab("Markers".into());
                 Ok(())
             }
-            "view.properties" | "view.source" | "view.history" | "view.jobs" | "view.scopes"
-            | "view.shortcuts" => {
+            // History and Progress are tabs of the Project group; the rest share
+            // the Source monitor's group.
+            "view.history" | "view.jobs" => {
+                ui.set_active_workspace("EDIT".into());
+                ui.set_browser_tab(
+                    if command == "view.history" {
+                        "History"
+                    } else {
+                        "Jobs"
+                    }
+                    .into(),
+                );
+                Ok(())
+            }
+            "view.properties" | "view.source" | "view.scopes" | "view.shortcuts" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_inspector_open(true);
                 ui.set_inspector_tab(
                     match command {
-                        "view.history" => "History",
-                        "view.jobs" => "Jobs",
                         "view.scopes" => "Scopes",
                         "view.shortcuts" => "Shortcuts",
                         _ => "Properties",
@@ -429,6 +448,7 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "project.open" => self.open_project(ui),
+            "project.clear_recent" => self.clear_recent(ui),
             "recovery.recover_latest" => self.recover_latest(ui),
             "project.import_media" => self.import_media(ui),
             "export.queue" => self.queue(ui),
@@ -474,7 +494,7 @@ impl NativeExportRuntime {
                 .into(),
         );
         *self.project.borrow_mut() = Some(project);
-        *self.project_path.borrow_mut() = Some(path);
+        self.set_project_path(ui, path);
         self.reset_view(ui);
         Ok(())
     }
@@ -487,18 +507,7 @@ impl NativeExportRuntime {
         else {
             return Ok(());
         };
-        let project = prism_persistence::load(&path).map_err(|error| error.to_string())?;
-        apply_project_summary(ui, &project, &path);
-        ui.set_export_output(
-            path.with_extension("export.mp4")
-                .display()
-                .to_string()
-                .into(),
-        );
-        *self.project.borrow_mut() = Some(project);
-        *self.project_path.borrow_mut() = Some(path);
-        self.reset_view(ui);
-        Ok(())
+        self.open_project_at(ui, &path)
     }
 
     pub(super) fn queue(&self, ui: &PrismStudio) -> Result<(), String> {
@@ -605,7 +614,7 @@ impl NativeExportRuntime {
             .map_err(|error| error.to_string())?;
         apply_project_summary(ui, &project, &project_path);
         *self.project.borrow_mut() = Some(project);
-        *self.project_path.borrow_mut() = Some(project_path);
+        self.set_project_path(ui, project_path);
         self.reset_view(ui);
         self.undo.borrow_mut().extend(import_history);
         self.update_history(ui);
@@ -659,7 +668,7 @@ impl NativeExportRuntime {
         let view = capture_view(ui);
         let undo = self.undo.borrow_mut().drain(..).collect::<Vec<_>>();
         let redo = self.redo.borrow_mut().drain(..).collect::<Vec<_>>();
-        *self.project_path.borrow_mut() = Some(destination.to_path_buf());
+        self.set_project_path(ui, destination.to_path_buf());
         apply_project_summary(ui, &project, destination);
         ui.set_export_output(
             destination
@@ -884,7 +893,7 @@ impl NativeExportRuntime {
                 .into(),
         );
         *self.project.borrow_mut() = Some(project);
-        *self.project_path.borrow_mut() = Some(destination);
+        self.set_project_path(ui, destination);
         self.reset_view(ui);
         ui.set_feedback(
             format!("Recovered autosave revision {revision} into a new project").into(),
