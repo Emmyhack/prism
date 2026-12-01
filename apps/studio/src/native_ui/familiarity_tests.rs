@@ -324,6 +324,9 @@ fn drag(window: &MinimalSoftwareWindow, from: (f32, f32), to: (f32, f32)) {
         let position =
             slint::LogicalPosition::new(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
         window.dispatch_event(WindowEvent::PointerMoved { position });
+        if step == 3 {
+            draw(window, "DRAG");
+        }
     }
     let end = slint::LogicalPosition::new(to.0, to.1);
     window.dispatch_event(WindowEvent::PointerReleased {
@@ -403,6 +406,59 @@ fn move_clip_between_tracks(
     Ok(())
 }
 
+/// Dragging media from the Project panel onto a track places it there (an
+/// overwrite edit at the drop time); dropping outside the timeline does nothing.
+fn drag_media_to_timeline(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_layout_preset("Editing".into());
+    ui.set_browser_tab("Media".into());
+    ui.set_search("".into());
+    ui.set_media_filter(0);
+    ui.invoke_filter_changed();
+    ui.invoke_command_invoked("timeline.add_video_track".into());
+    draw(window, "TIMELINE_CLICKS");
+    let clips = ui.get_timeline_clips().row_count();
+    // Dropped on the Program monitor: nothing changes.
+    drag(window, (120.0, 519.0), (1000.0, 250.0));
+    assert_eq!(ui.get_timeline_clips().row_count(), clips);
+    assert_eq!(ui.get_dragging_media(), -1);
+    // Dropped on V2 (the top row, y 497-533) near the start.
+    drag(window, (120.0, 519.0), (560.0, 515.0));
+    assert!(
+        ui.get_feedback().contains("Placed"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_timeline_clips().row_count() > clips);
+    let on_v2 = {
+        let project = runtime.project.borrow();
+        let sequence = project
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .ok_or("missing sequence")?;
+        let placements = super::track_layout::placements(&sequence.tracks);
+        sequence
+            .tracks
+            .iter()
+            .zip(&placements)
+            .find(|(_, placed)| placed.name == "V2")
+            .map(|(track, _)| track.clips.len())
+            .unwrap_or_default()
+    };
+    assert_eq!(on_v2, 1, "the video landed on V2");
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -411,5 +467,6 @@ pub(super) fn exercise(
     timeline_clicks(ui, runtime, window)?;
     add_and_delete_tracks(ui, runtime)?;
     move_clip_between_tracks(ui, runtime, window)?;
+    drag_media_to_timeline(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }
