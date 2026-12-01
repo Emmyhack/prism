@@ -1,8 +1,6 @@
 //! Dragging media from the Project panel onto the timeline.
 
-use super::{
-    NativeExportRuntime, PrismStudio, media_stream_summary, source_edit_commands, track_layout,
-};
+use super::{NativeExportRuntime, PrismStudio, source_edit_commands, source_length, track_layout};
 use prism_timeline::RationalTime;
 
 impl NativeExportRuntime {
@@ -49,10 +47,9 @@ impl NativeExportRuntime {
                     .map_err(|error| error.to_string())?;
                 (self.source_in.get(), duration)
             } else {
-                let (_, _, duration) = media_stream_summary(project, asset.id);
-                let duration = duration
-                    .filter(|duration| duration.is_positive())
-                    .ok_or("Prism could not read this media's length")?;
+                // Stills are placed for five seconds, as on import.
+                let duration = source_length(std::path::Path::new(&asset.source_path))?
+                    .unwrap_or_else(|| RationalTime::from_integer(5));
                 (RationalTime::ZERO, duration)
             };
             let sequence_length = sequence.duration().unwrap_or(RationalTime::ZERO);

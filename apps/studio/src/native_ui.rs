@@ -918,6 +918,20 @@ fn media_usage(project: &Project) -> BTreeMap<MediaAssetId, usize> {
     counts
 }
 
+/// How long a source can play: `None` for a still image, which loops for any
+/// length, else its probed duration.
+fn source_length(path: &Path) -> Result<Option<RationalTime>, String> {
+    if prism_media::is_still_image(path) {
+        return Ok(None);
+    }
+    FfprobeInspector::new(media_tool("ffprobe"))
+        .inspect(path)
+        .map_err(|error| error.to_string())?
+        .duration
+        .map(Some)
+        .ok_or_else(|| "Prism could not read this media's length".to_owned())
+}
+
 fn media_stream_summary(
     project: &Project,
     media_id: MediaAssetId,
@@ -1286,6 +1300,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod familiarity_tests;
+#[cfg(test)]
+mod journey_tests;
 #[cfg(test)]
 mod link_edit_tests;
 #[cfg(test)]

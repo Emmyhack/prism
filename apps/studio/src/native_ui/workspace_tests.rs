@@ -1278,6 +1278,8 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     std::fs::remove_file(&path)?;
     std::fs::remove_file(path.with_extension("autosave.json"))?;
     std::fs::remove_dir_all(cache_root)?;
+    drop(runtime);
+    super::journey_tests::run_journey(&ui)?;
     ui.hide()?;
     Ok(())
 }
