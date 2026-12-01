@@ -154,6 +154,17 @@ Deleting a missing key is rejected. Both operations use the command engine and
 therefore participate in transaction validation, undo, redo, persistence, and
 dry-run behavior.
 
+Tracks are removed with `deleteTrack` (`sequenceId`, `trackId`): the track's
+clips go with it, along with transitions that used them, their link
+membership and the track's mix settings, in one step that undo restores.
+Locked tracks are rejected. `moveClipToTrack` (`sequenceId`, `clipId`,
+`fromTrackId`, `toTrackId`, `timelineStart`) moves one clip to another track of
+the same kind at an exact start, keeping its ID, links, keyframes and fades;
+transitions that joined it are removed. A move onto the other kind of track,
+onto or off a locked track, or over another clip is rejected. Both are in the
+Python, JavaScript and TypeScript SDKs (`DeleteTrack`/`deleteTrack`,
+`MoveClipToTrack`/`moveClipToTrack`).
+
 Linked clips are exposed through `linkClips` and `unlinkClips`. A link group
 has a script-chosen `linkId` and two or more distinct `clipIds`, each on a
 different track of the same sequence; a clip belongs to at most one group.

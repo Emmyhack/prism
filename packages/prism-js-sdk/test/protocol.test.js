@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -57,6 +57,9 @@ test("emits project-building operations", () => {
   assert.equal(createSequence({ id: "s", name: "Main" }).type, "createSequence");
   assert.deepEqual(setSequenceCanvas({ sequenceId: "s", width: 1280, height: 720 }), { type: "setSequenceCanvas", sequenceId: "s", width: 1280, height: 720 });
   assert.equal(createTrack({ sequenceId: "s", id: "t", kind: "video" }).kind, "video");
+  assert.deepEqual(deleteTrack({ sequenceId: "s", trackId: "t" }), { type: "deleteTrack", sequenceId: "s", trackId: "t" });
+  assert.deepEqual(moveClipToTrack({ sequenceId: "s", clipId: "c", fromTrackId: "t1", toTrackId: "t2", timelineStart: new RationalTime(3, 2) }), { type: "moveClipToTrack", sequenceId: "s", clipId: "c", fromTrackId: "t1", toTrackId: "t2", timelineStart: { value: 3, timescale: 2 } });
+  assert.throws(() => moveClipToTrack({ sequenceId: "s", clipId: "c", fromTrackId: "t1", toTrackId: "t2", timelineStart: 1.5 }), TypeError);
   assert.equal(insertClip({ sequenceId: "s", trackId: "t", id: "c", mediaId: "m", timelineStart: time, sourceStart: time, sourceDuration: new RationalTime(1, 1) }).type, "insertClip");
   const sourceSha256 = "a".repeat(64);
   assert.deepEqual(setMediaProxy({ mediaId: "m", proxyPath: "proxy.mp4", sourceSha256, sourceBytes: 42 }), { type: "setMediaProxy", mediaId: "m", proxyPath: "proxy.mp4", sourceSha256, sourceBytes: 42 });

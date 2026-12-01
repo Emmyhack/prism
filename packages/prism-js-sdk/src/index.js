@@ -49,6 +49,15 @@ export function createTrack({ sequenceId, id, kind }) {
   return { type: "createTrack", sequenceId, id, kind };
 }
 
+export function deleteTrack({ sequenceId, trackId }) {
+  return { type: "deleteTrack", sequenceId, trackId };
+}
+
+export function moveClipToTrack({ sequenceId, clipId, fromTrackId, toTrackId, timelineStart }) {
+  if (!(timelineStart instanceof RationalTime)) throw new TypeError("timelineStart must be RationalTime");
+  return { type: "moveClipToTrack", sequenceId, clipId, fromTrackId, toTrackId, timelineStart: timelineStart.toJSON() };
+}
+
 export function setTrackLocked({ sequenceId, trackId, locked }) {
   if (typeof locked !== "boolean") throw new TypeError("locked must be a boolean");
   return { type: "setTrackLocked", sequenceId, trackId, locked };

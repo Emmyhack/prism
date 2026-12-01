@@ -112,6 +112,38 @@ fn converts_track_visibility_and_mute_operations() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn converts_delete_track_and_move_clip_to_track_operations()
+-> Result<(), Box<dyn std::error::Error>> {
+    use prism_commands::Command;
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    for (operation, expected) in [
+        (
+            serde_json::json!({"type": "deleteTrack", "sequenceId": sequence, "trackId": "00000000-0000-0000-0000-000000000002"}),
+            "deleteTrack",
+        ),
+        (
+            serde_json::json!({"type": "moveClipToTrack", "sequenceId": sequence, "clipId": "00000000-0000-0000-0000-000000000003",
+                               "fromTrackId": "00000000-0000-0000-0000-000000000002", "toTrackId": "00000000-0000-0000-0000-000000000004",
+                               "timelineStart": {"value": 3, "timescale": 2}}),
+            "moveClipToTrack",
+        ),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": expected, "apiVersion": API_VERSION, "operation": operation
+        }))?;
+        match request.into_command()? {
+            Command::DeleteTrack { .. } => assert_eq!(expected, "deleteTrack"),
+            Command::MoveClipToTrack { timeline_start, .. } => {
+                assert_eq!(expected, "moveClipToTrack");
+                assert_eq!(timeline_start, prism_timeline::RationalTime::new(3, 2)?);
+            }
+            other => return Err(format!("unexpected command {other:?}").into()),
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn converts_sequence_frame_rate_operation() -> Result<(), Box<dyn std::error::Error>> {
     let request: Request = serde_json::from_value(serde_json::json!({
         "requestId": "rate", "apiVersion": API_VERSION,
