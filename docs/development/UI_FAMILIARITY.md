@@ -23,7 +23,7 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 | Edit, bottom row | **Project** group (Project, Markers, Info, History, Progress), a vertical **Tools** strip, the **Timeline**, and **Audio Meters** at the right edge. |
 | Assembly | Window › Workspaces › Assembly, or the header's Workspaces button, gives the Project group the full height at the left. |
 | Source buttons | Mark In, Mark Out, Clear In and Out, then Insert, Overwrite and Append. |
-| Program buttons | Add Marker; Go to Previous Edit, Step Back, Play/Stop, Step Forward, Go to Next Edit; Safe Margins. |
+| Program buttons | Add Marker, Mark In, Mark Out; Go to Previous Edit, Step Back, Play/Stop, Step Forward, Go to Next Edit; Lift, Extract, Safe Margins. The marked sequence range shows on the Program scrub bar and the timeline ruler. |
 | Effect Controls | A list of twirl-down effects with fx badges (Motion with Reset, Opacity, Crop for video; Volume for audio), plus Time, Keyframes, Clip, Linked Audio and Video, and Precision Edits. Values are violet numbers that apply on Return or when the field loses focus. Clip / Title / Source sub-tabs cover titles and source footage. |
 | Audio Track Mixer | One vertical strip per audio track: pan, M / S / C, a meter with ±1 dB steps, the gain in dB and the track name; a Mix strip at the right. |
 | Timeline | Large violet playhead timecode over the track headers, with Snap, Add Marker and Zoom to Sequence below it; a ruler with ticks, green markers and a violet playhead head. Headers: lock, the track name as the targeting toggle, filled when targeted (V1, A1…), then eye for video or M / S for audio. Video tracks stack above V1, audio below, with a divider. Violet video clips and green audio clips with waveforms. A scroll bar with zoom buttons at its ends. |
@@ -48,7 +48,7 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 These are features of the reference layout that Prism does not have yet, so
 the interface does not pretend to have them: panel menus (≡) and free docking,
 floating and maximised panels; a Media Browser (Import uses the system file
-picker); sequence In/Out, Lift, Extract and Export Frame buttons; separate left
+picker); an Export Frame button; separate left
 and right meters (the meter shows the mix level); Track Select,
 Rate Stretch, Pen, Hand and Type tools; J/K/L shuttle; and dragging media onto
 the timeline. They are tracked in `docs/FEATURE_STATUS.md`.
