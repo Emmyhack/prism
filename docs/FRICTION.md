@@ -26,7 +26,10 @@ and runs the Vertical Conversion recipe on the result. It passes.
 ## Found by the automated Studio journey
 
 `apps/studio/src/native_ui/journey_tests.rs` and `journey_more_tests.rs` do
-the talking-head, podcast and montage projects (below: the talking head; the
+all five projects: talking head, podcast, montage, screen-recorded tutorial
+(zoom with scale keyframes, cut waiting time, step markers, a logo over the
+whole video) and vertical short (Sequence › Frame Size › Vertical, keep two
+moments, reframe by hand, bold title, 1080 × 1920 export). Below: the talking head; the
 podcast lines up two speakers, solos, mutes and pans them, cuts dead air from
 both in sync, fades the cuts, matches levels and exports audio over black; the
 montage builds a sequence of clips and stills on music, adds beat markers,
@@ -55,6 +58,7 @@ check the file's video and audio lengths against the timeline. It passes.
 | 16 | Montage: slip, slide, roll and trim could push a clip past the end of its source file; the edit was accepted and the export failed later. | Blocker (export fails at the end) | Fixed: every edit is checked against each changed clip's file length before it is committed, with a message naming the file. An edit that reaches no further than before (a split, a move) is always allowed. |
 | 17 | Montage: a dissolve was always 15 frames centred on the cut, so a clip starting or ending at its file's edge made the export fail later. | Blocker (export fails at the end) | Fixed: the dissolve fits the spare media (centred, starting or ending at the cut, shortened if needed); with none on either side it is refused with a hint to trim a few frames. |
 | 18 | A dissolve between two clips that both start and end at their files' edges (untrimmed clips) was refused; other editors allow it by holding a frame. | Friction | Fixed: the dissolve starts at the cut and the export holds the outgoing clip's last frame while the incoming clip fades in (`crates/prism-export/tests/held_dissolve.rs` checks the pixels). The project contract is unchanged: transitions still may not reach before the incoming clip's first source frame. |
+| 19 | Vertical short: the Vertical, Square and 4K export presets failed on any sequence, because export must match the sequence frame size and Studio had no way to change it. | Blocker | Fixed: Sequence › Frame Size (16:9, 4K, 9:16 vertical, 1:1 square) selects the matching preset; Export explains a mismatch before you start instead of failing. |
 
 ## Observed while building Tasks 8-10 (not yet fixed)
 

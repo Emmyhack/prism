@@ -1224,6 +1224,34 @@ fn update_export_summary(ui: &PrismStudio, project: &Project) {
     ui.set_export_preflight(
         "Ready. Export creates a new file without replacing existing media.".into(),
     );
+    // Export renders at the sequence's frame size, so the preset must match.
+    if let (Some(canvas), Ok(preset)) = (
+        project.sequence_canvas(sequence.id),
+        export_preset(ui.get_export_preset_index()),
+    ) {
+        ui.set_sequence_width(i32::try_from(canvas.width).unwrap_or(0));
+        ui.set_sequence_height(i32::try_from(canvas.height).unwrap_or(0));
+        let (width, height, _, _) = preset.settings();
+        if (width, height) != (canvas.width, canvas.height) {
+            ui.set_can_export(false);
+            let hint = match sequence_settings::matching_preset(canvas.width, canvas.height) {
+                Some(index) => format!(
+                    "Choose the {} preset, or change Sequence › Frame Size.",
+                    ["1080p", "4K UHD", "Vertical", "Square"]
+                        .get(usize::try_from(index).unwrap_or(0))
+                        .unwrap_or(&"matching")
+                ),
+                None => "Change Sequence › Frame Size to one of the preset sizes.".to_owned(),
+            };
+            ui.set_export_preflight(
+                format!(
+                    "This sequence is {} × {} but the preset is {width} × {height}. {hint}",
+                    canvas.width, canvas.height
+                )
+                .into(),
+            );
+        }
+    }
 }
 
 // A curated list of executable UI actions. Eligibility is recomputed at execution,
@@ -1314,6 +1342,7 @@ mod recent;
 mod runtime;
 mod runtime_edit;
 mod runtime_timeline;
+mod sequence_settings;
 mod source_bounds;
 mod track_edit;
 
@@ -1336,6 +1365,8 @@ pub use project_edit::launch;
 mod familiarity_tests;
 #[cfg(test)]
 mod journey_more_tests;
+#[cfg(test)]
+mod journey_social_tests;
 #[cfg(test)]
 mod journey_tests;
 #[cfg(test)]

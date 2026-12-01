@@ -57,7 +57,8 @@ Two speakers on separate audio tracks (with or without video), 10+ minutes.
 
 A 30-60 second 9:16 short cut down from landscape footage.
 
-- Start from a landscape sequence; pick the strongest moments.
+- Start from a landscape sequence and switch it with Sequence › Frame Size ›
+  1080 × 1920; pick the strongest moments.
 - Try both routes: reframe by hand (clip transform: scale and position) and
   the **Vertical Conversion** recipe (adjust `focus` if the subject is off
   centre).
