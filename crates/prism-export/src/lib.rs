@@ -7,6 +7,7 @@
 mod codec;
 mod inputs;
 mod mix_export;
+mod retime;
 pub use mix_export::render_sequence_audio;
 mod sequence_export;
 
@@ -479,8 +480,10 @@ pub enum SequenceExportSegment {
         timeline_start: RationalTime,
         /// Exact start in source media time.
         source_start: RationalTime,
-        /// Exact source/sequence duration before retiming exists.
+        /// Exact timeline duration; the source read is `duration * speed`.
         duration: RationalTime,
+        /// Clip speed.
+        speed: RationalTime,
         /// Evaluated linear audio gain for this segment.
         gain: f32,
     },
@@ -674,10 +677,11 @@ pub fn plan_single_video_track(
             media_id: clip.media_id,
             timeline_start: clip.timeline_start,
             source_start: clip.source_start,
-            duration: clip.source_duration,
+            duration: clip.timeline_duration()?,
+            speed: clip.speed,
             gain: 1.0,
         });
-        cursor = clip.timeline_start.checked_add(clip.source_duration)?;
+        cursor = clip.timeline_end()?;
     }
     Ok(SingleTrackExportPlan {
         sequence_id,
@@ -737,18 +741,17 @@ pub fn plan_single_audio_track(
             let frame_duration = project
                 .sequence_frame_duration(sequence_id)
                 .ok_or(ExportError::InvalidTrackLayout)?;
+            let length = clip.timeline_duration()?;
             let mut elapsed = RationalTime::ZERO;
-            while elapsed < clip.source_duration {
-                let duration = clip
-                    .source_duration
-                    .checked_sub(elapsed)?
-                    .min(frame_duration);
+            while elapsed < length {
+                let duration = length.checked_sub(elapsed)?.min(frame_duration);
                 segments.push(SequenceExportSegment::Clip {
                     clip_id: clip.id,
                     media_id: clip.media_id,
                     timeline_start: clip.timeline_start.checked_add(elapsed)?,
-                    source_start: clip.source_start.checked_add(elapsed)?,
+                    source_start: clip.source_start.checked_add(clip.source_span(elapsed)?)?,
                     duration,
+                    speed: clip.speed,
                     gain: project.evaluate_clip_property(
                         clip,
                         prism_project::AnimatedProperty::AudioGain,
@@ -763,11 +766,12 @@ pub fn plan_single_audio_track(
                 media_id: clip.media_id,
                 timeline_start: clip.timeline_start,
                 source_start: clip.source_start,
-                duration: clip.source_duration,
+                duration: clip.timeline_duration()?,
+                speed: clip.speed,
                 gain: 1.0,
             });
         }
-        cursor = clip.timeline_start.checked_add(clip.source_duration)?;
+        cursor = clip.timeline_end()?;
     }
     Ok(SingleAudioTrackExportPlan {
         sequence_id,
@@ -796,10 +800,16 @@ pub fn build_audio_concat_filter(plan: &SingleAudioTrackExportPlan, input_offset
     for (segment_index, segment) in plan.segments.iter().enumerate() {
         let input_index = input_offset + segment_index;
         match segment {
-            SequenceExportSegment::Clip { gain, .. } => {
+            SequenceExportSegment::Clip { gain, speed, .. } => {
+                let tempo = prism_media::atempo_filter(*speed);
+                let tempo = if tempo.is_empty() {
+                    tempo
+                } else {
+                    format!(",{tempo}")
+                };
                 let _ = write!(
                     filter,
-                    "[{input_index}:a:0]aresample=async=1:first_pts=0,volume={gain:.9},asetpts=PTS-STARTPTS[a{segment_index}];"
+                    "[{input_index}:a:0]aresample=async=1:first_pts=0,volume={gain:.9}{tempo},asetpts=PTS-STARTPTS[a{segment_index}];"
                 );
             }
             SequenceExportSegment::Gap { .. } => {
@@ -1174,6 +1184,7 @@ fn build_sequence_ffmpeg_arguments(
                 media_id,
                 source_start,
                 duration,
+                speed,
                 ..
             } => {
                 let source = project
@@ -1184,7 +1195,8 @@ fn build_sequence_ffmpeg_arguments(
                 if !source_path.is_file() {
                     return Err(ExportError::InvalidSource(source_path));
                 }
-                arguments.extend(inputs::media_input(source_path, *source_start, *duration)?);
+                let span = retime::source_span(*duration, *speed)?;
+                arguments.extend(inputs::media_input(source_path, *source_start, span)?);
             }
         }
     }
@@ -1299,6 +1311,7 @@ fn append_source_input(
         media_id,
         source_start,
         duration,
+        speed,
         ..
     } = segment
     else {
@@ -1312,7 +1325,8 @@ fn append_source_input(
     if !source_path.is_file() {
         return Err(ExportError::InvalidSource(source_path));
     }
-    arguments.extend(inputs::media_input(source_path, *source_start, *duration)?);
+    let span = retime::source_span(*duration, *speed)?;
+    arguments.extend(inputs::media_input(source_path, *source_start, span)?);
     Ok(())
 }
 
@@ -1321,10 +1335,14 @@ fn build_concat_filter(
     request: &SingleTrackMp4ExportRequest,
 ) -> String {
     let mut filter = String::new();
-    for index in 0..plan.segments.len() {
+    for (index, segment) in plan.segments.iter().enumerate() {
+        let pts = match segment {
+            SequenceExportSegment::Clip { speed, .. } => retime::reset_pts(*speed),
+            SequenceExportSegment::Gap { .. } => retime::reset_pts(RationalTime::from_integer(1)),
+        };
         let _ = write!(
             filter,
-            "[{index}:v:0]scale={}:{},setsar=1,setpts=PTS-STARTPTS[v{index}];",
+            "[{index}:v:0]scale={}:{},setsar=1,{pts}[v{index}];",
             request.width, request.height
         );
     }

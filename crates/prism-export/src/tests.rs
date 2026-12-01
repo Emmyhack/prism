@@ -354,6 +354,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
             timeline_start: RationalTime::new(1, 1)?,
             source_start: RationalTime::new(10, 1)?,
             duration: RationalTime::new(2, 1)?,
+            speed: prism_project::NORMAL_SPEED,
             gain: 1.0,
         }
     );
@@ -372,6 +373,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
             timeline_start: RationalTime::new(4, 1)?,
             source_start: RationalTime::new(20, 1)?,
             duration: RationalTime::new(1, 1)?,
+            speed: prism_project::NORMAL_SPEED,
             gain: 1.0,
         }
     );
@@ -538,6 +540,7 @@ fn audio_sequence_plan_preserves_trims_and_silence_gaps() -> Result<(), Box<dyn 
             timeline_start: RationalTime::new(2, 1)?,
             source_start: RationalTime::new(7, 1)?,
             duration: RationalTime::new(3, 2)?,
+            speed: prism_project::NORMAL_SPEED,
             gain: 1.0,
         }
     );
@@ -590,6 +593,7 @@ fn audio_filter_labels_inputs_and_concatenates_segments() -> Result<(), Box<dyn 
                 timeline_start: RationalTime::new(1, 1)?,
                 source_start: RationalTime::ZERO,
                 duration: RationalTime::new(2, 1)?,
+                speed: prism_project::NORMAL_SPEED,
                 gain: 1.0,
             },
         ],

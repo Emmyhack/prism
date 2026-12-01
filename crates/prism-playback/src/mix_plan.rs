@@ -77,20 +77,32 @@ pub fn build_mix_plan(
             let Some(source) = sources.get(&clip.media_id) else {
                 continue;
             };
+            // A re-timed clip reads its own stretched stream, whose frames
+            // count at the clip's speed.
+            let key = AudioSourceKey {
+                speed: clip.speed,
+                ..source.key.clone()
+            };
             let index = table
                 .iter()
-                .position(|key| *key == source.key)
+                .position(|known| *known == key)
                 .unwrap_or_else(|| {
-                    table.push(source.key.clone());
+                    table.push(key);
                     table.len() - 1
                 });
             let start = frame(clip.timeline_start)?;
-            let end = frame(clip.timeline_start.checked_add(clip.source_duration)?)?;
+            let end = frame(clip.timeline_end()?)?;
+            let source_start = if clip.speed == prism_project::NORMAL_SPEED {
+                clip.source_start
+            } else {
+                clip.source_start
+                    .checked_mul_ratio(prism_project::NORMAL_SPEED, clip.speed)?
+            };
             let fades = project.clip_fades(clip.id);
             clips.push(MixClip {
                 source: index,
                 timeline_start: start,
-                source_start: frame(clip.source_start)?,
+                source_start: frame(source_start)?,
                 frames: end - start,
                 gain: project
                     .clip_keyframes(clip.id)

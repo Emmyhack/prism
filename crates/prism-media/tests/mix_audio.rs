@@ -68,6 +68,7 @@ fn decode(
             start_frame,
             frames,
             preroll_frames,
+            speed: prism_timeline::RationalTime::from_integer(1),
         },
         MediaProcessControl {
             timeout: Duration::from_secs(30),
@@ -165,6 +166,7 @@ fn stereo_48k_source_keeps_channels_and_chunks_exactly() -> TestResult {
             start_frame: 0,
             frames: RATE,
             preroll_frames: 0,
+            speed: prism_timeline::RationalTime::from_integer(1),
         },
         MediaProcessControl {
             timeout: Duration::from_secs(30),

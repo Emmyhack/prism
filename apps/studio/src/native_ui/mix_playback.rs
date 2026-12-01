@@ -217,6 +217,7 @@ impl SourceTable {
                         }),
                     byte_length: size,
                     audio_ordinal: 0,
+                    speed: prism_timeline::RationalTime::from_integer(1),
                 },
                 channels,
             }
@@ -265,7 +266,15 @@ pub(super) fn playback_plan(
         .collect();
     let sources = keys
         .iter()
-        .filter_map(|key| by_key.get(key).map(|source| (*source).clone()))
+        .filter_map(|key| {
+            // A re-timed clip's stream reads the same file under its own key.
+            by_key
+                .get(&key.at_normal_speed())
+                .map(|source| AudioSource {
+                    key: key.clone(),
+                    ..(*source).clone()
+                })
+        })
         .collect();
     Ok((PlaybackPlan { plan, sources }, notice))
 }

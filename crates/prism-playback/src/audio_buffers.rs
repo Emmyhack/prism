@@ -48,6 +48,20 @@ pub struct AudioSourceKey {
     pub byte_length: u64,
     /// Zero-based index among the file's audio streams.
     pub audio_ordinal: u32,
+    /// Playback speed of the stream, pitch kept. Chunks of a re-timed stream
+    /// count frames at that speed, so each speed caches separately.
+    pub speed: RationalTime,
+}
+
+impl AudioSourceKey {
+    /// The same stream at normal speed: the key its file is resolved by.
+    #[must_use]
+    pub fn at_normal_speed(&self) -> Self {
+        Self {
+            speed: RationalTime::from_integer(1),
+            ..self.clone()
+        }
+    }
 }
 
 /// One decoded chunk: `CHUNK_FRAMES` frames starting at
@@ -205,18 +219,23 @@ pub fn plan_audio_chunks(
             let Some(source) = sources.get(&clip.media_id) else {
                 continue;
             };
-            let clip_end = clip.timeline_start.checked_add(clip.source_duration)?;
+            let clip_end = clip.timeline_end()?;
             let visible_start = clip.timeline_start.max(from);
             let visible_end = clip_end.min(until);
             if visible_start >= visible_end {
                 continue;
             }
-            let source_start = clip
-                .source_start
-                .checked_add(visible_start.checked_sub(clip.timeline_start)?)?;
-            let source_end = clip
-                .source_start
-                .checked_add(visible_end.checked_sub(clip.timeline_start)?)?;
+            // Frames of the clip's stream at its own speed (see `build_mix_plan`).
+            let stream_start = if clip.speed == prism_project::NORMAL_SPEED {
+                clip.source_start
+            } else {
+                clip.source_start
+                    .checked_mul_ratio(prism_project::NORMAL_SPEED, clip.speed)?
+            };
+            let source_start =
+                stream_start.checked_add(visible_start.checked_sub(clip.timeline_start)?)?;
+            let source_end =
+                stream_start.checked_add(visible_end.checked_sub(clip.timeline_start)?)?;
             let first_frame = frames(source_start, RoundingMode::Floor)?;
             let end_frame = frames(source_end, RoundingMode::Ceil)?;
             let visible_frame = frames(visible_start, RoundingMode::Floor)?;
@@ -229,7 +248,10 @@ pub fn plan_audio_chunks(
                     needed_at,
                     AudioChunkRequest {
                         key: AudioChunkKey {
-                            source: source.key.clone(),
+                            source: AudioSourceKey {
+                                speed: clip.speed,
+                                ..source.key.clone()
+                            },
                             index: chunk_index,
                         },
                         path: source.path.clone(),
@@ -297,6 +319,7 @@ impl AudioChunkDecoder for FfmpegChunkDecoder {
                     start_frame,
                     frames: CHUNK_FRAMES,
                     preroll_frames: CHUNK_PREROLL_FRAMES,
+                    speed: request.key.source.speed,
                 },
                 MediaProcessControl {
                     timeout: self.timeout,

@@ -4,6 +4,8 @@
 //! playback and export read identical samples. Mono sources feed both
 //! channels at full level; other layouts use `FFmpeg`'s stereo downmix.
 
+use prism_timeline::RationalTime;
+
 use super::{
     Command, FfmpegReferenceDecoder, MAX_REFERENCE_AUDIO_BYTES, MediaError, MediaProcessControl,
     Path, supervised_process,
@@ -32,6 +34,43 @@ pub struct MixAudioRequest<'a> {
     /// resampler state are warm and adjacent windows join smoothly. The
     /// window is then cut at `start_frame` by source timestamp.
     pub preroll_frames: usize,
+    /// Playback speed, kept in pitch with `atempo`. At any speed other than
+    /// 1, `start_frame`, `frames` and `preroll_frames` count frames of the
+    /// re-timed stream, whose frame `n` plays source frame `n * speed`.
+    pub speed: RationalTime,
+}
+
+/// The `atempo` chain that plays audio at `speed` with its pitch kept, or
+/// an empty string at normal speed. Each stage stays within 0.5 to 2, which
+/// every `FFmpeg` build accepts, so 1/10 becomes `0.5,0.5,0.5,0.8`.
+#[must_use]
+pub fn atempo_filter(speed: RationalTime) -> String {
+    if speed == RationalTime::from_integer(1) || !speed.is_positive() {
+        return String::new();
+    }
+    let mut remaining = speed.as_seconds_f64();
+    let mut stages = Vec::new();
+    while remaining > 2.0 {
+        stages.push(2.0);
+        remaining /= 2.0;
+    }
+    while remaining < 0.5 {
+        stages.push(0.5);
+        remaining /= 0.5;
+    }
+    stages.push(remaining);
+    stages
+        .iter()
+        .map(|stage| format!("atempo={stage:.9}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// `frame * numerator / denominator`, rounded to the nearest frame.
+fn scale_frame(frame: u64, numerator: u64, denominator: u64) -> u64 {
+    let denominator = u128::from(denominator.max(1));
+    let scaled = (u128::from(frame) * u128::from(numerator) + denominator / 2) / denominator;
+    u64::try_from(scaled).unwrap_or(u64::MAX)
 }
 
 /// Formats `frame / MIX_SAMPLE_RATE` seconds with nanosecond precision.
@@ -75,19 +114,36 @@ impl FfmpegReferenceDecoder {
         if request.frames == 0 || request.source_channels == 0 {
             return Err(invalid());
         }
-        let seek_frame = request
-            .start_frame
-            .saturating_sub(u64::try_from(request.preroll_frames).map_err(|_| invalid())?);
+        let preroll = u64::try_from(request.preroll_frames).map_err(|_| invalid())?;
         let mapping = if request.source_channels == 1 {
             "pan=stereo|c0=c0|c1=c0,"
         } else {
             ""
         };
-        let filter = format!(
-            "{mapping}aresample={MIX_SAMPLE_RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=start={},asetpts=PTS-STARTPTS,atrim=end_sample={}",
-            frame_timestamp(request.start_frame),
-            request.frames
-        );
+        let tempo = atempo_filter(request.speed);
+        let (seek_frame, filter) = if tempo.is_empty() {
+            let filter = format!(
+                "{mapping}aresample={MIX_SAMPLE_RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=start={},asetpts=PTS-STARTPTS,atrim=end_sample={}",
+                frame_timestamp(request.start_frame),
+                request.frames
+            );
+            (request.start_frame.saturating_sub(preroll), filter)
+        } else {
+            // Stretch from the preroll point so `atempo` is warm at the
+            // window start, then cut the stretched preroll away.
+            let numerator = request.speed.value().unsigned_abs();
+            let denominator = u64::from(request.speed.timescale());
+            let source_start = scale_frame(request.start_frame, numerator, denominator);
+            let seek_frame =
+                source_start.saturating_sub(scale_frame(preroll, numerator, denominator));
+            let skip = scale_frame(source_start - seek_frame, denominator, numerator);
+            let filter = format!(
+                "{mapping}aresample={MIX_SAMPLE_RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=start={},asetpts=PTS-STARTPTS,{tempo},atrim=start_sample={skip},asetpts=PTS-STARTPTS,atrim=end_sample={}",
+                frame_timestamp(seek_frame),
+                request.frames
+            );
+            (seek_frame, filter)
+        };
         let selection = format!("0:a:{}", request.audio_ordinal);
         let mut command = Command::new(&self.executable);
         command.args(["-v", "error"]);
@@ -125,7 +181,27 @@ impl FfmpegReferenceDecoder {
 
 #[cfg(test)]
 mod tests {
-    use super::frame_timestamp;
+    use super::{atempo_filter, frame_timestamp};
+    use prism_timeline::RationalTime;
+
+    #[test]
+    fn atempo_chains_keep_each_stage_between_half_and_double()
+    -> Result<(), prism_timeline::TimeError> {
+        assert_eq!(atempo_filter(RationalTime::from_integer(1)), "");
+        assert_eq!(
+            atempo_filter(RationalTime::from_integer(2)),
+            "atempo=2.000000000"
+        );
+        assert_eq!(
+            atempo_filter(RationalTime::from_integer(10)),
+            "atempo=2.000000000,atempo=2.000000000,atempo=2.000000000,atempo=1.250000000"
+        );
+        assert_eq!(
+            atempo_filter(RationalTime::new(1, 10)?),
+            "atempo=0.500000000,atempo=0.500000000,atempo=0.500000000,atempo=0.800000000"
+        );
+        Ok(())
+    }
 
     #[test]
     fn frame_timestamps_are_exact_to_the_nanosecond() {

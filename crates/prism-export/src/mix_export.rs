@@ -200,8 +200,9 @@ fn render_blocks(
             if cache.contains(&key) {
                 continue;
             }
+            // Re-timed streams decode from the same file as normal speed.
             let source = by_key
-                .get(&key.source)
+                .get(&key.source.at_normal_speed())
                 .ok_or_else(|| ExportError::AudioDecode("unknown audio source".to_owned()))?;
             let request = AudioChunkRequest {
                 key,
@@ -288,6 +289,7 @@ fn resolve_sources(
                     sha256: fingerprint.sha256,
                     byte_length: fingerprint.byte_length,
                     audio_ordinal: 0,
+                    speed: prism_project::NORMAL_SPEED,
                 },
                 channels,
             },

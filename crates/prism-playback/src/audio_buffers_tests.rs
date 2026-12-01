@@ -22,6 +22,7 @@ fn source(sha: &str) -> AudioSourceKey {
         sha256: sha.repeat(64),
         byte_length: 1_000,
         audio_ordinal: 0,
+        speed: prism_timeline::RationalTime::from_integer(1),
     }
 }
 
