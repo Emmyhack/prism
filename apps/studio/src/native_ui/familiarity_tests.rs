@@ -691,6 +691,39 @@ fn track_select_forward(
     Ok(())
 }
 
+/// Hand (H): dragging the timeline, even over a clip, pans the view and
+/// leaves the project untouched.
+fn hand_tool(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &MinimalSoftwareWindow) {
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_timeline_zoom(2.0);
+    ui.set_timeline_offset(0.25);
+    let revision = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .map(prism_project::Project::revision);
+    assert!(ui.invoke_edit_shortcut("h".into(), false, false, false));
+    assert_eq!(ui.get_active_tool(), "H");
+    draw(window, "TIMELINE_CLICKS");
+    // Drag 200 px left across the clip: the view moves later in the sequence.
+    drag(window, (1100.0, 515.0), (900.0, 515.0));
+    let offset = ui.get_timeline_offset();
+    assert!(offset > 0.3 && offset < 0.45, "panned to {offset}");
+    assert_eq!(
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(prism_project::Project::revision),
+        revision,
+        "nothing was edited"
+    );
+    ui.set_active_tool("V".into());
+    ui.set_timeline_zoom(1.0);
+    ui.set_timeline_offset(0.0);
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -704,5 +737,6 @@ pub(super) fn exercise(
     sequence_in_out_lift_extract(ui, runtime)?;
     jkl_shuttle(ui, runtime)?;
     track_select_forward(ui, runtime, window)?;
+    hand_tool(ui, runtime, window);
     track_names_and_order(ui, runtime)
 }
