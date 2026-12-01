@@ -37,7 +37,9 @@ inserts and overwrites from the Source monitor, slips, slides, duplicates,
 copies and pastes, scales two clips together, adds a dissolve and a still
 fade-in, and exports). The talking-head journey does the project
 through Studio's UI with stand-in media (it runs inside the offscreen
-workspace test when `PRISM_TEST_FFMPEG` is set): import an H.265 intro, an
+workspace test: `PRISM_JOURNEYS=smoke` runs the talking-head journey, as CI
+does on every push; `PRISM_JOURNEYS=all` runs all five, as the nightly
+`journeys.yml` workflow does): import an H.265 intro, an
 H.264 main take and an H.265 outro; cut a flub with Cmd-K and ripple delete;
 add a dissolve, a title and a marker; put music on A2 from the start with fades
 and -12 dB track gain; put a logo on V2 for 10 s, scaled into a corner with an

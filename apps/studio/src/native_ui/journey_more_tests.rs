@@ -1,7 +1,7 @@
 //! The podcast and montage projects from `docs/development/DOGFOOD.md`,
 //! done through Studio's UI with stand-in media. Like the talking-head
 //! journey they run inside the offscreen workspace test when
-//! `PRISM_TEST_FFMPEG` is set.
+//! `PRISM_JOURNEYS=all`.
 
 use super::PrismStudio;
 use super::journey_tests::{

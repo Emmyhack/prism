@@ -1,8 +1,9 @@
 //! A tester's whole edit, done through Studio's UI the way a person would:
 //! the talking-head project from `docs/development/DOGFOOD.md` with stand-in
 //! media, from import to a checked export. It runs inside the offscreen
-//! workspace test (which owns the Slint test platform) when
-//! `PRISM_TEST_FFMPEG` is set; `PRISM_FFMPEG` must have libx264 and libx265.
+//! workspace test (which owns the Slint test platform) when `PRISM_JOURNEYS`
+//! is `smoke` (this journey only) or `all`; `PRISM_FFMPEG` must have libx264
+//! and libx265.
 
 use super::{NativeExportRuntime, PrismStudio, bind_editor_callbacks, track_layout};
 use prism_timeline::RationalTime;
@@ -34,10 +35,21 @@ pub(super) fn make(folder: &Path, ffmpeg: &Path, name: &str, args: &[&str]) -> T
     Ok(path)
 }
 
+/// Whether journey `label` runs: `PRISM_JOURNEYS=all` runs every journey
+/// (the nightly workflow), `smoke` only the talking-head one (CI on push),
+/// and anything else none (a quick local `cargo test`).
+fn journey_enabled(label: &str) -> bool {
+    match std::env::var("PRISM_JOURNEYS").as_deref() {
+        Ok("all") => true,
+        Ok("smoke") => label == "journey",
+        _ => false,
+    }
+}
+
 /// The `ffmpeg` and `ffprobe` paths and a new scratch folder, or `None` when
-/// `PRISM_TEST_FFMPEG` is not set.
+/// this journey is not enabled (see `journey_enabled`).
 pub(super) fn tools(label: &str) -> TestResult<Option<(PathBuf, PathBuf, PathBuf)>> {
-    if std::env::var_os("PRISM_TEST_FFMPEG").is_none() {
+    if !journey_enabled(label) {
         return Ok(None);
     }
     let ffmpeg =

@@ -1,0 +1,41 @@
+name: Nightly journeys
+
+# All five tester journeys (docs/development/DOGFOOD.md) through Studio's UI
+# with generated media, each ending in a checked export. They take a few
+# minutes, so they run nightly; CI on push runs the talking-head one only.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libasound2-dev libfontconfig1-dev libxkbcommon-dev
+      - name: Install macOS media runtime
+        if: runner.os == 'macOS'
+        run: brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+      - name: Install Windows media runtime
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: All journeys
+        env:
+          PRISM_FFMPEG: ffmpeg
+          PRISM_FFPROBE: ffprobe
+          PRISM_JOURNEYS: all
+        run: cargo test --locked -p prism-studio native_workspace -- --nocapture

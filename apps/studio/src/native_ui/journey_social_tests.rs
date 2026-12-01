@@ -1,7 +1,7 @@
 //! The vertical short and screen-recorded tutorial projects from
 //! `docs/development/DOGFOOD.md`, done through Studio's UI with stand-in
 //! media. Like the other journeys they run inside the offscreen workspace
-//! test when `PRISM_TEST_FFMPEG` is set.
+//! test when `PRISM_JOURNEYS=all`.
 
 use super::PrismStudio;
 use super::journey_tests::{
