@@ -49,6 +49,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) recent_store: RefCell<Option<PathBuf>>,
     /// Probed source lengths by file path (`None`: a still, or unreadable).
     pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
+    /// The Source monitor while it plays.
+    pub(super) source_playback: RefCell<Option<super::source_playback::SourcePlayback>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -115,6 +117,7 @@ impl NativeExportRuntime {
                 crate::recent_projects::default_store()
             }),
             source_lengths: RefCell::new(BTreeMap::new()),
+            source_playback: RefCell::new(None),
         }
     }
 
@@ -405,11 +408,13 @@ impl NativeExportRuntime {
                 self.update_ruler(ui);
                 Ok(())
             }
+            "source.play_pause" => self.toggle_source_playback(ui),
             "playback.play_pause" => {
                 let playing = !self.playing.get();
                 self.playing.set(playing);
                 ui.set_playing(playing);
                 if playing {
+                    self.stop_source_playback(ui);
                     self.playback_origin.set(self.playhead.get());
                     self.playback_started.set(Some(Instant::now()));
                     if let Err(error) = self.start_audio_playback(ui) {
@@ -941,6 +946,7 @@ impl NativeExportRuntime {
 
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
         self.stop_playback(ui);
+        self.stop_source_playback(ui);
         if let Some(generation) = self.proxy_generation.borrow().as_ref() {
             generation.cancelled.store(true, Ordering::Release);
         }
@@ -1151,6 +1157,7 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn select_media(&self, ui: &PrismStudio, index: i32) {
+        self.stop_source_playback(ui);
         let project = self.project.borrow();
         let Some(project) = project.as_ref() else {
             return;

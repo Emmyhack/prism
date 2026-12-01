@@ -1014,6 +1014,7 @@ impl NativeExportRuntime {
                 Err(error) => ui.set_feedback(error.into()),
             }
         }
+        self.poll_source_playback(ui);
         if self.playing.get() {
             if let Some(started) = self.playback_started.get() {
                 let observed = self
@@ -1236,7 +1237,10 @@ impl NativeExportRuntime {
                     );
                     ui.set_source_frame(frame);
                     ui.set_has_source_frame(true);
-                    if self.source_duration.get() != duration {
+                    // During playback the decoder reports frame times, not the length.
+                    if self.source_playback.borrow().is_none()
+                        && self.source_duration.get() != duration
+                    {
                         self.source_duration.set(duration);
                         self.source_out.set(duration);
                     }

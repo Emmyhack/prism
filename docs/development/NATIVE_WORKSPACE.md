@@ -38,6 +38,11 @@ the interface.
 
 ## Supported interactions
 
+- Play the Source monitor with sound to find In and Out by ear: its Play
+  button, Playback › Play Source, or Space while the Source monitor has focus.
+  It plays the marked range (or the whole clip) and stops at Out; starting
+  Program playback stops it.
+
 - Tools, monitor transports and panel footers use monochrome vector icons for
   selection, razor, trim, slip, slide and rolling edits, frame and edit steps,
   In/Out, Insert, Overwrite, Append, markers, snapping, lock, visibility, safe

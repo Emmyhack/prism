@@ -279,6 +279,37 @@ pub(super) fn montage(ui: &PrismStudio) -> TestResult {
     run(ui, "source.mark_in")?;
     ui.invoke_source_seek(0.75);
     run(ui, "source.mark_out")?;
+    // Listen to the marked range: Source playback runs from In and stops by
+    // itself at Out, and Program playback stops it.
+    ui.invoke_source_seek(0.0);
+    run(ui, "source.play_pause")?;
+    assert!(ui.get_source_playing());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while ui.get_source_playing() {
+        runtime.poll(ui);
+        if Instant::now() > deadline {
+            return Err(format!(
+                "Source playback never reached Out: {}",
+                ui.get_source_timecode()
+            )
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        (runtime.source_position.get().as_seconds_f64() - 3.0).abs() < 0.2,
+        "stopped at Out: {}",
+        runtime.source_position.get().as_seconds_f64()
+    );
+    assert!(ui.get_has_source_frame());
+    run(ui, "source.play_pause")?;
+    assert!(ui.get_source_playing(), "plays again from In");
+    run(ui, "playback.play_pause")?;
+    assert!(
+        !ui.get_source_playing(),
+        "Program playback stops the Source"
+    );
+    run(ui, "playback.play_pause")?;
     runtime.seek_time(ui, seconds(4));
     run(ui, "source.insert")?;
     assert!(

@@ -71,6 +71,7 @@ export component PrismStudio inherits Window {
     in property <string> preview-status: "No sequence loaded";
     in-out property <float> playhead-ratio: 0;
     in-out property <bool> playing: false;
+    in property <bool> source-playing: false;
     in property <bool> playback-buffering: false;
     in property <string> timecode: "00:00:00:00";
     in property <string> duration-label: "00:00:00:00";
@@ -340,6 +341,7 @@ export component PrismStudio inherits Window {
         }
         Menu { title: "Playback";
             MenuItem { title: root.playing ? "Stop" : "Play"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.play_pause"); } }
+            MenuItem { title: root.source-playing ? "Stop Source" : "Play Source"; enabled: root.source-ready; activated => { root.command-invoked("source.play_pause"); } }
             MenuSeparator { }
             MenuItem { title: "Step Back One Frame"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.step_backward"); } }
             MenuItem { title: "Step Forward One Frame"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.step_forward"); } }
@@ -627,7 +629,9 @@ export component PrismStudio inherits Window {
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/mark-in.svg"); label: "Mark In"; hint: "Mark In · I"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_in"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/mark-out.svg"); label: "Mark Out"; hint: "Mark Out · O"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_out"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/fit.svg"); label: "Clear In and Out"; hint: "Clear In and Out: use the full clip"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.clear_marks"); } }
-                        Rectangle { width: 14px; }
+                        Rectangle { width: 10px; }
+                        Action { width: 32px; height: 28px; icon-only: true; icon: root.source-playing ? @image-url("../../../assets/icons/stop.svg") : @image-url("../../../assets/icons/play.svg"); label: root.source-playing ? "Stop Source" : "Play Source"; hint: "Play/Stop the source with sound · Space while the Source monitor has focus"; active: root.source-playing; quiet: true; enabled: root.source-ready; clicked => { root.focused-panel = "upper"; root.command-invoked("source.play_pause"); } }
+                        Rectangle { width: 10px; }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/insert.svg"); label: "Insert"; hint: "Insert at the playhead on the targeted tracks · Comma"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.insert"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/overwrite.svg"); label: "Overwrite"; hint: "Overwrite at the playhead on the targeted tracks · Period"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.overwrite"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/append.svg"); label: "Append"; hint: "Append the marked range to the end of the sequence"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.append"); } }
