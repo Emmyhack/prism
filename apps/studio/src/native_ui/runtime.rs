@@ -598,6 +598,23 @@ impl NativeExportRuntime {
         else {
             return Ok(());
         };
+        self.import_paths(ui, &paths, |name| {
+            rfd::FileDialog::new()
+                .set_title("Save Prism Project")
+                .set_file_name(format!("{name}.prism"))
+                .add_filter("Prism Project", &["prism"])
+                .save_file()
+        })
+    }
+
+    /// Imports `paths` into the open project, or a new one saved where
+    /// `choose_destination` says (given the project name; `None` cancels).
+    pub(super) fn import_paths(
+        &self,
+        ui: &PrismStudio,
+        paths: &[PathBuf],
+        choose_destination: impl FnOnce(&str) -> Option<PathBuf>,
+    ) -> Result<(), String> {
         let mut project = self.project.borrow().clone().unwrap_or_else(|| {
             let name = paths
                 .first()
@@ -608,17 +625,12 @@ impl NativeExportRuntime {
         });
         let mut import_history = Vec::new();
         for path in paths {
-            import_history.push(import_media_into_project(&mut project, &path)?);
+            import_history.push(import_media_into_project(&mut project, path)?);
         }
         let project_path = if let Some(path) = self.project_path.borrow().clone() {
             path
         } else {
-            let Some(path) = rfd::FileDialog::new()
-                .set_title("Save Prism Project")
-                .set_file_name(format!("{}.prism", project.name))
-                .add_filter("Prism Project", &["prism"])
-                .save_file()
-            else {
+            let Some(path) = choose_destination(&project.name) else {
                 return Ok(());
             };
             path

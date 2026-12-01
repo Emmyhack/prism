@@ -285,17 +285,12 @@ impl NativeExportRuntime {
                 .media
                 .get(&clip.media_id)
                 .ok_or_else(|| "Media unavailable".to_owned())?;
-            let metadata = FfprobeInspector::new(media_tool("ffprobe"))
-                .inspect(Path::new(&asset.source_path))
-                .map_err(|e| e.to_string())?;
-            let available = metadata
-                .duration
-                .ok_or_else(|| "Source duration unavailable".to_owned())?;
-            if source_start
+            let end = source_start
                 .checked_add(duration)
-                .map_err(|e| e.to_string())?
-                > available
-            {
+                .map_err(|e| e.to_string())?;
+            // A still image has no length of its own: it can be any duration.
+            let available = super::source_length(Path::new(&asset.source_path))?.unwrap_or(end);
+            if end > available {
                 return Err("The requested trim exceeds the source duration".to_owned());
             }
             if aligned_av_companion_index(project, ui.get_selected_clip_index()).is_some() {
