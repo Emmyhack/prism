@@ -11,7 +11,7 @@ Audio track mute retains its familiar M label.
 
 The shared Action component renders icons at 16px and preserves enabled/disabled,
 active, hover, focus, keyboard and accessible-label behavior. Active tools and
-toggles are tinted with the workspace's blue accent. Tooltips name the operation
+toggles are tinted with the workspace's violet accent. Tooltips name the operation
 and its shortcut. Monitors also use Insert, Overwrite and Append arrows; the header
 uses a workspaces grid and a Progress list.
 

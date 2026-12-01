@@ -1,39 +1,49 @@
-// Shared look and widgets for Prism Studio. The palette and proportions
-// follow the dark, neutral-grey editing interface described in
-// docs/development/UI_FAMILIARITY.md: grey panels on a darker gutter, a single
-// blue accent for focus, selection and the playhead, and small type.
+// Shared look and widgets for Prism Studio. The proportions
+// follow the classic editing layout described in
+// docs/development/UI_FAMILIARITY.md; the colours are Prism's own: graphite
+// panels with a violet accent for focus, selection and the playhead.
 
 export struct LumaScopeColumn { low: float, high: float }
 export global ContextHelp { in-out property <string> text; }
 
 export global Theme {
+    // Prism's own palette: graphite surfaces with a violet accent.
     // Surfaces, darkest first.
-    out property <color> gutter: #121212;
-    out property <color> well: #000000;
-    out property <color> sunken: #1b1b1b;
-    out property <color> panel: #232323;
-    out property <color> raised: #2c2c2c;
-    out property <color> hover: #353535;
-    out property <color> pressed: #3e3e3e;
-    out property <color> divider: #2f2f2f;
-    out property <color> border: #3d3d3d;
+    out property <color> gutter: #17171b;
+    out property <color> well: #0b0b0f;
+    out property <color> sunken: #19191f;
+    out property <color> panel: #202026;
+    out property <color> header: #222227;
+    out property <color> raised: #29292f;
+    out property <color> hover: #35353d;
+    out property <color> pressed: #383343;
+    out property <color> selected: #363047;
+    out property <color> divider: #37373e;
+    out property <color> border: #41414c;
     // Text.
-    out property <color> text: #d6d6d6;
-    out property <color> text-strong: #f0f0f0;
-    out property <color> text-dim: #9b9b9b;
-    out property <color> text-faint: #6b6b6b;
-    // The one accent: focus, selection, playhead, current time, primary buttons.
-    out property <color> accent: #2d8ceb;
-    out property <color> accent-hover: #4b9ff0;
-    out property <color> accent-text: #4aa3ff;
-    // Clip label colours: video lavender, audio green.
-    out property <color> video-clip: #8a83cf;
-    out property <color> video-clip-selected: #aca6e6;
-    out property <color> audio-clip: #2b9a7f;
-    out property <color> audio-clip-selected: #48b99c;
-    out property <color> warning: #e0a548;
-    out property <color> error: #e0605a;
-    out property <color> success: #4fb37f;
+    out property <color> text: #d8d8e0;
+    out property <color> text-strong: #eeeef4;
+    out property <color> text-dim: #92929f;
+    out property <color> text-faint: #6e6e7d;
+    // Violet accent: focus, selection, playhead, current time, primary buttons.
+    out property <color> accent: #9285f5;
+    out property <color> accent-hover: #a59bff;
+    out property <color> accent-text: #c6bdff;
+    out property <color> on-accent: #17141f;
+    // Clips: violet video, green audio.
+    out property <color> video-clip: #4f436a;
+    out property <color> video-clip-selected: #756099;
+    out property <color> video-clip-border: #8d73ad;
+    out property <color> audio-clip: #315e53;
+    out property <color> audio-clip-selected: #477d70;
+    out property <color> audio-clip-border: #539a85;
+    out property <color> clip-text: #e8dff3;
+    out property <color> waveform: #8bcbb8cc;
+    out property <color> marker: #d39b58;
+    out property <color> marker-selected: #f0cf78;
+    out property <color> warning: #d3a577;
+    out property <color> error: #db9b9f;
+    out property <color> success: #8fb9a5;
     out property <length> gap: 3px;
 }
 
@@ -42,7 +52,7 @@ export component ScopePlot inherits Rectangle {
     in property <[float]> histogram;
     in property <[LumaScopeColumn]> waveform;
     in property <[float]> chroma;
-    background: #0d0d0d;
+    background: #101319;
     clip: true;
     if root.mode == 0 : Rectangle { background: transparent;
         for value[index] in root.histogram : Rectangle {
@@ -50,7 +60,7 @@ export component ScopePlot inherits Rectangle {
             y: parent.height - self.height;
             width: Math.max(1px, parent.width / root.histogram.length - 1px);
             height: Math.max(1px, value * parent.height);
-            background: index < 2 || index >= root.histogram.length - 2 ? #d98989cc : #c8c8c8b0;
+            background: index < 2 || index >= root.histogram.length - 2 ? #d98989cc : #9ac8b5cc;
         }
     }
     if root.mode == 1 : Rectangle { background: transparent;
@@ -59,7 +69,7 @@ export component ScopePlot inherits Rectangle {
             y: parent.height * (1 - column.high);
             width: Math.max(1px, parent.width / root.waveform.length);
             height: Math.max(1px, parent.height * (column.high - column.low));
-            background: #7fd28aaa;
+            background: #9ac8b5aa;
         }
     }
     if root.mode == 2 : Rectangle { background: transparent;
@@ -68,18 +78,18 @@ export component ScopePlot inherits Rectangle {
             y: Math.floor(index / 16) * parent.height / 16;
             width: Math.max(1px, parent.width / 16);
             height: Math.max(1px, parent.height / 16);
-            background: #7fd28a;
+            background: #78d7c4;
             opacity: density;
         }
-        Rectangle { x: parent.width / 2; width: 1px; height: parent.height; background: #8b8b8b44; }
-        Rectangle { y: parent.height / 2; width: parent.width; height: 1px; background: #8b8b8b44; }
+        Rectangle { x: parent.width / 2; width: 1px; height: parent.height; background: #8b91a044; }
+        Rectangle { y: parent.height / 2; width: parent.width; height: 1px; background: #8b91a044; }
     }
     if root.mode == 1 : Rectangle { y: parent.height * (1 - 235 / 255); width: parent.width; height: 1px; background: #d9898955; }
     if root.mode == 1 : Rectangle { y: parent.height * (1 - 16 / 255); width: parent.width; height: 1px; background: #d9898955; }
 }
 
 // The scrub bar under a monitor: a time strip with the In/Out range shaded and
-// a blue playhead.
+// a violet playhead.
 export component SourceRangeBar inherits Rectangle {
     in property <float> position;
     in property <float> range-in;
@@ -113,11 +123,11 @@ export component Action inherits Rectangle {
     height: 28px; min-width: root.with-icon ? 64px : 28px;
     // Icon buttons are square-cornered tool buttons; text buttons are pills.
     border-radius: root.icon-only ? 3px : self.height / 2;
-    background: !enabled ? (root.primary ? #2f4256 : transparent) : primary ? (hit.has-hover ? Theme.accent-hover : Theme.accent) : active ? Theme.pressed : hit.has-hover ? Theme.hover : transparent;
+    background: !enabled ? (root.primary ? #3a3550 : transparent) : primary ? (hit.has-hover ? Theme.accent-hover : Theme.accent) : active ? Theme.pressed : hit.has-hover ? Theme.hover : transparent;
     border-width: root.icon-only || root.quiet || root.primary ? 0px : 1px;
-    border-color: !enabled ? #343434 : hit.has-hover ? #6e6e6e : #545454;
-    Image { visible: root.icon-only || root.with-icon; source: root.icon; x: root.icon-only ? (parent.width - 16px) / 2 : root.trailing-icon ? parent.width - 26px : 10px; y: (parent.height - 16px) / 2; width: 16px; height: 16px; image-fit: contain; colorize: !root.enabled ? #5c5c5c : root.primary ? #ffffff : root.active ? Theme.accent-text : hit.has-hover ? Theme.text-strong : #c4c4c4; }
-    Text { visible: !root.icon-only; x: root.with-icon ? (root.trailing-icon ? 12px : 32px) : 8px; width: parent.width - (root.with-icon ? 44px : 16px); overflow: elide; text: root.label; color: !root.enabled ? #5c5c5c : root.primary ? #ffffff : root.active ? Theme.accent-text : Theme.text; font-size: 12px; font-weight: root.primary ? 600 : 400; horizontal-alignment: root.with-icon ? left : center; vertical-alignment: center; }
+    border-color: !enabled ? #2e2e35 : hit.has-hover ? #5a5a66 : #3b3b43;
+    Image { visible: root.icon-only || root.with-icon; source: root.icon; x: root.icon-only ? (parent.width - 16px) / 2 : root.trailing-icon ? parent.width - 26px : 10px; y: (parent.height - 16px) / 2; width: 16px; height: 16px; image-fit: contain; colorize: !root.enabled ? #656570 : root.primary ? Theme.on-accent : root.active ? Theme.accent-text : hit.has-hover ? Theme.text-strong : #c4c4c4; }
+    Text { visible: !root.icon-only; x: root.with-icon ? (root.trailing-icon ? 12px : 32px) : 8px; width: parent.width - (root.with-icon ? 44px : 16px); overflow: elide; text: root.label; color: !root.enabled ? #656570 : root.primary ? Theme.on-accent : root.active ? Theme.accent-text : Theme.text; font-size: 12px; font-weight: root.primary ? 600 : 400; horizontal-alignment: root.with-icon ? left : center; vertical-alignment: center; }
     hit := TouchArea { changed has-hover => { ContextHelp.text = self.has-hover ? root.hint : ""; } enabled: root.enabled; clicked => { button-focus.focus(); root.clicked(); } }
     // Hover tooltip naming the action and its key; icon buttons always get
     // one, text buttons only when they have a hint.
@@ -130,7 +140,7 @@ export component Action inherits Rectangle {
     accessible-role: button; accessible-label: root.hint == "" ? root.label : root.hint;
 }
 
-// A text field. `value` fields are the blue numbers of a property list: no
+// A text field. `value` fields are the violet numbers of a property list: no
 // box until hovered or focused.
 export component Field inherits Rectangle {
     in-out property <string> text;
@@ -151,7 +161,7 @@ export component Field inherits Rectangle {
     border-color: input.has-focus ? Theme.accent : root.value ? transparent : Theme.border;
     Text { x: root.search-field ? 26px : 7px; y: 0px; width: parent.width - (root.search-field ? 34px : 14px); height: parent.height; overflow: elide; visible: root.text == ""; text: root.placeholder-text; color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
     Image { visible: root.search-field; x: 7px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; source: @image-url("../../../assets/icons/search.svg"); colorize: Theme.text-dim; }
-    input := TextInput { x: root.search-field ? 26px : 7px; y: 0px; width: parent.width - (root.search-field ? 34px : 14px); height: parent.height; text <=> root.text; color: !root.enabled ? Theme.text-faint : root.value && !self.has-focus ? Theme.accent-text : Theme.text; font-size: 12px; single-line: true; enabled: root.enabled; vertical-alignment: center; selection-background-color: #2d6fb5; selection-foreground-color: #ffffff; edited => { root.dirty = true; root.edited(); } accepted => { root.dirty = false; root.accepted(); } changed has-focus => { if !self.has-focus && root.value && root.dirty { root.dirty = false; root.accepted(); } } key-pressed(event) => { if event.text == Key.UpArrow { root.navigate(-1); return accept; } if event.text == Key.DownArrow { root.navigate(1); return accept; } return reject; } }
+    input := TextInput { x: root.search-field ? 26px : 7px; y: 0px; width: parent.width - (root.search-field ? 34px : 14px); height: parent.height; text <=> root.text; color: !root.enabled ? Theme.text-faint : root.value && !self.has-focus ? Theme.accent-text : Theme.text; font-size: 12px; single-line: true; enabled: root.enabled; vertical-alignment: center; selection-background-color: #66568f; selection-foreground-color: #ffffff; edited => { root.dirty = true; root.edited(); } accepted => { root.dirty = false; root.accepted(); } changed has-focus => { if !self.has-focus && root.value && root.dirty { root.dirty = false; root.accepted(); } } key-pressed(event) => { if event.text == Key.UpArrow { root.navigate(-1); return accept; } if event.text == Key.DownArrow { root.navigate(1); return accept; } return reject; } }
 }
 
 // Horizontal post-fader level meter with a peak-hold line.
@@ -159,9 +169,9 @@ export component LevelMeter inherits Rectangle {
     in property <float> level;
     in property <float> hold;
     in property <bool> clipped: false;
-    background: #0e0e0e; clip: true;
-    Rectangle { x: 0px; width: parent.width * Math.clamp(root.level, 0, 1); height: parent.height; background: @linear-gradient(90deg, #1f9e3d 0%, #1f9e3d 70%, #d6c728 88%, #d23c2c 100%); }
-    Rectangle { visible: root.hold > 0.001; x: parent.width * Math.clamp(root.hold, 0, 1) - 1px; width: 2px; height: parent.height; background: root.clipped ? #ff4a3a : #e8e8e8; }
+    background: #15151b; clip: true;
+    Rectangle { x: 0px; width: parent.width * Math.clamp(root.level, 0, 1); height: parent.height; background: @linear-gradient(90deg, #4fae7f 0%, #4fae7f 75%, #d6b14b 90%, #d0644f 100%); }
+    Rectangle { visible: root.hold > 0.001; x: parent.width * Math.clamp(root.hold, 0, 1) - 1px; width: 2px; height: parent.height; background: root.clipped ? #ff6b5a : #e5deed; }
     accessible-role: progress-indicator; accessible-label: "Level meter";
 }
 
@@ -170,15 +180,15 @@ export component VerticalMeter inherits Rectangle {
     in property <float> level;
     in property <float> hold;
     in property <bool> clipped: false;
-    background: #0e0e0e; clip: true;
+    background: #15151b; clip: true;
     Rectangle { y: parent.height * (1 - Math.clamp(root.level, 0, 1)); height: parent.height * Math.clamp(root.level, 0, 1); clip: true;
-        Rectangle { y: parent.height - root.height; height: root.height; background: @linear-gradient(0deg, #1f9e3d 0%, #1f9e3d 70%, #d6c728 88%, #d23c2c 100%); }
+        Rectangle { y: parent.height - root.height; height: root.height; background: @linear-gradient(0deg, #4fae7f 0%, #4fae7f 75%, #d6b14b 90%, #d0644f 100%); }
     }
-    Rectangle { visible: root.hold > 0.001; y: parent.height * (1 - Math.clamp(root.hold, 0, 1)); height: 2px; background: root.clipped ? #ff4a3a : #e8e8e8; }
+    Rectangle { visible: root.hold > 0.001; y: parent.height * (1 - Math.clamp(root.hold, 0, 1)); height: 2px; background: root.clipped ? #ff6b5a : #e5deed; }
 }
 
 // One tab across the top of a panel group: grey when behind, white when in
-// front; the focused group's front tab is blue.
+// front; the focused group's front tab is violet.
 export component PanelTab inherits Rectangle {
     in property <string> label;
     in property <string> hint;
@@ -256,16 +266,16 @@ export component EmptyState inherits Rectangle {
 
 export component WaveformStrip inherits Rectangle {
     in property <[float]> peaks;
-    height: 48px; background: #12261f; border-radius: 2px;
-    Rectangle { y: parent.height / 2; width: parent.width; height: 1px; background: #2c5a4b; }
+    height: 48px; background: #171c1b; border-radius: 2px;
+    Rectangle { y: parent.height / 2; width: parent.width; height: 1px; background: #41675d; }
     for peak[index] in root.peaks : Rectangle {
         x: index * root.width / root.peaks.length;
         width: Math.max(1px, root.width / root.peaks.length - 1px);
         height: Math.max(1px, peak * (root.height - 8px));
         y: (root.height - self.height) / 2;
-        background: #5fc3a4;
+        background: #69aa98;
     }
-    if root.peaks.length == 0 : Text { text: "Preparing waveform…"; color: #6f8c82; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+    if root.peaks.length == 0 : Text { text: "Preparing waveform…"; color: #71857f; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
 }
 
 // Right-click menu for a media item. Place it last so it sits above the
@@ -292,7 +302,7 @@ export component MediaMenu {
 export struct PanelTabItem { id: string, label: string, hint: string }
 
 // A docked panel group: tabs across the top, the front panel below. The group
-// with keyboard and pointer focus gets a blue outline.
+// with keyboard and pointer focus gets a violet outline.
 export component PanelGroup inherits Rectangle {
     in property <[PanelTabItem]> tabs;
     in property <string> current;
@@ -300,7 +310,7 @@ export component PanelGroup inherits Rectangle {
     callback select(string);
     background: Theme.panel; border-radius: 3px; clip: true;
     VerticalLayout { spacing: 0px;
-        Rectangle { height: 30px; clip: true;
+        Rectangle { height: 30px; clip: true; background: Theme.header;
             HorizontalLayout { padding-left: 4px; padding-right: 4px; alignment: start;
                 for tab in root.tabs : PanelTab { label: tab.label; hint: tab.hint; active: root.current == tab.id; focused: root.focused; clicked => { root.select(tab.id); } }
             }
@@ -320,7 +330,7 @@ export component TrackToggle inherits Rectangle {
     callback clicked();
     width: 22px; height: 20px; border-radius: 3px;
     background: root.on ? root.on-color : hit.has-hover ? Theme.hover : Theme.raised;
-    Text { text: root.label; color: root.on ? #111111 : Theme.text; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    Text { text: root.label; color: root.on ? Theme.on-accent : Theme.text; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
     hit := TouchArea { clicked => { root.clicked(); } }
     Tooltip { text: @markdown("\{root.hint}"); }
     accessible-role: button; accessible-label: root.hint;
