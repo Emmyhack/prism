@@ -378,9 +378,9 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 "a",
                 false,
                 false,
-                "Track Select",
-                M("Track Select is not implemented yet"),
-                "Multi-clip targeting remains pending",
+                "Track Select Forward tool",
+                T("A"),
+                "Click a clip to select it and everything after it on every track",
             ),
             binding(
                 "h",

@@ -625,6 +625,72 @@ fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     Ok(())
 }
 
+/// Track Select Forward (A): pressing a clip selects it and everything after
+/// it on every track, and the same drag moves them together.
+fn track_select_forward(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_layout_preset("Editing".into());
+    ui.set_snap_enabled(false);
+    ui.set_timeline_zoom(1.0);
+    ui.set_timeline_offset(0.0);
+    for at in [0.25, 0.5] {
+        ui.set_selected_clip_index(i32::try_from(ui.get_timeline_clips().row_count())? - 1);
+        ui.invoke_seek(at);
+        ui.invoke_command_invoked("timeline.split".into());
+    }
+    let starts = |runtime: &NativeExportRuntime| -> Vec<f64> {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map(|sequence| {
+                sequence.tracks[0]
+                    .clips
+                    .iter()
+                    .map(|clip| clip.timeline_start.as_seconds_f64())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let before = starts(runtime);
+    assert_eq!(before.len(), 3, "{}", ui.get_feedback());
+    assert!(ui.invoke_edit_shortcut("a".into(), false, false, false));
+    assert_eq!(ui.get_active_tool(), "A");
+    draw(window, "TIMELINE_CLICKS");
+    // The middle piece spans x ≈ 757-965; drag it 84 px (about 0.1 s) right.
+    drag(window, (861.0, 515.0), (945.0, 515.0));
+    let after = starts(runtime);
+    assert!(
+        (after[0] - before[0]).abs() < 1e-9,
+        "the first piece stays: {after:?}"
+    );
+    let moved = after[1] - before[1];
+    assert!(
+        moved > 0.05 && moved < 0.15,
+        "the middle piece moved: {after:?}"
+    );
+    assert!(
+        (after[2] - before[2] - moved).abs() < 1e-9,
+        "the last piece moved with it: {after:?}"
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    ui.set_active_tool("V".into());
+    ui.set_snap_enabled(true);
+    ui.set_selected_clips("".into());
+    ui.set_selected_clip_index(-1);
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -637,5 +703,6 @@ pub(super) fn exercise(
     ripple_edit_tool(ui, runtime, window)?;
     sequence_in_out_lift_extract(ui, runtime)?;
     jkl_shuttle(ui, runtime)?;
+    track_select_forward(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }
