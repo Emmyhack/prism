@@ -102,19 +102,63 @@ pub(super) fn dissolve_at(
     })
 }
 
-/// Mixes `incoming` over `outgoing` (same size, RGBA) by `weight`.
+/// Mixes `incoming` over `outgoing` (same size, RGBA) by `weight`, in
+/// integer arithmetic (a 1080p frame is 8 million bytes).
 pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
-    let weight = weight.clamp(0.0, 1.0);
-    for (base, over) in outgoing.iter_mut().zip(incoming) {
-        let mixed = f32::from(*base) * (1.0 - weight) + f32::from(*over) * weight;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        {
-            *base = mixed.round().clamp(0.0, 255.0) as u8;
-        }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let over = (weight.clamp(0.0, 1.0) * 256.0).round() as u32;
+    let base = 256 - over;
+    for (out, inc) in outgoing.iter_mut().zip(incoming) {
+        // Rounded: (a*base + b*over + 128) / 256, always within 0-255.
+        let mixed = (u32::from(*out) * base + u32::from(*inc) * over + 128) >> 8;
+        *out = u8::try_from(mixed).unwrap_or(u8::MAX);
     }
 }
 
 impl super::NativeExportRuntime {
+    /// During playback inside a dissolve: requests the next blended frame
+    /// once the previous one has arrived, instead of the continuous
+    /// single-clip decoder. Returns whether the playhead is in a dissolve.
+    pub(super) fn request_dissolve_while_playing(
+        &self,
+        project: &Project,
+        sequence: &Sequence,
+        target: &super::preview::ProgramPreviewTarget,
+        time: RationalTime,
+    ) -> bool {
+        let path_of = |asset: &MediaAsset| {
+            PathBuf::from(if self.use_proxy.get() && self.proxy_is_available(asset) {
+                asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
+            } else {
+                &asset.source_path
+            })
+        };
+        let Some(dissolve) = dissolve_at(
+            project,
+            sequence,
+            time,
+            path_of,
+            |asset| self.source_length_cached(&asset.source_path),
+            self.frame_duration(),
+        ) else {
+            return false;
+        };
+        // A continuous-playback frame in flight is of no use here, so it is
+        // superseded; only a blended frame in flight is waited for.
+        if !self.program_preview.busy.get() || !self.program_preview.blending.get() {
+            self.program_preview.queue_playback_blend(
+                dissolve.outgoing_path,
+                dissolve.outgoing_time,
+                dissolve.outgoing_transform,
+                target.timeline_time,
+                target.titles.clone(),
+                target.canvas,
+                dissolve.blend,
+            );
+        }
+        true
+    }
+
     /// Requests the paused Program frame for `target`; inside a dissolve it
     /// blends the outgoing and incoming clips.
     pub(super) fn request_paused_program(

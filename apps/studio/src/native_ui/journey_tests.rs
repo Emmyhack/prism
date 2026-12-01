@@ -351,6 +351,37 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
         std::thread::sleep(Duration::from_millis(10));
     }
 
+    // Playing through the intro dissolve (4-4.5 s) shows blended frames and
+    // carries on into the main take.
+    runtime.seek_time(ui, RationalTime::new(7, 2)?);
+    run(ui, "playback.play_pause")?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let (mut blended, mut was_busy) = (0, false);
+    while runtime.playhead.get() < RationalTime::new(11, 2)? {
+        runtime.poll(ui);
+        let busy = runtime.program_preview.busy.get();
+        let playhead = runtime.playhead.get();
+        let inside = playhead >= seconds(4) && playhead < RationalTime::new(9, 2)?;
+        if inside && was_busy && !busy {
+            blended += 1;
+        }
+        was_busy = busy;
+        if !ui.get_playing() || Instant::now() > deadline {
+            return Err(format!("playback stopped in the dissolve: {}", ui.get_feedback()).into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    run(ui, "playback.play_pause")?;
+    eprintln!("blended frames during a 0.5 s dissolve: {blended}");
+    // An optimised build (as testers run Studio) shows about 10 blended
+    // frames a second; an unoptimised test build is too slow to count on.
+    if !cfg!(debug_assertions) {
+        assert!(
+            blended >= 3,
+            "only {blended} blended frames in a 0.5 s dissolve"
+        );
+    }
+
     // 4. A title over the opening and a chapter marker.
     runtime.seek_time(ui, seconds(0));
     run(ui, "timeline.add_title")?;

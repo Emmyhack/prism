@@ -1379,7 +1379,16 @@ impl NativeExportRuntime {
             })
         });
         if let Some(target) = target {
-            if self.playing.get() {
+            let in_dissolve = self.playing.get()
+                && project
+                    .as_ref()
+                    .zip(sequence)
+                    .is_some_and(|(project, sequence)| {
+                        self.request_dissolve_while_playing(project, sequence, &target, time)
+                    });
+            if in_dissolve {
+                // Blended frames are requested one at a time above.
+            } else if self.playing.get() {
                 // Keep the last completed frame visible while the next one decodes.
                 // The continuous decoder bakes one transform into its session, so
                 // keyframed motion during playback remains an open question.
