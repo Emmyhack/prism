@@ -223,7 +223,7 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "tool.V" | "tool.A" | "tool.C" | "tool.T" | "tool.B" | "tool.Y" | "tool.U"
-            | "tool.R" => {
+            | "tool.R" | "tool.H" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_active_tool(command.trim_start_matches("tool.").into());
                 Ok(())

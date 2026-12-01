@@ -393,6 +393,17 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "tool.H",
+            "Hand tool",
+            "Drag the timeline to pan it",
+            if ui.get_keyboard_preset() == "Premiere" {
+                "H"
+            } else {
+                ""
+            },
+            true,
+        ),
+        (
             "tool.B",
             "Ripple Edit tool",
             "Drag an edit to trim and shift everything after it",

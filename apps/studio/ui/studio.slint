@@ -1083,6 +1083,7 @@ export component PrismStudio inherits Window {
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/razor.svg"); label: "Razor Tool"; hint: "Razor Tool · C"; active: root.active-tool == "C"; quiet: true; clicked => { root.active-tool = "C"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/slip.svg"); label: "Slip Tool"; hint: "Slip Tool · Y"; active: root.active-tool == "Y"; quiet: true; clicked => { root.active-tool = "Y"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/slide.svg"); label: "Slide Tool"; hint: "Slide Tool · U"; active: root.active-tool == "U"; quiet: true; clicked => { root.active-tool = "U"; } }
+                    Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/hand.svg"); label: "Hand Tool"; hint: "Hand Tool · H: drag the timeline to pan it"; active: root.active-tool == "H"; quiet: true; clicked => { root.active-tool = "H"; } }
                 }
             }
             // Timeline: playhead timecode and settings over the track headers,
@@ -1139,6 +1140,8 @@ export component PrismStudio inherits Window {
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; height: 4px; background: Theme.gutter; }
                         }
                         lanes-area := Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
+                            // Where the timeline view started when a Hand drag began.
+                            property <float> hand-origin;
                             // Ruler: timecodes, markers and the playhead head.
                             Rectangle { x: 0px; y: 0px; width: parent.width; height: timeline-panel.ruler-h; background: Theme.panel;
                                 for label[index] in root.ruler-labels : Text { visible: index == 0 || index == 2 || index == 5 || (parent.width >= 700px && index != 4) || parent.width >= 1000px; x: Math.min(index * parent.width / 5 + 4px, parent.width - 70px); y: 22px; height: 14px; text: label; color: Theme.text-dim; font-size: 10px; font-family: "monospace"; }
@@ -1226,6 +1229,17 @@ export component PrismStudio inherits Window {
                             }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: 0px; width: 1px; height: parent.height; background: Theme.accent; }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: timeline-panel.ruler-h - 14px; width: 11px; height: 12px; border-radius: 2px; background: Theme.accent; }
+                            // Hand tool: a layer over the lanes that pans the view.
+                            if root.active-tool == "H" : TouchArea {
+                                mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                                pointer-event(event) => { if event.kind == PointerEventKind.down { keyboard.focus(); root.focused-panel = "timeline"; lanes-area.hand-origin = root.timeline-offset; } }
+                                moved => {
+                                    if self.pressed && root.timeline-zoom > 1 {
+                                        root.timeline-offset = Math.max(0, Math.min(1 - 1 / root.timeline-zoom, lanes-area.hand-origin - (self.mouse-x - self.pressed-x) / self.width / root.timeline-zoom));
+                                        root.view-changed();
+                                    }
+                                }
+                            }
                             if root.clip-count == 0 : Text { y: timeline-panel.ruler-h + 30px; width: parent.width; text: "Import media to create a sequence"; color: Theme.text-faint; font-size: 12px; horizontal-alignment: center; }
                         }
                     }

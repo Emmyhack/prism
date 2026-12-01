@@ -387,8 +387,8 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 false,
                 "Hand tool",
-                M("The Hand tool is not implemented yet"),
-                "Use the timeline navigation bar",
+                T("H"),
+                "Drag the timeline to pan it",
             ),
             binding(
                 "p",
