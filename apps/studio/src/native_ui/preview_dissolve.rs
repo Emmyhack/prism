@@ -1,0 +1,306 @@
+//! Program preview inside a dissolve: the frame is a blend of the outgoing
+//! and incoming clips by the dissolve's progress, as export renders it.
+
+use prism_project::{ClipTransform, MediaAsset, Project, Sequence, TrackKind};
+use prism_timeline::RationalTime;
+use std::path::PathBuf;
+
+/// The incoming side of a dissolve to blend over the Program frame.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PreviewBlend {
+    pub(super) path: PathBuf,
+    pub(super) time: RationalTime,
+    pub(super) transform: ClipTransform,
+    /// Share of the incoming frame, 0 at the dissolve's start to 1 at its end.
+    pub(super) weight: f32,
+}
+
+/// What the Program monitor shows at `time` inside a dissolve on the first
+/// visible video track with a clip there (the track Program preview uses):
+/// the outgoing clip's source time and transform, and the incoming blend.
+/// Times past a clip's media are held on its edge frame, as export does.
+#[derive(Debug, PartialEq)]
+pub(super) struct DissolveFrame {
+    pub(super) outgoing_path: PathBuf,
+    pub(super) outgoing_time: RationalTime,
+    pub(super) outgoing_transform: ClipTransform,
+    pub(super) blend: PreviewBlend,
+}
+
+pub(super) fn dissolve_at(
+    project: &Project,
+    sequence: &Sequence,
+    time: RationalTime,
+    mut media_path: impl FnMut(&MediaAsset) -> PathBuf,
+    mut length: impl FnMut(&MediaAsset) -> Option<RationalTime>,
+    frame: RationalTime,
+) -> Option<DissolveFrame> {
+    let track = sequence
+        .tracks
+        .iter()
+        .filter(|track| track.visible && track.kind == TrackKind::Video)
+        .find(|track| {
+            track.clips.iter().any(|clip| {
+                clip.timeline_start
+                    .checked_add(clip.source_duration)
+                    .is_ok_and(|end| clip.timeline_start <= time && time < end)
+            })
+        })?;
+    sequence.transitions.iter().find_map(|transition| {
+        let outgoing = track
+            .clips
+            .iter()
+            .find(|clip| clip.id == transition.outgoing_clip)?;
+        let incoming = track
+            .clips
+            .iter()
+            .find(|clip| clip.id == transition.incoming_clip)?;
+        let handles = transition.handles().ok()?;
+        let cut = incoming.timeline_start;
+        let start = cut.checked_sub(handles.before_cut).ok()?;
+        let end = start.checked_add(transition.duration).ok()?;
+        if time < start || time >= end {
+            return None;
+        }
+        let outgoing_asset = project.media.get(&outgoing.media_id)?;
+        let incoming_asset = project.media.get(&incoming.media_id)?;
+        // Source times, held on the last or first frame past the media.
+        let mut outgoing_time = outgoing
+            .source_start
+            .checked_add(time.checked_sub(outgoing.timeline_start).ok()?)
+            .ok()?;
+        if let Some(length) = length(outgoing_asset) {
+            let last = length.checked_sub(frame).ok()?.max(RationalTime::ZERO);
+            outgoing_time = outgoing_time.min(last);
+        }
+        let incoming_time = incoming
+            .source_start
+            .checked_add(time.checked_sub(cut).ok()?)
+            .ok()?
+            .max(RationalTime::ZERO);
+        let clip_local = |clip: &prism_project::Clip| {
+            time.checked_sub(clip.timeline_start)
+                .unwrap_or(RationalTime::ZERO)
+                .max(RationalTime::ZERO)
+                .min(clip.source_duration)
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let weight = (time.checked_sub(start).ok()?.as_seconds_f64()
+            / transition.duration.as_seconds_f64())
+        .clamp(0.0, 1.0) as f32;
+        Some(DissolveFrame {
+            outgoing_path: media_path(outgoing_asset),
+            outgoing_time,
+            outgoing_transform: project.evaluate_clip_transform(outgoing, clip_local(outgoing)),
+            blend: PreviewBlend {
+                path: media_path(incoming_asset),
+                time: incoming_time,
+                transform: project.evaluate_clip_transform(incoming, clip_local(incoming)),
+                weight,
+            },
+        })
+    })
+}
+
+/// Mixes `incoming` over `outgoing` (same size, RGBA) by `weight`.
+pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
+    let weight = weight.clamp(0.0, 1.0);
+    for (base, over) in outgoing.iter_mut().zip(incoming) {
+        let mixed = f32::from(*base) * (1.0 - weight) + f32::from(*over) * weight;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            *base = mixed.round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+impl super::NativeExportRuntime {
+    /// Requests the paused Program frame for `target`; inside a dissolve it
+    /// blends the outgoing and incoming clips.
+    pub(super) fn request_paused_program(
+        &self,
+        project: &Project,
+        sequence: &Sequence,
+        target: super::preview::ProgramPreviewTarget,
+        time: RationalTime,
+    ) {
+        let path_of = |asset: &MediaAsset| {
+            PathBuf::from(if self.use_proxy.get() && self.proxy_is_available(asset) {
+                asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
+            } else {
+                &asset.source_path
+            })
+        };
+        let dissolve = dissolve_at(
+            project,
+            sequence,
+            time,
+            path_of,
+            |asset| self.source_length_cached(&asset.source_path),
+            self.frame_duration(),
+        );
+        if let Some(dissolve) = dissolve {
+            self.program_preview.request_program_blend(
+                dissolve.outgoing_path,
+                dissolve.outgoing_time,
+                dissolve.outgoing_transform,
+                target.timeline_time,
+                target.titles,
+                target.canvas,
+                Some(dissolve.blend),
+            );
+        } else {
+            self.program_preview.request_program(
+                target.path,
+                target.source_time,
+                target.evaluated_transform,
+                target.timeline_time,
+                target.titles,
+                target.canvas,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{blend_rgba, dissolve_at};
+    use prism_commands::{Command, CommandEngine};
+    use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId, TransitionId};
+    use prism_project::{Project, TrackKind, TransitionAlignment, TransitionKind};
+    use prism_timeline::RationalTime;
+    use std::path::PathBuf;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn s(seconds: i64) -> RationalTime {
+        RationalTime::from_integer(seconds)
+    }
+
+    /// Two 2 s clips using whole 2 s files, cut at 2 s, with a 1 s dissolve.
+    fn project(
+        alignment: TransitionAlignment,
+    ) -> Result<(Project, SequenceId), Box<dyn std::error::Error>> {
+        let mut project = Project::new("Dissolve");
+        let (red, blue, sequence, track) = (
+            MediaAssetId::new(),
+            MediaAssetId::new(),
+            SequenceId::new(),
+            TrackId::new(),
+        );
+        let (first, second) = (ClipId::new(), ClipId::new());
+        let mut commands = vec![
+            Command::ImportMedia {
+                id: red,
+                source_path: "/media/red.mp4".to_owned(),
+            },
+            Command::ImportMedia {
+                id: blue,
+                source_path: "/media/blue.mp4".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id: sequence,
+                id: track,
+                kind: TrackKind::Video,
+            },
+        ];
+        for (id, media, start, source) in [(first, red, 0, 0), (second, blue, 2, 1)] {
+            commands.push(Command::InsertClip {
+                sequence_id: sequence,
+                track_id: track,
+                id,
+                media_id: media,
+                timeline_start: s(start),
+                source_start: s(source),
+                source_duration: s(2),
+            });
+        }
+        commands.push(Command::AddTransition {
+            sequence_id: sequence,
+            id: TransitionId::new(),
+            outgoing_clip: first,
+            incoming_clip: second,
+            duration: s(1),
+            alignment,
+            kind: TransitionKind::Dissolve,
+        });
+        CommandEngine::execute_transaction(&mut project, "Build", commands)?;
+        Ok((project, sequence))
+    }
+
+    #[test]
+    fn a_frame_inside_a_dissolve_blends_both_clips_by_progress() -> TestResult {
+        let (project, sequence_id) = project(TransitionAlignment::Centered)?;
+        let sequence = project
+            .sequences
+            .get(&sequence_id)
+            .ok_or("missing sequence")?;
+        let frame = RationalTime::new(1, 30)?;
+        let path = |asset: &prism_project::MediaAsset| PathBuf::from(&asset.source_path);
+        // The red file is 2 s long; the blue one 3 s.
+        let length = |asset: &prism_project::MediaAsset| {
+            Some(if asset.source_path.contains("red") {
+                s(2)
+            } else {
+                s(3)
+            })
+        };
+        // Centred 1 s dissolve: 1.5 s to 2.5 s.
+        assert!(
+            dissolve_at(
+                &project,
+                sequence,
+                RationalTime::new(7, 5)?,
+                path,
+                length,
+                frame
+            )
+            .is_none()
+        );
+        let middle = dissolve_at(&project, sequence, s(2), path, length, frame)
+            .ok_or("no dissolve at the cut")?;
+        assert_eq!(middle.outgoing_path, PathBuf::from("/media/red.mp4"));
+        assert_eq!(middle.blend.path, PathBuf::from("/media/blue.mp4"));
+        assert!((middle.blend.weight - 0.5).abs() < 1e-6);
+        // Red has no media after 2 s: held on its last frame.
+        assert_eq!(middle.outgoing_time, s(2).checked_sub(frame)?);
+        // Blue starts 1 s into its file, so half a second before the cut is 0.5 s.
+        let early = dissolve_at(
+            &project,
+            sequence,
+            RationalTime::new(3, 2)?,
+            path,
+            length,
+            frame,
+        )
+        .ok_or("no dissolve")?;
+        assert_eq!(early.blend.time, RationalTime::new(1, 2)?);
+        assert!(early.blend.weight.abs() < 1e-6);
+        assert!(
+            dissolve_at(
+                &project,
+                sequence,
+                RationalTime::new(5, 2)?,
+                path,
+                length,
+                frame
+            )
+            .is_none()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn blending_mixes_pixels_by_weight() {
+        let mut red = vec![255, 0, 0, 255];
+        blend_rgba(&mut red, &[0, 0, 255, 255], 0.5);
+        assert_eq!(red, vec![128, 0, 128, 255]);
+        let mut unchanged = vec![10, 20, 30, 255];
+        blend_rgba(&mut unchanged, &[200, 200, 200, 255], 0.0);
+        assert_eq!(unchanged, vec![10, 20, 30, 255]);
+    }
+}

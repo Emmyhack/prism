@@ -336,6 +336,20 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
     );
     select(ui, clip_at(&runtime, "V1", seconds(9))?);
     run(ui, "timeline.toggle_dissolve")?;
+    // Paused inside the intro dissolve, Program shows a blended frame.
+    runtime.seek_time(ui, RationalTime::new(41, 10)?);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ui.get_has_program_frame() {
+        runtime.poll(ui);
+        if Instant::now() > deadline || ui.get_preview_status().contains("unavailable") {
+            return Err(format!(
+                "no Program frame inside the dissolve: {}",
+                ui.get_feedback()
+            )
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 
     // 4. A title over the opening and a chapter marker.
     runtime.seek_time(ui, seconds(0));
