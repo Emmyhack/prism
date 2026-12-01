@@ -20,7 +20,7 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 | Header | Prism mark, Home, then Import, Edit and Export as text tabs (the current one bold and underlined); the project name centred; Commands, Workspaces and Progress buttons at the right. The menus (File, Edit, Clip, Sequence, Markers, Playback, View, Window, Help) are in the system menu bar on macOS and above the header elsewhere. |
 | Panels | Graphite panels on a darker gutter (Prism's own colours, violet accent), grouped with text tabs. The group that last took a click has a violet outline and a violet front tab. Tabs shrink and elide in narrow groups; the front tab keeps its full name. |
 | Edit, top row | Left: a group with **Source**, **Effect Controls**, **Audio Track Mixer** and **Scopes** (and **Keyboard Shortcuts** while open). Right: **Program**. Each monitor shows the current time in violet at the left, the duration at the right, a scrub bar, and a centred button row. |
-| Edit, bottom row | **Project** group (Project, Markers, Info, History, Progress), a vertical **Tools** strip, the **Timeline**, and **Audio Meters** at the right edge. |
+| Edit, bottom row | **Project** group (Project, Markers, Info, History, Progress), a vertical **Tools** strip, the **Timeline**, and **Audio Meters** (left and right channels) at the right edge. |
 | Assembly | Window › Workspaces › Assembly, or the header's Workspaces button, gives the Project group the full height at the left. |
 | Source buttons | Mark In, Mark Out, Clear In and Out, then Insert, Overwrite and Append. |
 | Program buttons | Add Marker, Mark In, Mark Out; Go to Previous Edit, Step Back, Play/Stop, Step Forward, Go to Next Edit; Lift, Extract, Export Frame, Safe Margins. The marked sequence range shows on the Program scrub bar and the timeline ruler. |
@@ -48,8 +48,7 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 These are features of the reference layout that Prism does not have yet, so
 the interface does not pretend to have them: panel menus (≡) and free docking,
 floating and maximised panels; a Media Browser (Import uses the system file
-picker); separate left and right meters (the meter
-shows the mix level); Track Select, Rate Stretch, Pen and Hand tools; and
+picker); Track Select, Rate Stretch, Pen and Hand tools; and
 faster J/L shuttle speeds (J plays backward, picture only, and L forward, at
 normal speed). They are tracked in `docs/FEATURE_STATUS.md`.
 

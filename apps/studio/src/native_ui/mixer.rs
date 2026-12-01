@@ -25,6 +25,8 @@ const METER_FLOOR_DB: f32 = -60.0;
 pub(super) struct MeterHolds {
     tracks: BTreeMap<TrackId, PeakHold>,
     master: PeakHold,
+    master_left: PeakHold,
+    master_right: PeakHold,
 }
 
 /// Maps an amplitude to the 0-1 meter scale.
@@ -237,6 +239,18 @@ impl NativeExportRuntime {
         let master_held = holds.master.update(master_peak, now);
         ui.set_master_level(meter_position(master_peak));
         ui.set_master_hold(meter_position(master_held));
+        // Left and right separately, for the Audio Meters panel.
+        let (left, right) = snapshot.as_ref().map_or((0.0, 0.0), |snapshot| {
+            (snapshot.master.peak_left, snapshot.master.peak_right)
+        });
+        let (left_held, right_held) = (
+            holds.master_left.update(left, now),
+            holds.master_right.update(right, now),
+        );
+        ui.set_master_level_left(meter_position(left));
+        ui.set_master_level_right(meter_position(right));
+        ui.set_master_hold_left(meter_position(left_held));
+        ui.set_master_hold_right(meter_position(right_held));
         if master_held >= 1.0 {
             ui.set_master_clipped(true);
         }
