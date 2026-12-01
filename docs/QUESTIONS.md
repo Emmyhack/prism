@@ -469,3 +469,64 @@ entries, with entries for missing files shown as missing rather than removed;
 with a "Clear recent projects" item in the File menu, because a recent list is
 expected and the paths stay on the user's machine. It needs no new dependency.
 
+
+## Clip speed and the Rate Stretch tool
+
+Open, 2026-12-01. Clip speed is the last large gap in the reference toolset:
+the Rate Stretch tool (R in the standard keyboard layout, reserved today),
+Clip › Speed/Duration, and slow or fast motion in export. Prism has no clip
+speed at all, so this touches the saved project format, every edit command,
+the exporter, playback, Program preview, the audio mix and the scripting
+protocol. `source_duration` (today both the source range and the timeline
+length of a clip) appears 317 times across 73 files. These choices shape all
+of it, so they are settled before any code.
+
+1. **How speed is stored.** (a) A `speed` field on each clip, an exact
+   rational (1/2 for 50 %, 2 for 200 %), with the clip's timeline length
+   derived as `source_duration / speed`; (b) a separate `timeline_duration`
+   field, with speed implied. Recommendation: (a). It keeps one source of
+   truth and exact arithmetic, and older projects migrate with speed 1, so
+   they open unchanged. It is a project schema change (the version goes up).
+
+2. **Range of speeds.** Recommendation: 10 % to 1000 % (1/10 to 10),
+   forward only. Reverse playback is a separate feature with its own decoding
+   cost.
+
+3. **Audio pitch.** (a) Keep pitch (FFmpeg `atempo`, built into every
+   standard FFmpeg build, LGPL, so ADR-012 is unaffected); (b) let pitch
+   follow speed (resampling, the "tape" effect); (c) both, with a "Maintain
+   pitch" toggle per clip. `rubberband` sounds better but is GPL and not in
+   the usual builds. Recommendation: (a) now, (c) later if testers ask.
+   Speech stays intelligible at podcast speed-ups, which is the common case.
+
+4. **Picture at non-1× speeds.** (a) Nearest source frame (frames repeat when
+   slowed, skip when sped up); (b) frame blending; (c) optical-flow
+   interpolation. Recommendation: (a), as the default in other editors; (b)
+   and (c) are later quality options.
+
+5. **What the Rate Stretch tool changes.** Dragging a clip edge with it keeps
+   the same source range and changes speed so the clip fills the new length,
+   as in other editors. Recommendation: as described; later clips do not move
+   (like Trim), and a gap or overlap is refused like any trim. Speed/Duration
+   offers the same as a number, plus an optional "Ripple edit, shifting
+   trailing clips".
+
+6. **Keyframes, fades and transitions on a re-timed clip.** Keyframe times are
+   clip-local timeline times today. Recommendation: scale them with the speed
+   change so each keyframe stays on the same source frame; scale fades the
+   same way; keep transitions but shorten them if the clip becomes shorter
+   than the transition.
+
+7. **Linked picture and sound.** Recommendation: changing one member's speed
+   changes every linked member by the same amount, as other edits do, so sync
+   holds.
+
+8. **Order of work.** Recommendation, one PR each: (1) model, migration and
+   engine commands (`SetClipSpeed`), with every edit and validation using the
+   derived timeline length; (2) export of re-timed picture and audio, with a
+   real-media test that a 2× clip exports at half length in sync; (3) playback
+   and Program preview; (4) the Rate Stretch tool and Speed/Duration in
+   Studio; (5) the scripting protocol and SDKs.
+
+Your call on 1 to 7 (or "go with the recommendations") decides the design;
+nothing is built until then.
