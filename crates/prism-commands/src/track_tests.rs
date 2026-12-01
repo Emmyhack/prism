@@ -215,3 +215,116 @@ fn locked_and_missing_tracks_are_refused() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_clip_moves_to_another_track_keeping_its_identity() -> TestResult {
+    let mut fixture = fixture()?;
+    let upper = TrackId::new();
+    CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Add track",
+        vec![Command::CreateTrack {
+            sequence_id: fixture.sequence_id,
+            id: upper,
+            kind: TrackKind::Video,
+        }],
+    )?;
+    let move_a = |to: TrackId, start: i64| Command::MoveClipToTrack {
+        sequence_id: fixture.sequence_id,
+        clip_id: fixture.clips[0],
+        from_track_id: fixture.video,
+        to_track_id: to,
+        timeline_start: s(start),
+    };
+    // Video cannot go to an audio track.
+    let wrong_kind = CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Move",
+        vec![move_a(fixture.audio, 0)],
+    );
+    assert!(matches!(wrong_kind, Err(CommandError::TrackKindMismatch)));
+    let outcome =
+        CommandEngine::execute_transaction(&mut fixture.project, "Move", vec![move_a(upper, 1)])?;
+    assert_eq!(
+        outcome.events,
+        [Event::ClipMovedToTrack {
+            id: fixture.clips[0],
+            track_id: upper,
+            timeline_start: s(1),
+        }]
+    );
+    let sequence = fixture
+        .project
+        .sequences
+        .get(&fixture.sequence_id)
+        .ok_or("missing sequence")?;
+    let on = |track: TrackId| -> Vec<ClipId> {
+        sequence
+            .tracks
+            .iter()
+            .find(|candidate| candidate.id == track)
+            .map(|candidate| candidate.clips.iter().map(|clip| clip.id).collect())
+            .unwrap_or_default()
+    };
+    assert_eq!(on(upper), [fixture.clips[0]]);
+    assert_eq!(on(fixture.video), [fixture.clips[1]]);
+    assert!(
+        sequence.transitions.is_empty(),
+        "the dissolve joined A and B"
+    );
+    assert!(
+        fixture.project.link_of_clip(fixture.clips[0]).is_some(),
+        "A keeps its link to X"
+    );
+    // Overlap on the destination is refused: B occupies 2-4 on the video track.
+    let overlap = CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Move",
+        vec![Command::MoveClipToTrack {
+            sequence_id: fixture.sequence_id,
+            clip_id: fixture.clips[0],
+            from_track_id: upper,
+            to_track_id: fixture.video,
+            timeline_start: s(3),
+        }],
+    );
+    assert!(matches!(overlap, Err(CommandError::ClipOverlap)));
+    outcome.undo.apply(&mut fixture.project)?;
+    assert!(fixture.project.link_of_clip(fixture.clips[0]).is_some());
+    Ok(())
+}
+
+#[test]
+fn moves_off_or_onto_locked_tracks_are_refused() -> TestResult {
+    let mut fixture = fixture()?;
+    let upper = TrackId::new();
+    CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Add locked track",
+        vec![
+            Command::CreateTrack {
+                sequence_id: fixture.sequence_id,
+                id: upper,
+                kind: TrackKind::Video,
+            },
+            Command::SetTrackLocked {
+                sequence_id: fixture.sequence_id,
+                track_id: upper,
+                locked: true,
+            },
+        ],
+    )?;
+    let result = CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Move",
+        vec![Command::MoveClipToTrack {
+            sequence_id: fixture.sequence_id,
+            clip_id: fixture.clips[1],
+            from_track_id: fixture.video,
+            to_track_id: upper,
+            timeline_start: s(6),
+        }],
+    );
+    assert!(matches!(result, Err(CommandError::TrackLocked)));
+    Ok(())
+}

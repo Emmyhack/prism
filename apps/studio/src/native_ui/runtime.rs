@@ -347,6 +347,16 @@ impl NativeExportRuntime {
             "timeline.toggle_dissolve" => self.toggle_dissolve(ui),
             "timeline.duplicate" => self.duplicate_clip(ui),
             "timeline.track_up" => self.change_track(ui, ui.get_selected_track_index(), "raise"),
+            "timeline.clip_track_up" | "timeline.clip_track_down" => self.move_clip_rows(
+                ui,
+                ui.get_selected_clip_index(),
+                if command == "timeline.clip_track_up" {
+                    -1
+                } else {
+                    1
+                },
+                RationalTime::ZERO,
+            ),
             "timeline.add_video_track" => self.add_track(ui, TrackKind::Video),
             "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
