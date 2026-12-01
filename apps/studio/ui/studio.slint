@@ -350,6 +350,8 @@ export component PrismStudio inherits Window {
         }
         Menu { title: "Playback";
             MenuItem { title: root.playing ? "Stop" : "Play"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.play_pause"); } }
+            MenuItem { title: "Play Backward"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.reverse"); } }
+            MenuItem { title: "Play Forward"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.forward"); } }
             MenuItem { title: root.source-playing ? "Stop Source" : "Play Source"; enabled: root.source-ready; activated => { root.command-invoked("source.play_pause"); } }
             MenuSeparator { }
             MenuItem { title: "Step Back One Frame"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.step_backward"); } }

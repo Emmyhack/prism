@@ -48,10 +48,10 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 These are features of the reference layout that Prism does not have yet, so
 the interface does not pretend to have them: panel menus (≡) and free docking,
 floating and maximised panels; a Media Browser (Import uses the system file
-picker); an Export Frame button; separate left
-and right meters (the meter shows the mix level); Track Select,
-Rate Stretch, Pen, Hand and Type tools; J/K/L shuttle; and dragging media onto
-the timeline. They are tracked in `docs/FEATURE_STATUS.md`.
+picker); an Export Frame button; separate left and right meters (the meter
+shows the mix level); Track Select, Rate Stretch, Pen and Hand tools; and
+faster J/L shuttle speeds (J plays backward, picture only, and L forward, at
+normal speed). They are tracked in `docs/FEATURE_STATUS.md`.
 
 ## Evidence
 

@@ -588,6 +588,43 @@ fn sequence_in_out_lift_extract(ui: &PrismStudio, runtime: &NativeExportRuntime)
     Ok(())
 }
 
+/// J plays backward (picture only), K stops, L plays forward; pressing L
+/// again says faster speeds are not built.
+fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let start = prism_timeline::RationalTime::new(4, 5)?;
+    runtime.seek_time(ui, start);
+    assert!(ui.invoke_edit_shortcut("j".into(), false, false, false));
+    assert!(ui.get_playing());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while runtime.playhead.get() >= prism_timeline::RationalTime::new(3, 5)? {
+        runtime.poll(ui);
+        if std::time::Instant::now() > deadline {
+            return Err(format!("J never moved the playhead back: {}", ui.get_timecode()).into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
+    assert!(!ui.get_playing(), "K stops reverse playback");
+    let stopped = runtime.playhead.get();
+    runtime.poll(ui);
+    assert_eq!(
+        runtime.playhead.get(),
+        stopped,
+        "the playhead stays where K stopped it"
+    );
+    assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
+    assert!(ui.get_playing());
+    assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
+    assert!(
+        ui.get_feedback().contains("faster shuttle"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
+    assert!(!ui.get_playing());
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -599,5 +636,6 @@ pub(super) fn exercise(
     drag_media_to_timeline(ui, runtime, window)?;
     ripple_edit_tool(ui, runtime, window)?;
     sequence_in_out_lift_extract(ui, runtime)?;
+    jkl_shuttle(ui, runtime)?;
     track_names_and_order(ui, runtime)
 }

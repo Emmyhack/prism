@@ -19,7 +19,8 @@ you saw.
   for every project (H.264 and H.265 video, voice-like audio, music, a logo
   PNG and a screen-recording-like clip). Stand-ins find mechanical problems;
   real footage finds the rest.
-- Useful keys (Premiere preset): Space play/pause, ⌘/Ctrl K split at the
+- Useful keys (Premiere preset): Space play/pause, J/K/L backward (picture
+  only), stop and forward, ⌘/Ctrl K split at the
   playhead, Backspace ripple delete, M marker, ⌘/Ctrl C / X / V copy, cut and
   paste (overwrite), ⇧V paste insert, ⌘/Ctrl Z undo, ⇧⌘/Ctrl Z redo, V/C/T/B/Y/U/N
   select, razor, trim, ripple edit, slip, slide and roll tools. I and O mark In and
