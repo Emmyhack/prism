@@ -843,8 +843,12 @@ impl NativeExportRuntime {
         index: i32,
         action: &str,
     ) -> Result<(), String> {
-        if action == "target" {
-            return self.toggle_track_target(ui, index);
+        match action {
+            "target" => return self.toggle_track_target(ui, index),
+            "delete" => return self.delete_track(ui, index),
+            "add-video" => return self.add_track(ui, TrackKind::Video),
+            "add-audio" => return self.add_track(ui, TrackKind::Audio),
+            _ => {}
         }
         let (operation, selected_clip_id) = {
             let project = self.project.borrow();

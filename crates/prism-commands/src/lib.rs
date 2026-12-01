@@ -134,6 +134,14 @@ pub enum Command {
         /// Accepted media kind.
         kind: TrackKind,
     },
+    /// Removes a track with its clips, the transitions and links that use
+    /// those clips, and its mix settings. Locked tracks are refused.
+    DeleteTrack {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Track to remove.
+        track_id: TrackId,
+    },
     /// Changes whether a track accepts editing mutations.
     SetTrackLocked {
         /// Owning sequence.
@@ -577,6 +585,15 @@ pub enum Event {
         sequence_id: SequenceId,
         /// Removed transition identifier.
         id: TransitionId,
+    },
+    /// A track was deleted with its clips.
+    TrackDeleted {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Deleted track.
+        id: TrackId,
+        /// Clips removed with it.
+        clip_count: usize,
     },
     /// A track was created.
     TrackCreated {
@@ -1100,6 +1117,10 @@ impl CommandEngine {
                 id,
                 kind,
             } => create_track(project, sequence_id, id, kind),
+            Command::DeleteTrack {
+                sequence_id,
+                track_id,
+            } => tracks::delete_track(project, sequence_id, track_id),
             Command::SetTrackLocked {
                 sequence_id,
                 track_id,
@@ -1408,6 +1429,7 @@ mod lift;
 mod linked_edit;
 mod links;
 mod ripple;
+mod tracks;
 
 pub use audio::{AudioCommand, AudioEvent};
 pub use ripple::ClipEdge;
@@ -1454,3 +1476,5 @@ mod linked_edit_tests;
 mod ripple_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod track_tests;
