@@ -22,7 +22,7 @@ export component PrismStudio inherits Window {
     icon: @image-url("../../../assets/brand/prism-icon.svg");
     title: "Prism Studio — Edit with perspective"; preferred-width: 1440px; preferred-height: 900px; min-width: 1100px; min-height: 720px; background: Theme.gutter; default-font-family: "Helvetica Neue"; default-font-size: 12px;
     in-out property <bool> palette-open: false;
-    // The panel group that last took a click; it gets the blue outline.
+    // The panel group that last took a click; it gets the violet outline.
     in-out property <string> focused-panel: "timeline";
     in-out property <string> home-filter: "";
     in-out property <string> palette-query: "";
@@ -382,7 +382,7 @@ export component PrismStudio inherits Window {
     VerticalLayout { spacing: 0px;
         // Header: Home, the Import / Edit / Export modes, the project name in the
         // middle, and quick buttons at the right.
-        Rectangle { height: 40px; background: #1d1d1d;
+        Rectangle { height: 40px; background: Theme.header;
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.gutter; }
             Image { x: 12px; y: 10px; width: 20px; height: 20px; source: @image-url("../../../assets/brand/prism-icon.svg"); image-fit: contain; }
             Action { x: 42px; y: 6px; width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/home.svg"); label: "Home"; active: root.active-workspace == "HOME"; quiet: true; clicked => { root.active-workspace = "HOME"; } }
@@ -415,7 +415,7 @@ export component PrismStudio inherits Window {
         if root.active-workspace == "HOME" : Rectangle {
             background: Theme.panel;
             HorizontalLayout { spacing: 0px;
-                Rectangle { width: 220px; background: #1d1d1d;
+                Rectangle { width: 220px; background: Theme.header;
                     VerticalLayout { padding: 16px; spacing: 10px;
                         Action { height: 32px; with-icon: true; icon: @image-url("../../../assets/icons/new-project.svg"); label: "New project"; primary: true; clicked => { root.command-invoked("project.new"); } }
                         Action { height: 32px; with-icon: true; icon: @image-url("../../../assets/icons/folder-open.svg"); label: "Open project"; clicked => { root.command-invoked("project.open"); } }
@@ -438,9 +438,9 @@ export component PrismStudio inherits Window {
                             Text { x: 16px; y: 29px; width: parent.width - 150px; text: root.project-path; color: Theme.text-dim; font-size: 11px; overflow: elide; }
                             Action { x: parent.width - 122px; y: 13px; width: 108px; with-icon: true; icon: @image-url("../../../assets/icons/arrow-right.svg"); trailing-icon: true; label: "Continue"; clicked => { root.active-workspace = "EDIT"; } }
                         }
-                        if root.recovery-count > 0 : Rectangle { height: 54px; border-radius: 4px; background: #3a2f1e; border-width: 1px; border-color: #6b5530;
+                        if root.recovery-count > 0 : Rectangle { height: 54px; border-radius: 4px; background: #302a22; border-width: 1px; border-color: #665238;
                             Text { x: 16px; y: 9px; text: "Recovery available · revision " + root.recovery-revision; color: Theme.warning; font-size: 12px; }
-                            Text { x: 16px; y: 29px; width: parent.width - 180px; text: root.recovery-path; color: #b8a888; font-size: 11px; overflow: elide; }
+                            Text { x: 16px; y: 29px; width: parent.width - 180px; text: root.recovery-path; color: #a89b88; font-size: 11px; overflow: elide; }
                             Action { x: parent.width - 152px; y: 13px; width: 138px; label: "Recover as…"; clicked => { root.command-invoked("recovery.recover_latest"); } }
                         }
                         HorizontalLayout { height: 32px; spacing: 12px;
@@ -508,7 +508,7 @@ export component PrismStudio inherits Window {
                                     x: 12px + Math.mod(index, parent.columns) * (parent.width - 12px) / parent.columns;
                                     y: 12px + Math.floor(index / parent.columns) * 168px;
                                     width: (parent.width - 12px) / parent.columns - 12px; height: 156px; border-radius: 3px;
-                                    background: root.selected-media-index == item.index ? Theme.raised : card-hit.has-hover ? #2a2a2a : transparent;
+                                    background: root.selected-media-index == item.index ? Theme.raised : card-hit.has-hover ? Theme.raised : transparent;
                                     border-width: 2px; border-color: root.selected-media-index == item.index ? Theme.accent : transparent;
                                     Rectangle { x: 6px; y: 6px; width: parent.width - 12px; height: 110px; background: Theme.well;
                                         Image { visible: item.has-frame; source: item.frame; width: parent.width; height: parent.height; image-fit: contain; }
@@ -822,7 +822,7 @@ export component PrismStudio inherits Window {
                         Rectangle { width: 12px; }
                         Action { label: "Overlay on Program"; height: 26px; quiet: true; active: root.show-monitor-scope; clicked => { root.show-monitor-scope = !root.show-monitor-scope; } }
                     }
-                    Rectangle { height: 200px; background: #0d0d0d;
+                    Rectangle { height: 200px; background: #101319;
                         if root.has-program-frame : ScopePlot { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px; mode: root.program-scope-mode; histogram: root.program-luma-scope; waveform: root.program-luma-waveform; chroma: root.program-vectorscope; }
                         if !root.has-program-frame : Text { text: "Play or scrub a video clip to inspect its picture"; color: Theme.text-faint; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                     }
@@ -854,8 +854,8 @@ export component PrismStudio inherits Window {
                         Image { visible: root.has-program-frame; source: root.program-frame; width: parent.width; height: parent.height; image-fit: contain; }
                         Text { visible: !root.has-program-frame; text: root.preview-status; color: Theme.text-faint; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                         TouchArea { clicked => { root.focused-panel = "program"; } }
-                        if root.show-safe-guides : Rectangle { x: parent.width * 0.05; y: parent.height * 0.05; width: parent.width * 0.9; height: parent.height * 0.9; border-width: 1px; border-color: #ffffff60; background: transparent; }
-                        if root.show-safe-guides : Rectangle { x: parent.width * 0.1; y: parent.height * 0.1; width: parent.width * 0.8; height: parent.height * 0.8; border-width: 1px; border-color: #ffffff60; background: transparent; }
+                        if root.show-safe-guides : Rectangle { x: parent.width * 0.05; y: parent.height * 0.05; width: parent.width * 0.9; height: parent.height * 0.9; border-width: 1px; border-color: #bcb6d480; background: transparent; }
+                        if root.show-safe-guides : Rectangle { x: parent.width * 0.1; y: parent.height * 0.1; width: parent.width * 0.8; height: parent.height * 0.8; border-width: 1px; border-color: #bcb6d480; background: transparent; }
                         if root.show-monitor-scope && root.has-program-frame && root.program-luma-scope.length > 0 : Rectangle { x: parent.width - 150px; y: parent.height - 74px; width: 142px; height: 66px; background: #000000cc; border-width: 1px; border-color: Theme.border; border-radius: 2px;
                             Text { x: 5px; y: 3px; text: root.program-scope-mode == 0 ? "Histogram · click to change" : root.program-scope-mode == 1 ? "Waveform · click to change" : "Vectorscope · click to change"; color: Theme.text-dim; font-size: 8px; }
                             ScopePlot { x: 5px; y: 14px; width: parent.width - 10px; height: parent.height - 19px; mode: root.program-scope-mode; histogram: root.program-luma-scope; waveform: root.program-luma-waveform; chroma: root.program-vectorscope; }
@@ -908,7 +908,7 @@ export component PrismStudio inherits Window {
                     }
                     ScrollView { min-height: 0px; vertical-stretch: 1; VerticalLayout { spacing: 0px; alignment: start;
                         if root.media-count == 0 : EmptyState { height: 120px; heading: "Import media to start"; detail: "File › Import, or the import button below."; }
-                        for item in root.media-cards : Rectangle { height: 28px; background: root.selected-media-index == item.index ? #2b4a6b : media-hit.has-hover ? Theme.hover : transparent;
+                        for item in root.media-cards : Rectangle { height: 28px; background: root.selected-media-index == item.index ? Theme.selected : media-hit.has-hover ? Theme.hover : transparent;
                             Rectangle { x: 8px; y: 9px; width: 10px; height: 10px; border-radius: 1px; background: item.offline ? Theme.warning : Theme.video-clip; }
                             Rectangle { x: 26px; y: 3px; width: 36px; height: 22px; background: Theme.well; Image { visible: item.has-frame; source: item.frame; width: parent.width; height: parent.height; image-fit: contain; } }
                             Text { x: 70px; width: parent.width - 122px; text: item.name; color: item.offline ? Theme.warning : Theme.text; overflow: elide; font-size: 12px; vertical-alignment: center; }
@@ -934,8 +934,8 @@ export component PrismStudio inherits Window {
                     }
                     ScrollView { vertical-stretch: 1; VerticalLayout { spacing: 0px; alignment: start;
                         if root.timeline-markers.length == 0 : EmptyState { height: 120px; heading: "No markers"; detail: "Press M to add a marker at the playhead."; }
-                        for marker[index] in root.timeline-markers : Rectangle { height: 28px; background: root.selected-marker-index == index ? #2b4a6b : marker-hit.has-hover ? Theme.hover : transparent;
-                            Rectangle { x: 8px; y: 9px; width: 10px; height: 10px; border-radius: 1px; background: #4fb37f; }
+                        for marker[index] in root.timeline-markers : Rectangle { height: 28px; background: root.selected-marker-index == index ? Theme.selected : marker-hit.has-hover ? Theme.hover : transparent;
+                            Rectangle { x: 8px; y: 9px; width: 10px; height: 10px; border-radius: 1px; background: Theme.marker; }
                             Text { x: 26px; width: parent.width - 140px; text: marker.label; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
                             Text { x: parent.width - 110px; width: 100px; text: marker.timecode; color: Theme.text-dim; font-family: "monospace"; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
                             marker-hit := TouchArea { clicked => { root.selected-marker-index = index; root.marker-label = marker.label; root.seek(marker.ratio); } }
@@ -1028,20 +1028,21 @@ export component PrismStudio inherits Window {
                                 Action { x: 30px; y: 24px; width: 22px; height: 20px; icon-only: true; icon: @image-url("../../../assets/icons/marker.svg"); label: "Add Marker"; hint: "Add Marker · M"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("timeline.add_marker"); } }
                                 Action { x: 54px; y: 24px; width: 22px; height: 20px; icon-only: true; icon: @image-url("../../../assets/icons/fit.svg"); label: "Zoom to Sequence"; hint: root.keyboard-preset == "Premiere" ? "Zoom to Sequence · Backslash" : "Zoom to Sequence · F"; quiet: true; enabled: root.timeline-zoom > 1; clicked => { root.command-invoked("timeline.fit"); } }
                             }
-                            for track[index] in root.tracks : Rectangle { y: timeline-panel.ruler-h + track.display-row * timeline-panel.row-h; height: timeline-panel.row-h - 1px; background: #262626;
+                            for track[index] in root.tracks : Rectangle { y: timeline-panel.ruler-h + track.display-row * timeline-panel.row-h; height: timeline-panel.row-h - 1px; background: #27272f;
                                 Rectangle { y: parent.height; height: 1px; background: Theme.gutter; }
                                 Action { x: 4px; y: (parent.height - 22px) / 2; width: 22px; height: 22px; icon-only: true; icon: track.locked ? @image-url("../../../assets/icons/lock.svg") : @image-url("../../../assets/icons/unlock.svg"); label: "Toggle Track Lock"; hint: track.locked ? "Unlock track" : "Lock track"; active: track.locked; quiet: true; clicked => { root.track-action(index, "lock"); } }
-                                // The track name doubles as the targeting control: blue when targeted.
+                                // The track name doubles as the targeting control: filled when targeted.
                                 Rectangle { x: 30px; y: (parent.height - 22px) / 2; width: 30px; height: 22px; border-radius: 3px;
-                                    background: track.targeted ? Theme.accent : name-hit.has-hover && !track.locked ? Theme.hover : Theme.raised;
-                                    Text { text: track.name; color: track.targeted ? #ffffff : Theme.text; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                    background: track.targeted ? (track.audio ? #2e6a5c : #5a4a8c) : name-hit.has-hover && !track.locked ? Theme.hover : Theme.raised;
+                                    border-width: 1px; border-color: track.targeted ? (track.audio ? #6fc4ad : #b4a0f2) : #3d3d48;
+                                    Text { text: track.name; color: track.targeted ? #ffffff : track.audio ? #81bdac : #b6a9e5; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                                     name-hit := TouchArea { enabled: !track.locked; clicked => { root.track-action(index, "target"); } }
                                     Tooltip { text: @markdown("\{track.locked ? "Unlock the track to target it" : track.targeted ? "Stop targeting this track" : "Target this track for Insert, Overwrite and Paste"}"); }
                                     accessible-role: button; accessible-label: "Target " + track.name;
                                 }
                                 if !track.audio : Action { x: 66px; y: (parent.height - 22px) / 2; width: 22px; height: 22px; icon-only: true; icon: track.visible ? @image-url("../../../assets/icons/eye.svg") : @image-url("../../../assets/icons/eye-off.svg"); label: "Toggle Track Output"; hint: track.visible ? "Hide this track in the output" : "Show this track in the output"; active: !track.visible; quiet: true; clicked => { root.track-action(index, "visible"); } }
-                                if track.audio : TrackToggle { x: 66px; y: (parent.height - 20px) / 2; label: "M"; on: track.muted; on-color: #2f9f4f; hint: track.muted ? "Unmute track" : "Mute track"; clicked => { root.track-action(index, "mute"); } }
-                                if track.audio : TrackToggle { x: 92px; y: (parent.height - 20px) / 2; label: "S"; on: track.solo; on-color: #d2b12c; hint: track.solo ? "Stop soloing this track" : "Solo this track"; clicked => { root.track-action(index, "solo"); } }
+                                if track.audio : TrackToggle { x: 66px; y: (parent.height - 20px) / 2; label: "M"; on: track.muted; on-color: Theme.accent; hint: track.muted ? "Unmute track" : "Mute track"; clicked => { root.track-action(index, "mute"); } }
+                                if track.audio : TrackToggle { x: 92px; y: (parent.height - 20px) / 2; label: "S"; on: track.solo; on-color: Theme.accent; hint: track.solo ? "Stop soloing this track" : "Solo this track"; clicked => { root.track-action(index, "solo"); } }
                                 if track.audio : LevelMeter { x: 4px; y: parent.height - 4px; width: parent.width - 8px; height: 3px; level: track.level; hold: track.hold; }
                                 ContextMenuArea {
                                     Menu {
@@ -1058,18 +1059,18 @@ export component PrismStudio inherits Window {
                             }
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; height: 4px; background: Theme.gutter; }
                         }
-                        Rectangle { horizontal-stretch: 1; background: #1c1c1c; clip: true;
+                        Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
                             // Ruler: timecodes, markers and the playhead head.
                             Rectangle { x: 0px; y: 0px; width: parent.width; height: timeline-panel.ruler-h; background: Theme.panel;
                                 for label[index] in root.ruler-labels : Text { visible: index == 0 || index == 2 || index == 5 || (parent.width >= 700px && index != 4) || parent.width >= 1000px; x: Math.min(index * parent.width / 5 + 4px, parent.width - 70px); y: 22px; height: 14px; text: label; color: Theme.text-dim; font-size: 10px; font-family: "monospace"; }
                                 for tick[index] in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : Rectangle { x: index * (parent.width - 1px) / 20; y: Math.mod(index, 4) == 0 ? parent.height - 12px : parent.height - 6px; width: 1px; height: Math.mod(index, 4) == 0 ? 12px : 6px; background: Theme.text-faint; }
                                 for marker[index] in root.timeline-markers : Rectangle { visible: marker.ratio >= root.timeline-offset && marker.ratio <= root.timeline-offset + 1 / root.timeline-zoom; x: (marker.ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: 6px; width: 11px; height: 12px; background: transparent;
-                                    Rectangle { width: 11px; height: 9px; border-radius: 1px; background: root.selected-marker-index == index ? #8ee0ac : #4fb37f; }
+                                    Rectangle { width: 11px; height: 9px; border-radius: 1px; background: root.selected-marker-index == index ? Theme.marker-selected : Theme.marker; }
                                     TouchArea { clicked => { keyboard.focus(); root.selected-marker-index = index; root.marker-label = marker.label; root.seek(marker.ratio); } }
                                 }
                                 TouchArea { clicked => { keyboard.focus(); root.focused-panel = "timeline"; root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); } moved => { if self.pressed { root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom); } } }
                             }
-                            for track[index] in root.tracks : Rectangle { y: timeline-panel.ruler-h + track.display-row * timeline-panel.row-h; width: parent.width; height: timeline-panel.row-h - 1px; background: #1f1f1f; }
+                            for track[index] in root.tracks : Rectangle { y: timeline-panel.ruler-h + track.display-row * timeline-panel.row-h; width: parent.width; height: timeline-panel.row-h - 1px; background: track.audio ? #202827 : #22222b; border-width: 1px; border-color: #2a2a33; }
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; width: parent.width; height: 4px; background: Theme.gutter; }
                             Rectangle { y: timeline-panel.ruler-h; height: parent.height - self.y;
                                 TouchArea { clicked => { keyboard.focus(); root.focused-panel = "timeline"; root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); } moved => { if self.pressed { root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom); } } }
@@ -1079,17 +1080,17 @@ export component PrismStudio inherits Window {
                                 x: parent.width * (clip.start-ratio - root.timeline-offset) * root.timeline-zoom; y: timeline-panel.ruler-h + root.tracks[clip.row].display-row * timeline-panel.row-h + 1px;
                                 width: Math.max(3px, parent.width * clip.width-ratio * root.timeline-zoom - 1px); height: timeline-panel.row-h - 3px; clip: true; border-radius: 2px;
                                 background: clip.audio ? (self.chosen ? Theme.audio-clip-selected : Theme.audio-clip) : (self.chosen ? Theme.video-clip-selected : Theme.video-clip);
-                                border-width: 1px; border-color: self.chosen ? #ffffff : #00000059;
+                                border-width: 1px; border-color: self.chosen ? #decef6 : clip.audio ? Theme.audio-clip-border : Theme.video-clip-border;
                                 if clip.audio : Rectangle { x: 1px; y: 14px; width: parent.width - 2px; height: parent.height - 15px; background: transparent;
                                     for peak[peak-index] in clip.waveform : Rectangle {
                                         x: peak-index * parent.width / clip.waveform.length;
                                         width: Math.max(1px, parent.width / clip.waveform.length - 1px);
                                         height: Math.max(1px, peak * (parent.height - 2px));
                                         y: (parent.height - self.height) / 2;
-                                        background: #0d3b30;
+                                        background: Theme.waveform;
                                     }
                                 }
-                                Text { x: 5px; y: 1px; width: parent.width - 10px; height: 13px; text: clip.name; color: clip.audio ? #ffffff : #16131f; font-size: 10px; overflow: elide; vertical-alignment: center; }
+                                Text { x: 5px; y: 1px; width: parent.width - 10px; height: 13px; text: clip.name; color: Theme.clip-text; font-size: 10px; overflow: elide; vertical-alignment: center; }
                                 clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.focused-panel = "timeline"; if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
                                 // Trim handles at the clip's edges. x is explicit: without it Slint
                                 // centres the element, which put the In handle mid-clip.
@@ -1116,8 +1117,8 @@ export component PrismStudio inherits Window {
                                     }
                                 }
                             }
-                            for transition in root.timeline-transitions : Rectangle { x: parent.width * (transition.ratio - transition.width-ratio / 2 - root.timeline-offset) * root.timeline-zoom; y: timeline-panel.ruler-h + root.tracks[transition.row].display-row * timeline-panel.row-h + 2px; width: Math.max(14px, parent.width * transition.width-ratio * root.timeline-zoom); height: 12px; border-radius: 1px; background: #d9d9d9e6; border-width: 1px; border-color: #ffffff;
-                                Text { width: parent.width; text: "Cross Dissolve"; color: #222222; font-size: 8px; overflow: elide; horizontal-alignment: center; vertical-alignment: center; }
+                            for transition in root.timeline-transitions : Rectangle { x: parent.width * (transition.ratio - transition.width-ratio / 2 - root.timeline-offset) * root.timeline-zoom; y: timeline-panel.ruler-h + root.tracks[transition.row].display-row * timeline-panel.row-h + 2px; width: Math.max(14px, parent.width * transition.width-ratio * root.timeline-zoom); height: 12px; border-radius: 1px; background: #b48b4dcc; border-width: 1px; border-color: #e2bd72;
+                                Text { width: parent.width; text: "Cross Dissolve"; color: #211a12; font-size: 8px; overflow: elide; horizontal-alignment: center; vertical-alignment: center; }
                             }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: 0px; width: 1px; height: parent.height; background: Theme.accent; }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: timeline-panel.ruler-h - 14px; width: 11px; height: 12px; border-radius: 2px; background: Theme.accent; }
@@ -1129,7 +1130,7 @@ export component PrismStudio inherits Window {
                 Rectangle { height: 18px;
                     Action { x: timeline-panel.header-w - 24px; y: 0px; width: 20px; height: 18px; icon-only: true; icon: @image-url("../../../assets/icons/zoom-out.svg"); label: "Zoom Out"; hint: "Zoom Out · Minus"; quiet: true; enabled: root.timeline-zoom > 1; clicked => { root.timeline-zoom = Math.max(1, root.timeline-zoom / 2); root.timeline-offset = Math.min(root.timeline-offset, 1 - 1 / root.timeline-zoom); root.view-changed(); } }
                     Rectangle { x: timeline-panel.header-w; y: 0px; width: parent.width - timeline-panel.header-w - 26px; height: parent.height;
-                        Rectangle { x: parent.width * root.timeline-offset; y: 5px; width: Math.max(16px, parent.width / root.timeline-zoom); height: 8px; border-radius: 4px; background: scroll-hit.has-hover ? #7a7a7a : #5a5a5a; }
+                        Rectangle { x: parent.width * root.timeline-offset; y: 5px; width: Math.max(16px, parent.width / root.timeline-zoom); height: 8px; border-radius: 4px; background: scroll-hit.has-hover ? #776f8c : #595368; }
                         scroll-hit := TouchArea { clicked => { root.timeline-offset = Math.max(0, Math.min(1 - 1 / root.timeline-zoom, self.mouse-x / self.width - 0.5 / root.timeline-zoom)); root.view-changed(); } moved => { if self.pressed { root.timeline-offset = Math.max(0, Math.min(1 - 1 / root.timeline-zoom, self.mouse-x / self.width - 0.5 / root.timeline-zoom)); root.view-changed(); } } }
                     }
                     Action { x: parent.width - 22px; y: 0px; width: 20px; height: 18px; icon-only: true; icon: @image-url("../../../assets/icons/zoom-in.svg"); label: "Zoom In"; hint: "Zoom In · Equals"; quiet: true; enabled: root.timeline-zoom < 8; clicked => { root.timeline-zoom = Math.min(8, root.timeline-zoom * 2); root.view-changed(); } }
@@ -1137,7 +1138,7 @@ export component PrismStudio inherits Window {
             }
             // Audio Meters: the mix level from -54 to 0 dB. Click for the Mixer.
             Rectangle { x: parent.width - parent.meter-w - Theme.gap; y: parent.bottom-y; width: parent.meter-w; height: parent.height - self.y - Theme.gap; background: Theme.panel; border-radius: 3px;
-                Rectangle { x: 8px; y: 10px; width: 12px; height: 6px; background: root.master-clipped ? #ff3b30 : Theme.sunken; }
+                Rectangle { x: 8px; y: 10px; width: 12px; height: 6px; background: root.master-clipped ? #ff6b5a : Theme.sunken; }
                 master-meter := VerticalMeter { x: 8px; y: 20px; width: 12px; height: parent.height - 44px; level: root.master-level; hold: root.master-hold; clipped: root.master-clipped; }
                 for mark in [{ db: "0", at: 1.0 }, { db: "-6", at: 0.9 }, { db: "-12", at: 0.8 }, { db: "-18", at: 0.7 }, { db: "-24", at: 0.6 }, { db: "-30", at: 0.5 }, { db: "-36", at: 0.4 }, { db: "-42", at: 0.3 }, { db: "-48", at: 0.2 }, { db: "-54", at: 0.1 }] : Text {
                     visible: master-meter.height > 160px || Math.mod(Math.round(mark.at * 10), 2) == 0;
@@ -1216,7 +1217,7 @@ export component PrismStudio inherits Window {
             }
         }
         // Status line: hover help, then feedback from the last action.
-        Rectangle { height: root.feedback == "" ? 24px : 30px; background: #1d1d1d;
+        Rectangle { height: root.feedback == "" ? 24px : 30px; background: Theme.header;
             HorizontalLayout { padding-left: 10px; padding-right: 6px; spacing: 10px;
                 Text { text: ContextHelp.text != "" ? ContextHelp.text : root.feedback == "" ? root.project-summary : root.feedback; color: root.feedback == "" ? Theme.text-dim : Theme.text; font-size: 11px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
                 if root.export-can-cancel : Text { text: "Exporting " + Math.max(0, root.export-progress) + "%"; color: Theme.accent-text; font-size: 11px; vertical-alignment: center; }

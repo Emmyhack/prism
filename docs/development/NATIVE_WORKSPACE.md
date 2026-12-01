@@ -8,14 +8,14 @@ The interface follows the classic editing layout described in
 `UI_FAMILIARITY.md`, in four workspaces: Home for project entry and recent
 projects, Import for footage selection, Edit for paired monitors and an editable
 timeline, and Export for destination settings and job feedback. Panels are
-neutral grey on a darker gutter, with one blue accent for focus, selection, the
+graphite on a darker gutter in Prism's own colours, with one violet accent for focus, selection, the
 playhead and the current time; Prism keeps its ribbon logo.
 
 In Edit the top row holds a panel group with the Source monitor, Effect Controls,
 the Audio Track Mixer and Scopes as tabs, and the Program monitor beside it. The
 bottom row holds the Project group (Project, Markers, Info, History, Progress),
 a vertical Tools strip, the Timeline and the Audio Meters. The group that last
-took a click has a blue outline. Drag the divider under the monitors to resize
+took a click has a violet outline. Drag the divider under the monitors to resize
 them. Window › Workspaces (or the header's workspace button) switches between
 Editing and Assembly; Assembly gives the Project group the full height at the
 left. The desktop minimum is 1100 × 720. Save Layout remembers the preset,
@@ -41,9 +41,9 @@ the interface.
 - Tools, monitor transports and panel footers use monochrome vector icons for
   selection, razor, trim, slip, slide and rolling edits, frame and edit steps,
   In/Out, Insert, Overwrite, Append, markers, snapping, lock, visibility, safe
-  margins and zoom. Active tools and toggles turn blue. Every icon button has a
+  margins and zoom. Active tools and toggles turn violet. Every icon button has a
   tooltip naming the action and its key. Property values in Effect Controls are
-  blue numbers that apply on Return or when the field loses focus. See
+  violet numbers that apply on Return or when the field loses focus. See
   `../../assets/icons/README.md` for icon conventions.
 
 - Project resets cancel obsolete waveform decoding and use a fresh work queue and
