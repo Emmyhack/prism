@@ -382,6 +382,17 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "tool.B",
+            "Ripple Edit tool",
+            "Drag an edit to trim and shift everything after it",
+            if ui.get_keyboard_preset() == "Premiere" {
+                "B"
+            } else {
+                ""
+            },
+            true,
+        ),
+        (
             "tool.Y",
             "Slip tool",
             "Change source frames without moving the clip",

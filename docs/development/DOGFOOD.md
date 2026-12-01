@@ -21,8 +21,8 @@ you saw.
   real footage finds the rest.
 - Useful keys (Premiere preset): Space play/pause, ⌘/Ctrl K split at the
   playhead, Backspace ripple delete, M marker, ⌘/Ctrl C / X / V copy, cut and
-  paste (overwrite), ⇧V paste insert, ⌘/Ctrl Z undo, ⇧⌘/Ctrl Z redo, V/C/T/Y/U/R
-  select, razor, trim, slip, slide and roll tools.
+  paste (overwrite), ⇧V paste insert, ⌘/Ctrl Z undo, ⇧⌘/Ctrl Z redo, V/C/T/B/Y/U/N
+  select, razor, trim, ripple edit, slip, slide and roll tools.
 - Recipes run from the CLI (`prism-cli run-recipe`, see each recipe's
   README). Try at least one per project where it fits.
 

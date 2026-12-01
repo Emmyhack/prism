@@ -27,7 +27,7 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 | Effect Controls | A list of twirl-down effects with fx badges (Motion with Reset, Opacity, Crop for video; Volume for audio), plus Time, Keyframes, Clip, Linked Audio and Video, and Precision Edits. Values are violet numbers that apply on Return or when the field loses focus. Clip / Title / Source sub-tabs cover titles and source footage. |
 | Audio Track Mixer | One vertical strip per audio track: pan, M / S / C, a meter with ±1 dB steps, the gain in dB and the track name; a Mix strip at the right. |
 | Timeline | Large violet playhead timecode over the track headers, with Snap, Add Marker and Zoom to Sequence below it; a ruler with ticks, green markers and a violet playhead head. Headers: lock, the track name as the targeting toggle, filled when targeted (V1, A1…), then eye for video or M / S for audio. Video tracks stack above V1, audio below, with a divider. Violet video clips and green audio clips with waveforms. A scroll bar with zoom buttons at its ends. |
-| Tools | Selection, Trim, Rolling Edit, Razor, Slip, Slide, in that order. |
+| Tools | Selection, Trim, Ripple Edit (B), Rolling Edit, Razor, Slip, Slide, in that order. |
 | Project panel | Search, a media filter, a Name / Uses list with a label colour chip and thumbnail per item, item count and Find / Import buttons in the footer. Click the column header to sort. |
 | Right-click menus | Timeline clips, media items and track headers, acting on the item clicked. |
 | Home | New project (violet) and Open project at the left; Welcome, the open project, any recovery, and a Recent table (Name, Location, Missing) with a filter field. File › Open Recent shows the same list. |
@@ -49,7 +49,7 @@ These are features of the reference layout that Prism does not have yet, so
 the interface does not pretend to have them: panel menus (≡) and free docking,
 floating and maximised panels; a Media Browser (Import uses the system file
 picker); sequence In/Out, Lift, Extract and Export Frame buttons; separate left
-and right meters (the meter shows the mix level); Track Select, Ripple Edit,
+and right meters (the meter shows the mix level); Track Select,
 Rate Stretch, Pen, Hand and Type tools; J/K/L shuttle; and dragging media onto
 the timeline. They are tracked in `docs/FEATURE_STATUS.md`.
 

@@ -459,6 +459,74 @@ fn drag_media_to_timeline(
     Ok(())
 }
 
+/// Ripple Edit (B): dragging the cut between two clips shortens the first
+/// and pulls everything after it back, so no gap opens.
+fn ripple_edit_tool(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_layout_preset("Editing".into());
+    ui.set_snap_enabled(false);
+    ui.set_timeline_zoom(1.0);
+    ui.set_timeline_offset(0.0);
+    ui.set_selected_clip_index(0);
+    ui.invoke_seek(0.5);
+    ui.invoke_command_invoked("timeline.split".into());
+    assert!(ui.invoke_edit_shortcut("b".into(), false, false, false));
+    assert_eq!(ui.get_active_tool(), "B");
+    let pieces = |runtime: &NativeExportRuntime| -> Vec<(f64, f64)> {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map(|sequence| {
+                sequence.tracks[0]
+                    .clips
+                    .iter()
+                    .map(|clip| {
+                        (
+                            clip.timeline_start.as_seconds_f64(),
+                            clip.source_duration.as_seconds_f64(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(pieces(runtime), [(0.0, 0.5), (0.5, 0.5)]);
+    draw(window, "TIMELINE_CLICKS");
+    // The cut is at x ≈ 965; drag the first clip's end 140 px (about 1/6 s) left.
+    drag(window, (962.0, 515.0), (822.0, 515.0));
+    let after = pieces(runtime);
+    assert_eq!(after.len(), 2, "{}", ui.get_feedback());
+    let (first, second) = (after[0], after[1]);
+    assert!(
+        first.1 < 0.45 && first.1 > 0.2,
+        "first clip shortened: {after:?}"
+    );
+    assert!(
+        (second.0 - first.1).abs() < 1e-9,
+        "the second clip starts where the first now ends: {after:?}"
+    );
+    assert!(
+        (second.1 - 0.5).abs() < 1e-9,
+        "the second clip is unchanged"
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    ui.set_active_tool("V".into());
+    ui.set_snap_enabled(true);
+    ui.set_selected_clip_index(-1);
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -468,5 +536,6 @@ pub(super) fn exercise(
     add_and_delete_tracks(ui, runtime)?;
     move_clip_between_tracks(ui, runtime, window)?;
     drag_media_to_timeline(ui, runtime, window)?;
+    ripple_edit_tool(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }

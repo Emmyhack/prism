@@ -426,7 +426,12 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         revision
     );
     ui.set_inspector_locked(false);
+    // "trim tool" also finds Ripple Edit ("trim and shift"); the nearest-edge
+    // wording is the Trim tool's alone.
     ui.set_palette_query("trim tool".into());
+    ui.invoke_palette_filter();
+    assert_eq!(ui.get_command_items().row_count(), 2);
+    ui.set_palette_query("trim tool nearest".into());
     ui.invoke_palette_filter();
     assert_eq!(ui.get_command_items().row_count(), 1);
     ui.set_palette_open(true);

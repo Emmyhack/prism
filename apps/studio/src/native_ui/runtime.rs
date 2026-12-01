@@ -211,7 +211,7 @@ impl NativeExportRuntime {
                 self.update_ruler(ui);
                 Ok(())
             }
-            "tool.V" | "tool.C" | "tool.T" | "tool.Y" | "tool.U" | "tool.R" => {
+            "tool.V" | "tool.C" | "tool.T" | "tool.B" | "tool.Y" | "tool.U" | "tool.R" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_active_tool(command.trim_start_matches("tool.").into());
                 Ok(())
