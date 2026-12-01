@@ -494,6 +494,15 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
+    ui.on_open_recent(move |index| {
+        if let Some(ui) = weak.upgrade()
+            && let Err(error) = handler.open_recent(&ui, index)
+        {
+            ui.set_feedback(error.into());
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
     ui.on_media_selected(move |index| {
         if let Some(ui) = weak.upgrade() {
             handler.select_media(&ui, index);
@@ -582,6 +591,12 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
     ));
     if export_runtime.project.borrow().is_some() {
         export_runtime.reset_view(&ui);
+    }
+    export_runtime.refresh_recent(&ui);
+    if export_runtime.project.borrow().is_some()
+        && let Some(path) = export_runtime.project_path.borrow().as_deref()
+    {
+        export_runtime.remember_project(&ui, path);
     }
     bind_editor_callbacks(&ui, &export_runtime);
     let poll_ui = ui.as_weak();

@@ -87,7 +87,7 @@ reports each gap when its key is pressed.
 | 5 | Layout | Done: the inspector sits beside the viewers with text tabs (Inspector, Mixer, Scopes, History, Jobs). The timeline spans the full width, with a master meter at its right edge (click it for the Mixer). Each viewer has one header row ("Source: clip", "Program: sequence"). Keyboard Shortcuts opens from the Edit and Help menus. |
 | 6 | Inspector as Effect Controls | Done: Motion (with Reset), Opacity, Crop, Volume, Time, Keyframes and Clip groups, each collapsible, with label/value rows that apply on Return. Keyframe properties and easing have readable labels. |
 | 7 | Timeline header | Done: large playhead timecode; the "SNAP ON" text and the footer tool legend are gone. |
-| 8 | Recent projects | Open question: needs an app-level settings file outside the project (`docs/QUESTIONS.md`). |
+| 8 | Recent projects | Done: Home lists the last 10 projects opened, created or saved, newest first, and File › Open Recent shows the same list. A project whose file has gone stays listed as Missing and is refused with a message; File › Clear Recent Projects empties the list. It is the one app-level file Prism keeps: `recent-projects.json` in the platform config folder (or `PRISM_CONFIG_DIR`), written atomically, and never overwritten if a newer Prism wrote it. |
 
 Found while testing: the clip's In trim handle had no `x`, so Slint centred it
 and the middle of every clip trimmed instead of selecting. It now sits at the
@@ -97,6 +97,8 @@ pointer events to keep it there.
 Evidence: `native_ui/track_layout.rs` unit tests (names, rows, on-screen moves)
 and `native_ui/familiarity_tests.rs`, which runs inside the offscreen workspace
 test. It checks real left and right clicks on timeline clips, per-kind names in
-the timeline and Mixer, and Move Track Up. The full workspace suite and every
+the timeline and Mixer, Move Track Up, and the recent list (order, a missing
+project, opening from it, clearing). `recent_projects.rs` unit tests cover the
+store (de-duplication, the cap, unreadable and newer files). The full workspace suite and every
 ignored real-media test pass. Snapshots: `PRISM_UI_SNAPSHOTS=<dir> cargo test -p
 prism-studio native_workspace_renders`.
