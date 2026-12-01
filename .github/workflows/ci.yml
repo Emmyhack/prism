@@ -43,6 +43,12 @@ jobs:
           PRISM_FFPROBE: ffprobe
           PRISM_TEST_FFMPEG: "1"
         run: cargo test --workspace --all-targets --all-features --locked -- --ignored
+      - name: Studio smoke journey
+        env:
+          PRISM_FFMPEG: ffmpeg
+          PRISM_FFPROBE: ffprobe
+          PRISM_JOURNEYS: smoke
+        run: cargo test --locked -p prism-studio native_workspace
       - name: Playback acceptance
         shell: bash
         env:

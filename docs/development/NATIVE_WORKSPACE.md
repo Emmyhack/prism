@@ -285,6 +285,12 @@ Set `PRISM_TEST_FFMPEG=1` to additionally assert real source/program fixture dec
 Set `PRISM_UI_SNAPSHOTS=/tmp/prism-ui-snapshots` to export PPM render artifacts for
 visual inspection. This does not require a live desktop or screen capture permission.
 
+The tester journeys (`native_ui/journey*_tests.rs`) run inside the same test:
+`PRISM_JOURNEYS=smoke` runs the talking-head journey (CI on every push) and
+`PRISM_JOURNEYS=all` runs all five (the nightly `journeys.yml` workflow, or by
+hand from the Actions tab). Unset, they are skipped so a local `cargo test`
+stays quick.
+
 See [the production roadmap](PRODUCTION_ROADMAP.md) for delivery stages and acceptance evidence.
 
 Stage 1 qualification details: [playback acceptance evidence](PLAYBACK_ACCEPTANCE.md).
