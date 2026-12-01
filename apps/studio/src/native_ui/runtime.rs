@@ -1394,14 +1394,9 @@ impl NativeExportRuntime {
                 );
             } else {
                 ui.set_has_program_frame(false);
-                self.program_preview.request_program(
-                    target.path,
-                    target.source_time,
-                    target.evaluated_transform,
-                    target.timeline_time,
-                    target.titles,
-                    target.canvas,
-                );
+                if let (Some(project), Some(sequence)) = (project.as_ref(), sequence) {
+                    self.request_paused_program(project, sequence, target, time);
+                }
             }
             ui.set_preview_status("Decoding frame…".into());
         } else {

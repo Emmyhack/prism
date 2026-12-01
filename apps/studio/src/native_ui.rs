@@ -1336,6 +1336,7 @@ mod track_layout;
 use snapping::Drag;
 mod media_drop;
 mod preview;
+mod preview_dissolve;
 mod project;
 mod project_edit;
 mod recent;

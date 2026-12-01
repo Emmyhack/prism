@@ -25,6 +25,8 @@ pub(super) struct PreviewRequest {
     pub(super) transform: Option<prism_project::ClipTransform>,
     pub(super) titles: Vec<prism_project::Title>,
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
+    /// Inside a dissolve: the incoming frame to blend over this one.
+    pub(super) blend: Option<super::preview_dissolve::PreviewBlend>,
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
@@ -223,6 +225,22 @@ impl PreviewWorker {
                         &request.cancelled,
                     )
                     .and_then(|(mut frame, duration)| {
+                        if let Some(blend) = &request.blend {
+                            let (incoming, _) = decode_preview(
+                                &blend.path,
+                                blend.time,
+                                Some(blend.transform),
+                                request.canvas,
+                                &request.cancelled,
+                            )?;
+                            if (incoming.width, incoming.height) == (frame.width, frame.height) {
+                                super::preview_dissolve::blend_rgba(
+                                    &mut frame.rgba,
+                                    &incoming.rgba,
+                                    blend.weight,
+                                );
+                            }
+                        }
                         prism_render::render_titles_rgba8(
                             &mut frame.rgba,
                             frame.width,
@@ -290,6 +308,7 @@ impl PreviewWorker {
             transform: None,
             titles: Vec::new(),
             canvas: None,
+            blend: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -303,6 +322,21 @@ impl PreviewWorker {
         timeline_time: RationalTime,
         titles: Vec<prism_project::Title>,
         canvas: prism_project::SequenceCanvas,
+    ) {
+        self.request_program_blend(path, time, transform, timeline_time, titles, canvas, None);
+    }
+
+    /// A paused Program frame, blended with `blend` inside a dissolve.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn request_program_blend(
+        &self,
+        path: PathBuf,
+        time: RationalTime,
+        transform: prism_project::ClipTransform,
+        timeline_time: RationalTime,
+        titles: Vec<prism_project::Title>,
+        canvas: prism_project::SequenceCanvas,
+        blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
         self.invalidate();
         self.busy.set(true);
@@ -318,6 +352,7 @@ impl PreviewWorker {
             transform: Some(transform),
             titles,
             canvas: Some(canvas),
+            blend,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -351,6 +386,7 @@ impl PreviewWorker {
                 transform: Some(transform),
                 titles,
                 canvas: Some(canvas),
+                blend: None,
                 cancelled: self.stream_control.request_token(),
             });
             self.flush();
@@ -372,6 +408,7 @@ impl PreviewWorker {
             transform: None,
             titles: Vec::new(),
             canvas: None,
+            blend: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
