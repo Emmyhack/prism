@@ -1259,6 +1259,7 @@ mod snapping;
 mod targeting;
 mod track_layout;
 use snapping::Drag;
+mod media_drop;
 mod preview;
 mod project;
 mod project_edit;

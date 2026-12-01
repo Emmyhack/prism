@@ -531,6 +531,15 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
+    ui.on_media_dropped(move |index, ratio, row| {
+        if let Some(ui) = weak.upgrade()
+            && let Err(error) = handler.drop_media(&ui, index, ratio, row)
+        {
+            ui.set_feedback(error.into());
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
     ui.on_clip_moved_to_row(move |index, delta, rows, lane_px| {
         if let Some(ui) = weak.upgrade() {
             let moved = handler

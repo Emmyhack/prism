@@ -201,6 +201,14 @@ export component PrismStudio inherits Window {
     callback view-changed();
     callback command-invoked(string);
     callback open-recent(int);
+    // Dragging media from the Project panel: the item (-1 when none), its
+    // name, and the pointer in window coordinates.
+    in-out property <int> dragging-media: -1;
+    in-out property <string> drag-label;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    // Media index, share of the sequence under the pointer, track row on screen.
+    callback media-dropped(int, float, int);
     in property <[RecentProjectItem]> recent-projects;
     pure callback media-matches(string, string) -> bool;
     callback media-selected(int);
@@ -923,7 +931,25 @@ export component PrismStudio inherits Window {
                             Rectangle { x: 26px; y: 3px; width: 36px; height: 22px; background: Theme.well; Image { visible: item.has-frame; source: item.frame; width: parent.width; height: parent.height; image-fit: contain; } }
                             Text { x: 70px; width: parent.width - 122px; text: item.name; color: item.offline ? Theme.warning : Theme.text; overflow: elide; font-size: 12px; vertical-alignment: center; }
                             Text { x: parent.width - 48px; width: 40px; text: item.offline ? "Offline" : item.uses; color: item.offline ? Theme.warning : Theme.text-dim; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
-                            media-hit := TouchArea { clicked => { root.focused-panel = "lower"; root.selected-media-index = item.index; root.selected-media = item.name; root.media-selected(item.index); } }
+                            media-hit := TouchArea {
+                                clicked => { root.focused-panel = "lower"; root.selected-media-index = item.index; root.selected-media = item.name; root.media-selected(item.index); }
+                                // Drag onto the timeline: the label follows the pointer and
+                                // the release point picks the track and time.
+                                moved => {
+                                    if self.pressed && !item.offline && (root.dragging-media >= 0 || Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px) {
+                                        root.dragging-media = item.index; root.drag-label = item.name;
+                                        root.drag-x = self.absolute-position.x + self.mouse-x; root.drag-y = self.absolute-position.y + self.mouse-y;
+                                    }
+                                }
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.up && root.dragging-media >= 0 {
+                                        if root.drag-x >= lanes-area.absolute-position.x && root.drag-x <= lanes-area.absolute-position.x + lanes-area.width && root.drag-y >= lanes-area.absolute-position.y + timeline-panel.ruler-h && root.drag-y <= lanes-area.absolute-position.y + lanes-area.height {
+                                            root.media-dropped(root.dragging-media, root.timeline-offset + (root.drag-x - lanes-area.absolute-position.x) / lanes-area.width / root.timeline-zoom, Math.floor((root.drag-y - lanes-area.absolute-position.y - timeline-panel.ruler-h) / timeline-panel.row-h));
+                                        }
+                                        root.dragging-media = -1;
+                                    }
+                                }
+                            }
                             MediaMenu { width: parent.width; height: parent.height; offline: item.offline; uses: item.uses; run(command) => { root.media-command(item.index, item.name, command); } }
                         }
                         if root.media-count > 0 && root.media-cards.length == 0 : Text { height: 40px; text: "No matches"; color: Theme.text-dim; horizontal-alignment: center; vertical-alignment: center; }
@@ -1073,7 +1099,7 @@ export component PrismStudio inherits Window {
                             }
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; height: 4px; background: Theme.gutter; }
                         }
-                        Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
+                        lanes-area := Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
                             // Ruler: timecodes, markers and the playhead head.
                             Rectangle { x: 0px; y: 0px; width: parent.width; height: timeline-panel.ruler-h; background: Theme.panel;
                                 for label[index] in root.ruler-labels : Text { visible: index == 0 || index == 2 || index == 5 || (parent.width >= 700px && index != 4) || parent.width >= 1000px; x: Math.min(index * parent.width / 5 + 4px, parent.width - 70px); y: 22px; height: 14px; text: label; color: Theme.text-dim; font-size: 10px; font-family: "monospace"; }
@@ -1147,6 +1173,12 @@ export component PrismStudio inherits Window {
                             for transition in root.timeline-transitions : Rectangle { x: parent.width * (transition.ratio - transition.width-ratio / 2 - root.timeline-offset) * root.timeline-zoom; y: timeline-panel.ruler-h + root.tracks[transition.row].display-row * timeline-panel.row-h + 2px; width: Math.max(14px, parent.width * transition.width-ratio * root.timeline-zoom); height: 12px; border-radius: 1px; background: #b48b4dcc; border-width: 1px; border-color: #e2bd72;
                                 Text { width: parent.width; text: "Cross Dissolve"; color: #211a12; font-size: 8px; overflow: elide; horizontal-alignment: center; vertical-alignment: center; }
                             }
+                            // Where dragged media will land: the track row and a line at the time.
+                            if root.dragging-media >= 0 && root.drag-x >= lanes-area.absolute-position.x && root.drag-x <= lanes-area.absolute-position.x + lanes-area.width && root.drag-y >= lanes-area.absolute-position.y + timeline-panel.ruler-h : Rectangle {
+                                y: timeline-panel.ruler-h + Math.floor((root.drag-y - lanes-area.absolute-position.y - timeline-panel.ruler-h) / timeline-panel.row-h) * timeline-panel.row-h; height: timeline-panel.row-h - 1px;
+                                background: #9285f52e; border-width: 1px; border-color: Theme.accent;
+                                Rectangle { x: root.drag-x - lanes-area.absolute-position.x; width: 2px; background: Theme.accent-text; }
+                            }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: 0px; width: 1px; height: parent.height; background: Theme.accent; }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: timeline-panel.ruler-h - 14px; width: 11px; height: 12px; border-radius: 2px; background: Theme.accent; }
                             if root.clip-count == 0 : Text { y: timeline-panel.ruler-h + 30px; width: parent.width; text: "Import media to create a sequence"; color: Theme.text-faint; font-size: 12px; horizontal-alignment: center; }
@@ -1175,6 +1207,11 @@ export component PrismStudio inherits Window {
                 TouchArea { clicked => { root.show-panel("Mixer"); } }
                 Tooltip { text: @markdown("Audio level of the mix. Click to open the Audio Track Mixer."); }
                 accessible-role: progress-indicator; accessible-label: "Master level meter";
+            }
+            if root.dragging-media >= 0 : Rectangle {
+                x: root.drag-x - parent.absolute-position.x + 10px; y: root.drag-y - parent.absolute-position.y + 6px;
+                width: Math.min(220px, drag-text.preferred-width + 20px); height: 24px; border-radius: 3px; background: Theme.video-clip-selected; border-width: 1px; border-color: Theme.accent-text;
+                drag-text := Text { x: 10px; width: parent.width - 20px; text: root.drag-label; color: Theme.clip-text; font-size: 11px; vertical-alignment: center; overflow: elide; }
             }
         }
         // Export: destination at the left, settings in the middle, preview at the right.
