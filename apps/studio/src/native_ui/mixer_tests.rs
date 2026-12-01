@@ -208,6 +208,24 @@ pub(super) fn exercise(
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    // The Audio Meters panel shows each channel; the track is panned 40% left.
+    // Compare the highest readings over a quarter second, not one instant.
+    let (mut left, mut right) = (0.0_f32, 0.0_f32);
+    let sampling = std::time::Instant::now();
+    while sampling.elapsed() < std::time::Duration::from_millis(250) {
+        runtime.poll(ui);
+        left = left.max(ui.get_master_level_left());
+        right = right.max(ui.get_master_level_right());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(
+        left > 0.0 && right > 0.0,
+        "both channels move: {left} {right}"
+    );
+    assert!(
+        left > right,
+        "panned left reads louder on the left: {left} {right}"
+    );
     while_playing()?;
     runtime.handle("playback.play_pause", ui)?;
     while runtime.undo.borrow().len() > depth {

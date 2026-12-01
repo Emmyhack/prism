@@ -232,6 +232,11 @@ export component PrismStudio inherits Window {
     in property <string> master-gain-db: "0.0 dB";
     in property <float> master-level;
     in property <float> master-hold;
+    // Master left and right channels for the Audio Meters panel.
+    in property <float> master-level-left;
+    in property <float> master-level-right;
+    in property <float> master-hold-left;
+    in property <float> master-hold-right;
     in property <bool> master-clipped;
     // Mixer edits: (mixer row or -1 for master, action, value).
     callback mixer-action(int, string, string);
@@ -1234,15 +1239,18 @@ export component PrismStudio inherits Window {
             }
             // Audio Meters: the mix level from -54 to 0 dB. Click for the Mixer.
             Rectangle { x: parent.width - parent.meter-w - Theme.gap; y: parent.bottom-y; width: parent.meter-w; height: parent.height - self.y - Theme.gap; background: Theme.panel; border-radius: 3px;
-                Rectangle { x: 8px; y: 10px; width: 12px; height: 6px; background: root.master-clipped ? #ff6b5a : Theme.sunken; }
-                master-meter := VerticalMeter { x: 8px; y: 20px; width: 12px; height: parent.height - 44px; level: root.master-level; hold: root.master-hold; clipped: root.master-clipped; }
+                Rectangle { x: 6px; y: 10px; width: 16px; height: 6px; background: root.master-clipped ? #ff6b5a : Theme.sunken; }
+                master-meter := VerticalMeter { x: 6px; y: 20px; width: 7px; height: parent.height - 44px; level: root.master-level-left; hold: root.master-hold-left; clipped: root.master-clipped; }
+                VerticalMeter { x: 15px; y: 20px; width: 7px; height: parent.height - 44px; level: root.master-level-right; hold: root.master-hold-right; clipped: root.master-clipped; }
+                Text { x: 6px; y: parent.height - 34px; width: 7px; text: "L"; color: Theme.text-faint; font-size: 8px; horizontal-alignment: center; }
+                Text { x: 15px; y: parent.height - 34px; width: 7px; text: "R"; color: Theme.text-faint; font-size: 8px; horizontal-alignment: center; }
                 for mark in [{ db: "0", at: 1.0 }, { db: "-6", at: 0.9 }, { db: "-12", at: 0.8 }, { db: "-18", at: 0.7 }, { db: "-24", at: 0.6 }, { db: "-30", at: 0.5 }, { db: "-36", at: 0.4 }, { db: "-42", at: 0.3 }, { db: "-48", at: 0.2 }, { db: "-54", at: 0.1 }] : Text {
                     visible: master-meter.height > 160px || Math.mod(Math.round(mark.at * 10), 2) == 0;
                     x: 23px; y: master-meter.y + master-meter.height * (1 - mark.at) - 6px; text: mark.db; color: Theme.text-dim; font-size: 9px;
                 }
                 Text { x: 0px; y: parent.height - 20px; width: parent.width; height: 16px; text: "dB"; color: Theme.text-dim; font-size: 9px; horizontal-alignment: center; }
                 TouchArea { clicked => { root.show-panel("Mixer"); } }
-                Tooltip { text: @markdown("Audio level of the mix. Click to open the Audio Track Mixer."); }
+                Tooltip { text: @markdown("Left and right levels of the mix. Click to open the Audio Track Mixer."); }
                 accessible-role: progress-indicator; accessible-label: "Master level meter";
             }
             if root.dragging-media >= 0 : Rectangle {
