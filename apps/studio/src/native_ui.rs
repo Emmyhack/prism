@@ -1344,6 +1344,7 @@ mod runtime_edit;
 mod runtime_timeline;
 mod sequence_settings;
 mod source_bounds;
+mod source_playback;
 mod track_edit;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
