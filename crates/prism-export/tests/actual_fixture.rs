@@ -109,6 +109,7 @@ fn renders_single_track_clips_and_black_gaps() -> Result<(), Box<dyn std::error:
                 kind: TrackKind::Video,
                 clips: vec![
                     Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id,
                         timeline_start: RationalTime::new(1, 5)?,
@@ -117,6 +118,7 @@ fn renders_single_track_clips_and_black_gaps() -> Result<(), Box<dyn std::error:
                         transform: prism_project::ClipTransform::default(),
                     },
                     Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id,
                         timeline_start: RationalTime::new(3, 5)?,
@@ -181,6 +183,7 @@ fn muxes_synchronized_video_and_audio_tracks() -> Result<(), Box<dyn std::error:
         id: track_id,
         kind,
         clips: vec![Clip {
+            speed: prism_project::NORMAL_SPEED,
             id: ClipId::new(),
             media_id,
             timeline_start: RationalTime::ZERO,
@@ -358,6 +361,7 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
     let clip_b = ClipId::new();
     let clip_c = ClipId::new();
     let video_clip = |id, timeline_start, source_start| Clip {
+        speed: prism_project::NORMAL_SPEED,
         id,
         media_id,
         timeline_start,
@@ -366,6 +370,7 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
         transform: prism_project::ClipTransform::default(),
     };
     let audio_clip = || Clip {
+        speed: prism_project::NORMAL_SPEED,
         id: ClipId::new(),
         media_id,
         timeline_start: RationalTime::ZERO,

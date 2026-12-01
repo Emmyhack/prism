@@ -331,8 +331,7 @@ pub(super) fn add_transition(
         .find(|clip| clip.id == transition.incoming_clip)
         .ok_or(CommandError::ClipNotFound)?;
     let outgoing_end = outgoing
-        .timeline_start
-        .checked_add(outgoing.source_duration)
+        .timeline_end()
         .map_err(|_| CommandError::InvalidTime {
             field: "transition_boundary",
             constraint: "representable",
@@ -343,10 +342,17 @@ pub(super) fn add_transition(
             field: "transition_duration",
             constraint: "representable",
         })?;
+    let timeline = |clip: &Clip| {
+        clip.timeline_duration()
+            .map_err(|error| CommandError::Commit(error.to_string()))
+    };
+    let preroll = incoming
+        .source_span(handles.incoming_preroll)
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
     if incoming.timeline_start != outgoing_end
-        || handles.before_cut > outgoing.source_duration
-        || handles.after_cut > incoming.source_duration
-        || handles.incoming_preroll > incoming.source_start
+        || handles.before_cut > timeline(outgoing)?
+        || handles.after_cut > timeline(incoming)?
+        || preroll > incoming.source_start
     {
         return Err(CommandError::InvalidTransition);
     }
@@ -471,6 +477,8 @@ pub(super) struct ClipLocation {
     pub(super) timeline_start: RationalTime,
     pub(super) source_start: RationalTime,
     pub(super) source_duration: RationalTime,
+    /// Playback rate; new clips play at normal speed.
+    pub(super) speed: RationalTime,
 }
 
 pub(super) fn insert_clip(
@@ -492,13 +500,24 @@ pub(super) fn insert_clip(
     if track.clips.iter().any(|clip| clip.id == location.id) {
         return Err(CommandError::DuplicateId);
     }
-    ensure_range_available(
-        track,
-        location.timeline_start,
-        location.source_duration,
-        None,
-    )?;
+    let clip = Clip {
+        speed: location.speed,
+        id: location.id,
+        media_id: location.media_id,
+        timeline_start: location.timeline_start,
+        source_start: location.source_start,
+        source_duration: location.source_duration,
+        transform: ClipTransform::default(),
+    };
+    if !Clip::is_valid_speed(clip.speed) {
+        return Err(CommandError::InvalidClipSpeed);
+    }
+    let length = clip
+        .timeline_duration()
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
+    ensure_range_available(track, location.timeline_start, length, None)?;
     track.clips.push(Clip {
+        speed: location.speed,
         id: location.id,
         media_id: location.media_id,
         timeline_start: location.timeline_start,
@@ -521,7 +540,7 @@ pub(super) fn duplicate_clip(
     new_clip_id: ClipId,
     timeline_start: RationalTime,
 ) -> Result<Event, CommandError> {
-    let (media_id, source_start, source_duration, transform) = {
+    let (media_id, source_start, source_duration, transform, speed) = {
         let track = find_track_mut(project, sequence_id, track_id)?;
         track
             .clips
@@ -533,6 +552,7 @@ pub(super) fn duplicate_clip(
                     clip.source_start,
                     clip.source_duration,
                     clip.transform,
+                    clip.speed,
                 )
             })
             .ok_or(CommandError::ClipNotFound)?
@@ -547,6 +567,7 @@ pub(super) fn duplicate_clip(
             timeline_start,
             source_start,
             source_duration,
+            speed,
         },
     )?;
     let track = find_track_mut(project, sequence_id, track_id)?;
@@ -588,7 +609,8 @@ pub(super) fn move_clip(
         .iter()
         .find(|clip| clip.id == clip_id)
         .ok_or(CommandError::ClipNotFound)?
-        .source_duration;
+        .timeline_duration()
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
     ensure_range_available(track, timeline_start, duration, Some(clip_id))?;
     let clip = track
         .clips
@@ -662,16 +684,27 @@ pub(super) fn roll_edit(
     }
     let left_duration = track.clips[left_index].source_duration;
     let right_duration = track.clips[right_index].source_duration;
+    // The cut moves by `delta` on the timeline; each side's source moves by
+    // that times its own speed.
+    let source_delta = |clip: &Clip| {
+        clip.source_span(delta)
+            .map_err(|_| CommandError::InvalidTime {
+                field: "delta",
+                constraint: "representable",
+            })
+    };
+    let left_delta = source_delta(&track.clips[left_index])?;
+    let right_delta = source_delta(&track.clips[right_index])?;
     let new_left_duration =
         left_duration
-            .checked_add(delta)
+            .checked_add(left_delta)
             .map_err(|_| CommandError::InvalidTime {
                 field: "delta",
                 constraint: "representable",
             })?;
     let new_right_duration =
         right_duration
-            .checked_sub(delta)
+            .checked_sub(right_delta)
             .map_err(|_| CommandError::InvalidTime {
                 field: "delta",
                 constraint: "representable",
@@ -684,7 +717,7 @@ pub(super) fn roll_edit(
     }
     let right_source_start = track.clips[right_index]
         .source_start
-        .checked_add(delta)
+        .checked_add(right_delta)
         .map_err(|_| CommandError::InvalidTime {
             field: "delta",
             constraint: "representable",
@@ -745,16 +778,26 @@ pub(super) fn slide_edit(
     }
     let previous_duration = track.clips[previous_index].source_duration;
     let next_duration = track.clips[next_index].source_duration;
+    // Neighbours' sources change by the timeline delta times their speeds.
+    let source_delta = |clip: &Clip| {
+        clip.source_span(delta)
+            .map_err(|_| CommandError::InvalidTime {
+                field: "delta",
+                constraint: "representable",
+            })
+    };
+    let previous_delta = source_delta(&track.clips[previous_index])?;
+    let next_delta = source_delta(&track.clips[next_index])?;
     let new_previous_duration =
         previous_duration
-            .checked_add(delta)
+            .checked_add(previous_delta)
             .map_err(|_| CommandError::InvalidTime {
                 field: "delta",
                 constraint: "representable",
             })?;
     let new_next_duration =
         next_duration
-            .checked_sub(delta)
+            .checked_sub(next_delta)
             .map_err(|_| CommandError::InvalidTime {
                 field: "delta",
                 constraint: "representable",
@@ -780,7 +823,7 @@ pub(super) fn slide_edit(
     }
     let new_next_source_start = track.clips[next_index]
         .source_start
-        .checked_add(delta)
+        .checked_add(next_delta)
         .map_err(|_| CommandError::InvalidTime {
             field: "delta",
             constraint: "representable",
@@ -816,19 +859,31 @@ pub(super) fn trim_clip(
     source_duration: RationalTime,
 ) -> Result<Event, CommandError> {
     validate_clip_time(timeline_start, source_start, source_duration)?;
+    // The new source range lasts `source_duration / speed` on the timeline;
+    // keyframes are in clip-local timeline time.
+    let speed = find_track_mut(project, sequence_id, track_id)?
+        .clips
+        .iter()
+        .find(|clip| clip.id == clip_id)
+        .ok_or(CommandError::ClipNotFound)?
+        .speed;
+    let length = if speed == prism_project::NORMAL_SPEED {
+        source_duration
+    } else {
+        source_duration
+            .checked_mul_ratio(prism_project::NORMAL_SPEED, speed)
+            .map_err(|error| CommandError::Commit(error.to_string()))?
+    };
     if project
         .clip_keyframes(clip_id)
         .iter()
-        .any(|keyframe| keyframe.time >= source_duration)
+        .any(|keyframe| keyframe.time >= length)
     {
         return Err(CommandError::InvalidKeyframe);
     }
     let track = find_track_mut(project, sequence_id, track_id)?;
     ensure_track_editable(track)?;
-    if !track.clips.iter().any(|clip| clip.id == clip_id) {
-        return Err(CommandError::ClipNotFound);
-    }
-    ensure_range_available(track, timeline_start, source_duration, Some(clip_id))?;
+    ensure_range_available(track, timeline_start, length, Some(clip_id))?;
     let clip = track
         .clips
         .iter_mut()
@@ -879,7 +934,11 @@ pub(super) fn set_clip_keyframe(
             .iter()
             .find(|clip| clip.id == clip_id)
             .ok_or(CommandError::ClipNotFound)?;
-        (track.kind, clip.source_duration)
+        (
+            track.kind,
+            clip.timeline_duration()
+                .map_err(|error| CommandError::Commit(error.to_string()))?,
+        )
     };
     let property_matches_track = match keyframe.property {
         AnimatedProperty::AudioGain => kind == TrackKind::Audio,
@@ -956,8 +1015,7 @@ pub(super) fn split_clip(
         .ok_or(CommandError::ClipNotFound)?;
     let original = track.clips[index].clone();
     let original_end = original
-        .timeline_start
-        .checked_add(original.source_duration)
+        .timeline_end()
         .map_err(|error| CommandError::Commit(error.to_string()))?;
     if timeline_position <= original.timeline_start || timeline_position >= original_end {
         return Err(CommandError::InvalidTime {
@@ -965,21 +1023,27 @@ pub(super) fn split_clip(
             constraint: "strictly inside the clip",
         });
     }
+    // The cut is in timeline time; at a speed other than 1 the source time on
+    // each side is that length times the speed.
     let left_duration = timeline_position
         .checked_sub(original.timeline_start)
         .map_err(|error| CommandError::Commit(error.to_string()))?;
+    let left_source = original
+        .source_span(left_duration)
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
     let right_source_start = original
         .source_start
-        .checked_add(left_duration)
+        .checked_add(left_source)
         .map_err(|error| CommandError::Commit(error.to_string()))?;
     let right_duration = original
         .source_duration
-        .checked_sub(left_duration)
+        .checked_sub(left_source)
         .map_err(|error| CommandError::Commit(error.to_string()))?;
-    track.clips[index].source_duration = left_duration;
+    track.clips[index].source_duration = left_source;
     track.clips.insert(
         index + 1,
         Clip {
+            speed: original.speed,
             id: right_clip_id,
             media_id: original.media_id,
             timeline_start: timeline_position,
@@ -1046,19 +1110,22 @@ pub(super) fn ripple_delete(
             .position(|clip| clip.id == clip_id)
             .ok_or(CommandError::ClipNotFound)?;
         let removed = track.clips.remove(index);
+        let removed_length = removed
+            .timeline_duration()
+            .map_err(|error| CommandError::Commit(error.to_string()))?;
         let mut shifted_count = 0;
         for clip in track
             .clips
             .iter_mut()
             .filter(|clip| clip.timeline_start > removed.timeline_start)
         {
-            clip.timeline_start = clip
-                .timeline_start
-                .checked_sub(removed.source_duration)
-                .map_err(|_| CommandError::InvalidTime {
-                    field: "timeline_start",
-                    constraint: "representable",
-                })?;
+            clip.timeline_start =
+                clip.timeline_start
+                    .checked_sub(removed_length)
+                    .map_err(|_| CommandError::InvalidTime {
+                        field: "timeline_start",
+                        constraint: "representable",
+                    })?;
             shifted_count += 1;
         }
         shifted_count
@@ -1132,8 +1199,7 @@ pub(super) fn ensure_range_available(
             continue;
         }
         let clip_end = clip
-            .timeline_start
-            .checked_add(clip.source_duration)
+            .timeline_end()
             .map_err(|error| CommandError::Commit(error.to_string()))?;
         if start < clip_end && clip.timeline_start < end {
             return Err(CommandError::ClipOverlap);

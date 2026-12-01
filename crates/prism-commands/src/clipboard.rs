@@ -41,6 +41,8 @@ pub struct ClipboardClip {
     pub source_duration: RationalTime,
     /// Visual transform.
     pub transform: ClipTransform,
+    /// Playback rate (1 is normal speed).
+    pub speed: RationalTime,
     /// Clip-local keyframes.
     pub keyframes: Vec<PropertyKeyframe>,
     /// Audio fades; zero for video clips.
@@ -121,6 +123,7 @@ pub fn copy_clips(
             source_start: clip.source_start,
             source_duration: clip.source_duration,
             transform: clip.transform,
+            speed: clip.speed,
             keyframes: project.clip_keyframes(clip.id).to_vec(),
             fades: project.clip_fades(clip.id),
         });
@@ -200,12 +203,15 @@ fn extent(payload: &ClipboardPayload) -> Result<RationalTime, CommandError> {
     }
     let mut extent = RationalTime::ZERO;
     for clip in &payload.clips {
-        if clip.offset.is_negative() || !clip.source_duration.is_positive() {
+        if clip.offset.is_negative()
+            || !clip.source_duration.is_positive()
+            || !prism_project::Clip::is_valid_speed(clip.speed)
+        {
             return Err(CommandError::InvalidClipboard);
         }
         let end = clip
             .offset
-            .checked_add(clip.source_duration)
+            .checked_add(timeline_length(clip)?)
             .map_err(|_| representable("offset"))?;
         extent = extent.max(end);
     }
@@ -317,6 +323,7 @@ fn place_clips(
                 timeline_start: start,
                 source_start: clip.source_start,
                 source_duration: clip.source_duration,
+                speed: clip.speed,
             },
         )?;
         let placed = project
@@ -329,6 +336,8 @@ fn place_clips(
             return Err(CommandError::InvalidClipTransform);
         }
         placed.transform = clip.transform;
+        // Keyframe and fade times are clip-local timeline times.
+        let length = timeline_length(clip)?;
         let fits_track = |key: &PropertyKeyframe| match key.property {
             AnimatedProperty::AudioGain => clip.track_kind == TrackKind::Audio,
             _ => clip.track_kind == TrackKind::Video,
@@ -337,17 +346,27 @@ fn place_clips(
             || clip
                 .keyframes
                 .iter()
-                .any(|key| !key.is_valid() || key.time >= clip.source_duration || !fits_track(key))
+                .any(|key| !key.is_valid() || key.time >= length || !fits_track(key))
         {
             return Err(CommandError::InvalidKeyframe);
         }
         project.set_clip_keyframes(id, clip.keyframes.clone());
         if clip.fades != ClipFades::default()
-            && (clip.track_kind != TrackKind::Audio || !clip.fades.fits(clip.source_duration))
+            && (clip.track_kind != TrackKind::Audio || !clip.fades.fits(length))
         {
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_fades(id, clip.fades);
     }
     Ok(())
+}
+
+/// How long a copied clip lasts on the timeline at its speed.
+fn timeline_length(clip: &ClipboardClip) -> Result<RationalTime, CommandError> {
+    if clip.speed == prism_project::NORMAL_SPEED {
+        return Ok(clip.source_duration);
+    }
+    clip.source_duration
+        .checked_mul_ratio(prism_project::NORMAL_SPEED, clip.speed)
+        .map_err(|_| representable("source_duration"))
 }

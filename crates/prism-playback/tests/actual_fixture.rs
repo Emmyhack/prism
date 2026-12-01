@@ -38,6 +38,7 @@ fn timeline_trim_and_placement_select_expected_source_frame()
                 id: TrackId::new(),
                 kind: TrackKind::Video,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: ClipId::new(),
                     media_id,
                     timeline_start: RationalTime::new(1, 4)?,
@@ -101,6 +102,7 @@ fn evaluated_frame_is_decoded_off_thread() -> Result<(), Box<dyn std::error::Err
                 id: TrackId::new(),
                 kind: TrackKind::Video,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: ClipId::new(),
                     media_id,
                     timeline_start: RationalTime::ZERO,

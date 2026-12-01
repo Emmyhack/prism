@@ -1088,6 +1088,7 @@ mod tests {
             },
         );
         let clip = |id, start, source_start, duration| Clip {
+            speed: prism_project::NORMAL_SPEED,
             id,
             media_id,
             timeline_start: RationalTime::from_integer(start),
@@ -1177,6 +1178,7 @@ mod tests {
                     id: track_id,
                     kind: TrackKind::Video,
                     clips: vec![Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: clip_id,
                         media_id,
                         timeline_start: RationalTime::ZERO,

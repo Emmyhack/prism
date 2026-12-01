@@ -103,6 +103,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
              crop_top REAL NOT NULL DEFAULT 0 CHECK(crop_top >= 0 AND crop_top <= 1),
              crop_right REAL NOT NULL DEFAULT 0 CHECK(crop_right >= 0 AND crop_right <= 1),
              crop_bottom REAL NOT NULL DEFAULT 0 CHECK(crop_bottom >= 0 AND crop_bottom <= 1),
+             speed_value INTEGER NOT NULL DEFAULT 1 CHECK(speed_value > 0),
+             speed_scale INTEGER NOT NULL DEFAULT 1 CHECK(speed_scale > 0),
              UNIQUE(track_id, position)
          );
          CREATE TABLE IF NOT EXISTS clip_keyframe (
@@ -117,7 +119,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     )?;
     connection.execute_batch(CLIP_LINK_TABLE)?;
     connection.execute_batch(AUDIO_TABLES)?;
-    connection.execute_batch("PRAGMA user_version = 14;")?;
+    connection.execute_batch("PRAGMA user_version = 15;")?;
     Ok(())
 }
 
@@ -269,6 +271,23 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Existing projects have neutral audio controls; the tables start empty.
         connection.execute_batch(AUDIO_TABLES)?;
         connection.execute_batch("PRAGMA user_version = 14;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 14 {
+        // Clip speed: existing clips play at normal speed. Columns that are
+        // already there (a file that had its version lowered) are kept.
+        let has_speed: bool = connection.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('clip') WHERE name = 'speed_value'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_speed {
+            connection.execute_batch(
+                "ALTER TABLE clip ADD COLUMN speed_value INTEGER NOT NULL DEFAULT 1 CHECK(speed_value > 0);
+                 ALTER TABLE clip ADD COLUMN speed_scale INTEGER NOT NULL DEFAULT 1 CHECK(speed_scale > 0);",
+            )?;
+        }
+        connection.execute_batch("PRAGMA user_version = 15;")?;
     }
     Ok(())
 }

@@ -15,12 +15,16 @@ pub enum ClipEdge {
     End,
 }
 
-/// New source start and duration after moving `edge` by `delta`.
+/// New source start and duration after moving `edge` by `delta` on the
+/// timeline; the source moves by `delta` times the clip's speed.
 fn edge_trim(
     clip: &Clip,
     edge: ClipEdge,
     delta: RationalTime,
 ) -> Result<(RationalTime, RationalTime), CommandError> {
+    let delta = clip
+        .source_span(delta)
+        .map_err(|_| representable("delta"))?;
     Ok(match edge {
         ClipEdge::Start => (
             clip.source_start
@@ -73,8 +77,14 @@ pub(super) fn ripple_trim(
     let clip = find_clip(project, sequence_id, track_id, clip_id)?;
     let edit_point = clip_end(&clip)?;
     let (_, new_duration) = edge_trim(&clip, edge, delta)?;
-    let shift = new_duration
-        .checked_sub(clip.source_duration)
+    // Later material shifts by the change in the clip's timeline length.
+    let trimmed_clip = Clip {
+        source_duration: new_duration,
+        ..clip.clone()
+    };
+    let shift = trimmed_clip
+        .timeline_duration()
+        .and_then(|length| length.checked_sub(clip.timeline_duration()?))
         .map_err(|_| representable("source_duration"))?;
     let mut trimmed = vec![(track_id, clip.clone())];
     for (peer_track, peer) in linked_peers(project, sequence_id, clip_id) {

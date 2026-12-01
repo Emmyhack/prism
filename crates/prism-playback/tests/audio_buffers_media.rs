@@ -62,6 +62,7 @@ fn worker_fills_planned_chunks_that_match_one_continuous_decode()
                 id: TrackId::new(),
                 kind: TrackKind::Audio,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: ClipId::new(),
                     media_id,
                     timeline_start: RationalTime::ZERO,

@@ -193,6 +193,7 @@ fn pre_cancelled_track_export_does_not_launch_encoder() -> Result<(), Box<dyn st
                 id: track_id,
                 kind: TrackKind::Video,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: ClipId::new(),
                     media_id,
                     timeline_start: RationalTime::ZERO,
@@ -310,6 +311,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
                 kind: TrackKind::Video,
                 clips: vec![
                     Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: first_clip_id,
                         media_id,
                         timeline_start: RationalTime::new(1, 1)?,
@@ -318,6 +320,7 @@ fn sequence_plan_preserves_trims_and_makes_gaps_explicit() -> Result<(), Box<dyn
                         transform: prism_project::ClipTransform::default(),
                     },
                     Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: second_clip_id,
                         media_id,
                         timeline_start: RationalTime::new(4, 1)?,
@@ -412,6 +415,7 @@ fn sequence_plan_refuses_to_silently_drop_transitions() -> Result<(), Box<dyn st
                 kind: TrackKind::Video,
                 clips: vec![
                     Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: outgoing,
                         media_id,
                         timeline_start: RationalTime::ZERO,
@@ -420,6 +424,7 @@ fn sequence_plan_refuses_to_silently_drop_transitions() -> Result<(), Box<dyn st
                         transform: prism_project::ClipTransform::default(),
                     },
                     Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: incoming,
                         media_id,
                         timeline_start: RationalTime::new(2, 1)?,
@@ -500,6 +505,7 @@ fn audio_sequence_plan_preserves_trims_and_silence_gaps() -> Result<(), Box<dyn 
                 id: track_id,
                 kind: TrackKind::Audio,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: clip_id,
                     media_id,
                     timeline_start: RationalTime::new(2, 1)?,
@@ -635,6 +641,7 @@ fn audio_sequence_plan_samples_keyframed_gain_at_frame_boundaries()
                 id: track_id,
                 kind: TrackKind::Audio,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: clip_id,
                     media_id,
                     timeline_start: RationalTime::ZERO,
@@ -711,6 +718,7 @@ fn combined_export_rejects_mismatched_video_audio_duration()
                     id: video_track_id,
                     kind: TrackKind::Video,
                     clips: vec![Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id,
                         timeline_start: RationalTime::ZERO,
@@ -726,6 +734,7 @@ fn combined_export_rejects_mismatched_video_audio_duration()
                     id: audio_track_id,
                     kind: TrackKind::Audio,
                     clips: vec![Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id,
                         timeline_start: RationalTime::ZERO,
@@ -797,6 +806,7 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
                     id: video_track_id,
                     kind: TrackKind::Video,
                     clips: vec![Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id,
                         timeline_start: RationalTime::ZERO,
@@ -812,6 +822,7 @@ fn combined_export_arguments_map_video_and_audio_filters() -> Result<(), Box<dyn
                     id: audio_track_id,
                     kind: TrackKind::Audio,
                     clips: vec![Clip {
+                        speed: prism_project::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id,
                         timeline_start: RationalTime::ZERO,

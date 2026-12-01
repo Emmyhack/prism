@@ -647,6 +647,7 @@ mod tests {
                         kind: TrackKind::Video,
                         clips: vec![
                             Clip {
+                                speed: prism_project::NORMAL_SPEED,
                                 id: video_clip_id,
                                 media_id: video_media_id,
                                 timeline_start: RationalTime::new(1, 1)?,
@@ -658,6 +659,7 @@ mod tests {
                                 },
                             },
                             Clip {
+                                speed: prism_project::NORMAL_SPEED,
                                 id: second_video_clip_id,
                                 media_id: video_media_id,
                                 timeline_start: RationalTime::new(3, 1)?,
@@ -674,6 +676,7 @@ mod tests {
                         id: TrackId::new(),
                         kind: TrackKind::Audio,
                         clips: vec![Clip {
+                            speed: prism_project::NORMAL_SPEED,
                             id: ClipId::new(),
                             media_id: audio_media_id,
                             timeline_start: RationalTime::ZERO,

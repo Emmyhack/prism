@@ -9,7 +9,6 @@ use prism_project::{
     Track, TrackKind, Transition, TransitionAlignment, TransitionKind,
 };
 use prism_timeline::RationalTime;
-use thiserror::Error;
 
 mod registry;
 
@@ -156,6 +155,19 @@ pub enum Command {
         to_track_id: TrackId,
         /// New start in sequence time.
         timeline_start: RationalTime,
+    },
+    /// Sets a clip's playback speed (1/10 to 10), and its linked partners'.
+    /// The start and source range are kept, so the timeline length becomes
+    /// `source_duration / speed`; keyframes and fades scale with it.
+    SetClipSpeed {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// Clip to retime.
+        clip_id: ClipId,
+        /// New speed: 1 normal, 1/2 half speed, 2 double speed.
+        speed: RationalTime,
     },
     /// Changes whether a track accepts editing mutations.
     SetTrackLocked {
@@ -663,6 +675,13 @@ pub enum Event {
         /// New duplicate identifier.
         id: ClipId,
     },
+    /// A clip's speed changed.
+    ClipSpeedChanged {
+        /// Retimed clip.
+        id: ClipId,
+        /// New speed.
+        speed: RationalTime,
+    },
     /// A clip moved to another track.
     ClipMovedToTrack {
         /// Moved clip.
@@ -803,126 +822,6 @@ pub enum Event {
         /// Exact (negative) shift applied to later material.
         shift: RationalTime,
     },
-}
-
-/// Structured command failure.
-#[derive(Debug, Error, Eq, PartialEq)]
-pub enum CommandError {
-    /// The command is unavailable in the current project context.
-    #[error("command is disabled in the current context: {command}")]
-    Disabled {
-        /// Stable command identifier.
-        command: &'static str,
-    },
-    /// User-provided text failed validation.
-    #[error("{field} must not be empty")]
-    EmptyField {
-        /// Invalid field name.
-        field: &'static str,
-    },
-    /// A proxy mutation supplied an invalid or inconsistent source fingerprint.
-    #[error("proxy source fingerprint must be a non-empty lowercase SHA-256 identity")]
-    InvalidProxyFingerprint,
-    /// An audio mix control is out of range or targets the wrong object.
-    #[error("invalid audio control: {0}")]
-    InvalidAudio(&'static str),
-    /// A transaction must contain at least one mutation.
-    #[error("transaction must contain at least one command")]
-    EmptyTransaction,
-    /// Caller based its transaction on stale project state.
-    #[error("revision conflict: expected {expected}, actual {actual}")]
-    RevisionConflict {
-        /// Revision observed by the caller.
-        expected: u64,
-        /// Current project revision.
-        actual: u64,
-    },
-    /// An ID was not found in current project state.
-    #[error("sequence not found")]
-    SequenceNotFound,
-    /// A track ID was not found.
-    #[error("track not found")]
-    TrackNotFound,
-    /// A marker ID was not found.
-    #[error("marker not found")]
-    MarkerNotFound,
-    /// A transition ID was not found.
-    #[error("transition not found")]
-    TransitionNotFound,
-    /// A title ID was not found.
-    #[error("title not found")]
-    TitleNotFound,
-    /// A track destination index was outside the sequence's current range.
-    #[error("track destination index is out of range")]
-    InvalidTrackIndex,
-    /// A clip ID was not found.
-    #[error("clip not found")]
-    ClipNotFound,
-    /// A media asset ID was not found.
-    #[error("media asset not found")]
-    MediaNotFound,
-    /// A locked track rejected a mutation.
-    #[error("track is locked")]
-    TrackLocked,
-    /// A time or duration was outside its valid range.
-    #[error("{field} must be {constraint}")]
-    InvalidTime {
-        /// Invalid field name.
-        field: &'static str,
-        /// Required range description.
-        constraint: &'static str,
-    },
-    /// A clip visual transform contained non-finite or out-of-range values.
-    #[error("clip transform contains invalid values")]
-    InvalidClipTransform,
-    /// A keyframe time, value, or property/track combination is invalid.
-    #[error("clip keyframe contains invalid values")]
-    InvalidKeyframe,
-    /// No keyframe exists for the requested property and exact time.
-    #[error("clip keyframe not found")]
-    KeyframeNotFound,
-    /// A title contained invalid text, timing, typography, or colors.
-    #[error("title contains invalid values")]
-    InvalidTitle,
-    /// Two clips would occupy intersecting ranges on one track.
-    #[error("clip overlaps another clip on the track")]
-    ClipOverlap,
-    /// Transition clips are not adjacent or the duration exceeds a clip.
-    #[error("transition clips must be adjacent and contain the transition duration")]
-    InvalidTransition,
-    /// A stable ID already exists.
-    #[error("object identifier already exists")]
-    DuplicateId,
-    /// The link group does not exist in the sequence.
-    #[error("link not found")]
-    LinkNotFound,
-    /// A linked split or duplicate did not name exactly one new clip ID per
-    /// affected member, or a new link ID was missing or unexpected.
-    #[error(
-        "linked edit needs one new clip ID per affected linked clip, and a new link ID exactly when a new group forms"
-    )]
-    LinkedIdsMismatch,
-    /// A clipboard payload has an unsupported version or invalid contents.
-    #[error("clipboard payload is invalid or from an unsupported version")]
-    InvalidClipboard,
-    /// A clip cannot move to a track of the other kind.
-    #[error("video clips stay on video tracks and audio clips on audio tracks")]
-    TrackKindMismatch,
-    /// A paste target track is missing or of a different kind.
-    #[error("paste target track kind does not match the copied clip")]
-    PasteTrackMismatch,
-    /// The requested link group violates the link contract.
-    #[error("invalid link: {0}")]
-    InvalidLink(ClipLinkViolation),
-    /// The same source path is already referenced by the project.
-    #[error("media source path is already imported")]
-    DuplicateMediaPath,
-    /// A project invariant prevented the commit.
-    #[error("project could not commit: {0}")]
-    Commit(String),
-    /// Staged state failed authoritative domain validation.
-    #[error("project invariant failed: {0}")]
-    Invariant(String),
 }
 
 /// Executes commands atomically against project state.
@@ -1102,6 +1001,12 @@ impl CommandEngine {
                 sequence_id,
                 track_id,
             } => tracks::delete_track(project, sequence_id, track_id),
+            Command::SetClipSpeed {
+                sequence_id,
+                track_id,
+                clip_id,
+                speed,
+            } => speed::set_clip_speed(project, sequence_id, track_id, clip_id, speed),
             Command::MoveClipToTrack {
                 sequence_id,
                 clip_id,
@@ -1157,6 +1062,7 @@ impl CommandEngine {
                     timeline_start,
                     source_start,
                     source_duration,
+                    speed: prism_project::NORMAL_SPEED,
                 },
             ),
             Command::DuplicateClip {
@@ -1421,12 +1327,15 @@ impl CommandEngine {
 mod audio;
 mod clipboard;
 mod edits;
+mod error;
 mod group;
 mod lift;
 mod linked_edit;
 mod links;
 mod ripple;
+mod speed;
 mod tracks;
+pub use error::CommandError;
 mod undo;
 pub use undo::{TransactionOutcome, UndoRecord};
 
@@ -1473,6 +1382,8 @@ mod link_tests;
 mod linked_edit_tests;
 #[cfg(test)]
 mod ripple_tests;
+#[cfg(test)]
+mod speed_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

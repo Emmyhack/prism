@@ -128,8 +128,7 @@ pub(super) fn find_clip(
 }
 
 pub(super) fn clip_end(clip: &Clip) -> Result<RationalTime, CommandError> {
-    clip.timeline_start
-        .checked_add(clip.source_duration)
+    clip.timeline_end()
         .map_err(|_| representable("timeline_end"))
 }
 
@@ -191,8 +190,15 @@ pub(super) fn trim_linked(
     let start_delta = timeline_start
         .checked_sub(before.timeline_start)
         .map_err(|_| representable("timeline_start"))?;
-    let end_delta = timeline_start
-        .checked_add(source_duration)
+    // The trimmed clip's new timeline end, at its own speed.
+    let trimmed = Clip {
+        timeline_start,
+        source_start,
+        source_duration,
+        ..before.clone()
+    };
+    let end_delta = trimmed
+        .timeline_end()
         .and_then(|end| end.checked_sub(before_end))
         .map_err(|_| representable("timeline_end"))?;
     for (peer_track, peer) in peers {
@@ -204,17 +210,23 @@ pub(super) fn trim_linked(
             start = start
                 .checked_add(start_delta)
                 .map_err(|_| representable("timeline_start"))?;
+            let source_delta = peer
+                .source_span(start_delta)
+                .map_err(|_| representable("source_start"))?;
             source = source
-                .checked_add(start_delta)
+                .checked_add(source_delta)
                 .map_err(|_| representable("source_start"))?;
             duration = duration
-                .checked_sub(start_delta)
+                .checked_sub(source_delta)
                 .map_err(|_| representable("source_duration"))?;
             changed = true;
         }
         if !end_delta.is_zero() && shares_end {
             duration = duration
-                .checked_add(end_delta)
+                .checked_add(
+                    peer.source_span(end_delta)
+                        .map_err(|_| representable("source_duration"))?,
+                )
                 .map_err(|_| representable("source_duration"))?;
             changed = true;
         }

@@ -33,7 +33,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 14;
+const STORAGE_SCHEMA_VERSION: u32 = 15;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -470,10 +470,10 @@ fn write_clip(
             timeline_value, timeline_scale, source_value, source_scale,
             duration_value, duration_scale, position_x, position_y, scale_x, scale_y,
             rotation_degrees, anchor_x, anchor_y, opacity, crop_left, crop_top,
-            crop_right, crop_bottom
+            crop_right, crop_bottom, speed_value, speed_scale
          ) VALUES(
             ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22
+            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
          )",
         params![
             clip.id.as_uuid().to_string(),
@@ -497,7 +497,9 @@ fn write_clip(
             clip.transform.crop_left,
             clip.transform.crop_top,
             clip.transform.crop_right,
-            clip.transform.crop_bottom
+            clip.transform.crop_bottom,
+            clip.speed.value(),
+            i64::from(clip.speed.timescale())
         ],
     )?;
     Ok(())
@@ -909,6 +911,8 @@ struct StoredClipRow {
     duration_value: i64,
     duration_scale: i64,
     transform: ClipTransform,
+    speed_value: i64,
+    speed_scale: i64,
 }
 
 fn read_clips(
@@ -920,7 +924,8 @@ fn read_clips(
         "SELECT id, track_id, media_id, timeline_value, timeline_scale,
                 source_value, source_scale, duration_value, duration_scale,
                 position_x, position_y, scale_x, scale_y, rotation_degrees,
-                anchor_x, anchor_y, opacity, crop_left, crop_top, crop_right, crop_bottom
+                anchor_x, anchor_y, opacity, crop_left, crop_top, crop_right, crop_bottom,
+                speed_value, speed_scale
          FROM clip ORDER BY track_id, position",
     )?;
     let rows = statement.query_map([], |row| {
@@ -948,6 +953,8 @@ fn read_clips(
                 crop_right: row.get(19)?,
                 crop_bottom: row.get(20)?,
             },
+            speed_value: row.get(21)?,
+            speed_scale: row.get(22)?,
         })
     })?;
     for row in rows {
@@ -967,6 +974,7 @@ fn read_clips(
             });
         }
         track.clips.push(Clip {
+            speed: read_time(raw.speed_value, raw.speed_scale, "clip.speed_scale")?,
             id: ClipId::from_uuid(parse_uuid("clip.id", &raw.id)?),
             media_id,
             timeline_start: read_time(
