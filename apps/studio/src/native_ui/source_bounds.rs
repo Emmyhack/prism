@@ -192,34 +192,33 @@ mod tests {
 
     #[test]
     fn dissolves_fit_the_spare_media_either_side_of_the_cut() -> TestResult {
+        use TransitionAlignment::{Centered, EndAtCut, StartAtCut};
         let frame = RationalTime::new(1, 30)?;
         let wanted = frame.checked_mul_i64(15)?;
+        let fourteen = frame.checked_mul_i64(14)?;
         let half_second = RationalTime::new(1, 2)?;
-        // Plenty on both sides: centred, the even length nearest 15 frames.
+        // Plenty both sides: centred, the even length nearest 15 frames.
         assert_eq!(
             fit_dissolve(wanted, s(1), Some(s(1)), frame)?,
-            (frame.checked_mul_i64(14)?, TransitionAlignment::Centered)
+            (fourteen, Centered, false)
         );
         // Only the outgoing clip has spare frames: starts at the cut.
         assert_eq!(
             fit_dissolve(wanted, s(0), Some(half_second), frame)?,
-            (wanted, TransitionAlignment::StartAtCut)
+            (wanted, StartAtCut, false)
         );
         // Only the incoming clip has spare frames: ends at the cut.
         assert_eq!(
             fit_dissolve(wanted, half_second, Some(s(0)), frame)?,
-            (wanted, TransitionAlignment::EndAtCut)
+            (wanted, EndAtCut, false)
         );
         // A still outgoing clip has no end.
+        assert_eq!(fit_dissolve(wanted, s(0), None, frame)?.1, StartAtCut);
+        // Nothing spare: starts at the cut, holding the outgoing clip's last frame.
         assert_eq!(
-            fit_dissolve(wanted, s(0), None, frame)?.1,
-            TransitionAlignment::StartAtCut
+            fit_dissolve(wanted, s(0), Some(s(0)), frame)?,
+            (wanted, StartAtCut, true)
         );
-        // Nothing spare: refused with a hint.
-        let error = fit_dissolve(wanted, s(0), Some(s(0)), frame)
-            .err()
-            .ok_or("allowed")?;
-        assert!(error.contains("Trim a few frames"));
         Ok(())
     }
 }

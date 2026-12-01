@@ -759,6 +759,7 @@ impl NativeExportRuntime {
     pub(super) fn toggle_dissolve(&self, ui: &PrismStudio) -> Result<(), String> {
         let selected = usize::try_from(ui.get_selected_clip_index())
             .map_err(|_| "Select a video clip first".to_owned())?;
+        let mut holds = false;
         let operation = {
             let project = self.project.borrow();
             let sequence = project
@@ -809,8 +810,9 @@ impl NativeExportRuntime {
                             .unwrap_or(RationalTime::ZERO)
                             .max(RationalTime::ZERO)
                     });
-                let (duration, alignment) =
+                let (duration, alignment, frame_held) =
                     fit_dissolve(wanted, head, tail, self.frame_duration())?;
+                holds = frame_held;
                 Command::AddTransition {
                     sequence_id: sequence.id,
                     id: TransitionId::new(),
@@ -827,7 +829,14 @@ impl NativeExportRuntime {
         } else {
             "Add dissolve"
         };
-        self.commit(ui, operation, label)
+        self.commit(ui, operation, label)?;
+        if holds {
+            ui.set_feedback(
+                "Added a dissolve. The outgoing clip has no media after the cut, so its last frame is held while the incoming clip fades in"
+                    .into(),
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn duplicate_clip(&self, ui: &PrismStudio) -> Result<(), String> {
@@ -1318,55 +1327,44 @@ impl NativeExportRuntime {
 /// it sits: centred on the cut when both sides have half of it; starting at
 /// the cut when only the outgoing clip has spare frames after its Out;
 /// ending at the cut when only the incoming clip has spare frames before its
-/// In. `tail` is `None` when the outgoing source has no end (a still).
+/// In. With none either side it starts at the cut and the export holds the
+/// first clip's last frame (the `bool`), as other editors do. `tail` is
+/// `None` when the outgoing source has no end (a still).
 pub(super) fn fit_dissolve(
     wanted: RationalTime,
     head: RationalTime,
     tail: Option<RationalTime>,
     frame: RationalTime,
-) -> Result<(RationalTime, prism_project::TransitionAlignment), String> {
+) -> Result<(RationalTime, prism_project::TransitionAlignment, bool), String> {
     use prism_project::TransitionAlignment::{Centered, EndAtCut, StartAtCut};
     let tail = tail.unwrap_or(wanted);
-    let whole_frames = |time: RationalTime| -> Result<RationalTime, String> {
+    let frames_in = |time: RationalTime| -> i64 {
         #[allow(clippy::cast_possible_truncation)]
         let frames = (time.as_seconds_f64() / frame.as_seconds_f64() + 1e-9).floor() as i64;
-        frame
-            .checked_mul_i64(frames)
-            .map_err(|error| error.to_string())
+        frames.max(0)
     };
+    let to_time = |frames: i64| frame.checked_mul_i64(frames).map_err(|e| e.to_string());
+    let wanted_frames = frames_in(wanted);
     // A centred dissolve splits evenly, so it uses an even number of frames.
-    let centred = {
-        let most = whole_frames(
-            head.min(tail)
-                .checked_mul_i64(2)
-                .map_err(|e| e.to_string())?
-                .min(wanted),
-        )?;
-        #[allow(clippy::cast_possible_truncation)]
-        let frames = (most.as_seconds_f64() / frame.as_seconds_f64() + 1e-9).floor() as i64;
-        frame
-            .checked_mul_i64(frames - frames % 2)
-            .map_err(|e| e.to_string())?
-    };
-    let start = whole_frames(tail.min(wanted))?;
-    let end = whole_frames(head.min(wanted))?;
+    let even = |frames: i64| frames - frames % 2;
+    let centred = even((frames_in(head.min(tail)) * 2).min(wanted_frames));
+    let start = frames_in(tail).min(wanted_frames);
+    let end = frames_in(head).min(wanted_frames);
     let longest = start.max(end);
-    // Centred when it is within a frame of the longest choice.
-    let best = if centred.is_positive()
-        && centred.checked_add(frame).map_err(|e| e.to_string())? >= longest
-    {
-        Some((centred, Centered))
-    } else if longest.is_positive() {
-        Some(if start >= end {
-            (start, StartAtCut)
+    if centred > 0 && centred + 1 >= longest {
+        return Ok((to_time(centred)?, Centered, false));
+    }
+    if longest > 0 {
+        return Ok(if start >= end {
+            (to_time(start)?, StartAtCut, false)
         } else {
-            (end, EndAtCut)
-        })
-    } else {
-        None
-    };
-    best.ok_or_else(|| {
-        "Not enough media for a dissolve: neither clip has spare frames beyond the cut. Trim a few frames off the end of the first clip or the start of the second, then try again."
-            .to_owned()
-    })
+            (to_time(end)?, EndAtCut, false)
+        });
+    }
+    if wanted_frames > 0 {
+        // Starts at the cut: the second clip plays from its In while the first
+        // clip's last frame is held under it.
+        return Ok((to_time(wanted_frames)?, StartAtCut, true));
+    }
+    Err("The clips are too short for a dissolve".to_owned())
 }

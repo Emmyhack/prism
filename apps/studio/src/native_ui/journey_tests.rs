@@ -314,15 +314,13 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
         "ripple delete closed the gap"
     );
 
-    // 3. Smooth the jump cut left by the flub with a dissolve (both sides of
-    //    that cut have spare media). The intro and main take start and end
-    //    at their files' edges, so a dissolve there is refused with a hint.
+    // 3. Dissolves from the intro into the main take (neither has spare media
+    //    at that cut, so the intro's last frame is held) and over the jump cut
+    //    left by the flub (spare media both sides).
     select(ui, clip_at(&runtime, "V1", seconds(1))?);
-    ui.set_feedback("".into());
-    ui.invoke_command_invoked("timeline.toggle_dissolve".into());
+    run(ui, "timeline.toggle_dissolve")?;
     assert!(
-        ui.get_feedback()
-            .contains("Not enough media for a dissolve"),
+        ui.get_feedback().contains("last frame is held"),
         "{}",
         ui.get_feedback()
     );
