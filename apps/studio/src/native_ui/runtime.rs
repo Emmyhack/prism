@@ -51,6 +51,9 @@ pub(super) struct NativeExportRuntime {
     pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
     /// The Source monitor while it plays.
     pub(super) source_playback: RefCell<Option<super::source_playback::SourcePlayback>>,
+    /// Sequence In and Out marks (view state, not saved).
+    pub(super) sequence_in: Cell<Option<RationalTime>>,
+    pub(super) sequence_out: Cell<Option<RationalTime>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -118,6 +121,8 @@ impl NativeExportRuntime {
             }),
             source_lengths: RefCell::new(BTreeMap::new()),
             source_playback: RefCell::new(None),
+            sequence_in: Cell::new(None),
+            sequence_out: Cell::new(None),
         }
     }
 
@@ -409,6 +414,16 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "source.play_pause" => self.toggle_source_playback(ui),
+            "sequence.mark_in" | "sequence.mark_out" => {
+                self.mark_sequence(ui, command == "sequence.mark_out")
+            }
+            "sequence.clear_marks" => {
+                self.clear_sequence_marks(ui);
+                Ok(())
+            }
+            "sequence.lift" | "sequence.extract" => {
+                self.lift_or_extract(ui, command == "sequence.extract")
+            }
             "playback.play_pause" => {
                 let playing = !self.playing.get();
                 self.playing.set(playing);
@@ -947,6 +962,9 @@ impl NativeExportRuntime {
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
         self.stop_playback(ui);
         self.stop_source_playback(ui);
+        self.sequence_in.set(None);
+        self.sequence_out.set(None);
+        self.show_sequence_marks(ui);
         if let Some(generation) = self.proxy_generation.borrow().as_ref() {
             generation.cancelled.store(true, Ordering::Release);
         }

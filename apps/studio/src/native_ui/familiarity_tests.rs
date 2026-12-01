@@ -527,6 +527,67 @@ fn ripple_edit_tool(
     Ok(())
 }
 
+/// Sequence In/Out with the Timeline focused, then Extract (closes the gap)
+/// and Lift (leaves it), from the keyboard.
+fn sequence_in_out_lift_extract(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let length = |runtime: &NativeExportRuntime| {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next()?.duration().ok())
+            .map_or(0.0, prism_timeline::RationalTime::as_seconds_f64)
+    };
+    let before = length(runtime);
+    let source_marks = (runtime.source_in.get(), runtime.source_out.get());
+    ui.set_focused_panel("timeline".into());
+    ui.set_track_targets("".into());
+    runtime.seek_time(ui, prism_timeline::RationalTime::new(1, 4)?);
+    assert!(ui.invoke_edit_shortcut("i".into(), false, false, false));
+    runtime.seek_time(ui, prism_timeline::RationalTime::new(1, 2)?);
+    assert!(ui.invoke_edit_shortcut("o".into(), false, false, false));
+    assert!(
+        ui.get_sequence_in_ratio() >= 0.0
+            && ui.get_sequence_out_ratio() > ui.get_sequence_in_ratio()
+    );
+    assert_eq!(
+        (runtime.source_in.get(), runtime.source_out.get()),
+        source_marks,
+        "I and O marked the sequence, not the source"
+    );
+    assert!(ui.invoke_edit_shortcut("'".into(), false, false, false));
+    assert!(
+        (length(runtime) - (before - 0.25)).abs() < 1e-6,
+        "extract closed the gap: {}",
+        ui.get_feedback()
+    );
+    assert!(
+        ui.get_sequence_in_ratio() < 0.0,
+        "marks clear after extract"
+    );
+    runtime.apply_history(ui, false)?;
+    runtime.seek_time(ui, prism_timeline::RationalTime::new(1, 4)?);
+    ui.invoke_command_invoked("sequence.mark_in".into());
+    runtime.seek_time(ui, prism_timeline::RationalTime::new(1, 2)?);
+    ui.invoke_command_invoked("sequence.mark_out".into());
+    assert!(ui.invoke_edit_shortcut(";".into(), false, false, false));
+    assert!(
+        (length(runtime) - before).abs() < 1e-6,
+        "lift keeps the length"
+    );
+    assert!(
+        ui.get_feedback().contains("leaving a gap"),
+        "{}",
+        ui.get_feedback()
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -537,5 +598,6 @@ pub(super) fn exercise(
     move_clip_between_tracks(ui, runtime, window)?;
     drag_media_to_timeline(ui, runtime, window)?;
     ripple_edit_tool(ui, runtime, window)?;
+    sequence_in_out_lift_extract(ui, runtime)?;
     track_names_and_order(ui, runtime)
 }

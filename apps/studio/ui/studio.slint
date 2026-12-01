@@ -72,6 +72,9 @@ export component PrismStudio inherits Window {
     in-out property <float> playhead-ratio: 0;
     in-out property <bool> playing: false;
     in property <bool> source-playing: false;
+    // Sequence In and Out as shares of the sequence; -1 when not marked.
+    in property <float> sequence-in-ratio: -1;
+    in property <float> sequence-out-ratio: -1;
     in property <bool> playback-buffering: false;
     in property <string> timecode: "00:00:00:00";
     in property <string> duration-label: "00:00:00:00";
@@ -311,6 +314,8 @@ export component PrismStudio inherits Window {
         }
         Menu { title: "Sequence";
             MenuItem { title: "Add Edit"; shortcut: @keys(Control + K); enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.split"); } }
+            MenuItem { title: "Lift"; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; activated => { root.command-invoked("sequence.lift"); } }
+            MenuItem { title: "Extract"; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; activated => { root.command-invoked("sequence.extract"); } }
             MenuItem { title: "Add Edit to All Tracks"; shortcut: @keys(Control + Shift + K); enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.split_all"); } }
             MenuItem { title: root.selected-has-transition ? "Remove Cross Dissolve" : "Apply Cross Dissolve"; enabled: root.selected-clip-index >= 0 && root.selected-has-next; activated => { root.command-invoked("timeline.toggle_dissolve"); } }
             MenuItem { title: "Add Title"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_title"); } }
@@ -333,7 +338,11 @@ export component PrismStudio inherits Window {
         Menu { title: "Markers";
             MenuItem { title: "Mark In"; enabled: root.source-ready; activated => { root.command-invoked("source.mark_in"); } }
             MenuItem { title: "Mark Out"; enabled: root.source-ready; activated => { root.command-invoked("source.mark_out"); } }
-            MenuItem { title: "Clear In and Out"; enabled: root.source-ready; activated => { root.command-invoked("source.clear_marks"); } }
+            MenuItem { title: "Clear Source In and Out"; enabled: root.source-ready; activated => { root.command-invoked("source.clear_marks"); } }
+            MenuSeparator { }
+            MenuItem { title: "Mark Sequence In"; enabled: root.clip-count > 0; activated => { root.command-invoked("sequence.mark_in"); } }
+            MenuItem { title: "Mark Sequence Out"; enabled: root.clip-count > 0; activated => { root.command-invoked("sequence.mark_out"); } }
+            MenuItem { title: "Clear Sequence In and Out"; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; activated => { root.command-invoked("sequence.clear_marks"); } }
             MenuSeparator { }
             MenuItem { title: "Add Marker"; enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.add_marker"); } }
             MenuItem { title: "Delete Marker"; enabled: root.selected-marker-index >= 0; activated => { root.command-invoked("timeline.delete_marker"); } }
@@ -897,9 +906,11 @@ export component PrismStudio inherits Window {
                         Text { x: 10px; text: root.timecode; color: Theme.accent-text; font-size: 13px; font-family: "monospace"; vertical-alignment: center; }
                         Text { x: parent.width - self.width - 10px; text: root.duration-label; color: Theme.text; font-size: 13px; font-family: "monospace"; vertical-alignment: center; }
                     }
-                    SourceRangeBar { show-range: false; position: root.playhead-ratio; available: root.clip-count > 0; seek(ratio) => { root.focused-panel = "program"; root.seek(ratio); } }
+                    SourceRangeBar { show-range: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; range-in: Math.max(0, root.sequence-in-ratio); range-out: root.sequence-out-ratio >= 0 ? root.sequence-out-ratio : 1; position: root.playhead-ratio; available: root.clip-count > 0; seek(ratio) => { root.focused-panel = "program"; root.seek(ratio); } }
                     HorizontalLayout { height: 34px; padding-top: 3px; padding-bottom: 3px; spacing: 2px; alignment: center;
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/marker.svg"); label: "Add Marker"; hint: "Add Marker · M"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("timeline.add_marker"); } }
+                        Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/mark-in.svg"); label: "Mark In"; hint: "Mark sequence In · I with Program or the Timeline focused"; quiet: true; enabled: root.clip-count > 0; clicked => { root.focused-panel = "program"; root.command-invoked("sequence.mark_in"); } }
+                        Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/mark-out.svg"); label: "Mark Out"; hint: "Mark sequence Out · O with Program or the Timeline focused"; quiet: true; enabled: root.clip-count > 0; clicked => { root.focused-panel = "program"; root.command-invoked("sequence.mark_out"); } }
                         Rectangle { width: 10px; }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/previous-edit.svg"); label: "Go to Previous Edit"; hint: "Go to Previous Edit · Up Arrow"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("playback.previous_edit"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/previous-frame.svg"); label: "Step Back 1 Frame"; hint: "Step Back 1 Frame · Left Arrow"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("playback.step_backward"); } }
@@ -907,6 +918,8 @@ export component PrismStudio inherits Window {
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/next-frame.svg"); label: "Step Forward 1 Frame"; hint: "Step Forward 1 Frame · Right Arrow"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("playback.step_forward"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/next-edit.svg"); label: "Go to Next Edit"; hint: "Go to Next Edit · Down Arrow"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("playback.next_edit"); } }
                         Rectangle { width: 10px; }
+                        Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/lift.svg"); label: "Lift"; hint: "Lift: remove the marked range, leaving a gap · ;"; quiet: true; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; clicked => { root.command-invoked("sequence.lift"); } }
+                        Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/extract.svg"); label: "Extract"; hint: "Extract: remove the marked range and close the gap · '"; quiet: true; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; clicked => { root.command-invoked("sequence.extract"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/safe-guides.svg"); label: "Safe Margins"; hint: "Safe Margins"; active: root.show-safe-guides; quiet: true; clicked => { root.show-safe-guides = !root.show-safe-guides; } }
                     }
                 }
@@ -1117,6 +1130,12 @@ export component PrismStudio inherits Window {
                             // Ruler: timecodes, markers and the playhead head.
                             Rectangle { x: 0px; y: 0px; width: parent.width; height: timeline-panel.ruler-h; background: Theme.panel;
                                 for label[index] in root.ruler-labels : Text { visible: index == 0 || index == 2 || index == 5 || (parent.width >= 700px && index != 4) || parent.width >= 1000px; x: Math.min(index * parent.width / 5 + 4px, parent.width - 70px); y: 22px; height: 14px; text: label; color: Theme.text-dim; font-size: 10px; font-family: "monospace"; }
+                                // The marked sequence range.
+                                if root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0 : Rectangle {
+                                    x: (Math.max(0, root.sequence-in-ratio) - root.timeline-offset) * root.timeline-zoom * parent.width;
+                                    width: ((root.sequence-out-ratio >= 0 ? root.sequence-out-ratio : 1) - Math.max(0, root.sequence-in-ratio)) * root.timeline-zoom * parent.width;
+                                    y: parent.height - 10px; height: 10px; background: #c6bdff40; border-width: 1px; border-color: Theme.accent-text;
+                                }
                                 for tick[index] in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : Rectangle { x: index * (parent.width - 1px) / 20; y: Math.mod(index, 4) == 0 ? parent.height - 12px : parent.height - 6px; width: 1px; height: Math.mod(index, 4) == 0 ? 12px : 6px; background: Theme.text-faint; }
                                 for marker[index] in root.timeline-markers : Rectangle { visible: marker.ratio >= root.timeline-offset && marker.ratio <= root.timeline-offset + 1 / root.timeline-zoom; x: (marker.ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: 6px; width: 11px; height: 12px; background: transparent;
                                     Rectangle { width: 11px; height: 9px; border-radius: 1px; background: root.selected-marker-index == index ? Theme.marker-selected : Theme.marker; }

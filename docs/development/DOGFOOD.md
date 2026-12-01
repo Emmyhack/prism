@@ -22,7 +22,9 @@ you saw.
 - Useful keys (Premiere preset): Space play/pause, ⌘/Ctrl K split at the
   playhead, Backspace ripple delete, M marker, ⌘/Ctrl C / X / V copy, cut and
   paste (overwrite), ⇧V paste insert, ⌘/Ctrl Z undo, ⇧⌘/Ctrl Z redo, V/C/T/B/Y/U/N
-  select, razor, trim, ripple edit, slip, slide and roll tools.
+  select, razor, trim, ripple edit, slip, slide and roll tools. I and O mark In and
+  Out on the source, or on the sequence when Program or the Timeline has focus;
+  ; lifts and ' extracts the marked sequence range.
 - Recipes run from the CLI (`prism-cli run-recipe`, see each recipe's
   README). Try at least one per project where it fits.
 

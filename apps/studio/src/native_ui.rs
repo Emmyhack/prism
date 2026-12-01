@@ -1343,6 +1343,7 @@ mod recent;
 mod runtime;
 mod runtime_edit;
 mod runtime_timeline;
+mod sequence_marks;
 mod sequence_settings;
 mod source_bounds;
 mod source_playback;

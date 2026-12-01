@@ -288,6 +288,7 @@ impl NativeExportRuntime {
         self.update_history(ui);
         self.update_inspector(ui);
         self.update_ruler(ui);
+        self.show_sequence_marks(ui);
         ui.set_feedback(format!("{label} · saved").into());
         self.seek_time(ui, self.playhead.get());
         Ok(())
