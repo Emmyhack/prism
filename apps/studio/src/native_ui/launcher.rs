@@ -382,6 +382,17 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "tool.A",
+            "Track Select Forward tool",
+            "Select a clip and everything after it on every track",
+            if ui.get_keyboard_preset() == "Premiere" {
+                "A"
+            } else {
+                ""
+            },
+            true,
+        ),
+        (
             "tool.B",
             "Ripple Edit tool",
             "Drag an edit to trim and shift everything after it",

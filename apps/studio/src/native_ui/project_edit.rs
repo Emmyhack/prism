@@ -534,6 +534,15 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
+    ui.on_clip_select_forward(move |index| {
+        if let Some(ui) = weak.upgrade() {
+            let count = selection::select_forward(&ui, handler.project.borrow().as_ref(), index);
+            handler.select_clip(&ui, index);
+            ui.set_feedback(format!("Selected {count} clips from here to the end").into());
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
     ui.on_clip_extend_selected(move |index| {
         if let Some(ui) = weak.upgrade() {
             let added = selection::toggle(&ui, handler.project.borrow().as_ref(), index);

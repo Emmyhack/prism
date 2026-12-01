@@ -102,6 +102,37 @@ pub(super) fn toggle(ui: &PrismStudio, project: Option<&Project>, index: i32) ->
     added
 }
 
+/// Track Select Forward: selects clip `index` and every clip starting at or
+/// after it, on every track. Returns how many clips are selected.
+pub(super) fn select_forward(ui: &PrismStudio, project: Option<&Project>, index: i32) -> usize {
+    let Some(project) = project else {
+        return 0;
+    };
+    let Some(sequence) = project.sequences.values().next() else {
+        return 0;
+    };
+    let Some(start) = sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .nth(usize::try_from(index).unwrap_or(usize::MAX))
+        .map(|clip| clip.timeline_start)
+    else {
+        return 0;
+    };
+    let selected: BTreeSet<String> = sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .filter(|clip| clip.timeline_start >= start)
+        .map(|clip| key(clip.id))
+        .collect();
+    let count = selected.len();
+    ui.set_selected_clips(format(&selected).into());
+    refresh(ui, Some(project));
+    count
+}
+
 /// The selected clips that still exist, in timeline order.
 fn selected_refs(project: &Project, text: &str) -> Vec<ClipRef> {
     let selected = parse(text);
@@ -133,8 +164,8 @@ pub(super) fn group_or_clip(
         .ok_or_else(|| "Select a timeline clip first".to_owned())
 }
 
-/// `DeleteClips` for a group delete. Ripple delete of a multiselection has
-/// no engine command, so it is refused rather than applied to one clip.
+/// The commands that delete a group: `DeleteClips`, or for a ripple delete
+/// one `RippleDelete` per clip, each closing the gap on its own track.
 pub(super) fn delete_group(
     project: &Project,
     refs: Vec<ClipRef>,
