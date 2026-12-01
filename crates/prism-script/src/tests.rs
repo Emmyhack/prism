@@ -591,6 +591,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
     let payload = ClipboardPayload {
         version: prism_commands::CLIPBOARD_VERSION,
         clips: vec![ClipboardClip {
+            speed: prism_project::NORMAL_SPEED,
             source_id: ClipId::from_uuid(id(3)?),
             track_offset: 1,
             track_kind: TrackKind::Video,

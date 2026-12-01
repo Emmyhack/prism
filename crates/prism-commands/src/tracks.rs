@@ -99,7 +99,9 @@ pub(super) fn move_clip_to_track(
         .iter()
         .position(|clip| clip.id == request.clip_id)
         .ok_or(CommandError::ClipNotFound)?;
-    let duration = sequence.tracks[from].clips[index].source_duration;
+    let duration = sequence.tracks[from].clips[index]
+        .timeline_duration()
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
     ensure_range_available(&sequence.tracks[to], request.timeline_start, duration, None)?;
     let mut clip = sequence.tracks[from].clips.remove(index);
     clip.timeline_start = request.timeline_start;

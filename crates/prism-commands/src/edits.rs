@@ -115,6 +115,7 @@ fn place(project: &mut Project, request: &EditRequest<'_>) -> Result<(), Command
                 timeline_start: request.time,
                 source_start: placement.source_start,
                 source_duration: placement.source_duration,
+                speed: prism_project::NORMAL_SPEED,
             },
         )?;
     }
@@ -410,6 +411,12 @@ fn apply_cut(
     let tail_clip = cut
         .tail
         .map(|offset| -> Result<Clip, CommandError> {
+            // `offset` is clip-local timeline time; the source moves by it
+            // times the clip's speed.
+            let source_offset = cut
+                .clip
+                .source_span(offset)
+                .map_err(|_| representable("source_start"))?;
             Ok(Clip {
                 id: tail_id.unwrap_or(cut.clip.id),
                 timeline_start: cut
@@ -420,12 +427,12 @@ fn apply_cut(
                 source_start: cut
                     .clip
                     .source_start
-                    .checked_add(offset)
+                    .checked_add(source_offset)
                     .map_err(|_| representable("source_start"))?,
                 source_duration: cut
                     .clip
                     .source_duration
-                    .checked_sub(offset)
+                    .checked_sub(source_offset)
                     .map_err(|_| representable("source_duration"))?,
                 ..cut.clip.clone()
             })
@@ -442,7 +449,10 @@ fn apply_cut(
     track.clips.retain(|clip| clip.id != cut.clip.id);
     if let Some(head) = cut.head {
         track.clips.push(Clip {
-            source_duration: head,
+            source_duration: cut
+                .clip
+                .source_span(head)
+                .map_err(|_| representable("source_duration"))?,
             ..cut.clip.clone()
         });
     }

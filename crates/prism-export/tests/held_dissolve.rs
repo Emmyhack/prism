@@ -53,6 +53,7 @@ fn pixel(ffmpeg: &Path, file: &Path, seconds: f64) -> TestResult<[u8; 3]> {
 
 fn clip(id: ClipId, media_id: MediaAssetId, start: i64) -> Clip {
     Clip {
+        speed: prism_project::NORMAL_SPEED,
         id,
         media_id,
         timeline_start: RationalTime::from_integer(start),

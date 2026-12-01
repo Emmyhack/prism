@@ -1,4 +1,4 @@
-//! Schema v14 audio mix control storage.
+//! Schema v14 audio mix control storage and v15 clip speed.
 
 use super::{PersistenceError, load_from_connection, save_to_connection};
 use prism_commands::{AudioCommand, Command, CommandEngine};
@@ -113,7 +113,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -134,5 +134,43 @@ fn rejects_stored_out_of_range_gain() -> TestResult {
         matches!(error, PersistenceError::Project(_)),
         "unexpected error: {error}"
     );
+    Ok(())
+}
+
+#[test]
+fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult {
+    let (mut project, _, _, clip_id) = mixed_project()?;
+    let clip = project
+        .sequences
+        .values_mut()
+        .flat_map(|sequence| &mut sequence.tracks)
+        .flat_map(|track| &mut track.clips)
+        .find(|clip| clip.id == clip_id)
+        .ok_or("missing clip")?;
+    clip.speed = RationalTime::new(1, 2)?;
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    let speed_of = |project: &Project| {
+        project
+            .sequences
+            .values()
+            .flat_map(|sequence| &sequence.tracks)
+            .flat_map(|track| &track.clips)
+            .find(|clip| clip.id == clip_id)
+            .map(|clip| clip.speed)
+    };
+    assert_eq!(
+        speed_of(&load_from_connection(&connection)?),
+        Some(RationalTime::new(1, 2)?)
+    );
+    // Recreate the v14 layout: no speed columns.
+    connection.execute_batch(
+        "ALTER TABLE clip DROP COLUMN speed_value; ALTER TABLE clip DROP COLUMN speed_scale;
+         PRAGMA user_version = 14;",
+    )?;
+    let migrated = load_from_connection(&connection)?;
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 15);
+    assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
     Ok(())
 }

@@ -23,7 +23,7 @@ impl Sequence {
             .filter(|clip| !exclude.contains(&clip.id))
         {
             targets.insert(clip.timeline_start);
-            targets.insert(clip.timeline_start.checked_add(clip.source_duration)?);
+            targets.insert(clip.timeline_end()?);
         }
         targets.extend(self.markers.iter().map(|marker| marker.time));
         for title in &self.titles {

@@ -76,6 +76,7 @@ fn clip(
     duration: RationalTime,
 ) -> Clip {
     Clip {
+        speed: prism_project::NORMAL_SPEED,
         id: ClipId::new(),
         media_id,
         timeline_start: start,

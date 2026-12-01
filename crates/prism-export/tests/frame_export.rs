@@ -79,6 +79,7 @@ fn red_then_blue(ffmpeg: &Path, folder: &Path) -> TestResult<(Project, SequenceI
         );
     }
     let clip = |media_id, start| Clip {
+        speed: prism_project::NORMAL_SPEED,
         id: ClipId::new(),
         media_id,
         timeline_start: RationalTime::from_integer(start),

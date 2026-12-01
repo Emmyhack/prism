@@ -101,8 +101,7 @@ pub(super) fn move_clips(
         track.clips.sort_by_key(|clip| clip.timeline_start);
         for pair in track.clips.windows(2) {
             let end = pair[0]
-                .timeline_start
-                .checked_add(pair[0].source_duration)
+                .timeline_end()
                 .map_err(|_| CommandError::InvalidTime {
                     field: "timeline_end",
                     constraint: "representable",

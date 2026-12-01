@@ -84,6 +84,7 @@ mod tests {
 
     fn clip(id: ClipId, start: i64, duration: i64) -> Clip {
         Clip {
+            speed: prism_project::NORMAL_SPEED,
             id,
             media_id: MediaAssetId::new(),
             timeline_start: s(start),

@@ -436,7 +436,7 @@ impl Project {
                 })?;
             let mut previous = None;
             for keyframe in keyframes {
-                if !keyframe.is_valid() || keyframe.time >= clip.source_duration {
+                if !keyframe.is_valid() || keyframe.time >= clip.timeline_duration()? {
                     return Err(ProjectValidationError::InvalidKeyframe {
                         clip_id: clip_id.as_uuid().to_string(),
                     }
@@ -575,13 +575,10 @@ fn validate_sequence(
         let handles = transition.handles()?;
         let adjacent = outgoing_track.id == incoming_track.id
             && outgoing_track.kind == TrackKind::Video
-            && outgoing
-                .timeline_start
-                .checked_add(outgoing.source_duration)?
-                == incoming.timeline_start
-            && handles.before_cut <= outgoing.source_duration
-            && handles.after_cut <= incoming.source_duration
-            && handles.incoming_preroll <= incoming.source_start;
+            && outgoing.timeline_end()? == incoming.timeline_start
+            && handles.before_cut <= outgoing.timeline_duration()?
+            && handles.after_cut <= incoming.timeline_duration()?
+            && incoming.source_span(handles.incoming_preroll)? <= incoming.source_start;
         if !adjacent {
             return Err(ProjectValidationError::InvalidTransition {
                 transition_id: transition.id.as_uuid().to_string(),
@@ -626,6 +623,12 @@ fn validate_track(
             }
             .into());
         }
+        if !Clip::is_valid_speed(clip.speed) || !clip.timeline_duration()?.is_positive() {
+            return Err(ProjectValidationError::InvalidClipSpeed {
+                clip_id: clip.id.as_uuid().to_string(),
+            }
+            .into());
+        }
         if !clip.transform.is_valid() {
             return Err(ProjectValidationError::InvalidClipTransform {
                 clip_id: clip.id.as_uuid().to_string(),
@@ -638,7 +641,7 @@ fn validate_track(
             }
             .into());
         }
-        previous_end = Some(clip.timeline_start.checked_add(clip.source_duration)?);
+        previous_end = Some(clip.timeline_end()?);
     }
     Ok(())
 }
@@ -753,7 +756,7 @@ impl Sequence {
         let mut end = RationalTime::ZERO;
         for track in &self.tracks {
             for clip in &track.clips {
-                let clip_end = clip.timeline_start.checked_add(clip.source_duration)?;
+                let clip_end = clip.timeline_end()?;
                 if clip_end > end {
                     end = clip_end;
                 }
@@ -780,7 +783,7 @@ impl Sequence {
         };
         let mut end = RationalTime::ZERO;
         for clip in &track.clips {
-            let clip_end = clip.timeline_start.checked_add(clip.source_duration)?;
+            let clip_end = clip.timeline_end()?;
             if clip_end > end {
                 end = clip_end;
             }
@@ -913,6 +916,58 @@ pub struct Clip {
     pub source_duration: RationalTime,
     /// Nondestructive visual transform applied after the default fit operation.
     pub transform: ClipTransform,
+    /// Playback rate: 1 is normal, 1/2 half speed, 2 double speed. From 1/10
+    /// to 10. The clip lasts `source_duration / speed` on the timeline.
+    pub speed: RationalTime,
+}
+
+/// The speed of a clip that is not retimed.
+pub const NORMAL_SPEED: RationalTime = RationalTime::from_integer(1);
+
+impl Clip {
+    /// Whether `speed` is an allowed clip speed: 1/10 to 10 inclusive.
+    #[must_use]
+    pub fn is_valid_speed(speed: RationalTime) -> bool {
+        speed.is_positive()
+            && speed <= RationalTime::from_integer(10)
+            && speed
+                .checked_mul_i64(10)
+                .is_ok_and(|tenfold| tenfold >= NORMAL_SPEED)
+    }
+
+    /// How long the clip lasts on the timeline: `source_duration / speed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TimeError`] when the result cannot be represented.
+    pub fn timeline_duration(&self) -> Result<RationalTime, TimeError> {
+        if self.speed == NORMAL_SPEED {
+            return Ok(self.source_duration);
+        }
+        self.source_duration
+            .checked_mul_ratio(NORMAL_SPEED, self.speed)
+    }
+
+    /// Where the clip ends on the timeline.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TimeError`] when the result cannot be represented.
+    pub fn timeline_end(&self) -> Result<RationalTime, TimeError> {
+        self.timeline_start.checked_add(self.timeline_duration()?)
+    }
+
+    /// The source time that `timeline` of this clip plays: `timeline * speed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TimeError`] when the result cannot be represented.
+    pub fn source_span(&self, timeline: RationalTime) -> Result<RationalTime, TimeError> {
+        if self.speed == NORMAL_SPEED {
+            return Ok(timeline);
+        }
+        timeline.checked_mul_ratio(self.speed, NORMAL_SPEED)
+    }
 }
 
 /// Nondestructive visual transform for one clip.
@@ -1085,6 +1140,12 @@ pub enum ProjectValidationError {
         /// Invalid clip identifier.
         clip_id: String,
     },
+    /// A clip speed is outside 1/10 to 10, or leaves no timeline length.
+    #[error("clip {clip_id} has a speed outside 10% to 1000%")]
+    InvalidClipSpeed {
+        /// Clip identifier.
+        clip_id: String,
+    },
     /// A clip duration was zero or negative.
     #[error("clip {clip_id} has a non-positive duration")]
     NonPositiveDuration {
@@ -1219,6 +1280,7 @@ mod tests {
                     id: TrackId::new(),
                     kind: TrackKind::Video,
                     clips: vec![Clip {
+                        speed: crate::NORMAL_SPEED,
                         id: ClipId::new(),
                         media_id: MediaAssetId::new(),
                         timeline_start: RationalTime::ZERO,
@@ -1254,6 +1316,7 @@ mod tests {
                 id: track_id,
                 kind: TrackKind::Video,
                 clips: vec![Clip {
+                    speed: crate::NORMAL_SPEED,
                     id: ClipId::new(),
                     media_id: MediaAssetId::new(),
                     timeline_start: RationalTime::new(5, 1)?,
@@ -1302,6 +1365,7 @@ mod tests {
                     kind: TrackKind::Video,
                     clips: vec![
                         Clip {
+                            speed: crate::NORMAL_SPEED,
                             id: ClipId::new(),
                             media_id,
                             timeline_start: RationalTime::ZERO,
@@ -1310,6 +1374,7 @@ mod tests {
                             transform: ClipTransform::default(),
                         },
                         Clip {
+                            speed: crate::NORMAL_SPEED,
                             id: ClipId::new(),
                             media_id,
                             timeline_start: RationalTime::new(1, 1)?,

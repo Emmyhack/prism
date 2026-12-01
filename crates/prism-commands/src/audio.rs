@@ -155,7 +155,8 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
                 .iter()
                 .find(|clip| clip.id == clip_id)
                 .ok_or(CommandError::ClipNotFound)?
-                .source_duration;
+                .timeline_duration()
+                .map_err(|error| CommandError::Commit(error.to_string()))?;
             let fades = ClipFades { fade_in, fade_out };
             if !fades.fits(duration) {
                 return Err(CommandError::InvalidAudio(

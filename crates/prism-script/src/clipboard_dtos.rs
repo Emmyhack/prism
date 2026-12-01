@@ -49,6 +49,9 @@ pub struct ClipboardClipDto {
     pub source_duration: RationalTimeDto,
     /// Visual transform.
     pub transform: ClipTransformDto,
+    /// Playback rate; absent means normal speed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<RationalTimeDto>,
     /// Clip-local keyframes.
     #[serde(default)]
     pub keyframes: Vec<KeyframeDto>,
@@ -164,6 +167,9 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 source_start: clip.source_start.try_into()?,
                 source_duration: clip.source_duration.try_into()?,
                 transform: clip.transform.into(),
+                speed: clip
+                    .speed
+                    .map_or(Ok(prism_project::NORMAL_SPEED), TryInto::try_into)?,
                 keyframes,
                 fades: ClipFades {
                     fade_in: clip
@@ -217,6 +223,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     source_start: time(clip.source_start),
                     source_duration: time(clip.source_duration),
                     transform: transform(clip.transform),
+                    speed: (clip.speed != prism_project::NORMAL_SPEED).then(|| time(clip.speed)),
                     keyframes: clip.keyframes.iter().map(|key| keyframe(*key)).collect(),
                     fade_in: (clip.fades.fade_in != RationalTime::ZERO)
                         .then(|| time(clip.fades.fade_in)),

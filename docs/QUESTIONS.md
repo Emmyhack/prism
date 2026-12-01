@@ -472,7 +472,10 @@ expected and the paths stay on the user's machine. It needs no new dependency.
 
 ## Clip speed and the Rate Stretch tool
 
-Open, 2026-12-01. Clip speed is the last large gap in the reference toolset:
+Resolved 2026-12-01: the recommendations are approved, with pitch kept
+(choice 3a). The original question follows.
+
+Opened 2026-12-01. Clip speed is the last large gap in the reference toolset:
 the Rate Stretch tool (R in the standard keyboard layout, reserved today),
 Clip › Speed/Duration, and slow or fast motion in export. Prism has no clip
 speed at all, so this touches the saved project format, every edit command,

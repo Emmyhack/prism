@@ -297,6 +297,7 @@ fn inspection_json_preserves_ids_order_and_exact_times() -> Result<(), Box<dyn s
                 visible: true,
                 muted: false,
                 clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
                     id: clip_id,
                     media_id,
                     timeline_start: RationalTime::new(1_001, 30_000)?,
