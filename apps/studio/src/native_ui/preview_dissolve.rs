@@ -11,6 +11,8 @@ pub(super) struct PreviewBlend {
     pub(super) path: PathBuf,
     pub(super) time: RationalTime,
     pub(super) transform: ClipTransform,
+    /// The clip's transform without keyframes, which continuous decoding uses.
+    pub(super) static_transform: ClipTransform,
     /// Share of the incoming frame, 0 at the dissolve's start to 1 at its end.
     pub(super) weight: f32,
 }
@@ -24,6 +26,7 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_path: PathBuf,
     pub(super) outgoing_time: RationalTime,
     pub(super) outgoing_transform: ClipTransform,
+    pub(super) outgoing_static_transform: ClipTransform,
     pub(super) blend: PreviewBlend,
 }
 
@@ -92,10 +95,12 @@ pub(super) fn dissolve_at(
             outgoing_path: media_path(outgoing_asset),
             outgoing_time,
             outgoing_transform: project.evaluate_clip_transform(outgoing, clip_local(outgoing)),
+            outgoing_static_transform: outgoing.transform,
             blend: PreviewBlend {
                 path: media_path(incoming_asset),
                 time: incoming_time,
                 transform: project.evaluate_clip_transform(incoming, clip_local(incoming)),
+                static_transform: incoming.transform,
                 weight,
             },
         })
@@ -116,9 +121,9 @@ pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
 }
 
 impl super::NativeExportRuntime {
-    /// During playback inside a dissolve: requests the next blended frame
-    /// once the previous one has arrived, instead of the continuous
-    /// single-clip decoder. Returns whether the playhead is in a dissolve.
+    /// During playback inside a dissolve: requests the next frame from both
+    /// clips' continuous decoders, blended. Returns whether the playhead is in
+    /// a dissolve.
     pub(super) fn request_dissolve_while_playing(
         &self,
         project: &Project,
@@ -143,19 +148,17 @@ impl super::NativeExportRuntime {
         ) else {
             return false;
         };
-        // A continuous-playback frame in flight is of no use here, so it is
-        // superseded; only a blended frame in flight is waited for.
-        if !self.program_preview.busy.get() || !self.program_preview.blending.get() {
-            self.program_preview.queue_playback_blend(
-                dissolve.outgoing_path,
-                dissolve.outgoing_time,
-                dissolve.outgoing_transform,
-                target.timeline_time,
-                target.titles.clone(),
-                target.canvas,
-                dissolve.blend,
-            );
-        }
+        // Both clips decode continuously and are blended frame by frame.
+        self.program_preview.request_playback_blend(
+            dissolve.outgoing_path,
+            dissolve.outgoing_time,
+            self.frame_rate(),
+            dissolve.outgoing_static_transform,
+            target.timeline_time,
+            target.titles.clone(),
+            target.canvas,
+            Some(dissolve.blend),
+        );
         true
     }
 
