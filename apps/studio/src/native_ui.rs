@@ -1345,6 +1345,7 @@ mod runtime_edit;
 mod runtime_timeline;
 mod sequence_marks;
 mod sequence_settings;
+mod shuttle;
 mod source_bounds;
 mod source_playback;
 mod track_edit;

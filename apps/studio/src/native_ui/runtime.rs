@@ -54,6 +54,8 @@ pub(super) struct NativeExportRuntime {
     /// Sequence In and Out marks (view state, not saved).
     pub(super) sequence_in: Cell<Option<RationalTime>>,
     pub(super) sequence_out: Cell<Option<RationalTime>>,
+    /// J shuttle: when reverse playback started and from where.
+    pub(super) reverse_playback: Cell<Option<(Instant, RationalTime)>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -123,6 +125,7 @@ impl NativeExportRuntime {
             source_playback: RefCell::new(None),
             sequence_in: Cell::new(None),
             sequence_out: Cell::new(None),
+            reverse_playback: Cell::new(None),
         }
     }
 
@@ -394,7 +397,10 @@ impl NativeExportRuntime {
                 );
                 Ok(())
             }
+            "playback.forward" => self.shuttle_forward(ui),
+            "playback.reverse" => self.shuttle_reverse(ui),
             "playback.stop" => {
+                self.stop_reverse(ui);
                 let retain_picture = ui.get_has_program_frame();
                 self.stop_playback(ui);
                 self.seek_time(ui, self.playhead.get());
@@ -423,6 +429,10 @@ impl NativeExportRuntime {
             }
             "sequence.lift" | "sequence.extract" => {
                 self.lift_or_extract(ui, command == "sequence.extract")
+            }
+            "playback.play_pause" if self.reverse_playback.get().is_some() => {
+                self.stop_reverse(ui);
+                Ok(())
             }
             "playback.play_pause" => {
                 let playing = !self.playing.get();
@@ -962,6 +972,7 @@ impl NativeExportRuntime {
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
         self.stop_playback(ui);
         self.stop_source_playback(ui);
+        self.reverse_playback.set(None);
         self.sequence_in.set(None);
         self.sequence_out.set(None);
         self.show_sequence_marks(ui);
