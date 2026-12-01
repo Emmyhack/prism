@@ -111,7 +111,8 @@ component Field inherits Rectangle {
     callback accepted();
     callback navigate(int);
     forward-focus: input;
-    height: 32px; background: #19191f; border-radius: 4px; border-width: 1px;
+    // Flexible so property rows can fit it to their height.
+    preferred-height: 32px; min-height: 24px; max-height: 40px; background: #19191f; border-radius: 4px; border-width: 1px;
     border-color: input.has-focus ? #a397ff : #41414c;
     Text { x: root.search-field ? 28px : 10px; y: 0px; width: parent.width - (root.search-field ? 38px : 20px); height: parent.height; overflow: elide; visible: root.text == ""; text: root.placeholder-text; color: #777785; font-size: 12px; vertical-alignment: center; }
     Image { visible: root.search-field; x: 8px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; source: @image-url("../../../assets/icons/search.svg"); colorize: #96929f; }
@@ -129,12 +130,69 @@ component LevelMeter inherits Rectangle {
     accessible-role: progress-indicator; accessible-label: "Level meter";
 }
 
+// Vertical level meter rising from the bottom, with a peak-hold line.
+component VerticalMeter inherits Rectangle {
+    in property <float> level;
+    in property <float> hold;
+    in property <bool> clipped: false;
+    background: #15151b; border-radius: 2px; clip: true;
+    Rectangle { y: parent.height * (1 - Math.clamp(root.level, 0, 1)); height: parent.height * Math.clamp(root.level, 0, 1); background: root.level > 0.9 ? #d0644f : root.level > 0.75 ? #d6b14b : #4fae7f; }
+    Rectangle { visible: root.hold > 0.001; y: parent.height * (1 - Math.clamp(root.hold, 0, 1)); height: 2px; background: root.clipped ? #ff6b5a : #e5deed; }
+}
+
+// A text tab across the top of a panel, as panels in other editors have.
+component PanelTab inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> active;
+    callback clicked();
+    min-width: label-text.preferred-width + 18px; height: 34px;
+    label-text := Text { text: root.label; color: root.active ? #ece6ff : hit.has-hover ? #cfcfdb : #8f8f9d; font-size: 11px; font-weight: root.active ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
+    Rectangle { x: 6px; y: parent.height - 2px; width: parent.width - 12px; height: 2px; background: root.active ? #a397ff : transparent; }
+    hit := TouchArea { clicked => { root.clicked(); } }
+    Tooltip { text: @markdown("\{root.hint}"); }
+    accessible-role: tab; accessible-label: root.label;
+}
+
+// A collapsible property group, like the twirl-downs in Effect Controls.
+component SectionHeader inherits Rectangle {
+    in property <string> title;
+    in-out property <bool> open: true;
+    in property <bool> resettable: false;
+    in property <bool> enabled: true;
+    callback reset();
+    height: 26px; background: header-hit.has-hover ? #302e38 : #2a2931; border-radius: 3px;
+    Image { x: 6px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; source: root.open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); colorize: #b9b2c9; }
+    Text { x: 24px; text: root.title; color: #ddd6ea; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+    header-hit := TouchArea { clicked => { root.open = !root.open; } }
+    if root.resettable : Action { x: parent.width - 54px; y: 2px; width: 52px; height: 22px; label: "Reset"; hint: "Reset " + root.title + " to its defaults"; quiet: true; enabled: root.enabled; clicked => { root.reset(); } }
+    accessible-role: button; accessible-label: root.title;
+}
+
+// One label/value row in a property group.
+component PropertyRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 6px; height: 28px;
+    Text { width: 86px; text: root.label; color: #a8a3b6; font-size: 10px; vertical-alignment: center; overflow: elide; }
+    @children
+}
+
+// Previous / next frame nudge buttons for a value.
+component Nudge inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    callback back();
+    callback forward();
+    spacing: 2px; width: 54px;
+    Action { width: 26px; height: 28px; label: "‹"; hint: "One frame earlier"; enabled: root.enabled; clicked => { root.back(); } }
+    Action { width: 26px; height: 28px; label: "›"; hint: "One frame later"; enabled: root.enabled; clicked => { root.forward(); } }
+}
+
 component PanelBar inherits Rectangle {
     in property <string> title; in property <string> detail: "";
     height: 34px; background: #242429;
     Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: #37373e; }
-    Text { x: 14px; text: root.title; color: #d9d9e1; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-    Text { x: parent.width - self.width - 14px; text: root.detail; color: #8c8c99; font-size: 10px; vertical-alignment: center; }
+    Text { x: 14px; width: parent.width - 28px - detail-text.preferred-width; text: root.title; color: #d9d9e1; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    detail-text := Text { x: parent.width - self.width - 14px; text: root.detail; color: #8c8c99; font-size: 10px; vertical-alignment: center; }
 }
 component EmptyState inherits Rectangle {
     in property <string> heading; in property <string> detail;
@@ -672,8 +730,8 @@ export component PrismStudio inherits Window {
                             HorizontalLayout { height: root.monitor-height; spacing: 3px;
                                 if root.layout-preset == "Editing" && !root.compact-mode : Rectangle { horizontal-stretch: 1; background: #121216;
                                     VerticalLayout { spacing: 0px;
-                                        PanelBar { title: "Source"; detail: root.selected-media == "" ? "NO SOURCE" : "SOURCE CLIP"; }
-                                        Rectangle { height: 28px; background: #1d1d23; Text { x: 12px; width: parent.width - 24px; text: root.selected-media == "" ? "Select footage in your project" : root.selected-media; color: #aaaab9; font-size: 11px; overflow: elide; vertical-alignment: center; } }
+                                        // One header row naming what the viewer shows, as in Premiere ("Source: clip").
+                                        PanelBar { title: root.selected-media == "" ? "Source" : "Source: " + root.selected-media; detail: root.selected-media == "" ? "NO CLIP" : ""; }
                                         Rectangle { vertical-stretch: 1; background: #0e0e12;
                                             Image { visible: root.has-source-frame; source: root.source-frame; width: parent.width; height: parent.height; image-fit: contain; }
                                             if !root.has-source-frame : EmptyState { heading: "The beginning of a story"; detail: root.source-detail; }
@@ -694,8 +752,7 @@ export component PrismStudio inherits Window {
                                 }
                                 Rectangle { horizontal-stretch: 1.35; background: #111115;
                                     VerticalLayout { spacing: 0px;
-                                        PanelBar { title: "Program"; detail: root.clip-count > 0 ? root.sequence-name : "NO SEQUENCE"; }
-                                        Rectangle { height: 28px; background: #1d1d23; HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.sequence-name; color: #aaaab9; font-size: 11px; vertical-alignment: center; } Rectangle { horizontal-stretch: 1; } Text { text: root.clip-count == 0 ? "NO SEQUENCE" : root.playing ? (root.playback-buffering ? "BUFFERING AUDIO" : "PLAYING") : "PAUSED"; color: #767689; font-size: 8px; vertical-alignment: center; } } }
+                                        PanelBar { title: "Program: " + root.sequence-name; detail: root.clip-count == 0 ? "NO SEQUENCE" : root.playing ? (root.playback-buffering ? "BUFFERING AUDIO" : "PLAYING") : "PAUSED"; }
                                         Rectangle { vertical-stretch: 1; background: #0b0b0f;
                                             Image { visible: root.has-program-frame; source: root.program-frame; width: parent.width; height: parent.height; image-fit: contain; }
                                             Text { visible: !root.has-program-frame; text: root.preview-status; color: #818192; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
@@ -718,6 +775,286 @@ export component PrismStudio inherits Window {
                                             Action { width: 42px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/safe-guides.svg"); label: "Safe guides"; hint: "Toggle inset framing guides"; active: root.show-safe-guides; quiet: true; clicked => { root.show-safe-guides = !root.show-safe-guides; } }
                                             Text { text: root.duration-label; color: #7f7f91; font-family: "monospace"; font-size: 10px; vertical-alignment: center; }
                                         }
+                                    }
+                                }
+                                // Inspector beside the viewers, as in Resolve, Final Cut and CapCut, so the
+                                // timeline below keeps the full width.
+                                if root.inspector-open : Rectangle { width: root.compact-mode ? 300px : 340px; background: #202026;
+                                    VerticalLayout { spacing: 0px;
+                                        Rectangle { height: 34px; background: #242429;
+                                            Rectangle { y: parent.height - 1px; height: 1px; background: #37373e; }
+                                            HorizontalLayout { padding-left: 4px; padding-right: 4px; alignment: start;
+                                                for tab in [{ id: "Properties", label: "Inspector", hint: "Clip, title and source properties" }, { id: "Mixer", label: "Mixer", hint: "Track gain, pan, mute, solo and levels" }, { id: "Scopes", label: "Scopes", hint: "Program brightness and colour" }, { id: "History", label: "History", hint: "Every edit, reversible" }, { id: "Jobs", label: "Jobs", hint: "Autosave, media preparation, cache and exports" }] : PanelTab {
+                                                    label: tab.label; hint: tab.hint; active: root.inspector-tab == tab.id;
+                                                    clicked => { if tab.id == "Scopes" { root.command-invoked("view.scopes"); } else { root.inspector-tab = tab.id; } }
+                                                }
+                                            }
+                                        }
+                                        if root.inspector-tab == "Properties" : ScrollView { VerticalLayout { padding: 14px; spacing: 11px;
+                                            HorizontalLayout { height: 30px; spacing: 6px;
+                                                for section in ["Clip", "Title", "Source"] : Action { label: section; height: 28px; active: root.inspector-section == section; quiet: true; clicked => { root.inspector-section = section; } }
+                                            }
+                                            Text { text: root.inspector-section == "Clip" ? (root.inspector-name == "" ? "Choose a clip" : root.inspector-name) : root.inspector-section == "Title" ? (root.selected-title-index < 0 ? "Choose a title" : root.title-text) : (root.selected-media == "" ? "Choose source footage" : root.selected-media); color: #e5deed; font-size: 16px; wrap: word-wrap; }
+                                            if root.inspector-section == "Clip" : Text { text: root.selected-clip-index >= 0 ? root.inspector-track + (root.inspector-locked ? " · Locked track" : root.selected-is-audio ? " · Audio clip" : " · Video clip") : "Select a clip in the timeline to see its properties."; color: #89869c; font-size: 11px; wrap: word-wrap; }
+                                            // Clip properties grouped like Effect Controls: twirl-down groups of
+                                            // label/value rows. Return in any field applies its group.
+                                            if root.inspector-section == "Clip" && root.selected-clip-index >= 0 : VerticalLayout { spacing: 6px;
+                                                if root.selected-is-audio : WaveformStrip { peaks: root.selected-waveform; }
+                                                if !root.selected-is-audio : VerticalLayout { spacing: 6px;
+                                                    motion := SectionHeader { title: "Motion"; resettable: true; enabled: !root.inspector-locked; reset => { root.command-invoked("timeline.reset_transform"); } }
+                                                    if motion.open : VerticalLayout { spacing: 4px;
+                                                        PropertyRow { label: "Position"; Field { text <=> root.clip-transform-position-x; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } Field { text <=> root.clip-transform-position-y; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                        PropertyRow { label: "Scale"; Field { text <=> root.clip-transform-scale-x; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } Field { text <=> root.clip-transform-scale-y; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                        PropertyRow { label: "Rotation"; Field { text <=> root.clip-transform-rotation; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                        PropertyRow { label: "Anchor Point"; Field { text <=> root.clip-transform-anchor-x; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } Field { text <=> root.clip-transform-anchor-y; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                        Text { text: "Position in output pixels; scale 1 is original size; rotation in degrees clockwise; anchor 0–1 across the frame."; color: #6e6b7e; font-size: 9px; wrap: word-wrap; }
+                                                    }
+                                                    opacity := SectionHeader { title: "Opacity"; }
+                                                    if opacity.open : PropertyRow { label: "Opacity (0–1)"; Field { text <=> root.clip-transform-opacity; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                    crop := SectionHeader { title: "Crop"; open: false; }
+                                                    if crop.open : VerticalLayout { spacing: 4px;
+                                                        PropertyRow { label: "Left / Top"; Field { text <=> root.clip-transform-crop-left; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } Field { text <=> root.clip-transform-crop-top; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                        PropertyRow { label: "Right / Bottom"; Field { text <=> root.clip-transform-crop-right; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } Field { text <=> root.clip-transform-crop-bottom; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
+                                                        Text { text: "Edges as a share of the frame, 0–1; opposite edges must add up to less than 1."; color: #6e6b7e; font-size: 9px; wrap: word-wrap; }
+                                                    }
+                                                    Action { label: "Apply transform"; primary: true; height: 28px; enabled: !root.inspector-locked; hint: "Apply Motion, Opacity and Crop · Return in any field"; clicked => { root.command-invoked("timeline.apply_transform"); } }
+                                                }
+                                                if root.selected-is-audio : VerticalLayout { spacing: 6px;
+                                                    volume := SectionHeader { title: "Volume"; }
+                                                    if volume.open : VerticalLayout { spacing: 4px;
+                                                        PropertyRow { label: "Fade In / Out"; Field { text <=> root.clip-fade-in; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_fades"); } } Field { text <=> root.clip-fade-out; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_fades"); } } }
+                                                        Text { text: "Linear fades in seconds. Track gain and pan are in the Mixer."; color: #6e6b7e; font-size: 9px; wrap: word-wrap; }
+                                                        Action { label: "Apply fades"; primary: true; height: 28px; enabled: !root.inspector-locked; hint: "Set linear fades at the clip's start and end · Return in either field"; clicked => { root.command-invoked("timeline.apply_fades"); } }
+                                                    }
+                                                }
+                                                time := SectionHeader { title: "Time"; }
+                                                if time.open : VerticalLayout { spacing: 4px;
+                                                    PropertyRow { label: "Start"; Field { text <=> root.clip-start; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_timing"); } } Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.move_left"); } forward => { root.command-invoked("timeline.move_right"); } } }
+                                                    PropertyRow { label: "Source In"; Field { text <=> root.clip-source-in; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_timing"); } } Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.trim_in_left"); } forward => { root.command-invoked("timeline.trim_in_right"); } } }
+                                                    PropertyRow { label: "Duration"; Field { text <=> root.clip-duration; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_timing"); } } Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.trim_out_left"); } forward => { root.command-invoked("timeline.trim_out_right"); } } }
+                                                    Text { text: "Seconds, or an exact fraction such as 3/2. ‹ › nudge by one frame."; color: #6e6b7e; font-size: 9px; wrap: word-wrap; }
+                                                    Action { label: "Apply timing"; primary: true; height: 28px; enabled: !root.inspector-locked; hint: "Apply Start, Source In and Duration · Return in any field"; clicked => { root.command-invoked("timeline.apply_timing"); } }
+                                                }
+                                                keys := SectionHeader { title: "Keyframes"; open: false; }
+                                                if keys.open : VerticalLayout { spacing: 4px;
+                                                    if root.selected-is-audio : Action { label: "Volume"; height: 26px; active: true; quiet: true; clicked => { root.keyframe-property = "audioGain"; } }
+                                                    if !root.selected-is-audio : HorizontalLayout { height: 26px; spacing: 4px;
+                                                        for property in [{ id: "positionX", label: "Position X" }, { id: "positionY", label: "Position Y" }, { id: "rotation", label: "Rotation" }] : Action { label: property.label; height: 26px; active: root.keyframe-property == property.id; quiet: true; clicked => { root.keyframe-property = property.id; } }
+                                                    }
+                                                    if !root.selected-is-audio : HorizontalLayout { height: 26px; spacing: 4px;
+                                                        for property in [{ id: "scaleX", label: "Scale X" }, { id: "scaleY", label: "Scale Y" }, { id: "opacity", label: "Opacity" }] : Action { label: property.label; height: 26px; active: root.keyframe-property == property.id; quiet: true; clicked => { root.keyframe-property = property.id; } }
+                                                    }
+                                                    PropertyRow { label: "Time / Value"; Field { text <=> root.keyframe-time; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.set_keyframe"); } } Field { text <=> root.keyframe-value; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.set_keyframe"); } } }
+                                                    HorizontalLayout { height: 26px; spacing: 4px;
+                                                        for easing in [{ id: "linear", label: "Linear" }, { id: "hold", label: "Hold" }] : Action { label: easing.label; height: 26px; active: root.keyframe-interpolation == easing.id; quiet: true; clicked => { root.keyframe-interpolation = easing.id; } }
+                                                    }
+                                                    HorizontalLayout { height: 26px; spacing: 4px;
+                                                        for easing in [{ id: "easeIn", label: "Ease In" }, { id: "easeOut", label: "Ease Out" }, { id: "easeInOut", label: "Ease In/Out" }] : Action { label: easing.label; height: 26px; active: root.keyframe-interpolation == easing.id; quiet: true; clicked => { root.keyframe-interpolation = easing.id; } }
+                                                    }
+                                                    Text { text: "Time is from the clip's start, in seconds."; color: #6e6b7e; font-size: 9px; wrap: word-wrap; }
+                                                    HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Add keyframe"; primary: true; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.set_keyframe"); } } Action { label: "Delete keyframe"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.delete_keyframe"); } } }
+                                                }
+                                                edits := SectionHeader { title: "Clip"; }
+                                                if edits.open : VerticalLayout { spacing: 6px;
+                                                    Action { label: "Match Frame"; height: 28px; hint: "Show the selected clip's source frame in the Source monitor"; clicked => { root.command-invoked("source.match_frame"); } }
+                                                    Action { label: root.selected-has-transition ? "Remove Cross Dissolve" : "Apply Cross Dissolve at End"; height: 28px; enabled: !root.inspector-locked && root.selected-has-next; clicked => { root.command-invoked("timeline.toggle_dissolve"); } }
+                                                    Action { with-icon: true; icon: @image-url("../../../assets/icons/duplicate.svg"); label: "Duplicate to track end"; height: 28px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.duplicate"); } }
+                                                    HorizontalLayout { height: 28px; spacing: 6px;
+                                                        Action { with-icon: true; icon: @image-url("../../../assets/icons/delete.svg"); label: "Clear"; height: 28px; hint: "Delete the clip and leave its gap"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.delete"); } }
+                                                        Action { label: "Ripple Delete"; height: 28px; hint: "Delete the clip and close the gap on its track"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.ripple_delete"); } }
+                                                    }
+                                                    if root.selected-track-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Move Track Up"; height: 27px; clicked => { root.command-invoked("timeline.track_up"); } } Action { label: "Move Track Down"; height: 27px; clicked => { root.command-invoked("timeline.track_down"); } } }
+                                                }
+                                                Action { with-icon: true; icon: root.paired-tools-open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); label: "Linked audio and video"; quiet: true; clicked => { root.paired-tools-open = !root.paired-tools-open; } }
+                                                if root.paired-tools-open : VerticalLayout { spacing: 8px;
+                                                    Text { text: root.aligned-av-detail; color: root.can-edit-av ? #9bb9ae : #bd9b86; font-size: 10px; wrap: word-wrap; }
+                                                    HorizontalLayout { height: 29px; spacing: 6px;
+                                                        Action { label: "Split A/V"; hint: "Split the matching picture and sound together"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.split_av"); } }
+                                                        Action { with-icon: true; icon: @image-url("../../../assets/icons/delete.svg"); label: "Delete A/V"; hint: "Remove both aligned clips, leaving their gaps"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.delete_av"); } }
+                                                    }
+                                                    Action { label: "Ripple delete A/V"; hint: "Remove matching picture and sound and close time on both tracks"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.ripple_delete_av"); } }
+                                                    PropertyRow { label: "Move both to"; Field { text <=> root.paired-start; enabled: root.can-edit-av; accepted => { root.command-invoked("timeline.move_av"); } } }
+                                                    Action { label: "Move A/V together"; hint: "Reposition both matching clips in one undo step"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.move_av"); } }
+                                                    PropertyRow { label: "Source In"; Field { text <=> root.paired-source-in; enabled: root.can-edit-av; } }
+                                                    PropertyRow { label: "Duration"; Field { text <=> root.paired-duration; enabled: root.can-edit-av; } }
+                                                    Action { label: "Apply A/V source range"; hint: "Change both source ranges while keeping their sequence start"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.trim_av"); } }
+                                                }
+                                                Action { with-icon: true; icon: root.precision-open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); label: "Precision edits"; quiet: true; clicked => { root.precision-open = !root.precision-open; } }
+                                                if root.precision-open : VerticalLayout { spacing: 6px;
+                                                    Text { text: root.selected-companion-index >= 0 ? "Slip edits aligned A/V · Roll and Slide edit this track" : "Precision edits affect the selected track"; color: #777386; font-size: 9px; wrap: word-wrap; }
+                                                    PropertyRow { label: "Slip"; Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.slip_left"); } forward => { root.command-invoked("timeline.slip_right"); } } }
+                                                    PropertyRow { label: "Roll In"; Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.roll_in_left"); } forward => { root.command-invoked("timeline.roll_in_right"); } } }
+                                                    PropertyRow { label: "Roll Out"; Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.roll_out_left"); } forward => { root.command-invoked("timeline.roll_out_right"); } } }
+                                                    PropertyRow { label: "Slide"; Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.slide_left"); } forward => { root.command-invoked("timeline.slide_right"); } } }
+                                                }
+                                            }
+                                            if root.inspector-section == "Title" : VerticalLayout { spacing: 11px;
+                                                Text { text: root.title-count == 0 ? "No titles in this sequence. Press T to add one at the playhead." : "TITLE " + (root.selected-title-index + 1) + " OF " + root.title-count; color: #9994a8; font-size: 10px; wrap: word-wrap; }
+                                                if root.title-count > 0 : HorizontalLayout { height: 28px; spacing: 6px;
+                                                    Action { label: "Previous"; enabled: root.selected-title-index > 0; clicked => { root.selected-title-index -= 1; root.command-invoked("timeline.select_title"); } }
+                                                    Action { label: "Next"; enabled: root.selected-title-index + 1 < root.title-count; clicked => { root.selected-title-index += 1; root.command-invoked("timeline.select_title"); } }
+                                                }
+                                                if root.selected-title-index >= 0 : Text { text: "TEXT"; color: #a69ac1; font-size: 9px; }
+                                                if root.selected-title-index >= 0 : Field { text <=> root.title-text; }
+                                                if root.selected-title-index >= 0 : Text { text: "Font family / size · output pixels"; color: #9994a8; font-size: 10px; }
+                                                if root.selected-title-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-font-family; } Field { text <=> root.title-font-size; } }
+                                                if root.selected-title-index >= 0 : Text { text: "Weight"; color: #9994a8; font-size: 10px; }
+                                                if root.selected-title-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px;
+                                                    for weight in ["Regular", "Bold"] : Action { label: weight; active: root.title-font-weight == weight; clicked => { root.title-font-weight = weight; } }
+                                                }
+                                                if root.selected-title-index >= 0 : Text { text: "Alignment"; color: #9994a8; font-size: 10px; }
+                                                if root.selected-title-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px;
+                                                    for alignment in ["Left", "Center", "Right"] : Action { label: alignment; active: root.title-alignment == alignment; clicked => { root.title-alignment = alignment; } }
+                                                }
+                                                if root.selected-title-index >= 0 : Text { text: "Fill · #RRGGBBAA"; color: #9994a8; font-size: 10px; }
+                                                if root.selected-title-index >= 0 : Field { text <=> root.title-fill; }
+                                                if root.selected-title-index >= 0 : Action { label: "Stroke"; active: root.title-stroke-enabled; clicked => { root.title-stroke-enabled = !root.title-stroke-enabled; } }
+                                                if root.selected-title-index >= 0 && root.title-stroke-enabled : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-stroke-color; } Field { text <=> root.title-stroke-width; } }
+                                                if root.selected-title-index >= 0 : Action { label: "Background"; active: root.title-background-enabled; clicked => { root.title-background-enabled = !root.title-background-enabled; } }
+                                                if root.selected-title-index >= 0 && root.title-background-enabled : Field { text <=> root.title-background; }
+                                                if root.selected-title-index >= 0 : Text { text: "Start / duration · seconds or exact fraction"; color: #9994a8; font-size: 10px; }
+                                                if root.selected-title-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-start; } Field { text <=> root.title-duration; } }
+                                                if root.selected-title-index >= 0 : Action { label: "Apply title"; primary: true; clicked => { root.command-invoked("timeline.apply_title"); } }
+                                                if root.selected-title-index >= 0 : Action { label: "Delete title"; clicked => { root.command-invoked("timeline.delete_title"); } }
+                                            }
+                                            if root.inspector-section == "Source" : VerticalLayout { spacing: 11px;
+                                            Rectangle { height: 1px; background: #393540; }
+                                            Text { text: root.source-file-status; color: root.source-ready ? #88b39e : #c39c7b; font-size: 10px; wrap: word-wrap; }
+                                            if root.selected-media-index >= 0 && !root.source-ready : Action { label: "Relink source…"; hint: "Locate the original footage on your computer"; clicked => { root.command-invoked("media.relink_source"); } }
+                                            Text { text: root.source-preview-size; color: #8f849f; font-size: 10px; wrap: word-wrap; }
+                                            Text { text: "SOURCE RANGE"; color: #a69ac1; font-size: 9px; height: 18px; }
+                                            if root.selected-media != "" : Rectangle { height: 82px; background: #101014; Image { visible: root.has-source-frame; source: root.source-frame; width: parent.width; height: parent.height; image-fit: contain; } }
+                                                    SourceRangeBar { position: root.source-ratio; range-in: root.source-in-ratio; range-out: root.source-out-ratio; available: root.source-ready; seek(ratio) => { root.source-seek(ratio); } }
+                                             HorizontalLayout { height: 27px; spacing: 6px;
+                                                Text { text: root.source-timecode; color: #a79cb9; font-family: "monospace"; font-size: 10px; vertical-alignment: center; }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                Action { icon-only: true; icon: @image-url("../../../assets/icons/mark-in.svg"); label: "Mark In"; hint: "Mark In"; width: 36px; height: 26px; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_in"); } }
+                                                Action { icon-only: true; icon: @image-url("../../../assets/icons/mark-out.svg"); label: "Mark Out"; hint: "Mark Out"; width: 36px; height: 26px; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_out"); } }
+                                            }
+                                            Text { text: "In    " + root.source-in-label + "\nOut  " + root.source-out-label; color: #9891ac; font-size: 10px; font-family: "monospace"; height: 32px; }
+                                            Text { text: "RANGE  " + root.source-range-label; color: #bdacd4; font-size: 10px; font-family: "monospace"; height: 18px; }
+                                            Action { label: "Use full clip"; hint: "Clear source In/Out marks"; enabled: root.source-ready; clicked => { root.command-invoked("source.clear_marks"); } }
+                                            Text { height: 45px; text: "Insert/Overwrite → first video/audio tracks. Insert shifts unlocked tracks. Source patching and sync-lock controls are not available yet."; color: #a69eaf; font-size: 10px; wrap: word-wrap; }
+                                            HorizontalLayout { height: 30px; spacing: 6px;
+                                                Action { label: "Insert"; hint: "Insert at playhead · Comma in Premiere preset"; enabled: root.source-ready; clicked => { root.command-invoked("source.insert"); } }
+                                                Action { label: "Overwrite"; hint: "Replace at playhead · Period in Premiere preset"; enabled: root.source-ready; clicked => { root.command-invoked("source.overwrite"); } }
+                                            }
+                                            Action { label: "Append marked source"; enabled: root.source-ready; clicked => { root.command-invoked("source.append"); } }
+                                            Text { text: "Edits are validated and saved locally. Original media stays untouched."; color: #6e6b7e; font-size: 10px; wrap: word-wrap; }
+                                            Action { with-icon: true; icon: root.media-tools-open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); label: "Media & proxies"; quiet: true; hint: "Relink footage and manage background proxies"; clicked => { root.media-tools-open = !root.media-tools-open; } }
+                                            if root.media-tools-open : VerticalLayout { spacing: 11px;
+                                            if root.selected-media-index >= 0 : Text { text: "SOURCE FILE"; color: #a69ac1; font-size: 9px; height: 18px; }
+                                            if root.selected-media-index >= 0 : Text { text: root.selected-source-path; color: #8c879c; font-size: 10px; wrap: word-wrap; }
+                                            if root.selected-media-index >= 0 : Action { label: "Relink source…"; clicked => { root.command-invoked("media.relink_source"); } }
+                                            if root.selected-media-index >= 0 : Text { text: "PROXY"; color: #a69ac1; font-size: 9px; height: 18px; }
+                                            if root.selected-media-index >= 0 : Text { text: root.selected-proxy == "" ? "No proxy assigned" : root.selected-proxy; color: #8c879c; font-size: 10px; wrap: word-wrap; }
+                                            if root.selected-media-index >= 0 : Text { text: "STATUS  " + root.proxy-status; color: root.proxy-status == "AVAILABLE" ? #79b89d : root.proxy-status == "STALE" ? #d0a85c : #9a8490; font-size: 9px; height: 16px; }
+                                            if root.selected-media-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Action { with-icon: true; icon: @image-url("../../../assets/icons/link.svg"); label: "Assign"; height: 28px; clicked => { root.command-invoked("media.assign_proxy"); } } Action { with-icon: true; icon: @image-url("../../../assets/icons/unlink.svg"); label: "Clear"; height: 28px; enabled: root.selected-proxy != ""; clicked => { root.command-invoked("media.clear_proxy"); } } }
+                                            if root.selected-media-index >= 0 : Action { label: root.proxy-generating ? "Cancel proxy generation" : root.selected-proxy == "" ? "Generate 540p proxy" : root.proxy-status == "AVAILABLE" ? "Proxy is current" : "Regenerate proxy"; enabled: root.proxy-generating || root.proxy-status != "AVAILABLE"; clicked => { root.command-invoked(root.proxy-generating ? "media.cancel_proxy" : root.selected-proxy == "" ? "media.generate_proxy" : "media.regenerate_proxy"); } }
+                                            if root.selected-media-index >= 0 : Action { label: root.proxy-active ? "Using proxy" : "Use original"; active: root.proxy-active; enabled: root.proxy-status == "AVAILABLE"; clicked => { root.command-invoked("media.toggle_proxy"); } }
+                                            }
+                                            }
+                                        } }
+                                        if root.inspector-tab == "Mixer" : ScrollView { VerticalLayout { padding: 14px; spacing: 10px; alignment: start;
+                                                        if root.mixer-tracks.length == 0 : Text { text: "Add an audio track to mix it here."; color: #89869c; font-size: 11px; wrap: word-wrap; }
+                                            for strip[row] in root.mixer-tracks : Rectangle { height: 132px; background: #202827; border-radius: 4px;
+                                                VerticalLayout { padding: 8px; spacing: 6px;
+                                                    HorizontalLayout { height: 23px; spacing: 6px;
+                                                        Text { text: strip.name; color: #81bdac; font-size: 12px; vertical-alignment: center; }
+                                                        Rectangle { horizontal-stretch: 1; }
+                                                        Action { width: 28px; height: 23px; label: "M"; hint: strip.muted ? "Unmute track" : "Mute track"; active: strip.muted; quiet: true; clicked => { root.mixer-action(row, "mute", ""); } }
+                                                        Action { width: 28px; height: 23px; label: "S"; hint: strip.solo ? "Stop soloing this track" : "Solo this track"; active: strip.solo; quiet: true; clicked => { root.mixer-action(row, "solo", ""); } }
+                                                    }
+                                                    LevelMeter { height: 8px; level: strip.level; hold: strip.hold; clipped: strip.clipped; }
+                                                    HorizontalLayout { height: 28px; spacing: 6px;
+                                                        Text { text: "Gain"; width: 34px; color: #9994a8; font-size: 10px; vertical-alignment: center; }
+                                                        Action { width: 34px; height: 27px; label: "−1"; hint: "Lower gain by 1 dB"; clicked => { root.mixer-action(row, "gain-step", "-1"); } }
+                                                        Field { text: strip.gain-db; accepted => { root.mixer-action(row, "gain", self.text); } }
+                                                        Action { width: 34px; height: 27px; label: "+1"; hint: "Raise gain by 1 dB"; clicked => { root.mixer-action(row, "gain-step", "1"); } }
+                                                    }
+                                                    HorizontalLayout { height: 28px; spacing: 6px;
+                                                        Text { text: "Pan"; width: 34px; color: #9994a8; font-size: 10px; vertical-alignment: center; }
+                                                        Action { width: 28px; height: 27px; label: "L"; hint: "Pan 10% left"; clicked => { root.mixer-action(row, "pan-step", "-0.1"); } }
+                                                        Field { text: strip.pan; accepted => { root.mixer-action(row, "pan", self.text); } }
+                                                        Action { width: 28px; height: 27px; label: "C"; hint: "Center"; clicked => { root.mixer-action(row, "pan", "C"); } }
+                                                        Action { width: 28px; height: 27px; label: "R"; hint: "Pan 10% right"; clicked => { root.mixer-action(row, "pan-step", "0.1"); } }
+                                                    }
+                                                }
+                                            }
+                                            Rectangle { height: 96px; background: #2a2533; border-radius: 4px;
+                                                VerticalLayout { padding: 8px; spacing: 6px;
+                                                    Text { text: "Master"; color: #c6bdff; font-size: 12px; height: 20px; }
+                                                    LevelMeter { height: 8px; level: root.master-level; hold: root.master-hold; clipped: root.master-clipped; }
+                                                    HorizontalLayout { height: 28px; spacing: 6px;
+                                                        Text { text: "Gain"; width: 34px; color: #9994a8; font-size: 10px; vertical-alignment: center; }
+                                                        Action { width: 34px; height: 27px; label: "−1"; hint: "Lower master gain by 1 dB"; clicked => { root.mixer-action(-1, "gain-step", "-1"); } }
+                                                        Field { text: root.master-gain-db; accepted => { root.mixer-action(-1, "gain", self.text); } }
+                                                        Action { width: 34px; height: 27px; label: "+1"; hint: "Raise master gain by 1 dB"; clicked => { root.mixer-action(-1, "gain-step", "1"); } }
+                                                    }
+                                                }
+                                            }
+                                            Text { text: "Type a gain in dB (−∞ or -inf for silence, up to +12) or a pan from L100 to R100 and press Return. Every change is undoable."; color: #6e6b7e; font-size: 10px; wrap: word-wrap; }
+                                        } }
+                                        if root.inspector-tab == "Scopes" : ScrollView { VerticalLayout { padding: 14px; spacing: 12px;
+                                            Text { text: "Program analysis"; color: #e5deed; font-size: 16px; }
+                                            Text { text: root.has-program-frame ? "Decoded preview · " + (root.playing ? "Playback sampling" : "Paused frame") : "No decoded Program frame"; color: #aaa2b4; font-size: 10px; wrap: word-wrap; }
+                                            HorizontalLayout { height: 29px; spacing: 4px;
+                                                for label[index] in ["Hist", "Wave", "Vector"] : Action { label: label; height: 28px; active: root.program-scope-mode == index; hint: index == 0 ? "Luma histogram" : index == 1 ? "Luma waveform" : "Chroma vectorscope"; clicked => { root.program-scope-mode = index; } }
+                                            }
+                                            Text { text: root.program-scope-mode == 0 ? "LUMA HISTOGRAM" : root.program-scope-mode == 1 ? "LUMA WAVEFORM" : "CHROMA VECTORSCOPE"; color: #b3a6c7; font-size: 10px; }
+                                            Rectangle { height: 230px; background: #101319; border-width: 1px; border-color: #45414f;
+                                                if root.has-program-frame : ScopePlot { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; mode: root.program-scope-mode; histogram: root.program-luma-scope; waveform: root.program-luma-waveform; chroma: root.program-vectorscope; }
+                                                if !root.has-program-frame : Text { text: "Play or scrub a video clip\nto inspect its decoded image"; color: #888493; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+                                            }
+                                            Text { text: root.program-scope-mode == 0 ? "0 · Shadows          Midtones          Highlights · 255" : root.program-scope-mode == 1 ? "Left → right: image position\nBottom → top: luma code 0 → 255" : "Center: neutral color\nHorizontal: Cb · Vertical: Cr"; color: #9c94a9; font-size: 10px; wrap: word-wrap; }
+                                            Text { text: root.program-scope-mode == 0 ? "Bar height shows relative sample count. Red edge bins flag samples near black or white." : root.program-scope-mode == 1 ? "Each column shows its sampled luma range. Red guides mark code values 16 and 235." : "Brighter cells contain more sampled chroma values. This is a coarse preview of color distribution."; color: #aaa2b4; font-size: 11px; wrap: word-wrap; }
+                                            Action { label: root.show-monitor-scope ? "Hide monitor overlay" : "Show monitor overlay"; active: root.show-monitor-scope; clicked => { root.show-monitor-scope = !root.show-monitor-scope; } }
+                                            Text { text: "Analyzes sampled 8-bit preview pixels. These guides are not a calibrated broadcast or HDR compliance check. No color correction is applied."; color: #8a8497; font-size: 10px; wrap: word-wrap; }
+                                        } }
+                                        if root.inspector-tab == "Shortcuts" : ScrollView { VerticalLayout { padding: 14px; spacing: 10px;
+                                            Text { height: 24px; text: "Keyboard preset"; color: #e5deed; font-size: 16px; }
+                                            HorizontalLayout { height: 29px; spacing: 5px;
+                                                for preset in ["Premiere", "Prism"] : Action { label: preset; active: root.keyboard-preset == preset; clicked => { root.keyboard-preset = preset; } }
+                                            }
+                                            Text { height: 55px; text: "Premiere maps the implemented editing subset. Missing commands stay reserved and report their gap. Save layout remembers this choice for the project."; color: #a69eaf; font-size: 10px; wrap: word-wrap; }
+                                            Field { height: 30px; search-field: true; text <=> root.shortcut-query; placeholder-text: "Find a command or key"; edited => { root.shortcuts-changed(); } }
+                                            for item in root.shortcut-items : Rectangle { height: 84px; background: #25232c; border-radius: 3px;
+                                                Text { x: 8px; y: 7px; width: parent.width - 16px; text: item.keys + "  ·  " + item.name; color: item.available ? #d7cde9 : #c6a58e; font-size: 11px; wrap: word-wrap; }
+                                                Text { x: 8px; y: 35px; width: parent.width - 16px; text: (item.available ? "Available · " : "Not built · ") + item.detail; color: #a39aaa; font-size: 10px; wrap: word-wrap; }
+                                            }
+                                            if root.shortcut-items.length == 0 : Text { text: "No matching shortcut"; color: #a39aaa; font-size: 11px; }
+                                        } }
+                                        if root.inspector-tab == "History" : Rectangle { VerticalLayout { padding: 14px; spacing: 12px;
+                                            Text { text: "Every decision. Reversible."; color: #c9bfdd; font-size: 12px; height: 28px; }
+                                            HorizontalLayout { height: 29px; spacing: 8px; Action { label: "Undo"; enabled: root.can-undo; clicked => { root.command-invoked("edit.undo"); } } Action { label: "Redo"; enabled: root.can-redo; clicked => { root.command-invoked("edit.redo"); } } }
+                                            ScrollView { VerticalLayout { spacing: 4px; for item in root.history-items : Rectangle { height: 35px; background: item.applied ? #2c2836 : #23232b; border-radius: 3px; Text { x: 10px; width: parent.width - 20px; text: (item.applied ? "•  " : "↶  ") + item.label; color: item.applied ? #bdb1d0 : #646174; font-size: 10px; overflow: elide; vertical-alignment: center; } } } }
+                                            Text { text: "Session history · up to 50 edits"; color: #6e6b7e; font-size: 9px; height: 18px; }
+                                        } }
+                                        if root.inspector-tab == "Jobs" : ScrollView { VerticalLayout { padding: 16px; spacing: 14px;
+                                            Text { text: "PROJECT SAFETY"; color: #a69ac1; font-size: 9px; height: 16px; }
+                                            Text { text: "AUTOSAVE  /  " + root.autosave-status; color: root.autosave-status == "FAILED" ? #db9b9f : #8fb9a5; font-size: 11px; height: 20px; }
+                                            HorizontalLayout { height: 28px; spacing: 6px; Action { label: root.autosave-enabled ? "Autosave on" : "Autosave off"; active: root.autosave-enabled; enabled: root.autosave-status != "UNAVAILABLE"; clicked => { root.command-invoked("autosave.toggle"); } } Action { label: "Keep " + root.autosave-retention; enabled: root.autosave-status != "UNAVAILABLE"; clicked => { root.command-invoked("autosave.retention"); } } }
+                                            Rectangle { height: 1px; background: #393540; }
+                                            Text { text: "MEDIA PREPARATION"; color: #a69ac1; font-size: 9px; height: 16px; }
+                                            Text { text: "CODECS  /  " + root.codec-status; color: root.codec-status == "READY" ? #8fb9a5 : #db9b9f; font-size: 11px; height: 20px; }
+                                            Text { text: root.codec-detail; color: #8c879c; font-size: 10px; height: 18px; overflow: elide; }
+                                            Text { text: "THUMBNAILS  /  " + root.media-task-status; color: root.media-task-status == "COMPLETE WITH ERRORS" ? #d0a85c : #ded2f2; font-size: 11px; height: 20px; }
+                                            Text { text: root.media-task-detail + (root.media-task-pending > 0 ? " · " + root.media-task-pending + " pending" : ""); color: #8c879c; font-size: 10px; height: 18px; }
+                                            Text { text: "PROXY  /  " + (root.proxy-generating ? "GENERATING" : root.proxy-status); color: root.proxy-generating ? #d0a85c : #8fb9a5; font-size: 11px; height: 20px; }
+                                            Text { text: "CACHE  /  " + root.cache-status; color: root.cache-status == "FAILED" ? #db9b9f : root.cache-cleaning ? #d0a85c : #8fb9a5; font-size: 11px; height: 20px; }
+                                            Text { text: root.cache-detail; color: #8c879c; font-size: 10px; height: 18px; overflow: elide; }
+                                            Action { label: root.cache-cleaning ? "Cleaning derived cache…" : "Clean derived cache"; enabled: !root.cache-cleaning && root.cache-status != "UNAVAILABLE"; clicked => { root.command-invoked("cache.clean"); } }
+                                            Rectangle { height: 1px; background: #393540; }
+                                            Text { text: "EXPORT"; color: #a69ac1; font-size: 9px; height: 16px; }
+                                            Text { text: root.export-status; color: #ded2f2; font-size: 18px; height: 28px; }
+                                            Text { text: root.export-output; color: #8c879c; font-size: 10px; wrap: word-wrap; }
+                                            Rectangle { height: 4px; background: #34303f; Rectangle { x: 0px; y: 0px; height: parent.height; width: parent.width * Math.max(0, root.export-progress) / 100; background: #a28bd0; } }
+                                            Text { text: root.export-error; color: #db9b9f; font-size: 10px; wrap: word-wrap; }
+                                            Action { visible: root.export-can-cancel; with-icon: true; icon: @image-url("../../../assets/icons/close.svg"); label: "Cancel export"; clicked => { root.command-invoked("export.cancel"); } }
+                                            Action { visible: root.export-can-retry; label: "Retry export"; clicked => { root.command-invoked("export.retry"); } }
+                                            Action { with-icon: true; icon: @image-url("../../../assets/icons/export.svg"); label: "Export settings"; clicked => { root.active-workspace = "EXPORT"; } }
+                                            Rectangle { vertical-stretch: 1; }
+                                        } }
                                     }
                                 }
                             }
@@ -881,7 +1218,9 @@ export component PrismStudio inherits Window {
                                                         }
                                                         if !clip.audio : Text { x: 6px; y: 32px; text: "VIDEO"; color: #c1afd6; font-size: 7px; }
                                                         clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
-                                                        TouchArea { width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "in", parent.width / 1px / clip.width-ratio); } } }
+                                                        // Trim handles at the clip's edges. x is explicit: without it Slint
+                                                        // centres the element, which put the In handle mid-clip.
+                                                        TouchArea { x: 0px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "in", parent.width / 1px / clip.width-ratio); } } }
                                                         TouchArea { x: parent.width - 7px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "out", parent.width / 1px / clip.width-ratio); } } }
                                                         // Right-click menu; left clicks pass through to the clip below.
                                                         ContextMenuArea {
@@ -917,278 +1256,19 @@ export component PrismStudio inherits Window {
                                         }
                                     }
                                 }
+                                // Master level beside the timeline, as other editors show it. Click for the Mixer.
+                                Rectangle { width: 46px; background: #202026;
+                                    Rectangle { y: 0px; height: 34px; background: #242429; Text { text: "dB"; color: #8c8c99; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; } Rectangle { y: parent.height - 1px; height: 1px; background: #37373e; } }
+                                    Rectangle { x: 6px; y: 40px; width: 10px; height: 8px; border-radius: 2px; background: root.master-clipped ? #ff6b5a : #2a2a32; }
+                                    master-meter := VerticalMeter { x: 6px; y: 52px; width: 10px; height: parent.height - 62px; level: root.master-level; hold: root.master-hold; clipped: root.master-clipped; }
+                                    for mark in [{ db: "0", at: 1.0 }, { db: "6", at: 0.9 }, { db: "12", at: 0.8 }, { db: "24", at: 0.6 }, { db: "36", at: 0.4 }, { db: "48", at: 0.2 }] : Text {
+                                        x: 20px; y: master-meter.y + master-meter.height * (1 - mark.at) - 5px; text: mark.db; color: #77778a; font-size: 8px;
+                                    }
+                                    TouchArea { clicked => { root.show-panel("Mixer"); } }
+                                    Tooltip { text: @markdown("Master level. Click to open the Mixer."); }
+                                    accessible-role: progress-indicator; accessible-label: "Master level meter";
+                                }
                             }
-                        }
-                    }
-                    if root.inspector-open : Rectangle { width: 258px; background: #202026;
-                        VerticalLayout { spacing: 0px;
-                            PanelBar { title: root.inspector-tab; detail: "PRISM / INSPECT"; }
-                            if root.inspector-tab == "Properties" : ScrollView { VerticalLayout { padding: 14px; spacing: 11px;
-                                HorizontalLayout { height: 30px; spacing: 6px;
-                                    for section in ["Clip", "Title", "Source"] : Action { label: section; height: 28px; active: root.inspector-section == section; quiet: true; clicked => { root.inspector-section = section; } }
-                                }
-                                Text { text: root.inspector-section == "Clip" ? (root.inspector-name == "" ? "Choose a clip" : root.inspector-name) : root.inspector-section == "Title" ? (root.selected-title-index < 0 ? "Choose a title" : root.title-text) : (root.selected-media == "" ? "Choose source footage" : root.selected-media); color: #e5deed; font-size: 16px; wrap: word-wrap; }
-                                if root.inspector-section == "Clip" : Text { text: root.selected-clip-index >= 0 ? root.inspector-track + (root.inspector-locked ? " / LOCKED" : root.selected-is-audio ? " / AUDIO CLIP" : " / VIDEO CLIP") : "Select a clip in the timeline to edit its timing. Browse Source to manage your media."; color: #89869c; font-size: 11px; wrap: word-wrap; }
-                                if root.inspector-section == "Clip" : VerticalLayout { spacing: 11px;
-                                if root.selected-clip-index >= 0 && root.selected-is-audio : WaveformStrip { peaks: root.selected-waveform; }
-                                if root.selected-track-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Track ↑"; height: 27px; enabled: root.selected-track-index > 0; clicked => { root.command-invoked("timeline.track_up"); } } Action { label: "Track ↓"; height: 27px; enabled: root.selected-track-index + 1 < root.tracks.length; clicked => { root.command-invoked("timeline.track_down"); } } }
-                                if root.selected-clip-index >= 0 : Action { label: "Match frame in Source"; hint: "Find the selected clip's original source frame"; clicked => { root.command-invoked("source.match_frame"); } }
-                                if root.selected-clip-index >= 0 : Action { with-icon: true; icon: root.paired-tools-open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); label: "Edit aligned A/V"; quiet: true; clicked => { root.paired-tools-open = !root.paired-tools-open; } }
-                                if root.paired-tools-open && root.selected-clip-index >= 0 : VerticalLayout { spacing: 8px;
-                                    Text { text: root.aligned-av-detail; color: root.can-edit-av ? #9bb9ae : #bd9b86; font-size: 10px; wrap: word-wrap; }
-                                    HorizontalLayout { height: 29px; spacing: 6px;
-                                        Action { label: "Split A/V"; hint: "Split the matching picture and sound together"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.split_av"); } }
-                                        Action { with-icon: true; icon: @image-url("../../../assets/icons/delete.svg"); label: "Delete A/V"; hint: "Remove both aligned clips, leaving their gaps"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.delete_av"); } }
-                                    }
-                                    Action { label: "Ripple delete A/V"; hint: "Remove matching picture and sound and close time on both tracks"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.ripple_delete_av"); } }
-                                    Text { text: "Move both to · seconds or fraction"; color: #9994a8; font-size: 10px; }
-                                    Field { text <=> root.paired-start; enabled: root.can-edit-av; }
-                                    Action { label: "Move A/V together"; hint: "Reposition both matching clips in one undo step"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.move_av"); } }
-                                    Text { text: "Source In · seconds or fraction"; color: #9994a8; font-size: 10px; }
-                                    Field { text <=> root.paired-source-in; enabled: root.can-edit-av; }
-                                    Text { text: "Duration · seconds or fraction"; color: #9994a8; font-size: 10px; }
-                                    Field { text <=> root.paired-duration; enabled: root.can-edit-av; }
-                                    Action { label: "Apply A/V source range"; hint: "Change both source ranges while keeping their sequence start"; enabled: root.can-edit-av; clicked => { root.command-invoked("timeline.trim_av"); } }
-                                }
-                                if root.selected-clip-index >= 0 : Text { text: "CLIP TIMING"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-clip-index >= 0 : Text { text: "Sequence start · seconds"; color: #9994a8; font-size: 10px; height: 16px; }
-                                if root.selected-clip-index >= 0 : Field { text <=> root.clip-start; enabled: !root.inspector-locked; }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Move −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.move_left"); } } Action { label: "Move +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.move_right"); } } }
-                                if root.selected-clip-index >= 0 : Text { text: "Source in · seconds"; color: #9994a8; font-size: 10px; height: 16px; }
-                                if root.selected-clip-index >= 0 : Field { text <=> root.clip-source-in; enabled: !root.inspector-locked; }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "In −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.trim_in_left"); } } Action { label: "In +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.trim_in_right"); } } }
-                                if root.selected-clip-index >= 0 : Text { text: "Duration · seconds"; color: #9994a8; font-size: 10px; height: 16px; }
-                                if root.selected-clip-index >= 0 : Field { text <=> root.clip-duration; enabled: !root.inspector-locked; }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Out −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.trim_out_left"); } } Action { label: "Out +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.trim_out_right"); } } }
-                                if root.selected-clip-index >= 0 : Text { text: "Use seconds or an exact fraction, e.g. 1.5 or 3/2."; color: #6e6b7e; font-size: 10px; wrap: word-wrap; }
-                                if root.selected-clip-index >= 0 : Action { label: "Apply timing"; primary: true; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.apply_timing"); } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "VISUAL TRANSFORM"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Position X / Y · output pixels"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-transform-position-x; enabled: !root.inspector-locked; } Field { text <=> root.clip-transform-position-y; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Scale X / Y · 1 is original"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-transform-scale-x; enabled: !root.inspector-locked; } Field { text <=> root.clip-transform-scale-y; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Rotation · clockwise degrees"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Field { text <=> root.clip-transform-rotation; enabled: !root.inspector-locked; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Anchor X / Y · normalized 0–1"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-transform-anchor-x; enabled: !root.inspector-locked; } Field { text <=> root.clip-transform-anchor-y; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Opacity · normalized 0–1"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Field { text <=> root.clip-transform-opacity; enabled: !root.inspector-locked; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Crop L / T · normalized edges"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-transform-crop-left; enabled: !root.inspector-locked; } Field { text <=> root.clip-transform-crop-top; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : Text { text: "Crop R / B · opposite sums must stay below 1"; color: #9994a8; font-size: 10px; wrap: word-wrap; }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-transform-crop-right; enabled: !root.inspector-locked; } Field { text <=> root.clip-transform-crop-bottom; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Action { label: "Apply transform"; primary: true; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.apply_transform"); } } Action { label: "Reset"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.reset_transform"); } } }
-                                if root.selected-clip-index >= 0 && root.selected-is-audio : Text { text: "AUDIO FADES"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-clip-index >= 0 && root.selected-is-audio : Text { text: "Fade in / out · seconds or fraction"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 && root.selected-is-audio : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.clip-fade-in; enabled: !root.inspector-locked; } Field { text <=> root.clip-fade-out; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 && root.selected-is-audio : Action { label: "Apply fades"; primary: true; enabled: !root.inspector-locked; hint: "Set linear fades at the clip's start and end"; clicked => { root.command-invoked("timeline.apply_fades"); } }
-                                if root.selected-clip-index >= 0 : Text { text: "KEYFRAMES · CLIP-LOCAL"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-clip-index >= 0 && root.selected-is-audio : Action { label: "Audio gain"; active: true; quiet: true; clicked => { root.keyframe-property = "audioGain"; } }
-                                if root.selected-clip-index >= 0 && !root.selected-is-audio : HorizontalLayout { height: 28px; spacing: 4px;
-                                    for property in ["positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity"] : Action { label: property; active: root.keyframe-property == property; quiet: true; clicked => { root.keyframe-property = property; } }
-                                }
-                                if root.selected-clip-index >= 0 : Text { text: "Local time / value"; color: #9994a8; font-size: 10px; }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.keyframe-time; enabled: !root.inspector-locked; } Field { text <=> root.keyframe-value; enabled: !root.inspector-locked; } }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 4px;
-                                    for interpolation in ["hold", "linear", "easeIn", "easeOut", "easeInOut"] : Action { label: interpolation; active: root.keyframe-interpolation == interpolation; quiet: true; clicked => { root.keyframe-interpolation = interpolation; } }
-                                }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Action { label: "Set key"; primary: true; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.set_keyframe"); } } Action { label: "Delete key"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.delete_keyframe"); } } }
-                                if root.selected-clip-index >= 0 : Action { label: root.selected-has-transition ? "Remove dissolve" : "Add dissolve at clip end"; enabled: !root.inspector-locked && root.selected-has-next; clicked => { root.command-invoked("timeline.toggle_dissolve"); } }
-                                if root.selected-clip-index >= 0 : Action { with-icon: true; icon: @image-url("../../../assets/icons/duplicate.svg"); label: "Duplicate to track end"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.duplicate"); } }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 29px; spacing: 6px;
-                                    Action { with-icon: true; icon: @image-url("../../../assets/icons/delete.svg"); label: "Delete"; height: 28px; hint: "Delete clip and leave its gap"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.delete"); } }
-                                    Action { label: "Ripple delete"; height: 28px; hint: "Delete clip and close time on its track"; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.ripple_delete"); } }
-                                }
-                                if root.selected-clip-index >= 0 : Action { with-icon: true; icon: root.precision-open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); label: "Precision edits"; quiet: true; clicked => { root.precision-open = !root.precision-open; } }
-                                if root.precision-open : VerticalLayout { spacing: 8px;
-                                if root.selected-clip-index >= 0 : Text { text: "PRECISION EDITS"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-clip-index >= 0 : Text { text: root.selected-companion-index >= 0 ? "Slip edits aligned A/V · Roll and Slide edit this track" : "Precision edits affect the selected track"; color: #777386; font-size: 9px; height: 20px; wrap: word-wrap; }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Slip −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.slip_left"); } } Action { label: "Slip +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.slip_right"); } } }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Roll In −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.roll_in_left"); } } Action { label: "Roll In +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.roll_in_right"); } } }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Roll Out −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.roll_out_left"); } } Action { label: "Roll Out +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.roll_out_right"); } } }
-                                if root.selected-clip-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px; Action { label: "Slide −1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.slide_left"); } } Action { label: "Slide +1f"; height: 27px; enabled: !root.inspector-locked; clicked => { root.command-invoked("timeline.slide_right"); } } }
-                                }
-                                }
-                                if root.inspector-section == "Title" : VerticalLayout { spacing: 11px;
-                                    Text { text: root.title-count == 0 ? "No titles in this sequence. Press T to add one at the playhead." : "TITLE " + (root.selected-title-index + 1) + " OF " + root.title-count; color: #9994a8; font-size: 10px; wrap: word-wrap; }
-                                    if root.title-count > 0 : HorizontalLayout { height: 28px; spacing: 6px;
-                                        Action { label: "Previous"; enabled: root.selected-title-index > 0; clicked => { root.selected-title-index -= 1; root.command-invoked("timeline.select_title"); } }
-                                        Action { label: "Next"; enabled: root.selected-title-index + 1 < root.title-count; clicked => { root.selected-title-index += 1; root.command-invoked("timeline.select_title"); } }
-                                    }
-                                    if root.selected-title-index >= 0 : Text { text: "TEXT"; color: #a69ac1; font-size: 9px; }
-                                    if root.selected-title-index >= 0 : Field { text <=> root.title-text; }
-                                    if root.selected-title-index >= 0 : Text { text: "Font family / size · output pixels"; color: #9994a8; font-size: 10px; }
-                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-font-family; } Field { text <=> root.title-font-size; } }
-                                    if root.selected-title-index >= 0 : Text { text: "Weight"; color: #9994a8; font-size: 10px; }
-                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px;
-                                        for weight in ["Regular", "Bold"] : Action { label: weight; active: root.title-font-weight == weight; clicked => { root.title-font-weight = weight; } }
-                                    }
-                                    if root.selected-title-index >= 0 : Text { text: "Alignment"; color: #9994a8; font-size: 10px; }
-                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 28px; spacing: 6px;
-                                        for alignment in ["Left", "Center", "Right"] : Action { label: alignment; active: root.title-alignment == alignment; clicked => { root.title-alignment = alignment; } }
-                                    }
-                                    if root.selected-title-index >= 0 : Text { text: "Fill · #RRGGBBAA"; color: #9994a8; font-size: 10px; }
-                                    if root.selected-title-index >= 0 : Field { text <=> root.title-fill; }
-                                    if root.selected-title-index >= 0 : Action { label: "Stroke"; active: root.title-stroke-enabled; clicked => { root.title-stroke-enabled = !root.title-stroke-enabled; } }
-                                    if root.selected-title-index >= 0 && root.title-stroke-enabled : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-stroke-color; } Field { text <=> root.title-stroke-width; } }
-                                    if root.selected-title-index >= 0 : Action { label: "Background"; active: root.title-background-enabled; clicked => { root.title-background-enabled = !root.title-background-enabled; } }
-                                    if root.selected-title-index >= 0 && root.title-background-enabled : Field { text <=> root.title-background; }
-                                    if root.selected-title-index >= 0 : Text { text: "Start / duration · seconds or exact fraction"; color: #9994a8; font-size: 10px; }
-                                    if root.selected-title-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Field { text <=> root.title-start; } Field { text <=> root.title-duration; } }
-                                    if root.selected-title-index >= 0 : Action { label: "Apply title"; primary: true; clicked => { root.command-invoked("timeline.apply_title"); } }
-                                    if root.selected-title-index >= 0 : Action { label: "Delete title"; clicked => { root.command-invoked("timeline.delete_title"); } }
-                                }
-                                if root.inspector-section == "Source" : VerticalLayout { spacing: 11px;
-                                Rectangle { height: 1px; background: #393540; }
-                                Text { text: root.source-file-status; color: root.source-ready ? #88b39e : #c39c7b; font-size: 10px; wrap: word-wrap; }
-                                if root.selected-media-index >= 0 && !root.source-ready : Action { label: "Relink source…"; hint: "Locate the original footage on your computer"; clicked => { root.command-invoked("media.relink_source"); } }
-                                Text { text: root.source-preview-size; color: #8f849f; font-size: 10px; wrap: word-wrap; }
-                                Text { text: "SOURCE RANGE"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-media != "" : Rectangle { height: 82px; background: #101014; Image { visible: root.has-source-frame; source: root.source-frame; width: parent.width; height: parent.height; image-fit: contain; } }
-                                        SourceRangeBar { position: root.source-ratio; range-in: root.source-in-ratio; range-out: root.source-out-ratio; available: root.source-ready; seek(ratio) => { root.source-seek(ratio); } }
-                                 HorizontalLayout { height: 27px; spacing: 6px;
-                                    Text { text: root.source-timecode; color: #a79cb9; font-family: "monospace"; font-size: 10px; vertical-alignment: center; }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    Action { icon-only: true; icon: @image-url("../../../assets/icons/mark-in.svg"); label: "Mark In"; hint: "Mark In"; width: 36px; height: 26px; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_in"); } }
-                                    Action { icon-only: true; icon: @image-url("../../../assets/icons/mark-out.svg"); label: "Mark Out"; hint: "Mark Out"; width: 36px; height: 26px; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_out"); } }
-                                }
-                                Text { text: "In    " + root.source-in-label + "\nOut  " + root.source-out-label; color: #9891ac; font-size: 10px; font-family: "monospace"; height: 32px; }
-                                Text { text: "RANGE  " + root.source-range-label; color: #bdacd4; font-size: 10px; font-family: "monospace"; height: 18px; }
-                                Action { label: "Use full clip"; hint: "Clear source In/Out marks"; enabled: root.source-ready; clicked => { root.command-invoked("source.clear_marks"); } }
-                                Text { height: 45px; text: "Insert/Overwrite → first video/audio tracks. Insert shifts unlocked tracks. Source patching and sync-lock controls are not available yet."; color: #a69eaf; font-size: 10px; wrap: word-wrap; }
-                                HorizontalLayout { height: 30px; spacing: 6px;
-                                    Action { label: "Insert"; hint: "Insert at playhead · Comma in Premiere preset"; enabled: root.source-ready; clicked => { root.command-invoked("source.insert"); } }
-                                    Action { label: "Overwrite"; hint: "Replace at playhead · Period in Premiere preset"; enabled: root.source-ready; clicked => { root.command-invoked("source.overwrite"); } }
-                                }
-                                Action { label: "Append marked source"; enabled: root.source-ready; clicked => { root.command-invoked("source.append"); } }
-                                Text { text: "Edits are validated and saved locally. Original media stays untouched."; color: #6e6b7e; font-size: 10px; wrap: word-wrap; }
-                                Action { with-icon: true; icon: root.media-tools-open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); label: "Media & proxies"; quiet: true; hint: "Relink footage and manage background proxies"; clicked => { root.media-tools-open = !root.media-tools-open; } }
-                                if root.media-tools-open : VerticalLayout { spacing: 11px;
-                                if root.selected-media-index >= 0 : Text { text: "SOURCE FILE"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-media-index >= 0 : Text { text: root.selected-source-path; color: #8c879c; font-size: 10px; wrap: word-wrap; }
-                                if root.selected-media-index >= 0 : Action { label: "Relink source…"; clicked => { root.command-invoked("media.relink_source"); } }
-                                if root.selected-media-index >= 0 : Text { text: "PROXY"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.selected-media-index >= 0 : Text { text: root.selected-proxy == "" ? "No proxy assigned" : root.selected-proxy; color: #8c879c; font-size: 10px; wrap: word-wrap; }
-                                if root.selected-media-index >= 0 : Text { text: "STATUS  " + root.proxy-status; color: root.proxy-status == "AVAILABLE" ? #79b89d : root.proxy-status == "STALE" ? #d0a85c : #9a8490; font-size: 9px; height: 16px; }
-                                if root.selected-media-index >= 0 : HorizontalLayout { height: 30px; spacing: 6px; Action { with-icon: true; icon: @image-url("../../../assets/icons/link.svg"); label: "Assign"; height: 28px; clicked => { root.command-invoked("media.assign_proxy"); } } Action { with-icon: true; icon: @image-url("../../../assets/icons/unlink.svg"); label: "Clear"; height: 28px; enabled: root.selected-proxy != ""; clicked => { root.command-invoked("media.clear_proxy"); } } }
-                                if root.selected-media-index >= 0 : Action { label: root.proxy-generating ? "Cancel proxy generation" : root.selected-proxy == "" ? "Generate 540p proxy" : root.proxy-status == "AVAILABLE" ? "Proxy is current" : "Regenerate proxy"; enabled: root.proxy-generating || root.proxy-status != "AVAILABLE"; clicked => { root.command-invoked(root.proxy-generating ? "media.cancel_proxy" : root.selected-proxy == "" ? "media.generate_proxy" : "media.regenerate_proxy"); } }
-                                if root.selected-media-index >= 0 : Action { label: root.proxy-active ? "Using proxy" : "Use original"; active: root.proxy-active; enabled: root.proxy-status == "AVAILABLE"; clicked => { root.command-invoked("media.toggle_proxy"); } }
-                                }
-                                }
-                            } }
-                            if root.inspector-tab == "Mixer" : ScrollView { VerticalLayout { padding: 14px; spacing: 10px; alignment: start;
-                                Text { text: "MIXER"; color: #a69ac1; font-size: 9px; height: 18px; }
-                                if root.mixer-tracks.length == 0 : Text { text: "Add an audio track to mix it here."; color: #89869c; font-size: 11px; wrap: word-wrap; }
-                                for strip[row] in root.mixer-tracks : Rectangle { height: 132px; background: #202827; border-radius: 4px;
-                                    VerticalLayout { padding: 8px; spacing: 6px;
-                                        HorizontalLayout { height: 23px; spacing: 6px;
-                                            Text { text: strip.name; color: #81bdac; font-size: 12px; vertical-alignment: center; }
-                                            Rectangle { horizontal-stretch: 1; }
-                                            Action { width: 28px; height: 23px; label: "M"; hint: strip.muted ? "Unmute track" : "Mute track"; active: strip.muted; quiet: true; clicked => { root.mixer-action(row, "mute", ""); } }
-                                            Action { width: 28px; height: 23px; label: "S"; hint: strip.solo ? "Stop soloing this track" : "Solo this track"; active: strip.solo; quiet: true; clicked => { root.mixer-action(row, "solo", ""); } }
-                                        }
-                                        LevelMeter { height: 8px; level: strip.level; hold: strip.hold; clipped: strip.clipped; }
-                                        HorizontalLayout { height: 28px; spacing: 6px;
-                                            Text { text: "Gain"; width: 34px; color: #9994a8; font-size: 10px; vertical-alignment: center; }
-                                            Action { width: 34px; height: 27px; label: "−1"; hint: "Lower gain by 1 dB"; clicked => { root.mixer-action(row, "gain-step", "-1"); } }
-                                            Field { text: strip.gain-db; accepted => { root.mixer-action(row, "gain", self.text); } }
-                                            Action { width: 34px; height: 27px; label: "+1"; hint: "Raise gain by 1 dB"; clicked => { root.mixer-action(row, "gain-step", "1"); } }
-                                        }
-                                        HorizontalLayout { height: 28px; spacing: 6px;
-                                            Text { text: "Pan"; width: 34px; color: #9994a8; font-size: 10px; vertical-alignment: center; }
-                                            Action { width: 28px; height: 27px; label: "L"; hint: "Pan 10% left"; clicked => { root.mixer-action(row, "pan-step", "-0.1"); } }
-                                            Field { text: strip.pan; accepted => { root.mixer-action(row, "pan", self.text); } }
-                                            Action { width: 28px; height: 27px; label: "C"; hint: "Center"; clicked => { root.mixer-action(row, "pan", "C"); } }
-                                            Action { width: 28px; height: 27px; label: "R"; hint: "Pan 10% right"; clicked => { root.mixer-action(row, "pan-step", "0.1"); } }
-                                        }
-                                    }
-                                }
-                                Rectangle { height: 96px; background: #2a2533; border-radius: 4px;
-                                    VerticalLayout { padding: 8px; spacing: 6px;
-                                        Text { text: "Master"; color: #c6bdff; font-size: 12px; height: 20px; }
-                                        LevelMeter { height: 8px; level: root.master-level; hold: root.master-hold; clipped: root.master-clipped; }
-                                        HorizontalLayout { height: 28px; spacing: 6px;
-                                            Text { text: "Gain"; width: 34px; color: #9994a8; font-size: 10px; vertical-alignment: center; }
-                                            Action { width: 34px; height: 27px; label: "−1"; hint: "Lower master gain by 1 dB"; clicked => { root.mixer-action(-1, "gain-step", "-1"); } }
-                                            Field { text: root.master-gain-db; accepted => { root.mixer-action(-1, "gain", self.text); } }
-                                            Action { width: 34px; height: 27px; label: "+1"; hint: "Raise master gain by 1 dB"; clicked => { root.mixer-action(-1, "gain-step", "1"); } }
-                                        }
-                                    }
-                                }
-                                Text { text: "Type a gain in dB (−∞ or -inf for silence, up to +12) or a pan from L100 to R100 and press Return. Every change is undoable."; color: #6e6b7e; font-size: 10px; wrap: word-wrap; }
-                            } }
-                            if root.inspector-tab == "Scopes" : ScrollView { VerticalLayout { padding: 14px; spacing: 12px;
-                                Text { text: "Program analysis"; color: #e5deed; font-size: 16px; }
-                                Text { text: root.has-program-frame ? "Decoded preview · " + (root.playing ? "Playback sampling" : "Paused frame") : "No decoded Program frame"; color: #aaa2b4; font-size: 10px; wrap: word-wrap; }
-                                HorizontalLayout { height: 29px; spacing: 4px;
-                                    for label[index] in ["Hist", "Wave", "Vector"] : Action { label: label; height: 28px; active: root.program-scope-mode == index; hint: index == 0 ? "Luma histogram" : index == 1 ? "Luma waveform" : "Chroma vectorscope"; clicked => { root.program-scope-mode = index; } }
-                                }
-                                Text { text: root.program-scope-mode == 0 ? "LUMA HISTOGRAM" : root.program-scope-mode == 1 ? "LUMA WAVEFORM" : "CHROMA VECTORSCOPE"; color: #b3a6c7; font-size: 10px; }
-                                Rectangle { height: 230px; background: #101319; border-width: 1px; border-color: #45414f;
-                                    if root.has-program-frame : ScopePlot { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px; mode: root.program-scope-mode; histogram: root.program-luma-scope; waveform: root.program-luma-waveform; chroma: root.program-vectorscope; }
-                                    if !root.has-program-frame : Text { text: "Play or scrub a video clip\nto inspect its decoded image"; color: #888493; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
-                                }
-                                Text { text: root.program-scope-mode == 0 ? "0 · Shadows          Midtones          Highlights · 255" : root.program-scope-mode == 1 ? "Left → right: image position\nBottom → top: luma code 0 → 255" : "Center: neutral color\nHorizontal: Cb · Vertical: Cr"; color: #9c94a9; font-size: 10px; wrap: word-wrap; }
-                                Text { text: root.program-scope-mode == 0 ? "Bar height shows relative sample count. Red edge bins flag samples near black or white." : root.program-scope-mode == 1 ? "Each column shows its sampled luma range. Red guides mark code values 16 and 235." : "Brighter cells contain more sampled chroma values. This is a coarse preview of color distribution."; color: #aaa2b4; font-size: 11px; wrap: word-wrap; }
-                                Action { label: root.show-monitor-scope ? "Hide monitor overlay" : "Show monitor overlay"; active: root.show-monitor-scope; clicked => { root.show-monitor-scope = !root.show-monitor-scope; } }
-                                Text { text: "Analyzes sampled 8-bit preview pixels. These guides are not a calibrated broadcast or HDR compliance check. No color correction is applied."; color: #8a8497; font-size: 10px; wrap: word-wrap; }
-                            } }
-                            if root.inspector-tab == "Shortcuts" : ScrollView { VerticalLayout { padding: 14px; spacing: 10px;
-                                Text { height: 24px; text: "Keyboard preset"; color: #e5deed; font-size: 16px; }
-                                HorizontalLayout { height: 29px; spacing: 5px;
-                                    for preset in ["Premiere", "Prism"] : Action { label: preset; active: root.keyboard-preset == preset; clicked => { root.keyboard-preset = preset; } }
-                                }
-                                Text { height: 55px; text: "Premiere maps the implemented editing subset. Missing commands stay reserved and report their gap. Save layout remembers this choice for the project."; color: #a69eaf; font-size: 10px; wrap: word-wrap; }
-                                Field { height: 30px; search-field: true; text <=> root.shortcut-query; placeholder-text: "Find a command or key"; edited => { root.shortcuts-changed(); } }
-                                for item in root.shortcut-items : Rectangle { height: 84px; background: #25232c; border-radius: 3px;
-                                    Text { x: 8px; y: 7px; width: parent.width - 16px; text: item.keys + "  ·  " + item.name; color: item.available ? #d7cde9 : #c6a58e; font-size: 11px; wrap: word-wrap; }
-                                    Text { x: 8px; y: 35px; width: parent.width - 16px; text: (item.available ? "Available · " : "Not built · ") + item.detail; color: #a39aaa; font-size: 10px; wrap: word-wrap; }
-                                }
-                                if root.shortcut-items.length == 0 : Text { text: "No matching shortcut"; color: #a39aaa; font-size: 11px; }
-                            } }
-                            if root.inspector-tab == "History" : Rectangle { VerticalLayout { padding: 14px; spacing: 12px;
-                                Text { text: "Every decision. Reversible."; color: #c9bfdd; font-size: 12px; height: 28px; }
-                                HorizontalLayout { height: 29px; spacing: 8px; Action { label: "Undo"; enabled: root.can-undo; clicked => { root.command-invoked("edit.undo"); } } Action { label: "Redo"; enabled: root.can-redo; clicked => { root.command-invoked("edit.redo"); } } }
-                                ScrollView { VerticalLayout { spacing: 4px; for item in root.history-items : Rectangle { height: 35px; background: item.applied ? #2c2836 : #23232b; border-radius: 3px; Text { x: 10px; width: parent.width - 20px; text: (item.applied ? "•  " : "↶  ") + item.label; color: item.applied ? #bdb1d0 : #646174; font-size: 10px; overflow: elide; vertical-alignment: center; } } } }
-                                Text { text: "Session history · up to 50 edits"; color: #6e6b7e; font-size: 9px; height: 18px; }
-                            } }
-                            if root.inspector-tab == "Jobs" : ScrollView { VerticalLayout { padding: 16px; spacing: 14px;
-                                Text { text: "PROJECT SAFETY"; color: #a69ac1; font-size: 9px; height: 16px; }
-                                Text { text: "AUTOSAVE  /  " + root.autosave-status; color: root.autosave-status == "FAILED" ? #db9b9f : #8fb9a5; font-size: 11px; height: 20px; }
-                                HorizontalLayout { height: 28px; spacing: 6px; Action { label: root.autosave-enabled ? "Autosave on" : "Autosave off"; active: root.autosave-enabled; enabled: root.autosave-status != "UNAVAILABLE"; clicked => { root.command-invoked("autosave.toggle"); } } Action { label: "Keep " + root.autosave-retention; enabled: root.autosave-status != "UNAVAILABLE"; clicked => { root.command-invoked("autosave.retention"); } } }
-                                Rectangle { height: 1px; background: #393540; }
-                                Text { text: "MEDIA PREPARATION"; color: #a69ac1; font-size: 9px; height: 16px; }
-                                Text { text: "CODECS  /  " + root.codec-status; color: root.codec-status == "READY" ? #8fb9a5 : #db9b9f; font-size: 11px; height: 20px; }
-                                Text { text: root.codec-detail; color: #8c879c; font-size: 10px; height: 18px; overflow: elide; }
-                                Text { text: "THUMBNAILS  /  " + root.media-task-status; color: root.media-task-status == "COMPLETE WITH ERRORS" ? #d0a85c : #ded2f2; font-size: 11px; height: 20px; }
-                                Text { text: root.media-task-detail + (root.media-task-pending > 0 ? " · " + root.media-task-pending + " pending" : ""); color: #8c879c; font-size: 10px; height: 18px; }
-                                Text { text: "PROXY  /  " + (root.proxy-generating ? "GENERATING" : root.proxy-status); color: root.proxy-generating ? #d0a85c : #8fb9a5; font-size: 11px; height: 20px; }
-                                Text { text: "CACHE  /  " + root.cache-status; color: root.cache-status == "FAILED" ? #db9b9f : root.cache-cleaning ? #d0a85c : #8fb9a5; font-size: 11px; height: 20px; }
-                                Text { text: root.cache-detail; color: #8c879c; font-size: 10px; height: 18px; overflow: elide; }
-                                Action { label: root.cache-cleaning ? "Cleaning derived cache…" : "Clean derived cache"; enabled: !root.cache-cleaning && root.cache-status != "UNAVAILABLE"; clicked => { root.command-invoked("cache.clean"); } }
-                                Rectangle { height: 1px; background: #393540; }
-                                Text { text: "EXPORT"; color: #a69ac1; font-size: 9px; height: 16px; }
-                                Text { text: root.export-status; color: #ded2f2; font-size: 18px; height: 28px; }
-                                Text { text: root.export-output; color: #8c879c; font-size: 10px; wrap: word-wrap; }
-                                Rectangle { height: 4px; background: #34303f; Rectangle { x: 0px; y: 0px; height: parent.height; width: parent.width * Math.max(0, root.export-progress) / 100; background: #a28bd0; } }
-                                Text { text: root.export-error; color: #db9b9f; font-size: 10px; wrap: word-wrap; }
-                                Action { visible: root.export-can-cancel; with-icon: true; icon: @image-url("../../../assets/icons/close.svg"); label: "Cancel export"; clicked => { root.command-invoked("export.cancel"); } }
-                                Action { visible: root.export-can-retry; label: "Retry export"; clicked => { root.command-invoked("export.retry"); } }
-                                Action { with-icon: true; icon: @image-url("../../../assets/icons/export.svg"); label: "Export settings"; clicked => { root.active-workspace = "EXPORT"; } }
-                                Rectangle { vertical-stretch: 1; }
-                            } }
-                        }
-                    }
-                    Rectangle { width: 56px; background: #24242c;
-                        VerticalLayout { padding: 4px; spacing: 7px;
-                            Action { label: "Props"; hint: "Clip and source properties"; active: root.inspector-open && root.inspector-tab == "Properties"; quiet: true; clicked => { root.inspector-tab = "Properties"; root.inspector-open = true; } }
-                            Action { label: "Mixer"; hint: "Track gain, pan, mute, solo and levels"; active: root.inspector-open && root.inspector-tab == "Mixer"; quiet: true; clicked => { root.inspector-tab = "Mixer"; root.inspector-open = true; } }
-                            Action { label: "Scopes"; hint: "Inspect Program brightness and chroma"; active: root.inspector-open && root.inspector-tab == "Scopes"; quiet: true; clicked => { root.command-invoked("view.scopes"); } }
-                            Action { label: "History"; hint: "Edit history"; active: root.inspector-open && root.inspector-tab == "History"; quiet: true; clicked => { root.inspector-tab = "History"; root.inspector-open = true; } }
-                            Action { label: "Keys"; hint: "Keyboard presets and command coverage"; active: root.inspector-open && root.inspector-tab == "Shortcuts"; quiet: true; clicked => { root.command-invoked("view.shortcuts"); } }
-                            Action { label: "Jobs"; hint: "Autosave, media preparation, cache and exports"; active: root.inspector-open && root.inspector-tab == "Jobs"; quiet: true; clicked => { root.inspector-tab = "Jobs"; root.inspector-open = true; } }
-                            Rectangle { vertical-stretch: 1; }
-                            Action { label: root.inspector-open ? "›" : "‹"; hint: "Toggle inspector panel"; quiet: true; clicked => { root.inspector-open = !root.inspector-open; } }
                         }
                     }
                 }

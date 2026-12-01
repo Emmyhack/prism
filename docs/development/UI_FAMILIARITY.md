@@ -84,13 +84,19 @@ reports each gap when its key is pressed.
 | 2 | Right-click menus | Done: timeline clips (Cut, Copy, Clear, Ripple Delete, Add Edit, Duplicate, Cross Dissolve, Match Frame, Move Track Up/Down, Reset Transform, Properties), media items (Insert, Overwrite, Append, Find in Timeline, Relink, Proxy, Import) and track headers (Lock, Target, Mute/Solo or Output, Move Track Up/Down). An item acts on the clip you right-clicked; a multi-clip selection is kept. |
 | 3 | Hover tooltips | Done: every icon button, and every text button with a hint, shows a tooltip naming the action and its key. |
 | 4 | Track names and order | Done: V1, V2… and A1, A2… per kind, in the timeline and the Mixer. Video is stacked above V1, audio below, with a divider. Clicking the track name targets it. Move Track Up and Down follow the screen and skip tracks of the other kind. |
-| 5 | Layout | Pending |
-| 6 | Inspector as Effect Controls | Pending |
+| 5 | Layout | Done: the inspector sits beside the viewers with text tabs (Inspector, Mixer, Scopes, History, Jobs). The timeline spans the full width, with a master meter at its right edge (click it for the Mixer). Each viewer has one header row ("Source: clip", "Program: sequence"). Keyboard Shortcuts opens from the Edit and Help menus. |
+| 6 | Inspector as Effect Controls | Done: Motion (with Reset), Opacity, Crop, Volume, Time, Keyframes and Clip groups, each collapsible, with label/value rows that apply on Return. Keyframe properties and easing have readable labels. |
 | 7 | Timeline header | Done: large playhead timecode; the "SNAP ON" text and the footer tool legend are gone. |
 | 8 | Recent projects | Open question: needs an app-level settings file outside the project (`docs/QUESTIONS.md`). |
 
+Found while testing: the clip's In trim handle had no `x`, so Slint centred it
+and the middle of every clip trimmed instead of selecting. It now sits at the
+left edge. `familiarity_tests.rs` clicks the middle of each clip with real
+pointer events to keep it there.
+
 Evidence: `native_ui/track_layout.rs` unit tests (names, rows, on-screen moves)
 and `native_ui/familiarity_tests.rs`, which runs inside the offscreen workspace
-test. It checks per-kind names in the timeline and Mixer, and Move Track Up. The full workspace suite and every
+test. It checks real left and right clicks on timeline clips, per-kind names in
+the timeline and Mixer, and Move Track Up. The full workspace suite and every
 ignored real-media test pass. Snapshots: `PRISM_UI_SNAPSHOTS=<dir> cargo test -p
 prism-studio native_workspace_renders`.
