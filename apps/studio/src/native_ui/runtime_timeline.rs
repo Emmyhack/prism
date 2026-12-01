@@ -576,9 +576,18 @@ impl NativeExportRuntime {
         }
         ui.set_selected_clip_index(index);
         self.update_inspector(ui);
-        let delta = self.drag_delta(ui, index, edge, delta_ratio, lane_px)?;
+        // A ripple edge snaps like a plain trim of the same edge.
+        let snap_edge = match edge {
+            "ripple_in" => "in",
+            "ripple_out" => "out",
+            other => other,
+        };
+        let delta = self.drag_delta(ui, index, snap_edge, delta_ratio, lane_px)?;
         if delta.is_zero() {
             return Ok(());
+        }
+        if matches!(edge, "ripple_in" | "ripple_out") {
+            return self.ripple_trim(ui, index, edge == "ripple_out", delta);
         }
         if matches!(edge, "slip" | "slide" | "roll_in" | "roll_out") {
             return self.precision_edit_delta(ui, edge, delta);

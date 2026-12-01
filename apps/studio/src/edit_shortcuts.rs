@@ -355,8 +355,8 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 false,
                 "Ripple Edit tool",
-                M("The Ripple Edit pointer tool is not implemented yet"),
-                "Ripple delete is available separately",
+                T("B"),
+                "Drag an edit to trim and shift everything after it",
             ),
             binding(
                 "a",

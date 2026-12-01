@@ -209,4 +209,41 @@ impl NativeExportRuntime {
         ui.set_selected_clip_index(index);
         self.update_inspector(ui);
     }
+
+    /// Ripple Edit tool: moves clip `index`'s start (or end, when `end`) by
+    /// `delta` and shifts later material on unlocked tracks, so no gap opens
+    /// and nothing is overwritten.
+    pub(super) fn ripple_trim(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        end: bool,
+        delta: RationalTime,
+    ) -> Result<(), String> {
+        let command = {
+            let project = self.project.borrow();
+            let sequence = project
+                .as_ref()
+                .and_then(|project| project.sequences.values().next())
+                .ok_or_else(|| "No sequence available".to_owned())?;
+            let (track, clip) = sequence
+                .tracks
+                .iter()
+                .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
+                .nth(usize::try_from(index).map_err(|_| "Select a clip first".to_owned())?)
+                .ok_or_else(|| "Selected clip unavailable".to_owned())?;
+            Command::RippleTrim {
+                sequence_id: sequence.id,
+                track_id: track.id,
+                clip_id: clip.id,
+                edge: if end {
+                    prism_commands::ClipEdge::End
+                } else {
+                    prism_commands::ClipEdge::Start
+                },
+                delta,
+            }
+        };
+        self.commit(ui, command, "Ripple edit")
+    }
 }
