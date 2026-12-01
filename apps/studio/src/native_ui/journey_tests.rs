@@ -501,6 +501,31 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
     assert!((sequence_seconds(&runtime) - before).abs() < 1e-6);
 
     // 9. Export 1080p H.264 and check the file against the timeline.
+    // Export Frame: the frame at 1 s as a canvas-size PNG.
+    runtime.seek_time(ui, seconds(1));
+    let still = folder.join("Thumbnail.png");
+    runtime.export_frame_to(ui, &still)?;
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !ui.get_feedback().contains("Exported frame") {
+        runtime.poll(ui);
+        if ui.get_feedback().contains("Could not") || Instant::now() > deadline {
+            return Err(format!("frame export: {}", ui.get_feedback()).into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let probe = Process::new(&ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name,width,height",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&still)
+        .output()?;
+    assert_eq!(String::from_utf8(probe.stdout)?.trim(), "png,1920,1080");
+
     let output = folder.join("Talking head.mp4");
     export(ui, &runtime, &output)?;
     let video = probe_seconds(&ffprobe, &output, "v:0")?;

@@ -278,6 +278,7 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Relink Media…"; enabled: root.selected-media-index >= 0; activated => { root.command-invoked("media.relink_source"); } }
             MenuSeparator { }
             MenuItem { title: "Export Media…"; enabled: root.has-project; activated => { root.active-workspace = "EXPORT"; } }
+            MenuItem { title: "Export Frame…"; enabled: root.clip-count > 0; activated => { root.command-invoked("program.export_frame"); } }
         }
         Menu { title: "Edit";
             MenuItem { title: "Undo"; enabled: root.can-undo; activated => { root.command-invoked("edit.undo"); } }
@@ -922,6 +923,7 @@ export component PrismStudio inherits Window {
                         Rectangle { width: 10px; }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/lift.svg"); label: "Lift"; hint: "Lift: remove the marked range, leaving a gap · ;"; quiet: true; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; clicked => { root.command-invoked("sequence.lift"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/extract.svg"); label: "Extract"; hint: "Extract: remove the marked range and close the gap · '"; quiet: true; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; clicked => { root.command-invoked("sequence.extract"); } }
+                        Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/camera.svg"); label: "Export Frame"; hint: "Export Frame: save the frame at the playhead as a PNG"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("program.export_frame"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/safe-guides.svg"); label: "Safe Margins"; hint: "Safe Margins"; active: root.show-safe-guides; quiet: true; clicked => { root.show-safe-guides = !root.show-safe-guides; } }
                     }
                 }

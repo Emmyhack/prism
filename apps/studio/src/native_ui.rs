@@ -1325,6 +1325,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 }
 
 mod clipboard;
+mod frame_export;
 mod launcher;
 mod link_edits;
 mod mix_playback;
