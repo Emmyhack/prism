@@ -75,7 +75,7 @@ impl ViewPreferences {
             ]
             .contains(&self.inspector_tab.as_str())
             || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
-            || !["Media", "Markers", "Info"].contains(&self.browser_tab.as_str())
+            || !["Media", "Markers", "Info", "History", "Jobs"].contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
             || !(0..=2).contains(&self.media_sort)
@@ -245,6 +245,15 @@ mod tests {
                 view.validate()
                     .map_err(|error| format!("{tab}/{section}: {error}"))?;
             }
+        }
+        // Keep in step with the Project group's tabs.
+        for tab in ["Media", "Markers", "Info", "History", "Jobs"] {
+            ViewPreferences {
+                browser_tab: tab.into(),
+                ..ViewPreferences::default()
+            }
+            .validate()
+            .map_err(|error| format!("{tab}: {error}"))?;
         }
         Ok(())
     }
