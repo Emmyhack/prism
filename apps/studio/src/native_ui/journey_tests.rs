@@ -373,11 +373,12 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
     }
     run(ui, "playback.play_pause")?;
     eprintln!("blended frames during a 0.5 s dissolve: {blended}");
-    // An optimised build (as testers run Studio) shows about 10 blended
-    // frames a second; an unoptimised test build is too slow to count on.
+    // An optimised build (as testers run Studio) shows the dissolve at the
+    // full frame rate (about 15 frames here); an unoptimised test build is too
+    // slow to count on.
     if !cfg!(debug_assertions) {
         assert!(
-            blended >= 3,
+            blended >= 10,
             "only {blended} blended frames in a 0.5 s dissolve"
         );
     }

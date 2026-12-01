@@ -243,6 +243,11 @@ impl StreamPreview {
             .ok()?;
         usize::try_from(ticks.checked_div(i64::from(self.frame_rate.timescale()))?).ok()
     }
+    /// The last frame decoded, for holding it past the end of the media.
+    pub fn last_frame(&self) -> Option<(DecodedVideoFrame, RationalTime)> {
+        self.last.clone().map(|frame| (frame, self.duration))
+    }
+
     pub fn reusable(
         &self,
         path: &Path,

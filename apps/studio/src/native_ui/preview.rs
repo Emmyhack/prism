@@ -94,8 +94,6 @@ pub(super) struct PreviewWorker {
     pub(super) pending: RefCell<Option<PreviewRequest>>,
     pub(super) generation: Cell<u64>,
     pub(super) busy: Cell<bool>,
-    /// Whether the request in flight is a blended dissolve frame.
-    pub(super) blending: Cell<bool>,
     pub(super) requested_at: Cell<Option<Instant>>,
     pub(super) stream_control: StreamControl,
 }
@@ -127,6 +125,8 @@ impl PreviewWorker {
         let decode_control = stream_control.clone();
         std::thread::spawn(move || {
             let mut stream: Option<StreamPreview> = None;
+            // The incoming clip's decoder while playing through a dissolve.
+            let mut incoming_stream: Option<StreamPreview> = None;
             while let Ok(mut request) = requests.recv() {
                 while let Ok(newer) = requests.try_recv() {
                     request = newer;
@@ -136,6 +136,7 @@ impl PreviewWorker {
                 }
                 if !request.playback {
                     stream.take();
+                    incoming_stream.take();
                 }
                 let source_fingerprint = thumbnails
                     .then(|| fingerprint(&request.path).ok())
@@ -178,36 +179,73 @@ impl PreviewWorker {
                         if !decode_control.active() {
                             return Err("Video playback stopped".to_owned());
                         }
-                        if !stream.as_ref().is_some_and(|stream| {
+                        let canvas = request
+                            .canvas
+                            .unwrap_or(prism_project::DEFAULT_SEQUENCE_CANVAS);
+                        let transform = request.transform.unwrap_or_default();
+                        // After a dissolve the incoming decoder carries on as
+                        // the main one, so playback does not restart a decoder.
+                        if request.blend.is_none()
+                            && !stream.as_ref().is_some_and(|stream| {
+                                stream.reusable(
+                                    &request.path,
+                                    request.time,
+                                    request.frame_rate,
+                                    transform,
+                                    canvas,
+                                )
+                            })
+                            && incoming_stream.as_ref().is_some_and(|stream| {
+                                stream.reusable(
+                                    &request.path,
+                                    request.time,
+                                    request.frame_rate,
+                                    transform,
+                                    canvas,
+                                )
+                            })
+                        {
+                            stream = incoming_stream.take();
+                        }
+                        let (mut frame, duration) = continuous_frame(
+                            &mut stream,
+                            &request.path,
+                            request.time,
+                            request.frame_rate,
+                            transform,
+                            canvas,
+                            &decode_control,
+                            &request.cancelled,
+                        )?;
+                        if let Some(blend) = &request.blend {
+                            let (incoming, _) = continuous_frame(
+                                &mut incoming_stream,
+                                &blend.path,
+                                blend.time,
+                                request.frame_rate,
+                                blend.static_transform,
+                                canvas,
+                                &decode_control,
+                                &request.cancelled,
+                            )?;
+                            if (incoming.width, incoming.height) == (frame.width, frame.height) {
+                                super::preview_dissolve::blend_rgba(
+                                    &mut frame.rgba,
+                                    &incoming.rgba,
+                                    blend.weight,
+                                );
+                            }
+                        } else if !incoming_stream.as_ref().is_some_and(|stream| {
                             stream.reusable(
                                 &request.path,
                                 request.time,
                                 request.frame_rate,
-                                request.transform.unwrap_or_default(),
-                                request
-                                    .canvas
-                                    .unwrap_or(prism_project::DEFAULT_SEQUENCE_CANVAS),
+                                transform,
+                                canvas,
                             )
                         }) {
-                            stream.take();
-                            stream = Some(StreamPreview::open(
-                                &request.path,
-                                request.time,
-                                request.frame_rate,
-                                request.transform.unwrap_or_default(),
-                                request
-                                    .canvas
-                                    .unwrap_or(prism_project::DEFAULT_SEQUENCE_CANVAS),
-                                &media_tool("ffmpeg"),
-                                &media_tool("ffprobe"),
-                                decode_control.clone(),
-                                &request.cancelled,
-                            )?);
+                            incoming_stream.take();
                         }
-                        let (mut frame, duration) = stream
-                            .as_mut()
-                            .ok_or("Video decoder unavailable")?
-                            .frame(request.time)?;
                         prism_render::render_titles_rgba8(
                             &mut frame.rgba,
                             frame.width,
@@ -247,6 +285,7 @@ impl PreviewWorker {
                 };
                 if request.playback && result.is_err() {
                     stream.take();
+                    incoming_stream.take();
                 }
                 if replies.send((request.generation, result)).is_err() {
                     break;
@@ -259,7 +298,6 @@ impl PreviewWorker {
             pending: RefCell::new(None),
             generation: Cell::new(0),
             busy: Cell::new(false),
-            blending: Cell::new(false),
             requested_at: Cell::new(None),
             stream_control,
         }
@@ -318,9 +356,7 @@ impl PreviewWorker {
         canvas: prism_project::SequenceCanvas,
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
-        let blending = blend.is_some();
         self.invalidate();
-        self.blending.set(blending);
         self.busy.set(true);
         self.requested_at.set(Some(Instant::now()));
         *self.pending.borrow_mut() = Some(PreviewRequest {
@@ -340,42 +376,6 @@ impl PreviewWorker {
         self.flush();
     }
 
-    /// During playback, queues a blended dissolve frame without stopping the
-    /// continuous stream: the worker finishes the stream frame it is reading
-    /// (now stale, so ignored) and decodes the blend next. Stopping the stream
-    /// mid-read would leave the worker waiting for a frame that never comes.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn queue_playback_blend(
-        &self,
-        path: PathBuf,
-        time: RationalTime,
-        transform: prism_project::ClipTransform,
-        timeline_time: RationalTime,
-        titles: Vec<prism_project::Title>,
-        canvas: prism_project::SequenceCanvas,
-        blend: super::preview_dissolve::PreviewBlend,
-    ) {
-        self.generation.set(self.generation.get().wrapping_add(1));
-        self.blending.set(true);
-        self.busy.set(true);
-        self.requested_at.set(Some(Instant::now()));
-        *self.pending.borrow_mut() = Some(PreviewRequest {
-            generation: self.generation.get(),
-            path,
-            time,
-            timeline_time,
-            cache_root: None,
-            playback: false,
-            frame_rate: RationalTime::from_integer(30),
-            transform: Some(transform),
-            titles,
-            canvas: Some(canvas),
-            blend: Some(blend),
-            cancelled: Arc::new(AtomicBool::new(false)),
-        });
-        self.flush();
-    }
-
     // Playback must let the active decode finish. Scrubbing still supersedes it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn request_playback(
@@ -388,8 +388,33 @@ impl PreviewWorker {
         titles: Vec<prism_project::Title>,
         canvas: prism_project::SequenceCanvas,
     ) {
+        self.request_playback_blend(
+            path,
+            time,
+            frame_rate,
+            transform,
+            timeline_time,
+            titles,
+            canvas,
+            None,
+        );
+    }
+
+    /// A playback frame; inside a dissolve, blended with the incoming clip's
+    /// own continuous decoder.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn request_playback_blend(
+        &self,
+        path: PathBuf,
+        time: RationalTime,
+        frame_rate: RationalTime,
+        transform: prism_project::ClipTransform,
+        timeline_time: RationalTime,
+        titles: Vec<prism_project::Title>,
+        canvas: prism_project::SequenceCanvas,
+        blend: Option<super::preview_dissolve::PreviewBlend>,
+    ) {
         if !self.busy.get() {
-            self.blending.set(false);
             self.stream_control.activate();
             self.generation.set(self.generation.get().wrapping_add(1));
             self.busy.set(true);
@@ -405,7 +430,7 @@ impl PreviewWorker {
                 transform: Some(transform),
                 titles,
                 canvas: Some(canvas),
-                blend: None,
+                blend,
                 cancelled: self.stream_control.request_token(),
             });
             self.flush();
@@ -475,6 +500,43 @@ impl PreviewWorker {
         }
         result
     }
+}
+
+/// The frame at `time` from a continuous decoder for `path`, opening one if
+/// `stream` cannot serve it. Past the end of the media (a held dissolve
+/// frame) the last decoded frame is repeated.
+#[allow(clippy::too_many_arguments)]
+fn continuous_frame(
+    stream: &mut Option<StreamPreview>,
+    path: &Path,
+    time: RationalTime,
+    frame_rate: RationalTime,
+    transform: prism_project::ClipTransform,
+    canvas: prism_project::SequenceCanvas,
+    control: &StreamControl,
+    cancelled: &AtomicBool,
+) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
+    if !stream
+        .as_ref()
+        .is_some_and(|stream| stream.reusable(path, time, frame_rate, transform, canvas))
+    {
+        stream.take();
+        *stream = Some(StreamPreview::open(
+            path,
+            time,
+            frame_rate,
+            transform,
+            canvas,
+            &media_tool("ffmpeg"),
+            &media_tool("ffprobe"),
+            control.clone(),
+            cancelled,
+        )?);
+    }
+    let decoder = stream.as_mut().ok_or("Video decoder unavailable")?;
+    decoder
+        .frame(time)
+        .or_else(|error| decoder.last_frame().ok_or(error))
 }
 
 /// The paused Program frame for `request`: inside a dissolve, both clips are
