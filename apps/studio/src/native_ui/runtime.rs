@@ -360,6 +360,16 @@ impl NativeExportRuntime {
                 },
                 RationalTime::ZERO,
             ),
+            "sequence.frame_landscape"
+            | "sequence.frame_4k"
+            | "sequence.frame_vertical"
+            | "sequence.frame_square" => self.set_frame_size(ui, command),
+            "export.refresh" => {
+                if let Some(project) = self.project.borrow().as_ref() {
+                    update_export_summary(ui, project);
+                }
+                Ok(())
+            }
             "timeline.add_video_track" => self.add_track(ui, TrackKind::Video),
             "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),

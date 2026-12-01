@@ -1035,6 +1035,17 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert!(ui.get_autosave_enabled());
     let mut av = Project::new("Export checks");
     super::insert_media_into_project(&mut av, &fixture, RationalTime::new(1, 1)?, true)?;
+    // A preset that does not match the sequence's frame size is refused.
+    ui.set_export_preset_index(2);
+    super::update_export_summary(&ui, &av);
+    assert!(!ui.get_can_export());
+    assert!(
+        ui.get_export_preflight()
+            .contains("Choose the 1080p preset"),
+        "{}",
+        ui.get_export_preflight()
+    );
+    ui.set_export_preset_index(0);
     super::update_export_summary(&ui, &av);
     assert!(ui.get_can_export());
     assert!(ui.get_export_audio_summary().contains("AAC"));
@@ -1288,6 +1299,8 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     super::journey_tests::run_journey(&ui)?;
     super::journey_more_tests::podcast(&ui)?;
     super::journey_more_tests::montage(&ui)?;
+    super::journey_social_tests::tutorial(&ui)?;
+    super::journey_social_tests::vertical_short(&ui)?;
     ui.hide()?;
     Ok(())
 }
