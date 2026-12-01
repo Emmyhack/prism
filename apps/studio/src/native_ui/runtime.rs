@@ -47,6 +47,8 @@ pub(super) struct NativeExportRuntime {
     /// The app-level recent-projects file; `None` in tests unless a test sets
     /// one, so they never touch the user's list.
     pub(super) recent_store: RefCell<Option<PathBuf>>,
+    /// Probed source lengths by file path (`None`: a still, or unreadable).
+    pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -112,6 +114,7 @@ impl NativeExportRuntime {
             } else {
                 crate::recent_projects::default_store()
             }),
+            source_lengths: RefCell::new(BTreeMap::new()),
         }
     }
 
@@ -954,6 +957,8 @@ impl NativeExportRuntime {
         self.source_out.set(RationalTime::ZERO);
         ui.set_source_ready(false);
         self.update_source_labels(ui);
+        // A search from before must not hide the media just opened or imported.
+        ui.set_search("".into());
         self.reset_thumbnails(ui);
         self.reset_waveforms(ui);
         ui.set_inspector_name("".into());

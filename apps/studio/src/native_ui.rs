@@ -954,6 +954,26 @@ fn media_stream_summary(
             source_end = Some(source_end.map_or(end, |current: RationalTime| current.max(end)));
         }
     }
+    if !has_video && !has_audio {
+        // Not on the timeline (never placed, or removed): ask the file.
+        if let Some(asset) = project.media.get(&media_id) {
+            let path = Path::new(&asset.source_path);
+            if prism_media::is_still_image(path) {
+                return (true, false, None);
+            }
+            if let Ok(metadata) = FfprobeInspector::new(media_tool("ffprobe")).inspect(path) {
+                has_video = metadata
+                    .streams
+                    .iter()
+                    .any(|stream| matches!(stream.kind, StreamKind::Video(_)));
+                has_audio = metadata
+                    .streams
+                    .iter()
+                    .any(|stream| matches!(stream.kind, StreamKind::Audio(_)));
+                source_end = metadata.duration;
+            }
+        }
+    }
     (has_video, has_audio, source_end)
 }
 
@@ -1142,20 +1162,23 @@ fn export_preset(index: i32) -> Result<ExportPreset, String> {
 }
 
 fn update_export_summary(ui: &PrismStudio, project: &Project) {
-    let target = project.sequences.values().find_map(|sequence| {
-        sequence
-            .tracks
-            .iter()
-            .find(|track| {
-                track.kind == TrackKind::Video && track.visible && !track.clips.is_empty()
+    // Anything to hear or see: visible video, unmuted audio (a podcast
+    // exports over a black picture) or a title.
+    let target = project.sequences.values().find(|sequence| {
+        !sequence.titles.is_empty()
+            || sequence.tracks.iter().any(|track| {
+                !track.clips.is_empty()
+                    && match track.kind {
+                        TrackKind::Video => track.visible,
+                        TrackKind::Audio => !track.muted,
+                    }
             })
-            .map(|_| sequence)
     });
     ui.set_can_export(false);
     let Some(sequence) = target else {
         ui.set_export_video_summary("Video / no visible video track".into());
-        ui.set_export_audio_summary("Audio / not included".into());
-        ui.set_export_preflight("Add visible video clips before exporting.".into());
+        ui.set_export_audio_summary("Audio / no audible track".into());
+        ui.set_export_preflight("Add clips before exporting.".into());
         return;
     };
     let video_tracks = sequence
@@ -1169,19 +1192,29 @@ fn update_export_summary(ui: &PrismStudio, project: &Project) {
         .filter(|track| track.kind == TrackKind::Audio && !track.muted && !track.clips.is_empty())
         .count();
     let video_duration = sequence.duration().ok();
-    ui.set_export_video_summary(
-        format!(
-            "Video / {video_tracks} active tracks · {} clips · {}",
-            sequence
-                .tracks
-                .iter()
-                .filter(|track| track.kind == TrackKind::Video && track.visible)
-                .map(|track| track.clips.len())
-                .sum::<usize>(),
-            video_duration.map(display_timecode).unwrap_or_default()
-        )
-        .into(),
-    );
+    if video_tracks == 0 {
+        ui.set_export_video_summary(
+            format!(
+                "Video / black picture under the audio · {}",
+                video_duration.map(display_timecode).unwrap_or_default()
+            )
+            .into(),
+        );
+    } else {
+        ui.set_export_video_summary(
+            format!(
+                "Video / {video_tracks} active tracks · {} clips · {}",
+                sequence
+                    .tracks
+                    .iter()
+                    .filter(|track| track.kind == TrackKind::Video && track.visible)
+                    .map(|track| track.clips.len())
+                    .sum::<usize>(),
+                video_duration.map(display_timecode).unwrap_or_default()
+            )
+            .into(),
+        );
+    }
     if audio_tracks > 0 {
         ui.set_export_audio_summary(format!("Audio / AAC · {audio_tracks} active tracks").into());
     } else {
@@ -1281,6 +1314,7 @@ mod recent;
 mod runtime;
 mod runtime_edit;
 mod runtime_timeline;
+mod source_bounds;
 mod track_edit;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
@@ -1300,6 +1334,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod familiarity_tests;
+#[cfg(test)]
+mod journey_more_tests;
 #[cfg(test)]
 mod journey_tests;
 #[cfg(test)]

@@ -12,27 +12,92 @@ use std::process::Command as Process;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-fn seconds(value: i64) -> RationalTime {
+pub(super) fn seconds(value: i64) -> RationalTime {
     RationalTime::from_integer(value)
 }
 
 /// Generates the stand-in media: a 4 s H.265 intro, a 20 s H.264 main take
 /// with voice-like audio, a 4 s H.265 outro, a 30 s music bed and a logo.
-fn media(folder: &Path, ffmpeg: &Path) -> TestResult<Vec<PathBuf>> {
-    let make = |name: &str, args: &[&str]| -> TestResult<PathBuf> {
-        let path = folder.join(name);
-        let status = Process::new(ffmpeg)
-            .args(["-v", "error", "-y"])
-            .args(args)
-            .arg(&path)
-            .status()?;
-        if !status.success() {
-            return Err(format!("could not generate {name}").into());
+/// Runs `ffmpeg` with `args` to write `folder/name`.
+pub(super) fn make(folder: &Path, ffmpeg: &Path, name: &str, args: &[&str]) -> TestResult<PathBuf> {
+    let path = folder.join(name);
+    let status = Process::new(ffmpeg)
+        .args(["-v", "error", "-y"])
+        .args(args)
+        .arg(&path)
+        .status()?;
+    if !status.success() {
+        return Err(format!("could not generate {name}").into());
+    }
+    Ok(path)
+}
+
+/// The `ffmpeg` and `ffprobe` paths and a new scratch folder, or `None` when
+/// `PRISM_TEST_FFMPEG` is not set.
+pub(super) fn tools(label: &str) -> TestResult<Option<(PathBuf, PathBuf, PathBuf)>> {
+    if std::env::var_os("PRISM_TEST_FFMPEG").is_none() {
+        return Ok(None);
+    }
+    let ffmpeg =
+        std::env::var_os("PRISM_FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from);
+    let ffprobe =
+        std::env::var_os("PRISM_FFPROBE").map_or_else(|| PathBuf::from("ffprobe"), PathBuf::from);
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let folder = std::env::temp_dir().join(format!("prism-{label}-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    Ok(Some((ffmpeg, ffprobe, folder)))
+}
+
+/// A fresh Studio session with no project, as after launch.
+pub(super) fn fresh_session(ui: &PrismStudio) -> Rc<NativeExportRuntime> {
+    let runtime = Rc::new(NativeExportRuntime::new(None, None));
+    bind_editor_callbacks(ui, &runtime);
+    ui.set_has_project(false);
+    ui.set_selected_clip_index(-1);
+    ui.set_selected_clips("".into());
+    ui.set_track_targets("".into());
+    ui.set_active_workspace("IMPORT".into());
+    runtime
+}
+
+/// Exports 1080p H.264 to `output` from the Export workspace and waits.
+pub(super) fn export(ui: &PrismStudio, runtime: &NativeExportRuntime, output: &Path) -> TestResult {
+    ui.set_export_output(output.display().to_string().into());
+    ui.set_export_preset_index(0);
+    ui.set_active_workspace("EXPORT".into());
+    ui.set_export_status("READY".into());
+    ui.set_feedback("".into());
+    ui.invoke_command_invoked("export.queue".into());
+    if ui.get_export_status() == "READY" {
+        return Err(format!(
+            "export did not start: {} {}",
+            ui.get_feedback(),
+            ui.get_export_preflight()
+        )
+        .into());
+    }
+    let deadline = Instant::now() + Duration::from_secs(600);
+    while ui.get_export_status() != "COMPLETED" {
+        runtime.poll(ui);
+        if ui.get_export_status() == "FAILED" || Instant::now() > deadline {
+            return Err(format!(
+                "export {}: {}",
+                ui.get_export_status(),
+                ui.get_export_error()
+            )
+            .into());
         }
-        Ok(path)
-    };
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
+fn media(folder: &Path, ffmpeg: &Path) -> TestResult<Vec<PathBuf>> {
+    let make = |name: &str, args: &[&str]| make(folder, ffmpeg, name, args);
     let hevc = [
         "-c:v",
         "libx265",
@@ -123,7 +188,11 @@ fn media(folder: &Path, ffmpeg: &Path) -> TestResult<Vec<PathBuf>> {
 
 /// The flat timeline index of the clip on track `name` (V1, A2…) that covers
 /// `time`, as the timeline and the selection count clips.
-fn clip_at(runtime: &NativeExportRuntime, name: &str, time: RationalTime) -> TestResult<i32> {
+pub(super) fn clip_at(
+    runtime: &NativeExportRuntime,
+    name: &str,
+    time: RationalTime,
+) -> TestResult<i32> {
     let project = runtime.project.borrow();
     let sequence = project
         .as_ref()
@@ -143,7 +212,7 @@ fn clip_at(runtime: &NativeExportRuntime, name: &str, time: RationalTime) -> Tes
     Err(format!("no clip on {name} at {}s", time.as_seconds_f64()).into())
 }
 
-fn sequence_seconds(runtime: &NativeExportRuntime) -> f64 {
+pub(super) fn sequence_seconds(runtime: &NativeExportRuntime) -> f64 {
     runtime
         .project
         .borrow()
@@ -152,13 +221,13 @@ fn sequence_seconds(runtime: &NativeExportRuntime) -> f64 {
         .map_or(0.0, RationalTime::as_seconds_f64)
 }
 
-fn select(ui: &PrismStudio, index: i32) {
+pub(super) fn select(ui: &PrismStudio, index: i32) {
     ui.set_selected_clip_index(index);
     ui.invoke_clip_selected(index);
 }
 
 /// Runs a command and fails with Studio's own message if it reported one.
-fn run(ui: &PrismStudio, command: &str) -> TestResult {
+pub(super) fn run(ui: &PrismStudio, command: &str) -> TestResult {
     ui.set_feedback("".into());
     ui.invoke_command_invoked(command.into());
     let feedback = ui.get_feedback().to_string();
@@ -176,12 +245,17 @@ fn run(ui: &PrismStudio, command: &str) -> TestResult {
     .iter()
     .any(|word| feedback.contains(word));
     if failed {
-        return Err(format!("{command}: {feedback}").into());
+        return Err(format!(
+            "{command} on {:?} at {}: {feedback}",
+            ui.get_inspector_name(),
+            ui.get_clip_start()
+        )
+        .into());
     }
     Ok(())
 }
 
-fn key(ui: &PrismStudio, key: &str, command: bool) -> TestResult {
+pub(super) fn key(ui: &PrismStudio, key: &str, command: bool) -> TestResult {
     if ui.invoke_edit_shortcut(key.into(), command, false, false) {
         Ok(())
     } else {
@@ -189,7 +263,7 @@ fn key(ui: &PrismStudio, key: &str, command: bool) -> TestResult {
     }
 }
 
-fn probe_seconds(ffprobe: &Path, file: &Path, stream: &str) -> TestResult<f64> {
+pub(super) fn probe_seconds(ffprobe: &Path, file: &Path, stream: &str) -> TestResult<f64> {
     let output = Process::new(ffprobe)
         .args([
             "-v",
@@ -208,28 +282,12 @@ fn probe_seconds(ffprobe: &Path, file: &Path, stream: &str) -> TestResult<f64> {
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
-    if std::env::var_os("PRISM_TEST_FFMPEG").is_none() {
+    let Some((ffmpeg, ffprobe, folder)) = tools("journey")? else {
         return Ok(());
-    }
-    let ffmpeg =
-        std::env::var_os("PRISM_FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from);
-    let ffprobe =
-        std::env::var_os("PRISM_FFPROBE").map_or_else(|| PathBuf::from("ffprobe"), PathBuf::from);
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_nanos();
-    let folder = std::env::temp_dir().join(format!("prism-journey-{}-{nonce}", std::process::id()));
-    std::fs::create_dir_all(&folder)?;
+    };
     let files = media(&folder, &ffmpeg)?;
     let project_path = folder.join("Talking head.prism");
-
-    // A fresh Studio session with no project, as after launch.
-    let runtime = Rc::new(NativeExportRuntime::new(None, None));
-    bind_editor_callbacks(ui, &runtime);
-    ui.set_has_project(false);
-    ui.set_selected_clip_index(-1);
-    ui.set_track_targets("".into());
-    ui.set_active_workspace("IMPORT".into());
+    let runtime = fresh_session(ui);
 
     // 1. Import the intro, main take and outro: they are appended to V1/A1.
     runtime.import_paths(ui, &files[..3], |_| Some(project_path.clone()))?;
@@ -256,8 +314,19 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
         "ripple delete closed the gap"
     );
 
-    // 3. A dissolve from the intro into the main take.
+    // 3. Smooth the jump cut left by the flub with a dissolve (both sides of
+    //    that cut have spare media). The intro and main take start and end
+    //    at their files' edges, so a dissolve there is refused with a hint.
     select(ui, clip_at(&runtime, "V1", seconds(1))?);
+    ui.set_feedback("".into());
+    ui.invoke_command_invoked("timeline.toggle_dissolve".into());
+    assert!(
+        ui.get_feedback()
+            .contains("Not enough media for a dissolve"),
+        "{}",
+        ui.get_feedback()
+    );
+    select(ui, clip_at(&runtime, "V1", seconds(9))?);
     run(ui, "timeline.toggle_dissolve")?;
 
     // 4. A title over the opening and a chapter marker.
@@ -367,23 +436,7 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
 
     // 9. Export 1080p H.264 and check the file against the timeline.
     let output = folder.join("Talking head.mp4");
-    ui.set_export_output(output.display().to_string().into());
-    ui.set_export_preset_index(0);
-    ui.set_active_workspace("EXPORT".into());
-    run(ui, "export.queue")?;
-    let deadline = Instant::now() + Duration::from_secs(600);
-    while ui.get_export_status() != "COMPLETED" {
-        runtime.poll(ui);
-        if ui.get_export_status() == "FAILED" || Instant::now() > deadline {
-            return Err(format!(
-                "export {}: {}",
-                ui.get_export_status(),
-                ui.get_export_error()
-            )
-            .into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    export(ui, &runtime, &output)?;
     let video = probe_seconds(&ffprobe, &output, "v:0")?;
     let audio = probe_seconds(&ffprobe, &output, "a:0")?;
     assert!(

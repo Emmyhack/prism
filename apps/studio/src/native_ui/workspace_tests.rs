@@ -49,6 +49,12 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     let autosave_revision = project.revision();
     apply_project_summary(&ui, &project, &path);
     let runtime = Rc::new(NativeExportRuntime::new(Some(project), Some(path.clone())));
+    // The fixture is placed as a 2 s clip although the file is 1 s long; the
+    // geometry below relies on that, so tell the source-length check the same.
+    runtime.source_lengths.borrow_mut().insert(
+        fixture.display().to_string(),
+        Some(RationalTime::new(2, 1)?),
+    );
     bind_editor_callbacks(&ui, &runtime);
     assert!(ui.invoke_edit_shortcut("n".into(), false, false, false));
     assert_eq!(ui.get_active_tool(), "R");
@@ -1280,6 +1286,8 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     std::fs::remove_dir_all(cache_root)?;
     drop(runtime);
     super::journey_tests::run_journey(&ui)?;
+    super::journey_more_tests::podcast(&ui)?;
+    super::journey_more_tests::montage(&ui)?;
     ui.hide()?;
     Ok(())
 }
