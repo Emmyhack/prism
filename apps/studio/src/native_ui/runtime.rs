@@ -56,6 +56,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) sequence_out: Cell<Option<RationalTime>>,
     /// J shuttle: when reverse playback started and from where.
     pub(super) reverse_playback: Cell<Option<(Instant, RationalTime)>>,
+    /// A frame export rendering in the background.
+    pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -126,6 +128,7 @@ impl NativeExportRuntime {
             sequence_in: Cell::new(None),
             sequence_out: Cell::new(None),
             reverse_playback: Cell::new(None),
+            frame_export: RefCell::new(None),
         }
     }
 
@@ -397,6 +400,7 @@ impl NativeExportRuntime {
                 );
                 Ok(())
             }
+            "program.export_frame" => self.export_frame(ui),
             "playback.forward" => self.shuttle_forward(ui),
             "playback.reverse" => self.shuttle_reverse(ui),
             "playback.stop" => {

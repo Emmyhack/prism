@@ -501,6 +501,86 @@ impl BasicMp4Exporter {
     }
 }
 
+impl BasicMp4Exporter {
+    /// Writes the sequence frame at `time` as a PNG at the canvas size,
+    /// composited exactly as a video export renders it: every visible track,
+    /// transforms, keyframes, dissolves and titles. An existing file is
+    /// never replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the time is outside the sequence, the plan is
+    /// invalid, the output exists, or `FFmpeg` fails.
+    pub fn export_sequence_frame(
+        &self,
+        project: &Project,
+        sequence_id: SequenceId,
+        time: RationalTime,
+        frame_rate: RationalTime,
+        output: &Path,
+    ) -> Result<(), ExportError> {
+        validate_output_path(output)?;
+        let mut plan = plan_sequence_export(project, sequence_id)?;
+        if time.is_negative() || time >= plan.duration {
+            return Err(ExportError::InvalidVideoSettings);
+        }
+        let request = SequenceMp4ExportRequest {
+            width: plan.canvas.width,
+            height: plan.canvas.height,
+            frame_rate,
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 128,
+            output: output.to_path_buf(),
+        };
+        validate_sequence_request(&request)?;
+        resolve_outgoing_holds(self, project, &mut plan)?;
+        let temporary = temporary_output_path(output)?;
+        let guard = TemporaryExport::new(temporary);
+        let title_layers = TitleLayerFiles::render(&plan, &request, guard.path(), None)?;
+        let mut arguments = build_arguments(
+            project,
+            &plan,
+            &request,
+            guard.path(),
+            title_layers.paths(),
+            None,
+            self.h264()?,
+        )?;
+        // Keep the inputs and the composited picture; replace the video
+        // encoder with one PNG frame at `time`.
+        let picture = arguments
+            .iter()
+            .position(|argument| argument == "[outv]")
+            .ok_or(ExportError::InvalidTrackLayout)?;
+        arguments.truncate(picture + 1);
+        arguments.extend([
+            OsString::from("-ss"),
+            OsString::from(format_timestamp(time)?),
+            OsString::from("-frames:v"),
+            OsString::from("1"),
+            OsString::from("-c:v"),
+            OsString::from("png"),
+            OsString::from("-f"),
+            OsString::from("image2"),
+            OsString::from("-update"),
+            OsString::from("1"),
+            OsString::from("-y"),
+            guard.path().as_os_str().to_owned(),
+        ]);
+        let mut command = Command::new(&self.ffmpeg);
+        command.args(arguments);
+        let result = run_encoder(command, None)?;
+        if !result.status.success() || !guard.path().is_file() {
+            return Err(ExportError::Encoder {
+                status: result.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&result.stderr).into_owned(),
+            });
+        }
+        guard.finalize(output)?;
+        Ok(())
+    }
+}
+
 fn validate_sequence_request(request: &SequenceMp4ExportRequest) -> Result<(), ExportError> {
     if request.width == 0
         || request.height == 0

@@ -1025,6 +1025,7 @@ impl NativeExportRuntime {
         }
         self.poll_source_playback(ui);
         self.poll_reverse(ui);
+        self.poll_frame_export(ui);
         if self.playing.get() {
             if let Some(started) = self.playback_started.get() {
                 let observed = self
