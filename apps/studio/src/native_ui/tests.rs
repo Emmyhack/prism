@@ -133,6 +133,7 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         pending: RefCell::new(None),
         generation: Cell::new(0),
         busy: Cell::new(false),
+        blending: Cell::new(false),
         requested_at: Cell::new(None),
         stream_control: super::StreamControl::default(),
     };
