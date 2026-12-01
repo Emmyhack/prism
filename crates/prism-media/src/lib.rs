@@ -206,7 +206,7 @@ pub use catalog::{
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
 pub use probe::{
     DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,
-    MixAudioRequest, fingerprint, fingerprint_with_control,
+    MixAudioRequest, atempo_filter, fingerprint, fingerprint_with_control,
 };
 pub use proxy::{
     FfmpegProxyGenerator, MediaFingerprint, MediaSourceSelection, ProxyProfile, ProxyRequest,

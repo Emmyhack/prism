@@ -66,6 +66,7 @@ fn audio_source(name: &str) -> AudioSource {
             sha256: name.repeat(64),
             byte_length: 1,
             audio_ordinal: 0,
+            speed: prism_timeline::RationalTime::from_integer(1),
         },
         channels: 2,
     }

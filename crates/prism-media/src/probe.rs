@@ -8,7 +8,7 @@ use super::{
 
 mod mix_audio;
 
-pub use mix_audio::{MIX_CHANNELS, MIX_SAMPLE_RATE, MixAudioRequest};
+pub use mix_audio::{MIX_CHANNELS, MIX_SAMPLE_RATE, MixAudioRequest, atempo_filter};
 
 /// One tightly packed, top-to-bottom RGBA frame from the reference decoder.
 #[derive(Clone, Debug, Eq, PartialEq)]

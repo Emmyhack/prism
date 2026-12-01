@@ -112,8 +112,10 @@ pub enum SequenceVideoSegment {
         timeline_start: RationalTime,
         /// Exact source start.
         source_start: RationalTime,
-        /// Exact positive duration.
+        /// Exact positive timeline duration.
         duration: RationalTime,
+        /// Clip speed; the source read is `duration * speed`.
+        speed: RationalTime,
         /// Nondestructive visual transform.
         transform: ClipTransform,
     },
@@ -135,6 +137,10 @@ pub enum SequenceVideoSegment {
         incoming_source_start: RationalTime,
         /// Exact transition duration.
         duration: RationalTime,
+        /// Outgoing clip speed.
+        outgoing_speed: RationalTime,
+        /// Incoming clip speed.
+        incoming_speed: RationalTime,
         /// Required outgoing media after its visible range.
         outgoing_postroll: RationalTime,
         /// Time at the start of the window shown as the incoming clip's first
@@ -265,10 +271,12 @@ fn plan_video_track(
         if cursor < normal_start {
             push_gap(&mut segments, cursor, normal_start.checked_sub(cursor)?)?;
         }
-        let clip_end = clip.timeline_start.checked_add(clip.source_duration)?;
+        let clip_end = clip.timeline_end()?;
         let normal_end = clip_end.checked_sub(outgoing_before)?;
         if normal_end > normal_start {
-            let source_start = clip.source_start.checked_add(incoming_after)?;
+            let source_start = clip
+                .source_start
+                .checked_add(clip.source_span(incoming_after)?)?;
             push_clip_segments(
                 &mut segments,
                 project,
@@ -284,44 +292,9 @@ fn plan_video_track(
                 .clips
                 .get(index.saturating_add(1))
                 .ok_or(ExportError::InvalidTrackLayout)?;
-            let handles = transition.handles()?;
-            // Missing media before the incoming clip is held on its first frame.
-            let wanted_start = next.source_start.checked_sub(handles.incoming_preroll)?;
-            let (incoming_source_start, incoming_hold) = if wanted_start.is_negative() {
-                (
-                    RationalTime::ZERO,
-                    RationalTime::ZERO.checked_sub(wanted_start)?,
-                )
-            } else {
-                (wanted_start, RationalTime::ZERO)
-            };
-            if incoming_hold >= transition.duration {
-                return Err(ExportError::SourceHandleUnavailable(next.id));
-            }
-            segments.push(SequenceVideoSegment::Dissolve {
-                outgoing_clip: clip.id,
-                incoming_clip: next.id,
-                outgoing_media: clip.media_id,
-                incoming_media: next.media_id,
-                timeline_start: normal_end,
-                outgoing_source_start: clip
-                    .source_start
-                    .checked_add(clip.source_duration)?
-                    .checked_sub(handles.before_cut)?,
-                incoming_source_start,
-                duration: transition.duration,
-                outgoing_postroll: handles.outgoing_postroll,
-                incoming_hold,
-                outgoing_hold: RationalTime::ZERO,
-                outgoing_transform: project
-                    .evaluate_clip_transform(clip, normal_end.checked_sub(clip.timeline_start)?),
-                incoming_transform: project.evaluate_clip_transform(
-                    next,
-                    normal_end
-                        .checked_sub(next.timeline_start)
-                        .unwrap_or(RationalTime::ZERO),
-                ),
-            });
+            segments.push(dissolve_segment(
+                project, clip, next, transition, normal_end,
+            )?);
             cursor = normal_end.checked_add(transition.duration)?;
         } else {
             cursor = clip_end;
@@ -337,6 +310,62 @@ fn plan_video_track(
     Ok(SequenceVideoTrackPlan {
         track_id: track.id,
         segments,
+    })
+}
+
+/// The dissolve from `clip` into `next` starting at `normal_end`. Handles are
+/// timeline lengths; each clip reads them as `handle * speed` of source.
+fn dissolve_segment(
+    project: &Project,
+    clip: &prism_project::Clip,
+    next: &prism_project::Clip,
+    transition: &Transition,
+    normal_end: RationalTime,
+) -> Result<SequenceVideoSegment, ExportError> {
+    let handles = transition.handles()?;
+    // Missing media before the incoming clip is held on its first frame.
+    let wanted_start = next
+        .source_start
+        .checked_sub(next.source_span(handles.incoming_preroll)?)?;
+    let (incoming_source_start, incoming_hold) = if wanted_start.is_negative() {
+        (
+            RationalTime::ZERO,
+            super::retime::timeline_span(
+                RationalTime::ZERO.checked_sub(wanted_start)?,
+                next.speed,
+            )?,
+        )
+    } else {
+        (wanted_start, RationalTime::ZERO)
+    };
+    if incoming_hold >= transition.duration {
+        return Err(ExportError::SourceHandleUnavailable(next.id));
+    }
+    Ok(SequenceVideoSegment::Dissolve {
+        outgoing_clip: clip.id,
+        incoming_clip: next.id,
+        outgoing_media: clip.media_id,
+        incoming_media: next.media_id,
+        timeline_start: normal_end,
+        outgoing_source_start: clip
+            .source_start
+            .checked_add(clip.source_duration)?
+            .checked_sub(clip.source_span(handles.before_cut)?)?,
+        incoming_source_start,
+        duration: transition.duration,
+        outgoing_speed: clip.speed,
+        incoming_speed: next.speed,
+        outgoing_postroll: handles.outgoing_postroll,
+        incoming_hold,
+        outgoing_hold: RationalTime::ZERO,
+        outgoing_transform: project
+            .evaluate_clip_transform(clip, normal_end.checked_sub(clip.timeline_start)?),
+        incoming_transform: project.evaluate_clip_transform(
+            next,
+            normal_end
+                .checked_sub(next.timeline_start)
+                .unwrap_or(RationalTime::ZERO),
+        ),
     })
 }
 
@@ -356,6 +385,7 @@ fn push_clip_segments(
             timeline_start,
             source_start,
             duration,
+            speed: clip.speed,
             transform: clip.transform,
         });
         return Ok(());
@@ -373,8 +403,9 @@ fn push_clip_segments(
             clip_id: clip.id,
             media_id: clip.media_id,
             timeline_start: segment_timeline,
-            source_start: source_start.checked_add(elapsed)?,
+            source_start: source_start.checked_add(clip.source_span(elapsed)?)?,
             duration: segment_duration,
+            speed: clip.speed,
             transform: project.evaluate_clip_transform(clip, local_time),
         });
         elapsed = elapsed.checked_add(segment_duration)?;
@@ -610,6 +641,7 @@ fn resolve_outgoing_holds(
                 outgoing_media,
                 outgoing_source_start,
                 duration,
+                outgoing_speed,
                 outgoing_hold,
                 ..
             } = segment
@@ -628,9 +660,11 @@ fn resolve_outgoing_holds(
                 .inspect(&path)?
                 .duration
                 .ok_or(ExportError::SourceHandleUnavailable(*outgoing_clip))?;
-            let end = outgoing_source_start.checked_add(*duration)?;
+            let speed = *outgoing_speed;
+            let end =
+                outgoing_source_start.checked_add(super::retime::source_span(*duration, speed)?)?;
             if end > available {
-                let mut hold = end.checked_sub(available)?;
+                let mut hold = super::retime::timeline_span(end.checked_sub(available)?, speed)?;
                 if hold >= *duration {
                     // Nothing left after the cut (a dissolve that starts at
                     // the cut from an untrimmed clip): read the last tenth of a
@@ -640,7 +674,9 @@ fn resolve_outgoing_holds(
                         return Err(ExportError::SourceHandleUnavailable(*outgoing_clip));
                     }
                     *outgoing_source_start = available.checked_sub(tail)?;
-                    hold = duration.checked_sub(tail)?;
+                    hold = duration
+                        .checked_sub(super::retime::timeline_span(tail, speed)?)?
+                        .max(RationalTime::ZERO);
                 }
                 *outgoing_hold = hold;
             }
@@ -733,6 +769,7 @@ fn build_arguments(
                     media_id,
                     source_start,
                     duration,
+                    speed,
                     ..
                 } => {
                     append_media_input(
@@ -740,7 +777,8 @@ fn build_arguments(
                         project,
                         *media_id,
                         *source_start,
-                        duration.checked_add(RationalTime::from_integer(1))?,
+                        super::retime::source_span(*duration, *speed)?
+                            .checked_add(RationalTime::from_integer(1))?,
                     )?;
                     track_inputs.push(vec![next_input]);
                     next_input = next_input.saturating_add(1);
@@ -751,6 +789,8 @@ fn build_arguments(
                     outgoing_source_start,
                     incoming_source_start,
                     duration,
+                    outgoing_speed,
+                    incoming_speed,
                     incoming_hold,
                     outgoing_hold,
                     ..
@@ -761,7 +801,10 @@ fn build_arguments(
                         project,
                         *outgoing_media,
                         *outgoing_source_start,
-                        duration.checked_sub(*outgoing_hold)?,
+                        super::retime::source_span(
+                            duration.checked_sub(*outgoing_hold)?,
+                            *outgoing_speed,
+                        )?,
                     )?;
                     let outgoing_input = next_input;
                     next_input = next_input.saturating_add(1);
@@ -770,7 +813,10 @@ fn build_arguments(
                         project,
                         *incoming_media,
                         *incoming_source_start,
-                        duration.checked_sub(*incoming_hold)?,
+                        super::retime::source_span(
+                            duration.checked_sub(*incoming_hold)?,
+                            *incoming_speed,
+                        )?,
                     )?;
                     track_inputs.push(vec![outgoing_input, next_input]);
                     next_input = next_input.saturating_add(1);
@@ -891,21 +937,23 @@ fn build_filter(
                 }
                 SequenceVideoSegment::Clip {
                     duration,
+                    speed,
                     transform,
                     ..
                 } => {
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
+                    let pts = super::retime::reset_pts(*speed);
                     if *transform == ClipTransform::default() {
                         let _ = write!(
                             filter,
-                            "[{input}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
+                            "[{input}:v:0]{pts},fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
                         );
                         continue;
                     }
                     let _ = write!(
                         filter,
-                        "[{input}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS[{label}_raw];"
+                        "[{input}:v:0]{pts},fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS[{label}_raw];"
                     );
                     filter.push_str(
                         &ffmpeg_timed_clip_transform_filter(
@@ -926,6 +974,8 @@ fn build_filter(
                 }
                 SequenceVideoSegment::Dissolve {
                     duration,
+                    outgoing_speed,
+                    incoming_speed,
                     outgoing_transform,
                     incoming_transform,
                     incoming_hold,
@@ -934,6 +984,8 @@ fn build_filter(
                 } => {
                     let outgoing = video_inputs[track_index][segment_index][0];
                     let incoming = video_inputs[track_index][segment_index][1];
+                    let out_pts = super::retime::reset_pts(*outgoing_speed);
+                    let in_pts = super::retime::reset_pts(*incoming_speed);
                     // Held frames: the outgoing clip's last frame repeats
                     // after its media ends, the incoming clip's first frame
                     // before its media starts.
@@ -958,14 +1010,14 @@ fn build_filter(
                     {
                         let _ = write!(
                             filter,
-                            "[{outgoing}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
+                            "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
                             format_timestamp(*duration)?
                         );
                         continue;
                     }
                     let _ = write!(
                         filter,
-                        "[{outgoing}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near{out_hold}[vo{track_index}_{segment_index}_raw];[{incoming}:v:0]setpts=PTS-STARTPTS,fps={frame_rate}:round=near{in_hold}[vi{track_index}_{segment_index}_raw];"
+                        "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold}[vo{track_index}_{segment_index}_raw];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold}[vi{track_index}_{segment_index}_raw];"
                     );
                     let outgoing_label = format!("vo{track_index}_{segment_index}");
                     let incoming_label = format!("vi{track_index}_{segment_index}");
@@ -1068,9 +1120,9 @@ mod tests {
         Track, Transition, TransitionAlignment, TransitionKind,
     };
 
-    #[test]
-    fn plans_centered_dissolve_handles_and_multitrack_tail()
-    -> Result<(), Box<dyn std::error::Error>> {
+    /// Two clips on the lower track joined by a centered 2 s dissolve, both
+    /// at `speed` with source ranges scaled to match, under a normal clip.
+    fn centered_dissolve(speed: i64) -> Result<SequenceExportPlan, Box<dyn std::error::Error>> {
         let media_id = MediaAssetId::new();
         let sequence_id = SequenceId::new();
         let lower_id = TrackId::new();
@@ -1115,7 +1167,16 @@ mod tests {
                     Track {
                         id: lower_id,
                         kind: TrackKind::Video,
-                        clips: vec![clip(outgoing, 0, 0, 4), clip(incoming, 4, 5, 4)],
+                        clips: vec![
+                            Clip {
+                                speed: RationalTime::from_integer(speed),
+                                ..clip(outgoing, 0, 0, 4 * speed)
+                            },
+                            Clip {
+                                speed: RationalTime::from_integer(speed),
+                                ..clip(incoming, 4, 5 * speed, 4 * speed)
+                            },
+                        ],
                         locked: false,
                         visible: true,
                         muted: false,
@@ -1132,7 +1193,13 @@ mod tests {
             },
         );
         project.validate()?;
-        let plan = plan_sequence_export(&project, sequence_id)?;
+        Ok(plan_sequence_export(&project, sequence_id)?)
+    }
+
+    #[test]
+    fn plans_centered_dissolve_handles_and_multitrack_tail()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let plan = centered_dissolve(1)?;
         assert_eq!(plan.duration, RationalTime::new(9, 1)?);
         assert_eq!(plan.video_tracks.len(), 2);
         assert!(matches!(
@@ -1145,6 +1212,39 @@ mod tests {
             } if outgoing_source_start == RationalTime::new(3, 1)?
                 && incoming_source_start == RationalTime::new(4, 1)?
                 && duration == RationalTime::new(2, 1)?
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn re_timed_dissolve_handles_read_speed_times_the_timeline_length()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // At 2x the 1 s handles on each side of the cut are 2 s of media.
+        let plan = centered_dissolve(2)?;
+        let double = RationalTime::from_integer(2);
+        let segments = &plan.video_tracks[0].segments;
+        assert!(matches!(
+            segments[0],
+            SequenceVideoSegment::Clip { source_start, duration, speed, .. }
+                if source_start == RationalTime::ZERO && duration == RationalTime::new(3, 1)? && speed == double
+        ));
+        assert!(matches!(
+            segments[1],
+            SequenceVideoSegment::Dissolve {
+                outgoing_source_start,
+                incoming_source_start,
+                outgoing_speed,
+                incoming_speed,
+                ..
+            } if outgoing_source_start == RationalTime::new(6, 1)?
+                && incoming_source_start == RationalTime::new(8, 1)?
+                && outgoing_speed == double
+                && incoming_speed == double
+        ));
+        assert!(matches!(
+            segments[2],
+            SequenceVideoSegment::Clip { timeline_start, source_start, .. }
+                if timeline_start == RationalTime::new(5, 1)? && source_start == RationalTime::new(12, 1)?
         ));
         Ok(())
     }

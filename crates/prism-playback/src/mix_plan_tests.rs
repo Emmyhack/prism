@@ -53,6 +53,7 @@ fn key(name: &str) -> AudioSourceKey {
         sha256: name.repeat(64),
         byte_length: 10,
         audio_ordinal: 0,
+        speed: prism_timeline::RationalTime::from_integer(1),
     }
 }
 
@@ -369,4 +370,46 @@ fn cached_source_reads_across_chunks_and_reports_gaps() {
     );
     assert_eq!(out, vec![0.0; 4]);
     assert_eq!(source.read(5, 0, &mut out), 0, "unknown source index");
+}
+
+#[test]
+fn re_timed_clips_read_their_own_stretched_stream() -> TestResult {
+    let mut f = fixture()?;
+    let half = t(1, 2)?;
+    // Track 3's clip of `a` (source 0-1 s) at half speed lasts 2 s.
+    let tracks = &mut f
+        .project
+        .sequences
+        .get_mut(&f.sequence_id)
+        .ok_or("no sequence")?
+        .tracks;
+    tracks[3].clips[0].speed = half;
+    tracks[3].clips[0].source_start = t(1, 4)?;
+    let (plan, keys) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    let stretched = &plan.tracks[2].clips[0];
+    assert_eq!(keys[stretched.source].speed, half, "its own stream");
+    assert_eq!(keys[stretched.source].at_normal_speed(), key("a"));
+    assert_eq!(
+        stretched.frames,
+        2 * 48_000,
+        "1 s of source at 1/2 lasts 2 s"
+    );
+    assert_eq!(
+        stretched.source_start, 24_000,
+        "1/4 s of source is 1/2 s stretched"
+    );
+    // Prefetch asks for the same stretched chunks the renderer reads.
+    let requests = plan_audio_chunks(
+        &f.project,
+        f.sequence_id,
+        RationalTime::ZERO,
+        RationalTime::from_integer(2),
+        &f.sources,
+    )?;
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.key.source.speed == half && request.key.index == 0)
+    );
+    Ok(())
 }
