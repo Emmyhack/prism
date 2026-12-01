@@ -347,6 +347,9 @@ impl NativeExportRuntime {
             "timeline.toggle_dissolve" => self.toggle_dissolve(ui),
             "timeline.duplicate" => self.duplicate_clip(ui),
             "timeline.track_up" => self.change_track(ui, ui.get_selected_track_index(), "raise"),
+            "timeline.add_video_track" => self.add_track(ui, TrackKind::Video),
+            "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
+            "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());

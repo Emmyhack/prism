@@ -254,11 +254,69 @@ pub(super) fn recent_projects(
     Ok(())
 }
 
+/// Add Video Track, Add Audio Track and Delete Track from the menus; undo
+/// brings a deleted track back with its clips.
+fn add_and_delete_tracks(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let names = |ui: &PrismStudio| -> Vec<String> {
+        let mut rows: Vec<(i32, String)> = ui
+            .get_tracks()
+            .iter()
+            .map(|track| (track.display_row, track.name.to_string()))
+            .collect();
+        rows.sort();
+        rows.into_iter().map(|(_, name)| name).collect()
+    };
+    let before = names(ui);
+    let clips = ui.get_timeline_clips().row_count();
+    ui.invoke_command_invoked("timeline.add_video_track".into());
+    ui.invoke_command_invoked("timeline.add_audio_track".into());
+    assert!(
+        ui.get_feedback().contains("Added track A"),
+        "{}",
+        ui.get_feedback()
+    );
+    let after = names(ui);
+    assert_eq!(after.len(), before.len() + 2);
+    assert_eq!(
+        after.first().map(String::as_str),
+        Some("V2"),
+        "new video goes on top"
+    );
+    // Right-click V1's header › Delete Track removes it and its clips.
+    let v1 = ui
+        .get_tracks()
+        .iter()
+        .position(|track| track.name == "V1")
+        .ok_or("missing V1")?;
+    ui.invoke_track_action(i32::try_from(v1)?, "delete".into());
+    assert!(
+        ui.get_feedback().contains("Undo restores it"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_timeline_clips().row_count() < clips);
+    assert_eq!(names(ui).len(), before.len() + 1);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(
+        ui.get_timeline_clips().row_count(),
+        clips,
+        "undo restores the clips"
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert_eq!(names(ui), before);
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
     window: &MinimalSoftwareWindow,
 ) -> TestResult {
     timeline_clicks(ui, runtime, window)?;
+    add_and_delete_tracks(ui, runtime)?;
     track_names_and_order(ui, runtime)
 }

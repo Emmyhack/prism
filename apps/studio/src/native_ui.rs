@@ -1266,6 +1266,7 @@ mod recent;
 mod runtime;
 mod runtime_edit;
 mod runtime_timeline;
+mod track_edit;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
 use preview::{

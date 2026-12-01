@@ -297,6 +297,10 @@ export component PrismStudio inherits Window {
             MenuItem { title: root.selected-has-transition ? "Remove Cross Dissolve" : "Apply Cross Dissolve"; enabled: root.selected-clip-index >= 0 && root.selected-has-next; activated => { root.command-invoked("timeline.toggle_dissolve"); } }
             MenuItem { title: "Add Title"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_title"); } }
             MenuSeparator { }
+            MenuItem { title: "Add Video Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_video_track"); } }
+            MenuItem { title: "Add Audio Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_audio_track"); } }
+            MenuItem { title: "Delete Track"; enabled: root.selected-track-index >= 0; activated => { root.command-invoked("timeline.delete_track"); } }
+            MenuSeparator { }
             MenuItem { title: "Snapping"; checked: root.snap-enabled; activated => { root.command-invoked("timeline.toggle_snap"); } }
             MenuItem { title: "Zoom In"; activated => { root.command-invoked("view.zoom_in"); } }
             MenuItem { title: "Zoom Out"; activated => { root.command-invoked("view.zoom_out"); } }
@@ -1054,6 +1058,10 @@ export component PrismStudio inherits Window {
                                         MenuSeparator { }
                                         MenuItem { title: "Move Track Up"; activated => { root.track-action(index, "raise"); } }
                                         MenuItem { title: "Move Track Down"; activated => { root.track-action(index, "lower"); } }
+                                        MenuSeparator { }
+                                        MenuItem { title: "Add Video Track"; activated => { root.track-action(index, "add-video"); } }
+                                        MenuItem { title: "Add Audio Track"; activated => { root.track-action(index, "add-audio"); } }
+                                        MenuItem { title: "Delete Track"; enabled: !track.locked; activated => { root.track-action(index, "delete"); } }
                                     }
                                 }
                             }
@@ -1074,6 +1082,13 @@ export component PrismStudio inherits Window {
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; width: parent.width; height: 4px; background: Theme.gutter; }
                             Rectangle { y: timeline-panel.ruler-h; height: parent.height - self.y;
                                 TouchArea { clicked => { keyboard.focus(); root.focused-panel = "timeline"; root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); } moved => { if self.pressed { root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom); } } }
+                                // Right-click empty timeline to add a track.
+                                ContextMenuArea {
+                                    Menu {
+                                        MenuItem { title: "Add Video Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_video_track"); } }
+                                        MenuItem { title: "Add Audio Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_audio_track"); } }
+                                    }
+                                }
                             }
                             for clip[index] in root.timeline-clips : Rectangle {
                                 property <bool> chosen: root.selected-clip-index == index || root.selected-companion-index == index || clip.selected;
