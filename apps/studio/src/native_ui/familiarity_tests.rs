@@ -66,11 +66,11 @@ fn timeline_clicks(
     ui.set_timeline_offset(0.0);
     ui.set_selected_clip_index(-1);
     draw(window, "TIMELINE_CLICKS");
-    // At 1440 × 900 the V1 lane spans y 575–625 and the timeline runs from
-    // x ≈ 404 to 1390, so the halves meet near x 897 (TIMELINE_CLICKS
+    // At 1440 × 900 the V1 lane spans y 497–533 and the lanes run from
+    // x ≈ 548 to 1383, so the halves meet near x 965 (TIMELINE_CLICKS
     // snapshot). Clicking each clip's middle also guards against a trim
     // handle covering it.
-    let (first, second, lane) = (650.0, 1143.0, 600.0);
+    let (first, second, lane) = (760.0, 1180.0, 515.0);
     click(window, second, lane, PointerEventButton::Left);
     assert_eq!(ui.get_selected_clip_index(), 1, "left click selects a clip");
     click(window, first, lane, PointerEventButton::Left);

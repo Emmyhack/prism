@@ -1214,10 +1214,27 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
         view.monitor_height
             .clamp(220.0, (height - 360.0).max(220.0)),
     );
-    ui.set_inspector_open(view.inspector_open);
-    ui.set_inspector_tab(view.inspector_tab.clone().into());
+    // Older saved views kept History and Jobs beside the inspector; they are
+    // tabs of the Project group now.
+    let legacy_tab = matches!(view.inspector_tab.as_str(), "History" | "Jobs");
+    ui.set_inspector_open(view.inspector_open && !legacy_tab);
+    ui.set_inspector_tab(
+        if legacy_tab {
+            "Properties"
+        } else {
+            view.inspector_tab.as_str()
+        }
+        .into(),
+    );
     ui.set_inspector_section(view.inspector_section.clone().into());
-    ui.set_browser_tab(view.browser_tab.clone().into());
+    ui.set_browser_tab(
+        if legacy_tab {
+            view.inspector_tab.as_str()
+        } else {
+            view.browser_tab.as_str()
+        }
+        .into(),
+    );
     ui.set_snap_enabled(view.snapping);
     ui.set_show_safe_guides(view.guides);
     ui.set_media_sort(view.media_sort);

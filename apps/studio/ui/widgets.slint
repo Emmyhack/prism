@@ -1,0 +1,327 @@
+// Shared look and widgets for Prism Studio. The palette and proportions
+// follow the dark, neutral-grey editing interface described in
+// docs/development/UI_FAMILIARITY.md: grey panels on a darker gutter, a single
+// blue accent for focus, selection and the playhead, and small type.
+
+export struct LumaScopeColumn { low: float, high: float }
+export global ContextHelp { in-out property <string> text; }
+
+export global Theme {
+    // Surfaces, darkest first.
+    out property <color> gutter: #121212;
+    out property <color> well: #000000;
+    out property <color> sunken: #1b1b1b;
+    out property <color> panel: #232323;
+    out property <color> raised: #2c2c2c;
+    out property <color> hover: #353535;
+    out property <color> pressed: #3e3e3e;
+    out property <color> divider: #2f2f2f;
+    out property <color> border: #3d3d3d;
+    // Text.
+    out property <color> text: #d6d6d6;
+    out property <color> text-strong: #f0f0f0;
+    out property <color> text-dim: #9b9b9b;
+    out property <color> text-faint: #6b6b6b;
+    // The one accent: focus, selection, playhead, current time, primary buttons.
+    out property <color> accent: #2d8ceb;
+    out property <color> accent-hover: #4b9ff0;
+    out property <color> accent-text: #4aa3ff;
+    // Clip label colours: video lavender, audio green.
+    out property <color> video-clip: #8a83cf;
+    out property <color> video-clip-selected: #aca6e6;
+    out property <color> audio-clip: #2b9a7f;
+    out property <color> audio-clip-selected: #48b99c;
+    out property <color> warning: #e0a548;
+    out property <color> error: #e0605a;
+    out property <color> success: #4fb37f;
+    out property <length> gap: 3px;
+}
+
+export component ScopePlot inherits Rectangle {
+    in property <int> mode;
+    in property <[float]> histogram;
+    in property <[LumaScopeColumn]> waveform;
+    in property <[float]> chroma;
+    background: #0d0d0d;
+    clip: true;
+    if root.mode == 0 : Rectangle { background: transparent;
+        for value[index] in root.histogram : Rectangle {
+            x: index * parent.width / root.histogram.length;
+            y: parent.height - self.height;
+            width: Math.max(1px, parent.width / root.histogram.length - 1px);
+            height: Math.max(1px, value * parent.height);
+            background: index < 2 || index >= root.histogram.length - 2 ? #d98989cc : #c8c8c8b0;
+        }
+    }
+    if root.mode == 1 : Rectangle { background: transparent;
+        for column[index] in root.waveform : Rectangle {
+            x: index * parent.width / root.waveform.length;
+            y: parent.height * (1 - column.high);
+            width: Math.max(1px, parent.width / root.waveform.length);
+            height: Math.max(1px, parent.height * (column.high - column.low));
+            background: #7fd28aaa;
+        }
+    }
+    if root.mode == 2 : Rectangle { background: transparent;
+        for density[index] in root.chroma : Rectangle {
+            x: Math.mod(index, 16) * parent.width / 16;
+            y: Math.floor(index / 16) * parent.height / 16;
+            width: Math.max(1px, parent.width / 16);
+            height: Math.max(1px, parent.height / 16);
+            background: #7fd28a;
+            opacity: density;
+        }
+        Rectangle { x: parent.width / 2; width: 1px; height: parent.height; background: #8b8b8b44; }
+        Rectangle { y: parent.height / 2; width: parent.width; height: 1px; background: #8b8b8b44; }
+    }
+    if root.mode == 1 : Rectangle { y: parent.height * (1 - 235 / 255); width: parent.width; height: 1px; background: #d9898955; }
+    if root.mode == 1 : Rectangle { y: parent.height * (1 - 16 / 255); width: parent.width; height: 1px; background: #d9898955; }
+}
+
+// The scrub bar under a monitor: a time strip with the In/Out range shaded and
+// a blue playhead.
+export component SourceRangeBar inherits Rectangle {
+    in property <float> position;
+    in property <float> range-in;
+    in property <float> range-out;
+    in property <bool> available;
+    in property <bool> show-range: true;
+    callback seek(float);
+    height: 16px;
+    background: Theme.panel;
+    Rectangle { y: 7px; width: parent.width; height: 2px; background: Theme.raised; }
+    if root.show-range : Rectangle { x: parent.width * root.range-in; y: 3px; width: parent.width * Math.max(0, root.range-out - root.range-in); height: 10px; background: root.available ? #ffffff26 : transparent; }
+    if root.show-range : Rectangle { x: Math.min(parent.width - 1px, parent.width * root.range-in); y: 2px; width: 1px; height: 12px; background: root.available ? Theme.text-dim : transparent; }
+    if root.show-range : Rectangle { x: Math.max(0px, parent.width * root.range-out - 1px); y: 2px; width: 1px; height: 12px; background: root.available ? Theme.text-dim : transparent; }
+    Rectangle { x: Math.max(0px, Math.min(parent.width - 2px, parent.width * root.position)); width: 2px; height: parent.height; background: root.available ? Theme.accent : transparent; }
+    Rectangle { x: Math.max(0px, Math.min(parent.width - 2px, parent.width * root.position)) - 4px; y: 0px; width: 10px; height: 5px; border-radius: 1px; background: root.available ? Theme.accent : transparent; }
+    TouchArea { enabled: root.available; clicked => { root.seek(Math.max(0, Math.min(1, self.mouse-x / self.width))); } moved => { if self.pressed { root.seek(Math.max(0, Math.min(1, self.mouse-x / self.width))); } } }
+}
+
+export component Action inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> icon-only: false;
+    in property <bool> with-icon: false;
+    in property <bool> trailing-icon: false;
+    in property <string> hint: "";
+    in property <bool> quiet: false;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <bool> active: false;
+    callback clicked();
+    height: 28px; min-width: root.with-icon ? 64px : 28px;
+    // Icon buttons are square-cornered tool buttons; text buttons are pills.
+    border-radius: root.icon-only ? 3px : self.height / 2;
+    background: !enabled ? (root.primary ? #2f4256 : transparent) : primary ? (hit.has-hover ? Theme.accent-hover : Theme.accent) : active ? Theme.pressed : hit.has-hover ? Theme.hover : transparent;
+    border-width: root.icon-only || root.quiet || root.primary ? 0px : 1px;
+    border-color: !enabled ? #343434 : hit.has-hover ? #6e6e6e : #545454;
+    Image { visible: root.icon-only || root.with-icon; source: root.icon; x: root.icon-only ? (parent.width - 16px) / 2 : root.trailing-icon ? parent.width - 26px : 10px; y: (parent.height - 16px) / 2; width: 16px; height: 16px; image-fit: contain; colorize: !root.enabled ? #5c5c5c : root.primary ? #ffffff : root.active ? Theme.accent-text : hit.has-hover ? Theme.text-strong : #c4c4c4; }
+    Text { visible: !root.icon-only; x: root.with-icon ? (root.trailing-icon ? 12px : 32px) : 8px; width: parent.width - (root.with-icon ? 44px : 16px); overflow: elide; text: root.label; color: !root.enabled ? #5c5c5c : root.primary ? #ffffff : root.active ? Theme.accent-text : Theme.text; font-size: 12px; font-weight: root.primary ? 600 : 400; horizontal-alignment: root.with-icon ? left : center; vertical-alignment: center; }
+    hit := TouchArea { changed has-hover => { ContextHelp.text = self.has-hover ? root.hint : ""; } enabled: root.enabled; clicked => { button-focus.focus(); root.clicked(); } }
+    // Hover tooltip naming the action and its key; icon buttons always get
+    // one, text buttons only when they have a hint.
+    if root.icon-only || root.hint != "" : Tooltip { text: @markdown("\{root.hint != "" ? root.hint : root.label}"); }
+    forward-focus: button-focus;
+    button-focus := FocusScope { x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
+        key-pressed(event) => { if event.text == Key.Space || event.text == Key.Return { root.clicked(); return accept; } return reject; }
+    }
+    Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px; border-radius: parent.border-radius; border-width: button-focus.has-focus ? 2px : 0px; border-color: Theme.accent; background: transparent; }
+    accessible-role: button; accessible-label: root.hint == "" ? root.label : root.hint;
+}
+
+// A text field. `value` fields are the blue numbers of a property list: no
+// box until hovered or focused.
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <bool> search-field: false;
+    in property <bool> enabled: true;
+    in property <bool> value: false;
+    // Value fields also apply when they lose focus after an edit.
+    property <bool> dirty: false;
+    callback edited();
+    callback accepted();
+    callback navigate(int);
+    forward-focus: input;
+    // Flexible so property rows can fit it to their height.
+    preferred-height: 28px; min-height: 22px; max-height: 36px; border-radius: 3px; border-width: 1px;
+    max-width: root.value ? 96px : 100000px; min-width: root.value ? 48px : 0px;
+    background: root.value && !input.has-focus ? transparent : Theme.sunken;
+    border-color: input.has-focus ? Theme.accent : root.value ? transparent : Theme.border;
+    Text { x: root.search-field ? 26px : 7px; y: 0px; width: parent.width - (root.search-field ? 34px : 14px); height: parent.height; overflow: elide; visible: root.text == ""; text: root.placeholder-text; color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+    Image { visible: root.search-field; x: 7px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; source: @image-url("../../../assets/icons/search.svg"); colorize: Theme.text-dim; }
+    input := TextInput { x: root.search-field ? 26px : 7px; y: 0px; width: parent.width - (root.search-field ? 34px : 14px); height: parent.height; text <=> root.text; color: !root.enabled ? Theme.text-faint : root.value && !self.has-focus ? Theme.accent-text : Theme.text; font-size: 12px; single-line: true; enabled: root.enabled; vertical-alignment: center; selection-background-color: #2d6fb5; selection-foreground-color: #ffffff; edited => { root.dirty = true; root.edited(); } accepted => { root.dirty = false; root.accepted(); } changed has-focus => { if !self.has-focus && root.value && root.dirty { root.dirty = false; root.accepted(); } } key-pressed(event) => { if event.text == Key.UpArrow { root.navigate(-1); return accept; } if event.text == Key.DownArrow { root.navigate(1); return accept; } return reject; } }
+}
+
+// Horizontal post-fader level meter with a peak-hold line.
+export component LevelMeter inherits Rectangle {
+    in property <float> level;
+    in property <float> hold;
+    in property <bool> clipped: false;
+    background: #0e0e0e; clip: true;
+    Rectangle { x: 0px; width: parent.width * Math.clamp(root.level, 0, 1); height: parent.height; background: @linear-gradient(90deg, #1f9e3d 0%, #1f9e3d 70%, #d6c728 88%, #d23c2c 100%); }
+    Rectangle { visible: root.hold > 0.001; x: parent.width * Math.clamp(root.hold, 0, 1) - 1px; width: 2px; height: parent.height; background: root.clipped ? #ff4a3a : #e8e8e8; }
+    accessible-role: progress-indicator; accessible-label: "Level meter";
+}
+
+// Vertical level meter rising from the bottom, green to yellow to red.
+export component VerticalMeter inherits Rectangle {
+    in property <float> level;
+    in property <float> hold;
+    in property <bool> clipped: false;
+    background: #0e0e0e; clip: true;
+    Rectangle { y: parent.height * (1 - Math.clamp(root.level, 0, 1)); height: parent.height * Math.clamp(root.level, 0, 1); clip: true;
+        Rectangle { y: parent.height - root.height; height: root.height; background: @linear-gradient(0deg, #1f9e3d 0%, #1f9e3d 70%, #d6c728 88%, #d23c2c 100%); }
+    }
+    Rectangle { visible: root.hold > 0.001; y: parent.height * (1 - Math.clamp(root.hold, 0, 1)); height: 2px; background: root.clipped ? #ff4a3a : #e8e8e8; }
+}
+
+// One tab across the top of a panel group: grey when behind, white when in
+// front; the focused group's front tab is blue.
+export component PanelTab inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> active;
+    in property <bool> focused;
+    callback clicked();
+    // Long names (a project or clip) elide rather than push other tabs away.
+    // Tabs shrink (and elide) when a narrow group cannot fit them all.
+    preferred-width: Math.min(label-text.preferred-width + 20px, 150px); max-width: self.preferred-width; min-width: root.active ? self.preferred-width : Math.min(self.preferred-width, 58px); height: 30px;
+    label-text := Text { x: 10px; width: parent.width - 20px; text: root.label; color: root.active ? (root.focused ? Theme.accent-text : Theme.text-strong) : hit.has-hover ? Theme.text : Theme.text-dim; font-size: 12px; font-weight: root.active ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    hit := TouchArea { clicked => { root.clicked(); } }
+    if root.hint != "" : Tooltip { text: @markdown("\{root.hint}"); }
+    accessible-role: tab; accessible-label: root.label;
+}
+
+// A twirl-down group in a property list, with an fx badge and a reset button.
+export component SectionHeader inherits Rectangle {
+    in property <string> title;
+    in-out property <bool> open: true;
+    in property <bool> resettable: false;
+    in property <bool> badge: true;
+    in property <bool> enabled: true;
+    callback reset();
+    height: 24px; background: header-hit.has-hover ? Theme.raised : transparent;
+    Image { x: 4px; y: (parent.height - 12px) / 2; width: 12px; height: 12px; source: root.open ? @image-url("../../../assets/icons/chevron-down.svg") : @image-url("../../../assets/icons/chevron-right.svg"); colorize: Theme.text-dim; }
+    if root.badge : Text { x: 20px; text: "fx"; color: Theme.text-dim; font-size: 11px; font-italic: true; vertical-alignment: center; }
+    Text { x: root.badge ? 38px : 20px; text: root.title; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+    header-hit := TouchArea { clicked => { root.open = !root.open; } }
+    if root.resettable : Action { x: parent.width - 26px; y: 1px; width: 22px; height: 22px; icon-only: true; icon: @image-url("../../../assets/icons/retry.svg"); label: "Reset"; hint: "Reset " + root.title; quiet: true; enabled: root.enabled; clicked => { root.reset(); } }
+    accessible-role: button; accessible-label: root.title;
+}
+
+// A subheading inside a property list ("Video", "Audio").
+export component GroupLabel inherits Text {
+    color: Theme.text-strong; font-size: 12px; font-weight: 600; height: 24px; vertical-alignment: center;
+}
+
+// One label/value row in a property group, indented under its twirl-down.
+export component PropertyRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 4px; height: 26px; padding-left: 38px;
+    Text { width: 100px; text: root.label; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; }
+    @children
+    // Values sit together at the left, as in a property list.
+    Rectangle { horizontal-stretch: 1; }
+}
+
+// Previous / next frame nudge buttons for a value.
+export component Nudge inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    callback back();
+    callback forward();
+    spacing: 2px; width: 50px;
+    Action { width: 24px; height: 24px; icon-only: true; icon: @image-url("../../../assets/icons/previous-frame.svg"); label: "One frame earlier"; enabled: root.enabled; quiet: true; clicked => { root.back(); } }
+    Action { width: 24px; height: 24px; icon-only: true; icon: @image-url("../../../assets/icons/next-frame.svg"); label: "One frame later"; enabled: root.enabled; quiet: true; clicked => { root.forward(); } }
+}
+
+// A header row: title at the left, detail at the right.
+export component PanelBar inherits Rectangle {
+    in property <string> title; in property <string> detail: "";
+    height: 30px; background: transparent;
+    Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.divider; }
+    Text { x: 10px; width: parent.width - 20px - detail-text.preferred-width; text: root.title; color: Theme.text-strong; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    detail-text := Text { x: parent.width - self.width - 10px; text: root.detail; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <string> heading; in property <string> detail;
+    background: transparent;
+    VerticalLayout { alignment: center; spacing: 8px; padding: 20px;
+        Text { text: root.heading; color: Theme.text-dim; font-size: 13px; horizontal-alignment: center; }
+        Text { text: root.detail; color: Theme.text-faint; font-size: 11px; wrap: word-wrap; horizontal-alignment: center; }
+    }
+}
+
+export component WaveformStrip inherits Rectangle {
+    in property <[float]> peaks;
+    height: 48px; background: #12261f; border-radius: 2px;
+    Rectangle { y: parent.height / 2; width: parent.width; height: 1px; background: #2c5a4b; }
+    for peak[index] in root.peaks : Rectangle {
+        x: index * root.width / root.peaks.length;
+        width: Math.max(1px, root.width / root.peaks.length - 1px);
+        height: Math.max(1px, peak * (root.height - 8px));
+        y: (root.height - self.height) / 2;
+        background: #5fc3a4;
+    }
+    if root.peaks.length == 0 : Text { text: "Preparing waveform…"; color: #6f8c82; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// Right-click menu for a media item. Place it last so it sits above the
+// item's click area; it only takes right clicks.
+export component MediaMenu {
+    in property <bool> offline;
+    in property <int> uses;
+    callback run(string);
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: "Insert at Playhead"; enabled: !root.offline; activated => { root.run("source.insert"); } }
+            MenuItem { title: "Overwrite at Playhead"; enabled: !root.offline; activated => { root.run("source.overwrite"); } }
+            MenuItem { title: "Append to Sequence"; enabled: !root.offline; activated => { root.run("source.append"); } }
+            MenuSeparator { }
+            MenuItem { title: "Find in Timeline"; enabled: root.uses > 0; activated => { root.run("media.find_timeline"); } }
+            MenuItem { title: "Relink Media…"; activated => { root.run("media.relink_source"); } }
+            MenuItem { title: "Generate Proxy"; enabled: !root.offline; activated => { root.run("media.generate_proxy"); } }
+            MenuSeparator { }
+            MenuItem { title: "Import…"; activated => { root.run("project.import_media"); } }
+        }
+    }
+}
+
+export struct PanelTabItem { id: string, label: string, hint: string }
+
+// A docked panel group: tabs across the top, the front panel below. The group
+// with keyboard and pointer focus gets a blue outline.
+export component PanelGroup inherits Rectangle {
+    in property <[PanelTabItem]> tabs;
+    in property <string> current;
+    in property <bool> focused;
+    callback select(string);
+    background: Theme.panel; border-radius: 3px; clip: true;
+    VerticalLayout { spacing: 0px;
+        Rectangle { height: 30px; clip: true;
+            HorizontalLayout { padding-left: 4px; padding-right: 4px; alignment: start;
+                for tab in root.tabs : PanelTab { label: tab.label; hint: tab.hint; active: root.current == tab.id; focused: root.focused; clicked => { root.select(tab.id); } }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.divider; }
+        }
+        @children
+    }
+    Rectangle { border-radius: 3px; border-width: root.focused ? 1px : 0px; border-color: Theme.accent; background: transparent; }
+}
+
+// A small square on/off button in a track header (mute, solo).
+export component TrackToggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <color> on-color;
+    in property <string> hint;
+    callback clicked();
+    width: 22px; height: 20px; border-radius: 3px;
+    background: root.on ? root.on-color : hit.has-hover ? Theme.hover : Theme.raised;
+    Text { text: root.label; color: root.on ? #111111 : Theme.text; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    hit := TouchArea { clicked => { root.clicked(); } }
+    Tooltip { text: @markdown("\{root.hint}"); }
+    accessible-role: button; accessible-label: root.hint;
+}

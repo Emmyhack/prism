@@ -156,14 +156,25 @@ impl NativeExportRuntime {
                 ui.set_browser_tab("Markers".into());
                 Ok(())
             }
-            "view.properties" | "view.source" | "view.history" | "view.jobs" | "view.scopes"
-            | "view.shortcuts" => {
+            // History and Progress are tabs of the Project group; the rest share
+            // the Source monitor's group.
+            "view.history" | "view.jobs" => {
+                ui.set_active_workspace("EDIT".into());
+                ui.set_browser_tab(
+                    if command == "view.history" {
+                        "History"
+                    } else {
+                        "Jobs"
+                    }
+                    .into(),
+                );
+                Ok(())
+            }
+            "view.properties" | "view.source" | "view.scopes" | "view.shortcuts" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_inspector_open(true);
                 ui.set_inspector_tab(
                     match command {
-                        "view.history" => "History",
-                        "view.jobs" => "Jobs",
                         "view.scopes" => "Scopes",
                         "view.shortcuts" => "Shortcuts",
                         _ => "Properties",
