@@ -520,23 +520,17 @@ impl NativeExportRuntime {
         self.commit_commands(ui, commands, label)
     }
 
-    #[allow(clippy::too_many_lines)]
-    pub(super) fn drag_clip(
+    /// The exact time a drag of `delta_ratio` (a share of the sequence)
+    /// moves by: snapped to edits and the playhead when snapping is on,
+    /// otherwise to whole frames.
+    pub(super) fn drag_delta(
         &self,
         ui: &PrismStudio,
         index: i32,
-        drag: Drag<'_>,
-    ) -> Result<(), String> {
-        let Drag {
-            delta_ratio,
-            edge,
-            lane_px,
-        } = drag;
-        if !delta_ratio.is_finite() {
-            return Err("Invalid timeline drag".to_owned());
-        }
-        ui.set_selected_clip_index(index);
-        self.update_inspector(ui);
+        edge: &str,
+        delta_ratio: f32,
+        lane_px: f32,
+    ) -> Result<RationalTime, String> {
         let sequence_duration = self
             .project
             .borrow()
@@ -567,6 +561,27 @@ impl NativeExportRuntime {
         } else {
             raw
         };
+        Ok(delta)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    pub(super) fn drag_clip(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        drag: Drag<'_>,
+    ) -> Result<(), String> {
+        let Drag {
+            delta_ratio,
+            edge,
+            lane_px,
+        } = drag;
+        if !delta_ratio.is_finite() {
+            return Err("Invalid timeline drag".to_owned());
+        }
+        ui.set_selected_clip_index(index);
+        self.update_inspector(ui);
+        let delta = self.drag_delta(ui, index, edge, delta_ratio, lane_px)?;
         if delta.is_zero() {
             return Ok(());
         }
