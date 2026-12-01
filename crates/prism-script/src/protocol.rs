@@ -151,6 +151,28 @@ pub enum Operation {
         /// Track media kind.
         kind: TrackKindDto,
     },
+    /// Delete a track with its clips, the transitions and links that used
+    /// them, and its mix settings. Locked tracks are refused.
+    DeleteTrack {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Track to delete.
+        track_id: Uuid,
+    },
+    /// Move a clip to another track of the same kind, keeping its identity,
+    /// links, keyframes and fades.
+    MoveClipToTrack {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Clip identifier.
+        clip_id: Uuid,
+        /// Track the clip is on.
+        from_track_id: Uuid,
+        /// Destination track.
+        to_track_id: Uuid,
+        /// New sequence start.
+        timeline_start: RationalTimeDto,
+    },
     /// Locks or unlocks a track for future editing commands.
     SetTrackLocked {
         /// Owning sequence.
@@ -924,6 +946,26 @@ impl Operation {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 id: TrackId::from_uuid(id),
                 kind: kind.into(),
+            },
+            Self::DeleteTrack {
+                sequence_id,
+                track_id,
+            } => Command::DeleteTrack {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+            },
+            Self::MoveClipToTrack {
+                sequence_id,
+                clip_id,
+                from_track_id,
+                to_track_id,
+                timeline_start,
+            } => Command::MoveClipToTrack {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                clip_id: ClipId::from_uuid(clip_id),
+                from_track_id: TrackId::from_uuid(from_track_id),
+                to_track_id: TrackId::from_uuid(to_track_id),
+                timeline_start: timeline_start.try_into()?,
             },
             Self::SetTrackLocked {
                 sequence_id,

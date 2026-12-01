@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -66,6 +66,8 @@ export interface SetMediaProxyOperation { readonly type: "setMediaProxy"; readon
 export interface CreateSequenceOperation { readonly type: "createSequence"; readonly id: string; readonly name: string; }
 export interface SetSequenceCanvasOperation { readonly type: "setSequenceCanvas"; readonly sequenceId: string; readonly width: number; readonly height: number; }
 export interface CreateTrackOperation { readonly type: "createTrack"; readonly sequenceId: string; readonly id: string; readonly kind: "video" | "audio"; }
+export interface DeleteTrackOperation { readonly type: "deleteTrack"; readonly sequenceId: string; readonly trackId: string; }
+export interface MoveClipToTrackOperation { readonly type: "moveClipToTrack"; readonly sequenceId: string; readonly clipId: string; readonly fromTrackId: string; readonly toTrackId: string; readonly timelineStart: RationalTime; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
 export interface SetTrackVisibleOperation { readonly type: "setTrackVisible"; readonly sequenceId: string; readonly trackId: string; readonly visible: boolean; }
 export interface SetTrackMutedOperation { readonly type: "setTrackMuted"; readonly sequenceId: string; readonly trackId: string; readonly muted: boolean; }
@@ -115,6 +117,8 @@ export function createTrack(sequenceId: string, id: string, kind: "video" | "aud
   if (kind !== "video" && kind !== "audio") throw new TypeError("kind must be video or audio");
   return { type: "createTrack", sequenceId, id, kind };
 }
+export function deleteTrack(sequenceId: string, trackId: string): DeleteTrackOperation { return { type: "deleteTrack", sequenceId, trackId }; }
+export function moveClipToTrack(sequenceId: string, clipId: string, fromTrackId: string, toTrackId: string, timelineStart: RationalTime): MoveClipToTrackOperation { return { type: "moveClipToTrack", sequenceId, clipId, fromTrackId, toTrackId, timelineStart }; }
 export function setTrackLocked(sequenceId: string, trackId: string, locked: boolean): SetTrackLockedOperation {
   if (typeof locked !== "boolean") throw new TypeError("locked must be a boolean");
   return { type: "setTrackLocked", sequenceId, trackId, locked };

@@ -759,6 +759,34 @@ class MoveClip:
 
 
 @dataclass(frozen=True)
+class DeleteTrack:
+    sequence_id: str
+    track_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteTrack", "sequenceId": self.sequence_id, "trackId": self.track_id}
+
+
+@dataclass(frozen=True)
+class MoveClipToTrack:
+    sequence_id: str
+    clip_id: str
+    from_track_id: str
+    to_track_id: str
+    timeline_start: RationalTime
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "moveClipToTrack",
+            "sequenceId": self.sequence_id,
+            "clipId": self.clip_id,
+            "fromTrackId": self.from_track_id,
+            "toTrackId": self.to_track_id,
+            "timelineStart": self.timeline_start.as_dict(),
+        }
+
+
+@dataclass(frozen=True)
 class SlipClip:
     sequence_id: str
     track_id: str

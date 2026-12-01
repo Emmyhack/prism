@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -90,6 +90,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(ImportMedia("m", "source.mp4").as_dict()["type"], "importMedia")
         self.assertEqual(CreateSequence("s", "Main").as_dict()["type"], "createSequence")
         self.assertEqual(CreateTrack("s", "t", "video").as_dict()["kind"], "video")
+        self.assertEqual(DeleteTrack("s", "t").as_dict(), {"type": "deleteTrack", "sequenceId": "s", "trackId": "t"})
+        self.assertEqual(
+            MoveClipToTrack("s", "c", "t1", "t2", RationalTime(3, 2)).as_dict(),
+            {
+                "type": "moveClipToTrack",
+                "sequenceId": "s",
+                "clipId": "c",
+                "fromTrackId": "t1",
+                "toTrackId": "t2",
+                "timelineStart": {"value": 3, "timescale": 2},
+            },
+        )
         self.assertEqual(
             InsertClip("s", "t", "c", "m", time, time, RationalTime(1, 1)).as_dict()["type"],
             "insertClip",
