@@ -258,6 +258,9 @@ impl NativeExportRuntime {
             .ok_or_else(|| "Open a project first".to_owned())?;
         let outcome = CommandEngine::execute_transaction(&mut updated, label, commands)
             .map_err(|e| e.to_string())?;
+        if let Some(before) = self.project.borrow().as_ref() {
+            self.check_source_bounds(before, &updated)?;
+        }
         let path = self
             .project_path
             .borrow()
@@ -784,19 +787,37 @@ impl NativeExportRuntime {
                     transition_id: transition.id,
                 }
             } else {
-                let duration = self
+                let wanted = self
                     .frame_duration()
                     .checked_mul_i64(15)
                     .map_err(|error| error.to_string())?
                     .min(outgoing.source_duration)
                     .min(incoming.source_duration);
+                // Spare media either side of the cut: before the incoming
+                // clip's In, after the outgoing clip's Out (unlimited for a
+                // still or a file that cannot be read).
+                let head = incoming.source_start;
+                let tail = project
+                    .as_ref()
+                    .and_then(|project| project.media.get(&outgoing.media_id))
+                    .and_then(|asset| self.source_length_cached(&asset.source_path))
+                    .map(|length: RationalTime| {
+                        outgoing
+                            .source_start
+                            .checked_add(outgoing.source_duration)
+                            .and_then(|end| length.checked_sub(end))
+                            .unwrap_or(RationalTime::ZERO)
+                            .max(RationalTime::ZERO)
+                    });
+                let (duration, alignment) =
+                    fit_dissolve(wanted, head, tail, self.frame_duration())?;
                 Command::AddTransition {
                     sequence_id: sequence.id,
                     id: TransitionId::new(),
                     outgoing_clip: outgoing.id,
                     incoming_clip: incoming.id,
                     duration,
-                    alignment: prism_project::TransitionAlignment::Centered,
+                    alignment,
                     kind: TransitionKind::Dissolve,
                 }
             }
@@ -1291,4 +1312,61 @@ impl NativeExportRuntime {
         );
         Ok(())
     }
+}
+
+/// The longest dissolve up to `wanted` that the spare media allows, and where
+/// it sits: centred on the cut when both sides have half of it; starting at
+/// the cut when only the outgoing clip has spare frames after its Out;
+/// ending at the cut when only the incoming clip has spare frames before its
+/// In. `tail` is `None` when the outgoing source has no end (a still).
+pub(super) fn fit_dissolve(
+    wanted: RationalTime,
+    head: RationalTime,
+    tail: Option<RationalTime>,
+    frame: RationalTime,
+) -> Result<(RationalTime, prism_project::TransitionAlignment), String> {
+    use prism_project::TransitionAlignment::{Centered, EndAtCut, StartAtCut};
+    let tail = tail.unwrap_or(wanted);
+    let whole_frames = |time: RationalTime| -> Result<RationalTime, String> {
+        #[allow(clippy::cast_possible_truncation)]
+        let frames = (time.as_seconds_f64() / frame.as_seconds_f64() + 1e-9).floor() as i64;
+        frame
+            .checked_mul_i64(frames)
+            .map_err(|error| error.to_string())
+    };
+    // A centred dissolve splits evenly, so it uses an even number of frames.
+    let centred = {
+        let most = whole_frames(
+            head.min(tail)
+                .checked_mul_i64(2)
+                .map_err(|e| e.to_string())?
+                .min(wanted),
+        )?;
+        #[allow(clippy::cast_possible_truncation)]
+        let frames = (most.as_seconds_f64() / frame.as_seconds_f64() + 1e-9).floor() as i64;
+        frame
+            .checked_mul_i64(frames - frames % 2)
+            .map_err(|e| e.to_string())?
+    };
+    let start = whole_frames(tail.min(wanted))?;
+    let end = whole_frames(head.min(wanted))?;
+    let longest = start.max(end);
+    // Centred when it is within a frame of the longest choice.
+    let best = if centred.is_positive()
+        && centred.checked_add(frame).map_err(|e| e.to_string())? >= longest
+    {
+        Some((centred, Centered))
+    } else if longest.is_positive() {
+        Some(if start >= end {
+            (start, StartAtCut)
+        } else {
+            (end, EndAtCut)
+        })
+    } else {
+        None
+    };
+    best.ok_or_else(|| {
+        "Not enough media for a dissolve: neither clip has spare frames beyond the cut. Trim a few frames off the end of the first clip or the start of the second, then try again."
+            .to_owned()
+    })
 }

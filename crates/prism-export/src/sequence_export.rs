@@ -216,7 +216,8 @@ pub fn plan_sequence_export(
             TrackKind::Video | TrackKind::Audio => {}
         }
     }
-    if video_tracks.is_empty() {
+    // An audio-only sequence (a podcast) exports over a black picture.
+    if video_tracks.is_empty() && audio_tracks.is_empty() && sequence.titles.is_empty() {
         return Err(ExportError::EmptyPlan);
     }
     Ok(SequenceExportPlan {

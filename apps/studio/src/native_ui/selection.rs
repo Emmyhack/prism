@@ -139,19 +139,28 @@ pub(super) fn delete_group(
     project: &Project,
     refs: Vec<ClipRef>,
     ripple: bool,
-) -> Result<Command, String> {
-    if ripple {
-        return Err("Ripple delete works on one clip; delete the selection instead".to_owned());
-    }
+) -> Result<Vec<Command>, String> {
     let sequence = project
         .sequences
         .values()
         .next()
         .ok_or("Open a sequence first")?;
-    Ok(Command::DeleteClips {
+    if ripple {
+        // Each clip closes its own gap on its own track, so clips cut at the
+        // same times on several tracks (two speakers) stay in sync.
+        return Ok(refs
+            .into_iter()
+            .map(|clip| Command::RippleDelete {
+                sequence_id: sequence.id,
+                track_id: clip.track_id,
+                clip_id: clip.clip_id,
+            })
+            .collect());
+    }
+    Ok(vec![Command::DeleteClips {
         sequence_id: sequence.id,
         clips: refs,
-    })
+    }])
 }
 
 /// `MoveClips` moving the group so the dragged clip starts at `target`.
@@ -237,7 +246,12 @@ impl NativeExportRuntime {
             let project = project.as_ref().ok_or("Open a project first")?;
             delete_group(project, refs, command == "timeline.ripple_delete")?
         };
-        self.commit_commands(ui, vec![operation], &format!("Delete {count} clips"))?;
+        let label = if command == "timeline.ripple_delete" {
+            format!("Ripple delete {count} clips")
+        } else {
+            format!("Delete {count} clips")
+        };
+        self.commit_commands(ui, operation, &label)?;
         ui.set_selected_clip_index(-1);
         ui.set_selected_clips("".into());
         self.update_inspector(ui);
@@ -342,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn group_move_and_delete_apply_to_the_selection_and_partners()
+    fn group_move_delete_and_ripple_apply_to_the_selection_and_partners()
     -> Result<(), Box<dyn std::error::Error>> {
         let mut project = project()?;
         // Both video clips: moving the second one to 4 s moves both by 1 s,
@@ -354,9 +368,14 @@ mod tests {
         assert_eq!(video_starts(&project), vec![s(1), s(4)]);
 
         let refs = group(&project, &text(&project, &[0, 1]), 0).ok_or("missing group")?;
-        assert!(delete_group(&project, refs.clone(), true).is_err());
-        let command = delete_group(&project, refs, false)?;
-        CommandEngine::execute_transaction(&mut project, "Delete selection", vec![command])?;
+        // Ripple delete closes each selected clip's gap on its own track.
+        let mut rippled = project.clone();
+        let commands = delete_group(&rippled, refs.clone(), true)?;
+        assert_eq!(commands.len(), refs.len(), "one ripple per clip");
+        CommandEngine::execute_transaction(&mut rippled, "Ripple delete selection", commands)?;
+        assert!(video_starts(&rippled).is_empty());
+        let commands = delete_group(&project, refs, false)?;
+        CommandEngine::execute_transaction(&mut project, "Delete selection", commands)?;
         assert!(video_starts(&project).is_empty());
         Ok(())
     }
