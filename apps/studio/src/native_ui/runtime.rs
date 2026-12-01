@@ -1429,7 +1429,7 @@ impl NativeExportRuntime {
                 self.program_preview.request_playback(
                     target.path,
                     target.source_time,
-                    self.frame_rate(),
+                    super::preview::source_frame_rate(self.frame_rate(), target.speed),
                     target.static_transform,
                     target.timeline_time,
                     target.titles,

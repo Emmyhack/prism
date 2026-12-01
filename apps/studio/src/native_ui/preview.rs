@@ -44,6 +44,21 @@ pub(super) struct ProgramPreviewTarget {
     pub(super) evaluated_transform: prism_project::ClipTransform,
     pub(super) titles: Vec<prism_project::Title>,
     pub(super) canvas: prism_project::SequenceCanvas,
+    /// The clip's speed; continuous playback reads its source at
+    /// [`source_frame_rate`].
+    pub(super) speed: RationalTime,
+}
+
+/// The rate at which a clip at `speed` steps through its source while the
+/// sequence plays at `frame_rate`: each sequence frame shows the nearest
+/// source frame, as export does.
+pub(super) fn source_frame_rate(frame_rate: RationalTime, speed: RationalTime) -> RationalTime {
+    if speed == prism_project::NORMAL_SPEED {
+        return frame_rate;
+    }
+    frame_rate
+        .checked_mul_ratio(prism_project::NORMAL_SPEED, speed)
+        .unwrap_or(frame_rate)
 }
 
 /// Resolves the topmost visible video clip under `time`, evaluating its
@@ -61,7 +76,7 @@ pub(super) fn program_preview_target(
         .filter(|track| track.visible && track.kind == TrackKind::Video)
         .flat_map(|track| &track.clips)
         .find_map(|clip| {
-            let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
+            let end = clip.timeline_end().ok()?;
             if time < clip.timeline_start || time >= end {
                 return None;
             }
@@ -69,12 +84,16 @@ pub(super) fn program_preview_target(
             let local_time = time.checked_sub(clip.timeline_start).ok()?;
             Some(ProgramPreviewTarget {
                 path: media_path(asset),
-                source_time: local_time.checked_add(clip.source_start).ok()?,
+                source_time: clip
+                    .source_start
+                    .checked_add(clip.source_span(local_time).ok()?)
+                    .ok()?,
                 timeline_time: time,
                 static_transform: clip.transform,
                 evaluated_transform: project.evaluate_clip_transform(clip, local_time),
                 titles: sequence.titles.clone(),
                 canvas,
+                speed: clip.speed,
             })
         })
 }
@@ -222,7 +241,7 @@ impl PreviewWorker {
                                 &mut incoming_stream,
                                 &blend.path,
                                 blend.time,
-                                request.frame_rate,
+                                blend.frame_rate,
                                 blend.static_transform,
                                 canvas,
                                 &decode_control,
@@ -747,4 +766,26 @@ pub(super) fn parse_timing(text: &str) -> Result<RationalTime, String> {
         return Err(invalid());
     }
     Ok(time)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::source_frame_rate;
+    use prism_timeline::RationalTime;
+
+    #[test]
+    fn re_timed_clips_step_through_their_source_at_rate_over_speed()
+    -> Result<(), prism_timeline::TimeError> {
+        let ntsc = RationalTime::new(30_000, 1_001)?;
+        assert_eq!(source_frame_rate(ntsc, RationalTime::from_integer(1)), ntsc);
+        assert_eq!(
+            source_frame_rate(ntsc, RationalTime::from_integer(2)),
+            RationalTime::new(15_000, 1_001)?
+        );
+        assert_eq!(
+            source_frame_rate(RationalTime::from_integer(30), RationalTime::new(1, 10)?),
+            RationalTime::from_integer(300)
+        );
+        Ok(())
+    }
 }

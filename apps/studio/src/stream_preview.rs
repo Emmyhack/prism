@@ -452,4 +452,89 @@ mod tests {
         );
         Ok(())
     }
+
+    /// Plays a 2x clip of a red-then-blue source through one decoder that
+    /// steps through the source at half the sequence rate.
+    #[test]
+    #[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+    fn a_re_timed_clip_plays_through_one_decoder_at_rate_over_speed()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (Some(ffmpeg), Some(ffprobe)) = (
+            std::env::var_os("PRISM_FFMPEG").map(PathBuf::from),
+            std::env::var_os("PRISM_FFPROBE").map(PathBuf::from),
+        ) else {
+            return Err("PRISM_FFMPEG and PRISM_FFPROBE are required".into());
+        };
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos();
+        let folder =
+            std::env::temp_dir().join(format!("prism-speed-stream-{}-{stamp}", std::process::id()));
+        std::fs::create_dir(&folder)?;
+        let path = folder.join("red-blue.mp4");
+        let status = Command::new(&ffmpeg)
+            .args(["-v", "error", "-y"])
+            .args(["-f", "lavfi", "-i", "color=c=red:s=320x180:r=30:d=1"])
+            .args(["-f", "lavfi", "-i", "color=c=blue:s=320x180:r=30:d=1"])
+            .args([
+                "-filter_complex",
+                "[0:v][1:v]concat=n=2:v=1[v]",
+                "-map",
+                "[v]",
+            ])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&path)
+            .status()?;
+        if !status.success() {
+            return Err("could not generate the source".into());
+        }
+        let control = StreamControl::default();
+        control.activate();
+        let speed = RationalTime::from_integer(2);
+        let sequence_rate = RationalTime::from_integer(30);
+        let rate = sequence_rate.checked_mul_ratio(RationalTime::from_integer(1), speed)?;
+        let canvas = prism_project::SequenceCanvas::new(320, 180)?;
+        let mut preview = StreamPreview::open(
+            &path,
+            RationalTime::ZERO,
+            rate,
+            prism_project::ClipTransform::default(),
+            canvas,
+            &ffmpeg,
+            &ffprobe,
+            control.clone(),
+            &control.request_token(),
+        )?;
+        let pid = control.pid().ok_or("Missing decoder process")?;
+        let redness = |frame: &DecodedVideoFrame| {
+            let centre = ((frame.height / 2 * frame.width + frame.width / 2) * 4) as usize;
+            i32::from(frame.rgba[centre]) - i32::from(frame.rgba[centre + 2])
+        };
+        // Sequence frame n plays source time n * speed / 30: red until the
+        // source reaches 1 s at sequence frame 15, then blue.
+        for n in 0..28_i64 {
+            let source = RationalTime::new(n, 30)?
+                .checked_mul_ratio(speed, RationalTime::from_integer(1))?;
+            assert!(
+                preview.reusable(
+                    &path,
+                    source,
+                    rate,
+                    prism_project::ClipTransform::default(),
+                    canvas
+                ) || n == 0
+            );
+            let (frame, _) = preview.frame(source)?;
+            let red = redness(&frame);
+            if n <= 13 {
+                assert!(red > 150, "frame {n} is red: {red}");
+            } else if n >= 16 {
+                assert!(red < -150, "frame {n} is blue: {red}");
+            }
+        }
+        assert_eq!(control.pid(), Some(pid), "one decoder for the whole clip");
+        drop(preview);
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
 }
