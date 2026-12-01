@@ -1245,6 +1245,7 @@ use snapping::Drag;
 mod preview;
 mod project;
 mod project_edit;
+mod recent;
 mod runtime;
 mod runtime_edit;
 mod runtime_timeline;

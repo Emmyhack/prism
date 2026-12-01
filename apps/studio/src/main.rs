@@ -6,6 +6,7 @@
 mod edit_shortcuts;
 #[allow(clippy::panic, clippy::unwrap_used)]
 mod native_ui;
+mod recent_projects;
 mod stream_preview;
 mod view_preferences;
 
