@@ -7,8 +7,96 @@ use prism_commands::Command;
 use prism_core::TrackId;
 use prism_project::TrackKind;
 use slint::Model;
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+use slint::platform::{PointerEventButton, WindowEvent};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn click(window: &MinimalSoftwareWindow, x: f32, y: f32, button: PointerEventButton) {
+    let position = slint::LogicalPosition::new(x, y);
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed { position, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    draw(window);
+}
+
+fn draw(window: &MinimalSoftwareWindow) {
+    let (width, height) = (1440_u32, 900_u32);
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
+    window.request_redraw();
+    window.draw_if_needed(|renderer| {
+        renderer.render(buffer.make_mut_slice(), width as usize);
+    });
+    if let Some(directory) = std::env::var_os("PRISM_UI_SNAPSHOTS") {
+        use std::io::Write;
+        let path = std::path::Path::new(&directory).join("TIMELINE_CLICKS-1440.ppm");
+        if let Ok(mut file) = std::fs::File::create(path) {
+            let _ = write!(file, "P6\n{width} {height}\n255\n");
+            let _ = file.write_all(buffer.as_bytes());
+        }
+    }
+}
+
+/// Real pointer clicks on the timeline: the right-click menu sits above each
+/// clip but must let left clicks through, and opening it must not change the
+/// selection.
+fn timeline_clicks(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    // Split the single V1 clip in half so the lane holds two clips.
+    let depth = runtime.undo.borrow().len();
+    assert_eq!(ui.get_timeline_clips().row_count(), 1);
+    ui.set_selected_clip_index(0);
+    ui.invoke_seek(0.5);
+    ui.invoke_command_invoked("timeline.split".into());
+    assert_eq!(
+        ui.get_timeline_clips().row_count(),
+        2,
+        "{}",
+        ui.get_feedback()
+    );
+    window.set_size(slint::PhysicalSize::new(1440, 900));
+    ui.set_active_workspace("EDIT".into());
+    ui.set_layout_preset("Editing".into());
+    ui.set_inspector_open(true);
+    ui.set_active_tool("V".into());
+    ui.set_timeline_zoom(1.0);
+    ui.set_timeline_offset(0.0);
+    ui.set_selected_clip_index(-1);
+    draw(window);
+    // At 1440 × 900 the V1 lane spans y 575–625 and the timeline runs from
+    // x ≈ 404 to 1390, so the halves meet near x 897 (TIMELINE_CLICKS
+    // snapshot). Clicking each clip's middle also guards against a trim
+    // handle covering it.
+    let (first, second, lane) = (650.0, 1143.0, 600.0);
+    click(window, second, lane, PointerEventButton::Left);
+    assert_eq!(ui.get_selected_clip_index(), 1, "left click selects a clip");
+    click(window, first, lane, PointerEventButton::Left);
+    assert_eq!(ui.get_selected_clip_index(), 0);
+    click(window, second, lane, PointerEventButton::Right);
+    assert_eq!(
+        ui.get_selected_clip_index(),
+        0,
+        "opening the menu does not select"
+    );
+    // Dismiss the menu by clicking empty timeline, then clicks work again.
+    click(window, 700.0, 760.0, PointerEventButton::Left);
+    draw(window);
+    click(window, second, lane, PointerEventButton::Left);
+    assert_eq!(
+        ui.get_selected_clip_index(),
+        1,
+        "clips take clicks once the menu closes"
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    ui.set_selected_clip_index(-1);
+    Ok(())
+}
 
 /// Tracks are named per kind and stacked like other editors, and the Mixer
 /// uses the same names; Move Track Up follows the screen.
@@ -101,6 +189,11 @@ fn track_names_and_order(ui: &PrismStudio, runtime: &NativeExportRuntime) -> Tes
     Ok(())
 }
 
-pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+pub(super) fn exercise(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    timeline_clicks(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }
