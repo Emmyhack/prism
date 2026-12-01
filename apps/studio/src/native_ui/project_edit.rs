@@ -265,18 +265,10 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         .map(|s| {
             s.tracks
                 .iter()
-                .enumerate()
-                .map(|(index, track)| TrackItem {
-                    name: format!(
-                        "{}{}",
-                        if track.kind == TrackKind::Audio {
-                            "A"
-                        } else {
-                            "V"
-                        },
-                        index + 1
-                    )
-                    .into(),
+                .zip(super::track_layout::placements(&s.tracks))
+                .map(|(track, placement)| TrackItem {
+                    name: placement.name.into(),
+                    display_row: i32::try_from(placement.row).unwrap_or(i32::MAX),
                     audio: track.kind == TrackKind::Audio,
                     locked: track.locked,
                     muted: track.muted,
@@ -290,6 +282,12 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         })
         .unwrap_or_default();
     ui.set_tracks(slint::ModelRc::new(slint::VecModel::from(tracks)));
+    ui.set_video_track_count(
+        sequence
+            .map(|s| super::track_layout::video_count(&s.tracks))
+            .and_then(|count| i32::try_from(count).ok())
+            .unwrap_or(0),
+    );
     super::mixer::apply_mixer(ui, project);
     ui.set_sequence_name(sequence.map_or("Main sequence", |s| s.name.as_str()).into());
     let frame_rate = sequence

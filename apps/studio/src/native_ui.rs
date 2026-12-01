@@ -1240,6 +1240,7 @@ mod mixer;
 mod selection;
 mod snapping;
 mod targeting;
+mod track_layout;
 use snapping::Drag;
 mod preview;
 mod project;
@@ -1263,6 +1264,8 @@ use project_edit::{bind_editor_callbacks, insert_media_into_project, insert_vide
 pub use preview::NativeUiError;
 pub use project_edit::launch;
 
+#[cfg(test)]
+mod familiarity_tests;
 #[cfg(test)]
 mod link_edit_tests;
 #[cfg(test)]

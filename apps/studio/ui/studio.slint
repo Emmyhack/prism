@@ -1,4 +1,4 @@
-import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
 
 export struct TimelineClipItem {
     name: string, source-path: string, start-ratio: float, width-ratio: float, row: int, audio: bool,
@@ -11,7 +11,8 @@ export global ContextHelp { in-out property <string> text; }
 export struct TimelineTransitionItem { ratio: float, width-ratio: float, row: int }
 export struct MediaCard { index: int, name: string, frame: image, has-frame: bool, status: string, offline: bool, file-size: string, uses: int }
 export struct HistoryItem { label: string, applied: bool }
-export struct TrackItem { name: string, audio: bool, locked: bool, muted: bool, visible: bool, targeted: bool, solo: bool, level: float, hold: float }
+// display-row is the screen row: video tracks above V1, audio tracks below.
+export struct TrackItem { name: string, display-row: int, audio: bool, locked: bool, muted: bool, visible: bool, targeted: bool, solo: bool, level: float, hold: float }
 // One audio track in the Mixer tab; levels are 0-1 on a -60 to 0 dBFS scale.
 export struct MixerTrackItem { track-index: int, name: string, gain-db: string, pan: string, muted: bool, solo: bool, level: float, hold: float, clipped: bool }
 export struct LumaScopeColumn { low: float, high: float }
@@ -91,6 +92,9 @@ component Action inherits Rectangle {
     Image { visible: root.icon-only || root.with-icon; source: root.icon; x: root.icon-only ? (parent.width - 18px) / 2 : root.trailing-icon ? parent.width - 26px : 8px; y: (parent.height - 18px) / 2; width: 18px; height: 18px; image-fit: contain; colorize: !root.enabled ? #656570 : root.primary ? #17141f : root.active ? #c6bdff : #d8d8e0; }
     Text { visible: !root.icon-only; x: root.with-icon ? (root.trailing-icon ? 8px : 32px) : 0px; width: parent.width - (root.with-icon ? 40px : 0px); overflow: elide; text: root.label; color: !root.enabled ? #656570 : root.primary ? #17141f : root.active ? #c6bdff : #d8d8e0; font-size: 12px; font-weight: root.primary ? 600 : 400; horizontal-alignment: root.with-icon ? left : center; vertical-alignment: center; }
     hit := TouchArea { changed has-hover => { ContextHelp.text = self.has-hover ? root.hint : ""; } enabled: root.enabled; clicked => { button-focus.focus(); root.clicked(); } }
+    // Hover tooltip naming the action and its key, as other editors show;
+    // icon buttons always get one, text buttons only when they have a hint.
+    if root.icon-only || root.hint != "" : Tooltip { text: @markdown("\{root.hint != "" ? root.hint : root.label}"); }
     forward-focus: button-focus;
     button-focus := FocusScope { x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
         key-pressed(event) => { if event.text == Key.Space || event.text == Key.Return { root.clicked(); return accept; } return reject; }
@@ -154,6 +158,27 @@ component WaveformStrip inherits Rectangle {
         background: #69aa98;
     }
     if root.peaks.length == 0 : Text { text: "Preparing waveform…"; color: #71857f; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// Right-click menu for a media item in the browser. Place it last so it sits
+// above the item's click area; it only takes right clicks.
+component MediaMenu {
+    in property <bool> offline;
+    in property <int> uses;
+    callback run(string);
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: "Insert at Playhead"; enabled: !root.offline; activated => { root.run("source.insert"); } }
+            MenuItem { title: "Overwrite at Playhead"; enabled: !root.offline; activated => { root.run("source.overwrite"); } }
+            MenuItem { title: "Append to Sequence"; enabled: !root.offline; activated => { root.run("source.append"); } }
+            MenuSeparator { }
+            MenuItem { title: "Find in Timeline"; enabled: root.uses > 0; activated => { root.run("media.find_timeline"); } }
+            MenuItem { title: "Relink Media…"; activated => { root.run("media.relink_source"); } }
+            MenuItem { title: "Generate Proxy"; enabled: !root.offline; activated => { root.run("media.generate_proxy"); } }
+            MenuSeparator { }
+            MenuItem { title: "Import…"; activated => { root.run("project.import_media"); } }
+        }
+    }
 }
 
 export component PrismStudio inherits Window {
@@ -233,6 +258,8 @@ export component PrismStudio inherits Window {
     // Set on pointer down when Shift, Ctrl or Cmd extends the selection.
     in-out property <bool> extend-selection;
     in property <[TrackItem]> tracks;
+    // Video tracks come first on screen; audio starts at this row.
+    in property <int> video-track-count;
     // Targeted track IDs, comma-separated; view state saved with the workspace.
     in-out property <string> track-targets;
     in-out property <length> monitor-height: 330px;
@@ -350,6 +377,136 @@ export component PrismStudio inherits Window {
     callback mixer-action(int, string, string);
     in-out property <string> clip-fade-in: "0";
     in-out property <string> clip-fade-out: "0";
+
+    // Studio is dark throughout; the standard widgets (menus, scroll bars) follow.
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    function open-palette() { root.palette-open = true; root.palette-query = ""; root.palette-filter(); palette-search.focus(); }
+    function show-panel(tab: string) { root.active-workspace = "EDIT"; root.inspector-tab = tab; root.inspector-open = true; }
+    // Runs a command on a right-clicked clip: selects it first unless it is
+    // already part of the selection, so a multi-clip selection is kept.
+    function clip-command(index: int, in-selection: bool, command: string) {
+        if !in-selection && root.selected-clip-index != index { root.selected-clip-index = index; root.clip-selected(index); }
+        if command != "" { root.command-invoked(command); }
+    }
+    // Runs a command on a right-clicked media item after making it the source.
+    function media-command(index: int, name: string, command: string) {
+        if root.selected-media-index != index { root.selected-media-index = index; root.selected-media = name; root.media-selected(index); }
+        if command != "" { root.command-invoked(command); }
+    }
+    function show-browser(tab: string) { root.active-workspace = "EDIT"; root.browser-tab = tab; }
+
+    // The standard editor menus (File, Edit, Clip, Sequence, Markers, Playback,
+    // View, Window, Help). Native on macOS. Every item runs an existing command.
+    // Only ⌘ shortcuts that text fields never need are bound here, because the
+    // menu bar sees keys before any widget; undo, redo and the clipboard keys
+    // stay with the focused field first.
+    MenuBar {
+        Menu { title: "File";
+            MenuItem { title: "New Project"; shortcut: @keys(Control + N); activated => { root.command-invoked("project.new"); } }
+            MenuItem { title: "Open Project…"; shortcut: @keys(Control + O); activated => { root.command-invoked("project.open"); } }
+            MenuSeparator { }
+            MenuItem { title: "Save"; shortcut: @keys(Control + S); enabled: root.has-project; activated => { root.command-invoked("project.save"); } }
+            MenuItem { title: "Save As…"; shortcut: @keys(Control + Shift + S); enabled: root.has-project; activated => { root.command-invoked("project.save_as"); } }
+            MenuItem { title: "Recover Latest Autosave…"; enabled: root.recovery-count > 0; activated => { root.command-invoked("recovery.recover_latest"); } }
+            MenuSeparator { }
+            MenuItem { title: "Import…"; shortcut: @keys(Control + I); activated => { root.command-invoked("project.import_media"); } }
+            MenuItem { title: "Relink Media…"; enabled: root.selected-media-index >= 0; activated => { root.command-invoked("media.relink_source"); } }
+            MenuSeparator { }
+            MenuItem { title: "Export Media…"; enabled: root.has-project; activated => { root.active-workspace = "EXPORT"; } }
+        }
+        Menu { title: "Edit";
+            MenuItem { title: "Undo"; enabled: root.can-undo; activated => { root.command-invoked("edit.undo"); } }
+            MenuItem { title: "Redo"; enabled: root.can-redo; activated => { root.command-invoked("edit.redo"); } }
+            MenuSeparator { }
+            MenuItem { title: "Cut"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.cut"); } }
+            MenuItem { title: "Copy"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.copy"); } }
+            MenuItem { title: "Paste"; enabled: root.clip-count > 0 || root.has-project; activated => { root.command-invoked("timeline.paste"); } }
+            MenuItem { title: "Paste Insert"; enabled: root.has-project; activated => { root.command-invoked("timeline.paste_insert"); } }
+            MenuSeparator { }
+            MenuItem { title: "Clear"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.delete"); } }
+            MenuItem { title: "Ripple Delete"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.ripple_delete"); } }
+            MenuItem { title: "Duplicate"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.duplicate"); } }
+            MenuSeparator { }
+            MenuItem { title: "Keyboard Shortcuts…"; activated => { root.active-workspace = "EDIT"; root.command-invoked("view.shortcuts"); } }
+        }
+        Menu { title: "Clip";
+            MenuItem { title: "Match Frame"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("source.match_frame"); } }
+            MenuItem { title: "Move Track Up"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_up"); } }
+            MenuItem { title: "Move Track Down"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_down"); } }
+            MenuSeparator { }
+            MenuItem { title: "Reset Transform"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("timeline.reset_transform"); } }
+            MenuItem { title: "Add Keyframe"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.set_keyframe"); } }
+            MenuItem { title: "Delete Keyframe"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.delete_keyframe"); } }
+            MenuSeparator { }
+            Menu { title: "Linked Audio and Video";
+                MenuItem { title: "Split Both at Playhead"; enabled: root.can-edit-av; activated => { root.command-invoked("timeline.split_av"); } }
+                MenuItem { title: "Delete Both"; enabled: root.can-edit-av; activated => { root.command-invoked("timeline.delete_av"); } }
+                MenuItem { title: "Ripple Delete Both"; enabled: root.can-edit-av; activated => { root.command-invoked("timeline.ripple_delete_av"); } }
+            }
+        }
+        Menu { title: "Sequence";
+            MenuItem { title: "Add Edit"; shortcut: @keys(Control + K); enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.split"); } }
+            MenuItem { title: "Add Edit to All Tracks"; shortcut: @keys(Control + Shift + K); enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.split_all"); } }
+            MenuItem { title: root.selected-has-transition ? "Remove Cross Dissolve" : "Apply Cross Dissolve"; enabled: root.selected-clip-index >= 0 && root.selected-has-next; activated => { root.command-invoked("timeline.toggle_dissolve"); } }
+            MenuItem { title: "Add Title"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_title"); } }
+            MenuSeparator { }
+            MenuItem { title: "Snapping"; checked: root.snap-enabled; activated => { root.command-invoked("timeline.toggle_snap"); } }
+            MenuItem { title: "Zoom In"; activated => { root.command-invoked("view.zoom_in"); } }
+            MenuItem { title: "Zoom Out"; activated => { root.command-invoked("view.zoom_out"); } }
+            MenuItem { title: "Zoom to Sequence"; activated => { root.command-invoked("timeline.fit"); } }
+        }
+        Menu { title: "Markers";
+            MenuItem { title: "Mark In"; enabled: root.source-ready; activated => { root.command-invoked("source.mark_in"); } }
+            MenuItem { title: "Mark Out"; enabled: root.source-ready; activated => { root.command-invoked("source.mark_out"); } }
+            MenuItem { title: "Clear In and Out"; enabled: root.source-ready; activated => { root.command-invoked("source.clear_marks"); } }
+            MenuSeparator { }
+            MenuItem { title: "Add Marker"; enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.add_marker"); } }
+            MenuItem { title: "Delete Marker"; enabled: root.selected-marker-index >= 0; activated => { root.command-invoked("timeline.delete_marker"); } }
+            MenuItem { title: "Show Markers"; activated => { root.show-browser("Markers"); } }
+        }
+        Menu { title: "Playback";
+            MenuItem { title: root.playing ? "Stop" : "Play"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.play_pause"); } }
+            MenuSeparator { }
+            MenuItem { title: "Step Back One Frame"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.step_backward"); } }
+            MenuItem { title: "Step Forward One Frame"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.step_forward"); } }
+            MenuItem { title: "Go to Previous Edit"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.previous_edit"); } }
+            MenuItem { title: "Go to Next Edit"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.next_edit"); } }
+            MenuItem { title: "Go to Start"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.start"); } }
+            MenuItem { title: "Go to End"; enabled: root.clip-count > 0; activated => { root.command-invoked("playback.end"); } }
+        }
+        Menu { title: "View";
+            MenuItem { title: "Command Palette…"; shortcut: @keys(Control + Shift + P); activated => { root.open-palette(); } }
+            MenuSeparator { }
+            MenuItem { title: "Safe Margins"; checked: root.show-safe-guides; activated => { root.show-safe-guides = !root.show-safe-guides; } }
+            MenuItem { title: "Scope Overlay on Program"; checked: root.show-monitor-scope; activated => { root.show-monitor-scope = !root.show-monitor-scope; } }
+            MenuItem { title: "Use Proxies"; checked: root.proxy-active; enabled: root.proxy-status == "AVAILABLE"; activated => { root.command-invoked("media.toggle_proxy"); } }
+        }
+        Menu { title: "Window";
+            Menu { title: "Workspaces";
+                MenuItem { title: "Editing"; checked: root.layout-preset == "Editing"; activated => { root.active-workspace = "EDIT"; root.layout-preset = "Editing"; } }
+                MenuItem { title: "Assembly"; checked: root.layout-preset == "Assembly"; activated => { root.active-workspace = "EDIT"; root.layout-preset = "Assembly"; } }
+                MenuSeparator { }
+                MenuItem { title: "Save Layout"; enabled: root.has-project; activated => { root.command-invoked("view.save_layout"); } }
+                MenuItem { title: "Reset Layout"; activated => { root.command-invoked("view.reset"); } }
+            }
+            MenuSeparator { }
+            MenuItem { title: "Home"; checked: root.active-workspace == "HOME"; activated => { root.active-workspace = "HOME"; } }
+            MenuItem { title: "Import"; checked: root.active-workspace == "IMPORT"; activated => { root.active-workspace = "IMPORT"; } }
+            MenuItem { title: "Edit"; checked: root.active-workspace == "EDIT"; activated => { root.active-workspace = "EDIT"; } }
+            MenuItem { title: "Export"; checked: root.active-workspace == "EXPORT"; activated => { root.active-workspace = "EXPORT"; } }
+            MenuSeparator { }
+            MenuItem { title: "Media"; activated => { root.show-browser("Media"); } }
+            MenuItem { title: "Inspector"; checked: root.inspector-open && root.inspector-tab == "Properties"; activated => { root.show-panel("Properties"); } }
+            MenuItem { title: "Audio Mixer"; checked: root.inspector-open && root.inspector-tab == "Mixer"; activated => { root.show-panel("Mixer"); } }
+            MenuItem { title: "Scopes"; checked: root.inspector-open && root.inspector-tab == "Scopes"; activated => { root.active-workspace = "EDIT"; root.command-invoked("view.scopes"); } }
+            MenuItem { title: "History"; checked: root.inspector-open && root.inspector-tab == "History"; activated => { root.show-panel("History"); } }
+            MenuItem { title: "Background Jobs"; checked: root.inspector-open && root.inspector-tab == "Jobs"; activated => { root.show-panel("Jobs"); } }
+        }
+        Menu { title: "Help";
+            MenuItem { title: "Keyboard Shortcuts"; activated => { root.active-workspace = "EDIT"; root.command-invoked("view.shortcuts"); } }
+            MenuItem { title: "Find an Action…"; activated => { root.open-palette(); } }
+        }
+    }
 
     forward-focus: keyboard;
     keyboard := FocusScope {
@@ -471,6 +628,7 @@ export component PrismStudio inherits Window {
                                     Text { x: 12px; y: 138px; width: parent.width - 24px; text: item.name; color: #d9cfdf; font-size: 11px; overflow: elide; }
                                     Text { x: 12px; y: 158px; text: item.offline ? "OFFLINE / RELINK SOURCE" : item.file-size + " · " + item.uses + " uses"; color: item.offline ? #d3a577 : #87798f; font-size: 8px; }
                                     TouchArea { clicked => { root.selected-media-index = item.index; root.selected-media = item.name; root.media-selected(item.index); } }
+                                    MediaMenu { width: parent.width; height: parent.height; offline: item.offline; uses: item.uses; run(command) => { root.media-command(item.index, item.name, command); } }
                                 }
                                 if root.media-cards.length == 0 : Text { y: 40px; width: parent.width; text: "No matching footage"; color: #8a8096; horizontal-alignment: center; }
                             }
@@ -587,6 +745,7 @@ export component PrismStudio inherits Window {
                                                         Text { x: 56px; width: parent.width - 87px; text: item.name; color: #d0cddd; overflow: elide; font-size: 10px; vertical-alignment: center; }
                                                         Text { x: parent.width - 27px; text: item.offline ? "!" : item.uses + "×"; color: item.offline ? #d3a577 : #717185; font-size: 7px; vertical-alignment: center; }
                                                         media-hit := TouchArea { clicked => { root.selected-media-index = item.index; root.selected-media = item.name; root.media-selected(item.index); } }
+                                                        MediaMenu { width: parent.width; height: parent.height; offline: item.offline; uses: item.uses; run(command) => { root.media-command(item.index, item.name, command); } }
                                                     }
                                                     if root.media-count > 0 && root.media-cards.length == 0 : Text { height: 40px; text: "No matches"; color: #81758f; horizontal-alignment: center; }
                                                 } }
@@ -644,8 +803,8 @@ export component PrismStudio inherits Window {
                                     VerticalLayout { spacing: 0px;
                                         PanelBar { title: root.sequence-name; detail: root.clip-count + " CLIPS"; }
                                         HorizontalLayout { height: 36px; padding-left: 10px; padding-right: 8px; spacing: 5px; padding-top: 4px; padding-bottom: 4px;
-                                            Text { text: root.timecode; color: #b5a9f4; font-size: 11px; font-family: "monospace"; vertical-alignment: center; }
-                                            Text { text: root.active-tool + "  /  SNAP " + (root.snap-enabled ? "ON" : "OFF"); color: root.snap-enabled ? #7fb99b : #777384; font-size: 9px; vertical-alignment: center; }
+                                            // Playhead timecode, large at the top left as in other editors.
+                                            Text { text: root.timecode; color: #c4b3f8; font-size: 17px; font-family: "monospace"; vertical-alignment: center; }
                                             Rectangle { horizontal-stretch: 1; }
                                             Action { width: 28px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/marker.svg"); label: "Add marker"; hint: "Add marker · M"; quiet: true; clicked => { root.command-invoked("timeline.add_marker"); } }
                                             Action { width: 38px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/magnet.svg"); label: "Snapping"; hint: "Toggle snapping · S"; active: root.snap-enabled; quiet: true; clicked => { root.command-invoked("timeline.toggle_snap"); } }
@@ -656,19 +815,38 @@ export component PrismStudio inherits Window {
                                         }
                                         ScrollView { vertical-stretch: 1;
                                             HorizontalLayout { spacing: 0px; min-height: Math.max(180px, root.tracks.length * 60px + 28px);
-                                                Rectangle { width: 86px; background: #25252d;
-                                                    VerticalLayout { spacing: 1px;
-                                                        Rectangle { height: 28px; background: #292931; Text { text: "TRACKS"; color: #69697e; font-size: 8px; horizontal-alignment: center; vertical-alignment: center; } }
-                                                        for track[index] in root.tracks : Rectangle { height: 59px; background: #27272f;
-                                                            Text { x: 8px; y: 7px; text: track.name; color: track.audio ? #81bdac : #b6a9e5; font-size: 11px; }
-                                                            if track.audio : Action { x: 28px; y: 3px; width: 24px; height: 21px; label: "S"; hint: track.solo ? "Stop soloing this track" : "Solo this track"; active: track.solo; quiet: true; clicked => { root.track-action(index, "solo"); } }
-                                                            if track.audio : LevelMeter { x: 7px; y: 55px; width: parent.width - 14px; height: 3px; level: track.level; hold: track.hold; }
-                                                            Action { x: 54px; y: 3px; width: 26px; height: 21px; label: "T"; hint: track.targeted ? "Stop targeting this track" : "Target this track for source edits and paste"; active: track.targeted; enabled: !track.locked; quiet: true; clicked => { root.track-action(index, "target"); } }
-                                                            Action { x: 7px; y: 29px; width: 32px; height: 23px; icon-only: true; icon: track.locked ? @image-url("../../../assets/icons/lock.svg") : @image-url("../../../assets/icons/unlock.svg"); label: "Track lock"; hint: track.locked ? "Unlock track" : "Lock track"; active: track.locked; quiet: true; clicked => { root.track-action(index, "lock"); } }
-                                                            Action { x: 43px; y: 29px; width: 32px; height: 23px; icon-only: !track.audio; icon: track.visible ? @image-url("../../../assets/icons/eye.svg") : @image-url("../../../assets/icons/eye-off.svg"); label: track.audio ? "M" : "Video output"; hint: track.audio ? "Mute track" : "Toggle video output"; active: track.audio ? track.muted : !track.visible; quiet: true; clicked => { root.track-action(index, track.audio ? "mute" : "visible"); } }
+                                                // Track headers, stacked like other editors: video tracks above V1, audio below.
+                                                Rectangle { width: 120px; background: #25252d;
+                                                    Rectangle { y: 0px; height: 28px; background: #292931; Text { x: 10px; text: "TRACKS"; color: #69697e; font-size: 8px; vertical-alignment: center; } }
+                                                    for track[index] in root.tracks : Rectangle { y: 28px + track.display-row * 60px; height: 59px; background: #27272f;
+                                                        // Clicking the track name targets it for source edits and paste, as in Premiere.
+                                                        Rectangle { x: 6px; y: 6px; width: 34px; height: 24px; border-radius: 3px;
+                                                            background: track.targeted ? (track.audio ? #2e6a5c : #5a4a8c) : name-hit.has-hover && !track.locked ? #34343e : transparent;
+                                                            border-width: 1px; border-color: track.targeted ? (track.audio ? #6fc4ad : #b4a0f2) : #3d3d48;
+                                                            Text { text: track.name; color: track.targeted ? #ffffff : track.audio ? #81bdac : #b6a9e5; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                                            name-hit := TouchArea { enabled: !track.locked; clicked => { root.track-action(index, "target"); } }
+                                                            Tooltip { text: @markdown("\{track.locked ? "Unlock the track to target it" : track.targeted ? "Stop targeting this track" : "Target this track for source edits and paste"}"); }
+                                                            accessible-role: button; accessible-label: "Target " + track.name;
                                                         }
-                                                        Rectangle { vertical-stretch: 1; }
+                                                        Action { x: 44px; y: 6px; width: 24px; height: 24px; icon-only: true; icon: track.locked ? @image-url("../../../assets/icons/lock.svg") : @image-url("../../../assets/icons/unlock.svg"); label: "Track lock"; hint: track.locked ? "Unlock track" : "Lock track"; active: track.locked; quiet: true; clicked => { root.track-action(index, "lock"); } }
+                                                        if !track.audio : Action { x: 70px; y: 6px; width: 24px; height: 24px; icon-only: true; icon: track.visible ? @image-url("../../../assets/icons/eye.svg") : @image-url("../../../assets/icons/eye-off.svg"); label: "Toggle track output"; hint: track.visible ? "Hide this track in the output" : "Show this track in the output"; active: !track.visible; quiet: true; clicked => { root.track-action(index, "visible"); } }
+                                                        if track.audio : Action { x: 70px; y: 6px; width: 22px; height: 24px; label: "M"; hint: track.muted ? "Unmute track" : "Mute track"; active: track.muted; quiet: true; clicked => { root.track-action(index, "mute"); } }
+                                                        if track.audio : Action { x: 94px; y: 6px; width: 22px; height: 24px; label: "S"; hint: track.solo ? "Stop soloing this track" : "Solo this track"; active: track.solo; quiet: true; clicked => { root.track-action(index, "solo"); } }
+                                                        if track.audio : LevelMeter { x: 6px; y: 40px; width: parent.width - 12px; height: 5px; level: track.level; hold: track.hold; }
+                                                        ContextMenuArea {
+                                                            Menu {
+                                                                MenuItem { title: track.locked ? "Unlock Track" : "Lock Track"; activated => { root.track-action(index, "lock"); } }
+                                                                MenuItem { title: track.targeted ? "Stop Targeting" : "Target Track"; enabled: !track.locked; activated => { root.track-action(index, "target"); } }
+                                                                if !track.audio : MenuItem { title: track.visible ? "Hide Track Output" : "Show Track Output"; activated => { root.track-action(index, "visible"); } }
+                                                                if track.audio : MenuItem { title: track.muted ? "Unmute Track" : "Mute Track"; activated => { root.track-action(index, "mute"); } }
+                                                                if track.audio : MenuItem { title: track.solo ? "Unsolo Track" : "Solo Track"; activated => { root.track-action(index, "solo"); } }
+                                                                MenuSeparator { }
+                                                                MenuItem { title: "Move Track Up"; activated => { root.track-action(index, "raise"); } }
+                                                                MenuItem { title: "Move Track Down"; activated => { root.track-action(index, "lower"); } }
+                                                            }
+                                                        }
                                                     }
+                                                    if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: 27px + root.video-track-count * 60px; height: 2px; background: #4a4a58; }
                                                 }
                                                 Rectangle { horizontal-stretch: 1; background: #1c1c23; clip: true;
                                                     Rectangle { x: 0px; y: 0px; width: parent.width; height: 28px; background: #292931;
@@ -679,11 +857,12 @@ export component PrismStudio inherits Window {
                                                             TouchArea { clicked => { keyboard.focus(); root.selected-marker-index = index; root.marker-label = marker.label; root.seek(marker.ratio); } }
                                                         }
                                                     }
-                                                    for track[index] in root.tracks : Rectangle { y: 28px + index * 60px; width: parent.width; height: 59px; background: track.audio ? #202827 : #22222b; border-width: 1px; border-color: #30303a; }
+                                                    for track[index] in root.tracks : Rectangle { y: 28px + track.display-row * 60px; width: parent.width; height: 59px; background: track.audio ? #202827 : #22222b; border-width: 1px; border-color: #30303a; }
+                                                    if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: 27px + root.video-track-count * 60px; width: parent.width; height: 2px; background: #4a4a58; }
                                                     for tick in [0,1,2,3,4,5] : Rectangle { x: tick * (parent.width - 1px) / 5; y: 28px; width: 1px; height: parent.height - 28px; background: #30303a; }
                                                     TouchArea { clicked => { keyboard.focus(); root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); } moved => { if self.pressed { root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom); } } }
                                                     for clip[index] in root.timeline-clips : Rectangle {
-                                                        x: parent.width * (clip.start-ratio - root.timeline-offset) * root.timeline-zoom; y: 32px + clip.row * 60px;
+                                                        x: parent.width * (clip.start-ratio - root.timeline-offset) * root.timeline-zoom; y: 32px + root.tracks[clip.row].display-row * 60px;
                                                         width: Math.max(3px, parent.width * clip.width-ratio * root.timeline-zoom - 2px); height: 51px; clip: true; border-radius: 3px;
                                                         background: root.selected-clip-index == index || root.selected-companion-index == index || clip.selected ? (clip.audio ? #477d70 : #756099) : clip.audio ? #315e53 : #4f436a;
                                                         border-width: 1px; border-color: root.selected-clip-index == index || root.selected-companion-index == index || clip.selected ? #decef6 : clip.audio ? #539a85 : #8d73ad;
@@ -704,8 +883,28 @@ export component PrismStudio inherits Window {
                                                         clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
                                                         TouchArea { width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "in", parent.width / 1px / clip.width-ratio); } } }
                                                         TouchArea { x: parent.width - 7px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, "out", parent.width / 1px / clip.width-ratio); } } }
+                                                        // Right-click menu; left clicks pass through to the clip below.
+                                                        ContextMenuArea {
+                                                            Menu {
+                                                                MenuItem { title: "Cut"; activated => { root.clip-command(index, clip.selected, "timeline.cut"); } }
+                                                                MenuItem { title: "Copy"; activated => { root.clip-command(index, clip.selected, "timeline.copy"); } }
+                                                                MenuItem { title: "Clear"; activated => { root.clip-command(index, clip.selected, "timeline.delete"); } }
+                                                                MenuItem { title: "Ripple Delete"; activated => { root.clip-command(index, clip.selected, "timeline.ripple_delete"); } }
+                                                                MenuSeparator { }
+                                                                MenuItem { title: "Add Edit at Playhead"; activated => { root.clip-command(index, clip.selected, "timeline.split"); } }
+                                                                MenuItem { title: "Duplicate"; activated => { root.clip-command(index, clip.selected, "timeline.duplicate"); } }
+                                                                MenuItem { title: "Apply or Remove Cross Dissolve"; activated => { root.clip-command(index, clip.selected, "timeline.toggle_dissolve"); } }
+                                                                MenuSeparator { }
+                                                                MenuItem { title: "Match Frame"; activated => { root.clip-command(index, clip.selected, "source.match_frame"); } }
+                                                                MenuItem { title: "Move Track Up"; activated => { root.clip-command(index, clip.selected, "timeline.track_up"); } }
+                                                                MenuItem { title: "Move Track Down"; activated => { root.clip-command(index, clip.selected, "timeline.track_down"); } }
+                                                                if !clip.audio : MenuItem { title: "Reset Transform"; activated => { root.clip-command(index, clip.selected, "timeline.reset_transform"); } }
+                                                                MenuSeparator { }
+                                                                MenuItem { title: "Properties…"; activated => { root.clip-command(index, clip.selected, ""); root.show-panel("Properties"); root.inspector-section = "Clip"; } }
+                                                            }
+                                                        }
                                                     }
-                                                    for transition in root.timeline-transitions : Rectangle { x: parent.width * (transition.ratio - transition.width-ratio / 2 - root.timeline-offset) * root.timeline-zoom; y: 36px + transition.row * 60px; width: Math.max(14px, parent.width * transition.width-ratio * root.timeline-zoom); height: 15px; border-radius: 2px; background: #b48b4dcc; border-width: 1px; border-color: #e2bd72; Text { text: "D"; color: #211a12; font-size: 8px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }
+                                                    for transition in root.timeline-transitions : Rectangle { x: parent.width * (transition.ratio - transition.width-ratio / 2 - root.timeline-offset) * root.timeline-zoom; y: 36px + root.tracks[transition.row].display-row * 60px; width: Math.max(14px, parent.width * transition.width-ratio * root.timeline-zoom); height: 15px; border-radius: 2px; background: #b48b4dcc; border-width: 1px; border-color: #e2bd72; Text { text: "D"; color: #211a12; font-size: 8px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; } }
                                                     Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: 0px; width: 1px; height: parent.height; background: #c4b3f8; }
                                                     Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 3px; y: 0px; width: 7px; height: 9px; background: #c4b3f8; }
                                                     if root.clip-count == 0 : Text { y: 77px; width: parent.width; text: "Your story takes shape here"; color: #717184; font-size: 11px; horizontal-alignment: center; }
@@ -716,7 +915,6 @@ export component PrismStudio inherits Window {
                                             Rectangle { x: parent.width * root.timeline-offset; y: 3px; width: parent.width / root.timeline-zoom; height: 7px; border-radius: 4px; background: #595368; }
                                             TouchArea { clicked => { root.timeline-offset = Math.max(0, Math.min(1 - 1 / root.timeline-zoom, self.mouse-x / self.width - 0.5 / root.timeline-zoom)); root.view-changed(); } moved => { if self.pressed { root.timeline-offset = Math.max(0, Math.min(1 - 1 / root.timeline-zoom, self.mouse-x / self.width - 0.5 / root.timeline-zoom)); root.view-changed(); } } }
                                         }
-                                        Rectangle { height: 24px; background: #24242c; Text { x: 10px; text: root.keyboard-preset == "Premiere" ? "V SELECT   C RAZOR   Y SLIP   U SLIDE   N ROLL" : "V SELECT   C RAZOR   T TRIM   Y SLIP   U SLIDE   R ROLL"; color: #727186; font-size: 8px; vertical-alignment: center; } }
                                     }
                                 }
                             }
