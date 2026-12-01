@@ -15,6 +15,9 @@ pub(super) struct PreviewBlend {
     pub(super) static_transform: ClipTransform,
     /// Share of the incoming frame, 0 at the dissolve's start to 1 at its end.
     pub(super) weight: f32,
+    /// Rate at which its continuous decoder steps through the source (the
+    /// sequence rate divided by the clip's speed).
+    pub(super) frame_rate: RationalTime,
 }
 
 /// What the Program monitor shows at `time` inside a dissolve on the first
@@ -27,6 +30,8 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_time: RationalTime,
     pub(super) outgoing_transform: ClipTransform,
     pub(super) outgoing_static_transform: ClipTransform,
+    /// Rate at which the outgoing clip's decoder steps through its source.
+    pub(super) outgoing_frame_rate: RationalTime,
     pub(super) blend: PreviewBlend,
 }
 
@@ -44,8 +49,7 @@ pub(super) fn dissolve_at(
         .filter(|track| track.visible && track.kind == TrackKind::Video)
         .find(|track| {
             track.clips.iter().any(|clip| {
-                clip.timeline_start
-                    .checked_add(clip.source_duration)
+                clip.timeline_end()
                     .is_ok_and(|end| clip.timeline_start <= time && time < end)
             })
         })?;
@@ -70,7 +74,11 @@ pub(super) fn dissolve_at(
         // Source times, held on the last or first frame past the media.
         let mut outgoing_time = outgoing
             .source_start
-            .checked_add(time.checked_sub(outgoing.timeline_start).ok()?)
+            .checked_add(
+                outgoing
+                    .source_span(time.checked_sub(outgoing.timeline_start).ok()?)
+                    .ok()?,
+            )
             .ok()?;
         if let Some(length) = length(outgoing_asset) {
             let last = length.checked_sub(frame).ok()?.max(RationalTime::ZERO);
@@ -78,14 +86,21 @@ pub(super) fn dissolve_at(
         }
         let incoming_time = incoming
             .source_start
-            .checked_add(time.checked_sub(cut).ok()?)
+            .checked_add(incoming.source_span(time.checked_sub(cut).ok()?).ok()?)
             .ok()?
             .max(RationalTime::ZERO);
+        // The sequence rate, then each clip's rate through its source.
+        let sequence_rate = prism_project::NORMAL_SPEED
+            .checked_mul_ratio(prism_project::NORMAL_SPEED, frame)
+            .ok()?;
+        let rate = |clip: &prism_project::Clip| {
+            super::preview::source_frame_rate(sequence_rate, clip.speed)
+        };
         let clip_local = |clip: &prism_project::Clip| {
             time.checked_sub(clip.timeline_start)
                 .unwrap_or(RationalTime::ZERO)
                 .max(RationalTime::ZERO)
-                .min(clip.source_duration)
+                .min(clip.timeline_duration().unwrap_or(clip.source_duration))
         };
         #[allow(clippy::cast_possible_truncation)]
         let weight = (time.checked_sub(start).ok()?.as_seconds_f64()
@@ -96,12 +111,14 @@ pub(super) fn dissolve_at(
             outgoing_time,
             outgoing_transform: project.evaluate_clip_transform(outgoing, clip_local(outgoing)),
             outgoing_static_transform: outgoing.transform,
+            outgoing_frame_rate: rate(outgoing),
             blend: PreviewBlend {
                 path: media_path(incoming_asset),
                 time: incoming_time,
                 transform: project.evaluate_clip_transform(incoming, clip_local(incoming)),
                 static_transform: incoming.transform,
                 weight,
+                frame_rate: rate(incoming),
             },
         })
     })
@@ -152,7 +169,7 @@ impl super::NativeExportRuntime {
         self.program_preview.request_playback_blend(
             dissolve.outgoing_path,
             dissolve.outgoing_time,
-            self.frame_rate(),
+            dissolve.outgoing_frame_rate,
             dissolve.outgoing_static_transform,
             target.timeline_time,
             target.titles.clone(),
@@ -338,6 +355,55 @@ mod tests {
             )
             .is_none()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_re_timed_incoming_clip_reads_its_source_at_its_speed() -> TestResult {
+        let (mut project, sequence_id) = project(TransitionAlignment::Centered)?;
+        let (track_id, incoming) = {
+            let track = &project.sequences[&sequence_id].tracks[0];
+            (track.id, track.clips[1].id)
+        };
+        // Blue at 2x: source 1-3 s fills 2-3 s on the timeline.
+        CommandEngine::execute_transaction(
+            &mut project,
+            "Speed",
+            vec![Command::SetClipSpeed {
+                sequence_id,
+                track_id,
+                clip_id: incoming,
+                speed: s(2),
+            }],
+        )?;
+        let sequence = &project.sequences[&sequence_id];
+        let frame = RationalTime::new(1, 30)?;
+        let path = |asset: &prism_project::MediaAsset| PathBuf::from(&asset.source_path);
+        let length = |_: &prism_project::MediaAsset| Some(s(3));
+        // Half a second before the cut is a whole second of blue's source.
+        let early = dissolve_at(
+            &project,
+            sequence,
+            RationalTime::new(3, 2)?,
+            path,
+            length,
+            frame,
+        )
+        .ok_or("no dissolve")?;
+        assert_eq!(early.blend.time, RationalTime::ZERO);
+        let late = dissolve_at(
+            &project,
+            sequence,
+            RationalTime::new(9, 4)?,
+            path,
+            length,
+            frame,
+        )
+        .ok_or("no dissolve")?;
+        assert_eq!(late.blend.time, RationalTime::new(3, 2)?);
+        // Blue's decoder steps through its source at 15 fps; red's at 30.
+        assert_eq!(late.blend.frame_rate, s(15));
+        assert_eq!(late.outgoing_frame_rate, s(30));
         Ok(())
     }
 

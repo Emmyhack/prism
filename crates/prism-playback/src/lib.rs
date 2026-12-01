@@ -520,7 +520,7 @@ pub fn evaluate_video_frame(
             if sequence_time < clip.timeline_start {
                 break;
             }
-            let timeline_end = clip.timeline_start.checked_add(clip.source_duration)?;
+            let timeline_end = clip.timeline_end()?;
             if sequence_time >= timeline_end {
                 continue;
             }
@@ -529,7 +529,7 @@ pub fn evaluate_video_frame(
                 track_id: track.id,
                 clip_id: clip.id,
                 media_id: clip.media_id,
-                source_time: clip.source_start.checked_add(offset)?,
+                source_time: clip.source_start.checked_add(clip.source_span(offset)?)?,
                 transform: project.evaluate_clip_transform(clip, offset),
             });
             break;
@@ -568,7 +568,7 @@ pub fn evaluate_audio_frame(
             if sequence_time < clip.timeline_start {
                 break;
             }
-            let timeline_end = clip.timeline_start.checked_add(clip.source_duration)?;
+            let timeline_end = clip.timeline_end()?;
             if sequence_time >= timeline_end {
                 continue;
             }
@@ -577,7 +577,7 @@ pub fn evaluate_audio_frame(
                 track_id: track.id,
                 clip_id: clip.id,
                 media_id: clip.media_id,
-                source_time: clip.source_start.checked_add(offset)?,
+                source_time: clip.source_start.checked_add(clip.source_span(offset)?)?,
                 gain: project.evaluate_clip_property(clip, AnimatedProperty::AudioGain, offset),
             });
             break;
@@ -728,6 +728,45 @@ mod tests {
         assert_eq!(plan.sources[0].media_id, fixture.video_media_id);
         assert_eq!(plan.sources[0].source_time, RationalTime::new(21, 2)?);
         assert!((plan.sources[0].transform.position_x - 24.0).abs() <= f32::EPSILON);
+        Ok(())
+    }
+
+    #[test]
+    fn re_timed_clips_map_timeline_offsets_through_their_speed()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut fixture = fixture()?;
+        let tracks = &mut fixture
+            .project
+            .sequences
+            .get_mut(&fixture.sequence_id)
+            .ok_or("no sequence")?
+            .tracks;
+        // 2x over 4 s of source: still 1-3 s on the timeline.
+        tracks[0].clips[0].speed = RationalTime::from_integer(2);
+        tracks[0].clips[0].source_duration = RationalTime::from_integer(4);
+        // 1/2x audio: 15 s of source fills 30 s.
+        tracks[1].clips[0].speed = RationalTime::new(1, 2)?;
+        tracks[1].clips[0].source_duration = RationalTime::from_integer(15);
+        fixture.project.validate()?;
+        let video = evaluate_video_frame(
+            &fixture.project,
+            fixture.sequence_id,
+            RationalTime::new(3, 2)?,
+        )?;
+        assert_eq!(video.sources[0].source_time, RationalTime::from_integer(11));
+        let late = evaluate_video_frame(
+            &fixture.project,
+            fixture.sequence_id,
+            RationalTime::new(29, 10)?,
+        )?;
+        // 10 s + (2.9 s - 1 s) x 2 = 13.8 s.
+        assert_eq!(late.sources[0].source_time, RationalTime::new(69, 5)?);
+        let audio = evaluate_audio_frame(
+            &fixture.project,
+            fixture.sequence_id,
+            RationalTime::from_integer(29),
+        )?;
+        assert_eq!(audio.sources[0].source_time, RationalTime::new(29, 2)?);
         Ok(())
     }
 
