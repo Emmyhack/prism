@@ -66,8 +66,18 @@ pub(super) fn fresh_session(ui: &PrismStudio) -> Rc<NativeExportRuntime> {
 
 /// Exports 1080p H.264 to `output` from the Export workspace and waits.
 pub(super) fn export(ui: &PrismStudio, runtime: &NativeExportRuntime, output: &Path) -> TestResult {
+    export_with_preset(ui, runtime, output, 0)
+}
+
+/// Exports with Export preset `preset` (0 1080p, 1 4K, 2 vertical, 3 square).
+pub(super) fn export_with_preset(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    output: &Path,
+    preset: i32,
+) -> TestResult {
     ui.set_export_output(output.display().to_string().into());
-    ui.set_export_preset_index(0);
+    ui.set_export_preset_index(preset);
     ui.set_active_workspace("EXPORT".into());
     ui.set_export_status("READY".into());
     ui.set_feedback("".into());

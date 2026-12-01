@@ -38,6 +38,9 @@ export component PrismStudio inherits Window {
     in property <string> selected-source-path: "";
     in-out property <string> marker-label: "";
     in-out property <int> export-preset-index: 0;
+    changed export-preset-index => { root.command-invoked("export.refresh"); }
+    in property <int> sequence-width: 1920;
+    in property <int> sequence-height: 1080;
     in property <bool> can-export: false;
     in property <string> export-video-summary: "No video sequence";
     in property <string> export-audio-summary: "No audio track";
@@ -310,6 +313,12 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Add Edit to All Tracks"; shortcut: @keys(Control + Shift + K); enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.split_all"); } }
             MenuItem { title: root.selected-has-transition ? "Remove Cross Dissolve" : "Apply Cross Dissolve"; enabled: root.selected-clip-index >= 0 && root.selected-has-next; activated => { root.command-invoked("timeline.toggle_dissolve"); } }
             MenuItem { title: "Add Title"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_title"); } }
+            Menu { title: "Frame Size";
+                MenuItem { title: "1920 × 1080 (16:9)"; checked: root.sequence-width == 1920 && root.sequence-height == 1080; enabled: root.has-project; activated => { root.command-invoked("sequence.frame_landscape"); } }
+                MenuItem { title: "3840 × 2160 (4K)"; checked: root.sequence-width == 3840; enabled: root.has-project; activated => { root.command-invoked("sequence.frame_4k"); } }
+                MenuItem { title: "1080 × 1920 (9:16 Vertical)"; checked: root.sequence-width == 1080 && root.sequence-height == 1920; enabled: root.has-project; activated => { root.command-invoked("sequence.frame_vertical"); } }
+                MenuItem { title: "1080 × 1080 (1:1 Square)"; checked: root.sequence-width == 1080 && root.sequence-height == 1080; enabled: root.has-project; activated => { root.command-invoked("sequence.frame_square"); } }
+            }
             MenuSeparator { }
             MenuItem { title: "Add Video Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_video_track"); } }
             MenuItem { title: "Add Audio Track"; enabled: root.has-project; activated => { root.command-invoked("timeline.add_audio_track"); } }
