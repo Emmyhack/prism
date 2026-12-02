@@ -287,3 +287,29 @@ fn rejects_invalid_ranges_without_mutation() -> Result<(), Box<dyn std::error::E
     assert_eq!(fixture.project.revision(), revision);
     Ok(())
 }
+
+#[test]
+fn extract_leaves_an_untargeted_track_with_sync_lock_off_in_place()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut fixture = fixture()?;
+    let [a, b, x, _, w, _] = fixture.clips;
+    CommandEngine::execute(
+        &mut fixture.project,
+        Command::SetTrackSyncLock {
+            sequence_id: fixture.sequence_id,
+            track_id: fixture.tracks[2],
+            sync_locked: false,
+        },
+    )?;
+    let command = range(
+        &fixture,
+        true,
+        &[V, AUDIO],
+        (1, 2),
+        vec![id_for(a, ClipId::new()), id_for(x, ClipId::new())],
+    );
+    CommandEngine::execute(&mut fixture.project, command)?;
+    assert_eq!(at(&fixture, b).map(|c| c.0), Some(s(3)), "targeted");
+    assert_eq!(at(&fixture, w).map(|c| c.0), Some(s(3)), "not synced");
+    Ok(())
+}

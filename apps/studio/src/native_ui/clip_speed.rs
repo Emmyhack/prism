@@ -195,8 +195,9 @@ fn later_marks(
     Ok(commands)
 }
 
-/// Clips on unlocked tracks starting at or after `end`, other than the
-/// target and its linked partners.
+/// Clips starting at or after `end` on the tracks a ripple shifts (the
+/// clip's own and its partners' tracks, plus unlocked, sync-locked ones),
+/// other than the target and its linked partners.
 fn trailing_clips(project: &Project, target: &Selected<'_>, end: RationalTime) -> Vec<ClipRef> {
     let Some(sequence) = project.sequences.get(&target.sequence_id) else {
         return Vec::new();
@@ -205,10 +206,17 @@ fn trailing_clips(project: &Project, target: &Selected<'_>, end: RationalTime) -
     if let Some(link) = project.link_of_clip(target.clip.id) {
         own.extend(link.clips.iter().copied());
     }
+    let edited: BTreeSet<TrackId> = sequence
+        .tracks
+        .iter()
+        .filter(|track| track.clips.iter().any(|clip| own.contains(&clip.id)))
+        .map(|track| track.id)
+        .collect();
+    let tracks = prism_commands::ripple_tracks(project, target.sequence_id, &edited);
     sequence
         .tracks
         .iter()
-        .filter(|track| !track.locked)
+        .filter(|track| tracks.contains(&track.id))
         .flat_map(|track| {
             track
                 .clips

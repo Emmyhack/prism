@@ -126,7 +126,7 @@ pub(super) fn paste_command(
         .map_err(|error| error.to_string())?;
     let (split_ids, split_link_ids) = match mode {
         PasteMode::Insert => {
-            let split_ids = insert_split_ids(sequence, time);
+            let split_ids = insert_split_ids(project, sequence, time, &targets);
             let links = insert_split_link_ids(project, sequence, time, &split_ids);
             (split_ids, links)
         }

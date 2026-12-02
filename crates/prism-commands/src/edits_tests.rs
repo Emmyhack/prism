@@ -423,3 +423,34 @@ fn edits_that_break_a_transition_are_rejected() -> Result<(), Box<dyn std::error
     assert_eq!(fixture.project.revision(), revision);
     Ok(())
 }
+
+#[test]
+fn insert_leaves_a_track_with_sync_lock_off_whole_and_in_place()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut fixture = fixture()?;
+    let [_, b, _, w, _, _] = fixture.clips;
+    CommandEngine::execute(
+        &mut fixture.project,
+        Command::SetTrackSyncLock {
+            sequence_id: fixture.sequence_id,
+            track_id: fixture.tracks[W_TRACK],
+            sync_locked: false,
+        },
+    )?;
+    let insert = |split_ids: Vec<LinkedClipId>, fixture: &Fixture| Command::InsertEdit {
+        sequence_id: fixture.sequence_id,
+        time: s(4),
+        placements: vec![placement(fixture, V, ClipId::new(), s(1))],
+        split_ids,
+        split_link_ids: Vec::new(),
+        link_id: None,
+    };
+    // W (3-5 s) straddles 4 s but is not synced, so it takes no split ID.
+    let with_w = insert(vec![id_for(w, ClipId::new())], &fixture);
+    assert!(CommandEngine::execute(&mut fixture.project, with_w).is_err());
+    let command = insert(Vec::new(), &fixture);
+    CommandEngine::execute(&mut fixture.project, command)?;
+    assert_eq!(at(&fixture, b).map(|c| c.0), Some(s(5)), "edited track");
+    assert_eq!(at(&fixture, w), Some((s(3), s(1), s(2))), "whole, unmoved");
+    Ok(())
+}
