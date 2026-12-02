@@ -1,6 +1,6 @@
 //! Link and unlink commands for persisted linked-clip groups.
 
-use super::operations::{delete_clip, ensure_track_editable, move_clip, ripple_delete, trim_clip};
+use super::operations::{delete_clip, ensure_track_editable, move_clip, trim_clip};
 use super::{
     Clip, ClipId, ClipLinkViolation, CommandError, Event, LinkId, Project, RationalTime,
     SequenceId, TrackId,
@@ -256,22 +256,6 @@ pub(super) fn delete_linked(
     let event = delete_clip(project, sequence_id, track_id, clip_id)?;
     for (peer_track, peer) in peers {
         delete_clip(project, sequence_id, peer_track, peer.id)?;
-    }
-    Ok(event)
-}
-
-/// Ripple-deletes a clip and every member of its link group; each member
-/// closes the gap on its own track.
-pub(super) fn ripple_delete_linked(
-    project: &mut Project,
-    sequence_id: SequenceId,
-    track_id: TrackId,
-    clip_id: ClipId,
-) -> Result<Event, CommandError> {
-    let peers = linked_peers(project, sequence_id, clip_id);
-    let event = ripple_delete(project, sequence_id, track_id, clip_id)?;
-    for (peer_track, peer) in peers {
-        ripple_delete(project, sequence_id, peer_track, peer.id)?;
     }
     Ok(event)
 }

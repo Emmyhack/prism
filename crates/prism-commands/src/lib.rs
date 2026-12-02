@@ -421,6 +421,15 @@ pub enum Command {
         /// Exact timeline delta; positive moves later.
         delta: RationalTime,
     },
+    /// Ripple-deletes a multiselection plus linked partners in one step: each
+    /// clip's track closes its gap, and other unlocked, sync-locked tracks
+    /// close the same range (refused if one has a clip there).
+    RippleDeleteClips {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Distinct selected clips.
+        clips: Vec<ClipRef>,
+    },
     /// Deletes a multiselection plus linked partners, leaving gaps.
     DeleteClips {
         /// Owning sequence.
@@ -760,6 +769,13 @@ pub enum Event {
         /// Removed clip.
         id: ClipId,
         /// Number of clips shifted.
+        shifted_count: usize,
+    },
+    /// A multiselection was ripple-deleted.
+    ClipsRippleDeleted {
+        /// Number of clips selected.
+        count: usize,
+        /// Number of clips shifted on their own tracks.
         shifted_count: usize,
     },
     /// A clip's source window was slipped without changing its timeline span.
@@ -1225,7 +1241,20 @@ impl CommandEngine {
                 sequence_id,
                 track_id,
                 clip_id,
-            } => ripple_delete_linked(project, sequence_id, track_id, clip_id),
+            } => ripple_delete_clips(project, sequence_id, &[ClipRef { track_id, clip_id }]).map(
+                |shifted_count| Event::ClipRippleDeleted {
+                    id: clip_id,
+                    shifted_count,
+                },
+            ),
+            Command::RippleDeleteClips { sequence_id, clips } => {
+                ripple_delete_clips(project, sequence_id, &clips).map(|shifted_count| {
+                    Event::ClipsRippleDeleted {
+                        count: clips.len(),
+                        shifted_count,
+                    }
+                })
+            }
             Command::LinkClips {
                 sequence_id,
                 link_id,
@@ -1355,6 +1384,8 @@ mod lift;
 mod linked_edit;
 mod links;
 mod ripple;
+mod ripple_delete;
+use ripple_delete::ripple_delete_clips;
 mod speed;
 mod tracks;
 pub use error::CommandError;
@@ -1376,9 +1407,7 @@ use group::{delete_clips, move_clips};
 use lift::{RangeRequest, extract, lift};
 pub use linked_edit::LinkedClipId;
 use linked_edit::{SplitIds, duplicate_linked, split_linked};
-use links::{
-    delete_linked, link_clips, move_linked, ripple_delete_linked, trim_linked, unlink_clips,
-};
+use links::{delete_linked, link_clips, move_linked, trim_linked, unlink_clips};
 
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
@@ -1402,6 +1431,8 @@ mod lift_tests;
 mod link_tests;
 #[cfg(test)]
 mod linked_edit_tests;
+#[cfg(test)]
+mod ripple_delete_tests;
 #[cfg(test)]
 mod ripple_tests;
 #[cfg(test)]

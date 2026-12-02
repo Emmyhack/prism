@@ -225,8 +225,8 @@ pub(super) fn group_or_clip(
         .ok_or_else(|| "Select a timeline clip first".to_owned())
 }
 
-/// The commands that delete a group: `DeleteClips`, or for a ripple delete
-/// one `RippleDelete` per clip, each closing the gap on its own track.
+/// The command that deletes a group: `DeleteClips`, or `RippleDeleteClips`
+/// for a ripple delete.
 pub(super) fn delete_group(
     project: &Project,
     refs: Vec<ClipRef>,
@@ -238,24 +238,13 @@ pub(super) fn delete_group(
         .next()
         .ok_or("Open a sequence first")?;
     if ripple {
-        // Each clip closes its own gap on its own track, so clips cut at the
-        // same times on several tracks (two speakers) stay in sync. The
-        // engine ripple-deletes a whole link group from one member, so each
-        // group is sent once.
-        let mut groups = BTreeSet::new();
-        return Ok(refs
-            .into_iter()
-            .filter(|clip| {
-                project
-                    .link_of_clip(clip.clip_id)
-                    .is_none_or(|link| groups.insert(link.id))
-            })
-            .map(|clip| Command::RippleDelete {
-                sequence_id: sequence.id,
-                track_id: clip.track_id,
-                clip_id: clip.clip_id,
-            })
-            .collect());
+        // One step: each clip closes its own gap on its own track, so clips
+        // cut at the same times on several tracks (two speakers) stay in
+        // sync, and other sync-locked tracks close the same range.
+        return Ok(vec![Command::RippleDeleteClips {
+            sequence_id: sequence.id,
+            clips: refs,
+        }]);
     }
     Ok(vec![Command::DeleteClips {
         sequence_id: sequence.id,
@@ -468,10 +457,14 @@ mod tests {
         assert_eq!(video_starts(&project), vec![s(1), s(4)]);
 
         let refs = group(&project, &text(&project, &[0, 1]), 0).ok_or("missing group")?;
-        // Ripple delete closes each selected clip's gap on its own track.
+        // Ripple delete closes each selected clip's gap on its own track, in
+        // one engine command for the whole selection.
         let mut rippled = project.clone();
         let commands = delete_group(&rippled, refs.clone(), true)?;
-        assert_eq!(commands.len(), refs.len(), "one ripple per clip");
+        assert!(matches!(
+            commands.as_slice(),
+            [prism_commands::Command::RippleDeleteClips { clips, .. }] if clips.len() == refs.len()
+        ));
         CommandEngine::execute_transaction(&mut rippled, "Ripple delete selection", commands)?;
         assert!(video_starts(&rippled).is_empty());
         let commands = delete_group(&project, refs, false)?;
