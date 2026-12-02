@@ -47,6 +47,8 @@ pub struct ClipboardClip {
     pub keyframes: Vec<PropertyKeyframe>,
     /// Audio fades; zero for video clips.
     pub fades: ClipFades,
+    /// Held source frame (video clips only), if any.
+    pub hold: Option<RationalTime>,
 }
 
 /// A link group among copied clips.
@@ -126,6 +128,7 @@ pub fn copy_clips(
             speed: clip.speed,
             keyframes: project.clip_keyframes(clip.id).to_vec(),
             fades: project.clip_fades(clip.id),
+            hold: project.clip_hold(clip.id),
         });
     }
     copied.sort_by_key(|clip| (clip.track_offset, clip.offset));
@@ -358,6 +361,10 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_fades(id, clip.fades);
+        if clip.hold.is_some() && clip.track_kind != TrackKind::Video {
+            return Err(CommandError::InvalidClipboard);
+        }
+        project.set_clip_hold(id, clip.hold);
     }
     Ok(())
 }

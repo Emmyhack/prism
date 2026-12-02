@@ -501,5 +501,8 @@ fn apply_cut(
         cut.head.map(|_| cut.clip.id),
         tail_clip.as_ref().map(|tail| tail.id),
     );
+    if let Some(tail) = &tail_clip {
+        project.copy_clip_hold(cut.clip.id, tail.id);
+    }
     Ok(())
 }

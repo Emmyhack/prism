@@ -178,6 +178,18 @@ pub enum Command {
         /// New lock state.
         locked: bool,
     },
+    /// Holds a video clip on the frame at a source time (or releases it): the
+    /// clip shows that frame for its whole length.
+    SetClipHold {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning video track.
+        track_id: TrackId,
+        /// Clip to hold.
+        clip_id: ClipId,
+        /// Held source time, or `None` to play normally.
+        hold: Option<RationalTime>,
+    },
     /// Changes whether a track stays in sync when an edit on another track
     /// shifts later material.
     SetTrackSyncLock {
@@ -657,6 +669,13 @@ pub enum Event {
         /// New lock state.
         locked: bool,
     },
+    /// A clip's frame hold changed.
+    ClipHoldChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// Held source time, or `None`.
+        hold: Option<RationalTime>,
+    },
     /// A track's sync-lock state changed.
     TrackSyncLockChanged {
         /// Track whose sync-lock changed.
@@ -925,6 +944,7 @@ impl CommandEngine {
             events.push(Self::apply(&mut staged, command)?);
         }
         staged.retain_live_clip_audio();
+        staged.retain_live_clip_holds();
         staged
             .validate()
             .map_err(|error| CommandError::Invariant(error.to_string()))?;
@@ -959,6 +979,7 @@ impl CommandEngine {
             .map(|command| Self::apply(&mut staged, command))
             .collect::<Result<Vec<_>, _>>()?;
         staged.retain_live_clip_audio();
+        staged.retain_live_clip_holds();
         staged
             .validate()
             .map_err(|error| CommandError::Invariant(error.to_string()))?;
@@ -1065,6 +1086,12 @@ impl CommandEngine {
                 track_id,
                 locked,
             } => set_track_locked(project, sequence_id, track_id, locked),
+            Command::SetClipHold {
+                sequence_id,
+                track_id,
+                clip_id,
+                hold,
+            } => set_clip_hold(project, sequence_id, track_id, clip_id, hold),
             Command::SetTrackSyncLock {
                 sequence_id,
                 track_id,
@@ -1419,9 +1446,10 @@ use links::{delete_linked, link_clips, move_linked, trim_linked, unlink_clips};
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
     delete_clip_keyframe, delete_marker, delete_title, delete_transition, import_media,
-    insert_clip, relink_media, reorder_track, roll_edit, set_clip_keyframe, set_clip_transform,
-    set_media_proxy, set_sequence_canvas, set_sequence_frame_rate, set_track_locked,
-    set_track_muted, set_track_sync_lock, set_track_visible, slide_edit, slip_clip, update_title,
+    insert_clip, relink_media, reorder_track, roll_edit, set_clip_hold, set_clip_keyframe,
+    set_clip_transform, set_media_proxy, set_sequence_canvas, set_sequence_frame_rate,
+    set_track_locked, set_track_muted, set_track_sync_lock, set_track_visible, slide_edit,
+    slip_clip, update_title,
 };
 
 #[cfg(test)]
@@ -1432,6 +1460,8 @@ mod clipboard_tests;
 mod edits_tests;
 #[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod hold_tests;
 #[cfg(test)]
 mod lift_tests;
 #[cfg(test)]

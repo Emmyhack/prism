@@ -88,7 +88,7 @@ fn migrates_v12_project_to_empty_link_table() -> Result<(), Box<dyn std::error::
     connection.execute_batch("DROP TABLE clip_link; PRAGMA user_version = 12;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 17);
+    assert_eq!(version, 18);
     assert_eq!(migrated.clip_links().count(), 0);
     assert_eq!(
         migrated

@@ -589,3 +589,23 @@ Resolved 2026-12-02: both recommendations approved.
 Order of work, one PR each: (1) model, storage and engine commands; (2)
 Studio display and editing; (3) the scripting protocol and SDKs.
 
+## Frame hold
+
+Resolved 2026-12-02: a native hold, with all three commands.
+
+1. **Model.** A video clip may hold one source frame: it shows the frame at
+   that exact source time for its whole timeline length, keeping its
+   transform, keyframes and timing. The hold lives in a per-clip map beside
+   keyframes and fades (storage schema v18), so a split gives both halves the
+   same hold, duplicate and paste copy it, and deleting the clip drops it.
+   Only video clips hold; linked audio keeps playing.
+2. **Commands.** Add Frame Hold (split at the playhead; the part after holds
+   that frame), Insert Frame Hold Segment (split and insert a 2 s hold,
+   rippling under sync-lock) and Frame Hold Options (hold the whole clip on
+   its first, last or playhead frame, or turn the hold off). Each is one
+   undoable step.
+
+Order of work, one PR each: (1) model, storage and the engine's
+`SetClipHold`; (2) export, preview and playback show the held frame; (3) the
+Studio commands; (4) the scripting protocol and SDKs.
+
