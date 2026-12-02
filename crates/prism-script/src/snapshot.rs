@@ -111,8 +111,11 @@ pub struct ClipSnapshotDto {
     pub timeline_start: RationalTimeDto,
     /// Exact source start.
     pub source_start: RationalTimeDto,
-    /// Exact duration.
+    /// Exact source duration; the clip lasts `source_duration / speed` on
+    /// the timeline.
     pub source_duration: RationalTimeDto,
+    /// Exact playback speed; 1 is normal.
+    pub speed: RationalTimeDto,
     /// Visual transform.
     pub transform: ClipTransformDto,
     /// Audio fade-in length.
@@ -207,6 +210,7 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
         timeline_start: time(clip.timeline_start),
         source_start: time(clip.source_start),
         source_duration: time(clip.source_duration),
+        speed: time(clip.speed),
         transform: transform(clip.transform),
         fade_in: time(fades.fade_in),
         fade_out: time(fades.fade_out),

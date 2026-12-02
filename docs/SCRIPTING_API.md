@@ -71,7 +71,7 @@ read-only project snapshot in protocol shape (`ProjectSnapshotDto`, version 1)
 to a temporary file and passes its path as `PRISM_PROJECT_SNAPSHOT`: media
 paths; each sequence's frame rate, canvas, duration and master gain; tracks
 with their lock, visibility, mute, gain, pan and solo state; clips with exact
-timing, transform, fades and keyframes; markers; full titles in `addTitle`
+timing, speed, transform, fades and keyframes; markers; full titles in `addTitle`
 shape; dissolves with their alignment; and link groups. IDs are the ones
 operations accept, and the file is removed after the run. Applying a recipe's
 transaction also requires `project.read`, because the host checks it against
@@ -164,6 +164,15 @@ transitions that joined it are removed. A move onto the other kind of track,
 onto or off a locked track, or over another clip is rejected. Both are in the
 Python, JavaScript and TypeScript SDKs (`DeleteTrack`/`deleteTrack`,
 `MoveClipToTrack`/`moveClipToTrack`).
+
+`setClipSpeed` (`sequenceId`, `trackId`, `clipId`, `speed`) plays a clip at an
+exact speed from 1/10 to 10 (`{"value": 1, "timescale": 2}` is half speed).
+The start and source range are kept, so the clip lasts `sourceDuration /
+speed` on the timeline; linked partners change with it, keyframes and fades
+scale so each stays on the same source frame, and a clip in the way, a locked
+track or a speed outside the range is rejected. Sound keeps its pitch. Every
+other edit works in timeline time and moves the source by the timeline change
+times the speed. It is `SetClipSpeed`/`setClipSpeed` in the SDKs.
 
 Linked clips are exposed through `linkClips` and `unlinkClips`. A link group
 has a script-chosen `linkId` and two or more distinct `clipIds`, each on a

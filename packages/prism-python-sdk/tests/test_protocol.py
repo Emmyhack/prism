@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -91,6 +91,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(CreateSequence("s", "Main").as_dict()["type"], "createSequence")
         self.assertEqual(CreateTrack("s", "t", "video").as_dict()["kind"], "video")
         self.assertEqual(DeleteTrack("s", "t").as_dict(), {"type": "deleteTrack", "sequenceId": "s", "trackId": "t"})
+        self.assertEqual(
+            SetClipSpeed("s", "t", "c", RationalTime(1, 2)).as_dict(),
+            {
+                "type": "setClipSpeed",
+                "sequenceId": "s",
+                "trackId": "t",
+                "clipId": "c",
+                "speed": {"value": 1, "timescale": 2},
+            },
+        )
         self.assertEqual(
             MoveClipToTrack("s", "c", "t1", "t2", RationalTime(3, 2)).as_dict(),
             {

@@ -159,6 +159,19 @@ pub enum Operation {
         /// Track to delete.
         track_id: Uuid,
     },
+    /// Set a clip's speed (1/10 to 10, exact), and its linked partners'. The
+    /// start and source range are kept, so the clip lasts `sourceDuration /
+    /// speed` on the timeline; a clip in the way refuses the change.
+    SetClipSpeed {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Owning track.
+        track_id: Uuid,
+        /// Clip identifier.
+        clip_id: Uuid,
+        /// New speed: 1 normal, 1/2 half speed, 2 double speed.
+        speed: RationalTimeDto,
+    },
     /// Move a clip to another track of the same kind, keeping its identity,
     /// links, keyframes and fades.
     MoveClipToTrack {
@@ -953,6 +966,17 @@ impl Operation {
             } => Command::DeleteTrack {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 track_id: TrackId::from_uuid(track_id),
+            },
+            Self::SetClipSpeed {
+                sequence_id,
+                track_id,
+                clip_id,
+                speed,
+            } => Command::SetClipSpeed {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                clip_id: ClipId::from_uuid(clip_id),
+                speed: speed.try_into()?,
             },
             Self::MoveClipToTrack {
                 sequence_id,

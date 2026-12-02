@@ -27,7 +27,7 @@ export interface Reframed {
 const FRAMING_PROPERTIES = new Set(["positionX", "positionY", "scaleX", "scaleY"]);
 
 /**
- * Copies `source` (clips, track state, links, dissolves, markers, titles,
+ * Copies `source` (clips with their speed, track state, links, dissolves, markers, titles,
  * fades, gain, pan, frame rate and non-framing keyframes) to a new
  * `width`x`height` sequence. Prism first fits each picture inside the
  * canvas, so the cover factor is applied on top of that fit.
@@ -68,6 +68,10 @@ export function reframe(options: ReframeOptions): Reframed {
       type: "insertClip", sequenceId, trackId, id, mediaId: clip.mediaId,
       timelineStart: clip.timelineStart, sourceStart: clip.sourceStart, sourceDuration: clip.sourceDuration,
     });
+    // Before keyframes and fades: their snapshot times are already at this speed.
+    if (clip.speed && clip.speed.value !== clip.speed.timescale) {
+      operations.push({ type: "setClipSpeed", sequenceId, trackId, clipId: id, speed: clip.speed });
+    }
     if (track.kind === "video") {
       const { factor, overflow } = cover(clip.mediaId);
       const original = clip.transform;
