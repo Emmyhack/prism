@@ -555,17 +555,28 @@ fn medium_project_survives_a_whole_task7_editing_session() -> TestResult {
     session.step("Paste insert", vec![command])?;
     assert_eq!(session.duration()?, duration.checked_add(extent)?);
 
-    // 14. Ripple delete one unlinked clip on its own track.
+    // 14. Ripple delete one unlinked clip on its own track only: the other
+    //     tracks have clips in that range, so their sync-lock goes off first
+    //     (a sync-locked track there would refuse the delete).
     let clips_before = total_clips(session.sequence()?);
     let clip = session.clip(VIDEO_TRACKS + 3, 1)?;
-    session.step(
-        "Ripple delete",
-        vec![Command::RippleDelete {
+    let mut commands: Vec<Command> = session
+        .sequence()?
+        .tracks
+        .iter()
+        .filter(|track| track.id != clip.track_id)
+        .map(|track| Command::SetTrackSyncLock {
             sequence_id,
-            track_id: clip.track_id,
-            clip_id: clip.clip_id,
-        }],
-    )?;
+            track_id: track.id,
+            sync_locked: false,
+        })
+        .collect();
+    commands.push(Command::RippleDelete {
+        sequence_id,
+        track_id: clip.track_id,
+        clip_id: clip.clip_id,
+    });
+    session.step("Ripple delete", commands)?;
     assert_eq!(total_clips(session.sequence()?), clips_before - 1);
 
     // 15. Unlink one group.
