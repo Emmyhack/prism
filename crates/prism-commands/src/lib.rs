@@ -178,6 +178,16 @@ pub enum Command {
         /// New lock state.
         locked: bool,
     },
+    /// Changes whether a track stays in sync when an edit on another track
+    /// shifts later material.
+    SetTrackSyncLock {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Track to update.
+        track_id: TrackId,
+        /// New sync-lock state.
+        sync_locked: bool,
+    },
     /// Changes whether a track contributes video layers.
     SetTrackVisible {
         /// Owning sequence.
@@ -636,6 +646,13 @@ pub enum Event {
         /// New lock state.
         locked: bool,
     },
+    /// A track's sync-lock state changed.
+    TrackSyncLockChanged {
+        /// Track whose sync-lock changed.
+        track_id: TrackId,
+        /// New sync-lock state.
+        sync_locked: bool,
+    },
     /// A track visibility state changed.
     TrackVisibilityChanged {
         /// Track whose visibility changed.
@@ -1028,6 +1045,11 @@ impl CommandEngine {
                 track_id,
                 locked,
             } => set_track_locked(project, sequence_id, track_id, locked),
+            Command::SetTrackSyncLock {
+                sequence_id,
+                track_id,
+                sync_locked,
+            } => set_track_sync_lock(project, sequence_id, track_id, sync_locked),
             Command::SetTrackVisible {
                 sequence_id,
                 track_id,
@@ -1363,7 +1385,7 @@ use operations::{
     delete_clip_keyframe, delete_marker, delete_title, delete_transition, import_media,
     insert_clip, relink_media, reorder_track, roll_edit, set_clip_keyframe, set_clip_transform,
     set_media_proxy, set_sequence_canvas, set_sequence_frame_rate, set_track_locked,
-    set_track_muted, set_track_visible, slide_edit, slip_clip, update_title,
+    set_track_muted, set_track_sync_lock, set_track_visible, slide_edit, slip_clip, update_title,
 };
 
 #[cfg(test)]

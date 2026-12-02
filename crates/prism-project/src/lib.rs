@@ -4,6 +4,7 @@ mod audio;
 mod links;
 mod multicam;
 mod snapping;
+mod sync_lock;
 mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
@@ -134,6 +135,7 @@ pub struct Project {
     clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     clip_links: BTreeMap<LinkId, ClipLink>,
     audio: ProjectAudio,
+    sync_off_tracks: BTreeSet<TrackId>,
     revision: u64,
 }
 
@@ -152,6 +154,7 @@ impl Project {
             clip_keyframes: BTreeMap::new(),
             clip_links: BTreeMap::new(),
             audio: ProjectAudio::default(),
+            sync_off_tracks: BTreeSet::new(),
             revision: 0,
         }
     }
@@ -180,6 +183,7 @@ impl Project {
             clip_keyframes: state.clip_keyframes,
             clip_links: state.clip_links,
             audio: state.audio,
+            sync_off_tracks: state.sync_off_tracks,
             revision: state.revision,
         };
         project.validate()?;
@@ -453,6 +457,7 @@ impl Project {
             }
         }
         self.validate_clip_links()?;
+        self.validate_sync_lock()?;
         self.validate_audio()
     }
 }
@@ -671,6 +676,8 @@ pub struct RestoredProject {
     pub clip_links: BTreeMap<LinkId, ClipLink>,
     /// Non-neutral audio mix controls.
     pub audio: ProjectAudio,
+    /// Tracks with sync-lock turned off; every other track is sync-locked.
+    pub sync_off_tracks: BTreeSet<TrackId>,
 }
 
 /// A nondestructive reference to source media.
@@ -1089,6 +1096,9 @@ pub enum ProjectValidationError {
         /// Which rule failed.
         reason: &'static str,
     },
+    /// A track's sync-lock setting references no track.
+    #[error("sync-lock setting references a missing track")]
+    SyncLockOrphan,
     /// A sequence setting references no sequence.
     #[error("sequence setting references a missing sequence")]
     SequenceSettingOrphan,

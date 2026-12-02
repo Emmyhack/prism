@@ -328,3 +328,60 @@ fn moves_off_or_onto_locked_tracks_are_refused() -> TestResult {
     assert!(matches!(result, Err(CommandError::TrackLocked)));
     Ok(())
 }
+
+#[test]
+fn sync_lock_toggles_undoes_and_is_dropped_with_its_track() -> TestResult {
+    let mut fixture = fixture()?;
+    assert!(
+        fixture.project.is_sync_locked(fixture.audio),
+        "on by default"
+    );
+    let outcome = CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Sync off",
+        vec![Command::SetTrackSyncLock {
+            sequence_id: fixture.sequence_id,
+            track_id: fixture.audio,
+            sync_locked: false,
+        }],
+    )?;
+    assert_eq!(
+        outcome.events,
+        vec![Event::TrackSyncLockChanged {
+            track_id: fixture.audio,
+            sync_locked: false,
+        }]
+    );
+    assert!(!fixture.project.is_sync_locked(fixture.audio));
+    outcome.undo.apply(&mut fixture.project)?;
+    assert!(fixture.project.is_sync_locked(fixture.audio));
+
+    // An unknown track is refused; deleting a track forgets its setting.
+    let unknown = CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Unknown",
+        vec![Command::SetTrackSyncLock {
+            sequence_id: fixture.sequence_id,
+            track_id: TrackId::new(),
+            sync_locked: false,
+        }],
+    );
+    assert!(matches!(unknown, Err(CommandError::TrackNotFound)));
+    CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Sync off, then delete",
+        vec![
+            Command::SetTrackSyncLock {
+                sequence_id: fixture.sequence_id,
+                track_id: fixture.audio,
+                sync_locked: false,
+            },
+            Command::DeleteTrack {
+                sequence_id: fixture.sequence_id,
+                track_id: fixture.audio,
+            },
+        ],
+    )?;
+    assert!(fixture.project.sync_off_tracks().is_empty());
+    Ok(())
+}

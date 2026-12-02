@@ -38,6 +38,7 @@ pub(super) fn delete_track(
         project.detach_clip_from_link(*clip_id);
     }
     project.set_track_audio(track_id, TrackAudio::default());
+    project.set_sync_locked(track_id, true);
     Ok(Event::TrackDeleted {
         sequence_id,
         id: track_id,

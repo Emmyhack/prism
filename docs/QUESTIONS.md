@@ -550,3 +550,24 @@ the user unlinks, a schema change; (c) add Link now and leave Unlink out.
 With (a), import and append link the pairs they place, and clips that merely
 line up in an older project or after a script edit edit on their own until
 selected and linked with Clip › Link.
+
+## Track sync-lock
+
+Resolved 2026-12-02: full sync-lock, as recommended. Each track has a
+sync-lock setting, on by default, saying whether it stays in sync when an
+edit on another track shifts later material. Today Insert, Ripple Edit,
+Extract and the Speed/Duration ripple shift every unlocked track, while
+Ripple Delete closes the gap only on the clip's own track (and its linked
+partners), so a music track drifts out of sync. With sync-lock:
+
+1. Insert, Ripple Edit, Extract and the Speed/Duration ripple shift the
+   edited tracks plus every other sync-locked, unlocked track.
+2. Ripple Delete also shifts the other sync-locked tracks; if one of them has
+   a clip in the deleted range, the delete is refused with a clear message.
+3. Older projects open with every track sync-locked (storage schema v16
+   stores only the tracks with it turned off).
+
+Order of work, one PR each: (1) model, storage and the engine's
+`SetTrackSyncLock`; (2) the edits above follow it; (3) a toggle on each
+Studio track header; (4) the scripting protocol and SDKs.
+

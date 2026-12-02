@@ -1,4 +1,4 @@
-//! Schema v14 audio mix control storage and v15 clip speed.
+//! Schema v14 audio mix control storage, v15 clip speed and v16 sync-lock.
 
 use super::{PersistenceError, load_from_connection, save_to_connection};
 use prism_commands::{AudioCommand, Command, CommandEngine};
@@ -113,7 +113,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 15);
+    assert_eq!(version, 16);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -170,7 +170,23 @@ fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult 
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 15);
+    assert_eq!(version, 16);
     assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
+    Ok(())
+}
+
+#[test]
+fn sync_lock_round_trips_and_v15_projects_keep_every_track_locked() -> TestResult {
+    let (mut project, _, track_id, _) = mixed_project()?;
+    project.set_sync_locked(track_id, false);
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    assert!(!load_from_connection(&connection)?.is_sync_locked(track_id));
+    // Recreate the v15 layout: no sync-lock table.
+    connection.execute_batch("DROP TABLE track_sync_off; PRAGMA user_version = 15;")?;
+    let migrated = load_from_connection(&connection)?;
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 16);
+    assert!(migrated.is_sync_locked(track_id));
     Ok(())
 }
