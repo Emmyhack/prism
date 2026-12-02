@@ -146,8 +146,9 @@ fn out_of_range(speed: RationalTime) -> String {
 
 /// Commands that play clip `index` at `speed`, keeping its start and source
 /// range. With `ripple`, clips on unlocked tracks that start at or after the
-/// clip's old end move by the change in its length, so nothing overlaps and
-/// no gap opens; without it, a clip in the way refuses the change.
+/// clip's old end move by the change in its length, with markers and titles
+/// there, so nothing overlaps and no gap opens; without it, a clip in the way
+/// refuses the change.
 pub(super) fn speed_commands(
     project: &Project,
     index: i32,
@@ -172,21 +173,57 @@ pub(super) fn speed_commands(
         .checked_add(timeline_length(target.clip.source_duration, speed)?)
         .map_err(|e| e.to_string())?;
     let delta = new_end.checked_sub(old_end).map_err(|e| e.to_string())?;
-    let trailing = trailing_clips(project, &target, old_end);
-    if delta.is_zero() || trailing.is_empty() {
+    if delta.is_zero() {
         return Ok(retime);
     }
-    let shift = Command::MoveClips {
+    let trailing = trailing_clips(project, &target, old_end);
+    let shift = (!trailing.is_empty()).then_some(Command::MoveClips {
         sequence_id: target.sequence_id,
         clips: trailing,
         delta,
-    };
+    });
     // Make room before lengthening; close up after shortening.
-    Ok(if delta.is_positive() {
-        std::iter::once(shift).chain(retime).collect()
+    let mut commands: Vec<Command> = if delta.is_positive() {
+        shift.into_iter().chain(retime).collect()
     } else {
-        retime.into_iter().chain(std::iter::once(shift)).collect()
-    })
+        retime.into_iter().chain(shift).collect()
+    };
+    commands.extend(later_marks(project, target.sequence_id, old_end, delta)?);
+    Ok(commands)
+}
+
+/// Commands that move markers and titles starting at or after `end` by
+/// `delta`, as the Ripple Edit tool does. A marker moves by being removed
+/// and added again with the same identifier and label.
+fn later_marks(
+    project: &Project,
+    sequence_id: SequenceId,
+    end: RationalTime,
+    delta: RationalTime,
+) -> Result<Vec<Command>, String> {
+    let Some(sequence) = project.sequences.get(&sequence_id) else {
+        return Ok(Vec::new());
+    };
+    let moved = |time: RationalTime| time.checked_add(delta).map_err(|e| e.to_string());
+    let mut commands = Vec::new();
+    for marker in sequence.markers.iter().filter(|marker| marker.time >= end) {
+        commands.push(Command::DeleteMarker {
+            sequence_id,
+            marker_id: marker.id,
+        });
+        commands.push(Command::AddMarker {
+            sequence_id,
+            id: marker.id,
+            time: moved(marker.time)?,
+            label: marker.label.clone(),
+        });
+    }
+    for title in sequence.titles.iter().filter(|title| title.start >= end) {
+        let mut title = title.clone();
+        title.start = moved(title.start)?;
+        commands.push(Command::UpdateTitle { sequence_id, title });
+    }
+    Ok(commands)
 }
 
 /// Clips on unlocked tracks starting at or after `end`, other than the

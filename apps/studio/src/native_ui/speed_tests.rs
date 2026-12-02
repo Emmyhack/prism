@@ -128,6 +128,8 @@ pub(super) fn exercise(
     assert!(close(clips[1].0, 0.5), "without ripple later clips stay");
     undo_to(ui, runtime, depth + 1)?;
 
+    ripple_moves_markers_and_titles(ui, runtime, depth + 1)?;
+
     // Rate Stretch (R with the standard keyboard layout): drag the first
     // clip's end left; it plays the same footage faster and the next clip
     // stays put.
@@ -156,4 +158,71 @@ pub(super) fn exercise(
     ui.set_selected_clip_index(-1);
     runtime.update_inspector(ui);
     Ok(())
+}
+
+/// Speed/Duration with ripple also moves markers and titles at or after the
+/// clip's old end, as the Ripple Edit tool does, in one undoable step; a
+/// marker before it stays. Leaves the history at `depth`.
+fn ripple_moves_markers_and_titles(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    depth: usize,
+) -> TestResult {
+    let half = RationalTime::new(1, 2)?;
+    for (at, add) in [
+        (0.25, "timeline.add_marker"),
+        (0.75, "timeline.add_marker"),
+        (0.75, "timeline.add_title"),
+    ] {
+        ui.invoke_seek(at);
+        ui.invoke_command_invoked(add.into());
+    }
+    let marked = runtime.undo.borrow().len();
+    assert_eq!(marked, depth + 3, "{}", ui.get_feedback());
+    let marks = || {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map(|sequence| {
+                (
+                    sequence
+                        .markers
+                        .iter()
+                        .map(|marker| marker.time.as_seconds_f64())
+                        .collect::<Vec<_>>(),
+                    sequence
+                        .titles
+                        .iter()
+                        .map(|title| title.start.as_seconds_f64())
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .unwrap_or_default()
+    };
+    // The playhead lands on whole frames, so compare with where they began.
+    let (before_markers, before_titles) = marks();
+    ui.set_selected_clip_index(0);
+    ui.invoke_command_invoked("clip.speed_dialog".into());
+    ui.set_speed_dialog_speed("50".into());
+    ui.set_speed_dialog_ripple(true);
+    ui.invoke_command_invoked("clip.speed_apply".into());
+    let (markers, titles) = marks();
+    assert_eq!(v1(runtime)[0].2, half, "{}", ui.get_feedback());
+    assert!(
+        markers.len() == 2
+            && close(markers[0], before_markers[0])
+            && close(markers[1], before_markers[1] + 0.5),
+        "{before_markers:?} -> {markers:?}"
+    );
+    assert!(
+        titles.len() == 1 && close(titles[0], before_titles[0] + 0.5),
+        "{before_titles:?} -> {titles:?}"
+    );
+    assert_eq!(runtime.undo.borrow().len(), marked + 1, "one undoable step");
+    undo_to(ui, runtime, marked)?;
+    let (markers, titles) = marks();
+    assert_eq!((markers, titles), (before_markers, before_titles));
+    undo_to(ui, runtime, depth)
 }

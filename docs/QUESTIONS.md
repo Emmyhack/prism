@@ -534,6 +534,7 @@ of it, so they are settled before any code.
 Your call on 1 to 7 (or "go with the recommendations") decides the design;
 nothing is built until then.
 
-Open point from step 4 (2026-12-02): Speed/Duration's "Ripple edit" moves
-later clips on unlocked tracks but not markers or titles, unlike the Ripple
-Edit tool. Moving them too is a small follow-up if wanted.
+Open point from step 4 (2026-12-02), resolved the same day: Speed/Duration's
+"Ripple edit" now moves markers and titles at or after the clip's old end
+with the later clips, in the same undoable step, as the Ripple Edit tool
+does.
