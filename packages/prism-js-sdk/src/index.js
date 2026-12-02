@@ -97,6 +97,22 @@ export function addMarker({ sequenceId, id, time, label }) {
   return { type: "addMarker", sequenceId, id, time: time.toJSON(), label };
 }
 
+/** Marks a media file at a source time; it shows on every clip using that footage. */
+export function addClipMarker({ id, mediaId, time, label }) {
+  if (!(time instanceof RationalTime)) throw new TypeError("time must be RationalTime");
+  if (!label?.trim()) throw new TypeError("label must not be empty");
+  return { type: "addClipMarker", id, mediaId, time: time.toJSON(), label };
+}
+
+export function renameClipMarker({ markerId, label }) {
+  if (!label?.trim()) throw new TypeError("label must not be empty");
+  return { type: "renameClipMarker", markerId, label };
+}
+
+export function deleteClipMarker({ markerId }) {
+  return { type: "deleteClipMarker", markerId };
+}
+
 export function deleteMarker({ sequenceId, markerId }) {
   return { type: "deleteMarker", sequenceId, markerId };
 }

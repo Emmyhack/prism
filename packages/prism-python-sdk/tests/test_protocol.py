@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddClipMarker, AddMarker, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -269,6 +269,18 @@ class ProtocolTests(unittest.TestCase):
             DeleteClips("s", ()).as_dict()
         with self.assertRaises(ValueError):
             MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
+
+    def test_emits_clip_markers(self) -> None:
+        self.assertEqual(
+            AddClipMarker("m1", "media", RationalTime(3, 2), "Laugh").as_dict(),
+            {"type": "addClipMarker", "id": "m1", "mediaId": "media", "time": {"value": 3, "timescale": 2}, "label": "Laugh"},
+        )
+        self.assertEqual(RenameClipMarker("m1", "Big").as_dict(), {"type": "renameClipMarker", "markerId": "m1", "label": "Big"})
+        self.assertEqual(DeleteClipMarker("m1").as_dict(), {"type": "deleteClipMarker", "markerId": "m1"})
+        with self.assertRaises(ValueError):
+            AddClipMarker("m1", "media", RationalTime(0, 1), " ").as_dict()
+        with self.assertRaises(ValueError):
+            RenameClipMarker("m1", "").as_dict()
 
     def test_emits_sync_lock_and_ripple_delete_clips(self) -> None:
         self.assertEqual(

@@ -205,6 +205,40 @@ class AddMarker:
 
 
 @dataclass(frozen=True)
+class AddClipMarker:
+    """Marks a media file at a source time; it shows on every clip using that footage."""
+
+    id: str
+    media_id: str
+    time: RationalTime
+    label: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.label.strip():
+            raise ValueError("label must not be empty")
+        return {"type": "addClipMarker", "id": self.id, "mediaId": self.media_id, "time": self.time.as_dict(), "label": self.label}
+
+
+@dataclass(frozen=True)
+class RenameClipMarker:
+    marker_id: str
+    label: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.label.strip():
+            raise ValueError("label must not be empty")
+        return {"type": "renameClipMarker", "markerId": self.marker_id, "label": self.label}
+
+
+@dataclass(frozen=True)
+class DeleteClipMarker:
+    marker_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteClipMarker", "markerId": self.marker_id}
+
+
+@dataclass(frozen=True)
 class DeleteMarker:
     sequence_id: str
     marker_id: str

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addClipMarker, renameClipMarker, deleteClipMarker, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -228,3 +228,12 @@ test("emits sync-lock and one-step ripple delete of a selection", () => {
   assert.deepEqual(rippleDeleteClips({ sequenceId: "s", clips }), { type: "rippleDeleteClips", sequenceId: "s", clips });
   assert.throws(() => rippleDeleteClips({ sequenceId: "s", clips: [] }), /at least one/);
 });
+
+test("emits clip marker operations", () => {
+  assert.deepEqual(addClipMarker({ id: "m1", mediaId: "media", time: new RationalTime(3, 2), label: "Laugh" }), { type: "addClipMarker", id: "m1", mediaId: "media", time: { value: 3, timescale: 2 }, label: "Laugh" });
+  assert.throws(() => addClipMarker({ id: "m1", mediaId: "media", time: 1.5, label: "Laugh" }), TypeError);
+  assert.throws(() => addClipMarker({ id: "m1", mediaId: "media", time: new RationalTime(0, 1), label: " " }), TypeError);
+  assert.deepEqual(renameClipMarker({ markerId: "m1", label: "Big" }), { type: "renameClipMarker", markerId: "m1", label: "Big" });
+  assert.deepEqual(deleteClipMarker({ markerId: "m1" }), { type: "deleteClipMarker", markerId: "m1" });
+});
+
