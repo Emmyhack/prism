@@ -42,6 +42,20 @@ pub struct MediaSnapshotDto {
     /// Assigned proxy file, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_path: Option<String>,
+    /// Clip markers on this media, in source-time order.
+    pub markers: Vec<ClipMarkerSnapshotDto>,
+}
+
+/// A clip marker on source media.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipMarkerSnapshotDto {
+    /// Marker ID.
+    pub id: Uuid,
+    /// Exact source time.
+    pub time: RationalTimeDto,
+    /// Label.
+    pub label: String,
 }
 
 /// One sequence.
@@ -319,6 +333,15 @@ impl From<&Project> for ProjectSnapshotDto {
                     id: media.id.as_uuid(),
                     source_path: media.source_path.clone(),
                     proxy_path: media.proxy_path.clone(),
+                    markers: project
+                        .media_markers(media.id)
+                        .into_iter()
+                        .map(|marker| ClipMarkerSnapshotDto {
+                            id: marker.id.as_uuid(),
+                            time: time(marker.time),
+                            label: marker.label.clone(),
+                        })
+                        .collect(),
                 })
                 .collect(),
             sequences: project

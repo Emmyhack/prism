@@ -130,6 +130,16 @@ before spawning and derives `project.read`, `project.write`, and
 `media.import` requirements again from the decoded transaction before mutation.
 Timeline markers are exposed through shared `addMarker` and `deleteMarker` operations. Marker times use exact rational values, and the core validates labels, ordering, and unique IDs.
 
+Clip markers live on source media at an exact source time, so they show on
+every clip that uses that footage and survive splits, trims and speed
+changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a
+non-empty `label`; the ID must be unused by every sequence and clip marker.
+`renameClipMarker` (`markerId`, `label`) and `deleteClipMarker` (`markerId`)
+change one. Each media entry in the project snapshot lists its `markers`
+(`id`, `time`, `label`) in source-time order. Python: `AddClipMarker`,
+`RenameClipMarker`, `DeleteClipMarker`; JavaScript and TypeScript:
+`addClipMarker`, `renameClipMarker`, `deleteClipMarker`.
+
 Timed text overlays are exposed through `addTitle`, `updateTitle`, and
 `deleteTitle`. A title carries its stable ID, text, font family, positive pixel
 size, `regular` or `bold` weight, horizontal alignment, normalized RGBA fill,

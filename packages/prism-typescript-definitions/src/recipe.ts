@@ -44,7 +44,11 @@ export interface SequenceSnapshot {
 }
 export interface ProjectSnapshot {
   readonly version: number; readonly name: string; readonly revision: number;
-  readonly media: readonly { readonly id: string; readonly sourcePath: string; readonly proxyPath?: string }[];
+  readonly media: readonly {
+    readonly id: string; readonly sourcePath: string; readonly proxyPath?: string;
+    /** Clip markers on this media, in source-time order. */
+    readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string }[];
+  }[];
   readonly sequences: readonly SequenceSnapshot[];
 }
 export interface MediaProbe {

@@ -1,6 +1,7 @@
 use super::audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
 use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
+use super::marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
     Error, KeyframeInterpolation, LinkId, LinkedClipId, MarkerId, MediaAssetId,
@@ -494,6 +495,12 @@ pub enum Operation {
     SetClipFades(ClipFadesDto),
     /// Set a sequence's master gain.
     SetMasterGain(MasterGainDto),
+    /// Mark a media file at a source time (a clip marker).
+    AddClipMarker(AddClipMarkerDto),
+    /// Rename a clip marker.
+    RenameClipMarker(RenameClipMarkerDto),
+    /// Delete a clip marker.
+    DeleteClipMarker(DeleteClipMarkerDto),
     /// Remove material in a range on target tracks, leaving a gap.
     LiftRange(RangeDto),
     /// Lift a range on target tracks, then close the gap under the ripple rule.
@@ -1309,6 +1316,9 @@ impl Operation {
             Self::SetTrackSolo(dto) => dto.into_command(),
             Self::SetClipFades(dto) => dto.into_command()?,
             Self::SetMasterGain(dto) => dto.into_command(),
+            Self::AddClipMarker(dto) => dto.into_command()?,
+            Self::RenameClipMarker(dto) => dto.into_command(),
+            Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,
         })

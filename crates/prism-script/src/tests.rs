@@ -1151,3 +1151,39 @@ fn sync_lock_and_ripple_delete_clips_run_through_the_engine()
     );
     Ok(())
 }
+
+#[test]
+fn clip_markers_run_through_the_engine_and_show_on_their_media()
+-> Result<(), Box<dyn std::error::Error>> {
+    let media = "00000000-0000-0000-0000-000000000003";
+    let marker = "00000000-0000-0000-0000-000000000009";
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "markers",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Mark a laugh",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": media, "sourcePath": "interview.mp4"},
+            {"type": "addClipMarker", "id": marker, "mediaId": media,
+             "time": {"value": 3, "timescale": 2}, "label": "Laugh"},
+            {"type": "renameClipMarker", "markerId": marker, "label": "Big laugh"}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol clip markers");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(
+        snapshot["media"][0]["markers"],
+        serde_json::json!([{"id": marker, "time": {"value": 3, "timescale": 2}, "label": "Big laugh"}])
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "delete", "apiVersion": API_VERSION,
+        "operation": {"type": "deleteClipMarker", "markerId": marker}
+    }))?;
+    CommandEngine::execute_transaction(&mut project, "Delete", vec![request.into_command()?])?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(snapshot["media"][0]["markers"], serde_json::json!([]));
+    Ok(())
+}
