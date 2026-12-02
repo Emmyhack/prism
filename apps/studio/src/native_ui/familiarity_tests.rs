@@ -739,5 +739,6 @@ pub(super) fn exercise(
     track_select_forward(ui, runtime, window)?;
     hand_tool(ui, runtime, window);
     super::speed_tests::exercise(ui, runtime, window)?;
+    super::marquee_tests::exercise(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }
