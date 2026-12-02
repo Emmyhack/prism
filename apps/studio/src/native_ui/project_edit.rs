@@ -92,10 +92,11 @@ pub(super) fn insert_stream_media_into_project(
             source_path: path.to_string_lossy().into_owned(),
         },
     );
+    let primary_clip = ClipId::new();
     commands.push(Command::InsertClip {
         sequence_id,
         track_id,
-        id: ClipId::new(),
+        id: primary_clip,
         media_id,
         timeline_start,
         source_start: RationalTime::ZERO,
@@ -123,14 +124,21 @@ pub(super) fn insert_stream_media_into_project(
                 },
                 |track| track.id,
             );
+        let audio_clip = ClipId::new();
         commands.push(Command::InsertClip {
             sequence_id,
             track_id: audio_track_id,
-            id: ClipId::new(),
+            id: audio_clip,
             media_id,
             timeline_start,
             source_start: RationalTime::ZERO,
             source_duration: duration,
+        });
+        // Picture and sound of one file edit together, as when appended.
+        commands.push(Command::LinkClips {
+            sequence_id,
+            link_id: LinkId::new(),
+            clip_ids: vec![primary_clip, audio_clip],
         });
     }
     CommandEngine::execute_transaction(project, "Import media", commands)

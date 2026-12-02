@@ -1,6 +1,6 @@
 use super::{
-    NativeExportStatus, PreviewWorker, ProcessCommand, TrackId, TrackKind, WaveformRequest,
-    WaveformWorker, insert_media_into_project, insert_video_into_project,
+    NativeExportStatus, PreviewWorker, ProcessCommand, TrackKind, WaveformRequest, WaveformWorker,
+    insert_media_into_project, insert_video_into_project,
 };
 use prism_project::Project;
 use prism_studio::desktop::ExportController;
@@ -375,7 +375,11 @@ fn all_track_cuts_skip_locks_and_undo_atomically() -> Result<(), Box<dyn std::er
     let cut = RationalTime::new(1, 1)?;
     assert!(super::split_all_commands(&project, RationalTime::ZERO).is_err());
     let commands = super::split_all_commands(&project, cut)?;
-    assert_eq!(commands.len(), 2);
+    assert_eq!(
+        commands.len(),
+        1,
+        "one command; the engine edits the linked partner"
+    );
     let original = project.clone();
     let result = prism_commands::CommandEngine::execute_transaction(
         &mut project,
@@ -553,7 +557,11 @@ fn aligned_av_edits_are_atomic_undoable_and_reject_unsafe_matches()
     assert_eq!(super::aligned_av_companion_index(&project, 1), Some(0));
     let commands =
         super::aligned_av_commands(&project, 0, "timeline.split_av", RationalTime::new(1, 1)?)?;
-    assert_eq!(commands.len(), 2);
+    assert_eq!(
+        commands.len(),
+        1,
+        "one command; the engine edits the linked partner"
+    );
     let split = prism_commands::CommandEngine::execute_transaction(
         &mut project,
         "Split aligned A/V",
@@ -654,30 +662,34 @@ fn aligned_av_edits_are_atomic_undoable_and_reject_unsafe_matches()
     );
     let sequence = project.sequences.values_mut().next().unwrap();
     sequence.tracks[1].clips.pop();
+    // A locked partner refuses the whole linked edit.
     sequence.tracks[1].locked = true;
+    let revision = project.revision();
+    let commands =
+        super::aligned_av_commands(&project, 0, "timeline.delete_av", RationalTime::ZERO)?;
     assert!(
-        super::aligned_av_commands(&project, 0, "timeline.delete_av", RationalTime::ZERO)
-            .unwrap_err()
-            .contains("Unlock both")
+        prism_commands::CommandEngine::execute_transaction(&mut project, "Locked", commands)
+            .is_err()
     );
+    assert_eq!(project.revision(), revision);
     let sequence = project.sequences.values_mut().next().unwrap();
     sequence.tracks[1].locked = false;
-    let mut extra = sequence.tracks[1].clone();
-    extra.id = TrackId::new();
-    extra.clips[0].id = prism_core::ClipId::new();
-    sequence.tracks.push(extra);
+    // Once unlinked, clips that still line up edit on their own.
+    let sequence_id = sequence.id;
+    let link_id = project.clip_links().next().ok_or("link")?.id;
+    prism_commands::CommandEngine::execute_transaction(
+        &mut project,
+        "Unlink",
+        vec![prism_commands::Command::UnlinkClips {
+            sequence_id,
+            link_id,
+        }],
+    )?;
+    assert_eq!(super::aligned_av_companion_index(&project, 0), None);
     assert!(
         super::aligned_av_commands(&project, 0, "timeline.delete_av", RationalTime::ZERO)
             .unwrap_err()
-            .contains("Multiple")
-    );
-    let sequence = project.sequences.values_mut().next().unwrap();
-    sequence.tracks.pop();
-    sequence.tracks[1].clips[0].source_start = RationalTime::new(1, 30)?;
-    assert!(
-        super::aligned_av_commands(&project, 0, "timeline.delete_av", RationalTime::ZERO)
-            .unwrap_err()
-            .contains("No audio/video")
+            .contains("not linked")
     );
     Ok(())
 }
@@ -702,7 +714,11 @@ fn aligned_av_ripple_delete_closes_both_tracks_atomically() -> Result<(), Box<dy
 
     let ripple_commands =
         super::aligned_av_commands(&project, 0, "timeline.ripple_delete_av", RationalTime::ZERO)?;
-    assert_eq!(ripple_commands.len(), 2);
+    assert_eq!(
+        ripple_commands.len(),
+        1,
+        "one command; the engine edits the linked partner"
+    );
     let deleted = prism_commands::CommandEngine::execute_transaction(
         &mut project,
         "Ripple delete aligned A/V",
@@ -1153,7 +1169,11 @@ fn source_append_keeps_av_streams_aligned_and_undoes_atomically()
         Some(2)
     );
     outcome.undo.apply(&mut project)?;
-    assert_eq!(project.clip_links().count(), 0);
+    assert_eq!(
+        project.clip_links().count(),
+        1,
+        "only the imported pair stays linked"
+    );
     assert!(
         project
             .sequences
@@ -1178,7 +1198,11 @@ fn duplicate_selected_av_pair_uses_one_aligned_transaction()
         true,
     )?;
     let commands = super::duplicate_selected_commands(&project, 0)?;
-    assert_eq!(commands.len(), 2);
+    assert_eq!(
+        commands.len(),
+        1,
+        "one command; the engine edits the linked partner"
+    );
     let outcome = prism_commands::CommandEngine::execute_transaction(
         &mut project,
         "Duplicate aligned A/V",
@@ -1219,7 +1243,7 @@ fn slip_selected_av_pair_changes_both_sources_and_undoes_atomically()
         true,
     )?;
     let commands = super::slip_selected_commands(&project, 0, RationalTime::new(1, 2)?)?;
-    assert_eq!(commands.len(), 2);
+    assert_eq!(commands.len(), 2, "Studio slips each linked member");
     let outcome = prism_commands::CommandEngine::execute_transaction(
         &mut project,
         "Slip aligned A/V",

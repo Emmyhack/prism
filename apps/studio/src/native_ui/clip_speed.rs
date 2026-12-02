@@ -2,8 +2,7 @@
 //!
 //! Both keep the clip's source range and change its speed, so the clip lasts
 //! `source_duration / speed` on the timeline. Linked partners change with it
-//! in the engine; an aligned but unlinked audio/video companion is retimed
-//! here too, so picture and sound stay in sync.
+//! in the engine, so picture and sound stay in sync.
 
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::{ClipRef, Command};
@@ -63,8 +62,6 @@ struct Selected<'a> {
     sequence_id: SequenceId,
     track_id: TrackId,
     clip: &'a Clip,
-    /// The aligned, unlinked companion of the other kind, if any.
-    companion: Option<ClipRef>,
 }
 
 fn selected(project: &Project, index: i32) -> Result<Selected<'_>, String> {
@@ -83,57 +80,29 @@ fn selected(project: &Project, index: i32) -> Result<Selected<'_>, String> {
     if track.locked {
         return Err("The clip's track is locked".to_owned());
     }
-    let companion = if project.link_of_clip(clip.id).is_some() {
-        None
-    } else {
-        super::aligned_av_companion_index(project, index).and_then(|companion| {
-            sequence
-                .tracks
-                .iter()
-                .flat_map(|track| {
-                    track.clips.iter().map(move |clip| ClipRef {
-                        track_id: track.id,
-                        clip_id: clip.id,
-                    })
-                })
-                .nth(companion)
-        })
-    };
     Ok(Selected {
         sequence_id: sequence.id,
         track_id: track.id,
         clip,
-        companion,
     })
 }
 
 impl Selected<'_> {
     fn speed_commands(&self, speed: RationalTime) -> Vec<Command> {
-        let mut commands = vec![Command::SetClipSpeed {
+        vec![Command::SetClipSpeed {
             sequence_id: self.sequence_id,
             track_id: self.track_id,
             clip_id: self.clip.id,
             speed,
-        }];
-        if let Some(companion) = self.companion {
-            commands.push(Command::SetClipSpeed {
-                sequence_id: self.sequence_id,
-                track_id: companion.track_id,
-                clip_id: companion.clip_id,
-                speed,
-            });
-        }
-        commands
+        }]
     }
 
-    /// The clip and its companion, for a move; the engine adds linked peers.
+    /// The clip, for a move; the engine adds linked peers.
     fn refs(&self) -> Vec<ClipRef> {
-        let mut refs = vec![ClipRef {
+        vec![ClipRef {
             track_id: self.track_id,
             clip_id: self.clip.id,
-        }];
-        refs.extend(self.companion);
-        refs
+        }]
     }
 }
 
@@ -227,7 +196,7 @@ fn later_marks(
 }
 
 /// Clips on unlocked tracks starting at or after `end`, other than the
-/// target, its companion and its linked partners.
+/// target and its linked partners.
 fn trailing_clips(project: &Project, target: &Selected<'_>, end: RationalTime) -> Vec<ClipRef> {
     let Some(sequence) = project.sequences.get(&target.sequence_id) else {
         return Vec::new();

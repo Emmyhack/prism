@@ -58,13 +58,17 @@ fn linked_pairs_edit_through_one_group_command() -> Result<(), Box<dyn std::erro
         assert_eq!(track.len(), 3);
         assert_eq!(track[2], (s(4), s(1), s(2)));
     }
-    assert_eq!(project.clip_links().count(), 2, "right halves form a group");
+    assert_eq!(
+        project.clip_links().count(),
+        3,
+        "the imported pair, the appended left halves and the new right halves"
+    );
 
     // Every playhead split covers each group once.
     let split_all = super::split_all_commands(&project, s(5))?;
     assert_eq!(split_all.len(), 1);
     run(&mut project, split_all)?;
-    assert_eq!(project.clip_links().count(), 3);
+    assert_eq!(project.clip_links().count(), 4);
 
     let delete = super::aligned_av_commands(&project, 1, "timeline.delete_av", s(0))?;
     assert_eq!(delete.len(), 1);
@@ -81,7 +85,11 @@ fn linked_duplicate_slip_and_range_keep_the_group() -> Result<(), Box<dyn std::e
     let duplicate = super::duplicate_selected_commands(&project, 1)?;
     assert_eq!(duplicate.len(), 1);
     run(&mut project, duplicate)?;
-    assert_eq!(project.clip_links().count(), 2);
+    assert_eq!(
+        project.clip_links().count(),
+        3,
+        "import, append and duplicate"
+    );
     for track in layout(&project) {
         assert_eq!(track[2], (s(6), s(0), s(3)));
     }
@@ -143,7 +151,7 @@ fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::err
         assert_eq!(track[2], (s(4), s(0), s(1)));
         assert_eq!(track[3], (s(5), s(1), s(2)));
     }
-    assert_eq!(project.clip_links().count(), 3);
+    assert_eq!(project.clip_links().count(), 4);
 
     // Overwrite inside the right half keeps its transform on both remaining parts.
     let overwrite = super::source_edit_commands(
