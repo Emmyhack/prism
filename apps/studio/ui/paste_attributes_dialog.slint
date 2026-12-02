@@ -1,0 +1,40 @@
+// Edit › Paste Attributes: which of the copied clip's attributes to paste
+// onto the selected clips.
+import { CheckBox } from "std-widgets.slint";
+import { Action, Theme } from "widgets.slint";
+
+export component PasteAttributesDialog inherits Rectangle {
+    in-out property <bool> motion;
+    in-out property <bool> keyframes;
+    in-out property <bool> speed;
+    in-out property <bool> fades;
+    callback apply();
+    callback cancel();
+    background: #09090dbb;
+    TouchArea { clicked => { root.cancel(); } }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.cancel(); return accept; }
+            if event.text == Key.Return { root.apply(); return accept; }
+            return reject;
+        }
+        Rectangle { x: (parent.width - 360px) / 2; y: 120px; width: 360px; height: 252px; background: Theme.panel; border-width: 1px; border-color: Theme.border; border-radius: 6px;
+            TouchArea { } // Keep clicks inside the dialog from reaching its backdrop.
+            VerticalLayout { padding: 16px; spacing: 8px;
+                Text { text: "Paste Attributes"; color: Theme.text-strong; font-size: 13px; font-weight: 600; }
+                Text { text: "From the copied clip onto the selected clips:"; color: Theme.text; font-size: 12px; }
+                CheckBox { text: "Motion (position, scale, rotation, opacity)"; checked <=> root.motion; }
+                CheckBox { text: "Keyframes (replace the clip's own)"; checked <=> root.keyframes; }
+                CheckBox { text: "Speed"; checked <=> root.speed; }
+                CheckBox { text: "Audio fades"; checked <=> root.fades; }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout { height: 30px; spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    Action { width: 84px; height: 30px; label: "Cancel"; clicked => { root.cancel(); } }
+                    Action { width: 84px; height: 30px; label: "OK"; primary: true; enabled: root.motion || root.keyframes || root.speed || root.fades; clicked => { root.apply(); } }
+                }
+            }
+        }
+    }
+    init => { focus.focus(); }
+}
