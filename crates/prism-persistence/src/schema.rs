@@ -2,6 +2,7 @@
 
 use super::audio::AUDIO_TABLES;
 use super::links::CLIP_LINK_TABLE;
+use super::sync_lock::SYNC_OFF_TABLE;
 use super::{Connection, OptionalExtension, PersistenceError, STORAGE_SCHEMA_VERSION};
 
 #[allow(clippy::too_many_lines)]
@@ -119,7 +120,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     )?;
     connection.execute_batch(CLIP_LINK_TABLE)?;
     connection.execute_batch(AUDIO_TABLES)?;
-    connection.execute_batch("PRAGMA user_version = 15;")?;
+    connection.execute_batch(SYNC_OFF_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 16;")?;
     Ok(())
 }
 
@@ -288,6 +290,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
             )?;
         }
         connection.execute_batch("PRAGMA user_version = 15;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 15 {
+        // Sync-lock: every existing track stays locked; the table starts empty.
+        connection.execute_batch(SYNC_OFF_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 16;")?;
     }
     Ok(())
 }

@@ -417,6 +417,21 @@ pub(super) fn set_track_locked(
     Ok(Event::TrackLockChanged { track_id, locked })
 }
 
+/// Sync-lock is a track setting, so it may change on a locked track too.
+pub(super) fn set_track_sync_lock(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    sync_locked: bool,
+) -> Result<Event, CommandError> {
+    find_track_mut(project, sequence_id, track_id)?;
+    project.set_sync_locked(track_id, sync_locked);
+    Ok(Event::TrackSyncLockChanged {
+        track_id,
+        sync_locked,
+    })
+}
+
 pub(super) fn set_track_visible(
     project: &mut Project,
     sequence_id: SequenceId,
