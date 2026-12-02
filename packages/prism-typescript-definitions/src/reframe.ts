@@ -111,6 +111,7 @@ export function reframe(options: ReframeOptions): Reframed {
     } else if (!track.visible) {
       operations.push({ type: "setTrackVisible", sequenceId, trackId, visible: false });
     }
+    if (track.syncLocked === false) operations.push({ type: "setTrackSyncLock", sequenceId, trackId, syncLocked: false });
     if (track.locked) lockedTracks.push(trackId);
   }
   const mapped = (id: string): string => {

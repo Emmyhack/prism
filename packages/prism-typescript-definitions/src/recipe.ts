@@ -28,7 +28,7 @@ export interface KeyframeSnapshot {
   readonly time: RationalTime; readonly value: number; readonly interpolation: "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut";
 }
 export interface TrackSnapshot {
-  readonly id: string; readonly kind: "video" | "audio"; readonly locked: boolean; readonly visible: boolean;
+  readonly id: string; readonly kind: "video" | "audio"; readonly locked: boolean; readonly syncLocked: boolean; readonly visible: boolean;
   readonly muted: boolean; readonly gain: number; readonly pan: number; readonly solo: boolean; readonly clips: readonly ClipSnapshot[];
 }
 export interface SequenceSnapshot {

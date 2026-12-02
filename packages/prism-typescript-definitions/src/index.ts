@@ -16,8 +16,8 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -38,6 +38,8 @@ export interface ClipRef { readonly trackId: string; readonly clipId: string; }
 export interface MoveClipsOperation { readonly type: "moveClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; readonly delta: RationalTime; }
 /** Deletes a multiselection (and linked partners), leaving gaps. */
 export interface DeleteClipsOperation { readonly type: "deleteClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; }
+/** Ripple-deletes a selection plus linked partners in one step; other sync-locked tracks close the same range. */
+export interface RippleDeleteClipsOperation { readonly type: "rippleDeleteClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; }
 /** Moves one clip edge and ripples later material on unlocked tracks. */
 /** One source range placed on one target track by an insert or overwrite. */
 export interface EditPlacement { readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; }
@@ -70,6 +72,8 @@ export interface DeleteTrackOperation { readonly type: "deleteTrack"; readonly s
 export interface MoveClipToTrackOperation { readonly type: "moveClipToTrack"; readonly sequenceId: string; readonly clipId: string; readonly fromTrackId: string; readonly toTrackId: string; readonly timelineStart: RationalTime; }
 export interface SetClipSpeedOperation { readonly type: "setClipSpeed"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly speed: RationalTime; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
+/** Whether a track stays in sync when another track's edit shifts later material. */
+export interface SetTrackSyncLockOperation { readonly type: "setTrackSyncLock"; readonly sequenceId: string; readonly trackId: string; readonly syncLocked: boolean; }
 export interface SetTrackVisibleOperation { readonly type: "setTrackVisible"; readonly sequenceId: string; readonly trackId: string; readonly visible: boolean; }
 export interface SetTrackMutedOperation { readonly type: "setTrackMuted"; readonly sequenceId: string; readonly trackId: string; readonly muted: boolean; }
 export interface ReorderTrackOperation { readonly type: "reorderTrack"; readonly sequenceId: string; readonly trackId: string; readonly destinationIndex: number; }
@@ -124,6 +128,10 @@ export function setClipSpeed(sequenceId: string, trackId: string, clipId: string
 export function setTrackLocked(sequenceId: string, trackId: string, locked: boolean): SetTrackLockedOperation {
   if (typeof locked !== "boolean") throw new TypeError("locked must be a boolean");
   return { type: "setTrackLocked", sequenceId, trackId, locked };
+}
+export function setTrackSyncLock(sequenceId: string, trackId: string, syncLocked: boolean): SetTrackSyncLockOperation {
+  if (typeof syncLocked !== "boolean") throw new TypeError("syncLocked must be a boolean");
+  return { type: "setTrackSyncLock", sequenceId, trackId, syncLocked };
 }
 export function setTrackVisible(sequenceId: string, trackId: string, visible: boolean): SetTrackVisibleOperation {
   if (typeof visible !== "boolean") throw new TypeError("visible must be a boolean");
@@ -247,6 +255,9 @@ export function moveClips(sequenceId: string, clips: readonly ClipRef[], delta: 
 }
 export function deleteClips(sequenceId: string, clips: readonly ClipRef[]): DeleteClipsOperation {
   return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
+}
+export function rippleDeleteClips(sequenceId: string, clips: readonly ClipRef[]): RippleDeleteClipsOperation {
+  return { type: "rippleDeleteClips", sequenceId, clips: clipRefs(clips) };
 }
 export function addTransition(sequenceId: string, id: string, outgoingClip: string, incomingClip: string, duration: RationalTime, alignment: TransitionAlignment = "centered", kind: "dissolve" = "dissolve"): AddTransitionOperation {
   if (kind !== "dissolve") throw new TypeError("kind must be dissolve");

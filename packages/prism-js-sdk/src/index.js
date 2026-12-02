@@ -68,6 +68,12 @@ export function setTrackLocked({ sequenceId, trackId, locked }) {
   return { type: "setTrackLocked", sequenceId, trackId, locked };
 }
 
+/** Whether a track stays in sync when another track's edit shifts later material. */
+export function setTrackSyncLock({ sequenceId, trackId, syncLocked }) {
+  if (typeof syncLocked !== "boolean") throw new TypeError("syncLocked must be a boolean");
+  return { type: "setTrackSyncLock", sequenceId, trackId, syncLocked };
+}
+
 export function setTrackVisible({ sequenceId, trackId, visible }) {
   if (typeof visible !== "boolean") throw new TypeError("visible must be a boolean");
   return { type: "setTrackVisible", sequenceId, trackId, visible };
@@ -167,6 +173,11 @@ export function moveClips({ sequenceId, clips, delta }) {
 /** Deletes a multiselection (and linked partners), leaving gaps. */
 export function deleteClips({ sequenceId, clips }) {
   return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
+}
+
+/** Ripple-deletes a selection plus linked partners in one step; other sync-locked tracks close the same range. */
+export function rippleDeleteClips({ sequenceId, clips }) {
+  return { type: "rippleDeleteClips", sequenceId, clips: clipRefs(clips) };
 }
 
 /** Moves one clip edge and ripples later material on unlocked tracks. */

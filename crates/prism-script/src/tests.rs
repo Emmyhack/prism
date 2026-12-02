@@ -1101,3 +1101,53 @@ fn set_clip_speed_runs_through_the_engine_and_shows_in_the_snapshot()
     );
     Ok(())
 }
+
+#[test]
+fn sync_lock_and_ripple_delete_clips_run_through_the_engine()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let (host, guest) = (
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000005",
+    );
+    let media = "00000000-0000-0000-0000-000000000003";
+    let (cut, kept) = (
+        "00000000-0000-0000-0000-000000000004",
+        "00000000-0000-0000-0000-000000000006",
+    );
+    let time = |seconds: i64| serde_json::json!({"value": seconds, "timescale": 1});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "sync",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Cut the host only",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": media, "sourcePath": "source.wav"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": host, "kind": "audio"},
+            {"type": "createTrack", "sequenceId": sequence, "id": guest, "kind": "audio"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": host, "id": cut, "mediaId": media,
+             "timelineStart": time(0), "sourceStart": time(0), "sourceDuration": time(2)},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": guest, "id": kept, "mediaId": media,
+             "timelineStart": time(1), "sourceStart": time(0), "sourceDuration": time(2)},
+            {"type": "setTrackSyncLock", "sequenceId": sequence, "trackId": guest, "syncLocked": false},
+            {"type": "rippleDeleteClips", "sequenceId": sequence,
+             "clips": [{"trackId": host, "clipId": cut}]}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol sync-lock");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let tracks = &snapshot["sequences"][0]["tracks"];
+    assert_eq!(tracks[0]["syncLocked"], true);
+    assert_eq!(tracks[1]["syncLocked"], false);
+    assert_eq!(tracks[0]["clips"].as_array().map(Vec::len), Some(0));
+    assert_eq!(
+        tracks[1]["clips"][0]["timelineStart"],
+        time(1),
+        "not synced"
+    );
+    Ok(())
+}
