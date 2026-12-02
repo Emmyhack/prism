@@ -781,7 +781,7 @@ fn source_edit_commands(
             link_id,
         }
     } else {
-        let split_ids = link_edits::insert_split_ids(sequence, position);
+        let split_ids = link_edits::insert_split_ids(project, sequence, position, &destinations);
         Command::InsertEdit {
             sequence_id: sequence.id,
             time: position,

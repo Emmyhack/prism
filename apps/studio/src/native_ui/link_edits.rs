@@ -99,13 +99,25 @@ pub(super) fn duplicate_command(
     }
 }
 
-/// Fresh right-half IDs for every clip on an unlocked track that strictly
-/// contains `time`, as `InsertEdit` requires.
-pub(super) fn insert_split_ids(sequence: &Sequence, time: RationalTime) -> Vec<LinkedClipId> {
+/// Fresh right-half IDs for every clip that strictly contains `time` on the
+/// tracks an insert onto `destinations` shifts (the engine's ripple rule:
+/// the destinations plus unlocked, sync-locked tracks), as `InsertEdit`
+/// requires.
+pub(super) fn insert_split_ids(
+    project: &Project,
+    sequence: &Sequence,
+    time: RationalTime,
+    destinations: &[TrackId],
+) -> Vec<LinkedClipId> {
+    let tracks = prism_commands::ripple_tracks(
+        project,
+        sequence.id,
+        &destinations.iter().copied().collect(),
+    );
     sequence
         .tracks
         .iter()
-        .filter(|track| !track.locked)
+        .filter(|track| tracks.contains(&track.id))
         .flat_map(|track| &track.clips)
         .filter(|clip| straddles(clip, time))
         .map(|clip| LinkedClipId {

@@ -258,3 +258,39 @@ fn rejects_overlap_locked_partner_and_zero_delta_without_mutation()
     );
     Ok(())
 }
+
+fn sync_off(fixture: &mut Fixture, track: usize) -> Result<(), Box<dyn std::error::Error>> {
+    CommandEngine::execute(
+        &mut fixture.project,
+        Command::SetTrackSyncLock {
+            sequence_id: fixture.sequence_id,
+            track_id: fixture.tracks[track],
+            sync_locked: false,
+        },
+    )?;
+    Ok(())
+}
+
+#[test]
+fn a_track_with_sync_lock_off_stays_put_unless_it_is_edited()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Track `w` is not edited: with sync-lock off its later clip stays.
+    let mut unsynced = fixture()?;
+    sync_off(&mut unsynced, 2)?;
+    let command = ripple(&unsynced, A, 0, ClipEdge::End, s(1));
+    CommandEngine::execute(&mut unsynced.project, command)?;
+    assert_eq!(clip(&unsynced, B).map(|c| c.0), Some(s(3)));
+    assert_eq!(clip(&unsynced, Y).map(|c| c.0), Some(s(3)));
+    assert_eq!(clip(&unsynced, Z).map(|c| c.0), Some(s(3)), "not synced");
+
+    // The edited track (and its linked partner's) shifts even with it off.
+    let mut edited = fixture()?;
+    sync_off(&mut edited, 0)?;
+    sync_off(&mut edited, 1)?;
+    let command = ripple(&edited, A, 0, ClipEdge::End, s(1));
+    CommandEngine::execute(&mut edited.project, command)?;
+    assert_eq!(clip(&edited, B).map(|c| c.0), Some(s(3)), "own track");
+    assert_eq!(clip(&edited, Y).map(|c| c.0), Some(s(3)), "partner track");
+    assert_eq!(clip(&edited, Z).map(|c| c.0), Some(s(4)), "still synced");
+    Ok(())
+}

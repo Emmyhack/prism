@@ -1362,8 +1362,8 @@ mod undo;
 pub use undo::{TransactionOutcome, UndoRecord};
 
 pub use audio::{AudioCommand, AudioEvent};
-pub use ripple::ClipEdge;
 use ripple::ripple_trim;
+pub use ripple::{ClipEdge, ripple_tracks};
 mod operations;
 
 pub use clipboard::{

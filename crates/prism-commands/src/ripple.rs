@@ -1,5 +1,6 @@
 //! Ripple trim under the Task 7 ripple rule: material at or after the edit
-//! point shifts on every unlocked track, with sequence markers and titles.
+//! point shifts on the edited tracks and every other unlocked, sync-locked
+//! track, with sequence markers and titles.
 
 use super::links::{clip_end, find_clip, linked_peers, representable};
 use super::operations::{ensure_track_editable, trim_clip};
@@ -111,7 +112,17 @@ pub(super) fn ripple_trim(
             ensure_track_editable(track)?;
         }
     }
-    shift_later(project, sequence_id, edit_point, shift, &trimmed_ids)?;
+    let edited: BTreeSet<TrackId> = trimmed.iter().map(|(track, _)| *track).collect();
+    shift_later(
+        project,
+        sequence_id,
+        &Shift {
+            edit_point,
+            delta: shift,
+            edited: &edited,
+        },
+        &trimmed_ids,
+    )?;
     // Trim after shifting so an extension lands in the space just opened.
     for (member_track, member) in &trimmed {
         let (source_start, duration) = edge_trim(member, edge, delta)?;
@@ -129,21 +140,59 @@ pub(super) fn ripple_trim(
     Ok(Event::ClipRippleTrimmed { id: clip_id, shift })
 }
 
-/// The ripple rule: shifts clips starting at or after `edit_point` on every
-/// unlocked track (except `exclude`), plus markers and titles starting
+/// The tracks a ripple edit shifts: unlocked tracks that are either among
+/// the `edited` ones or sync-locked. Studio uses the same rule to plan the
+/// IDs an insert needs.
+#[must_use]
+pub fn ripple_tracks(
+    project: &Project,
+    sequence_id: SequenceId,
+    edited: &BTreeSet<TrackId>,
+) -> BTreeSet<TrackId> {
+    project
+        .sequences
+        .get(&sequence_id)
+        .into_iter()
+        .flat_map(|sequence| &sequence.tracks)
+        .filter(|track| {
+            !track.locked && (edited.contains(&track.id) || project.is_sync_locked(track.id))
+        })
+        .map(|track| track.id)
+        .collect()
+}
+
+/// Where and how far a ripple edit shifts later material, and which tracks
+/// it edits (they shift even with sync-lock off).
+pub(super) struct Shift<'a> {
+    pub(super) edit_point: RationalTime,
+    pub(super) delta: RationalTime,
+    pub(super) edited: &'a BTreeSet<TrackId>,
+}
+
+/// The ripple rule: shifts clips starting at or after `edit_point` on the
+/// [`ripple_tracks`] (except `exclude`), plus markers and titles starting
 /// there, by `shift`.
 pub(super) fn shift_later(
     project: &mut Project,
     sequence_id: SequenceId,
-    edit_point: RationalTime,
-    shift: RationalTime,
+    request: &Shift<'_>,
     exclude: &BTreeSet<ClipId>,
 ) -> Result<(), CommandError> {
+    let Shift {
+        edit_point,
+        delta: shift,
+        ..
+    } = *request;
+    let tracks = ripple_tracks(project, sequence_id, request.edited);
     let sequence = project
         .sequences
         .get_mut(&sequence_id)
         .ok_or(CommandError::SequenceNotFound)?;
-    for track in sequence.tracks.iter_mut().filter(|track| !track.locked) {
+    for track in sequence
+        .tracks
+        .iter_mut()
+        .filter(|track| tracks.contains(&track.id))
+    {
         for later in track
             .clips
             .iter_mut()

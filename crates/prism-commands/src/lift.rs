@@ -3,7 +3,7 @@
 use super::edits::{Span, clear_range, ensure_transitions_intact};
 use super::links::representable;
 use super::operations::ensure_track_editable;
-use super::ripple::{ensure_no_overlaps, shift_later};
+use super::ripple::{Shift, ensure_no_overlaps, shift_later};
 use super::{CommandError, Event, LinkedClipId, Project, RationalTime, SequenceId, TrackId};
 use std::collections::BTreeSet;
 
@@ -67,9 +67,10 @@ pub(super) fn lift(
 }
 
 /// Extract: lift, then close the gap under the ripple rule. Material starting
-/// at or after `end` on every unlocked track, plus markers and titles, moves
-/// earlier by the range duration. An untargeted unlocked track whose material
-/// would then overlap rejects the whole command.
+/// at or after `end` on the targeted tracks and every other unlocked,
+/// sync-locked track, plus markers and titles, moves earlier by the range
+/// duration. An untargeted sync-locked track whose material would then
+/// overlap rejects the whole command.
 pub(super) fn extract(
     project: &mut Project,
     request: &RangeRequest<'_>,
@@ -79,11 +80,15 @@ pub(super) fn extract(
         .start
         .checked_sub(request.end)
         .map_err(|_| representable("range"))?;
+    let edited: BTreeSet<TrackId> = request.track_ids.iter().copied().collect();
     shift_later(
         project,
         request.sequence_id,
-        request.end,
-        shift,
+        &Shift {
+            edit_point: request.end,
+            delta: shift,
+            edited: &edited,
+        },
         &BTreeSet::new(),
     )?;
     ensure_no_overlaps(project, request.sequence_id)?;

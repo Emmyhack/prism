@@ -254,6 +254,7 @@ pub(super) fn paste_clips(
             project,
             &Gap {
                 sequence_id: request.sequence_id,
+                edited: &tracks.iter().copied().collect(),
                 time: request.time,
                 shift: extent,
                 split_ids: request.ids.splits,

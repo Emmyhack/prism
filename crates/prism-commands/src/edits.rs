@@ -7,7 +7,7 @@
 use super::linked_edit::{id_mapping, regroup};
 use super::links::{clip_end, link_clips, representable};
 use super::operations::{ClipLocation, ensure_track_editable, insert_clip, split_clip};
-use super::ripple::{ensure_no_overlaps, shift_later};
+use super::ripple::{Shift, ensure_no_overlaps, ripple_tracks, shift_later};
 use super::{
     Clip, ClipId, CommandError, Event, LinkId, LinkedClipId, MediaAssetId, Project, RationalTime,
     SequenceId, TrackId,
@@ -160,33 +160,23 @@ pub(super) fn ensure_transitions_intact(
     Ok(())
 }
 
-/// Clips on unlocked tracks that strictly contain `time`, with their tracks.
-fn straddling(
-    project: &Project,
-    sequence_id: SequenceId,
-    time: RationalTime,
-) -> Vec<(TrackId, Clip)> {
-    let locked: BTreeSet<TrackId> = project
-        .sequences
-        .get(&sequence_id)
-        .into_iter()
-        .flat_map(|sequence| &sequence.tracks)
-        .filter(|track| track.locked)
-        .map(|track| track.id)
-        .collect();
-    sequence_clips(project, sequence_id)
+/// Clips on the ripple tracks that strictly contain `time`, with their tracks.
+fn straddling(project: &Project, gap: &Gap<'_>, time: RationalTime) -> Vec<(TrackId, Clip)> {
+    let tracks = ripple_tracks(project, gap.sequence_id, gap.edited);
+    sequence_clips(project, gap.sequence_id)
         .into_iter()
         .filter(|(track_id, clip)| {
-            !locked.contains(track_id)
+            tracks.contains(track_id)
                 && clip.timeline_start < time
                 && clip_end(clip).is_ok_and(|end| end > time)
         })
         .collect()
 }
 
-/// Insert edit: splits every clip on an unlocked track that straddles `time`
-/// (right halves take `split_ids`), ripples later material on every unlocked
-/// track plus markers and titles by the placement duration, then places the
+/// Insert edit: splits every clip that straddles `time` on the destination
+/// tracks and other unlocked, sync-locked tracks (right halves take
+/// `split_ids`), ripples later material on those tracks plus markers and
+/// titles by the placement duration, then places the
 /// new clips. A split link group keeps its ID for the material before `time`;
 /// the material after it forms a group under the matching `split_link_ids`
 /// entry, required exactly when that side has two or more clips.
@@ -196,10 +186,16 @@ pub(super) fn insert_edit(
     split_link_ids: &[SplitLinkId],
 ) -> Result<Event, CommandError> {
     let duration = validate_placements(project, request)?;
+    let edited: BTreeSet<TrackId> = request
+        .placements
+        .iter()
+        .map(|placement| placement.track_id)
+        .collect();
     open_gap(
         project,
         &Gap {
             sequence_id: request.sequence_id,
+            edited: &edited,
             time: request.time,
             shift: duration,
             split_ids: request.split_ids,
@@ -219,7 +215,9 @@ pub(super) struct Gap<'a> {
     pub(super) sequence_id: SequenceId,
     pub(super) time: RationalTime,
     pub(super) shift: RationalTime,
-    /// New right-side IDs for clips on unlocked tracks straddling `time`.
+    /// Tracks receiving the new material; they open even with sync-lock off.
+    pub(super) edited: &'a BTreeSet<TrackId>,
+    /// New right-side IDs for clips on the ripple tracks straddling `time`.
     pub(super) split_ids: &'a [LinkedClipId],
     /// New link IDs for split groups keeping two or more clips after `time`.
     pub(super) split_link_ids: &'a [SplitLinkId],
@@ -227,12 +225,12 @@ pub(super) struct Gap<'a> {
     pub(super) reserved: &'a [ClipId],
 }
 
-/// Splits clips straddling `gap.time` on unlocked tracks, regroups split link
+/// Splits clips straddling `gap.time` on the ripple tracks, regroups split link
 /// groups by side, and ripples later material, markers and titles by
 /// `gap.shift`.
 pub(super) fn open_gap(project: &mut Project, gap: &Gap<'_>) -> Result<(), CommandError> {
     let time = gap.time;
-    let split = straddling(project, gap.sequence_id, time);
+    let split = straddling(project, gap, time);
     let expected = split.iter().map(|(_, clip)| clip.id).collect();
     let mapping = id_mapping(project, gap.split_ids, &expected, gap.reserved)?;
     let new_links: BTreeMap<LinkId, LinkId> = gap
@@ -282,7 +280,16 @@ pub(super) fn open_gap(project: &mut Project, gap: &Gap<'_>) -> Result<(), Comma
             new_links.get(&link_id).copied(),
         )?;
     }
-    shift_later(project, gap.sequence_id, time, gap.shift, &BTreeSet::new())?;
+    shift_later(
+        project,
+        gap.sequence_id,
+        &Shift {
+            edit_point: time,
+            delta: gap.shift,
+            edited: gap.edited,
+        },
+        &BTreeSet::new(),
+    )?;
     Ok(())
 }
 
