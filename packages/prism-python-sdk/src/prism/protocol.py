@@ -871,6 +871,25 @@ class SetClipSpeed:
 
 
 @dataclass(frozen=True)
+class SetClipHold:
+    """Holds a video clip on the frame at source time `hold`; `None` releases it."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    hold: "RationalTime | None"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipHold",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "hold": None if self.hold is None else self.hold.as_dict(),
+        }
+
+
+@dataclass(frozen=True)
 class SlipClip:
     sequence_id: str
     track_id: str

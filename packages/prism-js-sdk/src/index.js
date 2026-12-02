@@ -53,6 +53,12 @@ export function deleteTrack({ sequenceId, trackId }) {
   return { type: "deleteTrack", sequenceId, trackId };
 }
 
+/** Holds a video clip on the frame at source time `hold`; null releases it. */
+export function setClipHold({ sequenceId, trackId, clipId, hold }) {
+  if (hold !== null && !(hold instanceof RationalTime)) throw new TypeError("hold must be RationalTime or null");
+  return { type: "setClipHold", sequenceId, trackId, clipId, hold: hold === null ? null : hold.toJSON() };
+}
+
 export function setClipSpeed({ sequenceId, trackId, clipId, speed }) {
   if (!(speed instanceof RationalTime)) throw new TypeError("speed must be RationalTime");
   return { type: "setClipSpeed", sequenceId, trackId, clipId, speed: speed.toJSON() };

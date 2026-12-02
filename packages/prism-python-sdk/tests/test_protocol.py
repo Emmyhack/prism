@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddClipMarker, AddMarker, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipKeyframe, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddClipMarker, AddMarker, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -269,6 +269,13 @@ class ProtocolTests(unittest.TestCase):
             DeleteClips("s", ()).as_dict()
         with self.assertRaises(ValueError):
             MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
+
+    def test_emits_clip_hold(self) -> None:
+        self.assertEqual(
+            SetClipHold("s", "t", "c", RationalTime(3, 2)).as_dict(),
+            {"type": "setClipHold", "sequenceId": "s", "trackId": "t", "clipId": "c", "hold": {"value": 3, "timescale": 2}},
+        )
+        self.assertIsNone(SetClipHold("s", "t", "c", None).as_dict()["hold"])
 
     def test_emits_clip_markers(self) -> None:
         self.assertEqual(

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, addClipMarker, renameClipMarker, deleteClipMarker, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, addClipMarker, renameClipMarker, deleteClipMarker, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -235,5 +235,11 @@ test("emits clip marker operations", () => {
   assert.throws(() => addClipMarker({ id: "m1", mediaId: "media", time: new RationalTime(0, 1), label: " " }), TypeError);
   assert.deepEqual(renameClipMarker({ markerId: "m1", label: "Big" }), { type: "renameClipMarker", markerId: "m1", label: "Big" });
   assert.deepEqual(deleteClipMarker({ markerId: "m1" }), { type: "deleteClipMarker", markerId: "m1" });
+});
+
+test("emits frame hold and its release", () => {
+  assert.deepEqual(setClipHold({ sequenceId: "s", trackId: "t", clipId: "c", hold: new RationalTime(3, 2) }), { type: "setClipHold", sequenceId: "s", trackId: "t", clipId: "c", hold: { value: 3, timescale: 2 } });
+  assert.equal(setClipHold({ sequenceId: "s", trackId: "t", clipId: "c", hold: null }).hold, null);
+  assert.throws(() => setClipHold({ sequenceId: "s", trackId: "t", clipId: "c", hold: 1.5 }), TypeError);
 });
 
