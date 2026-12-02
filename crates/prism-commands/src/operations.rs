@@ -246,6 +246,7 @@ pub(super) fn add_marker(
         .sequences
         .values()
         .any(|sequence| sequence.markers.iter().any(|marker| marker.id == id))
+        || project.source_marker(id).is_some()
     {
         return Err(CommandError::DuplicateId);
     }

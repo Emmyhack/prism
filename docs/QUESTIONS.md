@@ -571,3 +571,21 @@ Order of work, one PR each: (1) model, storage and the engine's
 `SetTrackSyncLock`; (2) the edits above follow it; (3) a toggle on each
 Studio track header; (4) the scripting protocol and SDKs.
 
+## Clip markers
+
+Resolved 2026-12-02: both recommendations approved.
+
+1. **Where a clip marker lives.** On the source media at an exact source
+   time, as in other editors, rather than on each timeline clip. It shows on
+   every timeline clip whose source range covers it and in the Source
+   monitor, and splits, trims, slips and speed changes need no extra logic
+   because none of them moves source time. Storage schema v17.
+2. **What M does.** With the Timeline focused and a clip selected, M marks
+   that clip at the playhead (at the matching source time); with no clip
+   selected it adds a sequence marker, as now. In the Source monitor, M marks
+   the source at its playhead. Clip › Add Clip Marker and Markers › Add
+   Sequence Marker are always available.
+
+Order of work, one PR each: (1) model, storage and engine commands; (2)
+Studio display and editing; (3) the scripting protocol and SDKs.
+

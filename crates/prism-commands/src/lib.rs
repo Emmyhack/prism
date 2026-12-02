@@ -199,6 +199,8 @@ pub enum Command {
     },
     /// Changes an audio mix control (Task 8).
     Audio(AudioCommand),
+    /// Adds, renames or deletes a clip marker on source media.
+    SourceMarker(SourceMarkerCommand),
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -671,6 +673,8 @@ pub enum Event {
     },
     /// An audio mix control changed.
     AudioChanged(AudioEvent),
+    /// A clip marker on source media changed.
+    SourceMarkerChanged(SourceMarkerEvent),
     /// A track mute state changed.
     TrackMuteChanged {
         /// Track whose mute state changed.
@@ -1072,6 +1076,7 @@ impl CommandEngine {
                 visible,
             } => set_track_visible(project, sequence_id, track_id, visible),
             Command::Audio(command) => audio::apply(project, command),
+            Command::SourceMarker(command) => source_markers::apply(project, command),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,
@@ -1385,6 +1390,7 @@ mod linked_edit;
 mod links;
 mod ripple;
 mod ripple_delete;
+mod source_markers;
 use ripple_delete::ripple_delete_clips;
 mod speed;
 mod tracks;
@@ -1395,6 +1401,7 @@ pub use undo::{TransactionOutcome, UndoRecord};
 pub use audio::{AudioCommand, AudioEvent};
 use ripple::ripple_trim;
 pub use ripple::{ClipEdge, ripple_tracks};
+pub use source_markers::{SourceMarkerCommand, SourceMarkerEvent};
 mod operations;
 
 pub use clipboard::{
@@ -1435,6 +1442,8 @@ mod linked_edit_tests;
 mod ripple_delete_tests;
 #[cfg(test)]
 mod ripple_tests;
+#[cfg(test)]
+mod source_marker_tests;
 #[cfg(test)]
 mod speed_tests;
 #[cfg(test)]
