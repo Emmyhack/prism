@@ -35,7 +35,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Ripple Edit, Rate Stretch, Track Select, Hand tools | Partial | Built and tested offscreen (B, R, A, H); not yet tried by a person on each platform. |
 | Pen and Type tools | Missing | P reserved; T adds a default title. |
 | Timeline zoom/pan, fit, snap and safe guides | Partial | Basic controls; full magnetic target rules and monitor guide editing pending. |
-| Multiple selection, marquee and selection modifiers | Partial | Shift/Ctrl/Cmd-click multiselection across tracks moves and deletes as a group; Track Select Forward (A). No marquee (drag-box) selection. |
+| Multiple selection, marquee and selection modifiers | Partial | Shift/Ctrl/Cmd-click multiselection across tracks moves and deletes as a group; marquee (drag a box from empty timeline space, Shift/Ctrl/Cmd adds); Track Select Forward (A). Not yet tried by a person on each platform; no Alt-click to select one side of a link. |
 | Clip clipboard: cut/copy/paste/paste attributes | Partial | Cut, copy, paste and paste insert of the selected clip with its linked partners, keyframes and fades, undoable; in memory only. Paste Attributes not built. |
 | Source In/Out and append | Available | Source-only marks and atomic marked-range append; comma is not append in Premiere preset. |
 | Insert and Overwrite | Partial | Source Insert (,), Overwrite (.) and Append through engine commands, onto targeted tracks, plus drag from Project onto a track; tested offscreen and in the journeys. Sync-lock not built. |

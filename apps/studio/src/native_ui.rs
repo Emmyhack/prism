@@ -1379,6 +1379,8 @@ mod journey_tests;
 #[cfg(test)]
 mod link_edit_tests;
 #[cfg(test)]
+mod marquee_tests;
+#[cfg(test)]
 mod mixer_tests;
 #[cfg(test)]
 mod scope_tests;

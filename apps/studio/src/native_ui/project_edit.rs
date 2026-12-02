@@ -545,6 +545,34 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
+    ui.on_timeline_marquee(move |left, right, top, bottom, extend| {
+        if let Some(ui) = weak.upgrade() {
+            let indices = selection::indices_in_box(&ui, (left, right), (top, bottom));
+            let count =
+                selection::select_indices(&ui, handler.project.borrow().as_ref(), &indices, extend);
+            match indices.first().and_then(|index| i32::try_from(*index).ok()) {
+                Some(first) => {
+                    handler.select_clip(&ui, first);
+                    ui.set_inspector_section("Clip".into());
+                }
+                None if !extend => {
+                    ui.set_selected_clip_index(-1);
+                    handler.update_inspector(&ui);
+                }
+                None => {}
+            }
+            ui.set_feedback(
+                match count {
+                    0 => "No clips selected".to_owned(),
+                    1 => "Selected 1 clip".to_owned(),
+                    count => format!("Selected {count} clips"),
+                }
+                .into(),
+            );
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
     ui.on_clip_extend_selected(move |index| {
         if let Some(ui) = weak.upgrade() {
             let added = selection::toggle(&ui, handler.project.borrow().as_ref(), index);

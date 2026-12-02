@@ -133,6 +133,67 @@ pub(super) fn select_forward(ui: &PrismStudio, project: Option<&Project>, index:
     count
 }
 
+/// The timeline-model indices of the drawn clips that a marquee touches.
+/// The box spans timeline ratios `left..right` and screen rows
+/// `top..bottom`, where row `r` covers `r..r + 1`; both may be given in
+/// either order.
+pub(super) fn indices_in_box(
+    ui: &PrismStudio,
+    (left, right): (f32, f32),
+    (top, bottom): (f32, f32),
+) -> Vec<usize> {
+    let (left, right) = (left.min(right), left.max(right));
+    let (top, bottom) = (top.min(bottom), top.max(bottom));
+    let tracks = ui.get_tracks();
+    ui.get_timeline_clips()
+        .iter()
+        .enumerate()
+        .filter(|(_, clip)| {
+            let Some(track) = usize::try_from(clip.row)
+                .ok()
+                .and_then(|row| tracks.row_data(row))
+            else {
+                return false;
+            };
+            let row = f64::from(track.display_row);
+            clip.start_ratio < right
+                && clip.start_ratio + clip.width_ratio > left
+                && row < f64::from(bottom)
+                && row + 1.0 > f64::from(top)
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// A marquee drag: selects the clips at `indices`, or with `extend` adds
+/// them to the selection. Returns the selection's size.
+pub(super) fn select_indices(
+    ui: &PrismStudio,
+    project: Option<&Project>,
+    indices: &[usize],
+    extend: bool,
+) -> usize {
+    let Some(project) = project else {
+        return 0;
+    };
+    let all = clips(project);
+    let mut selected = if extend {
+        parse(&ui.get_selected_clips())
+    } else {
+        BTreeSet::new()
+    };
+    selected.extend(
+        indices
+            .iter()
+            .filter_map(|index| all.get(*index))
+            .map(|clip| key(clip.clip_id)),
+    );
+    let count = selected.len();
+    ui.set_selected_clips(format(&selected).into());
+    refresh(ui, Some(project));
+    count
+}
+
 /// The selected clips that still exist, in timeline order.
 fn selected_refs(project: &Project, text: &str) -> Vec<ClipRef> {
     let selected = parse(text);

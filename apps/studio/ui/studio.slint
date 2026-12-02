@@ -231,6 +231,8 @@ export component PrismStudio inherits Window {
     callback clip-extend-selected(int);
     // Track Select Forward: select this clip and everything after it.
     callback clip-select-forward(int);
+    // Selection-tool box in the empty lanes: timeline ratios left/right, screen rows top/bottom, extend.
+    callback timeline-marquee(float, float, float, float, bool);
     // Index, delta as a share of the sequence, edit kind, lane width in px (0 when unknown).
     callback clip-adjusted(int, float, string, float);
     // A Selection-tool drag that ends on another track: index, delta as a
@@ -1085,7 +1087,7 @@ export component PrismStudio inherits Window {
             // Tools: a narrow vertical strip between the Project group and the Timeline.
             Rectangle { x: parent.tools-x; y: parent.bottom-y; width: 32px; height: parent.height - self.y - Theme.gap; background: Theme.panel; border-radius: 3px;
                 VerticalLayout { padding: 3px; padding-top: 8px; spacing: 4px; alignment: start;
-                    Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/selection.svg"); label: "Selection Tool"; hint: "Selection Tool · V"; active: root.active-tool == "V"; quiet: true; clicked => { root.active-tool = "V"; } }
+                    Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/selection.svg"); label: "Selection Tool"; hint: "Selection Tool · V: click a clip, or drag a box from empty space to select several"; active: root.active-tool == "V"; quiet: true; clicked => { root.active-tool = "V"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/track-select.svg"); label: "Track Select Forward Tool"; hint: "Track Select Forward Tool · A: select a clip and everything after it on every track, then drag to move them"; active: root.active-tool == "A"; quiet: true; clicked => { root.active-tool = "A"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/trim.svg"); label: "Trim Tool"; hint: root.keyboard-preset == "Premiere" ? "Trim Tool: drag the nearest edge" : "Trim Tool · T: drag the nearest edge"; active: root.active-tool == "T"; quiet: true; clicked => { root.active-tool = "T"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/ripple.svg"); label: "Ripple Edit Tool"; hint: "Ripple Edit Tool · B: drag an edit to trim and shift everything after it"; active: root.active-tool == "B"; quiet: true; clicked => { root.active-tool = "B"; } }
@@ -1172,7 +1174,24 @@ export component PrismStudio inherits Window {
                             for track[index] in root.tracks : Rectangle { y: timeline-panel.ruler-h + track.display-row * timeline-panel.row-h; width: parent.width; height: timeline-panel.row-h - 1px; background: track.audio ? #202827 : #22222b; border-width: 1px; border-color: #2a2a33; }
                             if root.video-track-count > 0 && root.video-track-count < root.tracks.length : Rectangle { y: timeline-panel.ruler-h + root.video-track-count * timeline-panel.row-h - 3px; width: parent.width; height: 4px; background: Theme.gutter; }
                             Rectangle { y: timeline-panel.ruler-h; height: parent.height - self.y;
-                                TouchArea { clicked => { keyboard.focus(); root.focused-panel = "timeline"; root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); } moved => { if self.pressed { root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom); } } }
+                                // With the Selection tool, dragging from empty space draws a box that selects
+                                // every clip it touches (Shift/Ctrl/Cmd adds); other tools scrub. A click seeks.
+                                lane-touch := TouchArea {
+                                    property <bool> boxing;
+                                    property <bool> extend;
+                                    clicked => { keyboard.focus(); root.focused-panel = "timeline"; if self.boxing { return; } root.seek(root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom); }
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.down { self.boxing = false; self.extend = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; }
+                                        if event.kind == PointerEventKind.up && self.boxing {
+                                            root.timeline-marquee(root.timeline-offset + self.pressed-x / self.width / root.timeline-zoom, root.timeline-offset + self.mouse-x / self.width / root.timeline-zoom, self.pressed-y / timeline-panel.row-h, self.mouse-y / timeline-panel.row-h, self.extend);
+                                        }
+                                    }
+                                    moved => {
+                                        if !self.pressed { return; }
+                                        if root.active-tool == "V" { if Math.abs(self.mouse-x - self.pressed-x) > 4px || Math.abs(self.mouse-y - self.pressed-y) > 4px { self.boxing = true; } return; }
+                                        root.seek(root.timeline-offset + Math.max(0, Math.min(1, self.mouse-x / self.width)) / root.timeline-zoom);
+                                    }
+                                }
                                 // Right-click empty timeline to add a track.
                                 ContextMenuArea {
                                     Menu {
@@ -1241,6 +1260,11 @@ export component PrismStudio inherits Window {
                             }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: 0px; width: 1px; height: parent.height; background: Theme.accent; }
                             Rectangle { x: (root.playhead-ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: timeline-panel.ruler-h - 14px; width: 11px; height: 12px; border-radius: 2px; background: Theme.accent; }
+                            if lane-touch.pressed && lane-touch.boxing : Rectangle {
+                                x: Math.min(lane-touch.pressed-x, lane-touch.mouse-x); y: timeline-panel.ruler-h + Math.min(lane-touch.pressed-y, lane-touch.mouse-y);
+                                width: Math.abs(lane-touch.mouse-x - lane-touch.pressed-x); height: Math.abs(lane-touch.mouse-y - lane-touch.pressed-y);
+                                background: #9285f526; border-width: 1px; border-color: Theme.accent;
+                            }
                             // Hand tool: a layer over the lanes that pans the view.
                             if root.active-tool == "H" : TouchArea {
                                 mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
