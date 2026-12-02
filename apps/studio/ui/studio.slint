@@ -16,7 +16,7 @@ export struct MediaCard { index: int, name: string, frame: image, has-frame: boo
 export struct HistoryItem { label: string, applied: bool }
 export struct RecentProjectItem { name: string, path: string, missing: bool }
 // display-row is the screen row: video tracks above V1, audio tracks below.
-export struct TrackItem { name: string, display-row: int, audio: bool, locked: bool, muted: bool, visible: bool, targeted: bool, solo: bool, level: float, hold: float }
+export struct TrackItem { name: string, display-row: int, audio: bool, locked: bool, muted: bool, visible: bool, targeted: bool, solo: bool, sync-locked: bool, level: float, hold: float }
 // One audio track in the Mixer tab; levels are 0-1 on a -60 to 0 dBFS scale.
 export struct MixerTrackItem { track-index: int, name: string, gain-db: string, pan: string, muted: bool, solo: bool, level: float, hold: float, clipped: bool }
 
@@ -1111,7 +1111,7 @@ export component PrismStudio inherits Window {
             // Timeline: playhead timecode and settings over the track headers,
             // the ruler beside them, video tracks above V1 and audio below.
             timeline-panel := PanelGroup { x: parent.timeline-x; y: parent.bottom-y; width: parent.width - self.x - parent.meter-w - Theme.gap * 2; height: parent.height - self.y - Theme.gap;
-                property <length> header-w: 132px;
+                property <length> header-w: 144px;
                 property <length> ruler-h: 46px;
                 property <length> row-h: 40px;
                 focused: root.focused-panel == "timeline"; current: "Timeline";
@@ -1141,11 +1141,13 @@ export component PrismStudio inherits Window {
                                 if !track.audio : Action { x: 66px; y: (parent.height - 22px) / 2; width: 22px; height: 22px; icon-only: true; icon: track.visible ? @image-url("../../../assets/icons/eye.svg") : @image-url("../../../assets/icons/eye-off.svg"); label: "Toggle Track Output"; hint: track.visible ? "Hide this track in the output" : "Show this track in the output"; active: !track.visible; quiet: true; clicked => { root.track-action(index, "visible"); } }
                                 if track.audio : TrackToggle { x: 66px; y: (parent.height - 20px) / 2; label: "M"; on: track.muted; on-color: Theme.accent; hint: track.muted ? "Unmute track" : "Mute track"; clicked => { root.track-action(index, "mute"); } }
                                 if track.audio : TrackToggle { x: 92px; y: (parent.height - 20px) / 2; label: "S"; on: track.solo; on-color: Theme.accent; hint: track.solo ? "Stop soloing this track" : "Solo this track"; clicked => { root.track-action(index, "solo"); } }
+                                Action { x: track.audio ? 118px : 92px; y: (parent.height - 22px) / 2; width: 22px; height: 22px; icon-only: true; icon: @image-url("../../../assets/icons/sync-lock.svg"); label: "Toggle Sync Lock"; hint: track.sync-locked ? "Sync lock on: this track stays in sync when other tracks ripple. Click to turn it off" : "Sync lock off: this track stays put when other tracks ripple. Click to turn it on"; active: track.sync-locked; quiet: true; clicked => { root.track-action(index, "sync"); } }
                                 if track.audio : LevelMeter { x: 4px; y: parent.height - 4px; width: parent.width - 8px; height: 3px; level: track.level; hold: track.hold; }
                                 ContextMenuArea {
                                     Menu {
                                         MenuItem { title: track.locked ? "Unlock Track" : "Lock Track"; activated => { root.track-action(index, "lock"); } }
                                         MenuItem { title: track.targeted ? "Stop Targeting" : "Target Track"; enabled: !track.locked; activated => { root.track-action(index, "target"); } }
+                                        MenuItem { title: track.sync-locked ? "Turn Off Sync Lock" : "Turn On Sync Lock"; activated => { root.track-action(index, "sync"); } }
                                         if !track.audio : MenuItem { title: track.visible ? "Hide Track Output" : "Show Track Output"; activated => { root.track-action(index, "visible"); } }
                                         if track.audio : MenuItem { title: track.muted ? "Unmute Track" : "Mute Track"; activated => { root.track-action(index, "mute"); } }
                                         if track.audio : MenuItem { title: track.solo ? "Unsolo Track" : "Solo Track"; activated => { root.track-action(index, "solo"); } }

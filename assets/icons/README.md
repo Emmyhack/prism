@@ -4,7 +4,8 @@ Original 24×24 monochrome SVG assets for Prism, drawn for Prism using familiar
 nonlinear-editor conventions. None is copied or traced from another product.
 
 The editing rail uses a selection pointer, diagonal razor, edge trim, slip, slide,
-rolling-edit and rate-stretch (two bars with arrows between them) symbols.
+rolling-edit and rate-stretch (two bars with arrows between them) symbols. Track
+headers add a sync-lock symbol: two upright bars joined by rungs.
 Transport uses play/stop, frame-step and edit-boundary symbols. Other controls
 use source In/Out braces, marker, snapping magnet, lock, visibility eye,
 safe-margin guides, zoom, fit, undo/redo, Home and search symbols.

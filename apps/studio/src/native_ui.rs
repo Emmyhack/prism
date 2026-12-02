@@ -1318,6 +1318,8 @@ mod scope_tests;
 #[cfg(test)]
 mod speed_tests;
 #[cfg(test)]
+mod sync_lock_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod visual_pipeline_tests;
