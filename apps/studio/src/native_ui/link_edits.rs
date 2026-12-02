@@ -2,10 +2,11 @@
 //!
 //! The engine applies move, delete, ripple delete, trims, split and duplicate
 //! of a linked clip to its whole group, so Studio sends one command for the
-//! group and supplies every identifier the engine needs. Unlinked clips keep
-//! the aligned-A/V fallback in `native_ui.rs`.
+//! group and supplies every identifier the engine needs. Unlinked clips edit
+//! on their own. Clip › Link and Unlink create and dissolve groups.
 
-use prism_commands::{Command, LinkedClipId, SplitLinkId};
+use super::{NativeExportRuntime, PrismStudio, selection};
+use prism_commands::{ClipRef, Command, LinkedClipId, SplitLinkId};
 use prism_core::{ClipId, LinkId, TrackId};
 use prism_project::{Clip, Project, Sequence};
 use prism_timeline::RationalTime;
@@ -168,4 +169,137 @@ pub(super) fn overwrite_split_ids(
             new_clip_id: ClipId::new(),
         })
         .collect()
+}
+
+/// The link groups any of `refs` belongs to.
+fn groups_of(project: &Project, refs: &[ClipRef]) -> BTreeSet<LinkId> {
+    refs.iter()
+        .filter_map(|clip| project.link_of_clip(clip.clip_id))
+        .map(|link| link.id)
+        .collect()
+}
+
+/// Clip › Link: one group of the selected clips (or the clip at `index`),
+/// absorbing any groups they already belong to so no partner is dropped.
+/// Every member must be on its own track.
+pub(super) fn link_commands(
+    project: &Project,
+    selected: &str,
+    index: i32,
+) -> Result<Vec<Command>, String> {
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("Open a sequence first")?;
+    let refs = selection::group_or_clip(project, selected, index)?;
+    let groups = groups_of(project, &refs);
+    let mut members: BTreeSet<ClipId> = refs.iter().map(|clip| clip.clip_id).collect();
+    for link in groups.iter().filter_map(|id| project.clip_link(*id)) {
+        members.extend(link.clips.iter().copied());
+    }
+    if members.len() < 2 {
+        return Err("Select two or more clips on different tracks to link".to_owned());
+    }
+    if groups.len() == 1
+        && project
+            .clip_link(*groups.iter().next().ok_or("link")?)
+            .is_some_and(|link| link.clips == members)
+    {
+        return Err("Those clips are already linked".to_owned());
+    }
+    for track in &sequence.tracks {
+        let count = track
+            .clips
+            .iter()
+            .filter(|clip| members.contains(&clip.id))
+            .count();
+        if count == 0 {
+            continue;
+        }
+        if track.locked {
+            return Err("Unlock the track before linking its clip".to_owned());
+        }
+        if count > 1 {
+            return Err("Linked clips must each be on a different track".to_owned());
+        }
+    }
+    let mut commands: Vec<Command> = groups
+        .into_iter()
+        .map(|link_id| Command::UnlinkClips {
+            sequence_id: sequence.id,
+            link_id,
+        })
+        .collect();
+    commands.push(Command::LinkClips {
+        sequence_id: sequence.id,
+        link_id: LinkId::new(),
+        clip_ids: members.into_iter().collect(),
+    });
+    Ok(commands)
+}
+
+/// Clip › Unlink: dissolves every group the selected clips (or the clip at
+/// `index`) belong to; the clips stay where they are.
+pub(super) fn unlink_commands(
+    project: &Project,
+    selected: &str,
+    index: i32,
+) -> Result<Vec<Command>, String> {
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("Open a sequence first")?;
+    let refs = selection::group_or_clip(project, selected, index)?;
+    let groups = groups_of(project, &refs);
+    if groups.is_empty() {
+        return Err("The selected clips are not linked".to_owned());
+    }
+    Ok(groups
+        .into_iter()
+        .map(|link_id| Command::UnlinkClips {
+            sequence_id: sequence.id,
+            link_id,
+        })
+        .collect())
+}
+
+impl NativeExportRuntime {
+    /// Clip › Link (`link`), Clip › Unlink, or with `None` whichever undoes
+    /// the clip's current state (Ctrl/Cmd+L).
+    pub(super) fn set_linked(&self, ui: &PrismStudio, link: Option<bool>) -> Result<(), String> {
+        let index = ui.get_selected_clip_index();
+        let selected = ui.get_selected_clips();
+        let (commands, linking) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let linking = link.unwrap_or_else(|| {
+                selection::group_or_clip(project, &selected, index)
+                    .map(|refs| groups_of(project, &refs).is_empty())
+                    .unwrap_or(true)
+            });
+            let commands = if linking {
+                link_commands(project, &selected, index)?
+            } else {
+                unlink_commands(project, &selected, index)?
+            };
+            (commands, linking)
+        };
+        let label = if linking {
+            "Link clips"
+        } else {
+            "Unlink clips"
+        };
+        self.commit_commands(ui, commands, label)?;
+        ui.set_feedback(
+            if linking {
+                "Linked: the clips now move, trim and delete together"
+            } else {
+                "Unlinked: each clip now edits on its own"
+            }
+            .into(),
+        );
+        Ok(())
+    }
 }
