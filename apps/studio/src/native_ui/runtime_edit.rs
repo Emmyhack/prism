@@ -916,6 +916,13 @@ impl NativeExportRuntime {
                     track_id: track.id,
                     locked: !track.locked,
                 },
+                "sync" => Command::SetTrackSyncLock {
+                    sequence_id: sequence.id,
+                    track_id: track.id,
+                    sync_locked: !project
+                        .as_ref()
+                        .is_some_and(|project| project.is_sync_locked(track.id)),
+                },
                 "mute" => Command::SetTrackMuted {
                     sequence_id: sequence.id,
                     track_id: track.id,

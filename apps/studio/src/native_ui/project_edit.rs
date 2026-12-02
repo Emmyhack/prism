@@ -285,6 +285,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                     visible: track.visible,
                     targeted: targeting::is_targeted(ui, track.id, track.locked),
                     solo: super::mixer::track_solo(project, track.id),
+                    sync_locked: project.is_sync_locked(track.id),
                     level: 0.0,
                     hold: 0.0,
                 })
