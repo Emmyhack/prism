@@ -354,9 +354,9 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 "r",
                 false,
                 false,
-                "Rate Stretch",
-                M("Rate Stretch is not implemented yet"),
-                "Reserved; never activates Rolling Edit",
+                "Rate Stretch tool",
+                T("X"),
+                "Drag a clip edge to change its speed so the same footage fills the new length",
             ),
             binding(
                 "t",
@@ -520,10 +520,10 @@ mod tests {
             resolve("n", false, false, false, true),
             Some(Target::Tool("R"))
         );
-        assert!(matches!(
+        assert_eq!(
             resolve("r", false, false, false, true),
-            Some(Target::Missing(_))
-        ));
+            Some(Target::Tool("X"))
+        );
         assert_eq!(
             resolve("t", false, false, false, true),
             Some(Target::Command("timeline.add_title"))

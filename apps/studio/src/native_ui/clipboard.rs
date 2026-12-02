@@ -114,7 +114,11 @@ pub(super) fn paste_command(
     let extent = payload
         .clips
         .iter()
-        .filter_map(|clip| clip.offset.checked_add(clip.source_duration).ok())
+        .filter_map(|clip| {
+            super::clip_speed::timeline_length(clip.source_duration, clip.speed)
+                .ok()
+                .and_then(|length| clip.offset.checked_add(length).ok())
+        })
         .max()
         .ok_or("The clipboard is empty")?;
     let end = time

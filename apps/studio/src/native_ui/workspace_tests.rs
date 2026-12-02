@@ -60,8 +60,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert_eq!(ui.get_active_tool(), "R");
     ui.set_active_tool("V".into());
     assert!(ui.invoke_edit_shortcut("r".into(), false, false, false));
-    assert_eq!(ui.get_active_tool(), "V");
-    assert!(ui.get_feedback().contains("not built"));
+    assert_eq!(ui.get_active_tool(), "X", "R is the Rate Stretch tool");
     ui.set_keyboard_preset("Prism".into());
     assert!(ui.invoke_edit_shortcut("r".into(), false, false, false));
     assert_eq!(ui.get_active_tool(), "R");

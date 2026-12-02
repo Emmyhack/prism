@@ -20,7 +20,7 @@ fn click(window: &MinimalSoftwareWindow, x: f32, y: f32, button: PointerEventBut
     draw(window, "TIMELINE_CLICKS");
 }
 
-fn draw(window: &MinimalSoftwareWindow, snapshot: &str) {
+pub(super) fn draw(window: &MinimalSoftwareWindow, snapshot: &str) {
     let (width, height) = (1440_u32, 900_u32);
     let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
     window.request_redraw();
@@ -311,7 +311,7 @@ fn add_and_delete_tracks(ui: &PrismStudio, runtime: &NativeExportRuntime) -> Tes
     Ok(())
 }
 
-fn drag(window: &MinimalSoftwareWindow, from: (f32, f32), to: (f32, f32)) {
+pub(super) fn drag(window: &MinimalSoftwareWindow, from: (f32, f32), to: (f32, f32)) {
     let button = PointerEventButton::Left;
     let start = slint::LogicalPosition::new(from.0, from.1);
     window.dispatch_event(WindowEvent::PointerMoved { position: start });
@@ -738,5 +738,6 @@ pub(super) fn exercise(
     jkl_shuttle(ui, runtime)?;
     track_select_forward(ui, runtime, window)?;
     hand_tool(ui, runtime, window);
+    super::speed_tests::exercise(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }

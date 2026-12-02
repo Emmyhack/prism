@@ -12,7 +12,7 @@ use prism_timeline::RationalTime;
 use std::collections::BTreeSet;
 
 fn end(clip: &Clip) -> Option<RationalTime> {
-    clip.timeline_start.checked_add(clip.source_duration).ok()
+    clip.timeline_end().ok()
 }
 
 fn straddles(clip: &Clip, time: RationalTime) -> bool {

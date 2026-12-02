@@ -90,6 +90,7 @@ impl NativeExportRuntime {
             ui.set_paired_duration(timing_text(clip.source_duration));
             ui.set_clip_source_in(timing_text(clip.source_start));
             ui.set_clip_duration(timing_text(clip.source_duration));
+            ui.set_clip_speed(super::clip_speed::speed_summary(clip).into());
             set_transform_fields(ui, clip.transform);
             if track.kind == TrackKind::Audio {
                 Self::show_clip_fades(ui, project, clip.id);
@@ -578,13 +579,16 @@ impl NativeExportRuntime {
         self.update_inspector(ui);
         // A ripple edge snaps like a plain trim of the same edge.
         let snap_edge = match edge {
-            "ripple_in" => "in",
-            "ripple_out" => "out",
+            "ripple_in" | "stretch_in" => "in",
+            "ripple_out" | "stretch_out" => "out",
             other => other,
         };
         let delta = self.drag_delta(ui, index, snap_edge, delta_ratio, lane_px)?;
         if delta.is_zero() {
             return Ok(());
+        }
+        if matches!(edge, "stretch_in" | "stretch_out") {
+            return self.rate_stretch(ui, index, edge == "stretch_in", delta);
         }
         if matches!(edge, "ripple_in" | "ripple_out") {
             return self.ripple_trim(ui, index, edge == "ripple_out", delta);
@@ -639,21 +643,39 @@ impl NativeExportRuntime {
         let mut start = parse_timing(original_start.as_str())?;
         let mut source = parse_timing(original_source.as_str())?;
         let mut duration = parse_timing(original_duration.as_str())?;
+        // A re-timed clip covers `delta * speed` of source per timeline delta.
+        let source_delta = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| {
+                project
+                    .sequences
+                    .values()
+                    .next()?
+                    .tracks
+                    .iter()
+                    .flat_map(|track| &track.clips)
+                    .nth(usize::try_from(index).ok()?)
+                    .map(|clip| clip.source_span(delta))
+            })
+            .ok_or_else(|| "Selected clip unavailable".to_owned())?
+            .map_err(|error| error.to_string())?;
         match edge {
             "in" => {
                 start = start
                     .checked_add(delta)
                     .map_err(|error| error.to_string())?;
                 source = source
-                    .checked_add(delta)
+                    .checked_add(source_delta)
                     .map_err(|error| error.to_string())?;
                 duration = duration
-                    .checked_sub(delta)
+                    .checked_sub(source_delta)
                     .map_err(|error| error.to_string())?;
             }
             "out" => {
                 duration = duration
-                    .checked_add(delta)
+                    .checked_add(source_delta)
                     .map_err(|error| error.to_string())?;
             }
             _ => return Err("Unknown timeline drag edge".to_owned()),
@@ -733,7 +755,7 @@ impl NativeExportRuntime {
             .flat_map(|track| &track.clips)
             .collect();
         let clip = clips.get(usize::try_from(index).ok()?)?;
-        let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
+        let end = clip.timeline_end().ok()?;
         let edges = match edge {
             "move" => vec![clip.timeline_start, end],
             "in" => vec![clip.timeline_start],

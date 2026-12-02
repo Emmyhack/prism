@@ -32,7 +32,8 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Premiere-oriented keyboard preset | Partial | Native Edit subset, visible Keys panel, retained Prism preset; no custom keymap editor/import or complete focus-aware bindings. |
 | Shortcut persistence | Available | Stored with explicit Save workspace layout; legacy saved views default to Premiere preset. |
 | Selection, Razor, Slip, Slide, Rolling tools | Partial | Existing pointer/precision paths; complete modifier, selection and trim-monitor semantics need acceptance tests. |
-| Ripple Edit, Rate Stretch, Track Select, Hand, Pen, Type tools | Missing | Familiar keys reserved; must not invoke unrelated tools. |
+| Ripple Edit, Rate Stretch, Track Select, Hand tools | Partial | Built and tested offscreen (B, R, A, H); not yet tried by a person on each platform. |
+| Pen and Type tools | Missing | P reserved; T adds a default title. |
 | Timeline zoom/pan, fit, snap and safe guides | Partial | Basic controls; full magnetic target rules and monitor guide editing pending. |
 | Multiple selection, marquee and selection modifiers | Missing | Cross-track selection, ranges and predictable platform modifiers. |
 | Clip clipboard: cut/copy/paste/paste attributes | Missing | Preserve relationships, effects, source offsets and destination targeting atomically. |

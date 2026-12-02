@@ -446,7 +446,7 @@ fn program_clip_index(project: &Project, position: RationalTime) -> Option<i32> 
             (track.kind == TrackKind::Video
                 && track.visible
                 && position >= clip.timeline_start
-                && position < clip.timeline_start.checked_add(clip.source_duration).ok()?)
+                && position < clip.timeline_end().ok()?)
             .then(|| i32::try_from(index).ok())
             .flatten()
         })
@@ -464,10 +464,7 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
     let mut covered = BTreeSet::new();
     for track in sequence.tracks.iter().filter(|track| !track.locked) {
         for clip in &track.clips {
-            let end = clip
-                .timeline_start
-                .checked_add(clip.source_duration)
-                .map_err(|e| e.to_string())?;
+            let end = clip.timeline_end().map_err(|e| e.to_string())?;
             if position > clip.timeline_start && position < end && covered.insert(clip.id) {
                 let command =
                     link_edits::split_command(project, sequence, track.id, clip, position);
@@ -536,6 +533,7 @@ fn aligned_av_commands(
                 && candidate.timeline_start == clip.timeline_start
                 && candidate.source_start == clip.source_start
                 && candidate.source_duration == clip.source_duration
+                && candidate.speed == clip.speed
         })
         .collect::<Vec<_>>();
     let [(other_track, other_clip)] = matches.as_slice() else {
@@ -608,6 +606,7 @@ fn aligned_av_companion_index(project: &Project, index: i32) -> Option<usize> {
                 && candidate.timeline_start == clip.timeline_start
                 && candidate.source_start == clip.source_start
                 && candidate.source_duration == clip.source_duration
+                && candidate.speed == clip.speed
         })
         .map(|(index, _)| index)
         .collect::<Vec<_>>();
@@ -664,7 +663,7 @@ fn duplicate_selected_commands(project: &Project, index: i32) -> Result<Vec<Comm
         track
             .clips
             .iter()
-            .filter_map(|clip| clip.timeline_start.checked_add(clip.source_duration).ok())
+            .filter_map(|clip| clip.timeline_end().ok())
             .max()
             .unwrap_or(RationalTime::ZERO)
     };
@@ -1055,6 +1054,7 @@ fn linked_range_commands(
         peer.timeline_start != clip.timeline_start
             || peer.source_start != clip.source_start
             || peer.source_duration != clip.source_duration
+            || peer.speed != clip.speed
     }) {
         return Err("Linked clips are not aligned; edit their ranges individually".into());
     }
@@ -1095,9 +1095,10 @@ fn matched_source(
         .flat_map(|track| &track.clips)
         .nth(usize::try_from(index).ok()?)?;
     let media_index = project.media.keys().position(|id| *id == clip.media_id)?;
-    let end = clip.timeline_start.checked_add(clip.source_duration).ok()?;
+    let end = clip.timeline_end().ok()?;
     let offset = if playhead >= clip.timeline_start && playhead < end {
-        playhead.checked_sub(clip.timeline_start).ok()?
+        clip.source_span(playhead.checked_sub(clip.timeline_start).ok()?)
+            .ok()?
     } else {
         RationalTime::ZERO
     };
@@ -1124,7 +1125,7 @@ fn navigation_target(
                 }
                 for clip in &track.clips {
                     boundaries.push(clip.timeline_start);
-                    if let Ok(end) = clip.timeline_start.checked_add(clip.source_duration) {
+                    if let Ok(end) = clip.timeline_end() {
                         boundaries.push(end);
                     }
                 }
@@ -1324,6 +1325,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_timeline_offset(0.0);
 }
 
+mod clip_speed;
 mod clipboard;
 mod frame_export;
 mod launcher;
@@ -1380,6 +1382,8 @@ mod link_edit_tests;
 mod mixer_tests;
 #[cfg(test)]
 mod scope_tests;
+#[cfg(test)]
+mod speed_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
