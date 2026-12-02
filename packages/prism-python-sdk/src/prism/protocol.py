@@ -122,6 +122,25 @@ class SetTrackLocked:
 
 
 @dataclass(frozen=True)
+class SetTrackSyncLock:
+    """Whether a track stays in sync when another track's edit shifts later material."""
+
+    sequence_id: str
+    track_id: str
+    sync_locked: bool
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.sync_locked, bool):
+            raise TypeError("sync_locked must be a boolean")
+        return {
+            "type": "setTrackSyncLock",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "syncLocked": self.sync_locked,
+        }
+
+
+@dataclass(frozen=True)
 class SetTrackVisible:
     sequence_id: str
     track_id: str
@@ -378,6 +397,18 @@ class DeleteClips:
 
     def as_dict(self) -> dict[str, Any]:
         return {"type": "deleteClips", "sequenceId": self.sequence_id, "clips": _clip_refs(self.clips)}
+
+
+@dataclass(frozen=True)
+class RippleDeleteClips:
+    """Ripple-delete a multiselection (and linked partners) in one step; other
+    sync-locked tracks close the same range, or the delete is refused."""
+
+    sequence_id: str
+    clips: tuple[tuple[str, str], ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "rippleDeleteClips", "sequenceId": self.sequence_id, "clips": _clip_refs(self.clips)}
 
 
 @dataclass(frozen=True)

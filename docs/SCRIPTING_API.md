@@ -225,11 +225,19 @@ position before sequence start, or a locked track holding any affected clip
 rejects the whole operation. `deleteClips` removes the selection and partners
 with their keyframes and leaves gaps.
 
+Track sync-lock is exposed through `setTrackSyncLock` (`syncLocked`: boolean),
+and each track in the project snapshot reports `syncLocked`. Every track is
+sync-locked unless turned off; the setting may change on a locked track. The
+ripple rule below shifts the edited tracks plus every other unlocked,
+sync-locked track, so a track with sync-lock off stays where it is when another
+track's edit ripples.
+
 Ripple trimming is exposed through `rippleTrim` with `edge` set to `start` or
 `end` and an exact non-zero `delta`; a positive delta moves the edge later. A
 start-edge trim keeps the clip's timeline start and trims or restores source at
 its head; an end-edge trim shortens or extends its tail. Material starting at
-or after the clip's original end on **every unlocked track**, plus sequence
+or after the clip's original end on the clip's track, its linked partners'
+tracks and **every other unlocked, sync-locked track**, plus sequence
 markers and titles starting there, shifts by the change in the clip's duration.
 Linked partners that share the edited edge are trimmed with it. Locked tracks
 never shift. If the shift would overlap a clip that straddles the edit point,
@@ -243,10 +251,11 @@ distinct unlocked target tracks. All placements share one duration. `clipId`
 is the new clip's ID, and an optional `linkId` links the placed clips as one
 new group.
 
-- `insertEdit` splits every clip on an unlocked track that strictly contains
-  `time`. `splitIds` (`[{clipId, newClipId}]`) must name exactly those clips,
-  each with the ID of its right half. Everything starting at or after `time`
-  on every unlocked track, plus markers and titles, then shifts later by the
+- `insertEdit` splits every clip that strictly contains `time` on the target
+  tracks and every other unlocked, sync-locked track. `splitIds`
+  (`[{clipId, newClipId}]`) must name exactly those clips, each with the ID of
+  its right half. Everything starting at or after `time` on those tracks, plus
+  markers and titles, then shifts later by the
   placement duration, and the new clips fill the gap. A link group with a
   split member keeps its ID for the material before `time`. The material after
   it forms a new group under the matching `splitLinkIds`
@@ -265,9 +274,10 @@ exact range with `start` before `end`. `liftRange` removes the material in
 [`start`, `end`) on the target tracks and leaves a gap. It splits, shortens and
 removes clips exactly as overwrite does, so `splitIds` names each clip that
 spans the whole range. `extractRange` lifts, then closes the gap under the
-ripple rule: everything starting at or after `end` on every unlocked track,
-plus markers and titles, moves earlier by the range duration. Markers and
-titles inside the range stay where they are. If an untargeted unlocked track
+ripple rule: everything starting at or after `end` on the target tracks and
+every other unlocked, sync-locked track, plus markers and titles, moves earlier
+by the range duration. Markers and titles inside the range stay where they
+are. If an untargeted sync-locked track
 has material that the moved clips would then overlap, the extract is
 rejected. Locked tracks never move.
 
@@ -329,8 +339,14 @@ action.
 
 Clip duplication is exposed through `duplicateClip`; it reuses the original
 media/source range while requiring a new clip ID and exact destination time.
-`rippleDelete` removes a clip and shifts later clips on that track left by the
-removed duration using checked rational-time arithmetic.
+`rippleDelete` removes a clip (and its linked partners), and each of their
+tracks shifts later clips left by the removed duration using checked
+rational-time arithmetic. Every other unlocked, sync-locked track closes the
+same range; if one of them has a clip inside it, the delete is rejected (turn
+off that track's sync-lock or delete that clip too). `rippleDeleteClips` does
+the same for a whole selection (`clips`, a non-empty list of
+`{trackId, clipId}`) in one step, so the same range cut from two speakers'
+tracks stays in sync. Markers and titles do not move.
 
 Transitions use `addTransition` and `deleteTransition`. The current supported
 kind is `dissolve`; the command layer requires adjacent video clips and a

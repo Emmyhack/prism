@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -219,4 +219,12 @@ test("emits validated audio controls", () => {
 test("emits sequence frame rate", () => {
   assert.deepEqual(setSequenceFrameRate({ sequenceId: "s", frameRate: new RationalTime(24, 1) }), { type: "setSequenceFrameRate", sequenceId: "s", frameRate: { value: 24, timescale: 1 } });
   assert.throws(() => setSequenceFrameRate({ sequenceId: "s", frameRate: { value: 24, timescale: 1 } }), /RationalTime/);
+});
+
+test("emits sync-lock and one-step ripple delete of a selection", () => {
+  assert.deepEqual(setTrackSyncLock({ sequenceId: "s", trackId: "t", syncLocked: false }), { type: "setTrackSyncLock", sequenceId: "s", trackId: "t", syncLocked: false });
+  assert.throws(() => setTrackSyncLock({ sequenceId: "s", trackId: "t", syncLocked: 0 }), TypeError);
+  const clips = [{ trackId: "t", clipId: "a" }, { trackId: "u", clipId: "b" }];
+  assert.deepEqual(rippleDeleteClips({ sequenceId: "s", clips }), { type: "rippleDeleteClips", sequenceId: "s", clips });
+  assert.throws(() => rippleDeleteClips({ sequenceId: "s", clips: [] }), /at least one/);
 });

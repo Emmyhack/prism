@@ -85,6 +85,8 @@ pub struct TrackSnapshotDto {
     pub kind: TrackKindDto,
     /// Locked tracks reject edits.
     pub locked: bool,
+    /// Sync-locked tracks shift with ripple edits on other tracks.
+    pub sync_locked: bool,
     /// Video output enabled.
     pub visible: bool,
     /// Audio muted.
@@ -231,6 +233,7 @@ fn track_snapshot(project: &Project, track: &prism_project::Track) -> TrackSnaps
             TrackKind::Audio => TrackKindDto::Audio,
         },
         locked: track.locked,
+        sync_locked: project.is_sync_locked(track.id),
         visible: track.visible,
         muted: track.muted,
         gain: controls.gain,

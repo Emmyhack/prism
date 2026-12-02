@@ -195,6 +195,16 @@ pub enum Operation {
         /// New lock state.
         locked: bool,
     },
+    /// Changes whether a track stays in sync when another track's edit
+    /// shifts later material.
+    SetTrackSyncLock {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Track to update.
+        track_id: Uuid,
+        /// New sync-lock state.
+        sync_locked: bool,
+    },
     /// Changes whether a track contributes video layers.
     SetTrackVisible {
         /// Owning sequence.
@@ -428,6 +438,14 @@ pub enum Operation {
     },
     /// Delete a multiselection plus linked partners, leaving gaps.
     DeleteClips {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Distinct selected clips.
+        clips: Vec<ClipRefDto>,
+    },
+    /// Ripple-delete a multiselection plus linked partners in one step; other
+    /// sync-locked tracks close the same range.
+    RippleDeleteClips {
         /// Owning sequence.
         sequence_id: Uuid,
         /// Distinct selected clips.
@@ -1000,6 +1018,15 @@ impl Operation {
                 track_id: TrackId::from_uuid(track_id),
                 locked,
             },
+            Self::SetTrackSyncLock {
+                sequence_id,
+                track_id,
+                sync_locked,
+            } => Command::SetTrackSyncLock {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                sync_locked,
+            },
             Self::SetTrackVisible {
                 sequence_id,
                 track_id,
@@ -1228,6 +1255,10 @@ impl Operation {
                 delta: delta.try_into()?,
             },
             Self::DeleteClips { sequence_id, clips } => Command::DeleteClips {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                clips: clips.into_iter().map(ClipRef::from).collect(),
+            },
+            Self::RippleDeleteClips { sequence_id, clips } => Command::RippleDeleteClips {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 clips: clips.into_iter().map(ClipRef::from).collect(),
             },
