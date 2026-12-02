@@ -252,6 +252,16 @@ fn delete_and_ripple_delete_follow_the_group() -> Result<(), Box<dyn std::error:
             vec![fixture.clips[0], fixture.clips[1]],
         ),
     )?;
+    // The unlinked clip on the third track shares the deleted range, so that
+    // track must not be sync-locked (see `ripple_delete_tests`).
+    CommandEngine::execute(
+        &mut fixture.project,
+        Command::SetTrackSyncLock {
+            sequence_id: fixture.sequence_id,
+            track_id: fixture.tracks[2],
+            sync_locked: false,
+        },
+    )?;
     CommandEngine::execute(
         &mut fixture.project,
         Command::RippleDelete {

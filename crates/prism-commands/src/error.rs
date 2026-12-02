@@ -82,6 +82,11 @@ pub enum CommandError {
     /// A title contained invalid text, timing, typography, or colors.
     #[error("title contains invalid values")]
     InvalidTitle,
+    /// A ripple delete would cut through a clip on another sync-locked track.
+    #[error(
+        "a sync-locked track has a clip in the deleted range; delete it too or turn off that track's sync-lock"
+    )]
+    SyncLockedClipInRange,
     /// Two clips would occupy intersecting ranges on one track.
     #[error("clip overlaps another clip on the track")]
     ClipOverlap,
