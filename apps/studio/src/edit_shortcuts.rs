@@ -420,7 +420,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 "Insert edit",
                 C("source.insert"),
-                "Insert marked source on first video/audio tracks; shift unlocked tracks",
+                "Insert marked source on the targeted (else first) video/audio tracks; shift unlocked tracks",
             ),
             binding(
                 ".",
@@ -428,7 +428,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 "Overwrite edit",
                 C("source.overwrite"),
-                "Replace at playhead on first video/audio tracks; later clips stay put",
+                "Replace at playhead on the targeted (else first) video/audio tracks; later clips stay put",
             ),
         ]);
     } else {

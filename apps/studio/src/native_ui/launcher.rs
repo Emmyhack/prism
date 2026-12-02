@@ -249,7 +249,7 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
         (
             "source.insert",
             "Insert marked source at playhead",
-            "Use first video/audio tracks and shift unlocked tracks",
+            "Use the targeted (else first) video/audio tracks and shift unlocked tracks",
             if ui.get_keyboard_preset() == "Premiere" {
                 ","
             } else {
@@ -260,7 +260,7 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
         (
             "source.overwrite",
             "Overwrite with marked source at playhead",
-            "Replace first video/audio tracks while preserving later timing",
+            "Replace on the targeted (else first) video/audio tracks, keeping later timing",
             if ui.get_keyboard_preset() == "Premiere" {
                 "."
             } else {
