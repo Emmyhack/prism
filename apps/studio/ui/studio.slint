@@ -1,6 +1,7 @@
 import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
 import { Action, ContextHelp, EmptyState, Field, GroupLabel, LevelMeter, LumaScopeColumn, MediaMenu, Nudge, PanelBar, PanelGroup, PanelTab, PropertyRow, ScopePlot, SectionHeader, SourceRangeBar, Theme, TrackToggle, VerticalMeter, WaveformStrip } from "widgets.slint";
 import { SpeedDialog } from "speed_dialog.slint";
+import { PasteAttributesDialog } from "paste_attributes_dialog.slint";
 export { ContextHelp, LumaScopeColumn }
 
 export struct TimelineClipItem {
@@ -184,6 +185,11 @@ export component PrismStudio inherits Window {
     in-out property <bool> speed-dialog-ripple: false;
     in-out property <bool> speed-dialog-by-duration: false;
     in-out property <string> speed-dialog-detail;
+    in-out property <bool> paste-attributes-open: false;
+    in-out property <bool> paste-attributes-motion: true;
+    in-out property <bool> paste-attributes-keyframes: true;
+    in-out property <bool> paste-attributes-speed: true;
+    in-out property <bool> paste-attributes-fades: true;
     in-out property <string> clip-transform-position-x: "0";
     in-out property <string> clip-transform-position-y: "0";
     in-out property <string> clip-transform-scale-x: "1";
@@ -305,6 +311,7 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Copy"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.copy"); } }
             MenuItem { title: "Paste"; enabled: root.clip-count > 0 || root.has-project; activated => { root.command-invoked("timeline.paste"); } }
             MenuItem { title: "Paste Insert"; enabled: root.has-project; activated => { root.command-invoked("timeline.paste_insert"); } }
+            MenuItem { title: "Paste Attributes…"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("edit.paste_attributes"); } }
             MenuSeparator { }
             MenuItem { title: "Clear"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.delete"); } }
             MenuItem { title: "Ripple Delete"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.ripple_delete"); } }
@@ -1239,6 +1246,7 @@ export component PrismStudio inherits Window {
                                         MenuItem { title: "Duplicate"; activated => { root.clip-command(index, clip.selected, "timeline.duplicate"); } }
                                         MenuItem { title: "Apply or Remove Cross Dissolve"; activated => { root.clip-command(index, clip.selected, "timeline.toggle_dissolve"); } }
                                         MenuItem { title: "Speed/Duration…"; activated => { root.clip-command(index, clip.selected, "clip.speed_dialog"); } }
+                                        MenuItem { title: "Paste Attributes…"; activated => { root.clip-command(index, clip.selected, "edit.paste_attributes"); } }
                                         MenuItem { title: "Link"; activated => { root.clip-command(index, clip.selected, "clip.link"); } }
                                         MenuItem { title: "Unlink"; activated => { root.clip-command(index, clip.selected, "clip.unlink"); } }
                                         MenuSeparator { }
@@ -1397,6 +1405,12 @@ export component PrismStudio inherits Window {
         speed <=> root.speed-dialog-speed; duration <=> root.speed-dialog-duration; ripple <=> root.speed-dialog-ripple; by-duration <=> root.speed-dialog-by-duration; detail: root.speed-dialog-detail;
         apply => { root.command-invoked("clip.speed_apply"); }
         cancel => { root.speed-dialog-open = false; keyboard.focus(); }
+    }
+    if root.paste-attributes-open : PasteAttributesDialog {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        motion <=> root.paste-attributes-motion; keyframes <=> root.paste-attributes-keyframes; speed <=> root.paste-attributes-speed; fades <=> root.paste-attributes-fades;
+        apply => { root.command-invoked("edit.paste_attributes_apply"); }
+        cancel => { root.paste-attributes-open = false; keyboard.focus(); }
     }
     palette-layer := Rectangle {
         visible: root.palette-open;

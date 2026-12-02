@@ -1260,6 +1260,7 @@ mod launcher;
 mod link_edits;
 mod mix_playback;
 mod mixer;
+mod paste_attributes;
 mod selection;
 mod snapping;
 mod targeting;
@@ -1310,6 +1311,8 @@ mod link_edit_tests;
 mod marquee_tests;
 #[cfg(test)]
 mod mixer_tests;
+#[cfg(test)]
+mod paste_attributes_tests;
 #[cfg(test)]
 mod scope_tests;
 #[cfg(test)]

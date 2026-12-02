@@ -229,6 +229,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "edit.paste_attributes",
+            "Paste attributes",
+            "Copy the copied clip's motion, keyframes, speed or fades onto the selection",
+            "",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
             "clip.link",
             "Link selected clips",
             "Picture and sound on different tracks then move, trim and delete together",
