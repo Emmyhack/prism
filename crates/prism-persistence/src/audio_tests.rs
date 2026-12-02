@@ -1,4 +1,5 @@
-//! Schema v14 audio mix control storage, v15 clip speed and v16 sync-lock.
+//! Schema v14 audio mix control storage, v15 clip speed, v16 sync-lock and
+//! v17 clip markers.
 
 use super::{PersistenceError, load_from_connection, save_to_connection};
 use prism_commands::{AudioCommand, Command, CommandEngine};
@@ -113,7 +114,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 16);
+    assert_eq!(version, 17);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -170,7 +171,7 @@ fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult 
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 16);
+    assert_eq!(version, 17);
     assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
     Ok(())
 }
@@ -186,7 +187,35 @@ fn sync_lock_round_trips_and_v15_projects_keep_every_track_locked() -> TestResul
     connection.execute_batch("DROP TABLE track_sync_off; PRAGMA user_version = 15;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 16);
+    assert_eq!(version, 17);
     assert!(migrated.is_sync_locked(track_id));
+    Ok(())
+}
+
+#[test]
+fn clip_markers_round_trip_and_v16_projects_open_without_any() -> TestResult {
+    let (mut project, _, _, _) = mixed_project()?;
+    let media_id = *project.media.keys().next().ok_or("media")?;
+    let id = prism_core::MarkerId::new();
+    project.insert_source_marker(prism_project::SourceMarker {
+        id,
+        media_id,
+        time: RationalTime::new(3, 2)?,
+        label: "Laugh".to_owned(),
+    });
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    let loaded = load_from_connection(&connection)?;
+    let marker = loaded.source_marker(id).ok_or("marker")?;
+    assert_eq!(
+        (marker.media_id, marker.time, marker.label.as_str()),
+        (media_id, RationalTime::new(3, 2)?, "Laugh")
+    );
+    // Recreate the v16 layout: no clip marker table.
+    connection.execute_batch("DROP TABLE source_marker; PRAGMA user_version = 16;")?;
+    let migrated = load_from_connection(&connection)?;
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 17);
+    assert!(migrated.source_markers().is_empty());
     Ok(())
 }

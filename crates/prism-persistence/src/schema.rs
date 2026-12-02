@@ -2,6 +2,7 @@
 
 use super::audio::AUDIO_TABLES;
 use super::links::CLIP_LINK_TABLE;
+use super::source_markers::SOURCE_MARKER_TABLE;
 use super::sync_lock::SYNC_OFF_TABLE;
 use super::{Connection, OptionalExtension, PersistenceError, STORAGE_SCHEMA_VERSION};
 
@@ -121,7 +122,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(CLIP_LINK_TABLE)?;
     connection.execute_batch(AUDIO_TABLES)?;
     connection.execute_batch(SYNC_OFF_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 16;")?;
+    connection.execute_batch(SOURCE_MARKER_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 17;")?;
     Ok(())
 }
 
@@ -296,6 +298,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Sync-lock: every existing track stays locked; the table starts empty.
         connection.execute_batch(SYNC_OFF_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 16;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 16 {
+        // Clip markers: existing projects have none; the table starts empty.
+        connection.execute_batch(SOURCE_MARKER_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 17;")?;
     }
     Ok(())
 }

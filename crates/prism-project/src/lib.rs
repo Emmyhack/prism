@@ -4,6 +4,7 @@ mod audio;
 mod links;
 mod multicam;
 mod snapping;
+mod source_markers;
 mod sync_lock;
 mod titles;
 
@@ -11,6 +12,7 @@ pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_ga
 pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
+pub use source_markers::SourceMarker;
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{
@@ -136,6 +138,7 @@ pub struct Project {
     clip_links: BTreeMap<LinkId, ClipLink>,
     audio: ProjectAudio,
     sync_off_tracks: BTreeSet<TrackId>,
+    source_markers: BTreeMap<MarkerId, SourceMarker>,
     revision: u64,
 }
 
@@ -155,6 +158,7 @@ impl Project {
             clip_links: BTreeMap::new(),
             audio: ProjectAudio::default(),
             sync_off_tracks: BTreeSet::new(),
+            source_markers: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -184,6 +188,7 @@ impl Project {
             clip_links: state.clip_links,
             audio: state.audio,
             sync_off_tracks: state.sync_off_tracks,
+            source_markers: state.source_markers,
             revision: state.revision,
         };
         project.validate()?;
@@ -458,6 +463,7 @@ impl Project {
         }
         self.validate_clip_links()?;
         self.validate_sync_lock()?;
+        self.validate_source_markers()?;
         self.validate_audio()
     }
 }
@@ -678,6 +684,8 @@ pub struct RestoredProject {
     pub audio: ProjectAudio,
     /// Tracks with sync-lock turned off; every other track is sync-locked.
     pub sync_off_tracks: BTreeSet<TrackId>,
+    /// Clip markers on source media, keyed by identifier.
+    pub source_markers: BTreeMap<MarkerId, SourceMarker>,
 }
 
 /// A nondestructive reference to source media.
@@ -1093,6 +1101,12 @@ pub enum ProjectValidationError {
     /// An audio mix control is orphaned or out of range.
     #[error("invalid audio control: {reason}")]
     InvalidAudio {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A clip (source) marker is orphaned or invalid.
+    #[error("invalid clip marker: {reason}")]
+    InvalidSourceMarker {
         /// Which rule failed.
         reason: &'static str,
     },
