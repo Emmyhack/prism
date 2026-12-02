@@ -8,8 +8,8 @@ fn s(seconds: i64) -> RationalTime {
     RationalTime::from_integer(seconds)
 }
 
-/// An unlinked aligned pair at 0-3 s (indexes 0 and 2) and a pair appended by
-/// Studio at 3-6 s, which is linked (indexes 1 and 3).
+/// An imported pair at 0-3 s (indexes 0 and 2) and a pair appended by Studio
+/// at 3-6 s (indexes 1 and 3), each linked.
 fn linked_project() -> Result<Project, Box<dyn std::error::Error>> {
     let mut project = Project::new("Linked studio edits");
     super::insert_stream_media_into_project(
@@ -177,5 +177,62 @@ fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::err
     assert_eq!(video.len(), 6);
     assert_eq!(video[3].transform, scaled, "head keeps the transform");
     assert_eq!(video[5].transform, scaled, "tail keeps the transform");
+    Ok(())
+}
+
+/// The comma-separated clip IDs at `indexes`, as Studio keeps a selection.
+fn selection_of(project: &Project, indexes: &[usize]) -> String {
+    let clips: Vec<_> = project
+        .sequences
+        .values()
+        .flat_map(|sequence| &sequence.tracks)
+        .flat_map(|track| &track.clips)
+        .collect();
+    indexes
+        .iter()
+        .filter_map(|index| clips.get(*index))
+        .map(|clip| clip.id.as_uuid().to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+#[test]
+fn unlink_and_link_change_which_clips_edit_together() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project = linked_project()?;
+    assert_eq!(super::aligned_av_companion_index(&project, 0), Some(2));
+
+    // Unlink the imported pair: its clips then edit on their own.
+    let unlink = super::link_edits::unlink_commands(&project, "", 0)?;
+    assert!(matches!(unlink.as_slice(), [Command::UnlinkClips { .. }]));
+    run(&mut project, unlink)?;
+    assert_eq!(project.clip_links().count(), 1);
+    assert_eq!(super::aligned_av_companion_index(&project, 0), None);
+    let moved = super::aligned_av_commands(&project, 0, "timeline.move_av", s(0));
+    assert!(moved.is_err_and(|error| error.contains("not linked")));
+    assert!(
+        super::link_edits::unlink_commands(&project, "", 0)
+            .is_err_and(|error| error.contains("not linked"))
+    );
+
+    // One clip alone cannot be linked; select both and link them again.
+    assert!(super::link_edits::link_commands(&project, "", 0).is_err());
+    let both = selection_of(&project, &[0, 2]);
+    let link = super::link_edits::link_commands(&project, &both, 0)?;
+    run(&mut project, link)?;
+    assert_eq!(project.clip_links().count(), 2);
+    assert_eq!(super::aligned_av_companion_index(&project, 0), Some(2));
+    assert!(
+        super::link_edits::link_commands(&project, &both, 0)
+            .is_err_and(|error| error.contains("already linked"))
+    );
+
+    // Clips on one track cannot share a group, so joining the two pairs
+    // (two clips on each track) is refused and nothing changes.
+    let across = selection_of(&project, &[0, 1]);
+    assert!(
+        super::link_edits::link_commands(&project, &across, 0)
+            .is_err_and(|error| error.contains("different track"))
+    );
+    assert_eq!(project.clip_links().count(), 2);
     Ok(())
 }

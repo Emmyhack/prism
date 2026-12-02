@@ -317,6 +317,8 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Move Clip to Track Above"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_up"); } }
             MenuItem { title: "Move Clip to Track Below"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_down"); } }
             MenuItem { title: "Speed/Duration…"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.speed_dialog"); } }
+            MenuItem { title: "Link"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.link"); } }
+            MenuItem { title: "Unlink"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.unlink"); } }
             MenuSeparator { }
             MenuItem { title: "Move Track Up"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_up"); } }
             MenuItem { title: "Move Track Down"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_down"); } }
@@ -1237,6 +1239,8 @@ export component PrismStudio inherits Window {
                                         MenuItem { title: "Duplicate"; activated => { root.clip-command(index, clip.selected, "timeline.duplicate"); } }
                                         MenuItem { title: "Apply or Remove Cross Dissolve"; activated => { root.clip-command(index, clip.selected, "timeline.toggle_dissolve"); } }
                                         MenuItem { title: "Speed/Duration…"; activated => { root.clip-command(index, clip.selected, "clip.speed_dialog"); } }
+                                        MenuItem { title: "Link"; activated => { root.clip-command(index, clip.selected, "clip.link"); } }
+                                        MenuItem { title: "Unlink"; activated => { root.clip-command(index, clip.selected, "clip.unlink"); } }
                                         MenuSeparator { }
                                         MenuItem { title: "Match Frame"; activated => { root.clip-command(index, clip.selected, "source.match_frame"); } }
                                         MenuItem { title: "Move Clip to Track Above"; activated => { root.clip-command(index, clip.selected, "timeline.clip_track_up"); } }

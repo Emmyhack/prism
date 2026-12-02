@@ -321,6 +321,33 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
         sequence_seconds(&runtime)
     );
     ui.set_active_workspace("EDIT".into());
+    // Each file's picture and sound arrive linked; Ctrl/Cmd-L unlinks the
+    // intro, and selecting both halves and pressing it again links them.
+    let links = || {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map_or(0, |project| project.clip_links().count())
+    };
+    assert_eq!(links(), 3, "one link per imported file");
+    select(ui, clip_at(&runtime, "V1", seconds(1))?);
+    key(ui, "l", true)?;
+    assert!(
+        ui.get_feedback().starts_with("Unlinked"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(links(), 2);
+    select(ui, clip_at(&runtime, "V1", seconds(1))?);
+    ui.invoke_clip_extend_selected(clip_at(&runtime, "A1", seconds(1))?);
+    key(ui, "l", true)?;
+    assert!(
+        ui.get_feedback().starts_with("Linked"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(links(), 3);
 
     // 2. Cut a flub out of the main take: Cmd-K at 10 s and 12 s, then ripple
     //    delete the middle piece.

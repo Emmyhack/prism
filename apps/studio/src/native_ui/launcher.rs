@@ -229,6 +229,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "clip.link",
+            "Link selected clips",
+            "Picture and sound on different tracks then move, trim and delete together",
+            "Ctrl/⌘ L",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
+            "clip.unlink",
+            "Unlink selected clips",
+            "Each clip then edits on its own; Ctrl/⌘ L toggles",
+            "",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
             "source.match_frame",
             "Match selected clip in Source",
             "Show its frame at the playhead, or its source In when outside the clip",

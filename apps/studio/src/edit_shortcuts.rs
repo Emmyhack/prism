@@ -156,6 +156,14 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "One atomic cut across crossing clips",
         ),
         binding(
+            "l",
+            true,
+            false,
+            "Link / Unlink",
+            C("clip.toggle_link"),
+            "Link the selected clips so they edit together, or unlink them",
+        ),
+        binding(
             "c",
             true,
             false,

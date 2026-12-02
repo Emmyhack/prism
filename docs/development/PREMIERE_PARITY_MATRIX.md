@@ -44,7 +44,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Add Edit | Partial | Selected clip/unique aligned pair; full targeted-track semantics pending. |
 | Add Edit to All Tracks | Available | Ctrl/Cmd+Shift+K splits crossing clips on all unlocked tracks in one saved undo transaction, including muted/hidden tracks. |
 | Clear and Ripple Delete | Partial | Selected clip/unique aligned pair; full selection, sync-lock and gap semantics pending. |
-| Persistent Link/Unlink and grouping | Partial | Appended A/V pairs are saved as link groups and edit together through one engine command; no user Link/Unlink or Group commands yet. |
+| Persistent Link/Unlink and grouping | Partial | Imported and appended A/V pairs are saved as link groups and edit together; Clip › Link and Unlink (Ctrl/Cmd+L) create and dissolve groups. No Group command for clips on the same track, and no linked-clip indicator on the timeline. |
 | Track lock, visibility, mute and reorder | Available | More complete header controls, audio solo, targeting and track management remain pending. |
 | Track creation/deletion, track height and channel configuration | Partial | Model/command foundations; complete native track configuration workflow pending. |
 | J/K/L shuttle, reverse and variable speed | Partial | J plays backward (picture only), K stops, L plays forward, Space toggles; faster shuttle speeds not built and Studio says so. |
