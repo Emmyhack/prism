@@ -538,3 +538,15 @@ Open point from step 4 (2026-12-02), resolved the same day: Speed/Duration's
 "Ripple edit" now moves markers and titles at or after the clip's old end
 with the later clips, in the same undoable step, as the Ripple Edit tool
 does.
+
+## Which clips edit together
+
+Resolved 2026-12-02: option (a), links only. Studio used to pair picture and
+sound clips that lined up exactly (same media, start, source range and speed)
+even when they were not linked, a fallback for projects saved before link
+groups existed. Unlink could not work while that held, so the choices were
+(a) only linked clips edit together; (b) keep the fallback and save each pair
+the user unlinks, a schema change; (c) add Link now and leave Unlink out.
+With (a), import and append link the pairs they place, and clips that merely
+line up in an older project or after a script edit edit on their own until
+selected and linked with Clip › Link.

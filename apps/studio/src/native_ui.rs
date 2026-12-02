@@ -523,94 +523,27 @@ fn aligned_av_commands(
             _ => Err("Unsupported linked A/V edit".into()),
         };
     }
-    let matches = sequence
-        .tracks
-        .iter()
-        .filter(|other| other.kind != track.kind)
-        .flat_map(|other| other.clips.iter().map(move |candidate| (other, candidate)))
-        .filter(|(_, candidate)| {
-            candidate.media_id == clip.media_id
-                && candidate.timeline_start == clip.timeline_start
-                && candidate.source_start == clip.source_start
-                && candidate.source_duration == clip.source_duration
-                && candidate.speed == clip.speed
-        })
-        .collect::<Vec<_>>();
-    let [(other_track, other_clip)] = matches.as_slice() else {
-        return Err(if matches.is_empty() {
-            "No audio/video companion has matching source and timing"
-        } else {
-            "Multiple aligned companions found; edit clips individually"
-        }
-        .to_owned());
-    };
-    if track.locked || other_track.locked {
-        return Err("Unlock both tracks before editing aligned A/V".into());
-    }
-    [(track, clip), (*other_track, *other_clip)]
-        .into_iter()
-        .map(|(track, clip)| match action {
-            "timeline.split_av" => Ok(Command::SplitClip {
-                sequence_id: sequence.id,
-                track_id: track.id,
-                clip_id: clip.id,
-                right_clip_id: ClipId::new(),
-                timeline_position: position,
-                linked_ids: Vec::new(),
-                new_link_id: None,
-            }),
-            "timeline.move_av" => Ok(Command::MoveClip {
-                sequence_id: sequence.id,
-                track_id: track.id,
-                clip_id: clip.id,
-                timeline_start: position,
-            }),
-            "timeline.delete_av" => Ok(Command::DeleteClip {
-                sequence_id: sequence.id,
-                track_id: track.id,
-                clip_id: clip.id,
-            }),
-            "timeline.ripple_delete_av" => Ok(Command::RippleDelete {
-                sequence_id: sequence.id,
-                track_id: track.id,
-                clip_id: clip.id,
-            }),
-            _ => Err("Unsupported aligned A/V edit".into()),
-        })
-        .collect()
+    Err("This clip is not linked; select its picture and sound and choose Clip › Link".into())
 }
 
+/// The other member of clip `index`'s link group, which edits with it. Only
+/// linked clips pair up: clips that merely line up (older projects, script
+/// edits, or a pair the user unlinked) edit on their own; Clip › Link pairs
+/// them.
 fn aligned_av_companion_index(project: &Project, index: i32) -> Option<usize> {
     let sequence = project.sequences.values().next()?;
     let selected = usize::try_from(index).ok()?;
-    let (track, clip) = sequence
+    let clip = sequence
         .tracks
         .iter()
-        .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
+        .flat_map(|track| &track.clips)
         .nth(selected)?;
-    if let Some(link) = project.link_of_clip(clip.id) {
-        return sequence
-            .tracks
-            .iter()
-            .flat_map(|track| &track.clips)
-            .position(|other| other.id != clip.id && link.clips.contains(&other.id));
-    }
-    let matches = sequence
+    let link = project.link_of_clip(clip.id)?;
+    sequence
         .tracks
         .iter()
-        .flat_map(|other| other.clips.iter().map(move |candidate| (other, candidate)))
-        .enumerate()
-        .filter(|(_, (other, candidate))| {
-            other.kind != track.kind
-                && candidate.media_id == clip.media_id
-                && candidate.timeline_start == clip.timeline_start
-                && candidate.source_start == clip.source_start
-                && candidate.source_duration == clip.source_duration
-                && candidate.speed == clip.speed
-        })
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
-    (matches.len() == 1).then(|| matches[0])
+        .flat_map(|track| &track.clips)
+        .position(|other| other.id != clip.id && link.clips.contains(&other.id))
 }
 
 fn move_selected_commands(
@@ -716,13 +649,8 @@ fn slip_selected_commands(
         .ok_or_else(|| "Selected clip unavailable".to_owned())?;
     let mut targets = vec![(track.id, clip.id)];
     let peers = link_edits::linked_peers(project, sequence, clip.id);
-    if !peers.is_empty() {
-        // Slip does not follow links in the engine; Studio slips each member.
-        targets.extend(peers.iter().map(|(track_id, peer)| (*track_id, peer.id)));
-    } else if let Some(companion) = aligned_av_companion_index(project, index) {
-        let (track, clip) = clips[companion];
-        targets.push((track.id, clip.id));
-    }
+    // Slip does not follow links in the engine; Studio slips each member.
+    targets.extend(peers.iter().map(|(track_id, peer)| (*track_id, peer.id)));
     Ok(targets
         .into_iter()
         .map(|(track_id, clip_id)| Command::SlipClip {

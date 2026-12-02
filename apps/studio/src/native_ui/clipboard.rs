@@ -285,7 +285,7 @@ mod tests {
             starts(&project),
             vec![vec![s(0), s(3), s(7)], vec![s(0), s(3), s(7)]]
         );
-        assert_eq!(project.clip_links().count(), 2);
+        assert_eq!(project.clip_links().count(), 3, "import, append and paste");
         Ok(())
     }
 
