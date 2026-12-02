@@ -239,9 +239,17 @@ pub(super) fn delete_group(
         .ok_or("Open a sequence first")?;
     if ripple {
         // Each clip closes its own gap on its own track, so clips cut at the
-        // same times on several tracks (two speakers) stay in sync.
+        // same times on several tracks (two speakers) stay in sync. The
+        // engine ripple-deletes a whole link group from one member, so each
+        // group is sent once.
+        let mut groups = BTreeSet::new();
         return Ok(refs
             .into_iter()
+            .filter(|clip| {
+                project
+                    .link_of_clip(clip.clip_id)
+                    .is_none_or(|link| groups.insert(link.id))
+            })
             .map(|clip| Command::RippleDelete {
                 sequence_id: sequence.id,
                 track_id: clip.track_id,
