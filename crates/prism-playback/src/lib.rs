@@ -529,7 +529,11 @@ pub fn evaluate_video_frame(
                 track_id: track.id,
                 clip_id: clip.id,
                 media_id: clip.media_id,
-                source_time: clip.source_start.checked_add(clip.source_span(offset)?)?,
+                // A held clip shows one source frame for its whole length.
+                source_time: match project.clip_hold(clip.id) {
+                    Some(frame) => frame,
+                    None => clip.source_start.checked_add(clip.source_span(offset)?)?,
+                },
                 transform: project.evaluate_clip_transform(clip, offset),
             });
             break;
@@ -767,6 +771,21 @@ mod tests {
             RationalTime::from_integer(29),
         )?;
         assert_eq!(audio.sources[0].source_time, RationalTime::new(29, 2)?);
+        Ok(())
+    }
+
+    #[test]
+    fn a_held_clip_shows_its_held_frame_at_every_time() -> Result<(), Box<dyn std::error::Error>> {
+        let mut fixture = fixture()?;
+        let clip_id = fixture.project.sequences[&fixture.sequence_id].tracks[0].clips[0].id;
+        fixture
+            .project
+            .set_clip_hold(clip_id, Some(RationalTime::new(25, 2)?));
+        fixture.project.validate()?;
+        for at in [RationalTime::from_integer(1), RationalTime::new(29, 10)?] {
+            let plan = evaluate_video_frame(&fixture.project, fixture.sequence_id, at)?;
+            assert_eq!(plan.sources[0].source_time, RationalTime::new(25, 2)?);
+        }
         Ok(())
     }
 

@@ -181,6 +181,19 @@ impl super::NativeExportRuntime {
 
     /// Requests the paused Program frame for `target`; inside a dissolve it
     /// blends the outgoing and incoming clips.
+    /// During playback a held clip shows one still frame, decoded once per
+    /// request like a paused frame; the last frame stays up meanwhile.
+    pub(super) fn request_held_frame(&self, target: super::preview::ProgramPreviewTarget) {
+        self.program_preview.request_program(
+            target.path,
+            target.source_time,
+            target.evaluated_transform,
+            target.timeline_time,
+            target.titles,
+            target.canvas,
+        );
+    }
+
     pub(super) fn request_paused_program(
         &self,
         project: &Project,

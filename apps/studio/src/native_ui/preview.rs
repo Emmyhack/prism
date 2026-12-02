@@ -47,6 +47,9 @@ pub(super) struct ProgramPreviewTarget {
     /// The clip's speed; continuous playback reads its source at
     /// [`source_frame_rate`].
     pub(super) speed: RationalTime,
+    /// The clip holds one frame (`source_time`), so playback shows that
+    /// still frame instead of decoding continuously.
+    pub(super) held: bool,
 }
 
 /// The rate at which a clip at `speed` steps through its source while the
@@ -82,12 +85,17 @@ pub(super) fn program_preview_target(
             }
             let asset = project.media.get(&clip.media_id)?;
             let local_time = time.checked_sub(clip.timeline_start).ok()?;
+            let hold = project.clip_hold(clip.id);
             Some(ProgramPreviewTarget {
                 path: media_path(asset),
-                source_time: clip
-                    .source_start
-                    .checked_add(clip.source_span(local_time).ok()?)
-                    .ok()?,
+                source_time: match hold {
+                    Some(frame) => frame,
+                    None => clip
+                        .source_start
+                        .checked_add(clip.source_span(local_time).ok()?)
+                        .ok()?,
+                },
+                held: hold.is_some(),
                 timeline_time: time,
                 static_transform: clip.transform,
                 evaluated_transform: project.evaluate_clip_transform(clip, local_time),

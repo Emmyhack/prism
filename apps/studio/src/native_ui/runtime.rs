@@ -1433,6 +1433,8 @@ impl NativeExportRuntime {
                     });
             if in_dissolve {
                 // Blended frames are requested one at a time above.
+            } else if self.playing.get() && target.held {
+                self.request_held_frame(target);
             } else if self.playing.get() {
                 // Keep the last completed frame visible while the next one decodes.
                 // The continuous decoder bakes one transform into its session, so

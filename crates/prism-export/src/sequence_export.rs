@@ -118,6 +118,9 @@ pub enum SequenceVideoSegment {
         speed: RationalTime,
         /// Nondestructive visual transform.
         transform: ClipTransform,
+        /// Frame hold: `source_start` is the held frame, shown for the
+        /// whole duration.
+        held: bool,
     },
     /// Linear dissolve rendered from two source ranges and their handles.
     Dissolve {
@@ -292,6 +295,9 @@ fn plan_video_track(
                 .clips
                 .get(index.saturating_add(1))
                 .ok_or(ExportError::InvalidTrackLayout)?;
+            if project.clip_hold(clip.id).is_some() || project.clip_hold(next.id).is_some() {
+                return Err(ExportError::DissolveOnHeldClip);
+            }
             segments.push(dissolve_segment(
                 project, clip, next, transition, normal_end,
             )?);
@@ -378,15 +384,17 @@ fn push_clip_segments(
     source_start: RationalTime,
     duration: RationalTime,
 ) -> Result<(), ExportError> {
+    let hold = project.clip_hold(clip.id);
     if project.clip_keyframes(clip.id).is_empty() {
         segments.push(SequenceVideoSegment::Clip {
             clip_id: clip.id,
             media_id: clip.media_id,
             timeline_start,
-            source_start,
+            source_start: hold.unwrap_or(source_start),
             duration,
             speed: clip.speed,
             transform: clip.transform,
+            held: hold.is_some(),
         });
         return Ok(());
     }
@@ -403,10 +411,14 @@ fn push_clip_segments(
             clip_id: clip.id,
             media_id: clip.media_id,
             timeline_start: segment_timeline,
-            source_start: source_start.checked_add(clip.source_span(elapsed)?)?,
+            source_start: match hold {
+                Some(frame) => frame,
+                None => source_start.checked_add(clip.source_span(elapsed)?)?,
+            },
             duration: segment_duration,
             speed: clip.speed,
             transform: project.evaluate_clip_transform(clip, local_time),
+            held: hold.is_some(),
         });
         elapsed = elapsed.checked_add(segment_duration)?;
     }
@@ -770,16 +782,17 @@ fn build_arguments(
                     source_start,
                     duration,
                     speed,
+                    held,
                     ..
                 } => {
-                    append_media_input(
-                        &mut arguments,
-                        project,
-                        *media_id,
-                        *source_start,
+                    // A held frame needs only the media at the held time.
+                    let read = if *held {
+                        RationalTime::from_integer(1)
+                    } else {
                         super::retime::source_span(*duration, *speed)?
-                            .checked_add(RationalTime::from_integer(1))?,
-                    )?;
+                            .checked_add(RationalTime::from_integer(1))?
+                    };
+                    append_media_input(&mut arguments, project, *media_id, *source_start, read)?;
                     track_inputs.push(vec![next_input]);
                     next_input = next_input.saturating_add(1);
                 }
@@ -939,11 +952,20 @@ fn build_filter(
                     duration,
                     speed,
                     transform,
+                    held,
                     ..
                 } => {
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
-                    let pts = super::retime::reset_pts(*speed);
+                    // A held frame: keep the first frame and repeat it for
+                    // the whole duration.
+                    let pts = if *held {
+                        format!(
+                            "trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={trim_duration}"
+                        )
+                    } else {
+                        super::retime::reset_pts(*speed)
+                    };
                     if *transform == ClipTransform::default() {
                         let _ = write!(
                             filter,
