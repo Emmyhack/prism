@@ -1,6 +1,7 @@
 //! Authoritative in-memory project model, independent of persistence formats.
 
 mod audio;
+mod holds;
 mod links;
 mod multicam;
 mod snapping;
@@ -139,6 +140,7 @@ pub struct Project {
     audio: ProjectAudio,
     sync_off_tracks: BTreeSet<TrackId>,
     source_markers: BTreeMap<MarkerId, SourceMarker>,
+    clip_holds: BTreeMap<ClipId, RationalTime>,
     revision: u64,
 }
 
@@ -159,6 +161,7 @@ impl Project {
             audio: ProjectAudio::default(),
             sync_off_tracks: BTreeSet::new(),
             source_markers: BTreeMap::new(),
+            clip_holds: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -189,6 +192,7 @@ impl Project {
             audio: state.audio,
             sync_off_tracks: state.sync_off_tracks,
             source_markers: state.source_markers,
+            clip_holds: state.clip_holds,
             revision: state.revision,
         };
         project.validate()?;
@@ -464,6 +468,7 @@ impl Project {
         self.validate_clip_links()?;
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
+        self.validate_clip_holds()?;
         self.validate_audio()
     }
 }
@@ -686,6 +691,8 @@ pub struct RestoredProject {
     pub sync_off_tracks: BTreeSet<TrackId>,
     /// Clip markers on source media, keyed by identifier.
     pub source_markers: BTreeMap<MarkerId, SourceMarker>,
+    /// Held source frames keyed by video clip.
+    pub clip_holds: BTreeMap<ClipId, RationalTime>,
 }
 
 /// A nondestructive reference to source media.
@@ -1101,6 +1108,12 @@ pub enum ProjectValidationError {
     /// An audio mix control is orphaned or out of range.
     #[error("invalid audio control: {reason}")]
     InvalidAudio {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A frame hold is orphaned or invalid.
+    #[error("invalid frame hold: {reason}")]
+    InvalidClipHold {
         /// Which rule failed.
         reason: &'static str,
     },

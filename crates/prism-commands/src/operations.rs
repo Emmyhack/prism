@@ -418,6 +418,33 @@ pub(super) fn set_track_locked(
     Ok(Event::TrackLockChanged { track_id, locked })
 }
 
+/// Holds a video clip on a source frame, or releases it.
+pub(super) fn set_clip_hold(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    hold: Option<RationalTime>,
+) -> Result<Event, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    if track.kind != TrackKind::Video {
+        return Err(CommandError::InvalidClipHold(
+            "frame hold applies to video clips",
+        ));
+    }
+    if !track.clips.iter().any(|clip| clip.id == clip_id) {
+        return Err(CommandError::ClipNotFound);
+    }
+    if hold.is_some_and(|time| !time.is_non_negative()) {
+        return Err(CommandError::InvalidClipHold(
+            "the held frame time must not be negative",
+        ));
+    }
+    project.set_clip_hold(clip_id, hold);
+    Ok(Event::ClipHoldChanged { id: clip_id, hold })
+}
+
 /// Sync-lock is a track setting, so it may change on a locked track too.
 pub(super) fn set_track_sync_lock(
     project: &mut Project,
@@ -597,6 +624,7 @@ pub(super) fn duplicate_clip(
     project.set_clip_keyframes(new_clip_id, keyframes);
     let fades = project.clip_fades(clip_id);
     project.set_clip_fades(new_clip_id, fades);
+    project.copy_clip_hold(clip_id, new_clip_id);
     Ok(Event::ClipDuplicated {
         source_id: clip_id,
         id: new_clip_id,
@@ -1084,6 +1112,7 @@ pub(super) fn split_clip(
     project.set_clip_keyframes(clip_id, left_keyframes);
     project.set_clip_keyframes(right_clip_id, right_keyframes);
     project.partition_clip_fades(clip_id, Some(clip_id), Some(right_clip_id));
+    project.copy_clip_hold(clip_id, right_clip_id);
     Ok(Event::ClipSplit {
         left_id: clip_id,
         right_id: right_clip_id,

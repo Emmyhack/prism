@@ -605,6 +605,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
                 fade_in: prism_timeline::RationalTime::new(1, 4)?,
                 fade_out: prism_timeline::RationalTime::ZERO,
             },
+            hold: Some(prism_timeline::RationalTime::new(1, 2)?),
         }],
         links: vec![ClipboardLink {
             source_id: LinkId::from_uuid(id(7)?),
@@ -613,6 +614,10 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
     };
     let wire = serde_json::to_value(crate::ClipboardPayloadDto::from(&payload))?;
     assert_eq!(wire["clips"][0]["trackKind"], "video");
+    assert_eq!(
+        wire["clips"][0]["hold"],
+        serde_json::json!({"value": 1, "timescale": 2})
+    );
     assert_eq!(wire["clips"][0]["fadeIn"]["timescale"], 4);
     assert!(
         wire["clips"][0].get("fadeOut").is_none(),

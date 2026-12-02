@@ -87,6 +87,9 @@ pub enum CommandError {
         "a sync-locked track has a clip in the deleted range; delete it too or turn off that track's sync-lock"
     )]
     SyncLockedClipInRange,
+    /// A frame hold targets a non-video clip or a negative time.
+    #[error("invalid frame hold: {0}")]
+    InvalidClipHold(&'static str),
     /// Two clips would occupy intersecting ranges on one track.
     #[error("clip overlaps another clip on the track")]
     ClipOverlap,

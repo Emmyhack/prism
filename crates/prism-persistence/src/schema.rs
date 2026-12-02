@@ -1,6 +1,7 @@
 //! `SQLite` storage schema creation, migrations and version/integrity checks.
 
 use super::audio::AUDIO_TABLES;
+use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
 use super::source_markers::SOURCE_MARKER_TABLE;
 use super::sync_lock::SYNC_OFF_TABLE;
@@ -123,7 +124,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(AUDIO_TABLES)?;
     connection.execute_batch(SYNC_OFF_TABLE)?;
     connection.execute_batch(SOURCE_MARKER_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 17;")?;
+    connection.execute_batch(CLIP_HOLD_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 18;")?;
     Ok(())
 }
 
@@ -304,6 +306,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Clip markers: existing projects have none; the table starts empty.
         connection.execute_batch(SOURCE_MARKER_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 17;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 17 {
+        // Frame hold: existing clips play normally; the table starts empty.
+        connection.execute_batch(CLIP_HOLD_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 18;")?;
     }
     Ok(())
 }

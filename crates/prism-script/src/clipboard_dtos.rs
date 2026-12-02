@@ -61,6 +61,9 @@ pub struct ClipboardClipDto {
     /// Audio fade-out length; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade_out: Option<RationalTimeDto>,
+    /// Held source frame of a video clip; absent means it plays normally.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<RationalTimeDto>,
 }
 
 /// A link group among copied clips.
@@ -179,6 +182,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                         .fade_out
                         .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
                 },
+                hold: clip.hold.map(TryInto::try_into).transpose()?,
             });
         }
         let links = value
@@ -229,6 +233,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                         .then(|| time(clip.fades.fade_in)),
                     fade_out: (clip.fades.fade_out != RationalTime::ZERO)
                         .then(|| time(clip.fades.fade_out)),
+                    hold: clip.hold.map(time),
                 })
                 .collect(),
             links: value
