@@ -297,7 +297,7 @@ pub(super) fn speed_summary(clip: &Clip) -> String {
 }
 
 /// The clip at timeline `index`.
-fn clip_at(project: &Project, index: i32) -> Option<&Clip> {
+pub(super) fn clip_at(project: &Project, index: i32) -> Option<&Clip> {
     project
         .sequences
         .values()

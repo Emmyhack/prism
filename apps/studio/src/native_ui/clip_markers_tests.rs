@@ -1,0 +1,115 @@
+//! Clip markers in Studio. Runs inside the offscreen workspace test on its
+//! single one-second V1 clip.
+
+use super::familiarity_tests::draw;
+use super::{NativeExportRuntime, PrismStudio};
+use prism_timeline::RationalTime;
+use slint::Model;
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// (source marker count, sequence marker count) in the project.
+fn counts(runtime: &NativeExportRuntime) -> (usize, usize) {
+    runtime.project.borrow().as_ref().map_or((0, 0), |project| {
+        (
+            project.source_markers().len(),
+            project
+                .sequences
+                .values()
+                .next()
+                .map_or(0, |sequence| sequence.markers.len()),
+        )
+    })
+}
+
+fn flags(ui: &PrismStudio) -> Vec<Vec<f32>> {
+    ui.get_timeline_clips()
+        .iter()
+        .map(|clip| clip.markers.iter().collect())
+        .collect()
+}
+
+pub(super) fn exercise(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let before = counts(runtime);
+    ui.set_active_workspace("EDIT".into());
+    ui.set_focused_panel("timeline".into());
+    ui.set_selected_clips(String::new().into());
+
+    // M with the clip selected and the playhead over it marks the clip.
+    ui.set_selected_clip_index(0);
+    ui.invoke_seek(0.75);
+    assert!(ui.invoke_edit_shortcut("m".into(), false, false, false));
+    assert_eq!(
+        counts(runtime),
+        (before.0 + 1, before.1),
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(ui.get_clip_markers().row_count(), 1);
+    let on_clip = flags(ui);
+    assert!(
+        on_clip[0].len() == 1 && (on_clip[0][0] - 0.75).abs() < 0.05,
+        "{on_clip:?}"
+    );
+    draw(window, "CLIP_MARKERS");
+
+    // Split before it: the marker now shows on the right-hand piece only,
+    // because it lives on the source.
+    ui.invoke_seek(0.5);
+    ui.invoke_command_invoked("timeline.split".into());
+    let split = flags(ui);
+    assert!(split[0].is_empty() && split[1].len() == 1, "{split:?}");
+
+    // With no clip selected, M adds a sequence marker as before.
+    ui.set_selected_clip_index(-1);
+    assert!(ui.invoke_edit_shortcut("m".into(), false, false, false));
+    assert_eq!(counts(runtime), (before.0 + 1, before.1 + 1));
+
+    // In the Source monitor, M marks the source at its playhead.
+    runtime.select_media(ui, 0);
+    runtime.source_duration.set(RationalTime::from_integer(1));
+    runtime.source_position.set(RationalTime::new(1, 4)?);
+    ui.set_source_ready(true);
+    ui.set_focused_panel("upper".into());
+    let inspector = ui.get_inspector_open();
+    ui.set_inspector_open(false); // The Source tab is in front.
+    assert!(ui.invoke_edit_shortcut("m".into(), false, false, false));
+    assert_eq!(counts(runtime).0, before.0 + 2, "{}", ui.get_feedback());
+    runtime.update_source_labels(ui);
+    assert_eq!(ui.get_source_marker_ratios().row_count(), 2);
+    ui.set_inspector_open(inspector);
+
+    // Rename and delete from the Markers panel; undo restores.
+    ui.set_focused_panel("timeline".into());
+    ui.set_selected_clip_marker_index(0);
+    ui.set_clip_marker_label("Laugh".into());
+    ui.invoke_command_invoked("clip.rename_marker".into());
+    assert_eq!(
+        ui.get_clip_markers()
+            .row_data(0)
+            .map(|item| item.label.to_string()),
+        Some("Laugh".to_owned()),
+        "{}",
+        ui.get_feedback()
+    );
+    ui.set_selected_clip_marker_index(0);
+    ui.invoke_command_invoked("clip.delete_marker".into());
+    assert_eq!(counts(runtime).0, before.0 + 1);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(counts(runtime).0, before.0 + 2, "undo");
+
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert_eq!(counts(runtime), before);
+    ui.set_selected_clip_index(-1);
+    runtime.update_inspector(ui);
+    Ok(())
+}

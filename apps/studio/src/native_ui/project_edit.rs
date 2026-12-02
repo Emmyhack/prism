@@ -231,6 +231,9 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                             ),
                             waveform: slint::ModelRc::new(slint::VecModel::from(Vec::<f32>::new())),
                             selected: selection::is_selected(ui, clip.id),
+                            markers: slint::ModelRc::new(slint::VecModel::from(
+                                super::clip_markers::clip_marker_ratios(project, clip),
+                            )),
                         }
                     })
                 })
@@ -326,6 +329,10 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         .unwrap_or_default();
     ui.set_timeline_markers(slint::ModelRc::new(slint::VecModel::from(marker_items)));
     ui.set_selected_marker_index(-1);
+    ui.set_clip_markers(slint::ModelRc::new(slint::VecModel::from(
+        super::clip_markers::clip_marker_items(project, frame_rate, duration),
+    )));
+    ui.set_selected_clip_marker_index(-1);
     ui.set_duration_label(display_timecode_at_rate(duration, frame_rate).into());
     update_export_summary(ui, project);
     let labels = (0..6)

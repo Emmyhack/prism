@@ -229,6 +229,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "clip.add_marker",
+            "Add clip marker",
+            "Mark the selected clip's source at the playhead; it shows wherever that footage is used",
+            "",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
             "edit.paste_attributes",
             "Paste attributes",
             "Copy the copied clip's motion, keyframes, speed or fades onto the selection",

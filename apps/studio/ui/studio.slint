@@ -2,11 +2,14 @@ import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
 import { Action, ContextHelp, EmptyState, Field, GroupLabel, LevelMeter, LumaScopeColumn, MediaMenu, Nudge, PanelBar, PanelGroup, PanelTab, PropertyRow, ScopePlot, SectionHeader, SourceRangeBar, Theme, TrackToggle, VerticalMeter, WaveformStrip } from "widgets.slint";
 import { SpeedDialog } from "speed_dialog.slint";
 import { PasteAttributesDialog } from "paste_attributes_dialog.slint";
+import { ClipMarkerItem, ClipMarkerList } from "clip_markers.slint";
 export { ContextHelp, LumaScopeColumn }
 
 export struct TimelineClipItem {
     name: string, source-path: string, start-ratio: float, width-ratio: float, row: int, audio: bool,
     waveform-start-ratio: float, waveform-width-ratio: float, waveform: [float], selected: bool,
+    // Clip markers inside the clip, 0 to 1 across it.
+    markers: [float],
 }
 export struct TimelineMarkerItem { label: string, ratio: float, timecode: string }
 export struct ShortcutItem { keys: string, name: string, detail: string, available: bool }
@@ -83,6 +86,10 @@ export component PrismStudio inherits Window {
     in property <[string]> ruler-labels;
     in property <[TimelineMarkerItem]> timeline-markers;
     in-out property <int> selected-marker-index: -1;
+    in property <[ClipMarkerItem]> clip-markers;
+    in-out property <int> selected-clip-marker-index: -1;
+    in-out property <string> clip-marker-label;
+    in property <[float]> source-marker-ratios;
     in property <[TimelineTransitionItem]> timeline-transitions;
     in-out property <string> export-status: "READY";
     in-out property <string> export-output: "Untitled Export.mp4";
@@ -324,6 +331,7 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Move Clip to Track Above"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_up"); } }
             MenuItem { title: "Move Clip to Track Below"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_down"); } }
             MenuItem { title: "Speed/Duration…"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.speed_dialog"); } }
+            MenuItem { title: "Add Clip Marker"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.add_marker"); } }
             MenuItem { title: "Link"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.link"); } }
             MenuItem { title: "Unlink"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.unlink"); } }
             MenuSeparator { }
@@ -373,6 +381,7 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Clear Sequence In and Out"; enabled: root.sequence-in-ratio >= 0 || root.sequence-out-ratio >= 0; activated => { root.command-invoked("sequence.clear_marks"); } }
             MenuSeparator { }
             MenuItem { title: "Add Marker"; enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.add_marker"); } }
+            MenuItem { title: "Add Sequence Marker"; enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.add_sequence_marker"); } }
             MenuItem { title: "Delete Marker"; enabled: root.selected-marker-index >= 0; activated => { root.command-invoked("timeline.delete_marker"); } }
             MenuItem { title: "Show Markers"; activated => { root.show-browser("Markers"); } }
         }
@@ -663,7 +672,7 @@ export component PrismStudio inherits Window {
                         Text { x: 10px; text: root.source-timecode; color: Theme.accent-text; font-size: 13px; font-family: "monospace"; vertical-alignment: center; }
                         Text { x: parent.width - self.width - 10px; text: root.source-range-label == "—" ? root.source-duration-label : root.source-range-label; color: Theme.text; font-size: 13px; font-family: "monospace"; vertical-alignment: center; }
                     }
-                    SourceRangeBar { position: root.source-ratio; range-in: root.source-in-ratio; range-out: root.source-out-ratio; available: root.source-ready; seek(ratio) => { root.focused-panel = "upper"; root.source-seek(ratio); } }
+                    SourceRangeBar { markers: root.source-marker-ratios; position: root.source-ratio; range-in: root.source-in-ratio; range-out: root.source-out-ratio; available: root.source-ready; seek(ratio) => { root.focused-panel = "upper"; root.source-seek(ratio); } }
                     HorizontalLayout { height: 34px; padding-top: 3px; padding-bottom: 3px; spacing: 2px; alignment: center;
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/mark-in.svg"); label: "Mark In"; hint: "Mark In · I"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_in"); } }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/mark-out.svg"); label: "Mark Out"; hint: "Mark Out · O"; quiet: true; enabled: root.source-ready; clicked => { root.command-invoked("source.mark_out"); } }
@@ -816,7 +825,7 @@ export component PrismStudio inherits Window {
                         range-group := SectionHeader { title: "Source Range"; badge: false; }
                         if range-group.open : VerticalLayout { spacing: 4px;
                             if root.selected-media != "" : Rectangle { height: 82px; background: Theme.well; Image { visible: root.has-source-frame; source: root.source-frame; width: parent.width; height: parent.height; image-fit: contain; } }
-                            SourceRangeBar { position: root.source-ratio; range-in: root.source-in-ratio; range-out: root.source-out-ratio; available: root.source-ready; seek(ratio) => { root.source-seek(ratio); } }
+                            SourceRangeBar { markers: root.source-marker-ratios; position: root.source-ratio; range-in: root.source-in-ratio; range-out: root.source-out-ratio; available: root.source-ready; seek(ratio) => { root.source-seek(ratio); } }
                             HorizontalLayout { height: 28px; spacing: 6px;
                                 Text { text: root.source-timecode; color: Theme.accent-text; font-family: "monospace"; font-size: 11px; vertical-alignment: center; }
                                 Rectangle { horizontal-stretch: 1; }
@@ -1027,13 +1036,14 @@ export component PrismStudio inherits Window {
                         Text { x: parent.width - 110px; width: 100px; text: "In"; color: Theme.text-dim; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
                     }
                     ScrollView { vertical-stretch: 1; VerticalLayout { spacing: 0px; alignment: start;
-                        if root.timeline-markers.length == 0 : EmptyState { height: 120px; heading: "No markers"; detail: "Press M to add a marker at the playhead."; }
+                        if root.timeline-markers.length == 0 && root.clip-markers.length == 0 : EmptyState { height: 120px; heading: "No markers"; detail: "Press M to add a marker at the playhead, or on the selected clip."; }
                         for marker[index] in root.timeline-markers : Rectangle { height: 28px; background: root.selected-marker-index == index ? Theme.selected : marker-hit.has-hover ? Theme.hover : transparent;
                             Rectangle { x: 8px; y: 9px; width: 10px; height: 10px; border-radius: 1px; background: Theme.marker; }
                             Text { x: 26px; width: parent.width - 140px; text: marker.label; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
                             Text { x: parent.width - 110px; width: 100px; text: marker.timecode; color: Theme.text-dim; font-family: "monospace"; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
                             marker-hit := TouchArea { clicked => { root.selected-marker-index = index; root.marker-label = marker.label; root.seek(marker.ratio); } }
                         }
+                        ClipMarkerList { markers: root.clip-markers; selected <=> root.selected-clip-marker-index; label <=> root.clip-marker-label; seek(ratio) => { root.seek(ratio); } command(id) => { root.command-invoked(id); } }
                     } }
                     if root.selected-marker-index >= 0 : HorizontalLayout { height: 34px; padding: 4px; spacing: 4px;
                         Field { text <=> root.marker-label; placeholder-text: "Marker name"; accepted => { root.command-invoked("timeline.rename_marker"); } }
@@ -1042,7 +1052,7 @@ export component PrismStudio inherits Window {
                     }
                     Rectangle { height: 1px; background: Theme.divider; }
                     HorizontalLayout { height: 32px; padding: 2px; padding-left: 6px;
-                        Text { text: root.timeline-markers.length + " markers"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                        Text { text: root.timeline-markers.length + " sequence · " + root.clip-markers.length + " clip markers"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                         Rectangle { horizontal-stretch: 1; }
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/marker.svg"); label: "Add Marker"; hint: "Add Marker · M"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("timeline.add_marker"); } }
                     }
@@ -1229,6 +1239,7 @@ export component PrismStudio inherits Window {
                                         background: Theme.waveform;
                                     }
                                 }
+                                for at in clip.markers : Rectangle { x: at * parent.width - 3px; y: 0px; width: 6px; height: 6px; border-radius: 1px; background: Theme.marker; }
                                 Text { x: 5px; y: 1px; width: parent.width - 10px; height: 13px; text: clip.name; color: Theme.clip-text; font-size: 10px; overflow: elide; vertical-alignment: center; }
                                 if clip-box.drag-dx != 0px || clip-box.drag-dy != 0px : Rectangle { x: clip-box.drag-dx; y: clip-box.drag-dy; width: parent.width; height: parent.height; border-radius: 2px; border-width: 2px; border-color: Theme.accent-text; background: #c6bdff22; }
                                 clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.focused-panel = "timeline"; if root.active-tool == "A" { return; } if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; if root.active-tool == "A" && event.button == PointerEventButton.left { root.clip-select-forward(index); } } if event.kind == PointerEventKind.up && root.active-tool == "V" && Math.abs(self.mouse-y - self.pressed-y) > timeline-panel.row-h / 2 { root.clip-moved-to-row(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, Math.round((self.mouse-y - self.pressed-y) / timeline-panel.row-h), parent.width / 1px / clip.width-ratio); return; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" || root.active-tool == "A" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "B" ? (self.pressed-x < self.width / 2 ? "ripple_in" : "ripple_out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : root.active-tool == "X" ? (self.pressed-x < self.width / 2 ? "stretch_in" : "stretch_out") : "none", parent.width / 1px / clip.width-ratio); } } }

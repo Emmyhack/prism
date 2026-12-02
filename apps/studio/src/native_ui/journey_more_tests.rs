@@ -237,7 +237,9 @@ pub(super) fn montage(ui: &PrismStudio) -> TestResult {
     run(ui, "timeline.apply_fades")?;
     assert!((sequence_seconds(&runtime) - 26.0).abs() < 0.1);
 
-    // 3. Markers on the beats.
+    // 3. Markers on the beats: deselect the music first, so M marks the
+    //    sequence rather than the selected clip.
+    select(ui, -1);
     for beat in [2, 4, 6] {
         runtime.seek_time(ui, seconds(beat));
         key(ui, "m", false)?;

@@ -833,6 +833,7 @@ impl NativeExportRuntime {
                 .map_or_else(|_| "—".into(), display_timecode)
                 .into(),
         );
+        self.refresh_source_markers(ui);
     }
 
     pub(super) fn seek_source(&self, ui: &PrismStudio, ratio: f32) {
