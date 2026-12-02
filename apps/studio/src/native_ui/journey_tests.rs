@@ -428,7 +428,9 @@ pub(super) fn run_journey(ui: &PrismStudio) -> TestResult {
     ui.set_title_text("Welcome".into());
     run(ui, "timeline.apply_title")?;
     runtime.seek_time(ui, seconds(8));
-    key(ui, "m", false)?;
+    // A clip is still selected, so M would mark that clip; a chapter marker
+    // goes on the sequence through Markers › Add Sequence Marker.
+    run(ui, "timeline.add_sequence_marker")?;
     assert_eq!(ui.get_timeline_markers().row_count(), 1);
 
     // 5. Music on its own track from the start, quieter, with fades.

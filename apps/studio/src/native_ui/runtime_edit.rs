@@ -274,6 +274,7 @@ impl NativeExportRuntime {
         apply_project_summary(ui, &updated, &path);
         self.refresh_timeline_waveforms(ui);
         *self.project.borrow_mut() = Some(updated);
+        self.refresh_source_markers(ui);
         self.filter_cards(ui);
         if let Some(project) = self.project.borrow().as_ref() {
             self.queue_autosave(ui, project);
@@ -1318,6 +1319,7 @@ impl NativeExportRuntime {
         apply_project_summary(ui, &updated, &path);
         self.refresh_timeline_waveforms(ui);
         *self.project.borrow_mut() = Some(updated);
+        self.refresh_source_markers(ui);
         self.filter_cards(ui);
         if let Some(project) = self.project.borrow().as_ref() {
             self.queue_autosave(ui, project);

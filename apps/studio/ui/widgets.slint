@@ -96,10 +96,13 @@ export component SourceRangeBar inherits Rectangle {
     in property <float> range-out;
     in property <bool> available;
     in property <bool> show-range: true;
+    // Clip markers on this source, 0 to 1 across it.
+    in property <[float]> markers;
     callback seek(float);
     height: 16px;
     background: Theme.panel;
     Rectangle { y: 7px; width: parent.width; height: 2px; background: Theme.raised; }
+    for at in root.markers : Rectangle { x: at * parent.width - 3px; y: 4px; width: 6px; height: 8px; border-radius: 1px; background: Theme.marker; }
     if root.show-range : Rectangle { x: parent.width * root.range-in; y: 3px; width: parent.width * Math.max(0, root.range-out - root.range-in); height: 10px; background: root.available ? #ffffff26 : transparent; }
     if root.show-range : Rectangle { x: Math.min(parent.width - 1px, parent.width * root.range-in); y: 2px; width: 1px; height: 12px; background: root.available ? Theme.text-dim : transparent; }
     if root.show-range : Rectangle { x: Math.max(0px, parent.width * root.range-out - 1px); y: 2px; width: 1px; height: 12px; background: root.available ? Theme.text-dim : transparent; }

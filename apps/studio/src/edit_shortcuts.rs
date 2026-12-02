@@ -81,7 +81,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             false,
             "Add marker",
             C("timeline.add_marker"),
-            "Add a marker at the playhead",
+            "Marks the selected clip (Timeline) or the source (Source monitor); otherwise a sequence marker",
         ),
         binding(
             "Space",

@@ -353,7 +353,11 @@ impl NativeExportRuntime {
             "timeline.copy" | "timeline.cut" | "timeline.paste" | "timeline.paste_insert" => {
                 self.clipboard_command(command, ui)
             }
-            "timeline.add_marker" => self.add_marker(ui),
+            "timeline.add_marker" => self.add_marker_here(ui),
+            "timeline.add_sequence_marker" => self.add_marker(ui),
+            "clip.add_marker" | "clip.rename_marker" | "clip.delete_marker" => {
+                self.clip_marker_command(command, ui)
+            }
             "timeline.add_title" => self.add_title(ui),
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
