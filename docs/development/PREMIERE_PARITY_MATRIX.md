@@ -27,7 +27,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Arbitrary panel docking, floating windows and monitor layouts | Missing | Persist tabs, splits, floating geometry and recover inaccessible windows. |
 | Panel maximize and panel focus shortcuts | Missing | Focus-specific command routing and accessible navigation required. |
 | Editing/Assembly saved layouts | Available | Fixed layouts and panel sizing; not arbitrary workspace parity. |
-| Native application menu and complete context menus | Missing | Central command catalog with enabled state, matching shortcut and context. |
+| Native application menu and complete context menus | Partial | Standard menu bar (native on macOS) and right-click menus on clips, track headers and the empty timeline; no central catalog with enabled state for every command. |
 | Searchable command launcher | Partial | Curated working commands; not complete command catalog. |
 | Premiere-oriented keyboard preset | Partial | Native Edit subset, visible Keys panel, retained Prism preset; no custom keymap editor/import or complete focus-aware bindings. |
 | Shortcut persistence | Available | Stored with explicit Save workspace layout; legacy saved views default to Premiere preset. |
@@ -35,24 +35,24 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Ripple Edit, Rate Stretch, Track Select, Hand tools | Partial | Built and tested offscreen (B, R, A, H); not yet tried by a person on each platform. |
 | Pen and Type tools | Missing | P reserved; T adds a default title. |
 | Timeline zoom/pan, fit, snap and safe guides | Partial | Basic controls; full magnetic target rules and monitor guide editing pending. |
-| Multiple selection, marquee and selection modifiers | Missing | Cross-track selection, ranges and predictable platform modifiers. |
-| Clip clipboard: cut/copy/paste/paste attributes | Missing | Preserve relationships, effects, source offsets and destination targeting atomically. |
+| Multiple selection, marquee and selection modifiers | Partial | Shift/Ctrl/Cmd-click multiselection across tracks moves and deletes as a group; Track Select Forward (A). No marquee (drag-box) selection. |
+| Clip clipboard: cut/copy/paste/paste attributes | Partial | Cut, copy, paste and paste insert of the selected clip with its linked partners, keyframes and fades, undoable; in memory only. Paste Attributes not built. |
 | Source In/Out and append | Available | Source-only marks and atomic marked-range append; comma is not append in Premiere preset. |
-| Insert and Overwrite | Missing | Comma/period reserved; implement source patching, track targeting, sync-lock rules and collision handling before enabling. |
-| Sequence In/Out, Lift and Extract | Missing | Distinct monitor focus and range semantics; undo must restore all affected tracks. |
-| Track targeting and source patching | Missing | Explicit independent video/audio routing, track targeting and sync-lock. |
+| Insert and Overwrite | Partial | Source Insert (,), Overwrite (.) and Append through engine commands, onto targeted tracks, plus drag from Project onto a track; tested offscreen and in the journeys. Sync-lock not built. |
+| Sequence In/Out, Lift and Extract | Available | I/O with Program or Timeline focused, ruler and scrub-bar range, Lift (;) and Extract (') on targeted or all unlocked tracks, each one undoable step. Not yet tried by a person on each platform. |
+| Track targeting and source patching | Partial | Per-track targets saved with the workspace and used by Insert, Overwrite, Lift and Extract; locked tracks are never targets. No separate source-patching controls or sync-lock. |
 | Add Edit | Partial | Selected clip/unique aligned pair; full targeted-track semantics pending. |
 | Add Edit to All Tracks | Available | Ctrl/Cmd+Shift+K splits crossing clips on all unlocked tracks in one saved undo transaction, including muted/hidden tracks. |
 | Clear and Ripple Delete | Partial | Selected clip/unique aligned pair; full selection, sync-lock and gap semantics pending. |
-| Persistent Link/Unlink and grouping | Missing | Current aligned timing inference is not persistent link identity. |
+| Persistent Link/Unlink and grouping | Partial | Appended A/V pairs are saved as link groups and edit together through one engine command; no user Link/Unlink or Group commands yet. |
 | Track lock, visibility, mute and reorder | Available | More complete header controls, audio solo, targeting and track management remain pending. |
 | Track creation/deletion, track height and channel configuration | Partial | Model/command foundations; complete native track configuration workflow pending. |
-| J/K/L shuttle, reverse and variable speed | Partial | K stops, Space toggles; J/L and shuttle combinations pending. |
+| J/K/L shuttle, reverse and variable speed | Partial | J plays backward (picture only), K stops, L plays forward, Space toggles; faster shuttle speeds not built and Studio says so. |
 | Frame and edit navigation | Partial | Native frame/edit/start/end commands; targeted-track and full modifier semantics pending. |
 | Program Match Frame | Available | F chooses visible video beneath playhead, resolves source offset and rejects gaps. |
 | Reverse Match Frame, match across sequences | Missing | Locate all occurrences with clear sequence/instance choice. |
 | Precision trim and trim monitor | Partial | Frame-based trim/slip/slide/roll controls; dedicated two-up trim playback/looping pending. |
-| Speed/duration, reverse, frame hold and time remapping | Missing | Model, source-time mapping, audio treatment, preview and export must agree. |
+| Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool, kept by preview, playback, export (pitch kept) and scripting. Reverse, frame hold and time remapping not built. |
 | Multiple open sequences, nesting and subsequences | Partial | Project supports sequence records; full native active-sequence/nesting workflow pending. |
 | Multicam synchronization and switching | Missing | Sync methods, angle monitor, live cuts and flattening/export. |
 | Clip/sequence markers | Partial | Sequence markers and editable list; clip markers, duration/colors and complete navigation pending. |
@@ -73,10 +73,10 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Lumetri-style color controls, LUTs and curves | Partial | Color engine foundation; complete grading panels and output integration pending. |
 | Color scopes | Partial | Sampled frame histogram/waveform/vectorscope; calibrated full-resolution scopes pending. |
 | Color management, HDR and tone mapping | Partial | Explicit source/working/output transforms and reference-image validation required. |
-| Titles, text, shapes and graphics templates | Missing | Type/graphics authoring, font handling, animation and rendered output. |
+| Titles, text, shapes and graphics templates | Partial | T adds a title edited in the inspector (text, font, size, colour, outline, background, timing), rendered identically in preview and export. No Type tool on the monitor, shapes or templates. |
 | Captions and subtitle editing | Missing | Tracks, styles, timing, import/export and burn-in/sidecar/embedded outputs. |
 | Transcription and text-based editing | Missing | Language/speaker workflow, transcript corrections and reversible timeline edits. |
-| Audio clip and track mixers | Partial | DSP/routing foundation; native faders, automation, effects slots and audible multitrack mixing pending. |
+| Audio clip and track mixers | Partial | Audio Track Mixer: one strip per track with gain, pan, mute, solo and post-fader meter, plus master; audible in playback and export. No automation or effect slots; no clip mixer. |
 | Audio meters and loudness normalization | Partial | Peak/RMS/LUFS engine utilities; realtime calibrated panel and export conformance pending. |
 | Audio gain/pan, EQ, dynamics, fades and repair | Partial | DSP primitives do not constitute full native effect workflows. |
 | Audio channel mapping, buses and multichannel delivery | Partial | Routing foundations; native configuration and end-to-end channel validation pending. |

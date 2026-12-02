@@ -796,8 +796,8 @@ fn append_source_commands(
     Ok(commands)
 }
 
-/// Native source edits use explicit fixed first-video/first-audio destinations until
-/// source patching is available. Plan everything before committing a single transaction.
+/// Native source edits go to the first targeted video/audio track of each kind, else
+/// the first track of that kind, until source patching is available. Plan everything before committing a single transaction.
 fn source_edit_commands(
     project: &Project,
     media_id: MediaAssetId,
