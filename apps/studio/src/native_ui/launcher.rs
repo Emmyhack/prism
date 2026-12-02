@@ -229,6 +229,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "clip.hold.add",
+            "Add frame hold",
+            "Cut the chosen video clip at the playhead and hold that frame to its end",
+            "",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
+            "clip.hold.insert",
+            "Insert frame hold segment",
+            "Insert a 2 s hold of the playhead frame, rippling later material",
+            "",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
             "clip.add_marker",
             "Add clip marker",
             "Mark the selected clip's source at the playhead; it shows wherever that footage is used",
