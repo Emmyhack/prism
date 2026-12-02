@@ -28,6 +28,11 @@ level = bool(params.get("level", True))
 if min_silence <= 2 * pad:
     raise ValueError("minSilence must be longer than twice padSeconds")
 media_paths = {media["id"]: media["sourcePath"] for media in snapshot["media"]}
+# Silence is found in source time and cut in timeline time, which differ on a
+# re-timed clip.
+if any(seconds(clip.get("speed", {"value": 1, "timescale": 1})) != 1
+       for track in sequence["tracks"] for clip in track["clips"]):
+    raise ValueError("podcast cleanup needs every clip at normal speed; set re-timed clips back to 100% first")
 frame = 1 / seconds(sequence["frameRate"])
 sequence_end = seconds(sequence["duration"])
 sequence_id = sequence["id"]

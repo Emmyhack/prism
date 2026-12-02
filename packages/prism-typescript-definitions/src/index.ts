@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetTrackLockedOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -50,7 +50,7 @@ export interface RangeOperation { readonly type: "liftRange" | "extractRange"; r
 export const CLIPBOARD_VERSION = 1;
 export interface ClipboardKeyframe { readonly property: string; readonly time: RationalTime; readonly value: number; readonly interpolation: string; }
 /** One copied clip; positions are relative to the copied selection. */
-export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; }
+export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; }
 export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
 /** A versioned clipboard payload produced by a host copy. */
 export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; }
@@ -68,6 +68,7 @@ export interface SetSequenceCanvasOperation { readonly type: "setSequenceCanvas"
 export interface CreateTrackOperation { readonly type: "createTrack"; readonly sequenceId: string; readonly id: string; readonly kind: "video" | "audio"; }
 export interface DeleteTrackOperation { readonly type: "deleteTrack"; readonly sequenceId: string; readonly trackId: string; }
 export interface MoveClipToTrackOperation { readonly type: "moveClipToTrack"; readonly sequenceId: string; readonly clipId: string; readonly fromTrackId: string; readonly toTrackId: string; readonly timelineStart: RationalTime; }
+export interface SetClipSpeedOperation { readonly type: "setClipSpeed"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly speed: RationalTime; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
 export interface SetTrackVisibleOperation { readonly type: "setTrackVisible"; readonly sequenceId: string; readonly trackId: string; readonly visible: boolean; }
 export interface SetTrackMutedOperation { readonly type: "setTrackMuted"; readonly sequenceId: string; readonly trackId: string; readonly muted: boolean; }
@@ -119,6 +120,7 @@ export function createTrack(sequenceId: string, id: string, kind: "video" | "aud
 }
 export function deleteTrack(sequenceId: string, trackId: string): DeleteTrackOperation { return { type: "deleteTrack", sequenceId, trackId }; }
 export function moveClipToTrack(sequenceId: string, clipId: string, fromTrackId: string, toTrackId: string, timelineStart: RationalTime): MoveClipToTrackOperation { return { type: "moveClipToTrack", sequenceId, clipId, fromTrackId, toTrackId, timelineStart }; }
+export function setClipSpeed(sequenceId: string, trackId: string, clipId: string, speed: RationalTime): SetClipSpeedOperation { return { type: "setClipSpeed", sequenceId, trackId, clipId, speed }; }
 export function setTrackLocked(sequenceId: string, trackId: string, locked: boolean): SetTrackLockedOperation {
   if (typeof locked !== "boolean") throw new TypeError("locked must be a boolean");
   return { type: "setTrackLocked", sequenceId, trackId, locked };

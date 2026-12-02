@@ -787,6 +787,25 @@ class MoveClipToTrack:
 
 
 @dataclass(frozen=True)
+class SetClipSpeed:
+    """Plays a clip at `speed` (1/10 to 10, exact): 1 normal, 1/2 half, 2 double."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    speed: RationalTime
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipSpeed",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "speed": self.speed.as_dict(),
+        }
+
+
+@dataclass(frozen=True)
 class SlipClip:
     sequence_id: str
     track_id: str

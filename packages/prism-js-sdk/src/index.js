@@ -53,6 +53,11 @@ export function deleteTrack({ sequenceId, trackId }) {
   return { type: "deleteTrack", sequenceId, trackId };
 }
 
+export function setClipSpeed({ sequenceId, trackId, clipId, speed }) {
+  if (!(speed instanceof RationalTime)) throw new TypeError("speed must be RationalTime");
+  return { type: "setClipSpeed", sequenceId, trackId, clipId, speed: speed.toJSON() };
+}
+
 export function moveClipToTrack({ sequenceId, clipId, fromTrackId, toTrackId, timelineStart }) {
   if (!(timelineStart instanceof RationalTime)) throw new TypeError("timelineStart must be RationalTime");
   return { type: "moveClipToTrack", sequenceId, clipId, fromTrackId, toTrackId, timelineStart: timelineStart.toJSON() };

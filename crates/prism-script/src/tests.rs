@@ -1049,3 +1049,55 @@ fn transaction_debugger_steps_between_validated_breakpoints()
     assert_eq!(project.revision(), 0);
     Ok(())
 }
+
+#[test]
+fn set_clip_speed_runs_through_the_engine_and_shows_in_the_snapshot()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let media = "00000000-0000-0000-0000-000000000003";
+    let clip = "00000000-0000-0000-0000-000000000004";
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "speed",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Half speed",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": media, "sourcePath": "source.mp4"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": track, "kind": "video"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": clip, "mediaId": media,
+             "timelineStart": {"value": 0, "timescale": 1}, "sourceStart": {"value": 0, "timescale": 1},
+             "sourceDuration": {"value": 3, "timescale": 1}},
+            {"type": "setClipSpeed", "sequenceId": sequence, "trackId": track, "clipId": clip,
+             "speed": {"value": 1, "timescale": 2}}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol speed");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let clip = &snapshot["sequences"][0]["tracks"][0]["clips"][0];
+    assert_eq!(
+        clip["speed"],
+        serde_json::json!({"value": 1, "timescale": 2})
+    );
+    assert_eq!(
+        clip["sourceDuration"],
+        serde_json::json!({"value": 3, "timescale": 1})
+    );
+
+    // Outside 1/10 to 10 the engine refuses the change.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "too-fast", "apiVersion": API_VERSION,
+        "operation": {"type": "setClipSpeed", "sequenceId": sequence, "trackId": track,
+                      "clipId": "00000000-0000-0000-0000-000000000004",
+                      "speed": {"value": 11, "timescale": 1}}
+    }))?;
+    assert!(
+        CommandEngine::execute_transaction(&mut project, "Too fast", vec![request.into_command()?])
+            .is_err()
+    );
+    Ok(())
+}
