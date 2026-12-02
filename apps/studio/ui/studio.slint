@@ -332,6 +332,15 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Move Clip to Track Below"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_down"); } }
             MenuItem { title: "Speed/Duration…"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.speed_dialog"); } }
             MenuItem { title: "Add Clip Marker"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.add_marker"); } }
+            Menu { title: "Frame Hold";
+                MenuItem { title: "Add Frame Hold"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("clip.hold.add"); } }
+                MenuItem { title: "Insert Frame Hold Segment"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("clip.hold.insert"); } }
+                MenuSeparator { }
+                MenuItem { title: "Hold on First Frame"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("clip.hold.first"); } }
+                MenuItem { title: "Hold on Last Frame"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("clip.hold.last"); } }
+                MenuItem { title: "Hold on Playhead Frame"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("clip.hold.playhead"); } }
+                MenuItem { title: "Remove Frame Hold"; enabled: root.selected-clip-index >= 0 && !root.selected-is-audio; activated => { root.command-invoked("clip.hold.off"); } }
+            }
             MenuItem { title: "Link"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.link"); } }
             MenuItem { title: "Unlink"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.unlink"); } }
             MenuSeparator { }
@@ -1259,6 +1268,7 @@ export component PrismStudio inherits Window {
                                         MenuItem { title: "Duplicate"; activated => { root.clip-command(index, clip.selected, "timeline.duplicate"); } }
                                         MenuItem { title: "Apply or Remove Cross Dissolve"; activated => { root.clip-command(index, clip.selected, "timeline.toggle_dissolve"); } }
                                         MenuItem { title: "Speed/Duration…"; activated => { root.clip-command(index, clip.selected, "clip.speed_dialog"); } }
+                                        if !clip.audio : MenuItem { title: "Add Frame Hold"; activated => { root.clip-command(index, clip.selected, "clip.hold.add"); } }
                                         MenuItem { title: "Paste Attributes…"; activated => { root.clip-command(index, clip.selected, "edit.paste_attributes"); } }
                                         MenuItem { title: "Link"; activated => { root.clip-command(index, clip.selected, "clip.link"); } }
                                         MenuItem { title: "Unlink"; activated => { root.clip-command(index, clip.selected, "clip.unlink"); } }

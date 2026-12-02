@@ -380,6 +380,7 @@ impl NativeExportRuntime {
                 RationalTime::ZERO,
             ),
             "clip.speed_dialog" => self.open_speed_dialog(ui),
+            hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),

@@ -1257,6 +1257,7 @@ mod clip_markers;
 mod clip_speed;
 mod clipboard;
 mod frame_export;
+mod frame_hold;
 mod launcher;
 mod link_edits;
 mod mix_playback;
@@ -1302,6 +1303,8 @@ pub use project_edit::launch;
 mod clip_markers_tests;
 #[cfg(test)]
 mod familiarity_tests;
+#[cfg(test)]
+mod frame_hold_tests;
 #[cfg(test)]
 mod journey_more_tests;
 #[cfg(test)]
