@@ -609,3 +609,26 @@ Order of work, one PR each: (1) model, storage and the engine's
 `SetClipHold`; (2) export, preview and playback show the held frame; (3) the
 Studio commands; (4) the scripting protocol and SDKs.
 
+## Reverse clips
+
+Resolved 2026-12-03: a cached reversed render, modelled as reversed media.
+FFmpeg's `reverse` filter keeps every decoded frame in memory (about 2.4 GB
+per 10 s of 1080p) and playback only decodes forwards, so reversing is done
+once, ahead of time:
+
+1. Studio renders the whole source reversed, picture and sound, in 1 s
+   chunks so memory stays small, as a cancellable background job with
+   progress, cached by the source's fingerprint.
+2. The render joins the project as its own media item ("name (reversed)").
+   Reverse points the clip and its linked partners at it with a mirrored
+   source range (`start' = length - start - duration`); Reverse again points
+   them back. A frame hold is mirrored the same way.
+3. Because a reversed clip is ordinary media, every edit, preview, playback,
+   export and save path works unchanged, with no schema change. The cost is
+   one render per source, longer for longer files.
+
+Order of work, one PR each: (1) the engine's `SetClipSource` (point one clip
+at other media and a new source start, keeping everything else); (2) the
+chunked reverse renderer with a real-media test; (3) Clip › Reverse in Studio;
+(4) `setClipSource` in the scripting protocol and SDKs.
+
