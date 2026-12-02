@@ -575,6 +575,9 @@ pub enum ExportError {
     /// Shared title layout or rasterization failed.
     #[error("title rendering failed: {0}")]
     TitleRender(#[from] prism_render::TitleRenderError),
+    /// A dissolve touches a held clip, which export does not blend yet.
+    #[error("a dissolve touches a held clip; remove the dissolve or the frame hold to export")]
+    DissolveOnHeldClip,
     /// Input source does not exist as a regular file.
     #[error("export source is not a regular file: {0}")]
     InvalidSource(PathBuf),

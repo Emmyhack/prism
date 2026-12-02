@@ -205,3 +205,24 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
     );
     Ok(())
 }
+
+#[test]
+fn a_held_clip_targets_its_held_frame_for_preview_and_playback()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut project = build_through_protocol(&fixture())?;
+    let (sequence_id, clip_id) = {
+        let sequence = project.sequences.values().next().ok_or("no sequence")?;
+        (sequence.id, sequence.tracks[0].clips[0].id)
+    };
+    project.set_clip_hold(clip_id, Some(RationalTime::new(1, 10)?));
+    let sequence = &project.sequences[&sequence_id];
+    for playhead in [RationalTime::new(1, 30)?, RationalTime::new(7, 30)?] {
+        let target = program_preview_target(&project, sequence, playhead, |asset| {
+            PathBuf::from(&asset.source_path)
+        })
+        .ok_or("no program target under the playhead")?;
+        assert!(target.held, "playback shows a still frame");
+        assert_eq!(target.source_time, RationalTime::new(1, 10)?);
+    }
+    Ok(())
+}
