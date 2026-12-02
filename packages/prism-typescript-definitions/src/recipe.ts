@@ -20,7 +20,7 @@ export interface ClipTransformSnapshot {
 }
 export interface ClipSnapshot {
   readonly id: string; readonly mediaId: string; readonly timelineStart: RationalTime; readonly sourceStart: RationalTime;
-  readonly sourceDuration: RationalTime; readonly speed: RationalTime; readonly transform: ClipTransformSnapshot; readonly fadeIn: RationalTime;
+  readonly sourceDuration: RationalTime; readonly speed: RationalTime; readonly hold?: RationalTime; readonly transform: ClipTransformSnapshot; readonly fadeIn: RationalTime;
   readonly fadeOut: RationalTime; readonly keyframes: readonly KeyframeSnapshot[];
 }
 export interface KeyframeSnapshot {

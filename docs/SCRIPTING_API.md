@@ -130,6 +130,13 @@ before spawning and derives `project.read`, `project.write`, and
 `media.import` requirements again from the decoded transaction before mutation.
 Timeline markers are exposed through shared `addMarker` and `deleteMarker` operations. Marker times use exact rational values, and the core validates labels, ordering, and unique IDs.
 
+Frame hold is exposed through `setClipHold` (`sequenceId`, `trackId`,
+`clipId`, `hold`): a video clip on an unlocked track shows the frame at source
+time `hold` for its whole length, and `hold: null` releases it. Splits,
+duplicates and pastes keep the hold; each clip in the project snapshot reports
+`hold` when it has one, and clipboard clips carry an optional `hold`. Python:
+`SetClipHold`; JavaScript and TypeScript: `setClipHold`.
+
 Clip markers live on source media at an exact source time, so they show on
 every clip that uses that footage and survive splits, trims and speed
 changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a

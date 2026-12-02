@@ -72,6 +72,7 @@ export function reframe(options: ReframeOptions): Reframed {
     if (clip.speed && clip.speed.value !== clip.speed.timescale) {
       operations.push({ type: "setClipSpeed", sequenceId, trackId, clipId: id, speed: clip.speed });
     }
+    if (clip.hold) operations.push({ type: "setClipHold", sequenceId, trackId, clipId: id, hold: clip.hold });
     if (track.kind === "video") {
       const { factor, overflow } = cover(clip.mediaId);
       const original = clip.transform;

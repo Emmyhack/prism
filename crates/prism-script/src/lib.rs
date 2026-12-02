@@ -442,6 +442,7 @@ impl TransactionDebugger {
 mod audio_dtos;
 mod clipboard_dtos;
 mod edit_dtos;
+mod hold_dtos;
 mod marker_dtos;
 mod protocol;
 mod runtime;
@@ -453,6 +454,7 @@ pub use clipboard_dtos::{
     PasteModeDto,
 };
 pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
+pub use hold_dtos::ClipHoldDto;
 pub use marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
 pub use protocol::{
     AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
