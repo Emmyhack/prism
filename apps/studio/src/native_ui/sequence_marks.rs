@@ -79,10 +79,7 @@ impl NativeExportRuntime {
                 .flat_map(|track| &track.clips)
                 .filter(|clip| {
                     clip.timeline_start < start
-                        && clip
-                            .timeline_start
-                            .checked_add(clip.source_duration)
-                            .is_ok_and(|clip_end| clip_end > end)
+                        && clip.timeline_end().is_ok_and(|clip_end| clip_end > end)
                 })
                 .map(|clip| LinkedClipId {
                     clip_id: clip.id,

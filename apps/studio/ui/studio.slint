@@ -1,5 +1,6 @@
 import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
 import { Action, ContextHelp, EmptyState, Field, GroupLabel, LevelMeter, LumaScopeColumn, MediaMenu, Nudge, PanelBar, PanelGroup, PanelTab, PropertyRow, ScopePlot, SectionHeader, SourceRangeBar, Theme, TrackToggle, VerticalMeter, WaveformStrip } from "widgets.slint";
+import { SpeedDialog } from "speed_dialog.slint";
 export { ContextHelp, LumaScopeColumn }
 
 export struct TimelineClipItem {
@@ -176,6 +177,13 @@ export component PrismStudio inherits Window {
     in-out property <string> paired-duration: "0";
     in-out property <string> clip-source-in: "0";
     in-out property <string> clip-duration: "0";
+    in-out property <string> clip-speed: "100%";
+    in-out property <bool> speed-dialog-open: false;
+    in-out property <string> speed-dialog-speed;
+    in-out property <string> speed-dialog-duration;
+    in-out property <bool> speed-dialog-ripple: false;
+    in-out property <bool> speed-dialog-by-duration: false;
+    in-out property <string> speed-dialog-detail;
     in-out property <string> clip-transform-position-x: "0";
     in-out property <string> clip-transform-position-y: "0";
     in-out property <string> clip-transform-scale-x: "1";
@@ -306,6 +314,7 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Match Frame"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("source.match_frame"); } }
             MenuItem { title: "Move Clip to Track Above"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_up"); } }
             MenuItem { title: "Move Clip to Track Below"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.clip_track_down"); } }
+            MenuItem { title: "Speed/Duration…"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("clip.speed_dialog"); } }
             MenuSeparator { }
             MenuItem { title: "Move Track Up"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_up"); } }
             MenuItem { title: "Move Track Down"; enabled: root.selected-clip-index >= 0; activated => { root.command-invoked("timeline.track_down"); } }
@@ -699,6 +708,7 @@ export component PrismStudio inherits Window {
                             PropertyRow { label: "Start"; Field { value: true; text <=> root.clip-start; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_timing"); } } Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.move_left"); } forward => { root.command-invoked("timeline.move_right"); } } }
                             PropertyRow { label: "Source In"; Field { value: true; text <=> root.clip-source-in; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_timing"); } } Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.trim_in_left"); } forward => { root.command-invoked("timeline.trim_in_right"); } } }
                             PropertyRow { label: "Duration"; Field { value: true; text <=> root.clip-duration; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_timing"); } } Nudge { enabled: !root.inspector-locked; back => { root.command-invoked("timeline.trim_out_left"); } forward => { root.command-invoked("timeline.trim_out_right"); } } }
+                            PropertyRow { label: "Speed"; Text { text: root.clip-speed; color: Theme.accent-text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; } Action { width: 104px; height: 24px; label: "Speed/Duration…"; enabled: !root.inspector-locked; hint: "Change the clip's speed or its length on the timeline"; clicked => { root.command-invoked("clip.speed_dialog"); } } }
                             Text { text: "Seconds, or an exact fraction such as 3/2."; color: Theme.text-faint; font-size: 10px; wrap: word-wrap; }
                         }
                         keys := SectionHeader { title: "Keyframes"; badge: false; open: false; }
@@ -1080,6 +1090,7 @@ export component PrismStudio inherits Window {
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/trim.svg"); label: "Trim Tool"; hint: root.keyboard-preset == "Premiere" ? "Trim Tool: drag the nearest edge" : "Trim Tool · T: drag the nearest edge"; active: root.active-tool == "T"; quiet: true; clicked => { root.active-tool = "T"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/ripple.svg"); label: "Ripple Edit Tool"; hint: "Ripple Edit Tool · B: drag an edit to trim and shift everything after it"; active: root.active-tool == "B"; quiet: true; clicked => { root.active-tool = "B"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/rolling.svg"); label: "Rolling Edit Tool"; hint: root.keyboard-preset == "Premiere" ? "Rolling Edit Tool · N" : "Rolling Edit Tool · R"; active: root.active-tool == "R"; quiet: true; clicked => { root.active-tool = "R"; } }
+                    Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/rate-stretch.svg"); label: "Rate Stretch Tool"; hint: root.keyboard-preset == "Premiere" ? "Rate Stretch Tool · R: drag a clip's start or end to change its speed so the same footage fills the new length" : "Rate Stretch Tool: drag a clip's start or end to change its speed so the same footage fills the new length"; active: root.active-tool == "X"; quiet: true; clicked => { root.active-tool = "X"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/razor.svg"); label: "Razor Tool"; hint: "Razor Tool · C"; active: root.active-tool == "C"; quiet: true; clicked => { root.active-tool = "C"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/slip.svg"); label: "Slip Tool"; hint: "Slip Tool · Y"; active: root.active-tool == "Y"; quiet: true; clicked => { root.active-tool = "Y"; } }
                     Action { width: 26px; height: 26px; icon-only: true; icon: @image-url("../../../assets/icons/slide.svg"); label: "Slide Tool"; hint: "Slide Tool · U"; active: root.active-tool == "U"; quiet: true; clicked => { root.active-tool = "U"; } }
@@ -1190,11 +1201,11 @@ export component PrismStudio inherits Window {
                                 }
                                 Text { x: 5px; y: 1px; width: parent.width - 10px; height: 13px; text: clip.name; color: Theme.clip-text; font-size: 10px; overflow: elide; vertical-alignment: center; }
                                 if clip-box.drag-dx != 0px || clip-box.drag-dy != 0px : Rectangle { x: clip-box.drag-dx; y: clip-box.drag-dy; width: parent.width; height: parent.height; border-radius: 2px; border-width: 2px; border-color: Theme.accent-text; background: #c6bdff22; }
-                                clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.focused-panel = "timeline"; if root.active-tool == "A" { return; } if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; if root.active-tool == "A" && event.button == PointerEventButton.left { root.clip-select-forward(index); } } if event.kind == PointerEventKind.up && root.active-tool == "V" && Math.abs(self.mouse-y - self.pressed-y) > timeline-panel.row-h / 2 { root.clip-moved-to-row(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, Math.round((self.mouse-y - self.pressed-y) / timeline-panel.row-h), parent.width / 1px / clip.width-ratio); return; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" || root.active-tool == "A" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "B" ? (self.pressed-x < self.width / 2 ? "ripple_in" : "ripple_out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : "none", parent.width / 1px / clip.width-ratio); } } }
+                                clip-drag := TouchArea { x: 7px; width: parent.width - 14px; clicked => { keyboard.focus(); root.focused-panel = "timeline"; if root.active-tool == "A" { return; } if root.extend-selection { root.clip-extend-selected(index); return; } root.selected-clip-index = index; root.clip-selected(index); root.seek(clip.start-ratio + Math.max(0, Math.min(1, self.mouse-x / self.width)) * clip.width-ratio); if root.active-tool == "C" { root.command-invoked("timeline.split"); } } pointer-event(event) => { if event.kind == PointerEventKind.down { root.extend-selection = event.modifiers.shift || event.modifiers.control || event.modifiers.meta; if root.active-tool == "A" && event.button == PointerEventButton.left { root.clip-select-forward(index); } } if event.kind == PointerEventKind.up && root.active-tool == "V" && Math.abs(self.mouse-y - self.pressed-y) > timeline-panel.row-h / 2 { root.clip-moved-to-row(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, Math.round((self.mouse-y - self.pressed-y) / timeline-panel.row-h), parent.width / 1px / clip.width-ratio); return; } if event.kind == PointerEventKind.up && root.active-tool != "C" && Math.abs(self.mouse-x - self.pressed-x) > 3px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / self.width * clip.width-ratio, root.active-tool == "V" || root.active-tool == "A" ? "move" : root.active-tool == "T" ? (self.pressed-x < self.width / 2 ? "in" : "out") : root.active-tool == "B" ? (self.pressed-x < self.width / 2 ? "ripple_in" : "ripple_out") : root.active-tool == "Y" ? "slip" : root.active-tool == "U" ? "slide" : root.active-tool == "R" ? (self.pressed-x < self.width / 2 ? "roll_in" : "roll_out") : root.active-tool == "X" ? (self.pressed-x < self.width / 2 ? "stretch_in" : "stretch_out") : "none", parent.width / 1px / clip.width-ratio); } } }
                                 // Trim handles at the clip's edges. x is explicit: without it Slint
                                 // centres the element, which put the In handle mid-clip.
-                                TouchArea { x: 0px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, root.active-tool == "B" ? "ripple_in" : "in", parent.width / 1px / clip.width-ratio); } } }
-                                TouchArea { x: parent.width - 7px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, root.active-tool == "B" ? "ripple_out" : "out", parent.width / 1px / clip.width-ratio); } } }
+                                TouchArea { x: 0px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, root.active-tool == "B" ? "ripple_in" : root.active-tool == "X" ? "stretch_in" : "in", parent.width / 1px / clip.width-ratio); } } }
+                                TouchArea { x: parent.width - 7px; width: 7px; mouse-cursor: ew-resize; pointer-event(event) => { if event.kind == PointerEventKind.up && Math.abs(self.mouse-x - self.pressed-x) > 2px { root.clip-adjusted(index, (self.mouse-x - self.pressed-x) / parent.width * clip.width-ratio, root.active-tool == "B" ? "ripple_out" : root.active-tool == "X" ? "stretch_out" : "out", parent.width / 1px / clip.width-ratio); } } }
                                 // Right-click menu; left clicks pass through to the clip below.
                                 ContextMenuArea {
                                     Menu {
@@ -1206,6 +1217,7 @@ export component PrismStudio inherits Window {
                                         MenuItem { title: "Add Edit at Playhead"; activated => { root.clip-command(index, clip.selected, "timeline.split"); } }
                                         MenuItem { title: "Duplicate"; activated => { root.clip-command(index, clip.selected, "timeline.duplicate"); } }
                                         MenuItem { title: "Apply or Remove Cross Dissolve"; activated => { root.clip-command(index, clip.selected, "timeline.toggle_dissolve"); } }
+                                        MenuItem { title: "Speed/Duration…"; activated => { root.clip-command(index, clip.selected, "clip.speed_dialog"); } }
                                         MenuSeparator { }
                                         MenuItem { title: "Match Frame"; activated => { root.clip-command(index, clip.selected, "source.match_frame"); } }
                                         MenuItem { title: "Move Clip to Track Above"; activated => { root.clip-command(index, clip.selected, "timeline.clip_track_up"); } }
@@ -1351,6 +1363,12 @@ export component PrismStudio inherits Window {
             }
         }
     }
+    }
+    if root.speed-dialog-open : SpeedDialog {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        speed <=> root.speed-dialog-speed; duration <=> root.speed-dialog-duration; ripple <=> root.speed-dialog-ripple; by-duration <=> root.speed-dialog-by-duration; detail: root.speed-dialog-detail;
+        apply => { root.command-invoked("clip.speed_apply"); }
+        cancel => { root.speed-dialog-open = false; keyboard.focus(); }
     }
     palette-layer := Rectangle {
         visible: root.palette-open;

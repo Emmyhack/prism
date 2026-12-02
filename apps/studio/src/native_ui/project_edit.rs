@@ -203,8 +203,11 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                                 .into(),
                             start_ratio: (clip.timeline_start.as_seconds_f64() / total_seconds)
                                 as f32,
-                            width_ratio: (clip.source_duration.as_seconds_f64() / total_seconds)
-                                as f32,
+                            width_ratio: (clip
+                                .timeline_duration()
+                                .unwrap_or(clip.source_duration)
+                                .as_seconds_f64()
+                                / total_seconds) as f32,
                             row: i32::try_from(row).unwrap_or(3),
                             audio: track.kind == TrackKind::Audio,
                             waveform_start_ratio: source_ends
@@ -244,8 +247,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                             .iter()
                             .find(|clip| clip.id == transition.outgoing_clip)
                             .and_then(|clip| {
-                                clip.timeline_start
-                                    .checked_add(clip.source_duration)
+                                clip.timeline_end()
                                     .ok()
                                     .map(|boundary| TimelineTransitionItem {
                                         ratio: (boundary.as_seconds_f64() / total_seconds) as f32,

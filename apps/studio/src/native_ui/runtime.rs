@@ -375,6 +375,8 @@ impl NativeExportRuntime {
                 },
                 RationalTime::ZERO,
             ),
+            "clip.speed_dialog" => self.open_speed_dialog(ui),
+            "clip.speed_apply" => self.apply_speed_dialog(ui),
             "sequence.frame_landscape"
             | "sequence.frame_4k"
             | "sequence.frame_vertical"

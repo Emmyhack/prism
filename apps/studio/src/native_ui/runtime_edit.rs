@@ -793,12 +793,21 @@ impl NativeExportRuntime {
                     .frame_duration()
                     .checked_mul_i64(15)
                     .map_err(|error| error.to_string())?
-                    .min(outgoing.source_duration)
-                    .min(incoming.source_duration);
+                    .min(
+                        outgoing
+                            .timeline_duration()
+                            .map_err(|error| error.to_string())?,
+                    )
+                    .min(
+                        incoming
+                            .timeline_duration()
+                            .map_err(|error| error.to_string())?,
+                    );
                 // Spare media either side of the cut: before the incoming
                 // clip's In, after the outgoing clip's Out (unlimited for a
                 // still or a file that cannot be read).
-                let head = incoming.source_start;
+                let head =
+                    super::clip_speed::timeline_length(incoming.source_start, incoming.speed)?;
                 let tail = project
                     .as_ref()
                     .and_then(|project| project.media.get(&outgoing.media_id))
@@ -808,6 +817,10 @@ impl NativeExportRuntime {
                             .source_start
                             .checked_add(outgoing.source_duration)
                             .and_then(|end| length.checked_sub(end))
+                            .ok()
+                            .and_then(|spare| {
+                                super::clip_speed::timeline_length(spare, outgoing.speed).ok()
+                            })
                             .unwrap_or(RationalTime::ZERO)
                             .max(RationalTime::ZERO)
                     });
