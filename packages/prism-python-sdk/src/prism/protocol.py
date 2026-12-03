@@ -911,6 +911,59 @@ class SetClipSource:
 
 
 @dataclass(frozen=True)
+class CaptionValue:
+    """One caption: `text` shown from `start` for `duration` (lines split by \\n)."""
+
+    id: str
+    start: RationalTime
+    duration: RationalTime
+    text: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.text.strip():
+            raise ValueError("caption text must not be empty")
+        return {"id": self.id, "start": self.start.as_dict(), "duration": self.duration.as_dict(), "text": self.text}
+
+
+@dataclass(frozen=True)
+class AddCaption:
+    sequence_id: str
+    caption: CaptionValue
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "addCaption", "sequenceId": self.sequence_id, "caption": self.caption.as_dict()}
+
+
+@dataclass(frozen=True)
+class UpdateCaption:
+    sequence_id: str
+    caption: CaptionValue
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "updateCaption", "sequenceId": self.sequence_id, "caption": self.caption.as_dict()}
+
+
+@dataclass(frozen=True)
+class DeleteCaption:
+    sequence_id: str
+    caption_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteCaption", "sequenceId": self.sequence_id, "captionId": self.caption_id}
+
+
+@dataclass(frozen=True)
+class ReplaceCaptions:
+    """Replaces every caption of a sequence (for example from a transcript)."""
+
+    sequence_id: str
+    captions: tuple[CaptionValue, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "replaceCaptions", "sequenceId": self.sequence_id, "captions": [c.as_dict() for c in self.captions]}
+
+
+@dataclass(frozen=True)
 class SlipClip:
     sequence_id: str
     track_id: str

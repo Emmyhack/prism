@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddClipMarker, AddMarker, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -269,6 +269,18 @@ class ProtocolTests(unittest.TestCase):
             DeleteClips("s", ()).as_dict()
         with self.assertRaises(ValueError):
             MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
+
+    def test_emits_captions(self) -> None:
+        hello = CaptionValue("c1", RationalTime(1, 1), RationalTime(3, 2), "Hello")
+        self.assertEqual(
+            AddCaption("s", hello).as_dict(),
+            {"type": "addCaption", "sequenceId": "s", "caption": {"id": "c1", "start": {"value": 1, "timescale": 1}, "duration": {"value": 3, "timescale": 2}, "text": "Hello"}},
+        )
+        self.assertEqual(UpdateCaption("s", hello).as_dict()["type"], "updateCaption")
+        self.assertEqual(DeleteCaption("s", "c1").as_dict(), {"type": "deleteCaption", "sequenceId": "s", "captionId": "c1"})
+        self.assertEqual(len(ReplaceCaptions("s", (hello, hello)).as_dict()["captions"]), 2)
+        with self.assertRaises(ValueError):
+            AddCaption("s", CaptionValue("c2", RationalTime(0, 1), RationalTime(1, 1), " ")).as_dict()
 
     def test_emits_clip_source(self) -> None:
         self.assertEqual(

@@ -53,6 +53,32 @@ export function deleteTrack({ sequenceId, trackId }) {
   return { type: "deleteTrack", sequenceId, trackId };
 }
 
+/** One caption: `text` shown from `start` for `duration` (lines split by \n). */
+export function caption({ id, start, duration, text }) {
+  if (!(start instanceof RationalTime) || !(duration instanceof RationalTime)) {
+    throw new TypeError("start and duration must be RationalTime");
+  }
+  if (!text?.trim()) throw new TypeError("caption text must not be empty");
+  return { id, start: start.toJSON(), duration: duration.toJSON(), text };
+}
+
+export function addCaption({ sequenceId, caption: value }) {
+  return { type: "addCaption", sequenceId, caption: value };
+}
+
+export function updateCaption({ sequenceId, caption: value }) {
+  return { type: "updateCaption", sequenceId, caption: value };
+}
+
+export function deleteCaption({ sequenceId, captionId }) {
+  return { type: "deleteCaption", sequenceId, captionId };
+}
+
+/** Replaces every caption of a sequence (for example from a transcript). */
+export function replaceCaptions({ sequenceId, captions }) {
+  return { type: "replaceCaptions", sequenceId, captions: [...captions] };
+}
+
 /** Points a clip at other media and a new source start, keeping everything else. */
 export function setClipSource({ sequenceId, trackId, clipId, mediaId, sourceStart }) {
   if (!(sourceStart instanceof RationalTime)) throw new TypeError("sourceStart must be RationalTime");

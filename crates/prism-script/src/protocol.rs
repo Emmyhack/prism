@@ -1,4 +1,5 @@
 use super::audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
+use super::caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionReplaceDto};
 use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::hold_dtos::ClipHoldDto;
@@ -507,6 +508,14 @@ pub enum Operation {
     SetClipHold(ClipHoldDto),
     /// Point a clip at other media and a new source start.
     SetClipSource(ClipSourceDto),
+    /// Add a caption.
+    AddCaption(CaptionChangeDto),
+    /// Change a caption's text or timing.
+    UpdateCaption(CaptionChangeDto),
+    /// Remove a caption.
+    DeleteCaption(CaptionDeleteDto),
+    /// Replace every caption of a sequence.
+    ReplaceCaptions(CaptionReplaceDto),
     /// Remove material in a range on target tracks, leaving a gap.
     LiftRange(RangeDto),
     /// Lift a range on target tracks, then close the gap under the ripple rule.
@@ -1327,6 +1336,10 @@ impl Operation {
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
             Self::SetClipSource(dto) => dto.into_command()?,
+            Self::AddCaption(dto) => dto.into_command(false)?,
+            Self::UpdateCaption(dto) => dto.into_command(true)?,
+            Self::DeleteCaption(dto) => dto.into_command(),
+            Self::ReplaceCaptions(dto) => dto.into_command()?,
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,
         })
