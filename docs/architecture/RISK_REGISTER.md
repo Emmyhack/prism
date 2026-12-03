@@ -2,7 +2,7 @@
 
 | Risk | Impact | Mitigation / gate |
 |---|---|---|
-| Slint lacks pro-editor primitives | High | Timeline/docking/accessibility prototype; Qt fallback |
+| The UI toolkit (egui) lacks pro-editor primitives | Medium | Studio draws its own timeline, panels and meters; AccessKit for accessibility; docking still custom |
 | Codec patent or license conflict | Critical | Audited build matrix and legal review before shipping |
 | FFmpeg unsafe parser compromise | Critical | Minimal adapter, fuzzing, worker isolation where viable |
 | CPU/GPU render semantic drift | High | Shared graph semantics and golden parity tests |

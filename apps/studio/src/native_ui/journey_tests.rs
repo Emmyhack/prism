@@ -1,13 +1,13 @@
 //! A tester's whole edit, done through Studio's UI the way a person would:
 //! the talking-head project from `docs/development/DOGFOOD.md` with stand-in
 //! media, from import to a checked export. It runs inside the offscreen
-//! workspace test (which owns the Slint test platform) when `PRISM_JOURNEYS`
+//! workspace test (which owns the egui test window) when `PRISM_JOURNEYS`
 //! is `smoke` (this journey only) or `all`; `PRISM_FFMPEG` must have libx264
 //! and libx265.
 
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio, bind_editor_callbacks, track_layout};
 use prism_timeline::RationalTime;
-use slint::Model;
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 use std::rc::Rc;

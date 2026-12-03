@@ -242,9 +242,9 @@ Sources: [graphics migration](https://helpx.adobe.com/premiere/desktop/add-text-
 
 ## 6. Prism gap assessment
 
-This section is a local code assessment and design recommendation, not an Adobe claim. Read the native adapter and Slint UI alongside core libraries. A tested core function does not imply it is usable from the graphical editor.
+This section is a local code assessment and design recommendation, not an Adobe claim. Read the native adapter and the egui interface alongside core libraries. A tested core function does not imply it is usable from the graphical editor.
 
-Evidence: [native adapter](../../apps/studio/src/native_ui.rs), [Slint interface](../../apps/studio/ui/studio.slint), [native workflow guide](../development/NATIVE_WORKSPACE.md), [feature status](../FEATURE_STATUS.md), [command engine](../../crates/prism-commands/src/lib.rs), [toolkit-neutral desktop model](../../apps/studio/src/desktop.rs). Some older feature-status prose predates the latest interface work; native source is authoritative for current wiring.
+Evidence: [native adapter](../../apps/studio/src/native_ui.rs), [egui interface](../../apps/studio/src/native_ui/egui_ui/mod.rs), [native workflow guide](../development/NATIVE_WORKSPACE.md), [feature status](../FEATURE_STATUS.md), [command engine](../../crates/prism-commands/src/lib.rs), [toolkit-neutral desktop model](../../apps/studio/src/desktop.rs). Some older feature-status prose predates the latest interface work; native source is authoritative for current wiring.
 
 | Area | Current graphical behavior | Missing work toward the Premiere workflow |
 |---|---|---|

@@ -69,7 +69,7 @@ The real Studio `PreviewWorker` measured ten paused scrubs at source positions
 0, 60, ... 540 seconds. Request-to-decoded-frame samples were 92.657, 92.705,
 92.776, 92.887, 94.043, 96.736, 99.452, 103.579, 104.182 and 144.823 ms:
 median 96.736 ms and maximum 144.823 ms. This includes worker scheduling,
-FFprobe and FFmpeg decode, but not Slint event delivery or display scanout.
+FFprobe and FFmpeg decode, but not windowed event delivery or display scanout.
 Reproduce it with:
 
 ```sh

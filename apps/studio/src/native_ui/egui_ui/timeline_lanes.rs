@@ -1,4 +1,4 @@
-//! The Timeline's lanes, as in Slint: track rows, clips (waveforms, clip
+//! The Timeline's lanes: track rows, clips (waveforms, clip
 //! markers, names), transitions and the playhead; clicking, box selection,
 //! the edit tools' drags, edge trims, the Hand tool, the clip and lane
 //! right-click menus, and dropping media dragged from the Project panel.
@@ -119,6 +119,7 @@ impl Studio {
             );
         }
         let area = Rect::from_min_max(pos2(lanes.left(), lanes.top() + RULER_H), lanes.max);
+        self.probe.borrow_mut().lanes = Some((area, view));
         self.lane_background(ui, area, view);
         let clips = self.ui.get_timeline_clips();
         for (index, clip) in clips.iter().enumerate() {
@@ -136,6 +137,7 @@ impl Studio {
             if rect.right() < lanes.left() || rect.left() > lanes.right() {
                 continue;
             }
+            self.probe.borrow_mut().clip(index, rect);
             self.timeline_clip(ui, lanes, rect, i32::try_from(index).unwrap_or(-1), &clip);
         }
         self.transitions(&painter, area, view, tracks);
@@ -147,6 +149,9 @@ impl Studio {
                 theme::font(12.0),
                 theme::TEXT_FAINT,
             );
+        }
+        if self.ui.get_active_tool().as_str() == "H" {
+            self.hand_layer(ui, area, view);
         }
         self.media_drop(ui, area, view, tracks.len());
     }
@@ -247,6 +252,32 @@ impl Studio {
         );
     }
 
+    /// The Hand tool: a layer over the lanes, clips included, that pans the
+    /// zoomed view.
+    fn hand_layer(&self, ui: &Ui, area: Rect, view: View) {
+        let response = ui
+            .interact(area, ui.id().with("hand"), Sense::drag())
+            .on_hover_cursor(egui::CursorIcon::Grab);
+        let key = ui.id().with("hand-origin");
+        if response.drag_started() {
+            self.ui.set_focused_panel("timeline".into());
+            ui.ctx().data_mut(|data| data.insert_temp(key, view.offset));
+        }
+        let Some(delta) = drag_delta(ui, &response) else {
+            return;
+        };
+        if view.zoom > 1.0 && (response.dragged() || response.drag_stopped()) {
+            let start = ui
+                .ctx()
+                .data(|data| data.get_temp::<f32>(key))
+                .unwrap_or(view.offset);
+            let offset =
+                (start - delta.x / view.width / view.zoom).clamp(0.0, 1.0 - 1.0 / view.zoom);
+            self.ui.set_timeline_offset(offset);
+            self.ui.invoke_view_changed();
+        }
+    }
+
     /// Empty lane space: a click seeks; with the Selection tool a drag draws
     /// a box that selects every clip it touches; other tools scrub; the Hand
     /// tool pans. Right-click adds tracks.
@@ -266,9 +297,6 @@ impl Studio {
         };
         if response.drag_started() {
             self.ui.set_focused_panel("timeline".into());
-            let hand_origin = self.ui.get_timeline_offset();
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(ui.id().with("hand-origin"), hand_origin));
         }
         if let (Some(origin), Some(pos)) = (origin, ui.input(|input| input.pointer.latest_pos()))
             && (response.dragged() || response.drag_stopped())
@@ -306,19 +334,7 @@ impl Studio {
                         );
                     }
                 }
-                "H" => {
-                    let zoom = view.zoom;
-                    if zoom > 1.0 {
-                        let start = ui
-                            .ctx()
-                            .data(|data| data.get_temp::<f32>(ui.id().with("hand-origin")))
-                            .unwrap_or(view.offset);
-                        let offset = (start - (pos.x - origin.x) / view.width / zoom)
-                            .clamp(0.0, 1.0 - 1.0 / zoom);
-                        self.ui.set_timeline_offset(offset);
-                        self.ui.invoke_view_changed();
-                    }
-                }
+                "H" => {}
                 _ => {
                     let ratio = view.offset
                         + ((pos.x - view.left) / view.width).clamp(0.0, 1.0) / view.zoom;
@@ -435,8 +451,10 @@ impl Studio {
             let handle = ui
                 .interact(edge, ui.id().with(("edge", index, start)), Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            // Called every frame so the drag's start is recorded.
+            let delta = drag_delta(ui, &handle);
             if handle.drag_stopped()
-                && let Some(delta) = drag_delta(ui, &handle)
+                && let Some(delta) = delta
                 && delta.x.abs() > 2.0
             {
                 let mode = edge_mode(&self.ui.get_active_tool(), start);
@@ -536,7 +554,7 @@ impl Studio {
     }
 
     /// Selects the clip unless it is already in the selection, then runs
-    /// `command`, as the Slint `clip-command`.
+    /// `command`, as the old `clip-command`.
     fn clip_command(&self, index: i32, in_selection: bool, command: &str) {
         if !in_selection && self.ui.get_selected_clip_index() != index {
             self.ui.set_selected_clip_index(index);
@@ -656,7 +674,7 @@ mod tests {
     use super::{drag_mode, edge_mode};
 
     #[test]
-    fn each_tool_drags_with_its_slint_mode() {
+    fn each_tool_drags_with_its_mode() {
         assert_eq!(drag_mode("V", true), "move");
         assert_eq!(drag_mode("B", false), "ripple_out");
         assert_eq!(drag_mode("R", true), "roll_in");

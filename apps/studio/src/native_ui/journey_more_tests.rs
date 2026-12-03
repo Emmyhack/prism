@@ -8,8 +8,8 @@ use super::journey_tests::{
     TestResult, clip_at, export, fresh_session, key, make, probe_seconds, run, seconds, select,
     sequence_seconds, tools,
 };
+use super::toolkit::Model;
 use prism_timeline::RationalTime;
-use slint::Model;
 use std::time::{Duration, Instant};
 
 fn strip(ui: &PrismStudio, name: &str) -> TestResult<i32> {

@@ -1,4 +1,4 @@
-//! The Project group's Captions, Effects and Progress tabs, as in Slint.
+//! The Project group's Captions, Effects and Progress tabs.
 
 use super::project_panel::{column_header, list_frame, list_row};
 use super::property_list::plain_field;
@@ -176,7 +176,7 @@ impl Studio {
     }
 
     /// The Effects browser: search, then double-click or Apply to add an
-    /// effect to the selected video clips, as the Slint `EffectsBrowser`.
+    /// effect to the selected video clips, as the old `EffectsBrowser`.
     pub(super) fn effects_browser(&self, ui: &mut Ui, body: Rect) {
         let bar = Rect::from_min_size(body.min, vec2(body.width(), 40.0));
         let title = Rect::from_min_size(pos2(body.left(), bar.bottom()), vec2(body.width(), 22.0));

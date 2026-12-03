@@ -1,6 +1,6 @@
 # ADR-015: Replace Slint with egui
 
-Status: Accepted (2026-12-03). Supersedes ADR-001's choice of Slint.
+Status: Done (2026-12-03). Supersedes ADR-001's choice of Slint.
 
 ## Context
 
@@ -114,11 +114,18 @@ each, keeping Studio working on `main` throughout:
   egui draws it in the window, above the header, on every platform; Slint
   used the native menu bar on macOS. A native macOS menu would need another
   dependency and is not planned. Animations are off, as in Slint.
+- Stage 4 (done): egui is Studio's only interface. Slint, its `.slint`
+  files, the build script, the state generator and the "Made with Slint"
+  attribution are removed; `egui_state.rs` is maintained by hand. Every
+  Studio test, including the offscreen workspace test and the five
+  real-media journeys, drives the egui interface through
+  `egui_ui/test_window.rs`: real pointer and key events, positions taken
+  from a per-frame layout probe rather than fixed coordinates. Commands'
+  search keeps focus on Tab, and the Hand tool pans over clips, as before.
 
 ## Consequences
 
-Until stage 4 the default build is still Slint and still shows the
-attribution. The visual design (graphite panels, one violet accent) and the
+Since stage 4 Studio has no Slint code and shows no attribution. The visual design (graphite panels, one violet accent) and the
 familiar layout carry over; layout written declaratively in `.slint` becomes
 immediate-mode Rust. egui's accessibility goes through AccessKit, as Slint's
 did.

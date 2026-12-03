@@ -1,4 +1,4 @@
-//! Level meters and the picture scopes, drawn as in `widgets.slint`: meters
+//! Level meters and the picture scopes, drawn in Studio's style: meters
 //! run green to 75 %, yellow at 90 % and red at full scale with a peak-hold
 //! line; the scope plot shows a luma histogram, a luma waveform or a chroma
 //! vectorscope.

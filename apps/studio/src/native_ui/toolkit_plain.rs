@@ -1,6 +1,5 @@
-//! Plain Rust stand-ins for the toolkit types the runtime uses, for the egui
-//! build (`docs/decisions/ADR-015-egui.md`). They mirror the small part of
-//! Slint's API Studio relies on, so the runtime is unchanged.
+//! The plain Rust list, string, image and window types the runtime and the
+//! egui front end share (`docs/decisions/ADR-015-egui.md`).
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -100,7 +99,7 @@ pub trait Model {
     fn iter(&self) -> std::vec::IntoIter<Self::Data>;
 }
 
-/// A shared UI list. Clones share rows; equality is identity, as in Slint.
+/// A shared UI list. Clones share rows; equality is identity.
 #[derive(Debug)]
 pub struct ModelRc<T>(Rc<RefCell<Vec<T>>>);
 

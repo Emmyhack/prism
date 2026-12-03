@@ -1,5 +1,5 @@
 //! Import: sources at the left, footage in the middle, settings at the right,
-//! laid out as in the Slint Import workspace.
+//! laid out as designed.
 
 use super::widgets::{Action, empty_state, field};
 use super::{Studio, theme};

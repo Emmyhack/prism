@@ -1,4 +1,4 @@
-//! The Timeline panel, as in Slint: the playhead timecode and settings over
+//! The Timeline panel: the playhead timecode and settings over
 //! the track headers, the ruler beside them, video tracks above V1 and audio
 //! below, and a scroll bar with zoom buttons. Lanes and clips are drawn and
 //! edited in `timeline_lanes.rs`.
@@ -19,19 +19,19 @@ const SCROLL_H: f32 = 18.0;
 /// Maps between sequence ratios (0 to 1) and x in the lanes, with zoom and
 /// offset.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct View {
-    pub(super) left: f32,
-    pub(super) width: f32,
-    pub(super) zoom: f32,
-    pub(super) offset: f32,
+pub(in crate::native_ui) struct View {
+    pub(in crate::native_ui) left: f32,
+    pub(in crate::native_ui) width: f32,
+    pub(in crate::native_ui) zoom: f32,
+    pub(in crate::native_ui) offset: f32,
 }
 
 impl View {
-    pub(super) fn x(self, ratio: f32) -> f32 {
+    pub(in crate::native_ui) fn x(self, ratio: f32) -> f32 {
         self.left + (ratio - self.offset) * self.zoom * self.width
     }
 
-    pub(super) fn ratio(self, x: f32) -> f32 {
+    pub(in crate::native_ui) fn ratio(self, x: f32) -> f32 {
         self.offset + (x - self.left) / self.width / self.zoom
     }
 }
@@ -141,6 +141,7 @@ impl Studio {
             #[allow(clippy::cast_precision_loss)]
             let top = rect.top() + RULER_H + track.display_row as f32 * ROW_H;
             let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), ROW_H - 1.0));
+            self.probe.borrow_mut().track_header(index, row);
             self.track_header(ui, row, i32::try_from(index).unwrap_or(-1), track);
         }
         let videos = self.ui.get_video_track_count();

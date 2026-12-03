@@ -1,12 +1,12 @@
 //! Mixer checks run inside the offscreen workspace test, which owns the
-//! Slint test platform.
+//! egui test window.
 
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::Command;
 use prism_core::{ClipId, TrackId};
 use prism_project::TrackKind;
 use prism_timeline::RationalTime;
-use slint::Model;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 

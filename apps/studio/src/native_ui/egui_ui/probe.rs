@@ -1,0 +1,38 @@
+//! Where the last frame put the panels tests aim at: the Program monitor,
+//! the Timeline lanes and their view, each clip, each track header and each
+//! Project media row. Tests compute pointer positions from it instead of
+//! fixed coordinates.
+
+use super::timeline::View;
+use egui::Rect;
+
+#[derive(Clone, Debug, Default)]
+pub(in crate::native_ui) struct LayoutProbe {
+    /// The Program monitor group.
+    pub(in crate::native_ui) program: Option<Rect>,
+    /// The lanes below the ruler, and how ratios map to x across them.
+    pub(in crate::native_ui) lanes: Option<(Rect, View)>,
+    /// Each timeline clip, by its index in `timeline-clips`.
+    pub(in crate::native_ui) clips: Vec<Option<Rect>>,
+    /// Each track's header row, by its index in `tracks`.
+    pub(in crate::native_ui) track_headers: Vec<Option<Rect>>,
+    /// Each media row in the Project panel, top to bottom.
+    pub(in crate::native_ui) media_rows: Vec<Rect>,
+}
+
+fn put(slots: &mut Vec<Option<Rect>>, index: usize, rect: Rect) {
+    if slots.len() <= index {
+        slots.resize(index + 1, None);
+    }
+    slots[index] = Some(rect);
+}
+
+impl LayoutProbe {
+    pub(super) fn clip(&mut self, index: usize, rect: Rect) {
+        put(&mut self.clips, index, rect);
+    }
+
+    pub(super) fn track_header(&mut self, index: usize, rect: Rect) {
+        put(&mut self.track_headers, index, rect);
+    }
+}

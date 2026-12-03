@@ -1,5 +1,4 @@
-//! Effect Controls' timing and editing sections for the selected clip, as in
-//! Slint: Time, Keyframes, Clip, Linked Audio and Video, Precision Edits.
+//! Effect Controls' timing and editing sections for the selected clip: Time, Keyframes, Clip, Linked Audio and Video, Precision Edits.
 
 use super::property_list::{Open, ROW, bind, buttons, note, nudge, row, section};
 use super::widgets::Action;
@@ -27,7 +26,7 @@ const EASINGS: [(&str, &str); 5] = [
     ("easeInOut", "Ease In/Out"),
 ];
 
-/// An indented block, as the Slint `padding-left: 38px` layouts.
+/// An indented block, as the old `padding-left: 38px` layouts.
 fn indented<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal_top(|ui| {
         ui.add_space(super::property_list::INDENT);

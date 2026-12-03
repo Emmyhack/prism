@@ -1,5 +1,5 @@
 //! The Tools strip and the Audio Meters panel either side of the Timeline,
-//! as in Slint.
+//!.
 
 use super::meters::vertical_meter;
 use super::widgets::Action;

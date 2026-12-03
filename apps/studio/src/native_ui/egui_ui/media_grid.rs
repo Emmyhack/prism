@@ -1,6 +1,6 @@
 //! The Project media grid shared by Import (and later the Project panel):
 //! thumbnail cards that select on click and carry the media right-click
-//! menu, laid out as in the Slint grid (at least two columns, 200 points
+//! menu, laid out as designed(at least two columns, 200 points
 //! each, 168-point rows).
 
 use super::widgets::text_elided;
@@ -12,8 +12,7 @@ use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 const ROW: f32 = 168.0;
 
 impl Studio {
-    /// Selects media `index` and runs `command` on it, as the Slint
-    /// `media-command`.
+    /// Selects media `index` and runs `command` on it.
     pub(super) fn media_command(&self, index: i32, name: &str, command: &str) {
         if self.ui.get_selected_media_index() != index {
             self.ui.set_selected_media_index(index);
@@ -134,7 +133,7 @@ impl Studio {
         self.media_menu(&response, card);
     }
 
-    /// The media right-click menu, as the Slint `MediaMenu`.
+    /// The media right-click menu, as the old `MediaMenu`.
     pub(super) fn media_menu(&self, response: &egui::Response, card: &MediaCard) {
         response.context_menu(|ui| {
             let item = |ui: &mut Ui, label: &str, enabled: bool, command: &str| {

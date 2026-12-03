@@ -1,4 +1,4 @@
-//! Effect Controls, as in Slint: Clip, Title and Source sections switched by
+//! Effect Controls: Clip, Title and Source sections switched by
 //! tabs, the selection's name, then the clip's Video (Motion, Opacity, Crop,
 //! effects) or Audio (waveform, Volume) settings. Timing and editing
 //! sections are in `effect_controls_clip.rs`; Title and Source in
@@ -314,7 +314,7 @@ impl Studio {
     }
 
     /// The clip's effects in the order they apply: bypass, name, order,
-    /// reset and remove, then each setting, as the Slint `EffectStack`.
+    /// reset and remove, then each setting, as the old `EffectStack`.
     fn effect_stack(&self, ui: &mut Ui, enabled: bool) {
         let effects = self.ui.get_clip_effects();
         let count = effects.row_count();

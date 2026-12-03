@@ -1,8 +1,6 @@
-//! The egui front end (`docs/decisions/ADR-015-egui.md`), built with
-//! `--no-default-features --features egui-ui`. It draws `PrismStudio`'s state
-//! and calls its callbacks, as the Slint component did; the runtime polls
-//! background work once per frame. Screens are ported one at a time; until
-//! a screen is ported it shows a placeholder.
+//! Studio's interface, drawn with egui (`docs/decisions/ADR-015-egui.md`). It
+//! draws `PrismStudio`'s state and calls its callbacks; the runtime polls
+//! background work once per frame.
 
 mod edit;
 mod effect_controls;
@@ -22,15 +20,18 @@ mod mixer;
 mod offscreen;
 mod overlays;
 mod panels;
+pub(super) mod probe;
 mod program;
 mod project_panel;
 mod project_panel_more;
 mod property_list;
 #[cfg(test)]
+pub(super) mod test_window;
+#[cfg(test)]
 mod tests;
 mod textures;
 mod theme;
-mod timeline;
+pub(super) mod timeline;
 mod timeline_lanes;
 mod tools;
 mod widgets;
@@ -49,10 +50,12 @@ struct Studio {
     runtime: Rc<NativeExportRuntime>,
     icons: icons::Icons,
     textures: textures::Textures,
+    /// Where this frame put the panels tests aim at.
+    probe: std::cell::RefCell<probe::LayoutProbe>,
 }
 
 impl Studio {
-    /// Opens Commands with an empty search, as the Slint `open-palette`.
+    /// Opens Commands with an empty search, as the old `open-palette`.
     fn open_palette(&self) {
         self.ui.set_palette_open(true);
         self.ui.set_palette_query("".into());
@@ -92,6 +95,7 @@ impl eframe::App for Studio {
 impl Studio {
     /// Draws the whole window into `ui`.
     fn draw(&self, ui: &mut egui::Ui) {
+        *self.probe.borrow_mut() = probe::LayoutProbe::default();
         let help = widgets::take_context_help(ui.ctx());
         egui::Panel::top("menus")
             .exact_size(MENU_BAR)
@@ -137,6 +141,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 runtime,
                 icons: icons::Icons::default(),
                 textures: textures::Textures::default(),
+                probe: std::cell::RefCell::default(),
             }))
         }),
     )

@@ -1,6 +1,6 @@
 //! Home: New and Open on the left; on the right a welcome, Continue for the
 //! open project, autosave recovery, and the recent projects as a filterable
-//! table. Laid out as in the Slint Home screen.
+//! table.
 
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};

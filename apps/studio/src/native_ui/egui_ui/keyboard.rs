@@ -1,7 +1,6 @@
-//! The window's keyboard handling, as in the Slint root `FocusScope`: Escape
+//! The window's keyboard handling: Escape
 //! closes Commands, Ctrl/Cmd+Shift+P toggles it, the Edit workspace's keys go
-//! through `edit-shortcut`, and Ctrl/Cmd Z, S, N, O, I and K work everywhere
-//! (N was a menu-bar key in Slint).
+//! through `edit-shortcut`, and Ctrl/Cmd Z, S, N, O, I and K work everywhere.
 //! Keys typed into a text field stay with the field.
 
 use super::Studio;
@@ -51,7 +50,7 @@ impl Studio {
     pub(super) fn key_pressed(&self, key: Key, modifiers: Modifiers, typing: bool) -> bool {
         let primary = modifiers.command || modifiers.ctrl;
         if key == Key::Escape {
-            // Escape closes whichever overlay is open, as in Slint.
+            // Escape closes whichever overlay is open.
             self.ui.set_palette_open(false);
             self.ui.set_speed_dialog_open(false);
             self.ui.set_paste_attributes_open(false);

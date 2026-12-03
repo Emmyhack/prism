@@ -1,22 +1,12 @@
 //! The sync-lock toggle on each track header. Runs inside the offscreen
 //! workspace test on its single V1 clip.
 
+use super::egui_ui::test_window::TestWindow;
 use super::familiarity_tests::draw;
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
-use slint::Model;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
-use slint::platform::{PointerEventButton, WindowEvent};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
-
-fn click(window: &MinimalSoftwareWindow, x: f32, y: f32) {
-    let position = slint::LogicalPosition::new(x, y);
-    let button = PointerEventButton::Left;
-    window.dispatch_event(WindowEvent::PointerMoved { position });
-    window.dispatch_event(WindowEvent::PointerPressed { position, button });
-    window.dispatch_event(WindowEvent::PointerReleased { position, button });
-    draw(window, "TIMELINE_CLICKS");
-}
 
 /// (header shows sync-locked, project says sync-locked) for V1.
 fn v1(ui: &PrismStudio, runtime: &NativeExportRuntime) -> (bool, bool) {
@@ -39,20 +29,28 @@ fn v1(ui: &PrismStudio, runtime: &NativeExportRuntime) -> (bool, bool) {
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     draw(window, "TIMELINE_CLICKS");
     assert_eq!(v1(ui, runtime), (true, true), "on by default");
 
     // The button after V1's eye: one click turns sync-lock off, one undoable step.
-    click(window, 518.0, 515.0);
+    let header = window
+        .probe()
+        .track_headers
+        .first()
+        .copied()
+        .flatten()
+        .ok_or("no V1 header")?;
+    let sync = egui::pos2(header.left() + 103.0, header.center().y);
+    window.click(sync)?;
     assert_eq!(v1(ui, runtime), (false, false), "{}", ui.get_feedback());
     assert_eq!(runtime.undo.borrow().len(), depth + 1);
-    click(window, 518.0, 515.0);
+    window.click(sync)?;
     assert_eq!(v1(ui, runtime), (true, true), "{}", ui.get_feedback());
 
     // The right-click menu's action does the same; undo restores it.

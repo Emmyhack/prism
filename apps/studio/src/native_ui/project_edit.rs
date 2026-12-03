@@ -716,27 +716,7 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
     run_event_loop(ui, export_runtime)
 }
 
-/// Polls background work every 50 ms and runs Slint's event loop.
-#[cfg(feature = "slint-ui")]
-#[allow(clippy::needless_pass_by_value)] // Same signature as the egui build, which consumes it.
-fn run_event_loop(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(), NativeUiError> {
-    let poll_ui = ui.as_weak();
-    let export_timer = super::toolkit::Timer::default();
-    export_timer.start(
-        super::toolkit::TimerMode::Repeated,
-        Duration::from_millis(50),
-        move || {
-            if let Some(ui) = poll_ui.upgrade() {
-                runtime.poll(&ui);
-            }
-        },
-    );
-    ui.run()?;
-    Ok(())
-}
-
 /// Runs the egui front end (`docs/decisions/ADR-015-egui.md`).
-#[cfg(feature = "egui-ui")]
 fn run_event_loop(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(), NativeUiError> {
     super::egui_ui::run(ui, runtime)?;
     Ok(())

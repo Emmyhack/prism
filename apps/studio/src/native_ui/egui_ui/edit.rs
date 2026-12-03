@@ -1,4 +1,4 @@
-//! The Edit workspace's layout, as in Slint: in Editing, a top row with the
+//! The Edit workspace's layout: in Editing, a top row with the
 //! Source group (Source monitor, Effect Controls, Audio Track Mixer, Scopes)
 //! beside Program, a splitter, and a bottom row with the Project group,
 //! Tools, the Timeline and the Audio Meters. Assembly gives the Project
@@ -92,6 +92,7 @@ impl Studio {
             self.ui.get_monitor_height(),
         );
         self.source_group(ui, layout.source);
+        self.probe.borrow_mut().program = Some(layout.program);
         self.program_group(ui, layout.program);
         self.monitor_splitter(ui, layout.splitter);
         self.project_group(ui, layout.project);
@@ -100,7 +101,7 @@ impl Studio {
         self.audio_meters(ui, layout.meters);
     }
 
-    /// Drag to resize the monitors, as the Slint splitter.
+    /// Drag to resize the monitors against the timeline.
     fn monitor_splitter(&self, ui: &mut Ui, rect: Rect) {
         let response = ui
             .interact(rect, ui.id().with("monitor-splitter"), Sense::drag())
@@ -369,7 +370,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::float_cmp)] // Sums of whole points are exact.
-    fn editing_and_assembly_place_panels_as_in_slint() {
+    fn editing_and_assembly_place_panels_as_designed() {
         let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1440.0, 806.0));
         let editing = edit_layout(rect, false, 330.0);
         assert!((editing.project.width() - 374.4).abs() < 0.01);

@@ -11,7 +11,7 @@ implemented when it updates authoritative state and has a regression test.
 | Shared command descriptors | implemented, tested | Stable IDs, categories, shortcuts, enabled predicates, and undo strategy in `CommandRegistry`; UI adapter wiring remains next. |
 | Exact timeline math | implemented, tested | Rational time, retiming, multicam planning, trim/ripple/roll/slip/slide command coverage. |
 | Persistence and recovery | implemented, tested | SQLite schema migrations, atomic saves, backups, autosaves, integrity checks, and recovery candidate discovery. |
-| Native Studio shell | implemented, tested | Slint desktop shell with responsive browser/monitor/inspector/timeline regions and native launch. |
+| Native Studio shell | implemented, tested | egui desktop shell with responsive browser/monitor/inspector/timeline regions and native launch. |
 | Studio command wiring | partial | Workspace, independent Source/Program transport state, frame-step command descriptors, tool, monitor focus, script review/run, and export-status controls have local state; authoritative command dispatch and undo history are not yet connected to every control. |
 | Source/Program playback | partial | Exact timeline evaluation now feeds a bounded `PlaybackEngine`; a typed `ReferenceVideoPlayback` adapter connects inspected media sources to the existing off-thread FFmpeg RGBA decoder with seek generations and stale-result suppression. Native decoder surfaces, audio sync, frame stepping, and monitor presentation remain. |
 | Color and scopes | partial | CPU color/HDR/scope foundations and COLOR workspace presentation affordances are implemented; backend-fed overlays and GPU parity remain. |

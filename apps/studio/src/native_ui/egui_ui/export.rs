@@ -1,5 +1,5 @@
 //! Export: destinations, the Media File settings and the preview with the
-//! export controls, laid out as in the Slint Export workspace; and the status
+//! export controls, laid out as designed; and the status
 //! line at the bottom of every screen.
 
 use super::widgets::{Action, field, panel_bar, text_elided};

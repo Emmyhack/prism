@@ -1,6 +1,5 @@
 //! Docked panel groups (tabs across the top, the front panel below, a violet
-//! outline on the focused group) and the monitors' scrub bar, as the Slint
-//! `PanelGroup`, `PanelTab` and `SourceRangeBar`.
+//! outline on the focused group) and the monitors' scrub bar, `PanelTab` and `SourceRangeBar`.
 
 use super::theme;
 use super::widgets::{set_context_help, text_elided};
@@ -68,7 +67,7 @@ pub(super) fn panel_group(
         };
         let tab_rect = Rect::from_min_size(pos2(x, strip.top()), vec2(width, TAB_STRIP));
         x += width;
-        // Tabs that do not fit are clipped, as in Slint, and cannot be clicked.
+        // Tabs that do not fit are clipped, and cannot be clicked.
         if tab_rect.left() >= strip.right() {
             continue;
         }

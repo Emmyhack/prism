@@ -1,49 +1,37 @@
 //! Checks for the conventions Studio shares with other editors
 //! (`docs/development/UI_FAMILIARITY.md`). They run inside the offscreen
-//! workspace test, which owns the Slint test platform.
+//! workspace test, which owns the egui test window.
 
+use super::egui_ui::test_window::{TestWindow, clip_centre, lane_point};
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
+use egui::Pos2;
 use prism_commands::Command;
 use prism_core::TrackId;
 use prism_project::TrackKind;
-use slint::Model;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
-use slint::platform::{PointerEventButton, WindowEvent};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-fn click(window: &MinimalSoftwareWindow, x: f32, y: f32, button: PointerEventButton) {
-    let position = slint::LogicalPosition::new(x, y);
-    window.dispatch_event(WindowEvent::PointerMoved { position });
-    window.dispatch_event(WindowEvent::PointerPressed { position, button });
-    window.dispatch_event(WindowEvent::PointerReleased { position, button });
-    draw(window, "TIMELINE_CLICKS");
+/// Draws the window, saving a snapshot when `PRISM_UI_SNAPSHOTS` is set.
+pub(super) fn draw(window: &TestWindow, snapshot: &str) {
+    let drawn = window.draw(snapshot);
+    assert!(drawn.is_ok(), "drawing {snapshot}: {drawn:?}");
 }
 
-pub(super) fn draw(window: &MinimalSoftwareWindow, snapshot: &str) {
-    let (width, height) = (1440_u32, 900_u32);
-    let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
-    window.request_redraw();
-    window.draw_if_needed(|renderer| {
-        renderer.render(buffer.make_mut_slice(), width as usize);
-    });
-    if let Some(directory) = std::env::var_os("PRISM_UI_SNAPSHOTS") {
-        use std::io::Write;
-        let path = std::path::Path::new(&directory).join(format!("{snapshot}-1440.ppm"));
-        if let Ok(mut file) = std::fs::File::create(path) {
-            let _ = write!(file, "P6\n{width} {height}\n255\n");
-            let _ = file.write_all(buffer.as_bytes());
-        }
-    }
+/// The point where `track` (an index in `tracks`) meets sequence `ratio`.
+pub(super) fn lane(window: &TestWindow, ratio: f32, track: usize) -> TestResult<Pos2> {
+    lane_point(&window.probe(), ratio, track).ok_or_else(|| "the timeline is not drawn".into())
 }
 
-/// Real pointer clicks on the timeline: the right-click menu sits above each
-/// clip but must let left clicks through, and opening it must not change the
-/// selection.
+/// The centre of timeline clip `index`.
+pub(super) fn clip_point(window: &TestWindow, index: usize) -> TestResult<Pos2> {
+    clip_centre(&window.probe(), index).ok_or_else(|| format!("clip {index} is not drawn").into())
+}
+
 fn timeline_clicks(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     // Split the single V1 clip in half so the lane holds two clips.
     let depth = runtime.undo.borrow().len();
@@ -57,7 +45,7 @@ fn timeline_clicks(
         "{}",
         ui.get_feedback()
     );
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_inspector_open(true);
@@ -66,25 +54,24 @@ fn timeline_clicks(
     ui.set_timeline_offset(0.0);
     ui.set_selected_clip_index(-1);
     draw(window, "TIMELINE_CLICKS");
-    // At 1440 × 900 the V1 lane spans y 497–533 and the lanes run from
-    // x ≈ 548 to 1383, so the halves meet near x 965 (TIMELINE_CLICKS
-    // snapshot). Clicking each clip's middle also guards against a trim
-    // handle covering it.
-    let (first, second, lane) = (760.0, 1180.0, 515.0);
-    click(window, second, lane, PointerEventButton::Left);
+    // Clicking each clip's middle also guards against a trim handle
+    // covering it.
+    let (first, second) = (clip_point(window, 0)?, clip_point(window, 1)?);
+    window.click(second)?;
     assert_eq!(ui.get_selected_clip_index(), 1, "left click selects a clip");
-    click(window, first, lane, PointerEventButton::Left);
+    window.click(first)?;
     assert_eq!(ui.get_selected_clip_index(), 0);
-    click(window, second, lane, PointerEventButton::Right);
+    window.right_click(second)?;
     assert_eq!(
         ui.get_selected_clip_index(),
         0,
         "opening the menu does not select"
     );
     // Dismiss the menu by clicking empty timeline, then clicks work again.
-    click(window, 700.0, 760.0, PointerEventButton::Left);
+    let (lanes, _) = window.probe().lanes.ok_or("the timeline is not drawn")?;
+    window.click(egui::pos2(lanes.center().x, lanes.bottom() - 20.0))?;
     draw(window, "TIMELINE_CLICKS");
-    click(window, second, lane, PointerEventButton::Left);
+    window.click(second)?;
     assert_eq!(
         ui.get_selected_clip_index(),
         1,
@@ -195,7 +182,7 @@ fn track_names_and_order(ui: &PrismStudio, runtime: &NativeExportRuntime) -> Tes
 pub(super) fn recent_projects(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
     original: &std::path::Path,
     copy: &std::path::Path,
 ) -> TestResult {
@@ -311,29 +298,26 @@ fn add_and_delete_tracks(ui: &PrismStudio, runtime: &NativeExportRuntime) -> Tes
     Ok(())
 }
 
-pub(super) fn drag(window: &MinimalSoftwareWindow, from: (f32, f32), to: (f32, f32)) {
-    let button = PointerEventButton::Left;
-    let start = slint::LogicalPosition::new(from.0, from.1);
-    window.dispatch_event(WindowEvent::PointerMoved { position: start });
-    window.dispatch_event(WindowEvent::PointerPressed {
-        position: start,
-        button,
-    });
-    for step in 1..=4_u8 {
-        let t = f32::from(step) / 4.0;
-        let position =
-            slint::LogicalPosition::new(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-        window.dispatch_event(WindowEvent::PointerMoved { position });
-        if step == 3 {
-            draw(window, "DRAG");
-        }
-    }
-    let end = slint::LogicalPosition::new(to.0, to.1);
-    window.dispatch_event(WindowEvent::PointerReleased {
-        position: end,
-        button,
-    });
+/// `points` of 835-point-wide lanes (the original layout at 1440 × 900), as a
+/// distance across this window's lanes, so a drag covers the same time.
+pub(super) fn across(window: &TestWindow, points: f32) -> TestResult<f32> {
+    let (_, view) = window.probe().lanes.ok_or("the timeline is not drawn")?;
+    Ok(view.width * points / 835.0)
+}
+
+/// The index in `tracks` of the track named `name`.
+pub(super) fn track_named(ui: &PrismStudio, name: &str) -> TestResult<usize> {
+    ui.get_tracks()
+        .iter()
+        .position(|track| track.name.as_str() == name)
+        .ok_or_else(|| format!("no track {name}").into())
+}
+
+/// A real left-button drag, then a redraw.
+pub(super) fn drag(window: &TestWindow, from: Pos2, to: Pos2) -> TestResult {
+    window.drag(from, to)?;
     draw(window, "TIMELINE_CLICKS");
+    Ok(())
 }
 
 /// Which track (by on-screen name) holds the first clip, and its ID.
@@ -359,10 +343,10 @@ fn first_clip_track(runtime: &NativeExportRuntime) -> Option<(String, prism_core
 fn move_clip_between_tracks(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_active_tool("V".into());
@@ -373,8 +357,10 @@ fn move_clip_between_tracks(
     draw(window, "TIMELINE_CLICKS");
     let (track, clip) = first_clip_track(runtime).ok_or("missing clip")?;
     assert_eq!(track, "V1");
-    // V2 is now the top row (y 497-533) and V1 the next (537-573).
-    drag(window, (965.0, 555.0), (965.0, 515.0));
+    // Drag the clip from V1 up onto V2, the new top row.
+    let from = clip_point(window, 0)?;
+    let v2 = lane(window, 0.0, track_named(ui, "V2")?)?;
+    drag(window, from, egui::pos2(from.x, v2.y))?;
     assert_eq!(
         first_clip_track(runtime),
         Some(("V2".to_owned(), clip)),
@@ -411,10 +397,10 @@ fn move_clip_between_tracks(
 fn drag_media_to_timeline(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_browser_tab("Media".into());
@@ -425,11 +411,19 @@ fn drag_media_to_timeline(
     draw(window, "TIMELINE_CLICKS");
     let clips = ui.get_timeline_clips().row_count();
     // Dropped on the Program monitor: nothing changes.
-    drag(window, (120.0, 519.0), (1000.0, 250.0));
+    let media = window
+        .probe()
+        .media_rows
+        .first()
+        .copied()
+        .ok_or("no media row")?
+        .center();
+    let program = window.probe().program.ok_or("no Program monitor")?.center();
+    drag(window, media, program)?;
     assert_eq!(ui.get_timeline_clips().row_count(), clips);
     assert_eq!(ui.get_dragging_media(), -1);
-    // Dropped on V2 (the top row, y 497-533) near the start.
-    drag(window, (120.0, 519.0), (560.0, 515.0));
+    // Dropped on V2 (the top row) near the start.
+    drag(window, media, lane(window, 0.015, track_named(ui, "V2")?)?)?;
     assert!(
         ui.get_feedback().contains("Placed"),
         "{}",
@@ -464,10 +458,10 @@ fn drag_media_to_timeline(
 fn ripple_edit_tool(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_snap_enabled(false);
@@ -500,8 +494,15 @@ fn ripple_edit_tool(
     };
     assert_eq!(pieces(runtime), [(0.0, 0.5), (0.5, 0.5)]);
     draw(window, "TIMELINE_CLICKS");
-    // The cut is at x ≈ 965; drag the first clip's end 140 px (about 1/6 s) left.
-    drag(window, (962.0, 515.0), (822.0, 515.0));
+    // The cut is halfway; drag the first clip's end (its trim handle, just
+    // left of the cut) a sixth of the lanes left.
+    let cut = lane(window, 0.5, track_named(ui, "V1")?)?;
+    let from = egui::pos2(cut.x - 3.0, cut.y);
+    drag(
+        window,
+        from,
+        egui::pos2(from.x - across(window, 140.0)?, from.y),
+    )?;
     let after = pieces(runtime);
     assert_eq!(after.len(), 2, "{}", ui.get_feedback());
     let (first, second) = (after[0], after[1]);
@@ -630,10 +631,10 @@ fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
 fn track_select_forward(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_snap_enabled(false);
@@ -664,8 +665,14 @@ fn track_select_forward(
     assert!(ui.invoke_edit_shortcut("a".into(), false, false, false));
     assert_eq!(ui.get_active_tool(), "A");
     draw(window, "TIMELINE_CLICKS");
-    // The middle piece spans x ≈ 757-965; drag it 84 px (about 0.1 s) right.
-    drag(window, (861.0, 515.0), (945.0, 515.0));
+    // Drag the middle piece (from 0.25 to 0.5 of the sequence) right by
+    // about a tenth of the lanes.
+    let from = lane(window, 0.375, track_named(ui, "V1")?)?;
+    drag(
+        window,
+        from,
+        egui::pos2(from.x + across(window, 84.0)?, from.y),
+    )?;
     let after = starts(runtime);
     assert!(
         (after[0] - before[0]).abs() < 1e-9,
@@ -693,8 +700,8 @@ fn track_select_forward(
 
 /// Hand (H): dragging the timeline, even over a clip, pans the view and
 /// leaves the project untouched.
-fn hand_tool(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &MinimalSoftwareWindow) {
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+fn hand_tool(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_timeline_zoom(2.0);
     ui.set_timeline_offset(0.25);
@@ -706,8 +713,14 @@ fn hand_tool(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &MinimalSo
     assert!(ui.invoke_edit_shortcut("h".into(), false, false, false));
     assert_eq!(ui.get_active_tool(), "H");
     draw(window, "TIMELINE_CLICKS");
-    // Drag 200 px left across the clip: the view moves later in the sequence.
-    drag(window, (1100.0, 515.0), (900.0, 515.0));
+    // Drag a quarter of the lanes left across the clip: the view moves later
+    // in the sequence.
+    let from = lane(window, 0.661, track_named(ui, "V1")?)?;
+    drag(
+        window,
+        from,
+        egui::pos2(from.x - across(window, 200.0)?, from.y),
+    )?;
     let offset = ui.get_timeline_offset();
     assert!(offset > 0.3 && offset < 0.45, "panned to {offset}");
     assert_eq!(
@@ -722,12 +735,13 @@ fn hand_tool(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &MinimalSo
     ui.set_active_tool("V".into());
     ui.set_timeline_zoom(1.0);
     ui.set_timeline_offset(0.0);
+    Ok(())
 }
 
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     timeline_clicks(ui, runtime, window)?;
     add_and_delete_tracks(ui, runtime)?;
@@ -737,7 +751,7 @@ pub(super) fn exercise(
     sequence_in_out_lift_extract(ui, runtime)?;
     jkl_shuttle(ui, runtime)?;
     track_select_forward(ui, runtime, window)?;
-    hand_tool(ui, runtime, window);
+    hand_tool(ui, runtime, window)?;
     super::speed_tests::exercise(ui, runtime, window)?;
     super::marquee_tests::exercise(ui, runtime, window)?;
     super::paste_attributes_tests::exercise(ui, runtime, window)?;

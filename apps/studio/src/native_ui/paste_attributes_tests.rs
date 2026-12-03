@@ -1,10 +1,10 @@
 //! Edit › Paste Attributes in Studio. Runs inside the offscreen workspace
 //! test on its single one-second V1 clip, split in two here.
 
+use super::egui_ui::test_window::TestWindow;
 use super::familiarity_tests::draw;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_project::ClipTransform;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -27,7 +27,7 @@ fn transforms(runtime: &NativeExportRuntime) -> Vec<ClipTransform> {
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let clipboard = runtime.clipboard.borrow().clone();

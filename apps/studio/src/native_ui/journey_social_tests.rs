@@ -8,7 +8,7 @@ use super::journey_tests::{
     TestResult, clip_at, export_with_preset, fresh_session, key, make, probe_seconds, run, seconds,
     select, sequence_seconds, tools,
 };
-use slint::Model;
+use super::toolkit::Model;
 use std::path::Path;
 use std::process::Command as Process;
 

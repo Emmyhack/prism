@@ -23,6 +23,7 @@ fn studio() -> TestResult<Studio> {
         runtime,
         icons: Icons::default(),
         textures: super::textures::Textures::default(),
+        probe: RefCell::default(),
     })
 }
 
@@ -311,7 +312,7 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
     click(&mut screen, &studio, 760.0, 325.0 - MENU)?;
     assert!(!studio.ui.get_speed_dialog_open(), "Cancel closes it");
 
-    // Every attribute starts ticked, as in Slint; with none ticked OK is off.
+    // Every attribute starts ticked; with none ticked OK is off.
     studio.ui.set_paste_attributes_open(true);
     studio.ui.set_paste_attributes_motion(false);
     studio.ui.set_paste_attributes_keyframes(false);

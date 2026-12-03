@@ -1,5 +1,4 @@
-//! Studio's shared controls, drawn to match the Slint `widgets.slint`
-//! versions: the `Action` button, the text `field` and the `empty_state`.
+//! Studio's shared controls, in Studio's style: the `Action` button, the text `field` and the `empty_state`.
 
 use super::icons::Icons;
 use super::theme;
@@ -282,6 +281,31 @@ pub(super) fn field(
     search: bool,
     width: f32,
 ) -> Response {
+    field_with(ui, icons, text, placeholder, search, width, false)
+}
+
+/// A field that keeps focus when Tab is pressed (Commands' search).
+pub(super) fn field_locked(
+    ui: &mut Ui,
+    icons: &Icons,
+    text: &mut String,
+    placeholder: &str,
+    search: bool,
+    width: f32,
+) -> Response {
+    field_with(ui, icons, text, placeholder, search, width, true)
+}
+
+#[allow(clippy::fn_params_excessive_bools)]
+fn field_with(
+    ui: &mut Ui,
+    icons: &Icons,
+    text: &mut String,
+    placeholder: &str,
+    search: bool,
+    width: f32,
+    lock_focus: bool,
+) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
     let painter = ui.painter().clone();
     let background = painter.add(egui::Shape::Noop);
@@ -293,6 +317,7 @@ pub(super) fn field(
     let response = ui.put(
         edit_rect,
         egui::TextEdit::singleline(text)
+            .lock_focus(lock_focus)
             .hint_text(egui::RichText::new(placeholder).color(theme::TEXT_FAINT))
             .frame(egui::Frame::NONE)
             .font(theme::font(12.0))
@@ -349,7 +374,7 @@ pub(super) fn empty_state(ui: &Ui, rect: Rect, heading: &str, detail: &str) {
 }
 
 /// One line of `text` with its left edge at `left` and vertically centred on
-/// `centre_y`, cut with "…" to fit `max_width`, as Slint's `overflow: elide`.
+/// `centre_y`, cut with "…" to fit `max_width`.
 pub(super) fn text_elided(
     painter: &egui::Painter,
     left: f32,
@@ -372,7 +397,7 @@ pub(super) fn text_elided(
 }
 
 /// A 30-point panel title bar: bold title at the left, `detail` at the
-/// right, a divider below, as the Slint `PanelBar`.
+/// right, a divider below, as the old `PanelBar`.
 pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
     let painter = ui.painter();
     painter.hline(
@@ -402,8 +427,7 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
     );
 }
 
-/// Records `text` as the hover help the status line shows next frame, as
-/// the Slint `ContextHelp` global.
+/// Records `text` as the hover help the status line shows next frame.
 pub(super) fn set_context_help(ctx: &egui::Context, text: &str) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new(CONTEXT_HELP_NEXT), text.to_owned()));
 }

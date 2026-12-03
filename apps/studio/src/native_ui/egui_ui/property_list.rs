@@ -1,4 +1,4 @@
-//! Property-list controls for Effect Controls, as in `widgets.slint`:
+//! Property-list controls for Effect Controls, in Studio's style:
 //! twirl-down sections with an fx badge and reset, indented label/value
 //! rows, violet value fields that apply on Return or when they lose focus
 //! after an edit, frame-nudge buttons, group labels and small notes.
@@ -314,8 +314,7 @@ pub(super) fn buttons(
 }
 
 /// A value field bound to a Studio property: typing writes the property and
-/// Return (or leaving the field after an edit) runs `$command`, as
-/// `text <=> root.x; accepted => { root.command-invoked(...) }` in Slint.
+/// Return (or leaving the field after an edit) runs `$command`.
 macro_rules! bind {
     ($studio:expr, $ui:expr, $get:ident, $set:ident, $enabled:expr, $command:expr) => {{
         let edit = $crate::native_ui::egui_ui::property_list::value_field(

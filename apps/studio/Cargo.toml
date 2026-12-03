@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-build = "build.rs"
 
 [dependencies]
 prism-audio = { path = "../../crates/prism-audio" }
@@ -25,28 +24,14 @@ rfd = "0.17.2"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-slint = { version = "1.18.1", optional = true }
-eframe = { version = "0.35.0", optional = true, default-features = false, features = ["accesskit", "wgpu", "wayland", "x11"] }
-egui = { version = "0.35.0", optional = true, default-features = false }
-# Already shipped inside Slint; the egui build draws the same SVG icons with it.
-resvg = { version = "0.48.1", optional = true, default-features = false }
+eframe = { version = "0.35.0", default-features = false, features = ["accesskit", "wgpu", "wayland", "x11"] }
+egui = { version = "0.35.0", default-features = false }
+# Draws Studio's SVG icons (docs/decisions/ADR-015-egui.md).
+resvg = { version = "0.48.1", default-features = false }
 thiserror.workspace = true
 
-[build-dependencies]
-slint-build = { version = "1.18.1", optional = true }
-
-# The UI toolkit (docs/decisions/ADR-015-egui.md). Slint is the default until
-# the egui port is complete; build the egui front end with
-# `--no-default-features --features egui-ui`.
-[features]
-default = ["slint-ui"]
-slint-ui = ["dep:slint", "dep:slint-build"]
-egui-ui = ["dep:eframe", "dep:egui", "dep:resvg"]
-
 [lints.rust]
-# Slint's generated item-tree code contains audited unsafe implementation
-# details. Hand-written Prism code remains free of unsafe blocks.
-unsafe_code = "allow"
+unsafe_code = "forbid"
 missing_docs = "warn"
 
 [lints.clippy]

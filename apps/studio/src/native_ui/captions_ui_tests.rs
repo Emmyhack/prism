@@ -1,10 +1,10 @@
 //! The Captions panel in Studio. Runs inside the offscreen workspace test.
 
+use super::egui_ui::test_window::TestWindow;
 use super::familiarity_tests::draw;
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio, program_preview_target};
 use prism_timeline::RationalTime;
-use slint::Model;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -37,7 +37,7 @@ fn captions(runtime: &NativeExportRuntime) -> Vec<(f64, f64, String)> {
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let folder = std::env::temp_dir().join(format!("prism-captions-ui-{}", std::process::id()));

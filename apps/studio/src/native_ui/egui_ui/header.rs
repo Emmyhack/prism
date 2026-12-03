@@ -1,6 +1,6 @@
 //! The 40-point header across every screen: the Prism mark, Home, the
 //! Import / Edit / Export modes, the project name, and Commands, Workspaces
-//! and Progress at the right. Laid out as in the Slint header.
+//! and Progress at the right.
 
 use super::widgets::Action;
 use super::{Studio, theme};
