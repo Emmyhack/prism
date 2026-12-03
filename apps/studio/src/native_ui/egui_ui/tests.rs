@@ -19,6 +19,7 @@ fn studio() -> TestResult<Studio> {
         ui,
         runtime,
         icons: Icons::default(),
+        textures: super::textures::Textures::default(),
     })
 }
 
@@ -158,5 +159,59 @@ fn keys_reach_commands_unless_a_field_is_typing() -> TestResult {
     assert!(studio.ui.get_palette_open());
     assert!(studio.key_pressed(egui::Key::Escape, egui::Modifiers::NONE, false));
     assert!(!studio.ui.get_palette_open());
+    Ok(())
+}
+
+#[test]
+fn import_shows_thumbnails_and_selects_and_sorts_on_click() -> TestResult {
+    let studio = studio()?;
+    let selected = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&selected);
+    studio
+        .ui
+        .on_media_selected(move |index| sink.borrow_mut().push(index));
+    let filters = Rc::new(RefCell::new(0));
+    let count = Rc::clone(&filters);
+    studio
+        .ui
+        .on_filter_changed(move || *count.borrow_mut() += 1);
+    // A solid violet 16 × 9 thumbnail.
+    let thumbnail = toolkit::rgba_image(&[0x92, 0x85, 0xf5, 0xff].repeat(16 * 9), 16, 9);
+    studio.ui.set_media_count(2);
+    studio.ui.set_media_cards(toolkit::list(vec![
+        crate::native_ui::MediaCard {
+            index: 0,
+            name: "interview.mp4".into(),
+            frame: thumbnail,
+            has_frame: true,
+            file_size: "12 MB".into(),
+            uses: 1,
+            ..Default::default()
+        },
+        crate::native_ui::MediaCard {
+            index: 1,
+            name: "broll.mp4".into(),
+            status: "Offline".into(),
+            offline: true,
+            ..Default::default()
+        },
+    ]));
+    studio.ui.set_active_workspace("IMPORT".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "IMPORT");
+    assert_eq!(
+        pixel(&image, 300.0, 150.0),
+        theme::ACCENT,
+        "the thumbnail is drawn"
+    );
+    assert_eq!(pixel(&image, 100.0, 400.0), theme::PANEL);
+
+    click(&mut screen, &studio, 300.0, 150.0)?;
+    assert_eq!(selected.borrow().as_slice(), [0]);
+    assert_eq!(studio.ui.get_selected_media().as_str(), "interview.mp4");
+    click(&mut screen, &studio, 808.0, 63.0)?;
+    assert_eq!(studio.ui.get_media_sort(), 1);
+    assert_eq!(*filters.borrow(), 1);
     Ok(())
 }

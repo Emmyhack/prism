@@ -58,6 +58,10 @@ each, keeping Studio working on `main` throughout:
   wgpu texture with no window, so tests click real pointer positions and
   check pixels (`PRISM_UI_SNAPSHOTS` saves `<name>-egui.ppm`), as the Slint
   software renderer allowed.
+- Stage 3, Import (done): sources, the media grid (thumbnails uploaded once
+  as textures and freed when no longer held, selection, the media
+  right-click menu, sort, filter and search) and import settings, as in
+  Slint. The grid is shared with the Project panel to come.
 
 ## Consequences
 

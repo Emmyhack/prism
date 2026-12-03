@@ -5,6 +5,7 @@ use egui::{Color32, FontFamily, FontId};
 use std::sync::Arc;
 
 pub(super) const GUTTER: Color32 = Color32::from_rgb(0x17, 0x17, 0x1b);
+pub(super) const WELL: Color32 = Color32::from_rgb(0x0b, 0x0b, 0x0f);
 pub(super) const PANEL: Color32 = Color32::from_rgb(0x20, 0x20, 0x26);
 pub(super) const HEADER: Color32 = Color32::from_rgb(0x22, 0x22, 0x27);
 pub(super) const RAISED: Color32 = Color32::from_rgb(0x29, 0x29, 0x2f);
