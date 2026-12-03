@@ -1,6 +1,7 @@
 //! Authoritative in-memory project model, independent of persistence formats.
 
 mod audio;
+mod captions;
 mod holds;
 mod links;
 mod multicam;
@@ -10,6 +11,7 @@ mod sync_lock;
 mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
+pub use captions::Caption;
 pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
@@ -141,6 +143,7 @@ pub struct Project {
     sync_off_tracks: BTreeSet<TrackId>,
     source_markers: BTreeMap<MarkerId, SourceMarker>,
     clip_holds: BTreeMap<ClipId, RationalTime>,
+    captions: BTreeMap<SequenceId, Vec<Caption>>,
     revision: u64,
 }
 
@@ -162,6 +165,7 @@ impl Project {
             sync_off_tracks: BTreeSet::new(),
             source_markers: BTreeMap::new(),
             clip_holds: BTreeMap::new(),
+            captions: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -193,6 +197,7 @@ impl Project {
             sync_off_tracks: state.sync_off_tracks,
             source_markers: state.source_markers,
             clip_holds: state.clip_holds,
+            captions: state.captions,
             revision: state.revision,
         };
         project.validate()?;
@@ -469,6 +474,7 @@ impl Project {
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
         self.validate_clip_holds()?;
+        self.validate_captions()?;
         self.validate_audio()
     }
 }
@@ -693,6 +699,8 @@ pub struct RestoredProject {
     pub source_markers: BTreeMap<MarkerId, SourceMarker>,
     /// Held source frames keyed by video clip.
     pub clip_holds: BTreeMap<ClipId, RationalTime>,
+    /// Captions keyed by sequence, in time order.
+    pub captions: BTreeMap<SequenceId, Vec<Caption>>,
 }
 
 /// A nondestructive reference to source media.
@@ -1108,6 +1116,12 @@ pub enum ProjectValidationError {
     /// An audio mix control is orphaned or out of range.
     #[error("invalid audio control: {reason}")]
     InvalidAudio {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A caption is orphaned, invalid or overlaps another.
+    #[error("invalid caption: {reason}")]
+    InvalidCaption {
         /// Which rule failed.
         reason: &'static str,
     },

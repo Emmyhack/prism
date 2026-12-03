@@ -87,6 +87,12 @@ pub enum CommandError {
         "a sync-locked track has a clip in the deleted range; delete it too or turn off that track's sync-lock"
     )]
     SyncLockedClipInRange,
+    /// A caption is invalid or would overlap another.
+    #[error("invalid caption: {0}")]
+    InvalidCaption(&'static str),
+    /// The caption does not exist.
+    #[error("caption does not exist")]
+    CaptionNotFound,
     /// A frame hold targets a non-video clip or a negative time.
     #[error("invalid frame hold: {0}")]
     InvalidClipHold(&'static str),

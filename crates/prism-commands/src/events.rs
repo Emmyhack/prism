@@ -1,6 +1,6 @@
 //! Events the command engine emits after successful state transitions.
 
-use super::{AudioEvent, SourceMarkerEvent};
+use super::{AudioEvent, CaptionEvent, SourceMarkerEvent};
 use prism_core::{
     ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId,
 };
@@ -146,6 +146,8 @@ pub enum Event {
     AudioChanged(AudioEvent),
     /// A clip marker on source media changed.
     SourceMarkerChanged(SourceMarkerEvent),
+    /// A sequence's captions changed.
+    CaptionChanged(CaptionEvent),
     /// A track mute state changed.
     TrackMuteChanged {
         /// Track whose mute state changed.

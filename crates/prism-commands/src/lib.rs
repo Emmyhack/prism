@@ -229,6 +229,8 @@ pub enum Command {
     Audio(AudioCommand),
     /// Adds, renames or deletes a clip marker on source media.
     SourceMarker(SourceMarkerCommand),
+    /// Adds, updates, deletes or replaces captions.
+    Caption(CaptionCommand),
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -814,6 +816,7 @@ impl CommandEngine {
             } => set_track_visible(project, sequence_id, track_id, visible),
             Command::Audio(command) => audio::apply(project, command),
             Command::SourceMarker(command) => source_markers::apply(project, command),
+            Command::Caption(command) => captions::apply(project, command),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,
@@ -1118,6 +1121,7 @@ impl CommandEngine {
 }
 
 mod audio;
+mod captions;
 mod clipboard;
 mod edits;
 mod error;
@@ -1136,6 +1140,7 @@ mod undo;
 pub use undo::{TransactionOutcome, UndoRecord};
 
 pub use audio::{AudioCommand, AudioEvent};
+pub use captions::{CaptionCommand, CaptionEvent};
 use ripple::ripple_trim;
 pub use ripple::{ClipEdge, ripple_tracks};
 pub use source_markers::{SourceMarkerCommand, SourceMarkerEvent};
@@ -1164,6 +1169,8 @@ use operations::{
 
 #[cfg(test)]
 mod audio_tests;
+#[cfg(test)]
+mod caption_tests;
 #[cfg(test)]
 mod clip_source_tests;
 #[cfg(test)]
