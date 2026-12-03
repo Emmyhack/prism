@@ -1,0 +1,134 @@
+//! Captions at export (`docs/QUESTIONS.md`, "Captions"): burned into the
+//! picture as timed overlays like titles, written beside the video as a
+//! sidecar `.srt`, or both.
+
+use super::ExportError;
+use prism_core::TitleId;
+use prism_project::{Caption, RgbaColor, Title, TitleAlignment, TitleFontWeight, write_srt};
+use prism_render::{CpuFrame, render_titles};
+use prism_timeline::RationalTime;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+/// How an export carries the sequence's captions.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CaptionExport {
+    /// Draw captions into the picture.
+    pub burn_in: bool,
+    /// Write the captions as an `.srt` file beside the video.
+    pub sidecar: bool,
+}
+
+/// Where the sidecar for `output` goes: the same name with `.srt`.
+#[must_use]
+pub fn sidecar_path(output: &Path) -> PathBuf {
+    output.with_extension("srt")
+}
+
+/// Refuses an export whose sidecar would replace an existing file; called
+/// before any work starts.
+pub(super) fn check_sidecar(options: CaptionExport, output: &Path) -> Result<(), ExportError> {
+    let path = sidecar_path(output);
+    if options.sidecar && path.exists() {
+        return Err(ExportError::SidecarExists(path));
+    }
+    Ok(())
+}
+
+/// Writes the sidecar after the video is in place; never replaces a file.
+pub(super) fn write_sidecar(captions: &[Caption], output: &Path) -> Result<PathBuf, ExportError> {
+    let path = sidecar_path(output);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                ExportError::SidecarExists(path.clone())
+            } else {
+                ExportError::Io(error)
+            }
+        })?;
+    file.write_all(write_srt(captions).as_bytes())
+        .map_err(ExportError::Io)?;
+    Ok(path)
+}
+
+/// Caption text height as a share of the frame height.
+const TEXT_HEIGHT: f32 = 0.05;
+
+/// The title a caption is drawn as: white bold text on a translucent black
+/// box, centred at the bottom of the title-safe area, sized to the frame.
+fn caption_title(text: &str, frame_height: usize) -> Title {
+    #[allow(clippy::cast_precision_loss)]
+    let height = frame_height as f32;
+    Title {
+        id: TitleId::new(),
+        text: text.to_owned(),
+        font_family: "Inter".to_owned(),
+        font_size: (height * TEXT_HEIGHT).max(12.0),
+        font_weight: TitleFontWeight::Bold,
+        alignment: TitleAlignment::Center,
+        fill: RgbaColor {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        },
+        stroke: None,
+        background: Some(RgbaColor {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 0.6,
+        }),
+        start: RationalTime::ZERO,
+        duration: RationalTime::from_integer(1),
+    }
+}
+
+/// One caption drawn onto a transparent frame of the export size.
+pub(super) fn caption_layer(
+    caption: &Caption,
+    width: usize,
+    height: usize,
+) -> Result<CpuFrame, ExportError> {
+    let mut frame =
+        CpuFrame::transparent(width, height).map_err(|_| ExportError::InvalidVideoSettings)?;
+    let title = caption_title(&caption.text, height);
+    render_titles(&mut frame, std::slice::from_ref(&title), RationalTime::ZERO)?;
+    Ok(frame)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prism_core::CaptionId;
+
+    /// Rows that hold any caption pixel.
+    fn drawn_rows(frame: &CpuFrame) -> Vec<usize> {
+        (0..frame.height)
+            .filter(|y| (0..frame.width).any(|x| frame.pixels[y * frame.width + x].alpha > 0.0))
+            .collect()
+    }
+
+    fn caption(text: &str) -> Caption {
+        Caption {
+            id: CaptionId::new(),
+            start: RationalTime::ZERO,
+            duration: RationalTime::from_integer(1),
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn captions_sit_in_the_lower_part_of_the_frame() -> Result<(), Box<dyn std::error::Error>> {
+        let frame = caption_layer(&caption("Hello there"), 320, 180)?;
+        let rows = drawn_rows(&frame);
+        let first = rows.first().copied().ok_or("nothing drawn")?;
+        assert!(first > 180 * 2 / 3, "starts in the lower third: {first}");
+        let two = caption_layer(&caption("Hello\nthere"), 320, 180)?;
+        assert!(drawn_rows(&two).len() > rows.len(), "two lines are taller");
+        Ok(())
+    }
+}
