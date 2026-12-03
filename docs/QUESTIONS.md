@@ -652,3 +652,34 @@ Order of work, one PR each: (1) model, storage and engine commands; (2) SRT
 reading and writing; (3) export (burn-in and sidecar); (4) Studio (a Captions
 panel, a caption lane, Import/Export SRT); (5) scripting.
 
+
+## Video effects
+
+Resolved 2026-12-03: the user chose the recommended scope for the first
+effects browser:
+
+1. **Effects.** Five video effects: Basic Colour (exposure in stops -4 to 4;
+   contrast, saturation, temperature and tint each -1 to 1, 0 unchanged),
+   Gaussian Blur (radius 0 to 100 sequence-frame pixels), Sharpen (0 to 3),
+   Black & White (no settings) and Vignette (0 to 1).
+2. **Static settings.** One value per setting for the whole clip.
+   Keyframing effect settings is a later step.
+3. **Video only.** Audio effects are a separate feature.
+
+Decisions taken with them (Prism's existing rules, so no new choices were
+needed):
+
+- **Model.** Each video clip may carry an ordered stack of up to 16 effects,
+  each with an on/off (bypass) switch, kept beside the clip like keyframes
+  and holds (storage schema v20). Split, duplicate, copy and paste, and the
+  tail of an Insert cut carry the stack; deleting a clip drops it. Effects
+  are refused on audio clips.
+- **One command.** `SetClipEffects` replaces a clip's whole stack, so apply,
+  reorder, bypass, reset and remove are each one undoable step.
+- **Order.** Effects apply to the clip's source picture in stack order,
+  before its motion (position, scale, rotation, crop, opacity), so a blur or
+  vignette follows the clip's own frame, not the sequence frame.
+
+Order of work, one PR each: (1) model, storage and engine command; (2)
+export; (3) Program preview and playback; (4) Studio (an Effects browser and
+the stack in Effect Controls); (5) scripting.

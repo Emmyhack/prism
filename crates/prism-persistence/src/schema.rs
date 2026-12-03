@@ -2,6 +2,7 @@
 
 use super::audio::AUDIO_TABLES;
 use super::captions::CAPTION_TABLE;
+use super::effects::CLIP_EFFECT_TABLE;
 use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
 use super::source_markers::SOURCE_MARKER_TABLE;
@@ -127,7 +128,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(SOURCE_MARKER_TABLE)?;
     connection.execute_batch(CLIP_HOLD_TABLE)?;
     connection.execute_batch(CAPTION_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 19;")?;
+    connection.execute_batch(CLIP_EFFECT_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 20;")?;
     Ok(())
 }
 
@@ -320,6 +322,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Captions: existing projects have none; the table starts empty.
         connection.execute_batch(CAPTION_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 19;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 19 {
+        // Video effects: existing clips have none; the table starts empty.
+        connection.execute_batch(CLIP_EFFECT_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 20;")?;
     }
     Ok(())
 }

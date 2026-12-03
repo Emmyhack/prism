@@ -1,0 +1,40 @@
+//! Video clip effects (`docs/QUESTIONS.md`, "Video effects"). One command
+//! replaces a clip's whole stack, so applying, reordering, bypassing,
+//! resetting and removing are each one undoable step.
+
+use super::operations::{ensure_track_editable, find_track_mut};
+use super::{CommandError, Event};
+use prism_core::{ClipId, SequenceId, TrackId};
+use prism_project::{MAX_CLIP_EFFECTS, Project, TrackKind, VideoEffect};
+
+/// Replaces a video clip's effects; an empty list removes them.
+pub(super) fn set_clip_effects(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    effects: Vec<VideoEffect>,
+) -> Result<Event, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    if track.kind != TrackKind::Video {
+        return Err(CommandError::InvalidClipEffects(
+            "effects apply to video clips",
+        ));
+    }
+    if !track.clips.iter().any(|clip| clip.id == clip_id) {
+        return Err(CommandError::ClipNotFound);
+    }
+    if effects.len() > MAX_CLIP_EFFECTS {
+        return Err(CommandError::InvalidClipEffects(
+            "a clip can carry at most 16 effects",
+        ));
+    }
+    if effects.iter().any(|effect| !effect.kind.is_valid()) {
+        return Err(CommandError::InvalidClipEffects(
+            "an effect setting is out of range",
+        ));
+    }
+    project.set_clip_effects(clip_id, effects);
+    Ok(Event::ClipEffectsChanged { id: clip_id })
+}

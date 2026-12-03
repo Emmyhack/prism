@@ -2,6 +2,7 @@
 
 mod audio;
 mod captions;
+mod effects;
 mod holds;
 mod links;
 mod multicam;
@@ -13,6 +14,7 @@ mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
 pub use captions::Caption;
+pub use effects::{MAX_CLIP_EFFECTS, VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
@@ -146,6 +148,7 @@ pub struct Project {
     source_markers: BTreeMap<MarkerId, SourceMarker>,
     clip_holds: BTreeMap<ClipId, RationalTime>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
+    clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     revision: u64,
 }
 
@@ -168,6 +171,7 @@ impl Project {
             source_markers: BTreeMap::new(),
             clip_holds: BTreeMap::new(),
             captions: BTreeMap::new(),
+            clip_effects: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -200,6 +204,7 @@ impl Project {
             source_markers: state.source_markers,
             clip_holds: state.clip_holds,
             captions: state.captions,
+            clip_effects: state.clip_effects,
             revision: state.revision,
         };
         project.validate()?;
@@ -476,6 +481,7 @@ impl Project {
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
         self.validate_clip_holds()?;
+        self.validate_clip_effects()?;
         self.validate_captions()?;
         self.validate_audio()
     }
@@ -703,6 +709,8 @@ pub struct RestoredProject {
     pub clip_holds: BTreeMap<ClipId, RationalTime>,
     /// Captions keyed by sequence, in time order.
     pub captions: BTreeMap<SequenceId, Vec<Caption>>,
+    /// Video effect stacks keyed by clip, in the order they apply.
+    pub clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
 }
 
 /// A nondestructive reference to source media.
@@ -1130,6 +1138,12 @@ pub enum ProjectValidationError {
     /// A frame hold is orphaned or invalid.
     #[error("invalid frame hold: {reason}")]
     InvalidClipHold {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A clip's effects are orphaned or invalid.
+    #[error("invalid clip effects: {reason}")]
+    InvalidClipEffects {
         /// Which rule failed.
         reason: &'static str,
     },
