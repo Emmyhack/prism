@@ -245,6 +245,9 @@ impl<'a> Action<'a> {
                 StrokeKind::Inside,
             );
         }
+        if hovered && let Some(hint) = &self.hint {
+            set_context_help(ui.ctx(), hint);
+        }
         let tooltip = self
             .hint
             .or_else(|| self.icon_only.then(|| self.label.to_owned()));
@@ -268,7 +271,7 @@ pub(super) fn field(
     let (rect, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
     let painter = ui.painter().clone();
     let background = painter.add(egui::Shape::Noop);
-    let inner_left = if search { 28.0 } else { 8.0 };
+    let inner_left = if search { 26.0 } else { 7.0 };
     let edit_rect = Rect::from_min_max(
         egui::pos2(rect.left() + inner_left, rect.top() + 2.0),
         egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
@@ -284,14 +287,12 @@ pub(super) fn field(
     );
     let border = if response.has_focus() {
         theme::ACCENT
-    } else if response.hovered() {
-        theme::BORDER
     } else {
-        Color32::from_rgb(0x3b, 0x3b, 0x43)
+        theme::BORDER
     };
     painter.set(
         background,
-        egui::Shape::rect_filled(rect, CornerRadius::same(3), theme::GUTTER),
+        egui::Shape::rect_filled(rect, CornerRadius::same(3), theme::SUNKEN),
     );
     painter.rect_stroke(
         rect,
@@ -303,7 +304,7 @@ pub(super) fn field(
         painter.image(
             texture.id(),
             Rect::from_min_size(
-                egui::pos2(rect.left() + 8.0, rect.center().y - 7.0),
+                egui::pos2(rect.left() + 7.0, rect.center().y - 7.0),
                 vec2(14.0, 14.0),
             ),
             Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
@@ -321,15 +322,15 @@ pub(super) fn empty_state(ui: &Ui, rect: Rect, heading: &str, detail: &str) {
         centre - vec2(0.0, 10.0),
         Align2::CENTER_CENTER,
         heading,
-        theme::bold(13.0),
-        theme::TEXT,
+        theme::font(13.0),
+        theme::TEXT_DIM,
     );
     painter.text(
         centre + vec2(0.0, 10.0),
         Align2::CENTER_CENTER,
         detail,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::TEXT_FAINT,
     );
 }
 
@@ -354,4 +355,51 @@ pub(super) fn text_elided(
     let galley = painter.layout_job(job);
     let top = centre_y - galley.size().y / 2.0;
     painter.galley(egui::pos2(left, top), galley, colour);
+}
+
+/// A 30-point panel title bar: bold title at the left, `detail` at the
+/// right, a divider below, as the Slint `PanelBar`.
+pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
+    let painter = ui.painter();
+    painter.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme::DIVIDER),
+    );
+    let detail_width = painter
+        .layout_no_wrap(detail.to_owned(), theme::font(11.0), theme::TEXT_DIM)
+        .size()
+        .x;
+    painter.text(
+        egui::pos2(rect.right() - 10.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        detail,
+        theme::font(11.0),
+        theme::TEXT_DIM,
+    );
+    text_elided(
+        painter,
+        rect.left() + 10.0,
+        rect.center().y,
+        title,
+        theme::bold(12.0),
+        theme::TEXT_STRONG,
+        rect.width() - 20.0 - detail_width,
+    );
+}
+
+/// Records `text` as the hover help the status line shows next frame, as
+/// the Slint `ContextHelp` global.
+pub(super) fn set_context_help(ctx: &egui::Context, text: &str) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(CONTEXT_HELP_NEXT), text.to_owned()));
+}
+
+const CONTEXT_HELP_NEXT: &str = "prism-context-help-next";
+
+/// The hover help recorded during the last frame, clearing it for this one.
+pub(super) fn take_context_help(ctx: &egui::Context) -> String {
+    ctx.data_mut(|data| {
+        data.remove_temp::<String>(egui::Id::new(CONTEXT_HELP_NEXT))
+            .unwrap_or_default()
+    })
 }
