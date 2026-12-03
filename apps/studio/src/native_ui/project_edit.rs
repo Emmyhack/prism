@@ -669,6 +669,22 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
             ui.set_feedback(error.into());
         }
     });
+    let weak = ui.as_weak();
+    ui.on_effect_search(move |query| {
+        if let Some(ui) = weak.upgrade() {
+            NativeExportRuntime::search_effects(&ui, query.as_str());
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
+    ui.on_effect_edit(move |index, setting, value| {
+        if let Some(ui) = weak.upgrade()
+            && let Err(error) = handler.edit_effect(&ui, index, setting, value.as_str())
+        {
+            ui.set_feedback(error.into());
+        }
+    });
+    NativeExportRuntime::search_effects(ui, "");
     refresh_shortcuts(ui);
 }
 

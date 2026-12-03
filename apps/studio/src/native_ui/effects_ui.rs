@@ -1,0 +1,330 @@
+//! Video effects in Studio (`docs/QUESTIONS.md`, "Video effects"): the
+//! Effects browser and the selected clip's stack in Effect Controls. Every
+//! change replaces the clip's stack through `SetClipEffects`, so each is one
+//! undoable step.
+
+use super::{
+    EffectCatalogItem, EffectItem, EffectParam, NativeExportRuntime, PrismStudio, selection,
+};
+use prism_commands::{ClipRef, Command};
+use prism_core::SequenceId;
+use prism_project::{Project, TrackKind, VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
+
+/// What each effect does, for the browser.
+fn detail(kind: &VideoEffectKind) -> &'static str {
+    match kind {
+        VideoEffectKind::BasicColor { .. } => "Exposure, contrast, saturation, temperature, tint",
+        VideoEffectKind::GaussianBlur { .. } => "Softens the picture",
+        VideoEffectKind::Sharpen { .. } => "Crisps edges and detail",
+        VideoEffectKind::BlackAndWhite => "Removes all colour",
+        VideoEffectKind::Vignette { .. } => "Darkens the corners",
+    }
+}
+
+/// The browser's effects whose name or description contains `query`.
+pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
+    let query = query.trim().to_lowercase();
+    VIDEO_EFFECTS
+        .iter()
+        .enumerate()
+        .filter(|(_, kind)| {
+            query.is_empty()
+                || kind.name().to_lowercase().contains(&query)
+                || detail(kind).to_lowercase().contains(&query)
+        })
+        .map(|(index, kind)| EffectCatalogItem {
+            index: i32::try_from(index).unwrap_or(-1),
+            name: kind.name().into(),
+            detail: detail(kind).into(),
+        })
+        .collect()
+}
+
+/// An effect's settings: label, value and allowed range.
+fn settings(kind: &VideoEffectKind) -> Vec<(&'static str, f32, f32, f32)> {
+    match *kind {
+        VideoEffectKind::BasicColor {
+            exposure,
+            contrast,
+            saturation,
+            temperature,
+            tint,
+        } => vec![
+            ("Exposure", exposure, -4.0, 4.0),
+            ("Contrast", contrast, -1.0, 1.0),
+            ("Saturation", saturation, -1.0, 1.0),
+            ("Temperature", temperature, -1.0, 1.0),
+            ("Tint", tint, -1.0, 1.0),
+        ],
+        VideoEffectKind::GaussianBlur { radius } => vec![("Radius", radius, 0.0, 100.0)],
+        VideoEffectKind::Sharpen { amount } => vec![("Amount", amount, 0.0, 3.0)],
+        VideoEffectKind::BlackAndWhite => Vec::new(),
+        VideoEffectKind::Vignette { amount } => vec![("Amount", amount, 0.0, 1.0)],
+    }
+}
+
+/// `kind` with setting `index` changed to `value`, if it is in range.
+fn with_setting(
+    kind: VideoEffectKind,
+    index: usize,
+    value: f32,
+) -> Result<VideoEffectKind, String> {
+    let (label, _, low, high) = settings(&kind)
+        .get(index)
+        .copied()
+        .ok_or("That effect has no such setting")?;
+    if !value.is_finite() || !(low..=high).contains(&value) {
+        return Err(format!("{label} must be from {low} to {high}"));
+    }
+    Ok(match kind {
+        VideoEffectKind::BasicColor {
+            exposure,
+            contrast,
+            saturation,
+            temperature,
+            tint,
+        } => {
+            let mut values = [exposure, contrast, saturation, temperature, tint];
+            values[index] = value;
+            VideoEffectKind::BasicColor {
+                exposure: values[0],
+                contrast: values[1],
+                saturation: values[2],
+                temperature: values[3],
+                tint: values[4],
+            }
+        }
+        VideoEffectKind::GaussianBlur { .. } => VideoEffectKind::GaussianBlur { radius: value },
+        VideoEffectKind::Sharpen { .. } => VideoEffectKind::Sharpen { amount: value },
+        VideoEffectKind::BlackAndWhite => VideoEffectKind::BlackAndWhite,
+        VideoEffectKind::Vignette { .. } => VideoEffectKind::Vignette { amount: value },
+    })
+}
+
+/// Effect Controls rows for a clip's stack.
+pub(super) fn effect_items(effects: &[VideoEffect]) -> Vec<EffectItem> {
+    effects
+        .iter()
+        .map(|effect| EffectItem {
+            name: effect.kind.name().into(),
+            enabled: effect.enabled,
+            params: slint::ModelRc::new(slint::VecModel::from(
+                settings(&effect.kind)
+                    .into_iter()
+                    .map(|(label, value, _, _)| EffectParam {
+                        label: label.into(),
+                        value: format!("{value}").into(),
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+        })
+        .collect()
+}
+
+fn first_sequence(project: &Project) -> Result<SequenceId, String> {
+    project
+        .sequences
+        .keys()
+        .next()
+        .copied()
+        .ok_or_else(|| "Open a sequence first".to_owned())
+}
+
+fn is_video(project: &Project, sequence_id: SequenceId, clip: ClipRef) -> bool {
+    project.sequences.get(&sequence_id).is_some_and(|sequence| {
+        sequence
+            .tracks
+            .iter()
+            .any(|track| track.id == clip.track_id && track.kind == TrackKind::Video)
+    })
+}
+
+fn set(sequence_id: SequenceId, clip: ClipRef, effects: Vec<VideoEffect>) -> Command {
+    Command::SetClipEffects {
+        sequence_id,
+        track_id: clip.track_id,
+        clip_id: clip.clip_id,
+        effects,
+    }
+}
+
+impl NativeExportRuntime {
+    /// Runs one of the `effect.*` commands.
+    pub(super) fn effect_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        let (action, index) = command
+            .strip_prefix("effect.")
+            .and_then(|rest| rest.rsplit_once('.'))
+            .and_then(|(action, index)| Some((action, index.parse::<usize>().ok()?)))
+            .ok_or("Unknown effect action")?;
+        if action == "apply" {
+            return self.apply_effect(ui, index);
+        }
+        let (commands, label, feedback) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = first_sequence(project)?;
+            let clip = selection::clip_at(project, ui.get_selected_clip_index())
+                .filter(|clip| is_video(project, sequence_id, *clip))
+                .ok_or("Select a video clip first")?;
+            let mut effects = project.clip_effects(clip.clip_id).to_vec();
+            let name = effects
+                .get(index)
+                .map(|effect| effect.kind.name())
+                .ok_or("That effect is no longer on the clip")?;
+            let (label, feedback) = match action {
+                "toggle" => {
+                    effects[index].enabled = !effects[index].enabled;
+                    let state = if effects[index].enabled { "on" } else { "off" };
+                    ("Turn effect on or off", format!("{name} turned {state}"))
+                }
+                "reset" => {
+                    effects[index].kind = effects[index].kind.reset();
+                    ("Reset effect", format!("{name} reset"))
+                }
+                "remove" => {
+                    effects.remove(index);
+                    ("Remove effect", format!("Removed {name}"))
+                }
+                "up" if index > 0 => {
+                    effects.swap(index, index - 1);
+                    ("Reorder effects", format!("Moved {name} up"))
+                }
+                "down" if index + 1 < effects.len() => {
+                    effects.swap(index, index + 1);
+                    ("Reorder effects", format!("Moved {name} down"))
+                }
+                "up" | "down" => return Ok(()),
+                _ => return Err("Unknown effect action".to_owned()),
+            };
+            (vec![set(sequence_id, clip, effects)], label, feedback)
+        };
+        self.commit_commands(ui, commands, label)?;
+        self.update_inspector(ui);
+        ui.set_feedback(feedback.into());
+        Ok(())
+    }
+
+    /// Adds browser effect `index` to the end of each selected video clip's
+    /// stack, in one step.
+    fn apply_effect(&self, ui: &PrismStudio, index: usize) -> Result<(), String> {
+        let kind = *VIDEO_EFFECTS.get(index).ok_or("Unknown effect")?;
+        let (commands, count) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = first_sequence(project)?;
+            let targets: Vec<ClipRef> = selection::group_or_clip(
+                project,
+                &ui.get_selected_clips(),
+                ui.get_selected_clip_index(),
+            )?
+            .into_iter()
+            .filter(|clip| is_video(project, sequence_id, *clip))
+            .collect();
+            if targets.is_empty() {
+                return Err("Effects apply to video clips; select one first".to_owned());
+            }
+            let commands: Vec<Command> = targets
+                .iter()
+                .map(|clip| {
+                    let mut effects = project.clip_effects(clip.clip_id).to_vec();
+                    effects.push(VideoEffect::new(kind));
+                    set(sequence_id, *clip, effects)
+                })
+                .collect();
+            (commands, targets.len())
+        };
+        self.commit_commands(ui, commands, &format!("Apply {}", kind.name()))?;
+        self.update_inspector(ui);
+        ui.set_feedback(
+            if count == 1 {
+                format!("Applied {}", kind.name())
+            } else {
+                format!("Applied {} to {count} clips", kind.name())
+            }
+            .into(),
+        );
+        Ok(())
+    }
+
+    /// Changes setting `setting` of effect `index` on the selected clip.
+    pub(super) fn edit_effect(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        setting: i32,
+        text: &str,
+    ) -> Result<(), String> {
+        let value: f32 = text
+            .trim()
+            .parse()
+            .map_err(|_| format!("\"{}\" is not a number", text.trim()))?;
+        let command = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = first_sequence(project)?;
+            let clip = selection::clip_at(project, ui.get_selected_clip_index())
+                .filter(|clip| is_video(project, sequence_id, *clip))
+                .ok_or("Select a video clip first")?;
+            let mut effects = project.clip_effects(clip.clip_id).to_vec();
+            let effect = usize::try_from(index)
+                .ok()
+                .and_then(|index| effects.get_mut(index))
+                .ok_or("That effect is no longer on the clip")?;
+            let setting = usize::try_from(setting).map_err(|_| "Unknown setting")?;
+            effect.kind = with_setting(effect.kind, setting, value)?;
+            set(sequence_id, clip, effects)
+        };
+        let result = self.commit(ui, command, "Change effect setting");
+        // Show the stored values again, also after a refused edit.
+        self.update_inspector(ui);
+        result
+    }
+
+    /// Filters the Effects browser.
+    pub(super) fn search_effects(ui: &PrismStudio, query: &str) {
+        ui.set_effect_catalog(slint::ModelRc::new(slint::VecModel::from(catalog_items(
+            query,
+        ))));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{catalog_items, settings, with_setting};
+    use prism_project::{VIDEO_EFFECTS, VideoEffectKind};
+
+    #[test]
+    fn the_browser_searches_names_and_descriptions() {
+        assert_eq!(catalog_items("").len(), VIDEO_EFFECTS.len());
+        let names = |query| {
+            catalog_items(query)
+                .into_iter()
+                .map(|item| item.name.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("BLUR"), ["Gaussian Blur"]);
+        assert_eq!(names("colour"), ["Basic Colour", "Black & White"]);
+        assert!(names("nothing like this").is_empty());
+    }
+
+    #[test]
+    fn settings_change_only_within_range() -> Result<(), String> {
+        for kind in VIDEO_EFFECTS {
+            for (index, (_, value, low, high)) in settings(&kind).into_iter().enumerate() {
+                assert!((low..=high).contains(&value), "{}", kind.name());
+                assert!(with_setting(kind, index, high + 1.0).is_err());
+            }
+        }
+        let colour = with_setting(VIDEO_EFFECTS[0], 3, 0.5)?;
+        assert!(matches!(
+            colour,
+            VideoEffectKind::BasicColor { temperature, .. } if (temperature - 0.5).abs() < f32::EPSILON
+        ));
+        assert_eq!(
+            with_setting(VIDEO_EFFECTS[1], 0, 101.0),
+            Err("Radius must be from 0 to 100".to_owned())
+        );
+        assert!(with_setting(VideoEffectKind::BlackAndWhite, 0, 0.0).is_err());
+        Ok(())
+    }
+}

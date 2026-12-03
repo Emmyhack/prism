@@ -1258,6 +1258,7 @@ mod clip_markers;
 mod clip_reverse;
 mod clip_speed;
 mod clipboard;
+mod effects_ui;
 mod frame_export;
 mod frame_hold;
 mod launcher;
@@ -1308,6 +1309,8 @@ mod captions_ui_tests;
 mod clip_markers_tests;
 #[cfg(test)]
 mod clip_reverse_tests;
+#[cfg(test)]
+mod effects_ui_tests;
 #[cfg(test)]
 mod familiarity_tests;
 #[cfg(test)]

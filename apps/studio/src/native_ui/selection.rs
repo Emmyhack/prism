@@ -48,7 +48,7 @@ fn clips(project: &Project) -> Vec<ClipRef> {
         .collect()
 }
 
-fn clip_at(project: &Project, index: i32) -> Option<ClipRef> {
+pub(super) fn clip_at(project: &Project, index: i32) -> Option<ClipRef> {
     clips(project).get(usize::try_from(index).ok()?).copied()
 }
 
