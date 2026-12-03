@@ -890,6 +890,27 @@ class SetClipHold:
 
 
 @dataclass(frozen=True)
+class SetClipSource:
+    """Points a clip at other media and a new source start, keeping everything else."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    media_id: str
+    source_start: RationalTime
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipSource",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "mediaId": self.media_id,
+            "sourceStart": self.source_start.as_dict(),
+        }
+
+
+@dataclass(frozen=True)
 class SlipClip:
     sequence_id: str
     track_id: str

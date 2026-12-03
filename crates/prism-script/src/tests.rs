@@ -1242,3 +1242,41 @@ fn set_clip_hold_runs_through_the_engine_and_shows_in_the_snapshot()
     );
     Ok(())
 }
+
+#[test]
+fn set_clip_source_points_a_clip_at_other_media() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let (forwards, backwards) = (
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000005",
+    );
+    let clip = "00000000-0000-0000-0000-000000000004";
+    let time = |value: i64| serde_json::json!({"value": value, "timescale": 1});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "source",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Reverse",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": forwards, "sourcePath": "take.mp4"},
+            {"type": "importMedia", "id": backwards, "sourcePath": "take-reversed.mov"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": track, "kind": "video"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": clip, "mediaId": forwards,
+             "timelineStart": time(0), "sourceStart": time(1), "sourceDuration": time(2)},
+            {"type": "setClipSource", "sequenceId": sequence, "trackId": track, "clipId": clip,
+             "mediaId": backwards, "sourceStart": time(7)}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol source");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let placed = &snapshot["sequences"][0]["tracks"][0]["clips"][0];
+    assert_eq!(placed["mediaId"], backwards);
+    assert_eq!(placed["sourceStart"], time(7));
+    assert_eq!(placed["sourceDuration"], time(2), "length kept");
+    Ok(())
+}

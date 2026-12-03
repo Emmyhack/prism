@@ -447,6 +447,7 @@ mod marker_dtos;
 mod protocol;
 mod runtime;
 mod snapshot;
+mod source_dtos;
 
 pub use audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
 pub use clipboard_dtos::{
@@ -471,6 +472,7 @@ pub use snapshot::{
     PROJECT_SNAPSHOT_VERSION, ProjectSnapshotDto, SequenceSnapshotDto, TrackSnapshotDto,
     TransitionSnapshotDto,
 };
+pub use source_dtos::ClipSourceDto;
 
 #[cfg(test)]
 mod tests;
