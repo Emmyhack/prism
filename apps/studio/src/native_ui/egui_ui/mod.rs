@@ -7,11 +7,14 @@
 mod header;
 mod home;
 mod icons;
+mod import;
 mod keyboard;
+mod media_grid;
 #[cfg(test)]
 mod offscreen;
 #[cfg(test)]
 mod tests;
+mod textures;
 mod theme;
 mod widgets;
 
@@ -25,6 +28,7 @@ struct Studio {
     ui: PrismStudio,
     runtime: Rc<NativeExportRuntime>,
     icons: icons::Icons,
+    textures: textures::Textures,
 }
 
 impl Studio {
@@ -66,6 +70,7 @@ impl eframe::App for Studio {
         );
         self.keyboard(ctx);
         self.runtime.poll(&self.ui);
+        self.textures.prune();
         ctx.request_repaint_after(Duration::from_millis(50));
     }
 
@@ -85,7 +90,7 @@ impl Studio {
             .frame(egui::Frame::NONE.fill(theme::GUTTER))
             .show(ui, |ui| match self.ui.get_active_workspace().as_str() {
                 "HOME" => self.home(ui),
-                "IMPORT" => Self::not_yet_ported(ui, "Import"),
+                "IMPORT" => self.import(ui),
                 "EXPORT" => Self::not_yet_ported(ui, "Export"),
                 _ => Self::not_yet_ported(ui, "Edit"),
             });
@@ -110,6 +115,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 ui,
                 runtime,
                 icons: icons::Icons::default(),
+                textures: textures::Textures::default(),
             }))
         }),
     )

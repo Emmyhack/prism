@@ -167,6 +167,11 @@ impl Image {
         ))))
     }
 
+    /// The pixels, if any.
+    pub fn pixels(&self) -> Option<&Arc<egui::ColorImage>> {
+        self.0.as_ref()
+    }
+
     /// Width and height in pixels; zero for an empty image.
     pub fn size(&self) -> PhysicalSize {
         self.0
