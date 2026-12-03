@@ -632,3 +632,23 @@ at other media and a new source start, keeping everything else); (2) the
 chunked reverse renderer with a real-media test; (3) Clip › Reverse in Studio;
 (4) `setClipSource` in the scripting protocol and SDKs.
 
+## Captions
+
+Resolved 2026-12-03: captions come next, as recommended, with these defaults
+(Prism's existing rules for titles and clips, so no new choices were needed):
+
+1. **Model.** Each sequence has one caption track: captions with an exact
+   start, a positive length and non-empty text (lines separated by a line
+   break), kept per sequence beside its titles (storage schema v19).
+2. **No overlaps.** Captions on a sequence may not overlap, like clips on a
+   track; an SRT file with overlapping cues is refused with the cue named.
+3. **Ripple.** Ripple edits move captions as they move titles. An Extract
+   that would pull a caption into an earlier one spanning the cut is refused
+   (known limit: Prism does not trim captions to make room).
+4. **Export.** Burn captions into the picture with the title renderer, write
+   a sidecar `.srt` beside the video, or both.
+
+Order of work, one PR each: (1) model, storage and engine commands; (2) SRT
+reading and writing; (3) export (burn-in and sidecar); (4) Studio (a Captions
+panel, a caption lane, Import/Export SRT); (5) scripting.
+

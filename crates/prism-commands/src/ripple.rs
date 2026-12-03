@@ -218,6 +218,15 @@ pub(super) fn shift_later(
         title.start = shifted(title.start, shift)?;
     }
     sequence.titles.sort_by_key(|title| title.start);
+    // Captions follow the same rule as titles.
+    let mut captions = project.captions(sequence_id).to_vec();
+    for caption in captions
+        .iter_mut()
+        .filter(|caption| caption.start >= edit_point)
+    {
+        caption.start = shifted(caption.start, shift)?;
+    }
+    project.set_captions(sequence_id, captions);
     Ok(())
 }
 

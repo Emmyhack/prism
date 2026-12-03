@@ -1,5 +1,5 @@
 //! Schema v14 audio mix control storage, v15 clip speed, v16 sync-lock, v17
-//! clip markers and v18 frame holds.
+//! clip markers, v18 frame holds and v19 captions.
 
 use super::{PersistenceError, load_from_connection, save_to_connection};
 use prism_commands::{AudioCommand, Command, CommandEngine};
@@ -114,7 +114,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -171,7 +171,7 @@ fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult 
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
     Ok(())
 }
@@ -187,7 +187,7 @@ fn sync_lock_round_trips_and_v15_projects_keep_every_track_locked() -> TestResul
     connection.execute_batch("DROP TABLE track_sync_off; PRAGMA user_version = 15;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     assert!(migrated.is_sync_locked(track_id));
     Ok(())
 }
@@ -215,7 +215,7 @@ fn clip_markers_round_trip_and_v16_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE source_marker; PRAGMA user_version = 16;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     assert!(migrated.source_markers().is_empty());
     Ok(())
 }
@@ -273,7 +273,40 @@ fn frame_holds_round_trip_and_v17_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE clip_hold; PRAGMA user_version = 17;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     assert_eq!(migrated.clip_hold(clip_id), None);
+    Ok(())
+}
+
+#[test]
+fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
+    let (mut project, sequence_id, _, _) = mixed_project()?;
+    let captions = vec![
+        prism_project::Caption {
+            id: prism_core::CaptionId::new(),
+            start: RationalTime::ZERO,
+            duration: RationalTime::new(3, 2)?,
+            text: "Hello\nthere".to_owned(),
+        },
+        prism_project::Caption {
+            id: prism_core::CaptionId::new(),
+            start: RationalTime::from_integer(2),
+            duration: RationalTime::from_integer(1),
+            text: "Again".to_owned(),
+        },
+    ];
+    project.set_captions(sequence_id, captions.clone());
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    assert_eq!(
+        load_from_connection(&connection)?.captions(sequence_id),
+        captions.as_slice()
+    );
+    // Recreate the v18 layout: no caption table.
+    connection.execute_batch("DROP TABLE caption; PRAGMA user_version = 18;")?;
+    let migrated = load_from_connection(&connection)?;
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 19);
+    assert!(migrated.captions(sequence_id).is_empty());
     Ok(())
 }
