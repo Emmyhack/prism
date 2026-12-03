@@ -11,9 +11,11 @@ use prism_audio::MIX_SAMPLE_RATE;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_project::{
     ClipTransform, Project, Sequence, SequenceCanvas, Title, Track, TrackKind, Transition,
+    VideoEffect,
 };
 use prism_render::{
-    CpuFrame, ffmpeg_clip_transform_filter, ffmpeg_timed_clip_transform_filter, render_titles,
+    CpuFrame, ffmpeg_clip_transform_filter, ffmpeg_effect_filters,
+    ffmpeg_timed_clip_transform_filter, render_titles,
 };
 use prism_timeline::RationalTime;
 use std::{
@@ -121,6 +123,8 @@ pub enum SequenceVideoSegment {
         /// Frame hold: `source_start` is the held frame, shown for the
         /// whole duration.
         held: bool,
+        /// Video effects in the order they apply.
+        effects: Vec<VideoEffect>,
     },
     /// Linear dissolve rendered from two source ranges and their handles.
     Dissolve {
@@ -157,6 +161,10 @@ pub enum SequenceVideoSegment {
         outgoing_transform: ClipTransform,
         /// Incoming clip visual transform.
         incoming_transform: ClipTransform,
+        /// Outgoing clip video effects.
+        outgoing_effects: Vec<VideoEffect>,
+        /// Incoming clip video effects.
+        incoming_effects: Vec<VideoEffect>,
     },
 }
 
@@ -375,6 +383,8 @@ fn dissolve_segment(
                 .checked_sub(next.timeline_start)
                 .unwrap_or(RationalTime::ZERO),
         ),
+        outgoing_effects: project.clip_effects(clip.id).to_vec(),
+        incoming_effects: project.clip_effects(next.id).to_vec(),
     })
 }
 
@@ -398,6 +408,7 @@ fn push_clip_segments(
             speed: clip.speed,
             transform: clip.transform,
             held: hold.is_some(),
+            effects: project.clip_effects(clip.id).to_vec(),
         });
         return Ok(());
     }
@@ -422,6 +433,7 @@ fn push_clip_segments(
             speed: clip.speed,
             transform: project.evaluate_clip_transform(clip, local_time),
             held: hold.is_some(),
+            effects: project.clip_effects(clip.id).to_vec(),
         });
         elapsed = elapsed.checked_add(segment_duration)?;
     }
@@ -1005,8 +1017,10 @@ fn build_filter(
                     speed,
                     transform,
                     held,
+                    effects,
                     ..
                 } => {
+                    let effects = ffmpeg_effect_filters(effects, 1.0);
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
                     // A held frame: keep the first frame and repeat it for
@@ -1021,7 +1035,7 @@ fn build_filter(
                     if *transform == ClipTransform::default() {
                         let _ = write!(
                             filter,
-                            "[{input}:v:0]{pts},fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
+                            "[{input}:v:0]{pts},fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease{effects},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
                         );
                         continue;
                     }
@@ -1036,8 +1050,8 @@ fn build_filter(
                             request.width,
                             request.height,
                             *transform,
-                            *duration,
-                            request.frame_rate,
+                            &effects,
+                            (*duration, request.frame_rate),
                         )
                         .map_err(|_| ExportError::InvalidVideoSettings)?,
                     );
@@ -1054,8 +1068,12 @@ fn build_filter(
                     incoming_transform,
                     incoming_hold,
                     outgoing_hold,
+                    outgoing_effects,
+                    incoming_effects,
                     ..
                 } => {
+                    let out_fx = ffmpeg_effect_filters(outgoing_effects, 1.0);
+                    let in_fx = ffmpeg_effect_filters(incoming_effects, 1.0);
                     let outgoing = video_inputs[track_index][segment_index][0];
                     let incoming = video_inputs[track_index][segment_index][1];
                     let out_pts = super::retime::reset_pts(*outgoing_speed);
@@ -1084,7 +1102,7 @@ fn build_filter(
                     {
                         let _ = write!(
                             filter,
-                            "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease,pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
+                            "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease{out_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease{in_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
                             format_timestamp(*duration)?
                         );
                         continue;
@@ -1102,6 +1120,7 @@ fn build_filter(
                             request.width,
                             request.height,
                             *outgoing_transform,
+                            &out_fx,
                         )
                         .map_err(|_| ExportError::InvalidVideoSettings)?,
                     );
@@ -1116,6 +1135,7 @@ fn build_filter(
                             request.width,
                             request.height,
                             *incoming_transform,
+                            &in_fx,
                         )
                         .map_err(|_| ExportError::InvalidVideoSettings)?,
                     );
