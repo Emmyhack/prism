@@ -701,9 +701,12 @@ Decided 2026-12-03, by default (no new choice needed from the user).
    Source monitor has no marker navigation yet. With no marker that way, the
    playhead stays and Studio says so. Markers at the same time go to the
    first one in the list.
-2. **Colours.** Sequence and clip markers will get a colour from a small
-   fixed set, defaulting to the current marker colour, saved in projects and
-   set through an undoable engine command.
+2. **Colours.** Sequence and clip markers take one of eight colours (amber,
+   red, rose, violet, blue, cyan, green, yellow), amber by default. Colours
+   live in a map beside the markers keyed by marker ID, so the delete-and-add
+   that renames a sequence marker keeps its colour; only colours of markers
+   that exist are saved (schema v21). One engine command, `SetMarkerColor`,
+   sets either kind as one undoable step.
 
 Order of work, one PR each: (1) navigation in Studio; (2) colours in the
 model, storage, engine and Studio; (3) colours in the scripting protocol and

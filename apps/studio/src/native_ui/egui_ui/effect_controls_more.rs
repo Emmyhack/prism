@@ -261,7 +261,7 @@ impl Studio {
             }
         }
         let (bar, _) = ui.allocate_exact_size(vec2(width, 16.0), Sense::hover());
-        let markers: Vec<f32> = self.ui.get_source_marker_ratios().iter().collect();
+        let markers: Vec<_> = self.ui.get_source_marker_ratios().iter().collect();
         let scrub = ScrubBar {
             position: self.ui.get_source_ratio(),
             range_in: self.ui.get_source_in_ratio(),

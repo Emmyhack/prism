@@ -4,7 +4,8 @@
 //! monitor's scrub bar, lists each place it appears on the timeline in the
 //! Markers panel, and decides what M marks.
 
-use super::{ClipMarkerItem, NativeExportRuntime, PrismStudio};
+use super::marker_colors_ui::marker_rgb;
+use super::{ClipMarkerItem, MarkerFlag, NativeExportRuntime, PrismStudio};
 use prism_commands::{Command, SourceMarkerCommand};
 use prism_core::{MarkerId, MediaAssetId};
 use prism_project::{Clip, Project};
@@ -27,7 +28,7 @@ fn timeline_time(clip: &Clip, time: RationalTime) -> Option<RationalTime> {
 
 /// Each place a clip marker appears on the first sequence: (marker, label,
 /// timeline time), in timeline order.
-fn occurrences(project: &Project) -> Vec<(MarkerId, String, RationalTime)> {
+pub(super) fn occurrences(project: &Project) -> Vec<(MarkerId, String, RationalTime)> {
     let mut found: Vec<(MarkerId, String, RationalTime)> = project
         .sequences
         .values()
@@ -48,8 +49,9 @@ fn occurrences(project: &Project) -> Vec<(MarkerId, String, RationalTime)> {
     found
 }
 
-/// Positions (0 to 1 across the clip) of the clip markers inside `clip`.
-pub(super) fn clip_marker_ratios(project: &Project, clip: &Clip) -> Vec<f32> {
+/// The clip markers inside `clip`: where each sits (0 to 1 across the clip)
+/// and its colour.
+pub(super) fn clip_marker_flags(project: &Project, clip: &Clip) -> Vec<MarkerFlag> {
     let length = clip.source_duration.as_seconds_f64();
     if length <= 0.0 {
         return Vec::new();
@@ -60,9 +62,12 @@ pub(super) fn clip_marker_ratios(project: &Project, clip: &Clip) -> Vec<f32> {
         .filter(|marker| timeline_time(clip, marker.time).is_some())
         .map(|marker| {
             #[allow(clippy::cast_possible_truncation)]
-            let ratio = ((marker.time.as_seconds_f64() - clip.source_start.as_seconds_f64())
-                / length) as f32;
-            ratio
+            let at = ((marker.time.as_seconds_f64() - clip.source_start.as_seconds_f64()) / length)
+                as f32;
+            MarkerFlag {
+                at,
+                color: marker_rgb(project.marker_color(marker.id)),
+            }
         })
         .collect()
 }
@@ -82,8 +87,9 @@ pub(super) fn clip_marker_items(
 ) -> Vec<ClipMarkerItem> {
     occurrences(project)
         .into_iter()
-        .map(|(_, label, at)| ClipMarkerItem {
+        .map(|(id, label, at)| ClipMarkerItem {
             label: label.into(),
+            color: marker_rgb(project.marker_color(id)),
             timecode: super::display_timecode_at_rate(at, frame_rate).into(),
             #[allow(clippy::cast_possible_truncation)]
             ratio: if duration.is_positive() {
@@ -100,7 +106,7 @@ impl NativeExportRuntime {
     pub(super) fn refresh_source_markers(&self, ui: &PrismStudio) {
         let source_length = self.source_duration.get().as_seconds_f64();
         let project = self.project.borrow();
-        let ratios: Vec<f32> = project
+        let ratios: Vec<MarkerFlag> = project
             .as_ref()
             .and_then(|project| {
                 let media_id = source_media(ui, project)?;
@@ -110,10 +116,13 @@ impl NativeExportRuntime {
                         .into_iter()
                         .map(|marker| {
                             #[allow(clippy::cast_possible_truncation)]
-                            let ratio = (marker.time.as_seconds_f64() / source_length) as f32;
-                            ratio
+                            let at = (marker.time.as_seconds_f64() / source_length) as f32;
+                            MarkerFlag {
+                                at,
+                                color: marker_rgb(project.marker_color(marker.id)),
+                            }
                         })
-                        .filter(|ratio| (0.0..=1.0).contains(ratio))
+                        .filter(|flag| (0.0..=1.0).contains(&flag.at))
                         .collect(),
                 )
             })

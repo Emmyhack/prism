@@ -558,15 +558,16 @@ impl Studio {
                 pos2(view.x(marker.ratio) - 5.0, rect.top() + 6.0),
                 vec2(11.0, 9.0),
             );
-            painter.rect_filled(
-                flag,
-                1.0,
-                if selected == index {
-                    Color32::from_rgb(0xf0, 0xcf, 0x78)
-                } else {
-                    theme::MARKER
-                },
-            );
+            painter.rect_filled(flag, 1.0, theme::color(marker.color));
+            if selected == index {
+                // The selected flag keeps its colour and gains a white outline.
+                painter.rect_stroke(
+                    flag,
+                    1.0,
+                    Stroke::new(1.5, Color32::WHITE),
+                    StrokeKind::Outside,
+                );
+            }
             if ui
                 .interact(
                     flag.expand2(vec2(0.0, 1.5)),

@@ -26,8 +26,102 @@ fn counts(runtime: &NativeExportRuntime) -> (usize, usize) {
 fn flags(ui: &PrismStudio) -> Vec<Vec<f32>> {
     ui.get_timeline_clips()
         .iter()
-        .map(|clip| clip.markers.iter().collect())
+        .map(|clip| clip.markers.iter().map(|flag| flag.at).collect())
         .collect()
+}
+
+/// Shift+M and Ctrl/Cmd+Shift+M between sequence markers.
+fn navigation(ui: &PrismStudio, runtime: &NativeExportRuntime) {
+    // Shift+M goes to the next sequence marker and selects it; Ctrl/Cmd+
+    // Shift+M goes back. Past the last one, the playhead stays put.
+    let marker_time = |index: i32| {
+        runtime.project.borrow().as_ref().and_then(|project| {
+            let sequence = project.sequences.values().next()?;
+            Some(sequence.markers.get(usize::try_from(index).ok()?)?.time)
+        })
+    };
+    ui.invoke_seek(0.0);
+    assert!(ui.invoke_edit_shortcut("M".into(), false, true, false));
+    let reached = ui.get_selected_marker_index();
+    assert_eq!(
+        marker_time(reached),
+        Some(runtime.playhead.get()),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(runtime.playhead.get() > RationalTime::ZERO);
+    let last = runtime.project.borrow().as_ref().and_then(|project| {
+        project
+            .sequences
+            .values()
+            .next()?
+            .markers
+            .iter()
+            .map(|m| m.time)
+            .max()
+    });
+    ui.invoke_command_invoked("playback.end".into());
+    let end = runtime.playhead.get();
+    if last.is_some_and(|last| last <= end) {
+        assert!(ui.invoke_edit_shortcut("m".into(), false, true, false));
+        assert_eq!(runtime.playhead.get(), end, "no marker after the end");
+    }
+    assert!(ui.invoke_edit_shortcut("m".into(), true, true, false));
+    assert_eq!(marker_time(ui.get_selected_marker_index()), last);
+    assert_eq!(Some(runtime.playhead.get()), last);
+}
+
+/// Colouring a clip marker and a sequence marker through `marker.color.N`.
+fn colours(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    // Colour the clip marker from the Markers panel: its row, its flag on
+    // the clip and on the Source bar take the colour; undo restores amber.
+    let green = super::marker_colors_ui::marker_rgb(prism_project::MarkerColor::Green);
+    let amber = super::marker_colors_ui::marker_rgb(prism_project::MarkerColor::Amber);
+    ui.set_selected_marker_index(-1);
+    ui.set_selected_clip_marker_index(0);
+    let before_colour = runtime.undo.borrow().len();
+    ui.invoke_command_invoked("marker.color.6".into());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        before_colour + 1,
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(
+        ui.get_clip_markers().row_data(0).map(|item| item.color),
+        Some(green)
+    );
+    let flag_colours: Vec<_> = ui
+        .get_timeline_clips()
+        .iter()
+        .flat_map(|clip| {
+            clip.markers
+                .iter()
+                .map(|flag| flag.color)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(flag_colours.contains(&green), "{flag_colours:?}");
+    runtime.apply_history(ui, false)?;
+    assert_eq!(
+        ui.get_clip_markers().row_data(0).map(|item| item.color),
+        Some(amber),
+        "undo"
+    );
+
+    // A sequence marker takes the colour when one is selected.
+    ui.set_selected_marker_index(0);
+    ui.invoke_command_invoked("marker.color.3".into());
+    let violet = super::marker_colors_ui::marker_rgb(prism_project::MarkerColor::Violet);
+    assert_eq!(
+        ui.get_timeline_markers().row_data(0).map(|item| item.color),
+        Some(violet),
+        "{}",
+        ui.get_feedback()
+    );
+    runtime.apply_history(ui, false)?;
+    ui.set_selected_marker_index(-1);
+    Ok(())
 }
 
 pub(super) fn exercise(
@@ -71,43 +165,7 @@ pub(super) fn exercise(
     assert!(ui.invoke_edit_shortcut("m".into(), false, false, false));
     assert_eq!(counts(runtime), (before.0 + 1, before.1 + 1));
 
-    // Shift+M goes to the next sequence marker and selects it; Ctrl/Cmd+
-    // Shift+M goes back. Past the last one, the playhead stays put.
-    let marker_time = |index: i32| {
-        runtime.project.borrow().as_ref().and_then(|project| {
-            let sequence = project.sequences.values().next()?;
-            Some(sequence.markers.get(usize::try_from(index).ok()?)?.time)
-        })
-    };
-    ui.invoke_seek(0.0);
-    assert!(ui.invoke_edit_shortcut("M".into(), false, true, false));
-    let reached = ui.get_selected_marker_index();
-    assert_eq!(
-        marker_time(reached),
-        Some(runtime.playhead.get()),
-        "{}",
-        ui.get_feedback()
-    );
-    assert!(runtime.playhead.get() > RationalTime::ZERO);
-    let last = runtime.project.borrow().as_ref().and_then(|project| {
-        project
-            .sequences
-            .values()
-            .next()?
-            .markers
-            .iter()
-            .map(|m| m.time)
-            .max()
-    });
-    ui.invoke_command_invoked("playback.end".into());
-    let end = runtime.playhead.get();
-    if last.is_some_and(|last| last <= end) {
-        assert!(ui.invoke_edit_shortcut("m".into(), false, true, false));
-        assert_eq!(runtime.playhead.get(), end, "no marker after the end");
-    }
-    assert!(ui.invoke_edit_shortcut("m".into(), true, true, false));
-    assert_eq!(marker_time(ui.get_selected_marker_index()), last);
-    assert_eq!(Some(runtime.playhead.get()), last);
+    navigation(ui, runtime);
 
     // In the Source monitor, M marks the source at its playhead.
     runtime.select_media(ui, 0);
@@ -122,6 +180,8 @@ pub(super) fn exercise(
     runtime.update_source_labels(ui);
     assert_eq!(ui.get_source_marker_ratios().row_count(), 2);
     ui.set_inspector_open(inspector);
+
+    colours(ui, runtime)?;
 
     // Rename and delete from the Markers panel; undo restores.
     ui.set_focused_panel("timeline".into());

@@ -174,7 +174,7 @@ pub(super) struct ScrubBar<'a> {
     pub(super) range_out: f32,
     pub(super) available: bool,
     pub(super) show_range: bool,
-    pub(super) markers: &'a [f32],
+    pub(super) markers: &'a [crate::native_ui::MarkerFlag],
 }
 
 impl ScrubBar<'_> {
@@ -195,9 +195,9 @@ impl ScrubBar<'_> {
         let at = |ratio: f32| rect.left() + rect.width() * ratio;
         for marker in self.markers {
             painter.rect_filled(
-                Rect::from_min_size(pos2(at(*marker) - 3.0, rect.top() + 4.0), vec2(6.0, 8.0)),
+                Rect::from_min_size(pos2(at(marker.at) - 3.0, rect.top() + 4.0), vec2(6.0, 8.0)),
                 1.0,
-                theme::MARKER,
+                theme::color(marker.color),
             );
         }
         if self.show_range && self.available {

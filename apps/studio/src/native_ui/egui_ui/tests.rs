@@ -582,6 +582,7 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
             label: "Intro".into(),
             ratio: 0.25,
             timecode: "00:00:01:00".into(),
+            ..Default::default()
         }]));
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;
@@ -763,5 +764,31 @@ fn the_menu_bar_opens_menus_and_runs_their_commands() -> TestResult {
     click(&mut screen, &studio, 312.0, -MENU / 2.0)?;
     let image = settle(&mut screen, &studio, 2)?;
     snapshot(&image, "MENU_VIEW");
+    Ok(())
+}
+
+#[test]
+fn a_marker_colour_swatch_colours_the_selected_marker() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_browser_tab("Markers".into());
+    studio
+        .ui
+        .set_timeline_markers(toolkit::list(vec![crate::native_ui::TimelineMarkerItem {
+            label: "Intro".into(),
+            ratio: 0.25,
+            timecode: "00:00:01:00".into(),
+            color: crate::native_ui::marker_colors_ui::marker_rgb(
+                prism_project::MarkerColor::Amber,
+            ),
+        }]));
+    studio.ui.set_selected_marker_index(0);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "MARKER_COLOURS");
+    // The swatch row sits above the Markers footer; Green is the seventh.
+    click(&mut screen, &studio, 212.0, 826.0 - MENU)?;
+    assert_eq!(commands.borrow().as_slice(), ["marker.color.6"]);
     Ok(())
 }

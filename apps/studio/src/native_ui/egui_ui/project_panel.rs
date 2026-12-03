@@ -381,7 +381,16 @@ impl Studio {
         let markers = self.ui.get_timeline_markers();
         let clip_markers = self.ui.get_clip_markers();
         let selected = self.ui.get_selected_marker_index();
-        let editor = if selected >= 0 { 34.0 } else { 0.0 };
+        let clip_selected = self.ui.get_selected_clip_marker_index() >= 0;
+        // The rename row for a sequence marker, and the colour swatches for
+        // either kind.
+        let rename = if selected >= 0 { 34.0 } else { 0.0 };
+        let swatches = if selected >= 0 || clip_selected {
+            28.0
+        } else {
+            0.0
+        };
+        let editor = rename + swatches;
         let summary = format!(
             "{} sequence · {} clip markers",
             markers.row_count(),
@@ -412,7 +421,7 @@ impl Studio {
                     painter.rect_filled(
                         Rect::from_min_size(rect.min + vec2(8.0, 9.0), vec2(10.0, 10.0)),
                         1.0,
-                        theme::MARKER,
+                        theme::color(marker.color),
                     );
                     text_elided(
                         painter,
@@ -439,12 +448,22 @@ impl Studio {
                 self.clip_marker_list(ui);
             });
         if selected >= 0 {
+            let rename_rect =
+                Rect::from_min_size(editor_rect.min, vec2(editor_rect.width(), rename));
             let mut edit = ui.new_child(
                 egui::UiBuilder::new()
-                    .max_rect(editor_rect.shrink(4.0))
+                    .max_rect(rename_rect.shrink(4.0))
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
             );
             self.rename_row(&mut edit, false);
+        }
+        if swatches > 0.0 {
+            let current = self.selected_marker_color(selected);
+            let row = Rect::from_min_max(
+                pos2(editor_rect.left(), editor_rect.bottom() - swatches),
+                editor_rect.max,
+            );
+            self.marker_swatches(ui, row, current);
         }
         let add = Rect::from_min_size(
             pos2(footer.right() - 32.0, footer.top() + 2.0),
@@ -482,7 +501,7 @@ impl Studio {
             let index = i32::try_from(index).unwrap_or(-1);
             let (rect, response) = list_row(ui, 28.0, selected == index);
             let painter = ui.painter();
-            painter.circle_filled(rect.min + vec2(13.0, 14.0), 5.0, theme::MARKER);
+            painter.circle_filled(rect.min + vec2(13.0, 14.0), 5.0, theme::color(marker.color));
             text_elided(
                 painter,
                 rect.left() + 26.0,
@@ -513,6 +532,89 @@ impl Studio {
                     self.rename_row(ui, true);
                 },
             );
+        }
+    }
+
+    /// The colour of the selected sequence marker, or else of the selected
+    /// clip marker.
+    fn selected_marker_color(&self, selected: i32) -> Option<crate::native_ui::toolkit::Color> {
+        if selected >= 0 {
+            let index = usize::try_from(selected).ok()?;
+            return self
+                .ui
+                .get_timeline_markers()
+                .row_data(index)
+                .map(|marker| marker.color);
+        }
+        let index = usize::try_from(self.ui.get_selected_clip_marker_index()).ok()?;
+        self.ui
+            .get_clip_markers()
+            .row_data(index)
+            .map(|marker| marker.color)
+    }
+
+    /// "Colour" then one swatch per marker colour; the selected marker's is
+    /// outlined. Clicking one colours the marker.
+    fn marker_swatches(
+        &self,
+        ui: &mut Ui,
+        row: Rect,
+        current: Option<crate::native_ui::toolkit::Color>,
+    ) {
+        let painter = ui.painter().clone();
+        painter.text(
+            pos2(row.left() + 8.0, row.center().y),
+            Align2::LEFT_CENTER,
+            "Colour",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        for (index, color) in prism_project::MarkerColor::ALL.into_iter().enumerate() {
+            let look = crate::native_ui::marker_colors_ui::marker_rgb(color);
+            #[allow(clippy::cast_precision_loss)]
+            let swatch = Rect::from_min_size(
+                pos2(
+                    row.left() + 56.0 + index as f32 * 24.0,
+                    row.center().y - 9.0,
+                ),
+                vec2(18.0, 18.0),
+            );
+            let label = crate::native_ui::marker_colors_ui::marker_color_label(color);
+            let response = ui
+                .interact(
+                    swatch,
+                    ui.id().with(("marker-swatch", index)),
+                    Sense::click(),
+                )
+                .on_hover_text(label);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::RadioButton,
+                    true,
+                    current == Some(look),
+                    label,
+                )
+            });
+            painter.rect_filled(swatch, 3.0, theme::color(look));
+            if current == Some(look) {
+                painter.rect_stroke(
+                    swatch,
+                    3.0,
+                    Stroke::new(2.0, Color32::WHITE),
+                    egui::StrokeKind::Outside,
+                );
+            } else if response.hovered() {
+                painter.rect_stroke(
+                    swatch,
+                    3.0,
+                    Stroke::new(1.0, theme::TEXT_DIM),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            if response.clicked() {
+                self.ui
+                    .invoke_command_invoked(format!("marker.color.{index}").into());
+            }
         }
     }
 

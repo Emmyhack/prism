@@ -411,14 +411,14 @@ impl Studio {
                 );
             }
         }
-        for at in clip.markers.iter() {
+        for flag in clip.markers.iter() {
             painter.rect_filled(
                 Rect::from_min_size(
-                    pos2(rect.left() + at * rect.width() - 3.0, rect.top()),
+                    pos2(rect.left() + flag.at * rect.width() - 3.0, rect.top()),
                     vec2(6.0, 6.0),
                 ),
                 1.0,
-                theme::MARKER,
+                theme::color(flag.color),
             );
         }
         super::widgets::text_elided(

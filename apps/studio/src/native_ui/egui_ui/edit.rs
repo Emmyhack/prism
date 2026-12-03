@@ -237,7 +237,7 @@ impl Studio {
             egui::FontId::monospace(13.0),
             theme::TEXT,
         );
-        let markers: Vec<f32> = self.ui.get_source_marker_ratios().iter().collect();
+        let markers: Vec<_> = self.ui.get_source_marker_ratios().iter().collect();
         let ready = self.ui.get_source_ready();
         let scrub = ScrubBar {
             position: self.ui.get_source_ratio(),
