@@ -445,3 +445,54 @@ fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult 
     assert_eq!(studio.ui.get_inspector_section().as_str(), "Title");
     Ok(())
 }
+
+#[test]
+fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
+    let studio = studio()?;
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&actions);
+    studio
+        .ui
+        .on_mixer_action(move |row, action: SharedString, value: SharedString| {
+            sink.borrow_mut()
+                .push((row, action.to_string(), value.to_string()));
+        });
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Mixer".into());
+    let track = |name: &str, level| crate::native_ui::MixerTrackItem {
+        name: name.into(),
+        gain_db: "0.0".into(),
+        pan: "C".into(),
+        level,
+        ..Default::default()
+    };
+    studio
+        .ui
+        .set_mixer_tracks(toolkit::list(vec![track("A1", 0.5), track("A2", 0.0)]));
+    studio.ui.set_master_gain_db("0.0".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "MIXER");
+    assert_eq!(
+        pixel(&image, 39.0, 300.0),
+        egui::Color32::from_rgb(0x4f, 0xae, 0x7f),
+        "A1's meter is green at half scale"
+    );
+
+    click(&mut screen, &studio, 31.0, 121.0)?;
+    click(&mut screen, &studio, 260.0, 148.0)?;
+    assert_eq!(
+        actions.borrow().as_slice(),
+        [
+            (0, "mute".to_owned(), String::new()),
+            (-1, "gain-step".to_owned(), "1".to_owned())
+        ]
+    );
+
+    studio.ui.set_inspector_tab("Scopes".into());
+    settle(&mut screen, &studio, 2)?;
+    click(&mut screen, &studio, 130.0, 96.0)?;
+    assert_eq!(studio.ui.get_program_scope_mode(), 1);
+    Ok(())
+}
