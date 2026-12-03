@@ -50,8 +50,22 @@ impl Studio {
     pub(super) fn key_pressed(&self, key: Key, modifiers: Modifiers, typing: bool) -> bool {
         let primary = modifiers.command || modifiers.ctrl;
         if key == Key::Escape {
+            // Escape closes whichever overlay is open, as in Slint.
             self.ui.set_palette_open(false);
+            self.ui.set_speed_dialog_open(false);
+            self.ui.set_paste_attributes_open(false);
             return true;
+        }
+        if self.ui.get_paste_attributes_open() {
+            if key == Key::Enter {
+                self.ui
+                    .invoke_command_invoked("edit.paste_attributes_apply".into());
+                return true;
+            }
+            return false;
+        }
+        if self.ui.get_speed_dialog_open() {
+            return false;
         }
         if primary && modifiers.shift && key == Key::P {
             if self.ui.get_palette_open() {

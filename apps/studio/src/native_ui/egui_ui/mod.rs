@@ -13,6 +13,7 @@ mod keyboard;
 mod media_grid;
 #[cfg(test)]
 mod offscreen;
+mod overlays;
 #[cfg(test)]
 mod tests;
 mod textures;
@@ -100,6 +101,7 @@ impl Studio {
                 "EXPORT" => self.export(ui),
                 _ => Self::not_yet_ported(ui, "Edit"),
             });
+        self.overlays(ui.ctx());
     }
 }
 
