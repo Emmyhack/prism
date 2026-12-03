@@ -82,7 +82,7 @@ impl NativeExportRuntime {
                 .get(path)
                 .cloned()
                 .unwrap_or_default();
-            ui.set_selected_waveform(slint::ModelRc::new(slint::VecModel::from(waveform)));
+            ui.set_selected_waveform(super::toolkit::list(waveform));
             ui.set_selected_track_index(i32::try_from(row).unwrap_or(-1));
             ui.set_clip_start(timing_text(clip.timeline_start));
             ui.set_paired_start(timing_text(clip.timeline_start));
@@ -92,8 +92,8 @@ impl NativeExportRuntime {
             ui.set_clip_duration(timing_text(clip.source_duration));
             ui.set_clip_speed(super::clip_speed::speed_summary(clip).into());
             set_transform_fields(ui, clip.transform);
-            ui.set_clip_effects(slint::ModelRc::new(slint::VecModel::from(
-                super::effects_ui::effect_items(project.clip_effects(clip.id)),
+            ui.set_clip_effects(super::toolkit::list(super::effects_ui::effect_items(
+                project.clip_effects(clip.id),
             )));
             if track.kind == TrackKind::Audio {
                 Self::show_clip_fades(ui, project, clip.id);
@@ -115,16 +115,12 @@ impl NativeExportRuntime {
     }
 
     fn clear_clip_inspector(ui: &PrismStudio) {
-        ui.set_clip_effects(slint::ModelRc::new(slint::VecModel::from(Vec::<
-            super::EffectItem,
-        >::new())));
+        ui.set_clip_effects(super::toolkit::list(Vec::<super::EffectItem>::new()));
         ui.set_inspector_name("".into());
         ui.set_inspector_path("".into());
         ui.set_inspector_locked(false);
         ui.set_selected_is_audio(false);
-        ui.set_selected_waveform(slint::ModelRc::new(
-            slint::VecModel::from(Vec::<f32>::new()),
-        ));
+        ui.set_selected_waveform(super::toolkit::list(Vec::<f32>::new()));
         ui.set_selected_track_index(-1);
         ui.set_selected_has_next(false);
         ui.set_selected_has_transition(false);
@@ -803,8 +799,8 @@ impl NativeExportRuntime {
                 ))
                 .into()
             })
-            .collect::<Vec<slint::SharedString>>();
-        ui.set_ruler_labels(slint::ModelRc::new(slint::VecModel::from(labels)));
+            .collect::<Vec<super::toolkit::SharedString>>();
+        ui.set_ruler_labels(super::toolkit::list(labels));
     }
 
     pub(super) fn update_source_labels(&self, ui: &PrismStudio) {
@@ -1184,13 +1180,8 @@ impl NativeExportRuntime {
                                 );
                             }
                         }
-                        let buffer =
-                            slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                                &frame.rgba,
-                                frame.width,
-                                frame.height,
-                            );
-                        card.frame = slint::Image::from_rgba8(buffer);
+                        card.frame =
+                            super::toolkit::rgba_image(&frame.rgba, frame.width, frame.height);
                         card.has_frame = true;
                         card.status = "".into();
                     } else {
@@ -1213,37 +1204,39 @@ impl NativeExportRuntime {
         if let Some(frame) = self.program_preview.poll_decoded() {
             match frame {
                 Ok((frame, _, _, _)) => {
-                    ui.set_program_luma_scope(slint::ModelRc::new(slint::VecModel::from(
-                        luma_scope(&frame.rgba, 32, 65_536),
+                    ui.set_program_luma_scope(super::toolkit::list(luma_scope(
+                        &frame.rgba,
+                        32,
+                        65_536,
                     )));
-                    ui.set_program_luma_waveform(slint::ModelRc::new(slint::VecModel::from(
-                        luma_waveform(&frame.rgba, frame.width, frame.height, 64, 65_536),
-                    )));
-                    ui.set_program_vectorscope(slint::ModelRc::new(slint::VecModel::from(
-                        vectorscope(&frame.rgba, 16, 65_536),
-                    )));
-                    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                    ui.set_program_luma_waveform(super::toolkit::list(luma_waveform(
                         &frame.rgba,
                         frame.width,
                         frame.height,
-                    );
-                    ui.set_program_frame(slint::Image::from_rgba8(buffer));
+                        64,
+                        65_536,
+                    )));
+                    ui.set_program_vectorscope(super::toolkit::list(vectorscope(
+                        &frame.rgba,
+                        16,
+                        65_536,
+                    )));
+                    ui.set_program_frame(super::toolkit::rgba_image(
+                        &frame.rgba,
+                        frame.width,
+                        frame.height,
+                    ));
                     ui.set_has_program_frame(true);
                     ui.set_preview_status("Frame ready".into());
                 }
                 Err(error) => {
                     self.stop_playback(ui);
                     ui.set_has_program_frame(false);
-                    ui.set_program_luma_scope(slint::ModelRc::new(slint::VecModel::from(
-                        Vec::<f32>::new(),
-                    )));
-                    ui.set_program_luma_waveform(slint::ModelRc::new(slint::VecModel::from(
+                    ui.set_program_luma_scope(super::toolkit::list(Vec::<f32>::new()));
+                    ui.set_program_luma_waveform(super::toolkit::list(
                         Vec::<LumaScopeColumn>::new(),
-                    )));
-                    ui.set_program_vectorscope(slint::ModelRc::new(slint::VecModel::from(Vec::<
-                        f32,
-                    >::new(
-                    ))));
+                    ));
+                    ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
                     ui.set_preview_status(
                         "Preview unavailable · check FFmpeg and source media".into(),
                     );

@@ -8,12 +8,12 @@
 
 use super::preview::{parse_timing, timing_text};
 use super::runtime::NativeExportRuntime;
+use super::toolkit::Model;
 use super::{MixerTrackItem, PrismStudio, TrackItem};
 use prism_audio_output::PeakHold;
 use prism_commands::{AudioCommand, Command};
 use prism_core::{SequenceId, TrackId};
 use prism_project::{MAX_AUDIO_GAIN, Project, TrackKind};
-use slint::Model;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -144,7 +144,7 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
             }
         })
         .collect();
-    ui.set_mixer_tracks(slint::ModelRc::new(slint::VecModel::from(rows)));
+    ui.set_mixer_tracks(super::toolkit::list(rows));
     let master = project
         .sequences
         .keys()

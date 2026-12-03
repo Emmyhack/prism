@@ -119,7 +119,7 @@ impl NativeExportRuntime {
             })
             .filter(|_| source_length > 0.0)
             .unwrap_or_default();
-        ui.set_source_marker_ratios(slint::ModelRc::new(slint::VecModel::from(ratios)));
+        ui.set_source_marker_ratios(super::toolkit::list(ratios));
     }
 
     /// M: in the Source monitor, marks the source; with the Timeline focused

@@ -1,0 +1,45 @@
+# ADR-015: Replace Slint with egui
+
+Status: Accepted (2026-12-03). Supersedes ADR-001's choice of Slint.
+
+## Context
+
+Slint is offered under GPL-3.0, its Royalty-free 2.0 licence or a paid
+commercial licence. Prism is Apache-2.0, so ADR-012 proposed the Royalty-free
+licence, whose terms require a visible "Made with Slint" attribution; Studio
+showed Slint's `AboutSlint` widget on Home to meet them. The project owner does
+not want any third-party tag in the product, and did not want to relicense
+Studio under GPL-3.0 or buy a commercial licence.
+
+## Decision
+
+Studio's interface moves to egui with eframe (0.35, the newest release that
+builds on the pinned Rust 1.94), licensed MIT OR Apache-2.0. Neither licence
+asks for anything to be shown in the application; like every other dependency,
+their licence texts go in the shipped third-party notices (ADR-012). egui's
+bundled default fonts are turned off and Studio uses its own Inter (OFL-1.1),
+so no extra font licences are added. This is an explicit exception to the "no
+new dependencies" rule.
+
+The domain crates already avoid the toolkit (ADR-001), and `desktop.rs` holds
+Studio's toolkit-neutral workspace model. The port proceeds in stages, one PR
+each, keeping Studio working on `main` throughout:
+
+1. A seam: the runtime builds lists, images and timers only through
+   `native_ui/toolkit.rs`.
+2. A toolkit-free `PrismStudio` state type with the same properties and
+   callbacks as the Slint component, and an eframe window behind the
+   `egui-ui` cargo feature.
+3. Screens ported one at a time (Home, menus and panel layout, Project panel,
+   Source and Program monitors, Timeline, Effect Controls, Mixer, Export,
+   dialogs), with their offscreen tests moved to an egui headless harness.
+4. egui becomes the default; Slint, the `.slint` files and the attribution
+   are removed, and ADR-012's Slint row is closed.
+
+## Consequences
+
+Until stage 4 the default build is still Slint and still shows the
+attribution. The visual design (graphite panels, one violet accent) and the
+familiar layout carry over; layout written declaratively in `.slint` becomes
+immediate-mode Rust. egui's accessibility goes through AccessKit, as Slint's
+did.

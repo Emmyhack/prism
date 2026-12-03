@@ -8,11 +8,11 @@
 
 use super::PrismStudio;
 use super::runtime::NativeExportRuntime;
+use super::toolkit::Model;
 use prism_commands::{ClipRef, Command};
 use prism_core::ClipId;
 use prism_project::Project;
 use prism_timeline::RationalTime;
-use slint::Model;
 use std::collections::BTreeSet;
 
 fn key(clip_id: ClipId) -> String {

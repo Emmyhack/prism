@@ -1222,7 +1222,9 @@ impl NativeExportRuntime {
         if let Some((time, media_index)) = selected {
             if let Ok(index) = i32::try_from(media_index) {
                 ui.set_selected_media_index(index);
-                if let Some(name) = slint::Model::row_data(&ui.get_media_items(), media_index) {
+                if let Some(name) =
+                    super::toolkit::Model::row_data(&ui.get_media_items(), media_index)
+                {
                     ui.set_selected_media(name);
                 }
                 self.select_media(ui, index);
@@ -1315,16 +1317,9 @@ impl NativeExportRuntime {
             ui.set_preview_status("Decoding frame…".into());
         } else {
             ui.set_has_program_frame(false);
-            ui.set_program_luma_scope(slint::ModelRc::new(
-                slint::VecModel::from(Vec::<f32>::new()),
-            ));
-            ui.set_program_luma_waveform(slint::ModelRc::new(slint::VecModel::from(Vec::<
-                LumaScopeColumn,
-            >::new(
-            ))));
-            ui.set_program_vectorscope(slint::ModelRc::new(slint::VecModel::from(
-                Vec::<f32>::new(),
-            )));
+            ui.set_program_luma_scope(super::toolkit::list(Vec::<f32>::new()));
+            ui.set_program_luma_waveform(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
+            ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
             self.program_preview.invalidate();
             ui.set_preview_status(
                 if duration.is_positive() {
