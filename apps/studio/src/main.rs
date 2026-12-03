@@ -5,6 +5,9 @@
 // retains the workspace's strict lint policy.
 mod edit_shortcuts;
 #[allow(clippy::panic, clippy::unwrap_used)]
+// Slint's generated module hides `use super::*` from this lint; the
+// transitional egui build (ADR-015) sees them.
+#[cfg_attr(feature = "egui-ui", allow(clippy::wildcard_imports))]
 mod native_ui;
 mod recent_projects;
 mod stream_preview;
