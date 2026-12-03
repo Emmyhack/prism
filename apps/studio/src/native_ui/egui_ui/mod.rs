@@ -15,6 +15,7 @@ mod icons;
 mod import;
 mod keyboard;
 mod media_grid;
+mod menu_bar;
 mod meters;
 mod mixer;
 #[cfg(test)]
@@ -38,6 +39,9 @@ use super::toolkit::PlatformError;
 use super::{NativeExportRuntime, PrismStudio};
 use std::rc::Rc;
 use std::time::Duration;
+
+/// Height of the menu bar above the header.
+const MENU_BAR: f32 = 22.0;
 
 /// The window: Studio's state, its runtime and the drawing resources.
 struct Studio {
@@ -89,6 +93,10 @@ impl Studio {
     /// Draws the whole window into `ui`.
     fn draw(&self, ui: &mut egui::Ui) {
         let help = widgets::take_context_help(ui.ctx());
+        egui::Panel::top("menus")
+            .exact_size(MENU_BAR)
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(6, 0)))
+            .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("header")
             .exact_size(header::HEIGHT)
             .frame(egui::Frame::NONE)
