@@ -4,6 +4,7 @@
 //! background work once per frame. Screens are ported one at a time; until
 //! a screen is ported it shows a placeholder.
 
+mod export;
 mod header;
 mod home;
 mod icons;
@@ -82,16 +83,21 @@ impl eframe::App for Studio {
 impl Studio {
     /// Draws the whole window into `ui`.
     fn draw(&self, ui: &mut egui::Ui) {
+        let help = widgets::take_context_help(ui.ctx());
         egui::Panel::top("header")
             .exact_size(header::HEIGHT)
             .frame(egui::Frame::NONE)
             .show(ui, |ui| self.header(ui));
+        egui::Panel::bottom("status")
+            .exact_size(self.status_height())
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| self.status_line(ui, &help));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::GUTTER))
             .show(ui, |ui| match self.ui.get_active_workspace().as_str() {
                 "HOME" => self.home(ui),
                 "IMPORT" => self.import(ui),
-                "EXPORT" => Self::not_yet_ported(ui, "Export"),
+                "EXPORT" => self.export(ui),
                 _ => Self::not_yet_ported(ui, "Edit"),
             });
     }

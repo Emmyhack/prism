@@ -215,3 +215,32 @@ fn import_shows_thumbnails_and_selects_and_sorts_on_click() -> TestResult {
     assert_eq!(*filters.borrow(), 1);
     Ok(())
 }
+
+#[test]
+fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EXPORT".into());
+    studio.ui.set_can_export(true);
+    studio
+        .ui
+        .set_export_preflight("Ready to export 00:00:10:00".into());
+    studio.ui.set_export_progress(40);
+    studio.ui.set_feedback("Saved".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "EXPORT");
+    // With feedback the status line is 30 points; the progress bar above the
+    // controls is violet up to 40 % of the preview's width.
+    assert_eq!(pixel(&image, 700.0, 813.0), theme::ACCENT);
+    assert_eq!(pixel(&image, 1300.0, 813.0), theme::SUNKEN);
+
+    click(&mut screen, &studio, 1377.0, 841.0)?;
+    assert_eq!(commands.borrow().as_slice(), ["export.queue"]);
+    click(&mut screen, &studio, 1422.0, 885.0)?;
+    assert!(
+        studio.ui.get_feedback().is_empty(),
+        "Dismiss clears feedback"
+    );
+    Ok(())
+}

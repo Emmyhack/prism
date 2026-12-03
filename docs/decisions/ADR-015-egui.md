@@ -62,6 +62,11 @@ each, keeping Studio working on `main` throughout:
   as textures and freed when no longer held, selection, the media
   right-click menu, sort, filter and search) and import settings, as in
   Slint. The grid is shared with the Project panel to come.
+- Stage 3, Export and the status line (done): destinations, Media File
+  settings (destination, presets, caption options, summaries, preflight),
+  the preview with range, progress, error and Cancel / Retry / Clear Job /
+  Export; the status line shows hover help, feedback (with Dismiss) or the
+  project summary, and export progress.
 
 ## Consequences
 

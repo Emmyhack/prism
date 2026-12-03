@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 pub(super) const GUTTER: Color32 = Color32::from_rgb(0x17, 0x17, 0x1b);
 pub(super) const WELL: Color32 = Color32::from_rgb(0x0b, 0x0b, 0x0f);
+pub(super) const SUNKEN: Color32 = Color32::from_rgb(0x19, 0x19, 0x1f);
 pub(super) const PANEL: Color32 = Color32::from_rgb(0x20, 0x20, 0x26);
 pub(super) const HEADER: Color32 = Color32::from_rgb(0x22, 0x22, 0x27);
 pub(super) const RAISED: Color32 = Color32::from_rgb(0x29, 0x29, 0x2f);
@@ -22,6 +23,8 @@ pub(super) const ACCENT: Color32 = Color32::from_rgb(0x92, 0x85, 0xf5);
 pub(super) const ACCENT_HOVER: Color32 = Color32::from_rgb(0xa5, 0x9b, 0xff);
 pub(super) const ACCENT_TEXT: Color32 = Color32::from_rgb(0xc6, 0xbd, 0xff);
 pub(super) const ON_ACCENT: Color32 = Color32::from_rgb(0x17, 0x14, 0x1f);
+pub(super) const ERROR: Color32 = Color32::from_rgb(0xdb, 0x9b, 0x9f);
+pub(super) const SUCCESS: Color32 = Color32::from_rgb(0x8f, 0xb9, 0xa5);
 pub(super) const WARNING: Color32 = Color32::from_rgb(0xd3, 0xa5, 0x77);
 
 /// Regular Inter at `size` points.
