@@ -628,6 +628,7 @@ fn exports_command_applied_keyframed_transform_with_golden_frame()
             &project.sequences[&sequence_id].tracks[0].clips[0],
             sample_time,
         ),
+        "",
     )?);
     let cancelled = std::sync::atomic::AtomicBool::new(false);
     let preview = decoder.decode_video_frame_rgba_filtered_with_control(
@@ -780,6 +781,7 @@ fn exports_command_applied_title_with_preview_equivalence() -> Result<(), Box<dy
         320,
         180,
         ClipTransform::default(),
+        "",
     )?);
     let cancelled = std::sync::atomic::AtomicBool::new(false);
     let mut preview = decoder.decode_video_frame_rgba_filtered_with_control(

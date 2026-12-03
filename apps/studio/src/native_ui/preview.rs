@@ -638,6 +638,7 @@ fn decode_canvas_frame(
             canvas.width,
             canvas.height,
             transform,
+            "",
         )
         .map_err(|error| error.to_string())?,
     );
@@ -701,6 +702,7 @@ pub(super) fn decode_preview(
                 width,
                 height,
                 transform,
+                "",
             )
             .map_err(|error| error.to_string())?,
         );

@@ -16,7 +16,9 @@ pub enum ClipTransformFilterError {
 
 /// Compiles the approved crop, anchor, scale, rotation, position and opacity
 /// order into one `FFmpeg` filter fragment on a transparent output-sized canvas.
-/// Preview and export consume this same compiler.
+/// Preview and export consume this same compiler. `effects` (from
+/// [`crate::ffmpeg_effect_filters`]) runs on the cropped picture once it is
+/// fitted to the frame, before anchor, scale, rotation, position and opacity.
 ///
 /// # Errors
 ///
@@ -27,6 +29,7 @@ pub fn ffmpeg_clip_transform_filter(
     width: u32,
     height: u32,
     transform: ClipTransform,
+    effects: &str,
 ) -> Result<String, ClipTransformFilterError> {
     if width == 0 || height == 0 {
         return Err(ClipTransformFilterError::InvalidDimensions);
@@ -36,14 +39,14 @@ pub fn ffmpeg_clip_transform_filter(
     }
     if transform == ClipTransform::default() {
         return Ok(format!(
-            "[{input_label}]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black[{output_label}]"
+            "[{input_label}]scale={width}:{height}:force_original_aspect_ratio=decrease{effects},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black[{output_label}]"
         ));
     }
     let angle = f64::from(transform.rotation_degrees).to_radians();
     let mut filter = String::new();
     let _ = write!(
         filter,
-        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease,format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0,scale=iw*{scale_x:.9}:ih*{scale_y:.9},rotate={angle:.12}:ow=rotw({angle:.12}):oh=roth({angle:.12}):c=none,colorchannelmixer=aa={opacity:.9}[{output_label}_layer];color=c=black@0:s={width}x{height},format=rgba[{output_label}_canvas];[{output_label}_canvas][{output_label}_layer]overlay=x=(W-w)/2+{position_x:.9}:y=(H-h)/2+{position_y:.9}:shortest=1:format=auto[{output_label}]",
+        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0,scale=iw*{scale_x:.9}:ih*{scale_y:.9},rotate={angle:.12}:ow=rotw({angle:.12}):oh=roth({angle:.12}):c=none,colorchannelmixer=aa={opacity:.9}[{output_label}_layer];color=c=black@0:s={width}x{height},format=rgba[{output_label}_canvas];[{output_label}_canvas][{output_label}_layer]overlay=x=(W-w)/2+{position_x:.9}:y=(H-h)/2+{position_y:.9}:shortest=1:format=auto[{output_label}]",
         left = transform.crop_left,
         right = transform.crop_right,
         top = transform.crop_top,
@@ -61,6 +64,7 @@ pub fn ffmpeg_clip_transform_filter(
 
 /// Compiles a transform whose transparent canvas has an exact finite duration.
 /// This form is used for frame-sized export segments so concat observes EOF.
+/// The last argument is the canvas (duration, frame rate).
 ///
 /// # Errors
 ///
@@ -72,10 +76,11 @@ pub fn ffmpeg_timed_clip_transform_filter(
     width: u32,
     height: u32,
     transform: ClipTransform,
-    duration: RationalTime,
-    frame_rate: RationalTime,
+    effects: &str,
+    (duration, frame_rate): (RationalTime, RationalTime),
 ) -> Result<String, ClipTransformFilterError> {
-    let filter = ffmpeg_clip_transform_filter(input_label, output_label, width, height, transform)?;
+    let filter =
+        ffmpeg_clip_transform_filter(input_label, output_label, width, height, transform, effects)?;
     if transform == ClipTransform::default() {
         return Ok(filter);
     }
@@ -102,11 +107,12 @@ pub fn ffmpeg_composited_clip_transform_filter(
     width: u32,
     height: u32,
     transform: ClipTransform,
+    effects: &str,
 ) -> Result<String, ClipTransformFilterError> {
     let layer_label = format!("{output_label}_layer");
     let canvas_label = format!("{output_label}_background");
     let mut filter =
-        ffmpeg_clip_transform_filter(input_label, &layer_label, width, height, transform)?;
+        ffmpeg_clip_transform_filter(input_label, &layer_label, width, height, transform, effects)?;
     let _ = write!(
         filter,
         ";color=c=black:s={width}x{height},format=rgba[{canvas_label}];[{canvas_label}][{layer_label}]overlay=shortest=1:format=auto[{output_label}]"
@@ -122,8 +128,14 @@ mod tests {
     #[test]
     fn identity_filter_preserves_existing_fit_with_letterbox()
     -> Result<(), ClipTransformFilterError> {
-        let filter =
-            ffmpeg_clip_transform_filter("0:v:0", "clip", 1920, 1080, ClipTransform::default())?;
+        let filter = ffmpeg_clip_transform_filter(
+            "0:v:0",
+            "clip",
+            1920,
+            1080,
+            ClipTransform::default(),
+            "",
+        )?;
         assert_eq!(
             filter,
             "[0:v:0]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black[clip]"
@@ -144,10 +156,10 @@ mod tests {
             crop_left: 0.1,
             ..ClipTransform::default()
         };
-        let first = ffmpeg_clip_transform_filter("in", "out", 1080, 1920, transform)?;
+        let first = ffmpeg_clip_transform_filter("in", "out", 1080, 1920, transform, "")?;
         assert_eq!(
             first,
-            ffmpeg_clip_transform_filter("in", "out", 1080, 1920, transform)?
+            ffmpeg_clip_transform_filter("in", "out", 1080, 1920, transform, "")?
         );
         assert!(first.contains("rotate=1.570796326795"));
         let positions = [
@@ -167,7 +179,7 @@ mod tests {
         .collect::<Result<Vec<_>, _>>()?;
         assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!(
-            ffmpeg_clip_transform_filter("in", "out", 0, 1080, transform),
+            ffmpeg_clip_transform_filter("in", "out", 0, 1080, transform, ""),
             Err(ClipTransformFilterError::InvalidDimensions)
         );
         assert_eq!(
@@ -179,7 +191,8 @@ mod tests {
                 ClipTransform {
                     opacity: f32::NAN,
                     ..transform
-                }
+                },
+                "",
             ),
             Err(ClipTransformFilterError::InvalidTransform)
         );
@@ -198,6 +211,7 @@ mod tests {
                 opacity: 0.5,
                 ..ClipTransform::default()
             },
+            "",
         )?;
         assert!(filter.contains("color=c=black:s=320x180"));
         assert!(filter.ends_with("[program]"));

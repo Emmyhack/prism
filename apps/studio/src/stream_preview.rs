@@ -194,7 +194,7 @@ impl StreamPreview {
             );
             graph.push_str(
                 &prism_render::ffmpeg_composited_clip_transform_filter(
-                    "rate", "program", width, height, transform,
+                    "rate", "program", width, height, transform, "",
                 )
                 .map_err(|error| error.to_string())?,
             );

@@ -676,9 +676,14 @@ needed):
   are refused on audio clips.
 - **One command.** `SetClipEffects` replaces a clip's whole stack, so apply,
   reorder, bypass, reset and remove are each one undoable step.
-- **Order.** Effects apply to the clip's source picture in stack order,
-  before its motion (position, scale, rotation, crop, opacity), so a blur or
-  vignette follows the clip's own frame, not the sequence frame.
+- **Order.** Effects apply in stack order to the clip's picture once it is
+  cropped and fitted to the frame, before its anchor, scale, rotation,
+  position and opacity, so a blur or vignette follows the clip's own picture,
+  not the sequence frame. (Applying them at the fit means a blur radius is in
+  sequence-frame pixels whatever the source resolution.)
+- **Filters.** Each effect is a standard `FFmpeg` filter, and export,
+  preview and playback share one compiler. Sharpen uses a fixed 5×5 kernel,
+  so in a smaller preview it looks slightly stronger than in export.
 
 Order of work, one PR each: (1) model, storage and engine command; (2)
 export; (3) Program preview and playback; (4) Studio (an Effects browser and

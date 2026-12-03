@@ -4,12 +4,14 @@
 //! shader compilation, and CPU/GPU execution are backend responsibilities.
 
 mod clip_transform;
+mod effects;
 mod title;
 
 pub use clip_transform::{
     ClipTransformFilterError, ffmpeg_clip_transform_filter,
     ffmpeg_composited_clip_transform_filter, ffmpeg_timed_clip_transform_filter,
 };
+pub use effects::ffmpeg_effect_filters;
 pub use title::{TitleRenderError, render_titles, render_titles_rgba8};
 
 use prism_compositor::{
