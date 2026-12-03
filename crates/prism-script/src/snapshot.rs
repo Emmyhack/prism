@@ -6,9 +6,9 @@
 //! Times are exact rationals; IDs are the ones operations accept.
 
 use super::clipboard_dtos::{KeyframeDto, keyframe, time, transform};
-use super::protocol::{
-    ClipTransformDto, RationalTimeDto, RgbaColorDto, TitleAlignmentDto, TitleDto,
-    TitleFontWeightDto, TitleStrokeDto, TrackKindDto, TransitionAlignmentDto,
+use super::protocol::{ClipTransformDto, RationalTimeDto, TrackKindDto, TransitionAlignmentDto};
+use super::title_dtos::{
+    RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto,
 };
 use super::{Serialize, Uuid};
 use prism_project::{
