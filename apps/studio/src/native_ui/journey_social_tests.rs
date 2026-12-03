@@ -8,6 +8,7 @@ use super::journey_tests::{
     TestResult, clip_at, export_with_preset, fresh_session, key, make, probe_seconds, run, seconds,
     select, sequence_seconds, tools,
 };
+use slint::Model;
 use std::path::Path;
 use std::process::Command as Process;
 
@@ -104,10 +105,25 @@ pub(super) fn vertical_short(ui: &PrismStudio) -> TestResult {
     ui.set_title_font_weight("Bold".into());
     ui.set_title_font_size("120".into());
     run(ui, "timeline.apply_title")?;
-    // 5. Export 1080 × 1920.
+    // 5. Captions from an SRT file, burned in and written beside the video.
+    let srt = "1\n00:00:04,000 --> 00:00:05,500\nWatch this\n\n2\n00:00:06,000 --> 00:00:07,500\nTold you\n\n";
+    let srt_path = folder.join("Short captions.srt");
+    std::fs::write(&srt_path, srt)?;
+    let sequence_id = *runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.sequences.keys().next())
+        .ok_or("no sequence")?;
+    runtime.import_srt_from(ui, sequence_id, &srt_path)?;
+    assert_eq!(ui.get_captions().row_count(), 2, "{}", ui.get_feedback());
+    ui.set_export_burn_captions(true);
+    ui.set_export_caption_sidecar(true);
+    // 6. Export 1080 × 1920.
     let output = folder.join("Short.mp4");
     export_with_preset(ui, &runtime, &output, 2)?;
     assert_eq!(probe_size(&ffprobe, &output)?, (1080, 1920));
+    assert_eq!(std::fs::read_to_string(folder.join("Short.srt"))?, srt);
     let video = probe_seconds(&ffprobe, &output, "v:0")?;
     assert!((video - 8.0).abs() < 0.1, "video {video}s");
     runtime.autosave_scheduler.borrow_mut().take();
