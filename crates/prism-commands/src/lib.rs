@@ -180,6 +180,20 @@ pub enum Command {
         /// New lock state.
         locked: bool,
     },
+    /// Points a clip at other media and a new source start, keeping its
+    /// timing, speed, transform, keyframes, fades and links (Reverse uses it).
+    SetClipSource {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// Clip to update.
+        clip_id: ClipId,
+        /// New media.
+        media_id: MediaAssetId,
+        /// New non-negative source start.
+        source_start: RationalTime,
+    },
     /// Holds a video clip on the frame at a source time (or releases it): the
     /// clip shows that frame for its whole length.
     SetClipHold {
@@ -774,6 +788,20 @@ impl CommandEngine {
                 clip_id,
                 hold,
             } => set_clip_hold(project, sequence_id, track_id, clip_id, hold),
+            Command::SetClipSource {
+                sequence_id,
+                track_id,
+                clip_id,
+                media_id,
+                source_start,
+            } => set_clip_source(
+                project,
+                sequence_id,
+                track_id,
+                clip_id,
+                media_id,
+                source_start,
+            ),
             Command::SetTrackSyncLock {
                 sequence_id,
                 track_id,
@@ -1129,13 +1157,15 @@ use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
     delete_clip_keyframe, delete_marker, delete_title, delete_transition, import_media,
     insert_clip, relink_media, reorder_track, roll_edit, set_clip_hold, set_clip_keyframe,
-    set_clip_transform, set_media_proxy, set_sequence_canvas, set_sequence_frame_rate,
-    set_track_locked, set_track_muted, set_track_sync_lock, set_track_visible, slide_edit,
-    slip_clip, update_title,
+    set_clip_source, set_clip_transform, set_media_proxy, set_sequence_canvas,
+    set_sequence_frame_rate, set_track_locked, set_track_muted, set_track_sync_lock,
+    set_track_visible, slide_edit, slip_clip, update_title,
 };
 
 #[cfg(test)]
 mod audio_tests;
+#[cfg(test)]
+mod clip_source_tests;
 #[cfg(test)]
 mod clipboard_tests;
 #[cfg(test)]

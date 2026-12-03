@@ -116,6 +116,11 @@ pub enum Event {
         /// New lock state.
         locked: bool,
     },
+    /// A clip's media or source start changed.
+    ClipSourceChanged {
+        /// Updated clip.
+        id: ClipId,
+    },
     /// A clip's frame hold changed.
     ClipHoldChanged {
         /// Updated clip.
