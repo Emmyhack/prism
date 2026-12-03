@@ -4,6 +4,7 @@
 //! explicitly configured `FFmpeg` executable. Multi-clip timeline rendering,
 //! effects, and production codec distribution remain separate milestones.
 
+mod captions;
 mod codec;
 mod inputs;
 mod mix_export;
@@ -11,6 +12,7 @@ mod retime;
 pub use mix_export::render_sequence_audio;
 mod sequence_export;
 
+pub use captions::{CaptionExport, sidecar_path};
 pub use codec::{
     AudioCodec, CodecCapabilities, CodecPolicyError, ContainerFormat, ExportCodecPolicy,
     ResolvedCodecPolicy, VideoCodec, VideoProfile,
@@ -575,6 +577,9 @@ pub enum ExportError {
     /// Shared title layout or rasterization failed.
     #[error("title rendering failed: {0}")]
     TitleRender(#[from] prism_render::TitleRenderError),
+    /// The caption sidecar would replace an existing file.
+    #[error("{0} already exists; Prism does not replace files")]
+    SidecarExists(PathBuf),
     /// A dissolve touches a held clip, which export does not blend yet.
     #[error("a dissolve touches a held clip; remove the dissolve or the frame hold to export")]
     DissolveOnHeldClip,

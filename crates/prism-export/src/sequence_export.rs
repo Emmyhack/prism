@@ -193,6 +193,8 @@ pub struct SequenceExportPlan {
     pub audio_tracks: Vec<SequenceAudioTrackPlan>,
     /// Sequence-level titles in authoritative render order.
     pub titles: Vec<Title>,
+    /// Captions burned in after the titles (empty unless burn-in is chosen).
+    pub captions: Vec<prism_project::Caption>,
 }
 
 /// Plans all visible video and unmuted audio tracks without launching tools.
@@ -243,6 +245,7 @@ pub fn plan_sequence_export(
         video_tracks,
         audio_tracks,
         titles: sequence.titles.clone(),
+        captions: Vec::new(),
     })
 }
 
@@ -486,9 +489,41 @@ impl BasicMp4Exporter {
     where
         F: Fn(u8),
     {
+        self.export_sequence_with_captions(
+            project,
+            sequence_id,
+            request,
+            super::CaptionExport::default(),
+            cancellation,
+            progress,
+        )
+    }
+
+    /// Complete sequence export that also burns in the sequence's captions
+    /// and/or writes them beside the video as an `.srt` (see
+    /// [`super::sidecar_path`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::export_sequence`], plus
+    /// [`ExportError::SidecarExists`] before any work when the sidecar would
+    /// replace a file.
+    pub fn export_sequence_with_captions<F>(
+        &self,
+        project: &Project,
+        sequence_id: SequenceId,
+        request: &SequenceMp4ExportRequest,
+        captions: super::CaptionExport,
+        cancellation: Option<&ExportCancellation>,
+        progress: F,
+    ) -> Result<ExportReport, ExportError>
+    where
+        F: Fn(u8),
+    {
         progress(0);
         validate_sequence_request(request)?;
         validate_output_path(&request.output)?;
+        super::captions::check_sidecar(captions, &request.output)?;
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
         }
@@ -502,6 +537,9 @@ impl BasicMp4Exporter {
             });
         }
         resolve_outgoing_holds(self, project, &mut plan)?;
+        if captions.burn_in {
+            plan.captions = project.captions(sequence_id).to_vec();
+        }
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
@@ -539,6 +577,9 @@ impl BasicMp4Exporter {
             validate_temporary_output_with_audio(&self.ffprobe, guard.path(), &request.output)?
         };
         guard.finalize(&request.output)?;
+        if captions.sidecar {
+            super::captions::write_sidecar(project.captions(sequence_id), &request.output)?;
+        }
         progress(100);
         Ok(report)
     }
@@ -712,7 +753,7 @@ impl TitleLayerFiles {
             usize::try_from(request.width).map_err(|_| ExportError::InvalidVideoSettings)?;
         let height =
             usize::try_from(request.height).map_err(|_| ExportError::InvalidVideoSettings)?;
-        let mut paths = Vec::with_capacity(plan.titles.len());
+        let mut paths = Vec::with_capacity(plan.titles.len() + plan.captions.len());
         for (index, title) in plan.titles.iter().enumerate() {
             if cancellation.is_some_and(ExportCancellation::is_cancelled) {
                 return Err(ExportError::Cancelled);
@@ -722,6 +763,17 @@ impl TitleLayerFiles {
                 .map_err(|_| ExportError::InvalidVideoSettings)?;
             render_titles(&mut frame, std::slice::from_ref(title), title.start)?;
             write_pam(&path, &frame)?;
+            paths.push(path);
+        }
+        for (index, caption) in plan.captions.iter().enumerate() {
+            if cancellation.is_some_and(ExportCancellation::is_cancelled) {
+                return Err(ExportError::Cancelled);
+            }
+            let path = temporary_output.with_extension(format!("caption-{index}.pam"));
+            write_pam(
+                &path,
+                &super::captions::caption_layer(caption, width, height)?,
+            )?;
             paths.push(path);
         }
         Ok(Self { paths })
@@ -1114,10 +1166,22 @@ fn build_filter(
         );
         composed = next;
     }
-    for (title_index, (title, input)) in plan.titles.iter().zip(title_inputs).enumerate() {
+    // Titles, then captions, each shown only in its own time window.
+    let windows = plan
+        .titles
+        .iter()
+        .map(|title| (title.start, title.duration))
+        .chain(
+            plan.captions
+                .iter()
+                .map(|caption| (caption.start, caption.duration)),
+        );
+    for (title_index, ((window_start, window_duration), input)) in
+        windows.zip(title_inputs).enumerate()
+    {
         let next = format!("title_comp{title_index}");
-        let start = format_timestamp(title.start)?;
-        let end = format_timestamp(title.start.checked_add(title.duration)?)?;
+        let start = format_timestamp(window_start)?;
+        let end = format_timestamp(window_start.checked_add(window_duration)?)?;
         let _ = write!(
             filter,
             "[{input}:v:0]format=rgba[title{title_index}];[{composed}][title{title_index}]overlay=shortest=1:format=auto:enable='gte(t\\,{start})*lt(t\\,{end})'[{next}];"
