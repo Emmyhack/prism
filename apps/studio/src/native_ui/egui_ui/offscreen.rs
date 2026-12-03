@@ -1,0 +1,211 @@
+//! Draws Studio's egui interface into a GPU texture with no window and reads
+//! the pixels back, for tests and screen checks (as the Slint build's
+//! software renderer did). Uses eframe's own wgpu; works with the display
+//! asleep. Pointer and key events can be fed in frame by frame.
+
+use eframe::egui_wgpu::{self, wgpu};
+use std::future::Future;
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
+
+/// Runs a wgpu future to completion; native wgpu resolves them promptly.
+fn block_on<T>(future: impl Future<Output = T>) -> T {
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
+            return value;
+        }
+        std::thread::yield_now();
+    }
+}
+
+/// A headless egui context with a GPU renderer.
+pub(in crate::native_ui) struct Offscreen {
+    pub(in crate::native_ui) ctx: egui::Context,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: egui_wgpu::Renderer,
+    size: [u32; 2],
+    scale: f32,
+}
+
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+impl Offscreen {
+    /// A `width` × `height` point canvas at `scale` pixels per point.
+    pub(in crate::native_ui) fn new(width: u32, height: u32, scale: f32) -> Result<Self, String> {
+        let instance = wgpu::Instance::default();
+        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .map_err(|error| format!("no GPU adapter: {error}"))?;
+        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+            .map_err(|error| format!("no GPU device: {error}"))?;
+        let renderer =
+            egui_wgpu::Renderer::new(&device, FORMAT, egui_wgpu::RendererOptions::default());
+        let ctx = egui::Context::default();
+        super::theme::install(&ctx);
+        Ok(Self {
+            ctx,
+            device,
+            queue,
+            renderer,
+            size: [width, height],
+            scale,
+        })
+    }
+
+    fn input(&self, events: Vec<egui::Event>) -> egui::RawInput {
+        #[allow(clippy::cast_precision_loss)]
+        let points = egui::vec2(self.size[0] as f32, self.size[1] as f32);
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, points)),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+            viewport.native_pixels_per_point = Some(self.scale);
+        }
+        input
+    }
+
+    /// Runs one frame of `draw` with `events` and returns the picture.
+    pub(in crate::native_ui) fn frame(
+        &mut self,
+        events: Vec<egui::Event>,
+        draw: impl FnMut(&mut egui::Ui),
+    ) -> Result<egui::ColorImage, String> {
+        let output = self.ctx.run_ui(self.input(events), draw);
+        let jobs = self.ctx.tessellate(output.shapes, output.pixels_per_point);
+        for (id, delta) in &output.textures_delta.set {
+            self.renderer
+                .update_texture(&self.device, &self.queue, *id, delta);
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss
+        )]
+        let pixels = [
+            (self.size[0] as f32 * output.pixels_per_point).round() as u32,
+            (self.size[1] as f32 * output.pixels_per_point).round() as u32,
+        ];
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: pixels,
+            pixels_per_point: output.pixels_per_point,
+        };
+        let image = self.render(&jobs, &screen)?;
+        for id in &output.textures_delta.free {
+            self.renderer.free_texture(id);
+        }
+        Ok(image)
+    }
+
+    fn render(
+        &mut self,
+        jobs: &[egui::ClippedPrimitive],
+        screen: &egui_wgpu::ScreenDescriptor,
+    ) -> Result<egui::ColorImage, String> {
+        let [width, height] = screen.size_in_pixels;
+        let extent = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("offscreen"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut buffers =
+            self.renderer
+                .update_buffers(&self.device, &self.queue, &mut encoder, jobs, screen);
+        {
+            let mut pass = encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("offscreen"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                })
+                .forget_lifetime();
+            self.renderer.render(&mut pass, jobs, screen);
+        }
+        let row = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("offscreen readback"),
+            size: u64::from(row) * u64::from(height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(height),
+                },
+            },
+            extent,
+        );
+        buffers.push(encoder.finish());
+        self.queue.submit(buffers);
+        let slice = readback.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| format!("GPU readback failed: {error}"))?;
+        let data = slice.get_mapped_range();
+        let (width_px, row_bytes) = (
+            usize::try_from(width).map_err(|e| e.to_string())?,
+            usize::try_from(row).map_err(|e| e.to_string())?,
+        );
+        let mut rgba = Vec::with_capacity(width_px * 4 * data.len() / row_bytes.max(1));
+        for line in data.chunks_exact(row_bytes) {
+            rgba.extend_from_slice(&line[..width_px * 4]);
+        }
+        drop(data);
+        readback.unmap();
+        let height_px = usize::try_from(height).map_err(|e| e.to_string())?;
+        Ok(egui::ColorImage::from_rgba_unmultiplied(
+            [width_px, height_px],
+            &rgba,
+        ))
+    }
+}
+
+/// Writes `image` as a binary PPM to `PRISM_UI_SNAPSHOTS/<name>-egui.ppm`
+/// when that variable names a folder, as the Slint tests' snapshots.
+pub(in crate::native_ui) fn snapshot(image: &egui::ColorImage, name: &str) {
+    use std::io::Write;
+    let Some(folder) = std::env::var_os("PRISM_UI_SNAPSHOTS") else {
+        return;
+    };
+    let path = std::path::Path::new(&folder).join(format!("{name}-egui.ppm"));
+    let [width, height] = image.size;
+    if let Ok(mut file) = std::fs::File::create(path) {
+        let _ = write!(file, "P6\n{width} {height}\n255\n");
+        for pixel in &image.pixels {
+            let _ = file.write_all(&[pixel.r(), pixel.g(), pixel.b()]);
+        }
+    }
+}

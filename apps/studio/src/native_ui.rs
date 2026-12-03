@@ -1263,9 +1263,7 @@ mod clip_speed;
 mod clipboard;
 mod effects_ui;
 #[cfg(feature = "egui-ui")]
-mod egui_app;
-#[cfg(feature = "egui-ui")]
-mod egui_screenshot;
+mod egui_ui;
 mod frame_export;
 mod frame_hold;
 mod launcher;
@@ -1277,7 +1275,7 @@ mod paste_attributes;
 mod selection;
 mod snapping;
 mod targeting;
-mod toolkit;
+pub(crate) mod toolkit;
 #[cfg(feature = "egui-ui")]
 #[rustfmt::skip]
 mod egui_state;

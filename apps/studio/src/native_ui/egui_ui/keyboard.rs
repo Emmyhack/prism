@@ -1,0 +1,114 @@
+//! The window's keyboard handling, as in the Slint root `FocusScope`: Escape
+//! closes Commands, Ctrl/Cmd+Shift+P toggles it, the Edit workspace's keys go
+//! through `edit-shortcut`, and Ctrl/Cmd Z, S, O, I and K work everywhere.
+//! Keys typed into a text field stay with the field.
+
+use super::Studio;
+use egui::{Key, Modifiers};
+
+/// The key's name as `edit_shortcuts::resolve` expects it.
+fn key_name(key: Key) -> String {
+    match key {
+        Key::Space => "Space".to_owned(),
+        Key::ArrowLeft => "Left".to_owned(),
+        Key::ArrowRight => "Right".to_owned(),
+        Key::ArrowUp => "Up".to_owned(),
+        Key::ArrowDown => "Down".to_owned(),
+        Key::Home => "Home".to_owned(),
+        Key::End => "End".to_owned(),
+        Key::Delete => "Delete".to_owned(),
+        Key::Backspace => "Backspace".to_owned(),
+        other => other.symbol_or_name().to_lowercase(),
+    }
+}
+
+impl Studio {
+    /// Handles this frame's key presses.
+    pub(super) fn keyboard(&self, ctx: &egui::Context) {
+        let typing = ctx.egui_wants_keyboard_input();
+        let presses: Vec<(Key, Modifiers)> = ctx.input(|input| {
+            input
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+                .collect()
+        });
+        for (key, modifiers) in presses {
+            self.key_pressed(key, modifiers, typing);
+        }
+    }
+
+    /// One key press; returns whether Studio used it.
+    pub(super) fn key_pressed(&self, key: Key, modifiers: Modifiers, typing: bool) -> bool {
+        let primary = modifiers.command || modifiers.ctrl;
+        if key == Key::Escape {
+            self.ui.set_palette_open(false);
+            return true;
+        }
+        if primary && modifiers.shift && key == Key::P {
+            if self.ui.get_palette_open() {
+                self.ui.set_palette_open(false);
+            } else {
+                self.open_palette();
+            }
+            return true;
+        }
+        if self.ui.get_palette_open() || typing {
+            return false;
+        }
+        if self.ui.get_active_workspace().as_str() == "EDIT"
+            && self.ui.invoke_edit_shortcut(
+                key_name(key).into(),
+                primary,
+                modifiers.shift,
+                modifiers.alt,
+            )
+        {
+            return true;
+        }
+        if !primary {
+            return false;
+        }
+        let command = match key {
+            Key::Z if modifiers.shift => "edit.redo",
+            Key::Z => "edit.undo",
+            Key::S if modifiers.shift => "project.save_as",
+            Key::S => "project.save",
+            Key::O => "project.open",
+            Key::I => "project.import_media",
+            Key::K if self.ui.get_active_workspace().as_str() == "EDIT" => "timeline.split",
+            _ => return false,
+        };
+        self.ui.invoke_command_invoked(command.into());
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_name;
+    use egui::Key;
+
+    #[test]
+    fn keys_are_named_as_the_shortcut_table_expects() {
+        assert_eq!(key_name(Key::ArrowUp), "Up");
+        assert_eq!(key_name(Key::Space), "Space");
+        assert_eq!(key_name(Key::M), "m");
+        assert!(
+            crate::edit_shortcuts::resolve(&key_name(Key::Semicolon), false, false, false, true)
+                .is_some()
+        );
+        assert!(
+            crate::edit_shortcuts::resolve(&key_name(Key::Backslash), false, false, false, true)
+                .is_some()
+        );
+    }
+}
