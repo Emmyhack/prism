@@ -36,6 +36,7 @@ export interface SequenceSnapshot {
   readonly duration: RationalTime; readonly masterGain: number; readonly tracks: readonly TrackSnapshot[];
   readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string }[];
   readonly titles: readonly TitleValue[];
+  readonly captions: readonly { readonly id: string; readonly start: RationalTime; readonly duration: RationalTime; readonly text: string }[];
   readonly transitions: readonly {
     readonly id: string; readonly outgoingClip: string; readonly incomingClip: string; readonly duration: RationalTime;
     readonly alignment: "startAtCut" | "centered" | "endAtCut";

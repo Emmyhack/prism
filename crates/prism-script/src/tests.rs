@@ -1280,3 +1280,49 @@ fn set_clip_source_points_a_clip_at_other_media() -> Result<(), Box<dyn std::err
     assert_eq!(placed["sourceDuration"], time(2), "length kept");
     Ok(())
 }
+
+#[test]
+fn captions_run_through_the_engine_and_show_in_the_snapshot()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let (first, second) = (
+        "00000000-0000-0000-0000-000000000011",
+        "00000000-0000-0000-0000-000000000012",
+    );
+    let time = |value: i64| serde_json::json!({"value": value, "timescale": 1});
+    let caption = |id: &str, start: i64, text: &str| serde_json::json!({"id": id, "start": time(start), "duration": time(1), "text": text});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "captions",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Caption",
+        "dryRun": false,
+        "operations": [
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "replaceCaptions", "sequenceId": sequence,
+             "captions": [caption(second, 3, "Later"), caption(first, 1, "First")]},
+            {"type": "updateCaption", "sequenceId": sequence, "caption": caption(first, 1, "Hello")},
+            {"type": "deleteCaption", "sequenceId": sequence, "captionId": second}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol captions");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(
+        snapshot["sequences"][0]["captions"],
+        serde_json::json!([caption(first, 1, "Hello")])
+    );
+
+    // An overlapping caption is refused.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "overlap", "apiVersion": API_VERSION,
+        "operation": {"type": "addCaption", "sequenceId": sequence,
+                      "caption": caption("00000000-0000-0000-0000-000000000013", 1, "Clash")}
+    }))?;
+    assert!(
+        CommandEngine::execute_transaction(&mut project, "Clash", vec![request.into_command()?])
+            .is_err()
+    );
+    Ok(())
+}

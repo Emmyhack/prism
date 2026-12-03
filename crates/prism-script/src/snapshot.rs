@@ -86,6 +86,8 @@ pub struct SequenceSnapshotDto {
     pub transitions: Vec<TransitionSnapshotDto>,
     /// Link groups.
     pub links: Vec<LinkSnapshotDto>,
+    /// Captions in time order.
+    pub captions: Vec<super::CaptionDto>,
 }
 
 /// One track. The flags mirror the project's own track state.
@@ -312,6 +314,11 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                     TransitionAlignment::EndAtCut => TransitionAlignmentDto::EndAtCut,
                 },
             })
+            .collect(),
+        captions: project
+            .captions(sequence.id)
+            .iter()
+            .map(super::caption_dtos::caption_dto)
             .collect(),
         links: project
             .clip_links()

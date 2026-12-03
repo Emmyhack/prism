@@ -130,6 +130,17 @@ before spawning and derives `project.read`, `project.write`, and
 `media.import` requirements again from the decoded transaction before mutation.
 Timeline markers are exposed through shared `addMarker` and `deleteMarker` operations. Marker times use exact rational values, and the core validates labels, ordering, and unique IDs.
 
+Captions are exposed through `addCaption` and `updateCaption` (`sequenceId`,
+`caption`: `{id, start, duration, text}`, lines separated by `\n`),
+`deleteCaption` (`sequenceId`, `captionId`) and `replaceCaptions`
+(`sequenceId`, `captions`), which swaps every caption of a sequence in one
+step (for example from a transcript). Captions on a sequence may not overlap;
+text must not be empty. Each sequence in the project snapshot lists its
+`captions` in time order. Python: `CaptionValue`, `AddCaption`,
+`UpdateCaption`, `DeleteCaption`, `ReplaceCaptions`; JavaScript: `caption`,
+`addCaption`, `updateCaption`, `deleteCaption`, `replaceCaptions`;
+TypeScript: `CaptionValue` and the same builders.
+
 `setClipSource` (`sequenceId`, `trackId`, `clipId`, `mediaId`,
 `sourceStart`) points a clip at other media and a new source start, keeping
 its timing, speed, transform, keyframes, fades and links. Studio's Reverse

@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipSourceOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -75,6 +75,12 @@ export interface CreateTrackOperation { readonly type: "createTrack"; readonly s
 export interface DeleteTrackOperation { readonly type: "deleteTrack"; readonly sequenceId: string; readonly trackId: string; }
 export interface MoveClipToTrackOperation { readonly type: "moveClipToTrack"; readonly sequenceId: string; readonly clipId: string; readonly fromTrackId: string; readonly toTrackId: string; readonly timelineStart: RationalTime; }
 export interface SetClipSpeedOperation { readonly type: "setClipSpeed"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly speed: RationalTime; }
+/** One caption: `text` shown from `start` for `duration` (lines split by \n). */
+export interface CaptionValue { readonly id: string; readonly start: RationalTime; readonly duration: RationalTime; readonly text: string; }
+export type CaptionOperation =
+  | { readonly type: "addCaption" | "updateCaption"; readonly sequenceId: string; readonly caption: CaptionValue }
+  | { readonly type: "deleteCaption"; readonly sequenceId: string; readonly captionId: string }
+  | { readonly type: "replaceCaptions"; readonly sequenceId: string; readonly captions: readonly CaptionValue[] };
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
 /** Holds a video clip on one source frame, or releases it with `hold: null`. */
@@ -133,6 +139,20 @@ export function createTrack(sequenceId: string, id: string, kind: "video" | "aud
 export function deleteTrack(sequenceId: string, trackId: string): DeleteTrackOperation { return { type: "deleteTrack", sequenceId, trackId }; }
 export function moveClipToTrack(sequenceId: string, clipId: string, fromTrackId: string, toTrackId: string, timelineStart: RationalTime): MoveClipToTrackOperation { return { type: "moveClipToTrack", sequenceId, clipId, fromTrackId, toTrackId, timelineStart }; }
 export function setClipSpeed(sequenceId: string, trackId: string, clipId: string, speed: RationalTime): SetClipSpeedOperation { return { type: "setClipSpeed", sequenceId, trackId, clipId, speed }; }
+export function addCaption(sequenceId: string, caption: CaptionValue): CaptionOperation {
+  if (!caption.text.trim()) throw new TypeError("caption text must not be empty");
+  return { type: "addCaption", sequenceId, caption };
+}
+export function updateCaption(sequenceId: string, caption: CaptionValue): CaptionOperation {
+  if (!caption.text.trim()) throw new TypeError("caption text must not be empty");
+  return { type: "updateCaption", sequenceId, caption };
+}
+export function deleteCaption(sequenceId: string, captionId: string): CaptionOperation {
+  return { type: "deleteCaption", sequenceId, captionId };
+}
+export function replaceCaptions(sequenceId: string, captions: readonly CaptionValue[]): CaptionOperation {
+  return { type: "replaceCaptions", sequenceId, captions };
+}
 export function setClipSource(sequenceId: string, trackId: string, clipId: string, mediaId: string, sourceStart: RationalTime): SetClipSourceOperation {
   return { type: "setClipSource", sequenceId, trackId, clipId, mediaId, sourceStart };
 }
