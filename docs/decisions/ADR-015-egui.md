@@ -36,6 +36,20 @@ each, keeping Studio working on `main` throughout:
 4. egui becomes the default; Slint, the `.slint` files and the attribution
    are removed, and ADR-012's Slint row is closed.
 
+## Progress
+
+- Stage 1 (seam): done.
+- Stage 2 (state and shell): `native_ui/egui_state.rs` is generated from the
+  Slint files by `tools/slint-state/generate.py` (rerun after changing the
+  root component's properties, callbacks or structs) and `toolkit_plain.rs`
+  holds plain list, string, image and window types. `cargo run -p
+  prism-studio --no-default-features --features egui-ui` opens the egui
+  window with the workspace bar, the recent-projects list on Home and the
+  status line; other workspaces show a placeholder. Tests that drive the
+  Slint offscreen window build only in the Slint build until stage 3 moves
+  them. `PRISM_EGUI_SCREENSHOT=<file.ppm>` (with `PRISM_EGUI_WORKSPACE`)
+  saves a capture of the egui window and quits, for checking screens.
+
 ## Consequences
 
 Until stage 4 the default build is still Slint and still shows the
