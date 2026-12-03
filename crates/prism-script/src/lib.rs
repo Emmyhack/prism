@@ -449,6 +449,7 @@ mod protocol;
 mod runtime;
 mod snapshot;
 mod source_dtos;
+mod title_dtos;
 
 pub use audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
 pub use caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionDto, CaptionReplaceDto};
@@ -461,8 +462,7 @@ pub use hold_dtos::ClipHoldDto;
 pub use marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
 pub use protocol::{
     AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
-    Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, RgbaColorDto,
-    TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto, TrackKindDto,
+    Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, TrackKindDto,
     TransitionAlignmentDto, TransitionKindDto,
 };
 pub use runtime::{
@@ -475,6 +475,9 @@ pub use snapshot::{
     TransitionSnapshotDto,
 };
 pub use source_dtos::ClipSourceDto;
+pub use title_dtos::{
+    RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto,
+};
 
 #[cfg(test)]
 mod tests;
