@@ -21,6 +21,7 @@ pub(super) struct Action<'a> {
     active: bool,
     #[allow(dead_code)]
     size: Option<egui::Vec2>,
+    height: f32,
 }
 
 // Some builder options are first used by screens still being ported.
@@ -38,6 +39,7 @@ impl<'a> Action<'a> {
             enabled: true,
             active: false,
             size: None,
+            height: 28.0,
         }
     }
 
@@ -85,6 +87,12 @@ impl<'a> Action<'a> {
         self
     }
 
+    /// The height when the width fits the label (28 points by default).
+    pub(super) fn height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
     /// A fixed size; otherwise it fits its label (28 points high).
     pub(super) fn size(mut self, width: f32, height: f32) -> Self {
         self.size = Some(vec2(width, height));
@@ -93,7 +101,7 @@ impl<'a> Action<'a> {
 
     fn natural_size(&self, ui: &Ui) -> egui::Vec2 {
         if self.icon_only {
-            return vec2(28.0, 28.0);
+            return vec2(self.height, self.height);
         }
         let font = if self.primary {
             theme::bold(12.0)
@@ -107,7 +115,7 @@ impl<'a> Action<'a> {
                 .x
         });
         let padding = if self.icon.is_some() { 44.0 } else { 24.0 };
-        vec2((text + padding).max(28.0), 28.0)
+        vec2((text + padding).max(28.0), self.height)
     }
 
     /// Draws the button at the cursor.

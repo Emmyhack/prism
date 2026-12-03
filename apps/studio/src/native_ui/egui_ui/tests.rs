@@ -397,3 +397,51 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
     assert_eq!(studio.ui.get_focused_panel().as_str(), "upper");
     Ok(())
 }
+
+#[test]
+fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Properties".into());
+    studio.ui.set_inspector_section("Clip".into());
+    studio.ui.set_selected_clip_index(0);
+    studio.ui.set_inspector_name("interview.mp4".into());
+    studio.ui.set_inspector_track("V1".into());
+    studio.ui.set_monitor_height(606.0);
+    studio.ui.set_clip_transform_position_x("".into());
+    studio
+        .ui
+        .set_clip_effects(toolkit::list(vec![crate::native_ui::EffectItem {
+            name: "Gaussian Blur".into(),
+            enabled: true,
+            params: toolkit::list(vec![crate::native_ui::EffectParam {
+                label: "Radius".into(),
+                value: "10".into(),
+            }]),
+        }]));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "EFFECT_CONTROLS");
+
+    // Position X: click, type, Return applies the transform.
+    click(&mut screen, &studio, 200.0, 222.0)?;
+    screen.frame(vec![egui::Event::Text("12".into())], |ui| studio.draw(ui))?;
+    assert_eq!(studio.ui.get_clip_transform_position_x().as_str(), "12");
+    assert!(commands.borrow().is_empty(), "typing alone applies nothing");
+    screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
+    assert_eq!(commands.borrow().as_slice(), ["timeline.apply_transform"]);
+
+    // Motion's reset button.
+    click(&mut screen, &studio, 695.0, 195.0)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("timeline.reset_transform")
+    );
+
+    // The Title section tab.
+    click(&mut screen, &studio, 78.0, 94.0)?;
+    assert_eq!(studio.ui.get_inspector_section().as_str(), "Title");
+    Ok(())
+}

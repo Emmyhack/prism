@@ -187,7 +187,7 @@ impl Studio {
         }
         match upper.as_str() {
             "Source" => self.source_monitor(ui, body),
-            "Properties" => Self::placeholder(ui, body, "Effect Controls"),
+            "Properties" => self.effect_controls(ui, body),
             "Mixer" => Self::placeholder(ui, body, "The Audio Track Mixer"),
             "Scopes" => Self::placeholder(ui, body, "Scopes"),
             _ => Self::placeholder(ui, body, "Keyboard Shortcuts"),
