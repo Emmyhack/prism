@@ -25,6 +25,7 @@ pub(super) const ACCENT_TEXT: Color32 = Color32::from_rgb(0xc6, 0xbd, 0xff);
 pub(super) const ON_ACCENT: Color32 = Color32::from_rgb(0x17, 0x14, 0x1f);
 pub(super) const ERROR: Color32 = Color32::from_rgb(0xdb, 0x9b, 0x9f);
 pub(super) const SUCCESS: Color32 = Color32::from_rgb(0x8f, 0xb9, 0xa5);
+pub(super) const MARKER: Color32 = Color32::from_rgb(0xd3, 0x9b, 0x58);
 pub(super) const WARNING: Color32 = Color32::from_rgb(0xd3, 0xa5, 0x77);
 
 /// Regular Inter at `size` points.

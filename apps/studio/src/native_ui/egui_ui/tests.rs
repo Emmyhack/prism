@@ -330,3 +330,70 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
     );
     Ok(())
 }
+
+/// A real drag from `from` to `to` in points, in a few steps.
+fn drag(screen: &mut Offscreen, studio: &Studio, from: (f32, f32), to: (f32, f32)) -> TestResult {
+    let at = |t: f32| egui::pos2(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    screen.frame(vec![egui::Event::PointerMoved(at(0.0))], |ui| {
+        studio.draw(ui);
+    })?;
+    screen.frame(vec![button(at(0.0), true)], |ui| studio.draw(ui))?;
+    for step in 1..=4 {
+        #[allow(clippy::cast_precision_loss)]
+        let t = step as f32 / 4.0;
+        screen.frame(vec![egui::Event::PointerMoved(at(t))], |ui| studio.draw(ui))?;
+    }
+    screen.frame(vec![button(at(1.0), false)], |ui| studio.draw(ui))?;
+    screen.frame(Vec::new(), |ui| studio.draw(ui))?;
+    Ok(())
+}
+
+#[test]
+fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    let seeks = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&seeks);
+    studio
+        .ui
+        .on_source_seek(move |ratio| sink.borrow_mut().push(ratio));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(false);
+    studio.ui.set_source_ready(true);
+    studio.ui.set_source_ratio(0.25);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "EDIT");
+    // Gutter between the groups; panels; the source well.
+    assert_eq!(pixel(&image, 720.0, 200.0), theme::GUTTER);
+    assert_eq!(pixel(&image, 360.0, 200.0), theme::WELL);
+
+    click(&mut screen, &studio, 258.0, 356.0)?;
+    assert_eq!(commands.borrow().as_slice(), ["source.mark_in"]);
+    click(&mut screen, &studio, 360.75, 331.0)?;
+    assert!(
+        seeks
+            .borrow()
+            .last()
+            .is_some_and(|ratio| (ratio - 0.5).abs() < 0.01),
+        "{:?}",
+        seeks.borrow()
+    );
+    drag(&mut screen, &studio, (700.0, 376.0), (700.0, 426.0))?;
+    assert!(
+        (studio.ui.get_monitor_height() - 380.0).abs() < 1.0,
+        "{}",
+        studio.ui.get_monitor_height()
+    );
+    click(&mut screen, &studio, 200.0, 58.0)?;
+    assert!(studio.ui.get_inspector_open());
+    assert_eq!(studio.ui.get_inspector_tab().as_str(), "Properties");
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "upper");
+    Ok(())
+}
