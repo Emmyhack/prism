@@ -1,6 +1,7 @@
 //! Program preview inside a dissolve: the frame is a blend of the outgoing
 //! and incoming clips by the dissolve's progress, as export renders it.
 
+use crate::stream_preview::ClipLook;
 use prism_project::{ClipTransform, MediaAsset, Project, Sequence, TrackKind};
 use prism_timeline::RationalTime;
 use std::path::PathBuf;
@@ -18,6 +19,8 @@ pub(super) struct PreviewBlend {
     /// Rate at which its continuous decoder steps through the source (the
     /// sequence rate divided by the clip's speed).
     pub(super) frame_rate: RationalTime,
+    /// The incoming clip's compiled effect filters.
+    pub(super) effects: String,
 }
 
 /// What the Program monitor shows at `time` inside a dissolve on the first
@@ -32,6 +35,8 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_static_transform: ClipTransform,
     /// Rate at which the outgoing clip's decoder steps through its source.
     pub(super) outgoing_frame_rate: RationalTime,
+    /// The outgoing clip's compiled effect filters.
+    pub(super) outgoing_effects: String,
     pub(super) blend: PreviewBlend,
 }
 
@@ -102,6 +107,9 @@ pub(super) fn dissolve_at(
                 .max(RationalTime::ZERO)
                 .min(clip.timeline_duration().unwrap_or(clip.source_duration))
         };
+        let effects = |clip: &prism_project::Clip| {
+            prism_render::ffmpeg_effect_filters(project.clip_effects(clip.id), 1.0)
+        };
         #[allow(clippy::cast_possible_truncation)]
         let weight = (time.checked_sub(start).ok()?.as_seconds_f64()
             / transition.duration.as_seconds_f64())
@@ -112,6 +120,7 @@ pub(super) fn dissolve_at(
             outgoing_transform: project.evaluate_clip_transform(outgoing, clip_local(outgoing)),
             outgoing_static_transform: outgoing.transform,
             outgoing_frame_rate: rate(outgoing),
+            outgoing_effects: effects(outgoing),
             blend: PreviewBlend {
                 path: media_path(incoming_asset),
                 time: incoming_time,
@@ -119,6 +128,7 @@ pub(super) fn dissolve_at(
                 static_transform: incoming.transform,
                 weight,
                 frame_rate: rate(incoming),
+                effects: effects(incoming),
             },
         })
     })
@@ -170,7 +180,10 @@ impl super::NativeExportRuntime {
             dissolve.outgoing_path,
             dissolve.outgoing_time,
             dissolve.outgoing_frame_rate,
-            dissolve.outgoing_static_transform,
+            ClipLook {
+                transform: dissolve.outgoing_static_transform,
+                effects: dissolve.outgoing_effects,
+            },
             target.timeline_time,
             target.titles.clone(),
             target.canvas,
@@ -185,9 +198,9 @@ impl super::NativeExportRuntime {
     /// request like a paused frame; the last frame stays up meanwhile.
     pub(super) fn request_held_frame(&self, target: super::preview::ProgramPreviewTarget) {
         self.program_preview.request_program(
-            target.path,
+            target.path.clone(),
             target.source_time,
-            target.evaluated_transform,
+            target.evaluated_look(),
             target.timeline_time,
             target.titles,
             target.canvas,
@@ -220,7 +233,10 @@ impl super::NativeExportRuntime {
             self.program_preview.request_program_blend(
                 dissolve.outgoing_path,
                 dissolve.outgoing_time,
-                dissolve.outgoing_transform,
+                ClipLook {
+                    transform: dissolve.outgoing_transform,
+                    effects: dissolve.outgoing_effects,
+                },
                 target.timeline_time,
                 target.titles,
                 target.canvas,
@@ -228,9 +244,9 @@ impl super::NativeExportRuntime {
             );
         } else {
             self.program_preview.request_program(
-                target.path,
+                target.path.clone(),
                 target.source_time,
-                target.evaluated_transform,
+                target.evaluated_look(),
                 target.timeline_time,
                 target.titles,
                 target.canvas,

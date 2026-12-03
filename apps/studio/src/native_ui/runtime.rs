@@ -1295,10 +1295,10 @@ impl NativeExportRuntime {
                 // The continuous decoder bakes one transform into its session, so
                 // keyframed motion during playback remains an open question.
                 self.program_preview.request_playback(
-                    target.path,
+                    target.path.clone(),
                     target.source_time,
                     super::preview::source_frame_rate(self.frame_rate(), target.speed),
-                    target.static_transform,
+                    target.static_look(),
                     target.timeline_time,
                     target.titles,
                     target.canvas,

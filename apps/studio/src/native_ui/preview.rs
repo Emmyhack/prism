@@ -1,4 +1,5 @@
 use super::*;
+use crate::stream_preview::ClipLook;
 
 /// Native shell startup failures.
 #[derive(Debug, Error)]
@@ -23,6 +24,8 @@ pub(super) struct PreviewRequest {
     pub(super) playback: bool,
     pub(super) frame_rate: RationalTime,
     pub(super) transform: Option<prism_project::ClipTransform>,
+    /// The clip's compiled effect filters (empty for none).
+    pub(super) effects: String,
     pub(super) titles: Vec<prism_project::Title>,
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
     /// Inside a dissolve: the incoming frame to blend over this one.
@@ -50,6 +53,26 @@ pub(super) struct ProgramPreviewTarget {
     /// The clip holds one frame (`source_time`), so playback shows that
     /// still frame instead of decoding continuously.
     pub(super) held: bool,
+    /// The clip's effects compiled to filters, as export compiles them.
+    pub(super) effects: String,
+}
+
+impl ProgramPreviewTarget {
+    /// The clip's look for paused frames (keyframes evaluated).
+    pub(super) fn evaluated_look(&self) -> ClipLook {
+        ClipLook {
+            transform: self.evaluated_transform,
+            effects: self.effects.clone(),
+        }
+    }
+
+    /// The clip's look for continuous playback (no keyframes).
+    pub(super) fn static_look(&self) -> ClipLook {
+        ClipLook {
+            transform: self.static_transform,
+            effects: self.effects.clone(),
+        }
+    }
 }
 
 /// The rate at which a clip at `speed` steps through its source while the
@@ -113,6 +136,7 @@ pub(super) fn program_preview_target(
                     .collect(),
                 canvas,
                 speed: clip.speed,
+                effects: prism_render::ffmpeg_effect_filters(project.clip_effects(clip.id), 1.0),
             })
         })
 }
@@ -220,7 +244,10 @@ impl PreviewWorker {
                         let canvas = request
                             .canvas
                             .unwrap_or(prism_project::DEFAULT_SEQUENCE_CANVAS);
-                        let transform = request.transform.unwrap_or_default();
+                        let transform = ClipLook {
+                            transform: request.transform.unwrap_or_default(),
+                            effects: request.effects.clone(),
+                        };
                         // After a dissolve the incoming decoder carries on as
                         // the main one, so playback does not restart a decoder.
                         if request.blend.is_none()
@@ -229,7 +256,7 @@ impl PreviewWorker {
                                     &request.path,
                                     request.time,
                                     request.frame_rate,
-                                    transform,
+                                    transform.clone(),
                                     canvas,
                                 )
                             })
@@ -238,7 +265,7 @@ impl PreviewWorker {
                                     &request.path,
                                     request.time,
                                     request.frame_rate,
-                                    transform,
+                                    transform.clone(),
                                     canvas,
                                 )
                             })
@@ -250,7 +277,7 @@ impl PreviewWorker {
                             &request.path,
                             request.time,
                             request.frame_rate,
-                            transform,
+                            &transform,
                             canvas,
                             &decode_control,
                             &request.cancelled,
@@ -261,7 +288,10 @@ impl PreviewWorker {
                                 &blend.path,
                                 blend.time,
                                 blend.frame_rate,
-                                blend.static_transform,
+                                &ClipLook {
+                                    transform: blend.static_transform,
+                                    effects: blend.effects.clone(),
+                                },
                                 canvas,
                                 &decode_control,
                                 &request.cancelled,
@@ -278,7 +308,7 @@ impl PreviewWorker {
                                 &request.path,
                                 request.time,
                                 request.frame_rate,
-                                transform,
+                                transform.clone(),
                                 canvas,
                             )
                         }) {
@@ -362,6 +392,7 @@ impl PreviewWorker {
             playback: false,
             frame_rate: RationalTime::from_integer(30),
             transform: None,
+            effects: String::new(),
             titles: Vec::new(),
             canvas: None,
             blend: None,
@@ -374,7 +405,7 @@ impl PreviewWorker {
         &self,
         path: PathBuf,
         time: RationalTime,
-        transform: prism_project::ClipTransform,
+        transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
         titles: Vec<prism_project::Title>,
         canvas: prism_project::SequenceCanvas,
@@ -388,12 +419,13 @@ impl PreviewWorker {
         &self,
         path: PathBuf,
         time: RationalTime,
-        transform: prism_project::ClipTransform,
+        transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
         titles: Vec<prism_project::Title>,
         canvas: prism_project::SequenceCanvas,
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
+        let look = transform.into();
         self.invalidate();
         self.busy.set(true);
         self.requested_at.set(Some(Instant::now()));
@@ -405,7 +437,8 @@ impl PreviewWorker {
             cache_root: None,
             playback: false,
             frame_rate: RationalTime::from_integer(30),
-            transform: Some(transform),
+            transform: Some(look.transform),
+            effects: look.effects,
             titles,
             canvas: Some(canvas),
             blend,
@@ -421,7 +454,7 @@ impl PreviewWorker {
         path: PathBuf,
         time: RationalTime,
         frame_rate: RationalTime,
-        transform: prism_project::ClipTransform,
+        transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
         titles: Vec<prism_project::Title>,
         canvas: prism_project::SequenceCanvas,
@@ -446,13 +479,14 @@ impl PreviewWorker {
         path: PathBuf,
         time: RationalTime,
         frame_rate: RationalTime,
-        transform: prism_project::ClipTransform,
+        transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
         titles: Vec<prism_project::Title>,
         canvas: prism_project::SequenceCanvas,
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
         if !self.busy.get() {
+            let look = transform.into();
             self.stream_control.activate();
             self.generation.set(self.generation.get().wrapping_add(1));
             self.busy.set(true);
@@ -465,7 +499,8 @@ impl PreviewWorker {
                 cache_root: None,
                 playback: true,
                 frame_rate,
-                transform: Some(transform),
+                transform: Some(look.transform),
+                effects: look.effects,
                 titles,
                 canvas: Some(canvas),
                 blend,
@@ -488,6 +523,7 @@ impl PreviewWorker {
             playback: false,
             frame_rate: RationalTime::from_integer(30),
             transform: None,
+            effects: String::new(),
             titles: Vec::new(),
             canvas: None,
             blend: None,
@@ -549,21 +585,21 @@ fn continuous_frame(
     path: &Path,
     time: RationalTime,
     frame_rate: RationalTime,
-    transform: prism_project::ClipTransform,
+    look: &ClipLook,
     canvas: prism_project::SequenceCanvas,
     control: &StreamControl,
     cancelled: &AtomicBool,
 ) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
     if !stream
         .as_ref()
-        .is_some_and(|stream| stream.reusable(path, time, frame_rate, transform, canvas))
+        .is_some_and(|stream| stream.reusable(path, time, frame_rate, look.clone(), canvas))
     {
         stream.take();
         *stream = Some(StreamPreview::open(
             path,
             time,
             frame_rate,
-            transform,
+            look.clone(),
             canvas,
             &media_tool("ffmpeg"),
             &media_tool("ffprobe"),
@@ -587,6 +623,7 @@ fn decode_program_frame(
             &request.path,
             request.time,
             request.transform,
+            &request.effects,
             request.canvas,
             &request.cancelled,
         );
@@ -597,6 +634,7 @@ fn decode_program_frame(
                 &blend.path,
                 blend.time,
                 blend.transform,
+                &blend.effects,
                 canvas,
                 &request.cancelled,
             )
@@ -605,6 +643,7 @@ fn decode_program_frame(
             &request.path,
             request.time,
             request.transform.unwrap_or_default(),
+            &request.effects,
             canvas,
             &request.cancelled,
         );
@@ -627,6 +666,7 @@ fn decode_canvas_frame(
     path: &Path,
     time: RationalTime,
     transform: prism_project::ClipTransform,
+    effects: &str,
     canvas: prism_project::SequenceCanvas,
     cancelled: &AtomicBool,
 ) -> Result<prism_media::DecodedVideoFrame, String> {
@@ -638,7 +678,7 @@ fn decode_canvas_frame(
             canvas.width,
             canvas.height,
             transform,
-            "",
+            effects,
         )
         .map_err(|error| error.to_string())?,
     );
@@ -662,6 +702,7 @@ pub(super) fn decode_preview(
     path: &Path,
     time: RationalTime,
     transform: Option<prism_project::ClipTransform>,
+    effects: &str,
     canvas: Option<prism_project::SequenceCanvas>,
     cancelled: &AtomicBool,
 ) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
@@ -702,7 +743,7 @@ pub(super) fn decode_preview(
                 width,
                 height,
                 transform,
-                "",
+                effects,
             )
             .map_err(|error| error.to_string())?,
         );
