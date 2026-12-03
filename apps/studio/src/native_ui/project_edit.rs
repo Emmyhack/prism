@@ -333,6 +333,14 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         super::clip_markers::clip_marker_items(project, frame_rate, duration),
     )));
     ui.set_selected_clip_marker_index(-1);
+    ui.set_captions(slint::ModelRc::new(slint::VecModel::from(
+        sequence
+            .map(|sequence| {
+                super::captions_ui::caption_items(project, sequence.id, frame_rate, duration)
+            })
+            .unwrap_or_default(),
+    )));
+    ui.set_selected_caption(-1);
     ui.set_duration_label(display_timecode_at_rate(duration, frame_rate).into());
     update_export_summary(ui, project);
     let labels = (0..6)

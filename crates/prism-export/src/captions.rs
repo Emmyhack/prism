@@ -6,7 +6,6 @@ use super::ExportError;
 use prism_core::TitleId;
 use prism_project::{Caption, RgbaColor, Title, TitleAlignment, TitleFontWeight, write_srt};
 use prism_render::{CpuFrame, render_titles};
-use prism_timeline::RationalTime;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -58,13 +57,16 @@ pub(super) fn write_sidecar(captions: &[Caption], output: &Path) -> Result<PathB
 const TEXT_HEIGHT: f32 = 0.05;
 
 /// The title a caption is drawn as: white bold text on a translucent black
-/// box, centred at the bottom of the title-safe area, sized to the frame.
-fn caption_title(text: &str, frame_height: usize) -> Title {
+/// box, centred at the bottom of the title-safe area, sized to the frame,
+/// shown for the caption's own time window. Export burns captions in with it
+/// and Studio's Program preview draws them with it, so both match.
+#[must_use]
+pub fn caption_title(caption: &Caption, frame_height: usize) -> Title {
     #[allow(clippy::cast_precision_loss)]
     let height = frame_height as f32;
     Title {
         id: TitleId::new(),
-        text: text.to_owned(),
+        text: caption.text.clone(),
         font_family: "Inter".to_owned(),
         font_size: (height * TEXT_HEIGHT).max(12.0),
         font_weight: TitleFontWeight::Bold,
@@ -82,8 +84,8 @@ fn caption_title(text: &str, frame_height: usize) -> Title {
             blue: 0.0,
             alpha: 0.6,
         }),
-        start: RationalTime::ZERO,
-        duration: RationalTime::from_integer(1),
+        start: caption.start,
+        duration: caption.duration,
     }
 }
 
@@ -95,8 +97,8 @@ pub(super) fn caption_layer(
 ) -> Result<CpuFrame, ExportError> {
     let mut frame =
         CpuFrame::transparent(width, height).map_err(|_| ExportError::InvalidVideoSettings)?;
-    let title = caption_title(&caption.text, height);
-    render_titles(&mut frame, std::slice::from_ref(&title), RationalTime::ZERO)?;
+    let title = caption_title(caption, height);
+    render_titles(&mut frame, std::slice::from_ref(&title), caption.start)?;
     Ok(frame)
 }
 
@@ -104,6 +106,7 @@ pub(super) fn caption_layer(
 mod tests {
     use super::*;
     use prism_core::CaptionId;
+    use prism_timeline::RationalTime;
 
     /// Rows that hold any caption pixel.
     fn drawn_rows(frame: &CpuFrame) -> Vec<usize> {

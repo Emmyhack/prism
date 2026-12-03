@@ -1,0 +1,51 @@
+// The Captions panel: the sequence's captions in time order, editing for the
+// selected one, and SRT import and export.
+import { ScrollView } from "std-widgets.slint";
+import { Action, EmptyState, Field, Theme } from "widgets.slint";
+
+export struct CaptionItem { text: string, timecode: string, start: string, duration: string, ratio: float, width-ratio: float }
+
+export component CaptionsPanel inherits VerticalLayout {
+    in property <[CaptionItem]> captions;
+    in property <bool> enabled;
+    in-out property <int> selected: -1;
+    in-out property <string> text;
+    in-out property <string> start-text;
+    in-out property <string> duration-text;
+    callback seek(float);
+    callback command(string);
+    spacing: 0px;
+    Rectangle { height: 22px; background: Theme.raised;
+        Text { x: 10px; text: "Caption"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+        Text { x: parent.width - 110px; width: 100px; text: "In"; color: Theme.text-dim; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    ScrollView { vertical-stretch: 1; VerticalLayout { spacing: 0px; alignment: start;
+        if root.captions.length == 0 : EmptyState { height: 120px; heading: "No captions"; detail: "Add one at the playhead, or import an SRT file."; }
+        for caption[index] in root.captions : Rectangle { height: 28px; background: root.selected == index ? Theme.selected : hit.has-hover ? Theme.hover : transparent;
+            Text { x: 10px; width: parent.width - 124px; text: caption.text; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            Text { x: parent.width - 110px; width: 100px; text: caption.timecode; color: Theme.text-dim; font-family: "monospace"; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+            hit := TouchArea { clicked => { root.selected = index; root.text = caption.text; root.start-text = caption.start; root.duration-text = caption.duration; root.seek(caption.ratio); } }
+        }
+    } }
+    if root.selected >= 0 : VerticalLayout { padding: 6px; spacing: 4px;
+        Field { text <=> root.text; placeholder-text: "Caption text"; accepted => { root.command("caption.apply"); } }
+        HorizontalLayout { spacing: 4px; height: 26px;
+            Text { text: "In"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+            Field { text <=> root.start-text; placeholder-text: "Seconds"; accepted => { root.command("caption.apply"); } }
+            Text { text: "Length"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+            Field { text <=> root.duration-text; placeholder-text: "Seconds"; accepted => { root.command("caption.apply"); } }
+        }
+        HorizontalLayout { spacing: 4px; height: 26px;
+            Action { label: "Apply"; primary: true; clicked => { root.command("caption.apply"); } }
+            Action { label: "Delete"; clicked => { root.command("caption.delete"); } }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.divider; }
+    HorizontalLayout { height: 32px; padding: 2px; padding-left: 6px; spacing: 4px;
+        Text { text: root.captions.length == 1 ? "1 caption" : root.captions.length + " captions"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        Action { width: 52px; label: "Add"; enabled: root.enabled; clicked => { root.command("caption.add"); } }
+        Action { width: 96px; label: "Import SRT…"; enabled: root.enabled; clicked => { root.command("caption.import_srt"); } }
+        Action { width: 96px; label: "Export SRT…"; enabled: root.captions.length > 0; clicked => { root.command("caption.export_srt"); } }
+    }
+}

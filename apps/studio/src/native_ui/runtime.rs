@@ -384,6 +384,7 @@ impl NativeExportRuntime {
             "clip.speed_dialog" => self.open_speed_dialog(ui),
             hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
+            caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),

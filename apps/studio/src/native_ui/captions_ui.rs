@@ -1,0 +1,232 @@
+//! Captions in Studio (`docs/QUESTIONS.md`, "Captions"): the Captions panel,
+//! the caption strip on the ruler, and SRT import and export. Each edit is
+//! one undoable step.
+
+use super::{CaptionItem, NativeExportRuntime, PrismStudio, display_timecode_at_rate};
+use prism_commands::{CaptionCommand, Command};
+use prism_core::{CaptionId, SequenceId};
+use prism_project::{Caption, Project, read_srt, write_srt};
+use prism_timeline::RationalTime;
+use std::io::Write as _;
+
+/// How long a caption added at the playhead lasts, when there is room.
+const NEW_CAPTION: RationalTime = RationalTime::from_integer(2);
+
+/// The Captions panel's rows (and the ruler strip), in time order.
+pub(super) fn caption_items(
+    project: &Project,
+    sequence_id: SequenceId,
+    frame_rate: RationalTime,
+    duration: RationalTime,
+) -> Vec<CaptionItem> {
+    let total = duration.as_seconds_f64();
+    #[allow(clippy::cast_possible_truncation)]
+    let ratio = |time: RationalTime| {
+        if total > 0.0 {
+            (time.as_seconds_f64() / total) as f32
+        } else {
+            0.0
+        }
+    };
+    project
+        .captions(sequence_id)
+        .iter()
+        .map(|caption| CaptionItem {
+            text: caption.text.replace('\n', " / ").into(),
+            timecode: display_timecode_at_rate(caption.start, frame_rate).into(),
+            start: super::timing_text(caption.start),
+            duration: super::timing_text(caption.duration),
+            ratio: ratio(caption.start),
+            width_ratio: ratio(caption.duration),
+        })
+        .collect()
+}
+
+impl NativeExportRuntime {
+    fn sequence_id(&self) -> Result<SequenceId, String> {
+        self.project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.keys().next().copied())
+            .ok_or_else(|| "Import media to create a sequence first".to_owned())
+    }
+
+    /// The caption selected in the Captions panel.
+    fn selected_caption(&self, ui: &PrismStudio) -> Result<Caption, String> {
+        let sequence_id = self.sequence_id()?;
+        let index = usize::try_from(ui.get_selected_caption())
+            .map_err(|_| "Select a caption first".to_owned())?;
+        self.project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.captions(sequence_id).get(index).cloned())
+            .ok_or_else(|| "Select a caption first".to_owned())
+    }
+
+    /// Runs one of the `caption.*` commands.
+    pub(super) fn caption_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        let sequence_id = self.sequence_id()?;
+        let (operation, label, feedback) = match command {
+            "caption.add" => (
+                self.new_caption(sequence_id)?,
+                "Add caption",
+                "Added a caption at the playhead",
+            ),
+            "caption.apply" => {
+                let caption = Caption {
+                    text: ui.get_caption_text().trim().to_owned(),
+                    start: super::parse_timing(ui.get_caption_start().as_str())?,
+                    duration: super::parse_timing(ui.get_caption_duration().as_str())?,
+                    ..self.selected_caption(ui)?
+                };
+                (
+                    CaptionCommand::Update {
+                        sequence_id,
+                        caption,
+                    },
+                    "Edit caption",
+                    "Caption updated",
+                )
+            }
+            "caption.delete" => (
+                CaptionCommand::Delete {
+                    sequence_id,
+                    caption_id: self.selected_caption(ui)?.id,
+                },
+                "Delete caption",
+                "Caption deleted",
+            ),
+            "caption.import_srt" => return self.import_srt(ui, sequence_id),
+            "caption.export_srt" => return self.export_srt(ui, sequence_id),
+            _ => return Err("Unknown caption action".to_owned()),
+        };
+        self.commit(ui, Command::Caption(operation), label)
+            .map_err(|error| error.replace("invalid caption: ", ""))?;
+        ui.set_feedback(feedback.into());
+        Ok(())
+    }
+
+    /// A caption at the playhead, 2 s long or up to the next caption.
+    fn new_caption(&self, sequence_id: SequenceId) -> Result<CaptionCommand, String> {
+        let start = self.playhead.get();
+        let project = self.project.borrow();
+        let captions = project
+            .as_ref()
+            .map(|project| project.captions(sequence_id))
+            .unwrap_or_default();
+        if captions
+            .iter()
+            .any(|caption| caption.start <= start && caption.end().is_ok_and(|end| start < end))
+        {
+            return Err("A caption is already showing at the playhead".to_owned());
+        }
+        let room = captions
+            .iter()
+            .filter(|caption| caption.start > start)
+            .map(|caption| caption.start)
+            .min()
+            .and_then(|next| next.checked_sub(start).ok());
+        let duration = room.map_or(NEW_CAPTION, |room| room.min(NEW_CAPTION));
+        Ok(CaptionCommand::Add {
+            sequence_id,
+            caption: Caption {
+                id: CaptionId::new(),
+                start,
+                duration,
+                text: "New caption".to_owned(),
+            },
+        })
+    }
+
+    /// Replaces the sequence's captions with an SRT file's, in one step.
+    fn import_srt(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Import Captions")
+            .add_filter("SubRip captions", &["srt"])
+            .pick_file()
+        else {
+            return Ok(());
+        };
+        self.import_srt_from(ui, sequence_id, &path)
+    }
+
+    /// Imports `path`; the file dialog is separate so tests can call this.
+    pub(super) fn import_srt_from(
+        &self,
+        ui: &PrismStudio,
+        sequence_id: SequenceId,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+        let captions = read_srt(&text)
+            .map_err(|error| format!("{} is not valid SRT: {error}", path.display()))?;
+        let (count, replaced) = (
+            captions.len(),
+            self.project
+                .borrow()
+                .as_ref()
+                .map_or(0, |project| project.captions(sequence_id).len()),
+        );
+        self.commit(
+            ui,
+            Command::Caption(CaptionCommand::Replace {
+                sequence_id,
+                captions,
+            }),
+            "Import captions",
+        )?;
+        ui.set_feedback(
+            if replaced == 0 {
+                format!("Imported {count} captions")
+            } else {
+                format!("Imported {count} captions, replacing {replaced}")
+            }
+            .into(),
+        );
+        Ok(())
+    }
+
+    /// Writes the sequence's captions as an SRT file; never replaces one.
+    fn export_srt(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Export Captions")
+            .set_file_name(format!("{}.srt", ui.get_sequence_name()))
+            .add_filter("SubRip captions", &["srt"])
+            .save_file()
+        else {
+            return Ok(());
+        };
+        self.export_srt_to(ui, sequence_id, &path)
+    }
+
+    /// Writes `path`; the file dialog is separate so tests can call this.
+    pub(super) fn export_srt_to(
+        &self,
+        ui: &PrismStudio,
+        sequence_id: SequenceId,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        let text = self
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| write_srt(project.captions(sequence_id)))
+            .ok_or("Open a project first")?;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    "Choose a new file name; Prism does not replace files".to_owned()
+                } else {
+                    error.to_string()
+                }
+            })?;
+        file.write_all(text.as_bytes())
+            .map_err(|error| error.to_string())?;
+        ui.set_feedback(format!("Exported captions to {}", path.display()).into());
+        Ok(())
+    }
+}
