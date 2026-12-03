@@ -29,6 +29,9 @@ mod property_list;
 mod tests;
 mod textures;
 mod theme;
+mod timeline;
+mod timeline_lanes;
+mod tools;
 mod widgets;
 
 use super::toolkit::PlatformError;
@@ -102,6 +105,7 @@ impl Studio {
                 "EXPORT" => self.export(ui),
                 _ => self.edit(ui),
             });
+        self.drag_label(ui.ctx());
         self.overlays(ui.ctx());
     }
 }

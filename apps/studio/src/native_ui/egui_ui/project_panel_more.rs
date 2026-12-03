@@ -32,6 +32,7 @@ impl Studio {
         column_header(ui, header, "Caption", "In");
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
+            .id_salt("project_panel_more-1")
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -244,6 +245,7 @@ impl Studio {
         let selected = self.ui.get_selected_effect();
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
+            .id_salt("project_panel_more-2")
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -301,6 +303,7 @@ impl Studio {
     pub(super) fn jobs(&self, ui: &mut Ui, body: Rect) {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
         egui::ScrollArea::vertical()
+            .id_salt("project_panel_more-3")
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;

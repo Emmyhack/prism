@@ -88,6 +88,7 @@ impl Studio {
         let body = Rect::from_min_max(pos2(rect.left(), bar.bottom()), rect.max);
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
         egui::ScrollArea::vertical()
+            .id_salt("export-1")
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| {

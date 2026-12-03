@@ -23,6 +23,7 @@ impl Studio {
         let tracks = self.ui.get_mixer_tracks();
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(6.0)));
         egui::ScrollArea::horizontal()
+            .id_salt("mixer-1")
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 ui.horizontal_top(|ui| {
@@ -207,7 +208,8 @@ impl Studio {
 
     pub(super) fn scopes(&self, ui: &mut Ui, body: Rect) {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
-        egui::ScrollArea::vertical().auto_shrink(false).show(&mut ui, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("mixer-2").auto_shrink(false).show(&mut ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             let mode = self.ui.get_program_scope_mode();
             ui.horizontal(|ui| {
@@ -251,7 +253,8 @@ impl Studio {
 
     pub(super) fn shortcuts(&self, ui: &mut Ui, body: Rect) {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
-        egui::ScrollArea::vertical().auto_shrink(false).show(&mut ui, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("mixer-3").auto_shrink(false).show(&mut ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let preset = self.ui.get_keyboard_preset();
             ui.horizontal(|ui| {

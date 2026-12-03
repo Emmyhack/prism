@@ -1,0 +1,669 @@
+//! The Timeline panel, as in Slint: the playhead timecode and settings over
+//! the track headers, the ruler beside them, video tracks above V1 and audio
+//! below, and a scroll bar with zoom buttons. Lanes and clips are drawn and
+//! edited in `timeline_lanes.rs`.
+
+use super::meters::level_meter;
+use super::panels::{Tab, panel_group};
+use super::widgets::Action;
+use super::{Studio, theme};
+use crate::native_ui::TrackItem;
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+
+pub(super) const HEADER_W: f32 = 144.0;
+pub(super) const RULER_H: f32 = 46.0;
+pub(super) const ROW_H: f32 = 40.0;
+const SCROLL_H: f32 = 18.0;
+
+/// Maps between sequence ratios (0 to 1) and x in the lanes, with zoom and
+/// offset.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct View {
+    pub(super) left: f32,
+    pub(super) width: f32,
+    pub(super) zoom: f32,
+    pub(super) offset: f32,
+}
+
+impl View {
+    pub(super) fn x(self, ratio: f32) -> f32 {
+        self.left + (ratio - self.offset) * self.zoom * self.width
+    }
+
+    pub(super) fn ratio(self, x: f32) -> f32 {
+        self.offset + (x - self.left) / self.width / self.zoom
+    }
+}
+
+impl Studio {
+    pub(super) fn timeline_group(&self, ui: &mut Ui, rect: Rect) {
+        let hint = format!("{} clips", self.ui.get_clip_count());
+        let tabs = [Tab {
+            id: "Timeline",
+            label: self.ui.get_sequence_name().to_string(),
+            hint: &hint,
+        }];
+        let (clicked, body) = panel_group(
+            ui,
+            rect,
+            &tabs,
+            "Timeline",
+            self.ui.get_focused_panel().as_str() == "timeline",
+        );
+        if clicked.is_some() {
+            self.ui.set_focused_panel("timeline".into());
+        }
+        let scroll = Rect::from_min_max(pos2(body.left(), body.bottom() - SCROLL_H), body.max);
+        let area = Rect::from_min_max(body.min, pos2(body.right(), scroll.top()));
+        let tracks: Vec<TrackItem> = self.ui.get_tracks().iter().collect();
+        #[allow(clippy::cast_precision_loss)]
+        let content = (RULER_H + tracks.len() as f32 * ROW_H + 12.0)
+            .max(160.0)
+            .max(area.height());
+        let mut scroller = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        egui::ScrollArea::vertical()
+            .id_salt("timeline-1")
+            .auto_shrink(false)
+            .show(&mut scroller, |ui| {
+                let (content, _) =
+                    ui.allocate_exact_size(vec2(area.width(), content), Sense::hover());
+                let header = Rect::from_min_size(content.min, vec2(HEADER_W, content.height()));
+                let lanes =
+                    Rect::from_min_max(pos2(content.left() + HEADER_W, content.top()), content.max);
+                self.track_headers(ui, header, &tracks);
+                let view = View {
+                    left: lanes.left(),
+                    width: lanes.width(),
+                    zoom: self.ui.get_timeline_zoom().max(1.0),
+                    offset: self.ui.get_timeline_offset(),
+                };
+                self.lanes(ui, lanes, view, &tracks);
+                self.ruler(
+                    ui,
+                    Rect::from_min_size(lanes.min, vec2(lanes.width(), RULER_H)),
+                    view,
+                );
+                self.playhead(ui, lanes, view);
+            });
+        self.timeline_scroll_bar(ui, scroll);
+    }
+
+    fn track_headers(&self, ui: &mut Ui, rect: Rect, tracks: &[TrackItem]) {
+        let painter = ui.painter().clone();
+        painter.rect_filled(rect, 0.0, theme::PANEL);
+        painter.text(
+            rect.min + vec2(8.0, 14.0),
+            Align2::LEFT_CENTER,
+            self.ui.get_timecode().as_str(),
+            egui::FontId::monospace(18.0),
+            theme::ACCENT_TEXT,
+        );
+        let standard = self.ui.get_keyboard_preset().as_str() == "Premiere";
+        let slot = |x: f32| Rect::from_min_size(rect.min + vec2(x, 24.0), vec2(22.0, 20.0));
+        if Action::new("Snap in Timeline")
+            .icon_only("magnet")
+            .hint("Snap in Timeline · S")
+            .quiet()
+            .active(self.ui.get_snap_enabled())
+            .show_at(ui, &self.icons, slot(6.0))
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("timeline.toggle_snap".into());
+        }
+        if Action::new("Add Marker")
+            .icon_only("marker")
+            .hint("Add Marker · M")
+            .quiet()
+            .enabled(self.ui.get_clip_count() > 0)
+            .show_at(ui, &self.icons, slot(30.0))
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("timeline.add_marker".into());
+        }
+        let fit_hint = if standard {
+            "Zoom to Sequence · Backslash"
+        } else {
+            "Zoom to Sequence · F"
+        };
+        if Action::new("Zoom to Sequence")
+            .icon_only("fit")
+            .hint(fit_hint)
+            .quiet()
+            .enabled(self.ui.get_timeline_zoom() > 1.0)
+            .show_at(ui, &self.icons, slot(54.0))
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("timeline.fit".into());
+        }
+        for (index, track) in tracks.iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let top = rect.top() + RULER_H + track.display_row as f32 * ROW_H;
+            let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), ROW_H - 1.0));
+            self.track_header(ui, row, i32::try_from(index).unwrap_or(-1), track);
+        }
+        let videos = self.ui.get_video_track_count();
+        if videos > 0 && usize::try_from(videos).unwrap_or(0) < tracks.len() {
+            #[allow(clippy::cast_precision_loss)]
+            let y = rect.top() + RULER_H + videos as f32 * ROW_H - 3.0;
+            painter.rect_filled(
+                Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 4.0)),
+                0.0,
+                theme::GUTTER,
+            );
+        }
+    }
+
+    fn track_header(&self, ui: &mut Ui, row: Rect, index: i32, track: &TrackItem) {
+        let painter = ui.painter().clone();
+        // Registered first so the header's buttons, added after, take their
+        // own clicks; the row keeps the right-click menu.
+        let response = ui.interact(row, ui.id().with(("track-header", index)), Sense::click());
+        painter.rect_filled(row, 0.0, Color32::from_rgb(0x27, 0x27, 0x2f));
+        painter.hline(
+            row.x_range(),
+            row.bottom() + 0.5,
+            Stroke::new(1.0, theme::GUTTER),
+        );
+        let action = |name: &str| self.ui.invoke_track_action(index, name.into());
+        let at = |x: f32, h: f32| {
+            Rect::from_min_size(
+                pos2(row.left() + x, row.center().y - h / 2.0),
+                vec2(22.0, h),
+            )
+        };
+        let (lock_icon, lock_hint) = if track.locked {
+            ("lock", "Unlock track")
+        } else {
+            ("unlock", "Lock track")
+        };
+        if Action::new("Toggle Track Lock")
+            .icon_only(lock_icon)
+            .hint(lock_hint)
+            .quiet()
+            .active(track.locked)
+            .show_at(ui, &self.icons, at(4.0, 22.0))
+            .clicked()
+        {
+            action("lock");
+        }
+        self.track_target(
+            ui,
+            Rect::from_min_size(
+                pos2(row.left() + 30.0, row.center().y - 11.0),
+                vec2(30.0, 22.0),
+            ),
+            track,
+            index,
+        );
+        self.track_output(ui, row, index, track);
+        let sync_hint = if track.sync_locked {
+            "Sync lock on: this track stays in sync when other tracks ripple. Click to turn it off"
+        } else {
+            "Sync lock off: this track stays put when other tracks ripple. Click to turn it on"
+        };
+        let sync_x = if track.audio { 118.0 } else { 92.0 };
+        if Action::new("Toggle Sync Lock")
+            .icon_only("sync-lock")
+            .hint(sync_hint)
+            .quiet()
+            .active(track.sync_locked)
+            .show_at(ui, &self.icons, at(sync_x, 22.0))
+            .clicked()
+        {
+            action("sync");
+        }
+        response.context_menu(|ui| self.track_menu(ui, index, track));
+    }
+
+    /// Mute, solo and the level meter of an audio track, or a video track's
+    /// output toggle.
+    fn track_output(&self, ui: &mut Ui, row: Rect, index: i32, track: &TrackItem) {
+        let painter = ui.painter().clone();
+        let action = |name: &str| self.ui.invoke_track_action(index, name.into());
+        let at = |x: f32, h: f32| {
+            Rect::from_min_size(
+                pos2(row.left() + x, row.center().y - h / 2.0),
+                vec2(22.0, h),
+            )
+        };
+        if track.audio {
+            for (x, label, on, hint, name) in [
+                (
+                    66.0,
+                    "M",
+                    track.muted,
+                    if track.muted {
+                        "Unmute track"
+                    } else {
+                        "Mute track"
+                    },
+                    "mute",
+                ),
+                (
+                    92.0,
+                    "S",
+                    track.solo,
+                    if track.solo {
+                        "Stop soloing this track"
+                    } else {
+                        "Solo this track"
+                    },
+                    "solo",
+                ),
+            ] {
+                if Self::track_toggle(
+                    ui,
+                    Rect::from_min_size(
+                        pos2(row.left() + x, row.center().y - 10.0),
+                        vec2(22.0, 20.0),
+                    ),
+                    label,
+                    on,
+                    hint,
+                ) {
+                    action(name);
+                }
+            }
+            level_meter(
+                &painter,
+                Rect::from_min_size(
+                    pos2(row.left() + 4.0, row.bottom() - 4.0),
+                    vec2(row.width() - 8.0, 3.0),
+                ),
+                track.level,
+                track.hold,
+                false,
+            );
+        } else {
+            let (icon, hint) = if track.visible {
+                ("eye", "Hide this track in the output")
+            } else {
+                ("eye-off", "Show this track in the output")
+            };
+            if Action::new("Toggle Track Output")
+                .icon_only(icon)
+                .hint(hint)
+                .quiet()
+                .active(!track.visible)
+                .show_at(ui, &self.icons, at(66.0, 22.0))
+                .clicked()
+            {
+                action("visible");
+            }
+        }
+    }
+
+    /// The track name, which doubles as the targeting control.
+    fn track_target(&self, ui: &mut Ui, rect: Rect, track: &TrackItem, index: i32) {
+        let sense = if track.locked {
+            Sense::hover()
+        } else {
+            Sense::click()
+        };
+        let hint = if track.locked {
+            "Unlock the track to target it"
+        } else if track.targeted {
+            "Stop targeting this track"
+        } else {
+            "Target this track for Insert, Overwrite and Paste"
+        };
+        let response = ui
+            .interact(rect, ui.id().with(("target", index)), sense)
+            .on_hover_text(hint);
+        let (fill, border, text) = match (track.targeted, track.audio) {
+            (true, true) => (
+                Color32::from_rgb(0x2e, 0x6a, 0x5c),
+                Color32::from_rgb(0x6f, 0xc4, 0xad),
+                Color32::WHITE,
+            ),
+            (true, false) => (
+                Color32::from_rgb(0x5a, 0x4a, 0x8c),
+                Color32::from_rgb(0xb4, 0xa0, 0xf2),
+                Color32::WHITE,
+            ),
+            (false, audio) => (
+                if response.hovered() && !track.locked {
+                    theme::HOVER
+                } else {
+                    theme::RAISED
+                },
+                Color32::from_rgb(0x3d, 0x3d, 0x48),
+                if audio {
+                    Color32::from_rgb(0x81, 0xbd, 0xac)
+                } else {
+                    Color32::from_rgb(0xb6, 0xa9, 0xe5)
+                },
+            ),
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, 3.0, fill);
+        painter.rect_stroke(rect, 3.0, Stroke::new(1.0, border), StrokeKind::Inside);
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            track.name.as_str(),
+            theme::bold(11.0),
+            text,
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                !track.locked,
+                format!("Target {}", track.name),
+            )
+        });
+        if response.clicked() {
+            self.ui.invoke_track_action(index, "target".into());
+        }
+    }
+
+    /// A small square on/off button (mute, solo); true when clicked.
+    fn track_toggle(ui: &mut Ui, rect: Rect, label: &str, on: bool, hint: &str) -> bool {
+        let response = ui
+            .interact(
+                rect,
+                ui.id().with(("toggle", label, rect.min.y.to_bits())),
+                Sense::click(),
+            )
+            .on_hover_text(hint);
+        let fill = if on {
+            theme::ACCENT
+        } else if response.hovered() {
+            theme::HOVER
+        } else {
+            theme::RAISED
+        };
+        ui.painter().rect_filled(rect, 3.0, fill);
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            theme::bold(11.0),
+            if on { theme::ON_ACCENT } else { theme::TEXT },
+        );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint));
+        response.clicked()
+    }
+
+    fn track_menu(&self, ui: &mut Ui, index: i32, track: &TrackItem) {
+        let item = |ui: &mut Ui, label: &str, enabled: bool, action: &str| {
+            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                self.ui.invoke_track_action(index, action.into());
+                ui.close();
+            }
+        };
+        item(
+            ui,
+            if track.locked {
+                "Unlock Track"
+            } else {
+                "Lock Track"
+            },
+            true,
+            "lock",
+        );
+        item(
+            ui,
+            if track.targeted {
+                "Stop Targeting"
+            } else {
+                "Target Track"
+            },
+            !track.locked,
+            "target",
+        );
+        item(
+            ui,
+            if track.sync_locked {
+                "Turn Off Sync Lock"
+            } else {
+                "Turn On Sync Lock"
+            },
+            true,
+            "sync",
+        );
+        if track.audio {
+            item(
+                ui,
+                if track.muted {
+                    "Unmute Track"
+                } else {
+                    "Mute Track"
+                },
+                true,
+                "mute",
+            );
+            item(
+                ui,
+                if track.solo {
+                    "Unsolo Track"
+                } else {
+                    "Solo Track"
+                },
+                true,
+                "solo",
+            );
+        } else {
+            item(
+                ui,
+                if track.visible {
+                    "Hide Track Output"
+                } else {
+                    "Show Track Output"
+                },
+                true,
+                "visible",
+            );
+        }
+        ui.separator();
+        item(ui, "Move Track Up", true, "raise");
+        item(ui, "Move Track Down", true, "lower");
+        ui.separator();
+        item(ui, "Add Video Track", true, "add-video");
+        item(ui, "Add Audio Track", true, "add-audio");
+        item(ui, "Delete Track", !track.locked, "delete");
+    }
+
+    /// Timecodes, the marked range, ticks, captions, markers; click or drag
+    /// to move the playhead.
+    fn ruler(&self, ui: &mut Ui, rect: Rect, view: View) {
+        let response = ui.interact(rect, ui.id().with("ruler"), Sense::click_and_drag());
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect_filled(rect, 0.0, theme::PANEL);
+        let width = rect.width();
+        for (index, label) in self.ui.get_ruler_labels().iter().enumerate() {
+            let shown =
+                matches!(index, 0 | 2 | 5) || (width >= 700.0 && index != 4) || width >= 1000.0;
+            if shown {
+                #[allow(clippy::cast_precision_loss)]
+                let x = (index as f32 * width / 5.0 + 4.0).min(width - 70.0);
+                painter.text(
+                    pos2(rect.left() + x, rect.top() + 29.0),
+                    Align2::LEFT_CENTER,
+                    label.as_str(),
+                    egui::FontId::monospace(10.0),
+                    theme::TEXT_DIM,
+                );
+            }
+        }
+        let (marked_in, marked_out) = (
+            self.ui.get_sequence_in_ratio(),
+            self.ui.get_sequence_out_ratio(),
+        );
+        if marked_in >= 0.0 || marked_out >= 0.0 {
+            let from = view.x(marked_in.max(0.0));
+            let to = view.x(if marked_out >= 0.0 { marked_out } else { 1.0 });
+            let range =
+                Rect::from_min_max(pos2(from, rect.bottom() - 10.0), pos2(to, rect.bottom()));
+            painter.rect_filled(
+                range,
+                0.0,
+                Color32::from_rgba_unmultiplied(0xc6, 0xbd, 0xff, 0x40),
+            );
+            painter.rect_stroke(
+                range,
+                0.0,
+                Stroke::new(1.0, theme::ACCENT_TEXT),
+                StrokeKind::Inside,
+            );
+        }
+        for tick in 0..=20_u8 {
+            let x = rect.left() + f32::from(tick) * (width - 1.0) / 20.0;
+            let height = if tick % 4 == 0 { 12.0 } else { 6.0 };
+            painter.vline(
+                x,
+                (rect.bottom() - height)..=rect.bottom(),
+                Stroke::new(1.0, theme::TEXT_FAINT),
+            );
+        }
+        for caption in self.ui.get_captions().iter() {
+            let left = view.x(caption.ratio);
+            let span = (caption.width_ratio * view.zoom * width).max(2.0);
+            painter.rect_filled(
+                Rect::from_min_size(pos2(left, rect.bottom() - 4.0), vec2(span, 3.0)),
+                0.0,
+                theme::ACCENT_TEXT,
+            );
+        }
+        if self.ruler_markers(ui, &painter, rect, view) {
+            return;
+        }
+
+        if let Some(pos) = response.interact_pointer_pos()
+            && (response.clicked() || response.dragged())
+        {
+            self.ui.set_focused_panel("timeline".into());
+            let ratio = if response.dragged() {
+                view.offset + ((pos.x - rect.left()) / width).clamp(0.0, 1.0) / view.zoom
+            } else {
+                view.ratio(pos.x)
+            };
+            self.ui.invoke_seek(ratio);
+        }
+    }
+
+    /// Marker flags on the ruler; true when one was clicked.
+    fn ruler_markers(&self, ui: &mut Ui, painter: &egui::Painter, rect: Rect, view: View) -> bool {
+        let selected = self.ui.get_selected_marker_index();
+        let mut marker_clicked = false;
+        for (index, marker) in self.ui.get_timeline_markers().iter().enumerate() {
+            if marker.ratio < view.offset || marker.ratio > view.offset + 1.0 / view.zoom {
+                continue;
+            }
+            let index = i32::try_from(index).unwrap_or(-1);
+            let flag = Rect::from_min_size(
+                pos2(view.x(marker.ratio) - 5.0, rect.top() + 6.0),
+                vec2(11.0, 9.0),
+            );
+            painter.rect_filled(
+                flag,
+                1.0,
+                if selected == index {
+                    Color32::from_rgb(0xf0, 0xcf, 0x78)
+                } else {
+                    theme::MARKER
+                },
+            );
+            if ui
+                .interact(
+                    flag.expand2(vec2(0.0, 1.5)),
+                    ui.id().with(("marker-flag", index)),
+                    Sense::click(),
+                )
+                .clicked()
+            {
+                marker_clicked = true;
+                self.ui.set_selected_marker_index(index);
+                self.ui.set_marker_label(marker.label.clone());
+                self.ui.invoke_seek(marker.ratio);
+            }
+        }
+        marker_clicked
+    }
+
+    /// Zoom out, the scroll thumb, zoom in.
+    fn timeline_scroll_bar(&self, ui: &mut Ui, rect: Rect) {
+        let zoom = self.ui.get_timeline_zoom().max(1.0);
+        let out = Rect::from_min_size(
+            pos2(rect.left() + HEADER_W - 24.0, rect.top()),
+            vec2(20.0, SCROLL_H),
+        );
+        if Action::new("Zoom Out")
+            .icon_only("zoom-out")
+            .hint("Zoom Out · Minus")
+            .quiet()
+            .enabled(zoom > 1.0)
+            .show_at(ui, &self.icons, out)
+            .clicked()
+        {
+            let zoom = (zoom / 2.0).max(1.0);
+            self.ui.set_timeline_zoom(zoom);
+            self.ui
+                .set_timeline_offset(self.ui.get_timeline_offset().min(1.0 - 1.0 / zoom));
+            self.ui.invoke_view_changed();
+        }
+        let track = Rect::from_min_max(
+            pos2(rect.left() + HEADER_W, rect.top()),
+            pos2(rect.right() - 26.0, rect.bottom()),
+        );
+        let response = ui.interact(
+            track,
+            ui.id().with("timeline-scroll"),
+            Sense::click_and_drag(),
+        );
+        let thumb = Rect::from_min_size(
+            pos2(
+                track.left() + track.width() * self.ui.get_timeline_offset(),
+                track.top() + 5.0,
+            ),
+            vec2((track.width() / zoom).max(16.0), 8.0),
+        );
+        let colour = if response.hovered() {
+            Color32::from_rgb(0x77, 0x6f, 0x8c)
+        } else {
+            Color32::from_rgb(0x59, 0x53, 0x68)
+        };
+        ui.painter().rect_filled(thumb, 4.0, colour);
+        if let Some(pos) = response.interact_pointer_pos()
+            && (response.clicked() || response.dragged())
+        {
+            let offset = ((pos.x - track.left()) / track.width() - 0.5 / zoom)
+                .clamp(0.0, (1.0 - 1.0 / zoom).max(0.0));
+            self.ui.set_timeline_offset(offset);
+            self.ui.invoke_view_changed();
+        }
+        let zoom_in =
+            Rect::from_min_size(pos2(rect.right() - 22.0, rect.top()), vec2(20.0, SCROLL_H));
+        if Action::new("Zoom In")
+            .icon_only("zoom-in")
+            .hint("Zoom In · Equals")
+            .quiet()
+            .enabled(zoom < 8.0)
+            .show_at(ui, &self.icons, zoom_in)
+            .clicked()
+        {
+            self.ui.set_timeline_zoom((zoom * 2.0).min(8.0));
+            self.ui.invoke_view_changed();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::View;
+
+    #[test]
+    fn the_view_maps_ratios_through_zoom_and_offset() {
+        let view = View {
+            left: 100.0,
+            width: 800.0,
+            zoom: 2.0,
+            offset: 0.25,
+        };
+        assert!((view.x(0.25) - 100.0).abs() < 1e-4);
+        assert!((view.x(0.75) - 900.0).abs() < 1e-4);
+        assert!((view.ratio(500.0) - 0.5).abs() < 1e-6);
+    }
+}
