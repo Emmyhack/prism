@@ -5,7 +5,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) project_path: RefCell<Option<PathBuf>>,
     pub(super) controller: RefCell<ExportController>,
     pub(super) worker: RefCell<Option<ExportWorker>>,
-    pub(super) queued_export: RefCell<Option<(Project, ExportPreset)>>,
+    pub(super) queued_export: RefCell<Option<(Project, ExportPreset, prism_export::CaptionExport)>>,
     pub(super) program_preview: PreviewWorker,
     pub(super) source_preview: PreviewWorker,
     pub(super) playhead: Cell<RationalTime>,
@@ -611,7 +611,17 @@ impl NativeExportRuntime {
         if !ui.get_can_export() {
             return Err(ui.get_export_preflight().to_string());
         }
-        *self.queued_export.borrow_mut() = Some((project.clone(), preset));
+        let captions = prism_export::CaptionExport {
+            burn_in: ui.get_export_burn_captions(),
+            sidecar: ui.get_export_caption_sidecar(),
+        };
+        if captions.sidecar && prism_export::sidecar_path(&output).exists() {
+            return Err(format!(
+                "{} already exists; choose a new output name",
+                prism_export::sidecar_path(&output).display()
+            ));
+        }
+        *self.queued_export.borrow_mut() = Some((project.clone(), preset, captions));
         let mut controller = self.controller.borrow_mut();
         controller.queue(output.clone());
         launch_default_export(
@@ -619,7 +629,7 @@ impl NativeExportRuntime {
             &mut self.worker.borrow_mut(),
             &project,
             output,
-            preset,
+            (preset, captions),
         )
     }
 
@@ -627,7 +637,7 @@ impl NativeExportRuntime {
         if self.worker.borrow().is_some() {
             return Err("Wait for the current export worker to finish".to_owned());
         }
-        let (project, preset) = self
+        let (project, preset, captions) = self
             .queued_export
             .borrow()
             .clone()
@@ -643,7 +653,7 @@ impl NativeExportRuntime {
             &mut self.worker.borrow_mut(),
             &project,
             output,
-            preset,
+            (preset, captions),
         )
     }
 

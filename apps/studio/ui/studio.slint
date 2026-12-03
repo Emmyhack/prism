@@ -1,4 +1,4 @@
-import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
+import { AboutSlint, CheckBox, Palette, ScrollView } from "std-widgets.slint";
 import { Action, ContextHelp, EmptyState, Field, GroupLabel, LevelMeter, LumaScopeColumn, MediaMenu, Nudge, PanelBar, PanelGroup, PanelTab, PropertyRow, ScopePlot, SectionHeader, SourceRangeBar, Theme, TrackToggle, VerticalMeter, WaveformStrip } from "widgets.slint";
 import { SpeedDialog } from "speed_dialog.slint";
 import { PasteAttributesDialog } from "paste_attributes_dialog.slint";
@@ -96,6 +96,8 @@ export component PrismStudio inherits Window {
     in-out property <string> caption-text;
     in-out property <string> caption-start;
     in-out property <string> caption-duration;
+    in-out property <bool> export-burn-captions: false;
+    in-out property <bool> export-caption-sidecar: false;
     in property <[TimelineTransitionItem]> timeline-transitions;
     in-out property <string> export-status: "READY";
     in-out property <string> export-output: "Untitled Export.mp4";
@@ -1393,6 +1395,9 @@ export component PrismStudio inherits Window {
                             Text { text: "Audio"; color: Theme.text-strong; font-size: 12px; font-weight: 600; height: 20px; }
                             Text { text: root.export-audio-summary; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
                             Text { text: "Mixes every unmuted audio track."; color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                            Text { text: "Captions"; color: Theme.text-strong; font-size: 12px; font-weight: 600; height: 20px; }
+                            CheckBox { text: "Burn captions into the picture"; checked <=> root.export-burn-captions; enabled: !root.export-can-cancel; }
+                            CheckBox { text: "Write an .srt file beside the video"; checked <=> root.export-caption-sidecar; enabled: !root.export-can-cancel; }
                             Rectangle { height: 1px; background: Theme.divider; }
                             Text { text: "Summary"; color: Theme.text-strong; font-size: 12px; font-weight: 600; height: 20px; }
                             Text { text: root.export-preflight; color: root.can-export ? Theme.success : Theme.warning; font-size: 11px; wrap: word-wrap; }

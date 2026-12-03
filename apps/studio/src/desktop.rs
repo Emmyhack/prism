@@ -695,13 +695,15 @@ impl ExportWorker {
         project: Project,
         sequence_id: SequenceId,
         request: SequenceMp4ExportRequest,
+        captions: prism_export::CaptionExport,
     ) -> Self {
         Self::spawn(move |cancellation, progress| {
             BasicMp4Exporter::new(ffmpeg, ffprobe)
-                .export_sequence_with_control(
+                .export_sequence_with_captions(
                     &project,
                     sequence_id,
                     &request,
+                    captions,
                     Some(&cancellation),
                     |percent| progress.report(percent),
                 )
