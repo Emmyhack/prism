@@ -4,6 +4,7 @@
 //! background work once per frame. Screens are ported one at a time; until
 //! a screen is ported it shows a placeholder.
 
+mod edit;
 mod export;
 mod header;
 mod home;
@@ -14,6 +15,7 @@ mod media_grid;
 #[cfg(test)]
 mod offscreen;
 mod overlays;
+mod panels;
 #[cfg(test)]
 mod tests;
 mod textures;
@@ -45,16 +47,6 @@ impl Studio {
     fn show_browser(&self, tab: &str) {
         self.ui.set_active_workspace("EDIT".into());
         self.ui.set_browser_tab(tab.into());
-    }
-
-    fn not_yet_ported(ui: &egui::Ui, name: &str) {
-        ui.painter().text(
-            ui.max_rect().center(),
-            egui::Align2::CENTER_CENTER,
-            format!("The {name} workspace is being moved to the new interface."),
-            theme::font(13.0),
-            theme::TEXT_DIM,
-        );
     }
 }
 
@@ -99,7 +91,7 @@ impl Studio {
                 "HOME" => self.home(ui),
                 "IMPORT" => self.import(ui),
                 "EXPORT" => self.export(ui),
-                _ => Self::not_yet_ported(ui, "Edit"),
+                _ => self.edit(ui),
             });
         self.overlays(ui.ctx());
     }

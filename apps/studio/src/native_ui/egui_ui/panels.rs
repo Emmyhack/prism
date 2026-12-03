@@ -1,0 +1,229 @@
+//! Docked panel groups (tabs across the top, the front panel below, a violet
+//! outline on the focused group) and the monitors' scrub bar, as the Slint
+//! `PanelGroup`, `PanelTab` and `SourceRangeBar`.
+
+use super::theme;
+use super::widgets::{set_context_help, text_elided};
+use egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+
+/// Height of a group's tab strip.
+pub(super) const TAB_STRIP: f32 = 30.0;
+
+/// One tab: its id, the label shown and its hover hint.
+pub(super) struct Tab<'a> {
+    pub(super) id: &'a str,
+    pub(super) label: String,
+    pub(super) hint: &'a str,
+}
+
+/// Draws a panel group in `rect` with `tabs`, `current` in front. Returns the
+/// id of a tab clicked this frame and the body below the tabs.
+pub(super) fn panel_group(
+    ui: &mut Ui,
+    rect: Rect,
+    tabs: &[Tab<'_>],
+    current: &str,
+    focused: bool,
+) -> (Option<String>, Rect) {
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 3.0, theme::PANEL);
+    let strip = Rect::from_min_size(rect.min, vec2(rect.width(), TAB_STRIP));
+    painter.rect_filled(
+        strip,
+        egui::CornerRadius {
+            nw: 3,
+            ne: 3,
+            sw: 0,
+            se: 0,
+        },
+        theme::HEADER,
+    );
+    painter.hline(
+        strip.x_range(),
+        strip.bottom() - 0.5,
+        Stroke::new(1.0, theme::DIVIDER),
+    );
+    let mut clicked = None;
+    let mut x = strip.left() + 4.0;
+    // Tabs keep their natural width up to 150 points; behind tabs shrink to
+    // 58 points when the group is too narrow for all of them.
+    let natural: Vec<f32> = tabs
+        .iter()
+        .map(|tab| {
+            let width = painter
+                .layout_no_wrap(tab.label.clone(), theme::bold(12.0), Color32::WHITE)
+                .size()
+                .x;
+            (width + 20.0).min(150.0)
+        })
+        .collect();
+    let total: f32 = natural.iter().sum();
+    let room = strip.width() - 8.0;
+    for (tab, natural) in tabs.iter().zip(natural) {
+        let active = tab.id == current;
+        let width = if total > room && !active {
+            natural.min(58.0)
+        } else {
+            natural
+        };
+        let tab_rect = Rect::from_min_size(pos2(x, strip.top()), vec2(width, TAB_STRIP));
+        x += width;
+        if draw_tab(ui, &painter, tab, tab_rect, active, focused) {
+            clicked = Some(tab.id.to_owned());
+        }
+    }
+    if focused {
+        painter.rect_stroke(
+            rect,
+            3.0,
+            Stroke::new(1.0, theme::ACCENT),
+            StrokeKind::Inside,
+        );
+    }
+    let body = Rect::from_min_max(pos2(rect.left(), strip.bottom()), rect.max);
+    (clicked, body)
+}
+
+/// One tab of a group, centred or elided to fit; true when clicked.
+fn draw_tab(
+    ui: &mut Ui,
+    painter: &egui::Painter,
+    tab: &Tab<'_>,
+    tab_rect: Rect,
+    active: bool,
+    focused: bool,
+) -> bool {
+    let width = tab_rect.width();
+    let response = ui.interact(
+        tab_rect,
+        ui.id().with(("tab", tab.id, tab_rect.min.x.to_bits())),
+        Sense::click(),
+    );
+    let colour = if active {
+        if focused {
+            theme::ACCENT_TEXT
+        } else {
+            theme::TEXT_STRONG
+        }
+    } else if response.hovered() {
+        theme::TEXT
+    } else {
+        theme::TEXT_DIM
+    };
+    let font = if active {
+        theme::bold(12.0)
+    } else {
+        theme::font(12.0)
+    };
+    let galley = painter.layout_no_wrap(tab.label.clone(), font.clone(), colour);
+    if galley.size().x <= width - 20.0 {
+        painter.galley(
+            pos2(
+                tab_rect.center().x - galley.size().x / 2.0,
+                tab_rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            colour,
+        );
+    } else {
+        text_elided(
+            painter,
+            tab_rect.left() + 10.0,
+            tab_rect.center().y,
+            &tab.label,
+            font,
+            colour,
+            width - 20.0,
+        );
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            true,
+            active,
+            tab.label.as_str(),
+        )
+    });
+    if response.hovered() && !tab.hint.is_empty() {
+        set_context_help(ui.ctx(), tab.hint);
+    }
+    let response = if tab.hint.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tab.hint)
+    };
+    response.clicked()
+}
+
+/// The scrub bar under a monitor (16 points): the In/Out range shaded, clip
+/// markers, and a violet playhead. Returns the ratio clicked or dragged to.
+pub(super) struct ScrubBar<'a> {
+    pub(super) position: f32,
+    pub(super) range_in: f32,
+    pub(super) range_out: f32,
+    pub(super) available: bool,
+    pub(super) show_range: bool,
+    pub(super) markers: &'a [f32],
+}
+
+impl ScrubBar<'_> {
+    pub(super) fn show(&self, ui: &mut Ui, rect: Rect, id: &str) -> Option<f32> {
+        let sense = if self.available {
+            Sense::click_and_drag()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(rect, ui.id().with(id), sense);
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, theme::PANEL);
+        painter.rect_filled(
+            Rect::from_min_size(rect.min + vec2(0.0, 7.0), vec2(rect.width(), 2.0)),
+            0.0,
+            theme::RAISED,
+        );
+        let at = |ratio: f32| rect.left() + rect.width() * ratio;
+        for marker in self.markers {
+            painter.rect_filled(
+                Rect::from_min_size(pos2(at(*marker) - 3.0, rect.top() + 4.0), vec2(6.0, 8.0)),
+                1.0,
+                theme::MARKER,
+            );
+        }
+        if self.show_range && self.available {
+            let width = rect.width() * (self.range_out - self.range_in).max(0.0);
+            painter.rect_filled(
+                Rect::from_min_size(pos2(at(self.range_in), rect.top() + 3.0), vec2(width, 10.0)),
+                0.0,
+                Color32::from_white_alpha(0x26),
+            );
+            for edge in [
+                at(self.range_in).min(rect.right() - 1.0),
+                (at(self.range_out) - 1.0).max(rect.left()),
+            ] {
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(edge, rect.top() + 2.0), vec2(1.0, 12.0)),
+                    0.0,
+                    theme::TEXT_DIM,
+                );
+            }
+        }
+        if self.available {
+            let x = at(self.position).clamp(rect.left(), rect.right() - 2.0);
+            painter.rect_filled(
+                Rect::from_min_size(pos2(x, rect.top()), vec2(2.0, rect.height())),
+                0.0,
+                theme::ACCENT,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(pos2(x - 4.0, rect.top()), vec2(10.0, 5.0)),
+                1.0,
+                theme::ACCENT,
+            );
+        }
+        if response.clicked() || response.dragged() {
+            let pos = response.interact_pointer_pos()?;
+            return Some(((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0));
+        }
+        None
+    }
+}

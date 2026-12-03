@@ -72,6 +72,13 @@ each, keeping Studio working on `main` throughout:
   either field applies; typing in Duration makes it decide the speed) and
   Paste Attributes (OK only with something ticked; Return applies), each
   over a dimmed backdrop as in Slint.
+- Stage 3, Edit layout and Source monitor (done): the Editing and Assembly
+  geometry, panel groups (tabs that shrink when narrow, focus outline), the
+  monitor splitter, and the Source monitor (frame, timecodes, scrub bar
+  with In/Out and clip markers, transport). Program, the Project panel,
+  Effect Controls, the Mixer, Scopes, Shortcuts, Tools, the Timeline and the
+  meters show placeholders in their groups until their own PRs. Timecodes
+  use Inter until a monospace face is chosen (Slint used the system one).
 
 ## Consequences
 
