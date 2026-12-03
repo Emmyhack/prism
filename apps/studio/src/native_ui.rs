@@ -1254,6 +1254,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 }
 
 mod clip_markers;
+mod clip_reverse;
 mod clip_speed;
 mod clipboard;
 mod frame_export;
@@ -1274,6 +1275,7 @@ mod preview_dissolve;
 mod project;
 mod project_edit;
 mod recent;
+mod recovery;
 mod runtime;
 mod runtime_edit;
 mod runtime_timeline;
@@ -1301,6 +1303,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod clip_markers_tests;
+#[cfg(test)]
+mod clip_reverse_tests;
 #[cfg(test)]
 mod familiarity_tests;
 #[cfg(test)]

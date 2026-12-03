@@ -744,5 +744,6 @@ pub(super) fn exercise(
     super::sync_lock_tests::exercise(ui, runtime, window)?;
     super::clip_markers_tests::exercise(ui, runtime, window)?;
     super::frame_hold_tests::exercise(ui, runtime)?;
+    super::clip_reverse_tests::exercise(ui, runtime)?;
     track_names_and_order(ui, runtime)
 }
