@@ -1,10 +1,10 @@
 //! Schema v14 audio mix control storage, v15 clip speed, v16 sync-lock, v17
-//! clip markers, v18 frame holds and v19 captions.
+//! clip markers, v18 frame holds, v19 captions and v20 video effects.
 
 use super::{PersistenceError, load_from_connection, save_to_connection};
 use prism_commands::{AudioCommand, Command, CommandEngine};
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
-use prism_project::{ClipFades, Project, TrackAudio, TrackKind};
+use prism_project::{ClipFades, Project, TrackAudio, TrackKind, VideoEffect, VideoEffectKind};
 use prism_timeline::RationalTime;
 use rusqlite::Connection;
 
@@ -114,7 +114,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -171,7 +171,7 @@ fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult 
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
     Ok(())
 }
@@ -187,7 +187,7 @@ fn sync_lock_round_trips_and_v15_projects_keep_every_track_locked() -> TestResul
     connection.execute_batch("DROP TABLE track_sync_off; PRAGMA user_version = 15;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     assert!(migrated.is_sync_locked(track_id));
     Ok(())
 }
@@ -215,7 +215,7 @@ fn clip_markers_round_trip_and_v16_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE source_marker; PRAGMA user_version = 16;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     assert!(migrated.source_markers().is_empty());
     Ok(())
 }
@@ -273,7 +273,7 @@ fn frame_holds_round_trip_and_v17_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE clip_hold; PRAGMA user_version = 17;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     assert_eq!(migrated.clip_hold(clip_id), None);
     Ok(())
 }
@@ -306,7 +306,81 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE caption; PRAGMA user_version = 18;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     assert!(migrated.captions(sequence_id).is_empty());
+    Ok(())
+}
+
+#[test]
+fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
+    let effects = vec![
+        VideoEffect::new(VideoEffectKind::BasicColor {
+            exposure: 0.5,
+            contrast: -0.25,
+            saturation: 0.75,
+            temperature: -1.0,
+            tint: 0.125,
+        }),
+        VideoEffect {
+            enabled: false,
+            kind: VideoEffectKind::GaussianBlur { radius: 12.5 },
+        },
+        VideoEffect::new(VideoEffectKind::Sharpen { amount: 2.0 }),
+        VideoEffect::new(VideoEffectKind::BlackAndWhite),
+        VideoEffect::new(VideoEffectKind::Vignette { amount: 0.25 }),
+    ];
+    let mut project = Project::new("Effects");
+    let (media_id, sequence_id, track_id, clip_id) = (
+        MediaAssetId::new(),
+        SequenceId::new(),
+        TrackId::new(),
+        ClipId::new(),
+    );
+    prism_commands::CommandEngine::execute_transaction(
+        &mut project,
+        "Setup",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: "/media/a.mov".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind: prism_project::TrackKind::Video,
+            },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: clip_id,
+                media_id,
+                timeline_start: RationalTime::ZERO,
+                source_start: RationalTime::ZERO,
+                source_duration: RationalTime::from_integer(4),
+            },
+            Command::SetClipEffects {
+                sequence_id,
+                track_id,
+                clip_id,
+                effects: effects.clone(),
+            },
+        ],
+    )?;
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    assert_eq!(
+        load_from_connection(&connection)?.clip_effects(clip_id),
+        effects.as_slice()
+    );
+    // Recreate the v19 layout: no effect table.
+    connection.execute_batch("DROP TABLE clip_effect; PRAGMA user_version = 19;")?;
+    let migrated = load_from_connection(&connection)?;
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, 20);
+    assert!(migrated.clip_effects(clip_id).is_empty());
     Ok(())
 }

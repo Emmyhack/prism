@@ -96,6 +96,9 @@ pub enum CommandError {
     /// A frame hold targets a non-video clip or a negative time.
     #[error("invalid frame hold: {0}")]
     InvalidClipHold(&'static str),
+    /// A clip effect change targets a non-video clip or has bad settings.
+    #[error("invalid clip effects: {0}")]
+    InvalidClipEffects(&'static str),
     /// Two clips would occupy intersecting ranges on one track.
     #[error("clip overlaps another clip on the track")]
     ClipOverlap,

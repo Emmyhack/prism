@@ -183,6 +183,8 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                         .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
                 },
                 hold: clip.hold.map(TryInto::try_into).transpose()?,
+                // Effects join the clipboard protocol in effects step 5.
+                effects: Vec::new(),
             });
         }
         let links = value

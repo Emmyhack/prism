@@ -231,6 +231,17 @@ pub enum Command {
     SourceMarker(SourceMarkerCommand),
     /// Adds, updates, deletes or replaces captions.
     Caption(CaptionCommand),
+    /// Replaces a video clip's effect stack; an empty list removes it.
+    SetClipEffects {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning video track.
+        track_id: TrackId,
+        /// Clip to update.
+        clip_id: ClipId,
+        /// Effects in the order they apply.
+        effects: Vec<prism_project::VideoEffect>,
+    },
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -643,6 +654,7 @@ impl CommandEngine {
         }
         staged.retain_live_clip_audio();
         staged.retain_live_clip_holds();
+        staged.retain_live_clip_effects();
         staged
             .validate()
             .map_err(|error| CommandError::Invariant(error.to_string()))?;
@@ -678,6 +690,7 @@ impl CommandEngine {
             .collect::<Result<Vec<_>, _>>()?;
         staged.retain_live_clip_audio();
         staged.retain_live_clip_holds();
+        staged.retain_live_clip_effects();
         staged
             .validate()
             .map_err(|error| CommandError::Invariant(error.to_string()))?;
@@ -817,6 +830,12 @@ impl CommandEngine {
             Command::Audio(command) => audio::apply(project, command),
             Command::SourceMarker(command) => source_markers::apply(project, command),
             Command::Caption(command) => captions::apply(project, command),
+            Command::SetClipEffects {
+                sequence_id,
+                track_id,
+                clip_id,
+                effects,
+            } => effects::set_clip_effects(project, sequence_id, track_id, clip_id, effects),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,
@@ -1124,6 +1143,7 @@ mod audio;
 mod captions;
 mod clipboard;
 mod edits;
+mod effects;
 mod error;
 mod group;
 mod lift;
@@ -1177,6 +1197,8 @@ mod clip_source_tests;
 mod clipboard_tests;
 #[cfg(test)]
 mod edits_tests;
+#[cfg(test)]
+mod effect_tests;
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]

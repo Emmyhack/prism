@@ -49,6 +49,8 @@ pub struct ClipboardClip {
     pub fades: ClipFades,
     /// Held source frame (video clips only), if any.
     pub hold: Option<RationalTime>,
+    /// Video effects, in the order they apply.
+    pub effects: Vec<prism_project::VideoEffect>,
 }
 
 /// A link group among copied clips.
@@ -129,6 +131,7 @@ pub fn copy_clips(
             keyframes: project.clip_keyframes(clip.id).to_vec(),
             fades: project.clip_fades(clip.id),
             hold: project.clip_hold(clip.id),
+            effects: project.clip_effects(clip.id).to_vec(),
         });
     }
     copied.sort_by_key(|clip| (clip.track_offset, clip.offset));
@@ -365,6 +368,10 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_hold(id, clip.hold);
+        if !clip.effects.is_empty() && clip.track_kind != TrackKind::Video {
+            return Err(CommandError::InvalidClipboard);
+        }
+        project.set_clip_effects(id, clip.effects.clone());
     }
     Ok(())
 }

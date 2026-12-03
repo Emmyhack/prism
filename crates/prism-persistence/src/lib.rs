@@ -22,6 +22,7 @@ use uuid::Uuid;
 mod audio;
 mod autosave;
 mod captions;
+mod effects;
 mod holds;
 mod links;
 mod schema;
@@ -37,7 +38,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 19;
+const STORAGE_SCHEMA_VERSION: u32 = 20;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -160,6 +161,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let source_markers = source_markers::read_source_markers(connection)?;
     let clip_holds = holds::read_clip_holds(connection)?;
     let captions = captions::read_captions(connection)?;
+    let clip_effects = effects::read_clip_effects(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -176,6 +178,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         source_markers,
         clip_holds,
         captions,
+        clip_effects,
     })
     .map_err(PersistenceError::from)
 }
@@ -252,7 +255,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM caption;
+        "DELETE FROM clip_effect;
+         DELETE FROM caption;
          DELETE FROM clip_hold;
          DELETE FROM source_marker;
          DELETE FROM track_sync_off;
@@ -344,6 +348,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     source_markers::write_source_markers(transaction, project)?;
     holds::write_clip_holds(transaction, project)?;
     captions::write_captions(transaction, project)?;
+    effects::write_clip_effects(transaction, project)?;
     Ok(())
 }
 

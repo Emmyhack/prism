@@ -121,6 +121,11 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// A clip's video effects changed.
+    ClipEffectsChanged {
+        /// Updated clip.
+        id: ClipId,
+    },
     /// A clip's frame hold changed.
     ClipHoldChanged {
         /// Updated clip.
