@@ -231,6 +231,13 @@ pub enum Command {
     SourceMarker(SourceMarkerCommand),
     /// Adds, updates, deletes or replaces captions.
     Caption(CaptionCommand),
+    /// Sets a sequence or clip marker's colour.
+    SetMarkerColor {
+        /// Marker to colour.
+        marker_id: MarkerId,
+        /// New colour.
+        color: prism_project::MarkerColor,
+    },
     /// Replaces a video clip's effect stack; an empty list removes it.
     SetClipEffects {
         /// Owning sequence.
@@ -830,6 +837,9 @@ impl CommandEngine {
             Command::Audio(command) => audio::apply(project, command),
             Command::SourceMarker(command) => source_markers::apply(project, command),
             Command::Caption(command) => captions::apply(project, command),
+            Command::SetMarkerColor { marker_id, color } => {
+                marker_colors::set_marker_color(project, marker_id, color)
+            }
             Command::SetClipEffects {
                 sequence_id,
                 track_id,
@@ -1149,6 +1159,7 @@ mod group;
 mod lift;
 mod linked_edit;
 mod links;
+mod marker_colors;
 mod ripple;
 mod ripple_delete;
 mod source_markers;

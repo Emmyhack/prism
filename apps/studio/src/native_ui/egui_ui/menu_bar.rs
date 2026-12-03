@@ -70,6 +70,18 @@ fn check(label: &str, checked: bool, enabled: bool, act: Act) -> Entry {
 use Act::Command as C;
 use Entry::Separator as S;
 
+/// The `marker.color.N` commands, in `MarkerColor::ALL` order.
+const MARKER_COLOURS: [&str; 8] = [
+    "marker.color.0",
+    "marker.color.1",
+    "marker.color.2",
+    "marker.color.3",
+    "marker.color.4",
+    "marker.color.5",
+    "marker.color.6",
+    "marker.color.7",
+];
+
 impl Studio {
     fn file_menu(&self) -> Vec<Entry> {
         let project = self.ui.get_has_project();
@@ -284,6 +296,8 @@ impl Studio {
         let marked =
             self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
         let markers = self.ui.get_timeline_markers().row_count() > 0;
+        let any_marker = self.ui.get_selected_marker_index() >= 0
+            || self.ui.get_selected_clip_marker_index() >= 0;
         vec![
             item("Mark In", ready, C("source.mark_in")),
             item("Mark Out", ready, C("source.mark_out")),
@@ -307,6 +321,20 @@ impl Studio {
                 "Delete Marker",
                 self.ui.get_selected_marker_index() >= 0,
                 C("timeline.delete_marker"),
+            ),
+            Entry::Submenu(
+                "Marker Colour",
+                MARKER_COLOURS
+                    .into_iter()
+                    .zip(prism_project::MarkerColor::ALL)
+                    .map(|(command, color)| {
+                        item(
+                            crate::native_ui::marker_colors_ui::marker_color_label(color),
+                            any_marker,
+                            C(command),
+                        )
+                    })
+                    .collect(),
             ),
             item("Go to Next Marker", markers, C("playback.next_marker")),
             item(

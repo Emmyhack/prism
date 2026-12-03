@@ -9,13 +9,15 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak as RcWeak};
 
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub label: SharedString, pub timecode: SharedString, pub ratio: f32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectCatalogItem { pub index: i32, pub name: SharedString, pub detail: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectParam { pub label: SharedString, pub value: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<f32> }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub label: SharedString, pub ratio: f32, pub timecode: SharedString }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag> }
+/// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub color: Color }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32 }
@@ -84,7 +86,7 @@ struct Properties {
     clip_markers: RefCell<ModelRc<ClipMarkerItem>>,
     selected_clip_marker_index: RefCell<i32>,
     clip_marker_label: RefCell<SharedString>,
-    source_marker_ratios: RefCell<ModelRc<f32>>,
+    source_marker_ratios: RefCell<ModelRc<MarkerFlag>>,
     captions: RefCell<ModelRc<CaptionItem>>,
     selected_caption: RefCell<i32>,
     caption_text: RefCell<SharedString>,
@@ -632,8 +634,8 @@ impl PrismStudio {
     pub fn set_selected_clip_marker_index(&self, value: i32) { *self.0.properties.selected_clip_marker_index.borrow_mut() = value; }
     pub fn get_clip_marker_label(&self) -> SharedString { self.0.properties.clip_marker_label.borrow().clone() }
     pub fn set_clip_marker_label(&self, value: SharedString) { *self.0.properties.clip_marker_label.borrow_mut() = value; }
-    pub fn get_source_marker_ratios(&self) -> ModelRc<f32> { self.0.properties.source_marker_ratios.borrow().clone() }
-    pub fn set_source_marker_ratios(&self, value: ModelRc<f32>) { *self.0.properties.source_marker_ratios.borrow_mut() = value; }
+    pub fn get_source_marker_ratios(&self) -> ModelRc<MarkerFlag> { self.0.properties.source_marker_ratios.borrow().clone() }
+    pub fn set_source_marker_ratios(&self, value: ModelRc<MarkerFlag>) { *self.0.properties.source_marker_ratios.borrow_mut() = value; }
     pub fn get_captions(&self) -> ModelRc<CaptionItem> { self.0.properties.captions.borrow().clone() }
     pub fn set_captions(&self, value: ModelRc<CaptionItem>) { *self.0.properties.captions.borrow_mut() = value; }
     pub fn get_selected_caption(&self) -> i32 { self.0.properties.selected_caption.borrow().clone() }

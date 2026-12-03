@@ -5,6 +5,7 @@ use super::captions::CAPTION_TABLE;
 use super::effects::CLIP_EFFECT_TABLE;
 use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
+use super::marker_colors::MARKER_COLOR_TABLE;
 use super::source_markers::SOURCE_MARKER_TABLE;
 use super::sync_lock::SYNC_OFF_TABLE;
 use super::{Connection, OptionalExtension, PersistenceError, STORAGE_SCHEMA_VERSION};
@@ -129,7 +130,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(CLIP_HOLD_TABLE)?;
     connection.execute_batch(CAPTION_TABLE)?;
     connection.execute_batch(CLIP_EFFECT_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 20;")?;
+    connection.execute_batch(MARKER_COLOR_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 21;")?;
     Ok(())
 }
 
@@ -328,6 +330,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Video effects: existing clips have none; the table starts empty.
         connection.execute_batch(CLIP_EFFECT_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 20;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 20 {
+        // Marker colours: every existing marker stays amber; the table starts empty.
+        connection.execute_batch(MARKER_COLOR_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 21;")?;
     }
     Ok(())
 }

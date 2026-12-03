@@ -231,7 +231,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                             ),
                             waveform: super::toolkit::list(Vec::<f32>::new()),
                             selected: selection::is_selected(ui, clip.id),
-                            markers: super::toolkit::list(super::clip_markers::clip_marker_ratios(
+                            markers: super::toolkit::list(super::clip_markers::clip_marker_flags(
                                 project, clip,
                             )),
                         }
@@ -316,6 +316,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .markers
                 .iter()
                 .map(|marker| TimelineMarkerItem {
+                    color: super::marker_colors_ui::marker_rgb(project.marker_color(marker.id)),
                     timecode: display_timecode_at_rate(marker.time, frame_rate).into(),
                     label: marker.label.clone().into(),
                     ratio: if duration.is_positive() {

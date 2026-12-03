@@ -121,6 +121,11 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// A sequence or clip marker's colour changed.
+    MarkerColorChanged {
+        /// Updated marker.
+        id: MarkerId,
+    },
     /// A clip's video effects changed.
     ClipEffectsChanged {
         /// Updated clip.

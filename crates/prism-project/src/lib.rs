@@ -5,6 +5,7 @@ mod captions;
 mod effects;
 mod holds;
 mod links;
+mod marker_colors;
 mod multicam;
 mod snapping;
 mod source_markers;
@@ -16,6 +17,7 @@ pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_ga
 pub use captions::Caption;
 pub use effects::{MAX_CLIP_EFFECTS, VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 pub use links::{ClipLink, ClipLinkViolation};
+pub use marker_colors::MarkerColor;
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 pub use source_markers::SourceMarker;
@@ -149,6 +151,7 @@ pub struct Project {
     clip_holds: BTreeMap<ClipId, RationalTime>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
+    marker_colors: BTreeMap<MarkerId, MarkerColor>,
     revision: u64,
 }
 
@@ -172,6 +175,7 @@ impl Project {
             clip_holds: BTreeMap::new(),
             captions: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
+            marker_colors: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -205,6 +209,7 @@ impl Project {
             clip_holds: state.clip_holds,
             captions: state.captions,
             clip_effects: state.clip_effects,
+            marker_colors: state.marker_colors,
             revision: state.revision,
         };
         project.validate()?;
@@ -711,6 +716,8 @@ pub struct RestoredProject {
     pub captions: BTreeMap<SequenceId, Vec<Caption>>,
     /// Video effect stacks keyed by clip, in the order they apply.
     pub clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
+    /// Non-default marker colours (schema v21).
+    pub marker_colors: BTreeMap<MarkerId, MarkerColor>,
 }
 
 /// A nondestructive reference to source media.
