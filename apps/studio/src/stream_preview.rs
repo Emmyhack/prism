@@ -11,6 +11,24 @@ use std::{
     },
 };
 
+/// How a clip looks in the Program monitor: its transform and its effects
+/// compiled by [`prism_render::ffmpeg_effect_filters`]. A bare transform has
+/// no effects.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ClipLook {
+    pub transform: prism_project::ClipTransform,
+    pub effects: String,
+}
+
+impl From<prism_project::ClipTransform> for ClipLook {
+    fn from(transform: prism_project::ClipTransform) -> Self {
+        Self {
+            transform,
+            effects: String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct StreamControl {
     active: Arc<AtomicBool>,
@@ -104,7 +122,7 @@ pub(crate) struct StreamPreview {
     width: u32,
     height: u32,
     frame_rate: RationalTime,
-    transform: prism_project::ClipTransform,
+    look: ClipLook,
     catch_up_frames: usize,
     next_index: usize,
     epoch: u64,
@@ -133,7 +151,7 @@ impl StreamPreview {
         path: &Path,
         base: RationalTime,
         frame_rate: RationalTime,
-        transform: prism_project::ClipTransform,
+        look: impl Into<ClipLook>,
         canvas: prism_project::SequenceCanvas,
         ffmpeg: &Path,
         ffprobe: &Path,
@@ -146,6 +164,7 @@ impl StreamPreview {
         if !frame_rate.is_positive() {
             return Err("Video playback frame rate must be positive".into());
         }
+        let look = look.into();
         let epoch = control.epoch.load(Ordering::Acquire);
         let metadata = FfprobeInspector::new(ffprobe)
             .inspect_with_control(
@@ -180,11 +199,12 @@ impl StreamPreview {
         command.args(["-nostdin", "-v", "error"]);
         open_input(&mut command, path, base);
         command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
-        if transform == prism_project::ClipTransform::default() {
+        if look.transform == prism_project::ClipTransform::default() {
             command.args(["-map", "0:v:0", "-vf"]).arg(format!(
-                "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
+                "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease{},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
                 frame_rate.value(),
-                frame_rate.timescale()
+                frame_rate.timescale(),
+                look.effects
             ));
         } else {
             let mut graph = format!(
@@ -194,7 +214,12 @@ impl StreamPreview {
             );
             graph.push_str(
                 &prism_render::ffmpeg_composited_clip_transform_filter(
-                    "rate", "program", width, height, transform, "",
+                    "rate",
+                    "program",
+                    width,
+                    height,
+                    look.transform,
+                    &look.effects,
                 )
                 .map_err(|error| error.to_string())?,
             );
@@ -221,7 +246,7 @@ impl StreamPreview {
             width,
             height,
             frame_rate,
-            transform,
+            look,
             catch_up_frames,
             next_index: 0,
             epoch,
@@ -253,14 +278,14 @@ impl StreamPreview {
         path: &Path,
         time: RationalTime,
         frame_rate: RationalTime,
-        transform: prism_project::ClipTransform,
+        look: impl Into<ClipLook>,
         canvas: prism_project::SequenceCanvas,
     ) -> bool {
         self.control.active()
             && self.epoch == self.control.epoch.load(Ordering::Acquire)
             && self.path == path
             && self.frame_rate == frame_rate
-            && self.transform == transform
+            && self.look == look.into()
             && self.width == canvas.width
             && self.height == canvas.height
             && self.index(time).is_some_and(|index| {

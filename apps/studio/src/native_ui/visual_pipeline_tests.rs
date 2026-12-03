@@ -226,3 +226,126 @@ fn a_held_clip_targets_its_held_frame_for_preview_and_playback()
     }
     Ok(())
 }
+
+/// Mean |R-G| + |G-B| over an RGBA frame.
+fn colourfulness(rgba: &[u8]) -> f64 {
+    let pixels = rgba.chunks_exact(4);
+    let count = pixels.len().max(1);
+    let total: u64 = pixels
+        .map(|pixel| {
+            u64::from(pixel[0].abs_diff(pixel[1])) + u64::from(pixel[1].abs_diff(pixel[2]))
+        })
+        .sum();
+    #[allow(clippy::cast_precision_loss)]
+    let mean = total as f64 / count as f64;
+    mean
+}
+
+/// Waits up to five seconds for the worker's next frame.
+fn next_frame(
+    worker: &PreviewWorker,
+) -> Result<prism_media::DecodedVideoFrame, Box<dyn std::error::Error>> {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(result) = worker.poll_decoded() {
+            return Ok(result?.0);
+        }
+        if started.elapsed() > std::time::Duration::from_secs(5) {
+            return Err("preview exceeded five seconds".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+fn clip_effects_show_in_paused_preview_and_playback_as_in_export()
+-> Result<(), Box<dyn std::error::Error>> {
+    use prism_project::{VideoEffect, VideoEffectKind};
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let mut project = build_through_protocol(&fixture())?;
+    let sequence_id = *project.sequences.keys().next().ok_or("missing sequence")?;
+    let clip_id = project.sequences[&sequence_id].tracks[0].clips[0].id;
+    project.set_clip_effects(
+        clip_id,
+        vec![
+            VideoEffect::new(VideoEffectKind::BlackAndWhite),
+            VideoEffect::new(VideoEffectKind::GaussianBlur { radius: 6.0 }),
+        ],
+    );
+    project.validate()?;
+    let sequence = &project.sequences[&sequence_id];
+    let directory = std::env::temp_dir().join(format!(
+        "prism-effects-preview-{}",
+        SequenceId::new().as_uuid()
+    ));
+    std::fs::create_dir(&directory)?;
+    let output = directory.join("effects.mp4");
+    prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+        &project,
+        sequence_id,
+        &prism_export::SequenceMp4ExportRequest {
+            width: CANVAS_WIDTH,
+            height: CANVAS_HEIGHT,
+            frame_rate: RationalTime::from_integer(30),
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        },
+    )?;
+    // Frame 13 at 30 fps: past the title and the opacity ramp.
+    let playhead = RationalTime::new(13, 30)?;
+    let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg).decode_video_frame_rgba(
+        &output,
+        0,
+        playhead,
+        CANVAS_WIDTH,
+        CANVAS_HEIGHT,
+    )?;
+    let target = program_preview_target(&project, sequence, playhead, |asset| {
+        PathBuf::from(&asset.source_path)
+    })
+    .ok_or("no program target under the playhead")?;
+    assert!(target.effects.contains("hue=s=0"), "{}", target.effects);
+
+    let worker = PreviewWorker::new();
+    worker.request_program(
+        target.path.clone(),
+        target.source_time,
+        target.evaluated_look(),
+        target.timeline_time,
+        target.titles.clone(),
+        target.canvas,
+    );
+    let paused = next_frame(&worker)?;
+    let playing = PreviewWorker::new();
+    playing.request_playback(
+        target.path.clone(),
+        target.source_time,
+        RationalTime::from_integer(30),
+        target.static_look(),
+        target.timeline_time,
+        target.titles.clone(),
+        target.canvas,
+    );
+    let played = next_frame(&playing)?;
+    std::fs::remove_file(&output)?;
+    std::fs::remove_dir(&directory)?;
+
+    let absolute_error: u64 = exported
+        .rgba
+        .iter()
+        .zip(&paused.rgba)
+        .map(|(left, right)| u64::from(left.abs_diff(*right)))
+        .sum();
+    assert!(
+        absolute_error <= u64::try_from(exported.rgba.len())?.saturating_mul(7),
+        "paused preview and export differ"
+    );
+    assert!(colourfulness(&exported.rgba) < 4.0, "export is grey");
+    assert!(colourfulness(&paused.rgba) < 4.0, "paused preview is grey");
+    assert!(colourfulness(&played.rgba) < 4.0, "playback is grey");
+    Ok(())
+}
