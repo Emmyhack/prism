@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, videoEffect, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, videoEffect, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -235,6 +235,8 @@ test("emits clip marker operations", () => {
   assert.throws(() => addClipMarker({ id: "m1", mediaId: "media", time: new RationalTime(0, 1), label: " " }), TypeError);
   assert.deepEqual(renameClipMarker({ markerId: "m1", label: "Big" }), { type: "renameClipMarker", markerId: "m1", label: "Big" });
   assert.deepEqual(deleteClipMarker({ markerId: "m1" }), { type: "deleteClipMarker", markerId: "m1" });
+  assert.deepEqual(setMarkerColor({ markerId: "m1", color: "green" }), { type: "setMarkerColor", markerId: "m1", color: "green" });
+  assert.throws(() => setMarkerColor({ markerId: "m1", color: "orange" }), RangeError);
 });
 
 test("emits frame hold and its release", () => {

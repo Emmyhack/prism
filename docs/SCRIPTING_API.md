@@ -176,9 +176,18 @@ changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a
 non-empty `label`; the ID must be unused by every sequence and clip marker.
 `renameClipMarker` (`markerId`, `label`) and `deleteClipMarker` (`markerId`)
 change one. Each media entry in the project snapshot lists its `markers`
-(`id`, `time`, `label`) in source-time order. Python: `AddClipMarker`,
+(`id`, `time`, `label`, `color`) in source-time order. Python: `AddClipMarker`,
 `RenameClipMarker`, `DeleteClipMarker`; JavaScript and TypeScript:
 `addClipMarker`, `renameClipMarker`, `deleteClipMarker`.
+
+Marker colours are set with `setMarkerColor` (`markerId`, `color`), which
+works for sequence and clip markers alike. `color` is one of `"amber"` (the
+default), `"red"`, `"rose"`, `"violet"`, `"blue"`, `"cyan"`, `"green"` or
+`"yellow"`; any other name is refused. Sequence and clip markers in project
+snapshots report their `color`. Python: `SetMarkerColor` and
+`MARKER_COLORS`; JavaScript: `setMarkerColor` and `MARKER_COLORS`;
+TypeScript: `MarkerColor` and `setMarkerColor` (the reframe helper keeps
+each marker's colour).
 
 Timed text overlays are exposed through `addTitle`, `updateTitle`, and
 `deleteTitle`. A title carries its stable ID, text, font family, positive pixel

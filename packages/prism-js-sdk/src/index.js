@@ -192,6 +192,15 @@ export function deleteClipMarker({ markerId }) {
   return { type: "deleteClipMarker", markerId };
 }
 
+/** Marker colours; amber is the default. */
+export const MARKER_COLORS = Object.freeze(["amber", "red", "rose", "violet", "blue", "cyan", "green", "yellow"]);
+
+/** Colours a sequence or clip marker. */
+export function setMarkerColor({ markerId, color }) {
+  if (!MARKER_COLORS.includes(color)) throw new RangeError(`color must be one of ${MARKER_COLORS.join(", ")}`);
+  return { type: "setMarkerColor", markerId, color };
+}
+
 export function deleteMarker({ sequenceId, markerId }) {
   return { type: "deleteMarker", sequenceId, markerId };
 }

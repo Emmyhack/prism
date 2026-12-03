@@ -4,7 +4,9 @@ use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::effect_dtos::ClipEffectsDto;
 use super::hold_dtos::ClipHoldDto;
-use super::marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
+use super::marker_dtos::{
+    AddClipMarkerDto, DeleteClipMarkerDto, MarkerColorChangeDto, RenameClipMarkerDto,
+};
 use super::source_dtos::ClipSourceDto;
 use super::title_dtos::TitleDto;
 use super::{
@@ -505,6 +507,8 @@ pub enum Operation {
     RenameClipMarker(RenameClipMarkerDto),
     /// Delete a clip marker.
     DeleteClipMarker(DeleteClipMarkerDto),
+    /// Colour a sequence or clip marker.
+    SetMarkerColor(MarkerColorChangeDto),
     /// Hold a video clip on one source frame, or release it.
     SetClipHold(ClipHoldDto),
     /// Replace a video clip's effect stack.
@@ -1265,6 +1269,7 @@ impl Operation {
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
             Self::SetClipEffects(dto) => dto.into_command(),
+            Self::SetMarkerColor(dto) => dto.into_command(),
             Self::SetClipSource(dto) => dto.into_command()?,
             Self::AddCaption(dto) => dto.into_command(false)?,
             Self::UpdateCaption(dto) => dto.into_command(true)?,

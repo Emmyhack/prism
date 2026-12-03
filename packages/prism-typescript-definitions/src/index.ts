@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -26,6 +26,9 @@ export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly
 export interface AddClipMarkerOperation { readonly type: "addClipMarker"; readonly id: string; readonly mediaId: string; readonly time: RationalTime; readonly label: string; }
 export interface RenameClipMarkerOperation { readonly type: "renameClipMarker"; readonly markerId: string; readonly label: string; }
 export interface DeleteClipMarkerOperation { readonly type: "deleteClipMarker"; readonly markerId: string; }
+/** A marker colour; amber is the default. */
+export type MarkerColor = "amber" | "red" | "rose" | "violet" | "blue" | "cyan" | "green" | "yellow";
+export interface SetMarkerColorOperation { readonly type: "setMarkerColor"; readonly markerId: string; readonly color: MarkerColor; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
 export interface TitleStroke { readonly color: RgbaColor; readonly width: number; }
 export interface TitleValue { readonly id: string; readonly text: string; readonly fontFamily: string; readonly fontSize: number; readonly fontWeight: "regular" | "bold"; readonly alignment: "left" | "center" | "right"; readonly fill: RgbaColor; readonly stroke: TitleStroke | null; readonly background: RgbaColor | null; readonly start: RationalTime; readonly duration: RationalTime; }
@@ -206,6 +209,8 @@ export function renameClipMarker(markerId: string, label: string): RenameClipMar
   return { type: "renameClipMarker", markerId, label };
 }
 export function deleteClipMarker(markerId: string): DeleteClipMarkerOperation { return { type: "deleteClipMarker", markerId }; }
+/** Colours a sequence or clip marker. */
+export function setMarkerColor(markerId: string, color: MarkerColor): SetMarkerColorOperation { return { type: "setMarkerColor", markerId, color }; }
 export function titleValue(value: Omit<TitleValue, "fill" | "stroke" | "background"> & Partial<Pick<TitleValue, "fill" | "stroke" | "background">>): TitleValue {
   const result: TitleValue = { fill: { red: 1, green: 1, blue: 1, alpha: 1 }, stroke: null, background: null, ...value };
   if (!result.text.trim() || !result.fontFamily.trim() || !Number.isFinite(result.fontSize) || result.fontSize <= 0) throw new TypeError("invalid title text or typography");

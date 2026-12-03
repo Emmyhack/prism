@@ -1182,7 +1182,7 @@ fn clip_markers_run_through_the_engine_and_show_on_their_media()
     let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
     assert_eq!(
         snapshot["media"][0]["markers"],
-        serde_json::json!([{"id": marker, "time": {"value": 3, "timescale": 2}, "label": "Big laugh"}])
+        serde_json::json!([{"id": marker, "time": {"value": 3, "timescale": 2}, "label": "Big laugh", "color": "amber"}])
     );
     let request: Request = serde_json::from_value(serde_json::json!({
         "requestId": "delete", "apiVersion": API_VERSION,

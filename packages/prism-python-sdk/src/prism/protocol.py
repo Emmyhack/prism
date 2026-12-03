@@ -238,6 +238,22 @@ class DeleteClipMarker:
         return {"type": "deleteClipMarker", "markerId": self.marker_id}
 
 
+MARKER_COLORS = ("amber", "red", "rose", "violet", "blue", "cyan", "green", "yellow")
+
+
+@dataclass(frozen=True)
+class SetMarkerColor:
+    """Colours a sequence or clip marker: one of `MARKER_COLORS` (amber is the default)."""
+
+    marker_id: str
+    color: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.color not in MARKER_COLORS:
+            raise ValueError(f"color must be one of {', '.join(MARKER_COLORS)}")
+        return {"type": "setMarkerColor", "markerId": self.marker_id, "color": self.color}
+
+
 @dataclass(frozen=True)
 class DeleteMarker:
     sequence_id: str
