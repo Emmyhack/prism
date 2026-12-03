@@ -99,7 +99,18 @@ pub(super) fn program_preview_target(
                 timeline_time: time,
                 static_transform: clip.transform,
                 evaluated_transform: project.evaluate_clip_transform(clip, local_time),
-                titles: sequence.titles.clone(),
+                // Captions draw as titles in the export's caption style.
+                titles: sequence
+                    .titles
+                    .iter()
+                    .cloned()
+                    .chain(project.captions(sequence.id).iter().map(|caption| {
+                        prism_export::caption_title(
+                            caption,
+                            usize::try_from(canvas.height).unwrap_or(1080),
+                        )
+                    }))
+                    .collect(),
                 canvas,
                 speed: clip.speed,
             })

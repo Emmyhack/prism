@@ -3,6 +3,7 @@ import { Action, ContextHelp, EmptyState, Field, GroupLabel, LevelMeter, LumaSco
 import { SpeedDialog } from "speed_dialog.slint";
 import { PasteAttributesDialog } from "paste_attributes_dialog.slint";
 import { ClipMarkerItem, ClipMarkerList } from "clip_markers.slint";
+import { CaptionItem, CaptionsPanel } from "captions_panel.slint";
 export { ContextHelp, LumaScopeColumn }
 
 export struct TimelineClipItem {
@@ -90,6 +91,11 @@ export component PrismStudio inherits Window {
     in-out property <int> selected-clip-marker-index: -1;
     in-out property <string> clip-marker-label;
     in property <[float]> source-marker-ratios;
+    in property <[CaptionItem]> captions;
+    in-out property <int> selected-caption: -1;
+    in-out property <string> caption-text;
+    in-out property <string> caption-start;
+    in-out property <string> caption-duration;
     in property <[TimelineTransitionItem]> timeline-transitions;
     in-out property <string> export-status: "READY";
     in-out property <string> export-output: "Untitled Export.mp4";
@@ -985,6 +991,7 @@ export component PrismStudio inherits Window {
                 tabs: [
                     { id: "Media", label: "Project: " + (root.has-project ? root.project-name : "Untitled"), hint: "Media in this project" },
                     { id: "Markers", label: "Markers", hint: "Sequence markers" },
+                    { id: "Captions", label: "Captions", hint: "Timed text; import and export SRT" },
                     { id: "Info", label: "Info", hint: "Project details" },
                     { id: "History", label: "History", hint: "Every edit, reversible" },
                     { id: "Jobs", label: "Progress", hint: "Autosave, media preparation, cache and exports" }
@@ -1067,6 +1074,7 @@ export component PrismStudio inherits Window {
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/marker.svg"); label: "Add Marker"; hint: "Add Marker · M"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("timeline.add_marker"); } }
                     }
                 }
+                if root.browser-tab == "Captions" : CaptionsPanel { captions: root.captions; enabled: root.has-project; selected <=> root.selected-caption; text <=> root.caption-text; start-text <=> root.caption-start; duration-text <=> root.caption-duration; seek(ratio) => { root.seek(ratio); } command(id) => { root.command-invoked(id); } }
                 if root.browser-tab == "Info" : ScrollView { VerticalLayout { padding: 10px; spacing: 6px; alignment: start;
                     Text { text: root.project-name; color: Theme.text-strong; font-size: 13px; wrap: word-wrap; }
                     Text { text: root.project-summary; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
@@ -1196,6 +1204,8 @@ export component PrismStudio inherits Window {
                                     y: parent.height - 10px; height: 10px; background: #c6bdff40; border-width: 1px; border-color: Theme.accent-text;
                                 }
                                 for tick[index] in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : Rectangle { x: index * (parent.width - 1px) / 20; y: Math.mod(index, 4) == 0 ? parent.height - 12px : parent.height - 6px; width: 1px; height: Math.mod(index, 4) == 0 ? 12px : 6px; background: Theme.text-faint; }
+                                // Captions: a thin strip along the ruler's bottom edge.
+                                for caption in root.captions : Rectangle { x: (caption.ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px); y: parent.height - 4px; width: Math.max(2px, caption.width-ratio * root.timeline-zoom * (parent.width - 1px)); height: 3px; background: Theme.accent-text; }
                                 for marker[index] in root.timeline-markers : Rectangle { visible: marker.ratio >= root.timeline-offset && marker.ratio <= root.timeline-offset + 1 / root.timeline-zoom; x: (marker.ratio - root.timeline-offset) * root.timeline-zoom * (parent.width - 1px) - 5px; y: 6px; width: 11px; height: 12px; background: transparent;
                                     Rectangle { width: 11px; height: 9px; border-radius: 1px; background: root.selected-marker-index == index ? Theme.marker-selected : Theme.marker; }
                                     TouchArea { clicked => { keyboard.focus(); root.selected-marker-index = index; root.marker-label = marker.label; root.seek(marker.ratio); } }

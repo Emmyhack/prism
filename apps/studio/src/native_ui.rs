@@ -1253,6 +1253,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_timeline_offset(0.0);
 }
 
+mod captions_ui;
 mod clip_markers;
 mod clip_reverse;
 mod clip_speed;
@@ -1301,6 +1302,8 @@ use project_edit::{bind_editor_callbacks, insert_media_into_project, insert_vide
 pub use preview::NativeUiError;
 pub use project_edit::launch;
 
+#[cfg(test)]
+mod captions_ui_tests;
 #[cfg(test)]
 mod clip_markers_tests;
 #[cfg(test)]

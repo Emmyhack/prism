@@ -1,0 +1,136 @@
+//! The Captions panel in Studio. Runs inside the offscreen workspace test.
+
+use super::familiarity_tests::draw;
+use super::{NativeExportRuntime, PrismStudio, program_preview_target};
+use prism_timeline::RationalTime;
+use slint::Model;
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// (start seconds, length seconds, text) of each caption.
+fn captions(runtime: &NativeExportRuntime) -> Vec<(f64, f64, String)> {
+    let project = runtime.project.borrow();
+    let Some(project) = project.as_ref() else {
+        return Vec::new();
+    };
+    project
+        .sequences
+        .keys()
+        .next()
+        .map(|id| {
+            project
+                .captions(*id)
+                .iter()
+                .map(|caption| {
+                    (
+                        caption.start.as_seconds_f64(),
+                        caption.duration.as_seconds_f64(),
+                        caption.text.clone(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(super) fn exercise(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &MinimalSoftwareWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let folder = std::env::temp_dir().join(format!("prism-captions-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    ui.set_active_workspace("EDIT".into());
+    ui.set_browser_tab("Captions".into());
+
+    // Add at the playhead, then edit it.
+    ui.invoke_seek(0.0);
+    ui.invoke_command_invoked("caption.add".into());
+    assert_eq!(captions(runtime).len(), 1, "{}", ui.get_feedback());
+    assert_eq!(ui.get_captions().row_count(), 1);
+    ui.set_selected_caption(0);
+    ui.set_caption_text("Hello there".into());
+    ui.set_caption_start("0".into());
+    ui.set_caption_duration("1/2".into());
+    ui.invoke_command_invoked("caption.apply".into());
+    assert_eq!(
+        captions(runtime),
+        [(0.0, 0.5, "Hello there".to_owned())],
+        "{}",
+        ui.get_feedback()
+    );
+    draw(window, "CAPTIONS");
+
+    // A second caption cannot start inside the first.
+    ui.invoke_seek(0.1);
+    ui.invoke_command_invoked("caption.add".into());
+    assert!(
+        ui.get_feedback().contains("already showing"),
+        "{}",
+        ui.get_feedback()
+    );
+
+    // The Program preview draws the caption while it is on screen.
+    {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("no project")?;
+        let sequence = project.sequences.values().next().ok_or("no sequence")?;
+        let at = |time: RationalTime| {
+            program_preview_target(project, sequence, time, |asset| {
+                std::path::PathBuf::from(&asset.source_path)
+            })
+            .map(|target| {
+                target
+                    .titles
+                    .iter()
+                    .any(|title| title.text == "Hello there")
+            })
+        };
+        assert_eq!(at(RationalTime::new(1, 4)?), Some(true));
+    }
+
+    // Export to SRT; a second export to the same file is refused.
+    let sequence_id = *runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.sequences.keys().next())
+        .ok_or("no sequence")?;
+    let exported = folder.join("captions.srt");
+    runtime.export_srt_to(ui, sequence_id, &exported)?;
+    assert_eq!(
+        std::fs::read_to_string(&exported)?,
+        "1\n00:00:00,000 --> 00:00:00,500\nHello there\n\n"
+    );
+    assert!(runtime.export_srt_to(ui, sequence_id, &exported).is_err());
+
+    // Importing an SRT file replaces the captions in one step.
+    let imported = folder.join("import.srt");
+    std::fs::write(
+        &imported,
+        "1\n00:00:00,100 --> 00:00:00,400\nOne\n\n2\n00:00:00,500 --> 00:00:00,900\nTwo\nlines\n",
+    )?;
+    let before = runtime.undo.borrow().len();
+    runtime.import_srt_from(ui, sequence_id, &imported)?;
+    assert_eq!(ui.get_feedback(), "Imported 2 captions, replacing 1");
+    assert_eq!(runtime.undo.borrow().len(), before + 1);
+    let texts: Vec<String> = captions(runtime).into_iter().map(|c| c.2).collect();
+    assert_eq!(texts, ["One", "Two\nlines"]);
+    assert_eq!(
+        ui.get_captions()
+            .row_data(1)
+            .map(|row| row.text.to_string()),
+        Some("Two / lines".to_owned())
+    );
+
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert!(captions(runtime).is_empty());
+    ui.set_browser_tab("Media".into());
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
