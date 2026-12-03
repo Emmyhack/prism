@@ -155,6 +155,21 @@ duplicates and pastes keep the hold; each clip in the project snapshot reports
 `hold` when it has one, and clipboard clips carry an optional `hold`. Python:
 `SetClipHold`; JavaScript and TypeScript: `setClipHold`.
 
+Video effects are exposed through `setClipEffects` (`sequenceId`,
+`trackId`, `clipId`, `effects`), which replaces a video clip's whole stack in
+the order the effects apply; `[]` removes them. Each effect is
+`{type, enabled, ...settings}` with `enabled` defaulting to true (false
+bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
+`saturation`, `temperature`, `tint` -1 to 1; each defaults to 0),
+`gaussianBlur` (`radius` 0 to 100 sequence-frame pixels), `sharpen`
+(`amount` 0 to 3), `blackAndWhite`, and `vignette` (`amount` 0 to 1). A clip
+carries at most 16; audio clips, locked tracks and out-of-range settings are
+refused. Splits, duplicates and pastes keep the stack; each clip in the
+project snapshot reports `effects` when it has any, and clipboard clips carry
+an optional `effects`. Python: `VideoEffect`, `SetClipEffects`; JavaScript:
+`videoEffect`, `setClipEffects`; TypeScript: `VideoEffect` and
+`setClipEffects` (the reframe helper keeps each clip's effects).
+
 Clip markers live on source media at an exact source time, so they show on
 every clip that uses that footage and survive splits, trims and speed
 changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a

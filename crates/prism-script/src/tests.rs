@@ -1327,3 +1327,106 @@ fn captions_run_through_the_engine_and_show_in_the_snapshot()
     );
     Ok(())
 }
+
+#[test]
+fn set_clip_effects_round_trips_through_the_engine_snapshot_and_clipboard()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let media = "00000000-0000-0000-0000-000000000003";
+    let clip = "00000000-0000-0000-0000-000000000004";
+    let time = |value: i64| serde_json::json!({"value": value, "timescale": 1});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "effects",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Effects",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": media, "sourcePath": "source.mp4"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": track, "kind": "video"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": clip, "mediaId": media,
+             "timelineStart": time(0), "sourceStart": time(0), "sourceDuration": time(3)},
+            {"type": "setClipEffects", "sequenceId": sequence, "trackId": track, "clipId": clip,
+             "effects": [
+                 {"type": "basicColor", "exposure": 0.5, "saturation": -1.0},
+                 {"type": "gaussianBlur", "radius": 12.0, "enabled": false},
+                 {"type": "blackAndWhite"}
+             ]}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol effects");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(
+        snapshot["sequences"][0]["tracks"][0]["clips"][0]["effects"],
+        serde_json::json!([
+            {"enabled": true, "type": "basicColor", "exposure": 0.5, "contrast": 0.0,
+             "saturation": -1.0, "temperature": 0.0, "tint": 0.0},
+            {"enabled": false, "type": "gaussianBlur", "radius": 12.0},
+            {"enabled": true, "type": "blackAndWhite"}
+        ])
+    );
+
+    // Copied clips carry their effects through the clipboard protocol.
+    let clip_id = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips[0]
+        .id;
+    let payload = prism_commands::copy_clips(
+        &project,
+        prism_core::SequenceId::from_uuid(sequence.parse()?),
+        &[prism_commands::ClipRef {
+            track_id: prism_core::TrackId::from_uuid(track.parse()?),
+            clip_id,
+        }],
+    )?;
+    let wire = serde_json::to_value(super::ClipboardPayloadDto::from(&payload))?;
+    assert_eq!(
+        wire["clips"][0]["effects"][2],
+        serde_json::json!({"enabled": true, "type": "blackAndWhite"})
+    );
+    let back: super::ClipboardPayloadDto = serde_json::from_value(wire)?;
+    assert_eq!(
+        prism_commands::ClipboardPayload::try_from(back)?.clips[0].effects,
+        project.clip_effects(clip_id)
+    );
+
+    // Out-of-range settings and unknown effects are refused; [] removes all.
+    let refused: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "bad", "apiVersion": API_VERSION,
+        "operation": {"type": "setClipEffects", "sequenceId": sequence, "trackId": track,
+                      "clipId": clip, "effects": [{"type": "vignette", "amount": 2.0}]}
+    }))?;
+    assert!(
+        CommandEngine::execute_transaction(&mut project, "Bad", vec![refused.into_command()?])
+            .is_err()
+    );
+    assert!(
+        serde_json::from_value::<Request>(serde_json::json!({
+            "requestId": "unknown", "apiVersion": API_VERSION,
+            "operation": {"type": "setClipEffects", "sequenceId": sequence, "trackId": track,
+                          "clipId": clip, "effects": [{"type": "glow"}]}
+        }))
+        .is_err()
+    );
+    let clear: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "clear", "apiVersion": API_VERSION,
+        "operation": {"type": "setClipEffects", "sequenceId": sequence, "trackId": track,
+                      "clipId": clip, "effects": []}
+    }))?;
+    CommandEngine::execute_transaction(&mut project, "Clear", vec![clear.into_command()?])?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert!(
+        snapshot["sequences"][0]["tracks"][0]["clips"][0]
+            .get("effects")
+            .is_none()
+    );
+    Ok(())
+}

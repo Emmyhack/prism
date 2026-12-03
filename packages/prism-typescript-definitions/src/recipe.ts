@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { Operation, RationalTime, TitleValue } from "./index.ts";
+import type { Operation, RationalTime, TitleValue, VideoEffect } from "./index.ts";
 
 export interface ClipTransformSnapshot {
   readonly positionX: number; readonly positionY: number; readonly scaleX: number; readonly scaleY: number;
@@ -20,7 +20,7 @@ export interface ClipTransformSnapshot {
 }
 export interface ClipSnapshot {
   readonly id: string; readonly mediaId: string; readonly timelineStart: RationalTime; readonly sourceStart: RationalTime;
-  readonly sourceDuration: RationalTime; readonly speed: RationalTime; readonly hold?: RationalTime; readonly transform: ClipTransformSnapshot; readonly fadeIn: RationalTime;
+  readonly sourceDuration: RationalTime; readonly speed: RationalTime; readonly hold?: RationalTime; readonly effects?: readonly VideoEffect[]; readonly transform: ClipTransformSnapshot; readonly fadeIn: RationalTime;
   readonly fadeOut: RationalTime; readonly keyframes: readonly KeyframeSnapshot[];
 }
 export interface KeyframeSnapshot {

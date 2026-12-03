@@ -73,6 +73,7 @@ export function reframe(options: ReframeOptions): Reframed {
       operations.push({ type: "setClipSpeed", sequenceId, trackId, clipId: id, speed: clip.speed });
     }
     if (clip.hold) operations.push({ type: "setClipHold", sequenceId, trackId, clipId: id, hold: clip.hold });
+    if (clip.effects?.length) operations.push({ type: "setClipEffects", sequenceId, trackId, clipId: id, effects: clip.effects });
     if (track.kind === "video") {
       const { factor, overflow } = cover(clip.mediaId);
       const original = clip.transform;

@@ -64,6 +64,9 @@ pub struct ClipboardClipDto {
     /// Held source frame of a video clip; absent means it plays normally.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<RationalTimeDto>,
+    /// Video effects in the order they apply; absent means none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<super::VideoEffectDto>,
 }
 
 /// A link group among copied clips.
@@ -183,8 +186,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                         .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
                 },
                 hold: clip.hold.map(TryInto::try_into).transpose()?,
-                // Effects join the clipboard protocol in effects step 5.
-                effects: Vec::new(),
+                effects: clip.effects.iter().copied().map(Into::into).collect(),
             });
         }
         let links = value
@@ -236,6 +238,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     fade_out: (clip.fades.fade_out != RationalTime::ZERO)
                         .then(|| time(clip.fades.fade_out)),
                     hold: clip.hold.map(time),
+                    effects: clip.effects.iter().copied().map(Into::into).collect(),
                 })
                 .collect(),
             links: value

@@ -1,0 +1,150 @@
+//! Protocol shapes for video effects (`docs/QUESTIONS.md`, "Video effects").
+//! An effect on the wire is `{"type": "gaussianBlur", "enabled": true,
+//! "radius": 10}`; `enabled` defaults to true and Basic Colour settings to 0.
+
+use super::{ClipId, Command, Deserialize, SequenceId, Serialize, TrackId, Uuid};
+use prism_project::{VideoEffect, VideoEffectKind};
+
+/// An effect and its settings.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum VideoEffectKindDto {
+    /// Exposure (stops, -4 to 4); contrast, saturation, temperature and tint
+    /// (-1 to 1). Each defaults to 0.
+    BasicColor {
+        /// Exposure change in stops.
+        #[serde(default)]
+        exposure: f32,
+        /// Contrast change.
+        #[serde(default)]
+        contrast: f32,
+        /// Saturation change.
+        #[serde(default)]
+        saturation: f32,
+        /// White balance: negative cooler, positive warmer.
+        #[serde(default)]
+        temperature: f32,
+        /// Negative green, positive magenta.
+        #[serde(default)]
+        tint: f32,
+    },
+    /// Gaussian blur, radius 0 to 100 sequence-frame pixels.
+    GaussianBlur {
+        /// Blur radius.
+        radius: f32,
+    },
+    /// Unsharp-mask sharpen, 0 to 3.
+    Sharpen {
+        /// Strength.
+        amount: f32,
+    },
+    /// Removes all colour.
+    BlackAndWhite,
+    /// Darkens the corners, 0 to 1.
+    Vignette {
+        /// Strength.
+        amount: f32,
+    },
+}
+
+const fn enabled() -> bool {
+    true
+}
+
+/// One effect in a clip's stack.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoEffectDto {
+    /// Whether the effect applies; false bypasses it. Defaults to true.
+    #[serde(default = "enabled")]
+    pub enabled: bool,
+    /// The effect and its settings.
+    #[serde(flatten)]
+    pub kind: VideoEffectKindDto,
+}
+
+impl From<VideoEffectDto> for VideoEffect {
+    fn from(value: VideoEffectDto) -> Self {
+        let kind = match value.kind {
+            VideoEffectKindDto::BasicColor {
+                exposure,
+                contrast,
+                saturation,
+                temperature,
+                tint,
+            } => VideoEffectKind::BasicColor {
+                exposure,
+                contrast,
+                saturation,
+                temperature,
+                tint,
+            },
+            VideoEffectKindDto::GaussianBlur { radius } => VideoEffectKind::GaussianBlur { radius },
+            VideoEffectKindDto::Sharpen { amount } => VideoEffectKind::Sharpen { amount },
+            VideoEffectKindDto::BlackAndWhite => VideoEffectKind::BlackAndWhite,
+            VideoEffectKindDto::Vignette { amount } => VideoEffectKind::Vignette { amount },
+        };
+        Self {
+            enabled: value.enabled,
+            kind,
+        }
+    }
+}
+
+impl From<VideoEffect> for VideoEffectDto {
+    fn from(value: VideoEffect) -> Self {
+        let kind = match value.kind {
+            VideoEffectKind::BasicColor {
+                exposure,
+                contrast,
+                saturation,
+                temperature,
+                tint,
+            } => VideoEffectKindDto::BasicColor {
+                exposure,
+                contrast,
+                saturation,
+                temperature,
+                tint,
+            },
+            VideoEffectKind::GaussianBlur { radius } => VideoEffectKindDto::GaussianBlur { radius },
+            VideoEffectKind::Sharpen { amount } => VideoEffectKindDto::Sharpen { amount },
+            VideoEffectKind::BlackAndWhite => VideoEffectKindDto::BlackAndWhite,
+            VideoEffectKind::Vignette { amount } => VideoEffectKindDto::Vignette { amount },
+        };
+        Self {
+            enabled: value.enabled,
+            kind,
+        }
+    }
+}
+
+/// The `setClipEffects` operation: replaces a video clip's effect stack (an
+/// empty list removes it).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipEffectsDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Owning video track.
+    pub track_id: Uuid,
+    /// Clip to update.
+    pub clip_id: Uuid,
+    /// Effects in the order they apply.
+    pub effects: Vec<VideoEffectDto>,
+}
+
+impl ClipEffectsDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::SetClipEffects {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            track_id: TrackId::from_uuid(self.track_id),
+            clip_id: ClipId::from_uuid(self.clip_id),
+            effects: self.effects.into_iter().map(Into::into).collect(),
+        }
+    }
+}
