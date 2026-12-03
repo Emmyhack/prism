@@ -229,6 +229,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "clip.reverse",
+            "Reverse clip",
+            "Play the selected clip and its linked sound backwards (renders once per file); again to undo",
+            "",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
+            "clip.reverse_cancel",
+            "Cancel reverse",
+            "Stop the reversed render in progress",
+            "",
+            true,
+        ),
+        (
             "clip.hold.add",
             "Add frame hold",
             "Cut the chosen video clip at the playhead and hold that frame to its end",
