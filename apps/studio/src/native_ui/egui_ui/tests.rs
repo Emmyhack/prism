@@ -539,3 +539,66 @@ fn the_program_monitor_shows_the_frame_and_its_transport_works() -> TestResult {
     assert_eq!(studio.ui.get_focused_panel().as_str(), "program");
     Ok(())
 }
+
+#[test]
+fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    let selected = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&selected);
+    studio
+        .ui
+        .on_media_selected(move |index| sink.borrow_mut().push(index));
+    let seeks = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&seeks);
+    studio
+        .ui
+        .on_seek(move |ratio| sink.borrow_mut().push(ratio));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_has_project(true);
+    studio.ui.set_media_count(1);
+    studio
+        .ui
+        .set_media_cards(toolkit::list(vec![crate::native_ui::MediaCard {
+            index: 0,
+            name: "interview.mp4".into(),
+            uses: 2,
+            ..Default::default()
+        }]));
+    studio
+        .ui
+        .set_timeline_markers(toolkit::list(vec![crate::native_ui::TimelineMarkerItem {
+            label: "Intro".into(),
+            ratio: 0.25,
+            timecode: "00:00:01:00".into(),
+        }]));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "PROJECT");
+
+    click(&mut screen, &studio, 150.0, 479.0)?;
+    assert_eq!(selected.borrow().as_slice(), [0]);
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "lower");
+
+    click(&mut screen, &studio, 160.0, 394.0)?;
+    assert_eq!(studio.ui.get_browser_tab().as_str(), "Markers");
+    click(&mut screen, &studio, 150.0, 445.0)?;
+    assert_eq!(seeks.borrow().as_slice(), [0.25]);
+    assert_eq!(studio.ui.get_selected_marker_index(), 0);
+
+    // With Markers in front, Media shrinks: Effects is the fourth tab.
+    click(&mut screen, &studio, 228.0, 394.0)?;
+    assert_eq!(studio.ui.get_browser_tab().as_str(), "Effects");
+    let catalog = super::super::effects_ui::catalog_items("");
+    studio.ui.set_effect_catalog(toolkit::list(catalog));
+    // Wait out egui's triple-click window after the tab click.
+    settle(&mut screen, &studio, 40)?;
+    click(&mut screen, &studio, 150.0, 491.0)?;
+    click(&mut screen, &studio, 150.0, 491.0)?;
+    assert_eq!(studio.ui.get_selected_effect(), 0);
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.apply.0")
+    );
+    Ok(())
+}

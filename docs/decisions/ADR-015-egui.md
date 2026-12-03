@@ -93,6 +93,12 @@ each, keeping Studio working on `main` throughout:
 - Stage 3, Program monitor (done): the composed frame, safe margins, the
   scope overlay (click to change), timecode and duration, the sequence
   scrub bar with In/Out, and the transport.
+- Stage 3, Project group (done): Project media (search, filter, sort,
+  thumbnails, uses, the media menu, Find in Timeline, Import), Markers with
+  clip markers and renaming, Captions with editing and SRT, the Effects
+  browser, Info, History with undo and redo, and Progress. Dragging media
+  onto the timeline comes with the Timeline. The offscreen renderer now
+  advances egui's clock 1/60 s per frame, so double-clicks work in tests.
 
 ## Consequences
 

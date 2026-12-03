@@ -28,6 +28,9 @@ pub(in crate::native_ui) struct Offscreen {
     renderer: egui_wgpu::Renderer,
     size: [u32; 2],
     scale: f32,
+    /// Seconds since the first frame; each frame is 1/60 s later, so
+    /// timed input such as double-clicks behaves as on screen.
+    time: f64,
 }
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -51,16 +54,19 @@ impl Offscreen {
             renderer,
             size: [width, height],
             scale,
+            time: 0.0,
         })
     }
 
-    fn input(&self, events: Vec<egui::Event>) -> egui::RawInput {
+    fn input(&mut self, events: Vec<egui::Event>) -> egui::RawInput {
+        self.time += 1.0 / 60.0;
         #[allow(clippy::cast_precision_loss)]
         let points = egui::vec2(self.size[0] as f32, self.size[1] as f32);
         let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, points)),
             events,
             focused: true,
+            time: Some(self.time),
             ..Default::default()
         };
         if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
@@ -75,7 +81,8 @@ impl Offscreen {
         events: Vec<egui::Event>,
         draw: impl FnMut(&mut egui::Ui),
     ) -> Result<egui::ColorImage, String> {
-        let output = self.ctx.run_ui(self.input(events), draw);
+        let input = self.input(events);
+        let output = self.ctx.run_ui(input, draw);
         let jobs = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         for (id, delta) in &output.textures_delta.set {
             self.renderer

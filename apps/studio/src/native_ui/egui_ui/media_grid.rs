@@ -130,6 +130,11 @@ impl Studio {
         if response.clicked() {
             self.media_command(card.index, &card.name, "");
         }
+        self.media_menu(&response, card);
+    }
+
+    /// The media right-click menu, as the Slint `MediaMenu`.
+    pub(super) fn media_menu(&self, response: &egui::Response, card: &MediaCard) {
         response.context_menu(|ui| {
             let item = |ui: &mut Ui, label: &str, enabled: bool, command: &str| {
                 if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {

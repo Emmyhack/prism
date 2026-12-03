@@ -1,0 +1,666 @@
+//! The Project group, as in Slint: tabs for Project media, Markers, Captions,
+//! Effects, Info, History and Progress. Media, Markers, Info and History are
+//! here; Captions, Effects and Progress in `project_panel_more.rs`.
+
+use super::panels::{Tab, panel_group};
+use super::property_list::plain_field;
+use super::widgets::{Action, empty_state, field, text_elided};
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+
+const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
+
+/// A list row `height` points tall across the list; selected rows are
+/// violet-grey, hovered rows lighter.
+pub(super) fn list_row(ui: &mut Ui, height: f32, selected: bool) -> (Rect, Response) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let fill = if selected {
+        theme::SELECTED
+    } else if response.hovered() {
+        theme::HOVER
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(rect, 0.0, fill);
+    (rect, response)
+}
+
+/// A 22-point column header: `left` at the left, `right` right-aligned in
+/// the last 110 points.
+pub(super) fn column_header(ui: &Ui, rect: Rect, left: &str, right: &str) {
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, theme::RAISED);
+    painter.text(
+        pos2(rect.left() + 10.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        left,
+        theme::font(11.0),
+        theme::TEXT_DIM,
+    );
+    painter.text(
+        pos2(rect.right() - 10.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        right,
+        theme::font(11.0),
+        theme::TEXT_DIM,
+    );
+}
+
+/// Splits `body` into a 22-point header, the list, and a 32-point footer
+/// (with a divider), drawing `summary` at the footer's left.
+pub(super) fn list_frame(
+    ui: &Ui,
+    body: Rect,
+    summary: &str,
+    extra: f32,
+) -> (Rect, Rect, Rect, Rect) {
+    let header = Rect::from_min_size(body.min, vec2(body.width(), 22.0));
+    let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
+    let editor = Rect::from_min_max(
+        pos2(body.left(), footer.top() - 1.0 - extra),
+        pos2(body.right(), footer.top() - 1.0),
+    );
+    let list = Rect::from_min_max(
+        pos2(body.left(), header.bottom()),
+        pos2(body.right(), editor.top()),
+    );
+    let painter = ui.painter();
+    painter.hline(
+        body.x_range(),
+        footer.top() - 0.5,
+        Stroke::new(1.0, theme::DIVIDER),
+    );
+    painter.text(
+        pos2(footer.left() + 8.0, footer.center().y),
+        Align2::LEFT_CENTER,
+        summary,
+        theme::font(11.0),
+        theme::TEXT_DIM,
+    );
+    (header, list, editor, footer)
+}
+
+impl Studio {
+    pub(super) fn project_group(&self, ui: &mut Ui, rect: Rect) {
+        let project = if self.ui.get_has_project() {
+            self.ui.get_project_name().to_string()
+        } else {
+            "Untitled".to_owned()
+        };
+        let tabs = [
+            Tab {
+                id: "Media",
+                label: format!("Project: {project}"),
+                hint: "Media in this project",
+            },
+            Tab {
+                id: "Markers",
+                label: "Markers".into(),
+                hint: "Sequence markers",
+            },
+            Tab {
+                id: "Captions",
+                label: "Captions".into(),
+                hint: "Timed text; import and export SRT",
+            },
+            Tab {
+                id: "Effects",
+                label: "Effects".into(),
+                hint: "Video effects to apply to clips",
+            },
+            Tab {
+                id: "Info",
+                label: "Info".into(),
+                hint: "Project details",
+            },
+            Tab {
+                id: "History",
+                label: "History".into(),
+                hint: "Every edit, reversible",
+            },
+            Tab {
+                id: "Jobs",
+                label: "Progress".into(),
+                hint: "Autosave, media preparation, cache and exports",
+            },
+        ];
+        let current = self.ui.get_browser_tab().to_string();
+        let (clicked, body) = panel_group(
+            ui,
+            rect,
+            &tabs,
+            &current,
+            self.ui.get_focused_panel().as_str() == "lower",
+        );
+        if let Some(id) = clicked {
+            self.ui.set_focused_panel("lower".into());
+            self.ui.set_browser_tab(id.into());
+        }
+        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body));
+        match current.as_str() {
+            "Media" => self.media_list(&mut panel, body),
+            "Markers" => self.markers_list(&mut panel, body),
+            "Captions" => self.captions_list(&mut panel, body),
+            "Effects" => self.effects_browser(&mut panel, body),
+            "Info" => self.project_info(&mut panel, body),
+            "History" => self.history_list(&mut panel, body),
+            _ => self.jobs(&mut panel, body),
+        }
+    }
+
+    fn media_list(&self, ui: &mut Ui, body: Rect) {
+        let cards = self.ui.get_media_cards();
+        let count = self.ui.get_media_count();
+        let bar = Rect::from_min_size(body.min, vec2(body.width(), 34.0));
+        self.media_search_bar(ui, bar);
+        let inner = Rect::from_min_max(pos2(body.left(), bar.bottom()), body.max);
+        let (header, list, _, footer) = list_frame(
+            ui,
+            inner,
+            &format!("{} of {count} items", cards.row_count()),
+            0.0,
+        );
+        let sort = self.ui.get_media_sort();
+        let arrow = match sort {
+            1 => "  ▲",
+            2 => "  ▼",
+            _ => "",
+        };
+        ui.painter().rect_filled(header, 0.0, theme::RAISED);
+        ui.painter().text(
+            pos2(header.left() + 30.0, header.center().y),
+            Align2::LEFT_CENTER,
+            format!("Name{arrow}"),
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        ui.painter().text(
+            pos2(header.right() - 8.0, header.center().y),
+            Align2::RIGHT_CENTER,
+            "Uses",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        if ui
+            .interact(header, ui.id().with("media-sort"), Sense::click())
+            .on_hover_text("Sort by name: A–Z, Z–A, or project order")
+            .clicked()
+        {
+            self.ui.set_media_sort((sort + 1) % 3);
+            self.ui.invoke_filter_changed();
+        }
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if count == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "Import media to start",
+                        "File › Import, or the import button below.",
+                    );
+                }
+                for card in cards.iter() {
+                    self.media_row(ui, &card);
+                }
+                if count > 0 && cards.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        "No matches",
+                        theme::font(12.0),
+                        theme::TEXT_DIM,
+                    );
+                    ui.vertical_centered(|ui| {
+                        if Action::new("Clear filters")
+                            .size(110.0, 26.0)
+                            .show(ui, &self.icons)
+                            .clicked()
+                        {
+                            self.ui.set_search("".into());
+                            self.ui.set_media_filter(0);
+                            self.ui.invoke_filter_changed();
+                        }
+                    });
+                }
+            });
+        self.media_footer(ui, footer);
+    }
+
+    /// Search and the media filter above the Media list.
+    fn media_search_bar(&self, ui: &mut Ui, bar: Rect) {
+        let mut search = self.ui.get_search().to_string();
+        let mut bar_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(bar.shrink(4.0))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        field(
+            &mut bar_ui,
+            &self.icons,
+            &mut search,
+            "Search",
+            true,
+            bar.width() - 102.0,
+        );
+        if search != self.ui.get_search().as_str() {
+            self.ui.set_search(search.into());
+            self.ui.invoke_filter_changed();
+        }
+        let filter = self.ui.get_media_filter();
+        let label = ["All", "In sequence", "Unused", "Offline"]
+            [usize::try_from(filter.clamp(0, 3)).unwrap_or(0)];
+        if Action::new(label)
+            .hint("Show all, used, unused or offline media")
+            .quiet()
+            .size(86.0, 26.0)
+            .show(&mut bar_ui, &self.icons)
+            .clicked()
+        {
+            self.ui.set_media_filter((filter + 1) % 4);
+            self.ui.invoke_filter_changed();
+        }
+    }
+
+    /// Find in Timeline and Import at the right of the Media footer.
+    fn media_footer(&self, ui: &mut Ui, footer: Rect) {
+        let uses = self.ui.get_selected_media_uses();
+        let slot = |x: f32| {
+            Rect::from_min_size(
+                pos2(footer.right() - x, footer.top() + 2.0),
+                vec2(28.0, 28.0),
+            )
+        };
+        if Action::new("Find in Timeline")
+            .icon_only("search")
+            .hint(format!("Find in Timeline: cycle this source's {uses} uses"))
+            .quiet()
+            .enabled(self.ui.get_selected_media_index() >= 0 && uses > 0)
+            .show_at(ui, &self.icons, slot(62.0))
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("media.find_timeline".into());
+        }
+        if Action::new("Import")
+            .icon_only("import")
+            .hint("Import media · Ctrl / Cmd I")
+            .quiet()
+            .show_at(ui, &self.icons, slot(32.0))
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("project.import_media".into());
+        }
+    }
+
+    fn media_row(&self, ui: &mut Ui, card: &crate::native_ui::MediaCard) {
+        let (rect, response) = list_row(ui, 28.0, self.ui.get_selected_media_index() == card.index);
+        let painter = ui.painter().clone();
+        painter.rect_filled(
+            Rect::from_min_size(rect.min + vec2(8.0, 9.0), vec2(10.0, 10.0)),
+            1.0,
+            if card.offline {
+                theme::WARNING
+            } else {
+                VIDEO_CLIP
+            },
+        );
+        let thumb = Rect::from_min_size(rect.min + vec2(26.0, 3.0), vec2(36.0, 22.0));
+        painter.rect_filled(thumb, 0.0, theme::WELL);
+        if card.has_frame {
+            self.textures.contain(ui, &card.frame, thumb);
+        }
+        let colour = if card.offline {
+            theme::WARNING
+        } else {
+            theme::TEXT
+        };
+        text_elided(
+            &painter,
+            rect.left() + 70.0,
+            rect.center().y,
+            &card.name,
+            theme::font(12.0),
+            colour,
+            rect.width() - 122.0,
+        );
+        let uses = if card.offline {
+            "Offline".to_owned()
+        } else {
+            card.uses.to_string()
+        };
+        painter.text(
+            pos2(rect.right() - 8.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            uses,
+            theme::font(11.0),
+            if card.offline {
+                theme::WARNING
+            } else {
+                theme::TEXT_DIM
+            },
+        );
+        if response.clicked() {
+            self.ui.set_focused_panel("lower".into());
+            self.media_command(card.index, &card.name, "");
+        }
+        self.media_menu(&response, card);
+    }
+
+    fn markers_list(&self, ui: &mut Ui, body: Rect) {
+        let markers = self.ui.get_timeline_markers();
+        let clip_markers = self.ui.get_clip_markers();
+        let selected = self.ui.get_selected_marker_index();
+        let editor = if selected >= 0 { 34.0 } else { 0.0 };
+        let summary = format!(
+            "{} sequence · {} clip markers",
+            markers.row_count(),
+            clip_markers.row_count()
+        );
+        let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
+        column_header(ui, header, "Name", "In");
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if markers.row_count() == 0 && clip_markers.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "No markers",
+                        "Press M to add a marker at the playhead, or on the selected clip.",
+                    );
+                }
+                for (index, marker) in markers.iter().enumerate() {
+                    let index = i32::try_from(index).unwrap_or(-1);
+                    let (rect, response) = list_row(ui, 28.0, selected == index);
+                    let painter = ui.painter();
+                    painter.rect_filled(
+                        Rect::from_min_size(rect.min + vec2(8.0, 9.0), vec2(10.0, 10.0)),
+                        1.0,
+                        theme::MARKER,
+                    );
+                    text_elided(
+                        painter,
+                        rect.left() + 26.0,
+                        rect.center().y,
+                        &marker.label,
+                        theme::font(12.0),
+                        theme::TEXT,
+                        rect.width() - 140.0,
+                    );
+                    painter.text(
+                        pos2(rect.right() - 10.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        marker.timecode.as_str(),
+                        egui::FontId::monospace(11.0),
+                        theme::TEXT_DIM,
+                    );
+                    if response.clicked() {
+                        self.ui.set_selected_marker_index(index);
+                        self.ui.set_marker_label(marker.label.clone());
+                        self.ui.invoke_seek(marker.ratio);
+                    }
+                }
+                self.clip_marker_list(ui);
+            });
+        if selected >= 0 {
+            let mut edit = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(editor_rect.shrink(4.0))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            self.rename_row(&mut edit, false);
+        }
+        let add = Rect::from_min_size(
+            pos2(footer.right() - 32.0, footer.top() + 2.0),
+            vec2(28.0, 28.0),
+        );
+        if Action::new("Add Marker")
+            .icon_only("marker")
+            .hint("Add Marker · M")
+            .quiet()
+            .enabled(self.ui.get_clip_count() > 0)
+            .show_at(ui, &self.icons, add)
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("timeline.add_marker".into());
+        }
+    }
+
+    /// The clip markers below the sequence markers, as the Slint
+    /// `ClipMarkerList`, with its rename row for the selected one.
+    fn clip_marker_list(&self, ui: &mut Ui) {
+        let markers = self.ui.get_clip_markers();
+        if markers.row_count() == 0 {
+            return;
+        }
+        let (title, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+        ui.painter().rect_filled(title, 0.0, theme::RAISED);
+        ui.painter().text(
+            pos2(title.left() + 10.0, title.center().y),
+            Align2::LEFT_CENTER,
+            "Clip markers",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        let selected = self.ui.get_selected_clip_marker_index();
+        for (index, marker) in markers.iter().enumerate() {
+            let index = i32::try_from(index).unwrap_or(-1);
+            let (rect, response) = list_row(ui, 28.0, selected == index);
+            let painter = ui.painter();
+            painter.circle_filled(rect.min + vec2(13.0, 14.0), 5.0, theme::MARKER);
+            text_elided(
+                painter,
+                rect.left() + 26.0,
+                rect.center().y,
+                &marker.label,
+                theme::font(12.0),
+                theme::TEXT,
+                rect.width() - 140.0,
+            );
+            painter.text(
+                pos2(rect.right() - 10.0, rect.center().y),
+                Align2::RIGHT_CENTER,
+                marker.timecode.as_str(),
+                egui::FontId::monospace(11.0),
+                theme::TEXT_DIM,
+            );
+            if response.clicked() {
+                self.ui.set_selected_clip_marker_index(index);
+                self.ui.set_clip_marker_label(marker.label.clone());
+                self.ui.invoke_seek(marker.ratio);
+            }
+        }
+        if selected >= 0 {
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), 34.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    self.rename_row(ui, true);
+                },
+            );
+        }
+    }
+
+    /// Name field, Rename and Delete for the selected marker or clip marker.
+    fn rename_row(&self, ui: &mut Ui, clip: bool) {
+        let (salt, placeholder, rename, delete, delete_label) = if clip {
+            (
+                "clip-marker-name",
+                "Clip marker name",
+                "clip.rename_marker",
+                "clip.delete_marker",
+                "Delete Clip Marker",
+            )
+        } else {
+            (
+                "marker-name",
+                "Marker name",
+                "timeline.rename_marker",
+                "timeline.delete_marker",
+                "Delete Marker",
+            )
+        };
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let current = if clip {
+            self.ui.get_clip_marker_label()
+        } else {
+            self.ui.get_marker_label()
+        };
+        let width = ui.available_width() - 106.0;
+        let edit = plain_field(ui, salt, &current, width, placeholder);
+        if let Some(text) = edit.text {
+            if clip {
+                self.ui.set_clip_marker_label(text.into());
+            } else {
+                self.ui.set_marker_label(text.into());
+            }
+        }
+        if edit.accepted
+            || Action::new("Rename")
+                .size(70.0, 26.0)
+                .show(ui, &self.icons)
+                .clicked()
+        {
+            self.ui.invoke_command_invoked(rename.into());
+        }
+        if Action::new(delete_label)
+            .icon_only("delete")
+            .quiet()
+            .size(28.0, 26.0)
+            .show(ui, &self.icons)
+            .clicked()
+        {
+            self.ui.invoke_command_invoked(delete.into());
+        }
+    }
+
+    fn project_info(&self, ui: &mut Ui, body: Rect) {
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
+        ui.spacing_mut().item_spacing.y = 6.0;
+        let wrap = |ui: &mut Ui, text: &str, size: f32, colour: Color32| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .font(theme::font(size))
+                        .color(colour),
+                )
+                .wrap(),
+            );
+        };
+        wrap(
+            &mut ui,
+            &self.ui.get_project_name(),
+            13.0,
+            theme::TEXT_STRONG,
+        );
+        wrap(
+            &mut ui,
+            &self.ui.get_project_summary(),
+            11.0,
+            theme::TEXT_DIM,
+        );
+        wrap(
+            &mut ui,
+            &format!("Workspace: {}", self.ui.get_workspace_status()),
+            11.0,
+            theme::TEXT_DIM,
+        );
+        wrap(&mut ui, "Location", 11.0, theme::TEXT);
+        wrap(&mut ui, &self.ui.get_project_path(), 11.0, theme::TEXT_DIM);
+    }
+
+    fn history_list(&self, ui: &mut Ui, body: Rect) {
+        let items = self.ui.get_history_items();
+        let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
+        let list = Rect::from_min_max(body.min, pos2(body.right(), footer.top() - 1.0));
+        ui.painter().hline(
+            body.x_range(),
+            footer.top() - 0.5,
+            Stroke::new(1.0, theme::DIVIDER),
+        );
+        ui.painter().text(
+            pos2(footer.left() + 8.0, footer.center().y),
+            Align2::LEFT_CENTER,
+            "Up to 50 edits this session",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if items.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 100.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "No edits yet",
+                        "Every edit appears here and can be undone.",
+                    );
+                }
+                for item in items.iter() {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+                    if !item.applied {
+                        ui.painter()
+                            .rect_filled(rect, 0.0, Color32::from_black_alpha(0x40));
+                    }
+                    let colour = if item.applied {
+                        theme::TEXT
+                    } else {
+                        theme::TEXT_FAINT
+                    };
+                    text_elided(
+                        ui.painter(),
+                        rect.left() + 10.0,
+                        rect.center().y,
+                        &item.label,
+                        theme::font(12.0),
+                        colour,
+                        rect.width() - 20.0,
+                    );
+                }
+            });
+        let slot = |x: f32| {
+            Rect::from_min_size(
+                pos2(footer.right() - x, footer.top() + 2.0),
+                vec2(28.0, 28.0),
+            )
+        };
+        if Action::new("Undo")
+            .icon_only("undo")
+            .hint("Undo · Ctrl / Cmd Z")
+            .quiet()
+            .enabled(self.ui.get_can_undo())
+            .show_at(ui, &self.icons, slot(62.0))
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("edit.undo".into());
+        }
+        if Action::new("Redo")
+            .icon_only("redo")
+            .hint("Redo · Ctrl / Cmd Shift Z")
+            .quiet()
+            .enabled(self.ui.get_can_redo())
+            .show_at(ui, &self.icons, slot(32.0))
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("edit.redo".into());
+        }
+    }
+}

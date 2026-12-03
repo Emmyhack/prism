@@ -68,7 +68,19 @@ pub(super) fn panel_group(
         };
         let tab_rect = Rect::from_min_size(pos2(x, strip.top()), vec2(width, TAB_STRIP));
         x += width;
-        if draw_tab(ui, &painter, tab, tab_rect, active, focused) {
+        // Tabs that do not fit are clipped, as in Slint, and cannot be clicked.
+        if tab_rect.left() >= strip.right() {
+            continue;
+        }
+        let tab_rect = tab_rect.intersect(strip);
+        if draw_tab(
+            ui,
+            &painter.with_clip_rect(strip),
+            tab,
+            tab_rect,
+            active,
+            focused,
+        ) {
             clicked = Some(tab.id.to_owned());
         }
     }
