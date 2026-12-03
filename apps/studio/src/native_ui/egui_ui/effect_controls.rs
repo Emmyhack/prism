@@ -1,0 +1,479 @@
+//! Effect Controls, as in Slint: Clip, Title and Source sections switched by
+//! tabs, the selection's name, then the clip's Video (Motion, Opacity, Crop,
+//! effects) or Audio (waveform, Volume) settings. Timing and editing
+//! sections are in `effect_controls_clip.rs`; Title and Source in
+//! `effect_controls_more.rs`.
+
+use super::panels::{Tab, draw_tab};
+use super::property_list::{Open, bind, group_label, note, row, section, value_field};
+use super::widgets::{Action, text_elided};
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use egui::{Color32, Rect, Sense, Ui, pos2, vec2};
+
+impl Studio {
+    pub(super) fn effect_controls(&self, ui: &mut Ui, body: Rect) {
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                self.inspector_sections(ui);
+                self.inspector_name(ui);
+                match self.ui.get_inspector_section().as_str() {
+                    "Clip" if self.ui.get_selected_clip_index() >= 0 => self.clip_controls(ui),
+                    "Title" => self.title_controls(ui),
+                    "Source" => self.source_controls(ui),
+                    _ => {}
+                }
+            });
+    }
+
+    fn inspector_sections(&self, ui: &mut Ui) {
+        let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+        let current = self.ui.get_inspector_section();
+        let painter = ui.painter().clone();
+        let mut x = strip.left();
+        for section in ["Clip", "Title", "Source"] {
+            let width = painter
+                .layout_no_wrap(section.to_owned(), theme::bold(12.0), Color32::WHITE)
+                .size()
+                .x
+                + 20.0;
+            let rect = Rect::from_min_size(pos2(x, strip.top()), vec2(width, 24.0));
+            x += width;
+            let tab = Tab {
+                id: section,
+                label: section.to_owned(),
+                hint: "",
+            };
+            if draw_tab(ui, &painter, &tab, rect, current.as_str() == section, false) {
+                self.ui.set_inspector_section(section.into());
+            }
+        }
+    }
+
+    fn inspector_name(&self, ui: &mut Ui) {
+        let text = match self.ui.get_inspector_section().as_str() {
+            "Clip" if self.ui.get_selected_clip_index() < 0 => "(no clip selected)".to_owned(),
+            "Clip" => format!(
+                "{} * {}",
+                self.ui.get_sequence_name(),
+                self.ui.get_inspector_name()
+            ),
+            "Title" if self.ui.get_selected_title_index() < 0 => "(no title selected)".to_owned(),
+            "Title" => format!(
+                "{} * {}",
+                self.ui.get_sequence_name(),
+                self.ui.get_title_text()
+            ),
+            _ if self.ui.get_selected_media().is_empty() => "(no source selected)".to_owned(),
+            _ => format!("Source * {}", self.ui.get_selected_media()),
+        };
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+        text_elided(
+            ui.painter(),
+            rect.left() + 4.0,
+            rect.center().y,
+            &text,
+            theme::font(12.0),
+            theme::TEXT_DIM,
+            rect.width() - 8.0,
+        );
+    }
+
+    fn clip_controls(&self, ui: &mut Ui) {
+        let locked = self.ui.get_inspector_locked();
+        let audio = self.ui.get_selected_is_audio();
+        let kind = if locked {
+            " · locked track"
+        } else if audio {
+            " · audio clip"
+        } else {
+            " · video clip"
+        };
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+        ui.painter().text(
+            rect.left_center(),
+            egui::Align2::LEFT_CENTER,
+            format!("{}{kind}", self.ui.get_inspector_track()),
+            theme::font(11.0),
+            theme::TEXT_FAINT,
+        );
+        if audio {
+            self.waveform_strip(ui);
+            self.audio_controls(ui, !locked);
+        } else {
+            self.video_controls(ui, !locked);
+        }
+        self.clip_timing(ui, !locked);
+        self.clip_keyframes(ui, !locked);
+        self.clip_edits(ui, !locked);
+        self.linked_av(ui);
+        self.precision_edits(ui, !locked);
+    }
+
+    fn video_controls(&self, ui: &mut Ui, enabled: bool) {
+        const APPLY: &str = "timeline.apply_transform";
+        group_label(ui, "Video");
+        let (open, reset) = section(
+            ui,
+            &self.icons,
+            "Motion",
+            &Open::Local(true),
+            true,
+            Some(enabled),
+        );
+        if reset {
+            self.ui
+                .invoke_command_invoked("timeline.reset_transform".into());
+        }
+        if open {
+            row(ui, "Position", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_position_x,
+                    set_clip_transform_position_x,
+                    enabled,
+                    APPLY
+                );
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_position_y,
+                    set_clip_transform_position_y,
+                    enabled,
+                    APPLY
+                );
+            });
+            row(ui, "Scale", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_scale_x,
+                    set_clip_transform_scale_x,
+                    enabled,
+                    APPLY
+                );
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_scale_y,
+                    set_clip_transform_scale_y,
+                    enabled,
+                    APPLY
+                );
+            });
+            row(ui, "Rotation", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_rotation,
+                    set_clip_transform_rotation,
+                    enabled,
+                    APPLY
+                );
+            });
+            row(ui, "Anchor Point", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_anchor_x,
+                    set_clip_transform_anchor_x,
+                    enabled,
+                    APPLY
+                );
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_anchor_y,
+                    set_clip_transform_anchor_y,
+                    enabled,
+                    APPLY
+                );
+            });
+        }
+        self.opacity_and_crop(ui, enabled);
+        note(
+            ui,
+            "Position in pixels · scale 1 = 100% · rotation in degrees · anchor and crop 0–1 of the frame · opacity 0–1.",
+            10.0,
+            theme::TEXT_FAINT,
+        );
+        self.effect_stack(ui, enabled);
+    }
+
+    fn opacity_and_crop(&self, ui: &mut Ui, enabled: bool) {
+        const APPLY: &str = "timeline.apply_transform";
+        if section(ui, &self.icons, "Opacity", &Open::Local(true), true, None).0 {
+            row(ui, "Opacity", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_opacity,
+                    set_clip_transform_opacity,
+                    enabled,
+                    APPLY
+                );
+            });
+        }
+        if section(ui, &self.icons, "Crop", &Open::Local(false), true, None).0 {
+            row(ui, "Left / Top", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_crop_left,
+                    set_clip_transform_crop_left,
+                    enabled,
+                    APPLY
+                );
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_crop_top,
+                    set_clip_transform_crop_top,
+                    enabled,
+                    APPLY
+                );
+            });
+            row(ui, "Right / Bottom", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_crop_right,
+                    set_clip_transform_crop_right,
+                    enabled,
+                    APPLY
+                );
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_crop_bottom,
+                    set_clip_transform_crop_bottom,
+                    enabled,
+                    APPLY
+                );
+            });
+        }
+    }
+
+    fn audio_controls(&self, ui: &mut Ui, enabled: bool) {
+        const APPLY: &str = "timeline.apply_fades";
+        group_label(ui, "Audio");
+        if section(ui, &self.icons, "Volume", &Open::Local(true), true, None).0 {
+            row(ui, "Fade In", |ui| {
+                bind!(self, ui, get_clip_fade_in, set_clip_fade_in, enabled, APPLY);
+            });
+            row(ui, "Fade Out", |ui| {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_fade_out,
+                    set_clip_fade_out,
+                    enabled,
+                    APPLY
+                );
+            });
+            note(
+                ui,
+                "Linear fades in seconds. Track gain and pan are in the Audio Track Mixer.",
+                10.0,
+                theme::TEXT_FAINT,
+            );
+        }
+    }
+
+    /// The selected audio clip's waveform, 48 points high.
+    fn waveform_strip(&self, ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(rect, 2.0, Color32::from_rgb(0x17, 0x1c, 0x1b));
+        painter.hline(
+            rect.x_range(),
+            rect.center().y,
+            egui::Stroke::new(1.0, Color32::from_rgb(0x41, 0x67, 0x5d)),
+        );
+        let peaks: Vec<f32> = self.ui.get_selected_waveform().iter().collect();
+        #[allow(clippy::cast_precision_loss)]
+        let pitch = rect.width() / peaks.len().max(1) as f32;
+        for (index, peak) in peaks.iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let x = rect.left() + index as f32 * pitch;
+            let height = (peak * (rect.height() - 8.0)).max(1.0);
+            painter.rect_filled(
+                Rect::from_center_size(
+                    pos2(x + (pitch - 1.0).max(1.0) / 2.0, rect.center().y),
+                    vec2((pitch - 1.0).max(1.0), height),
+                ),
+                0.0,
+                Color32::from_rgb(0x69, 0xaa, 0x98),
+            );
+        }
+    }
+
+    /// The clip's effects in the order they apply: bypass, name, order,
+    /// reset and remove, then each setting, as the Slint `EffectStack`.
+    fn effect_stack(&self, ui: &mut Ui, enabled: bool) {
+        let effects = self.ui.get_clip_effects();
+        let count = effects.row_count();
+        if count == 0 {
+            note(
+                ui,
+                "No effects. Add one from the Effects panel.",
+                10.0,
+                theme::TEXT_FAINT,
+            );
+        }
+        for (index, effect) in effects.iter().enumerate() {
+            self.effect_row(ui, index, count, &effect, enabled);
+        }
+    }
+
+    /// One effect: its header row, then its settings when open.
+    fn effect_row(
+        &self,
+        ui: &mut Ui,
+        index: usize,
+        count: usize,
+        effect: &crate::native_ui::EffectItem,
+        enabled: bool,
+    ) {
+        let (header, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+        let open_id = ui.id().with(("effect-open", index));
+        let open = ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(open_id))
+            .unwrap_or(true);
+        let painter = ui.painter().clone();
+        if response.hovered() {
+            painter.rect_filled(header, 0.0, theme::RAISED);
+        }
+        let chevron = if open {
+            "chevron-down"
+        } else {
+            "chevron-right"
+        };
+        if let Some(texture) = self.icons.get(ui.ctx(), chevron, 12.0) {
+            painter.image(
+                texture.id(),
+                Rect::from_min_size(
+                    pos2(header.left() + 4.0, header.center().y - 6.0),
+                    vec2(12.0, 12.0),
+                ),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                theme::TEXT_DIM,
+            );
+        }
+        let name_colour = if effect.enabled {
+            theme::TEXT
+        } else {
+            theme::TEXT_FAINT
+        };
+        text_elided(
+            &painter,
+            header.left() + 44.0,
+            header.center().y,
+            &effect.name,
+            theme::font(12.0),
+            name_colour,
+            header.width() - 150.0,
+        );
+        let command = self.effect_buttons(ui, header, index, count, effect, enabled);
+        if let Some(action) = command {
+            self.ui
+                .invoke_command_invoked(format!("effect.{action}.{index}").into());
+        } else if response.clicked() {
+            ui.ctx().data_mut(|data| data.insert_temp(open_id, !open));
+        }
+        if open {
+            for (setting, param) in effect.params.iter().enumerate() {
+                row(ui, &param.label, |ui| {
+                    let edit = value_field(
+                        ui,
+                        &format!("effect-{index}-{setting}"),
+                        &param.value,
+                        enabled,
+                    );
+                    if edit.accepted {
+                        let text = edit.text.unwrap_or_else(|| param.value.to_string());
+                        let (index, setting) = (
+                            i32::try_from(index).unwrap_or(-1),
+                            i32::try_from(setting).unwrap_or(-1),
+                        );
+                        self.ui.invoke_effect_edit(index, setting, text.into());
+                    }
+                });
+            }
+        }
+    }
+
+    /// The bypass, order, reset and remove buttons in an effect's header.
+    fn effect_buttons(
+        &self,
+        ui: &mut Ui,
+        header: Rect,
+        index: usize,
+        count: usize,
+        effect: &crate::native_ui::EffectItem,
+        enabled: bool,
+    ) -> Option<&'static str> {
+        let slot = |x: f32| Rect::from_min_size(pos2(x, header.top() + 1.0), vec2(22.0, 22.0));
+        let mut command = None;
+        let bypass_hint = if effect.enabled {
+            "Turn this effect off (bypass)"
+        } else {
+            "Turn this effect on"
+        };
+        if Action::new("fx")
+            .hint(bypass_hint)
+            .quiet()
+            .active(effect.enabled)
+            .enabled(enabled)
+            .show_at(ui, &self.icons, slot(header.left() + 18.0))
+            .clicked()
+        {
+            command = Some("toggle");
+        }
+        if Action::new("↑")
+            .hint("Move up (applies earlier)")
+            .quiet()
+            .enabled(enabled && index > 0)
+            .show_at(ui, &self.icons, slot(header.right() - 104.0))
+            .clicked()
+        {
+            command = Some("up");
+        }
+        if Action::new("↓")
+            .hint("Move down (applies later)")
+            .quiet()
+            .enabled(enabled && index + 1 < count)
+            .show_at(ui, &self.icons, slot(header.right() - 78.0))
+            .clicked()
+        {
+            command = Some("down");
+        }
+        if Action::new("Reset")
+            .icon_only("retry")
+            .hint(format!("Reset {}", effect.name))
+            .quiet()
+            .enabled(enabled)
+            .show_at(ui, &self.icons, slot(header.right() - 52.0))
+            .clicked()
+        {
+            command = Some("reset");
+        }
+        if Action::new("Remove")
+            .icon_only("close")
+            .hint(format!("Remove {}", effect.name))
+            .quiet()
+            .enabled(enabled)
+            .show_at(ui, &self.icons, slot(header.right() - 26.0))
+            .clicked()
+        {
+            command = Some("remove");
+        }
+        command
+    }
+}

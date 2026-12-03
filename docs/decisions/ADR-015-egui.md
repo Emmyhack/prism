@@ -79,6 +79,12 @@ each, keeping Studio working on `main` throughout:
   Effect Controls, the Mixer, Scopes, Shortcuts, Tools, the Timeline and the
   meters show placeholders in their groups until their own PRs. Timecodes
   use Inter until a monospace face is chosen (Slint used the system one).
+- Stage 3, Effect Controls (done): Clip, Title and Source sections;
+  twirl-down groups with fx badges and reset; violet value fields that apply
+  on Return or when they lose focus after an edit; frame nudges; Motion,
+  Opacity, Crop, the effect stack, Volume and the waveform; Time, Keyframes,
+  Clip, Linked Audio and Video, Precision Edits; title text, appearance and
+  time; the source range and media and proxies.
 
 ## Consequences
 

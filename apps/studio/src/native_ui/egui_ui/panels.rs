@@ -85,7 +85,7 @@ pub(super) fn panel_group(
 }
 
 /// One tab of a group, centred or elided to fit; true when clicked.
-fn draw_tab(
+pub(super) fn draw_tab(
     ui: &mut Ui,
     painter: &egui::Painter,
     tab: &Tab<'_>,

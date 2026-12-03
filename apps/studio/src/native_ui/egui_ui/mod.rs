@@ -5,6 +5,9 @@
 //! a screen is ported it shows a placeholder.
 
 mod edit;
+mod effect_controls;
+mod effect_controls_clip;
+mod effect_controls_more;
 mod export;
 mod header;
 mod home;
@@ -16,6 +19,7 @@ mod media_grid;
 mod offscreen;
 mod overlays;
 mod panels;
+mod property_list;
 #[cfg(test)]
 mod tests;
 mod textures;
