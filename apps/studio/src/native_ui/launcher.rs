@@ -549,7 +549,7 @@ pub(super) fn filter_launcher(ui: &PrismStudio) {
             terms.iter().all(|term| searchable.contains(term))
         })
         .collect::<Vec<_>>();
-    ui.set_command_items(slint::ModelRc::new(slint::VecModel::from(items)));
+    ui.set_command_items(super::toolkit::list(items));
 }
 
 pub(super) fn launch_default_export(

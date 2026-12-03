@@ -6,9 +6,9 @@
 //! resolved tracks to each edit explicitly. Locked tracks are never targets.
 
 use super::PrismStudio;
+use super::toolkit::Model;
 use prism_core::TrackId;
 use prism_project::{Project, Sequence};
-use slint::Model;
 use std::collections::BTreeSet;
 
 fn key(track_id: TrackId) -> String {

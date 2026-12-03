@@ -108,7 +108,7 @@ pub(super) fn effect_items(effects: &[VideoEffect]) -> Vec<EffectItem> {
         .map(|effect| EffectItem {
             name: effect.kind.name().into(),
             enabled: effect.enabled,
-            params: slint::ModelRc::new(slint::VecModel::from(
+            params: super::toolkit::list(
                 settings(&effect.kind)
                     .into_iter()
                     .map(|(label, value, _, _)| EffectParam {
@@ -116,7 +116,7 @@ pub(super) fn effect_items(effects: &[VideoEffect]) -> Vec<EffectItem> {
                         value: format!("{value}").into(),
                     })
                     .collect::<Vec<_>>(),
-            )),
+            ),
         })
         .collect()
 }
@@ -282,9 +282,7 @@ impl NativeExportRuntime {
 
     /// Filters the Effects browser.
     pub(super) fn search_effects(ui: &PrismStudio, query: &str) {
-        ui.set_effect_catalog(slint::ModelRc::new(slint::VecModel::from(catalog_items(
-            query,
-        ))));
+        ui.set_effect_catalog(super::toolkit::list(catalog_items(query)));
     }
 }
 

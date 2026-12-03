@@ -24,7 +24,6 @@ use prism_studio::desktop::{
 };
 use prism_studio::waveform::{WaveformRequest, WaveformWorker};
 use prism_timeline::RationalTime;
-use slint::Model;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -39,6 +38,7 @@ use std::{
     time::{Duration, Instant},
 };
 use thiserror::Error;
+use toolkit::Model;
 
 slint::include_modules!();
 
@@ -1270,6 +1270,7 @@ mod paste_attributes;
 mod selection;
 mod snapping;
 mod targeting;
+mod toolkit;
 mod track_layout;
 use snapping::Drag;
 mod media_drop;

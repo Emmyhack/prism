@@ -6,7 +6,7 @@ use crate::stream_preview::ClipLook;
 pub enum NativeUiError {
     /// Native window or event-loop initialization failed.
     #[error("native platform error: {0}")]
-    Platform(#[from] slint::PlatformError),
+    Platform(#[from] super::toolkit::PlatformError),
     /// The requested project could not be loaded safely.
     #[error("could not open project: {0}")]
     Persistence(#[from] prism_persistence::PersistenceError),
@@ -549,15 +549,13 @@ impl PreviewWorker {
                 .is_some_and(|started| started.elapsed() > deadline)
     }
 
-    pub(super) fn poll(&self) -> Option<Result<(slint::Image, RationalTime), String>> {
+    pub(super) fn poll(&self) -> Option<Result<(super::toolkit::Image, RationalTime), String>> {
         self.poll_decoded().map(|result| {
             result.map(|(frame, duration, _, _)| {
-                let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                    &frame.rgba,
-                    frame.width,
-                    frame.height,
-                );
-                (slint::Image::from_rgba8(buffer), duration)
+                (
+                    super::toolkit::rgba_image(&frame.rgba, frame.width, frame.height),
+                    duration,
+                )
             })
         })
     }
@@ -782,7 +780,7 @@ pub(super) fn display_timecode_at_rate(time: RationalTime, frame_rate: RationalT
     )
 }
 
-pub(super) fn timing_text(time: RationalTime) -> slint::SharedString {
+pub(super) fn timing_text(time: RationalTime) -> super::toolkit::SharedString {
     if time.timescale() == 1 {
         time.value().to_string().into()
     } else {

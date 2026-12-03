@@ -164,8 +164,8 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .unwrap_or(&asset.source_path)
                 .into()
         })
-        .collect::<Vec<slint::SharedString>>();
-    ui.set_media_items(slint::ModelRc::new(slint::VecModel::from(media_items)));
+        .collect::<Vec<super::toolkit::SharedString>>();
+    ui.set_media_items(super::toolkit::list(media_items));
     let timeline_items = project
         .sequences
         .values()
@@ -229,10 +229,10 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                                     (clip.source_duration.as_seconds_f64() / end.max(0.001)) as f32
                                 },
                             ),
-                            waveform: slint::ModelRc::new(slint::VecModel::from(Vec::<f32>::new())),
+                            waveform: super::toolkit::list(Vec::<f32>::new()),
                             selected: selection::is_selected(ui, clip.id),
-                            markers: slint::ModelRc::new(slint::VecModel::from(
-                                super::clip_markers::clip_marker_ratios(project, clip),
+                            markers: super::toolkit::list(super::clip_markers::clip_marker_ratios(
+                                project, clip,
                             )),
                         }
                     })
@@ -240,7 +240,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    ui.set_timeline_clips(slint::ModelRc::new(slint::VecModel::from(timeline_items)));
+    ui.set_timeline_clips(super::toolkit::list(timeline_items));
     let sequence = project.sequences.values().next();
     let transition_items = sequence
         .map(|sequence| {
@@ -273,7 +273,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    ui.set_timeline_transitions(slint::ModelRc::new(slint::VecModel::from(transition_items)));
+    ui.set_timeline_transitions(super::toolkit::list(transition_items));
     let tracks = sequence
         .map(|s| {
             s.tracks
@@ -295,7 +295,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    ui.set_tracks(slint::ModelRc::new(slint::VecModel::from(tracks)));
+    ui.set_tracks(super::toolkit::list(tracks));
     ui.set_video_track_count(
         sequence
             .map(|s| super::track_layout::video_count(&s.tracks))
@@ -327,19 +327,19 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    ui.set_timeline_markers(slint::ModelRc::new(slint::VecModel::from(marker_items)));
+    ui.set_timeline_markers(super::toolkit::list(marker_items));
     ui.set_selected_marker_index(-1);
-    ui.set_clip_markers(slint::ModelRc::new(slint::VecModel::from(
+    ui.set_clip_markers(super::toolkit::list(
         super::clip_markers::clip_marker_items(project, frame_rate, duration),
-    )));
+    ));
     ui.set_selected_clip_marker_index(-1);
-    ui.set_captions(slint::ModelRc::new(slint::VecModel::from(
+    ui.set_captions(super::toolkit::list(
         sequence
             .map(|sequence| {
                 super::captions_ui::caption_items(project, sequence.id, frame_rate, duration)
             })
             .unwrap_or_default(),
-    )));
+    ));
     ui.set_selected_caption(-1);
     ui.set_duration_label(display_timecode_at_rate(duration, frame_rate).into());
     update_export_summary(ui, project);
@@ -354,8 +354,8 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 )
                 .into()
         })
-        .collect::<Vec<slint::SharedString>>();
-    ui.set_ruler_labels(slint::ModelRc::new(slint::VecModel::from(labels)));
+        .collect::<Vec<super::toolkit::SharedString>>();
+    ui.set_ruler_labels(super::toolkit::list(labels));
     ui.set_project_summary(
         format!(
             "{} media · {} sequences · {} tracks · {} clips · revision {}",
@@ -416,7 +416,7 @@ pub(super) fn refresh_shortcuts(ui: &PrismStudio) {
             }
         })
         .collect::<Vec<_>>();
-    ui.set_shortcut_items(slint::ModelRc::new(slint::VecModel::from(items)));
+    ui.set_shortcut_items(super::toolkit::list(items));
 }
 
 #[allow(clippy::too_many_lines)]
@@ -715,9 +715,9 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
     bind_editor_callbacks(&ui, &export_runtime);
     let poll_ui = ui.as_weak();
     let poll_runtime = Rc::clone(&export_runtime);
-    let export_timer = slint::Timer::default();
+    let export_timer = super::toolkit::Timer::default();
     export_timer.start(
-        slint::TimerMode::Repeated,
+        super::toolkit::TimerMode::Repeated,
         Duration::from_millis(50),
         move || {
             if let Some(ui) = poll_ui.upgrade() {

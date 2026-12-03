@@ -101,5 +101,5 @@ fn show(ui: &PrismStudio, projects: &[PathBuf]) {
             missing: !path.is_file(),
         })
         .collect::<Vec<_>>();
-    ui.set_recent_projects(slint::ModelRc::new(slint::VecModel::from(items)));
+    ui.set_recent_projects(super::toolkit::list(items));
 }

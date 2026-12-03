@@ -1019,7 +1019,7 @@ impl NativeExportRuntime {
                         .and_then(|n| n.to_str())
                         .unwrap_or(&asset.source_path)
                         .into(),
-                    frame: slint::Image::default(),
+                    frame: super::toolkit::Image::default(),
                     has_frame: false,
                     status: if metadata.is_none() {
                         "Source offline"
@@ -1111,7 +1111,7 @@ impl NativeExportRuntime {
                 cards.reverse();
             }
         }
-        ui.set_media_cards(slint::ModelRc::new(slint::VecModel::from(cards)));
+        ui.set_media_cards(super::toolkit::list(cards));
     }
 
     pub(super) fn update_media_task_state(&self, ui: &PrismStudio) {
@@ -1260,7 +1260,7 @@ impl NativeExportRuntime {
                     waveform_range(bars, clip.waveform_start_ratio, clip.waveform_width_ratio)
                 })
                 .unwrap_or_default();
-            clip.waveform = slint::ModelRc::new(slint::VecModel::from(peaks));
+            clip.waveform = super::toolkit::list(peaks);
             clips.set_row_data(index, clip);
         }
     }
@@ -1281,7 +1281,7 @@ impl NativeExportRuntime {
                 applied: false,
             }))
             .collect::<Vec<_>>();
-        ui.set_history_items(slint::ModelRc::new(slint::VecModel::from(items)));
+        ui.set_history_items(super::toolkit::list(items));
     }
 
     pub(super) fn apply_history(&self, ui: &PrismStudio, redo_action: bool) -> Result<(), String> {
