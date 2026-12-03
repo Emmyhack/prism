@@ -21,6 +21,7 @@ mod mixer;
 mod offscreen;
 mod overlays;
 mod panels;
+mod program;
 mod property_list;
 #[cfg(test)]
 mod tests;

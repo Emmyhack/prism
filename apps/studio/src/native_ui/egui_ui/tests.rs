@@ -496,3 +496,46 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     assert_eq!(studio.ui.get_program_scope_mode(), 1);
     Ok(())
 }
+
+#[test]
+fn the_program_monitor_shows_the_frame_and_its_transport_works() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    let seeks = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&seeks);
+    studio
+        .ui
+        .on_seek(move |ratio| sink.borrow_mut().push(ratio));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_clip_count(1);
+    studio.ui.set_has_program_frame(true);
+    studio.ui.set_program_frame(toolkit::rgba_image(
+        &[0x20, 0xc0, 0x60, 0xff].repeat(16 * 9),
+        16,
+        9,
+    ));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "PROGRAM");
+    assert_eq!(
+        pixel(&image, 1079.0, 200.0),
+        egui::Color32::from_rgb(0x20, 0xc0, 0x60),
+        "the frame is drawn"
+    );
+
+    click(&mut screen, &studio, 1049.0, 356.0)?;
+    assert_eq!(commands.borrow().as_slice(), ["playback.play_pause"]);
+    click(&mut screen, &studio, 1256.0, 356.0)?;
+    assert!(studio.ui.get_show_safe_guides());
+    click(&mut screen, &studio, 1079.25, 331.0)?;
+    assert!(
+        seeks
+            .borrow()
+            .last()
+            .is_some_and(|ratio| (ratio - 0.5).abs() < 0.01),
+        "{:?}",
+        seeks.borrow()
+    );
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "program");
+    Ok(())
+}

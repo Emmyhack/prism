@@ -370,7 +370,7 @@ impl Studio {
         if clicked.is_some() {
             self.ui.set_focused_panel("program".into());
         }
-        Self::placeholder(ui, body, "The Program monitor");
+        self.program_monitor(ui, body);
     }
 
     fn project_group(&self, ui: &mut Ui, rect: Rect) {
