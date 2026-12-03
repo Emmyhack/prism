@@ -409,6 +409,8 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Add Marker"; enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.add_marker"); } }
             MenuItem { title: "Add Sequence Marker"; enabled: root.clip-count > 0; activated => { root.command-invoked("timeline.add_sequence_marker"); } }
             MenuItem { title: "Delete Marker"; enabled: root.selected-marker-index >= 0; activated => { root.command-invoked("timeline.delete_marker"); } }
+            MenuItem { title: "Go to Next Marker"; enabled: root.timeline-markers.length > 0; activated => { root.command-invoked("playback.next_marker"); } }
+            MenuItem { title: "Go to Previous Marker"; enabled: root.timeline-markers.length > 0; activated => { root.command-invoked("playback.previous_marker"); } }
             MenuItem { title: "Show Markers"; activated => { root.show-browser("Markers"); } }
         }
         Menu { title: "Playback";

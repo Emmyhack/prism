@@ -496,6 +496,8 @@ impl NativeExportRuntime {
                 self.seek_time(ui, target);
                 Ok(())
             }
+            "playback.next_marker" => self.go_to_marker(ui, true),
+            "playback.previous_marker" => self.go_to_marker(ui, false),
             "playback.step_backward" | "playback.step_forward" => {
                 self.stop_playback(ui);
                 let frame = self.frame_duration();

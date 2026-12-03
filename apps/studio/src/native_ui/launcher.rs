@@ -197,6 +197,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             sequence,
         ),
         (
+            "playback.previous_marker",
+            "Go to previous marker",
+            "Jump to the sequence marker before the playhead",
+            "Ctrl/⌘ Shift M",
+            sequence,
+        ),
+        (
+            "playback.next_marker",
+            "Go to next marker",
+            "Jump to the sequence marker after the playhead",
+            "Shift M",
+            sequence,
+        ),
+        (
             "playback.start",
             "Go to sequence start",
             "Move the playhead to the beginning",

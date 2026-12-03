@@ -71,6 +71,44 @@ pub(super) fn exercise(
     assert!(ui.invoke_edit_shortcut("m".into(), false, false, false));
     assert_eq!(counts(runtime), (before.0 + 1, before.1 + 1));
 
+    // Shift+M goes to the next sequence marker and selects it; Ctrl/Cmd+
+    // Shift+M goes back. Past the last one, the playhead stays put.
+    let marker_time = |index: i32| {
+        runtime.project.borrow().as_ref().and_then(|project| {
+            let sequence = project.sequences.values().next()?;
+            Some(sequence.markers.get(usize::try_from(index).ok()?)?.time)
+        })
+    };
+    ui.invoke_seek(0.0);
+    assert!(ui.invoke_edit_shortcut("M".into(), false, true, false));
+    let reached = ui.get_selected_marker_index();
+    assert_eq!(
+        marker_time(reached),
+        Some(runtime.playhead.get()),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(runtime.playhead.get() > RationalTime::ZERO);
+    let last = runtime.project.borrow().as_ref().and_then(|project| {
+        project
+            .sequences
+            .values()
+            .next()?
+            .markers
+            .iter()
+            .map(|m| m.time)
+            .max()
+    });
+    ui.invoke_command_invoked("playback.end".into());
+    let end = runtime.playhead.get();
+    if last.is_some_and(|last| last <= end) {
+        assert!(ui.invoke_edit_shortcut("m".into(), false, true, false));
+        assert_eq!(runtime.playhead.get(), end, "no marker after the end");
+    }
+    assert!(ui.invoke_edit_shortcut("m".into(), true, true, false));
+    assert_eq!(marker_time(ui.get_selected_marker_index()), last);
+    assert_eq!(Some(runtime.playhead.get()), last);
+
     // In the Source monitor, M marks the source at its playhead.
     runtime.select_media(ui, 0);
     runtime.source_duration.set(RationalTime::from_integer(1));
