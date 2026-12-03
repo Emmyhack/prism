@@ -22,6 +22,8 @@ mod offscreen;
 mod overlays;
 mod panels;
 mod program;
+mod project_panel;
+mod project_panel_more;
 mod property_list;
 #[cfg(test)]
 mod tests;

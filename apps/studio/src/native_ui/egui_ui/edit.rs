@@ -373,23 +373,6 @@ impl Studio {
         self.program_monitor(ui, body);
     }
 
-    fn project_group(&self, ui: &mut Ui, rect: Rect) {
-        let tab = self.ui.get_browser_tab().to_string();
-        let tabs = [Tab {
-            id: &tab,
-            label: tab.clone(),
-            hint: "",
-        }];
-        let (_, body) = panel_group(
-            ui,
-            rect,
-            &tabs,
-            &tab,
-            self.ui.get_focused_panel().as_str() == "lower",
-        );
-        Self::placeholder(ui, body, "The Project panel");
-    }
-
     fn timeline_group(&self, ui: &mut Ui, rect: Rect) {
         let tabs = [Tab {
             id: "Timeline",

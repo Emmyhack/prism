@@ -1,0 +1,459 @@
+//! The Project group's Captions, Effects and Progress tabs, as in Slint.
+
+use super::project_panel::{column_header, list_frame, list_row};
+use super::property_list::plain_field;
+use super::widgets::{Action, empty_state, field, text_elided};
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+
+fn wrapped(ui: &mut Ui, text: &str, size: f32, colour: Color32) {
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .font(theme::font(size))
+                .color(colour),
+        )
+        .wrap(),
+    );
+}
+
+impl Studio {
+    pub(super) fn captions_list(&self, ui: &mut Ui, body: Rect) {
+        let captions = self.ui.get_captions();
+        let selected = self.ui.get_selected_caption();
+        let summary = if captions.row_count() == 1 {
+            "1 caption".to_owned()
+        } else {
+            format!("{} captions", captions.row_count())
+        };
+        let editor = if selected >= 0 { 98.0 } else { 0.0 };
+        let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
+        column_header(ui, header, "Caption", "In");
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if captions.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "No captions",
+                        "Add one at the playhead, or import an SRT file.",
+                    );
+                }
+                for (index, caption) in captions.iter().enumerate() {
+                    let index = i32::try_from(index).unwrap_or(-1);
+                    let (rect, response) = list_row(ui, 28.0, selected == index);
+                    text_elided(
+                        ui.painter(),
+                        rect.left() + 10.0,
+                        rect.center().y,
+                        &caption.text,
+                        theme::font(12.0),
+                        theme::TEXT,
+                        rect.width() - 124.0,
+                    );
+                    ui.painter().text(
+                        pos2(rect.right() - 10.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        caption.timecode.as_str(),
+                        egui::FontId::monospace(11.0),
+                        theme::TEXT_DIM,
+                    );
+                    if response.clicked() {
+                        self.ui.set_selected_caption(index);
+                        self.ui.set_caption_text(caption.text.clone());
+                        self.ui.set_caption_start(caption.start.clone());
+                        self.ui.set_caption_duration(caption.duration.clone());
+                        self.ui.invoke_seek(caption.ratio);
+                    }
+                }
+            });
+        if selected >= 0 {
+            self.caption_editor(ui, editor_rect.shrink(6.0));
+        }
+        let enabled = self.ui.get_has_project();
+        let mut right = footer.right() - 4.0;
+        for (width, label, command, on) in [
+            (
+                96.0,
+                "Export SRT…",
+                "caption.export_srt",
+                captions.row_count() > 0,
+            ),
+            (96.0, "Import SRT…", "caption.import_srt", enabled),
+            (52.0, "Add", "caption.add", enabled),
+        ] {
+            right -= width;
+            let slot = Rect::from_min_size(pos2(right, footer.top() + 2.0), vec2(width, 28.0));
+            right -= 4.0;
+            if Action::new(label)
+                .enabled(on)
+                .show_at(ui, &self.icons, slot)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked(command.into());
+            }
+        }
+    }
+
+    fn caption_editor(&self, ui: &mut Ui, rect: Rect) {
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        let width = rect.width();
+        let mut apply = false;
+        let edit = plain_field(
+            &mut ui,
+            "caption-text",
+            &self.ui.get_caption_text(),
+            width,
+            "Caption text",
+        );
+        if let Some(text) = edit.text {
+            self.ui.set_caption_text(text.into());
+        }
+        apply |= edit.accepted;
+        ui.horizontal(|ui| {
+            let half = (width - 70.0) / 2.0;
+            ui.label(
+                egui::RichText::new("In")
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
+            let edit = plain_field(
+                ui,
+                "caption-start",
+                &self.ui.get_caption_start(),
+                half,
+                "Seconds",
+            );
+            if let Some(text) = edit.text {
+                self.ui.set_caption_start(text.into());
+            }
+            apply |= edit.accepted;
+            ui.label(
+                egui::RichText::new("Length")
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
+            let edit = plain_field(
+                ui,
+                "caption-duration",
+                &self.ui.get_caption_duration(),
+                half,
+                "Seconds",
+            );
+            if let Some(text) = edit.text {
+                self.ui.set_caption_duration(text.into());
+            }
+            apply |= edit.accepted;
+        });
+        ui.horizontal(|ui| {
+            if Action::new("Apply")
+                .primary()
+                .height(26.0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                apply = true;
+            }
+            if Action::new("Delete")
+                .height(26.0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("caption.delete".into());
+            }
+        });
+        if apply {
+            self.ui.invoke_command_invoked("caption.apply".into());
+        }
+    }
+
+    /// The Effects browser: search, then double-click or Apply to add an
+    /// effect to the selected video clips, as the Slint `EffectsBrowser`.
+    pub(super) fn effects_browser(&self, ui: &mut Ui, body: Rect) {
+        let bar = Rect::from_min_size(body.min, vec2(body.width(), 40.0));
+        let title = Rect::from_min_size(pos2(body.left(), bar.bottom()), vec2(body.width(), 22.0));
+        let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
+        let list = Rect::from_min_max(
+            pos2(body.left(), title.bottom()),
+            pos2(body.right(), footer.top() - 1.0),
+        );
+        let mut query = self.ui.get_effect_query().to_string();
+        let mut search = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink(6.0)));
+        field(
+            &mut search,
+            &self.icons,
+            &mut query,
+            "Search effects",
+            true,
+            bar.width() - 12.0,
+        );
+        if query != self.ui.get_effect_query().as_str() {
+            self.ui.set_effect_query(query.clone().into());
+            self.ui.set_selected_effect(-1);
+            self.ui.invoke_effect_search(query.into());
+        }
+        let painter = ui.painter().clone();
+        painter.rect_filled(title, 0.0, theme::RAISED);
+        painter.text(
+            pos2(title.left() + 10.0, title.center().y),
+            Align2::LEFT_CENTER,
+            "Video Effects",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        self.effect_catalog_rows(ui, list);
+        let selected = self.ui.get_selected_effect();
+        painter.hline(
+            body.x_range(),
+            footer.top() - 0.5,
+            Stroke::new(1.0, theme::DIVIDER),
+        );
+        text_elided(
+            &painter,
+            footer.left() + 6.0,
+            footer.center().y,
+            "Double-click to apply to the selected clips",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+            footer.width() - 80.0,
+        );
+        let apply = Rect::from_min_size(
+            pos2(footer.right() - 66.0, footer.top() + 2.0),
+            vec2(64.0, 28.0),
+        );
+        if Action::new("Apply")
+            .primary()
+            .enabled(self.ui.get_has_project() && selected >= 0)
+            .show_at(ui, &self.icons, apply)
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked(format!("effect.apply.{selected}").into());
+        }
+    }
+
+    fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect) {
+        let catalog = self.ui.get_effect_catalog();
+        let selected = self.ui.get_selected_effect();
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if catalog.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "No matching effects",
+                        "Try another word, or clear the search.",
+                    );
+                }
+                for item in catalog.iter() {
+                    let (rect, response) = list_row(ui, 40.0, selected == item.index);
+                    let painter = ui.painter();
+                    painter.text(
+                        rect.min + vec2(10.0, 4.0),
+                        Align2::LEFT_TOP,
+                        "fx",
+                        egui::FontId::proportional(11.0),
+                        theme::TEXT_DIM,
+                    );
+                    text_elided(
+                        painter,
+                        rect.left() + 30.0,
+                        rect.top() + 12.0,
+                        &item.name,
+                        theme::font(12.0),
+                        theme::TEXT,
+                        rect.width() - 40.0,
+                    );
+                    text_elided(
+                        painter,
+                        rect.left() + 30.0,
+                        rect.top() + 28.0,
+                        &item.detail,
+                        theme::font(10.0),
+                        theme::TEXT_FAINT,
+                        rect.width() - 40.0,
+                    );
+                    if response.clicked() {
+                        self.ui.set_selected_effect(item.index);
+                    }
+                    if response.double_clicked() {
+                        self.ui.set_selected_effect(item.index);
+                        self.ui
+                            .invoke_command_invoked(format!("effect.apply.{}", item.index).into());
+                    }
+                }
+            });
+    }
+
+    /// Progress: autosave, codecs, thumbnails, proxies, cache and exports.
+    pub(super) fn jobs(&self, ui: &mut Ui, body: Rect) {
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(&mut ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let autosave = self.ui.get_autosave_status();
+                let available = autosave.as_str() != "UNAVAILABLE";
+                wrapped(
+                    ui,
+                    &format!("Autosave: {autosave}"),
+                    12.0,
+                    if autosave.as_str() == "FAILED" {
+                        theme::ERROR
+                    } else {
+                        theme::TEXT
+                    },
+                );
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let on = self.ui.get_autosave_enabled();
+                    if Action::new(if on { "Autosave On" } else { "Autosave Off" })
+                        .active(on)
+                        .enabled(available)
+                        .show(ui, &self.icons)
+                        .clicked()
+                    {
+                        self.ui.invoke_command_invoked("autosave.toggle".into());
+                    }
+                    if Action::new(&format!("Keep {}", self.ui.get_autosave_retention()))
+                        .enabled(available)
+                        .show(ui, &self.icons)
+                        .clicked()
+                    {
+                        self.ui.invoke_command_invoked("autosave.retention".into());
+                    }
+                });
+                ui.separator();
+                let codecs = self.ui.get_codec_status();
+                wrapped(
+                    ui,
+                    &format!("Codecs: {codecs}"),
+                    12.0,
+                    if codecs.as_str() == "READY" {
+                        theme::TEXT
+                    } else {
+                        theme::ERROR
+                    },
+                );
+                wrapped(ui, &self.ui.get_codec_detail(), 11.0, theme::TEXT_DIM);
+                let thumbnails = self.ui.get_media_task_status();
+                wrapped(
+                    ui,
+                    &format!("Thumbnails: {thumbnails}"),
+                    12.0,
+                    if thumbnails.as_str() == "COMPLETE WITH ERRORS" {
+                        theme::WARNING
+                    } else {
+                        theme::TEXT
+                    },
+                );
+                let pending = self.ui.get_media_task_pending();
+                let pending = if pending > 0 {
+                    format!(" · {pending} pending")
+                } else {
+                    String::new()
+                };
+                wrapped(
+                    ui,
+                    &format!("{}{pending}", self.ui.get_media_task_detail()),
+                    11.0,
+                    theme::TEXT_DIM,
+                );
+                let generating = self.ui.get_proxy_generating();
+                let proxy = if generating {
+                    "GENERATING".to_owned()
+                } else {
+                    self.ui.get_proxy_status().to_string()
+                };
+                wrapped(
+                    ui,
+                    &format!("Proxy: {proxy}"),
+                    12.0,
+                    if generating {
+                        theme::WARNING
+                    } else {
+                        theme::TEXT
+                    },
+                );
+                self.cache_and_export(ui);
+            });
+    }
+
+    fn cache_and_export(&self, ui: &mut Ui) {
+        let cache = self.ui.get_cache_status();
+        let cleaning = self.ui.get_cache_cleaning();
+        let colour = if cache.as_str() == "FAILED" {
+            theme::ERROR
+        } else if cleaning {
+            theme::WARNING
+        } else {
+            theme::TEXT
+        };
+        wrapped(ui, &format!("Cache: {cache}"), 12.0, colour);
+        wrapped(ui, &self.ui.get_cache_detail(), 11.0, theme::TEXT_DIM);
+        let label = if cleaning {
+            "Cleaning Derived Cache…"
+        } else {
+            "Clean Derived Cache"
+        };
+        if Action::new(label)
+            .enabled(!cleaning && cache.as_str() != "UNAVAILABLE")
+            .show(ui, &self.icons)
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("cache.clean".into());
+        }
+        ui.separator();
+        wrapped(
+            ui,
+            &format!("Export: {}", self.ui.get_export_status()),
+            12.0,
+            theme::TEXT,
+        );
+        wrapped(ui, &self.ui.get_export_output(), 11.0, theme::TEXT_DIM);
+        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
+        ui.painter().rect_filled(bar, 0.0, theme::SUNKEN);
+        #[allow(clippy::cast_precision_loss)]
+        let done = self.ui.get_export_progress().clamp(0, 100) as f32 / 100.0;
+        ui.painter().rect_filled(
+            Rect::from_min_size(bar.min, vec2(bar.width() * done, 4.0)),
+            0.0,
+            theme::ACCENT,
+        );
+        let error = self.ui.get_export_error();
+        if !error.is_empty() {
+            wrapped(ui, &error, 11.0, theme::ERROR);
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if self.ui.get_export_can_cancel()
+                && Action::new("Cancel Export").show(ui, &self.icons).clicked()
+            {
+                self.ui.invoke_command_invoked("export.cancel".into());
+            }
+            if self.ui.get_export_can_retry()
+                && Action::new("Retry Export").show(ui, &self.icons).clicked()
+            {
+                self.ui.invoke_command_invoked("export.retry".into());
+            }
+            if Action::new("Export Settings")
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui.set_active_workspace("EXPORT".into());
+            }
+        });
+    }
+}
