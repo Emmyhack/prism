@@ -67,6 +67,11 @@ each, keeping Studio working on `main` throughout:
   the preview with range, progress, error and Cancel / Retry / Clear Job /
   Export; the status line shows hover help, feedback (with Dismiss) or the
   project summary, and export progress.
+- Stage 3, overlays (done): Commands (search with focus on open, Up/Down,
+  Return, click, backdrop and Esc close), Clip Speed / Duration (Return in
+  either field applies; typing in Duration makes it decide the speed) and
+  Paste Attributes (OK only with something ticked; Return applies), each
+  over a dimmed backdrop as in Slint.
 
 ## Consequences
 

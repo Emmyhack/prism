@@ -1,0 +1,434 @@
+//! Windows drawn over the screen, as in Slint: Commands (the action
+//! palette), Clip Speed / Duration and Paste Attributes. Each dims the screen
+//! behind it; clicking the dimmed area closes it.
+
+use super::widgets::{Action, empty_state, field, text_elided};
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+
+const BACKDROP: Color32 = Color32::from_rgba_premultiplied(0x06, 0x06, 0x09, 0xbb);
+const ITEM: f32 = 49.0;
+
+/// A Paste Attributes check box: label, getter and setter.
+type Toggle = (
+    &'static str,
+    fn(&crate::native_ui::PrismStudio) -> bool,
+    fn(&crate::native_ui::PrismStudio, bool),
+);
+const PALETTE_FOCUSED: &str = "prism-palette-focused";
+
+/// Whether a one-line field was submitted with Return this frame (egui may
+/// keep or drop the field's focus on Return).
+fn submitted(ui: &Ui, response: &egui::Response) -> bool {
+    (response.has_focus() || response.lost_focus())
+        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+}
+
+/// -1 or 1 when Up or Down was pressed in a focused field, consuming it.
+fn navigation(ui: &Ui, response: &egui::Response) -> i32 {
+    if !response.has_focus() {
+        return 0;
+    }
+    ui.input_mut(|input| {
+        let up = input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+        let down = input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+        i32::from(down) - i32::from(up)
+    })
+}
+
+/// Dims the whole window over everything drawn so far; true if the dimmed
+/// area (not `dialog`) was clicked.
+fn backdrop(ui: &mut Ui, dialog: Rect) -> bool {
+    let screen = ui.ctx().content_rect();
+    let response = ui.interact(screen, ui.id().with("backdrop"), Sense::click());
+    ui.painter().rect_filled(screen, 0.0, BACKDROP);
+    // The dialog swallows clicks so they do not reach the backdrop.
+    let inside = ui.interact(dialog, ui.id().with("dialog"), Sense::click());
+    response.clicked() && !inside.hovered()
+}
+
+impl Studio {
+    /// Draws whichever overlay is open, above the screen.
+    pub(super) fn overlays(&self, ctx: &egui::Context) {
+        if !self.ui.get_palette_open() {
+            // The next time Commands opens, its search takes focus again.
+            ctx.data_mut(|data| data.remove::<bool>(egui::Id::new(PALETTE_FOCUSED)));
+        }
+        let open = self.ui.get_palette_open()
+            || self.ui.get_speed_dialog_open()
+            || self.ui.get_paste_attributes_open();
+        if !open {
+            return;
+        }
+        egui::Area::new(egui::Id::new("prism-overlay"))
+            .order(egui::Order::Foreground)
+            .fade_in(false)
+            .fixed_pos(pos2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.set_min_size(ctx.content_rect().size());
+                if self.ui.get_palette_open() {
+                    self.palette(ui);
+                } else if self.ui.get_speed_dialog_open() {
+                    self.speed_dialog(ui);
+                } else {
+                    self.paste_attributes_dialog(ui);
+                }
+            });
+    }
+
+    fn palette(&self, ui: &mut Ui) {
+        let screen = ui.ctx().content_rect();
+        let items = self.ui.get_command_items();
+        #[allow(clippy::cast_precision_loss)]
+        let wanted = (items.row_count() as f32 * 52.0 + 150.0).clamp(320.0, 510.0);
+        let dialog = Rect::from_min_size(
+            pos2(screen.center().x - 310.0, 82.0),
+            vec2(620.0, wanted.min(screen.height() - 130.0)),
+        );
+        if backdrop(ui, dialog) {
+            self.ui.set_palette_open(false);
+            return;
+        }
+        let painter = ui.painter();
+        painter.rect_filled(dialog, 9.0, Color32::from_rgb(0x23, 0x21, 0x2a));
+        painter.rect_stroke(
+            dialog,
+            9.0,
+            Stroke::new(1.0, Color32::from_rgb(0x66, 0x57, 0x79)),
+            StrokeKind::Inside,
+        );
+        let inner = dialog.shrink(18.0);
+        painter.text(
+            pos2(inner.left(), inner.top() + 12.5),
+            Align2::LEFT_CENTER,
+            "PRISM / COMMANDS",
+            theme::bold(11.0),
+            Color32::from_rgb(0xc4, 0xb2, 0xe0),
+        );
+        let close = Rect::from_min_size(pos2(inner.right() - 40.0, inner.top()), vec2(40.0, 25.0));
+        if Action::new("Esc")
+            .quiet()
+            .show_at(ui, &self.icons, close)
+            .clicked()
+        {
+            self.ui.set_palette_open(false);
+            return;
+        }
+        let search = Rect::from_min_size(
+            pos2(inner.left(), inner.top() + 37.0),
+            vec2(inner.width(), 38.0),
+        );
+        let mut query = self.ui.get_palette_query().to_string();
+        let response = field(
+            &mut ui.new_child(egui::UiBuilder::new().max_rect(search)),
+            &self.icons,
+            &mut query,
+            "Find an action, panel, or editing tool…",
+            false,
+            inner.width(),
+        );
+        let opened_key = egui::Id::new(PALETTE_FOCUSED);
+        if !ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(opened_key).unwrap_or(false))
+        {
+            response.request_focus();
+            ui.ctx().data_mut(|data| data.insert_temp(opened_key, true));
+        }
+        if query != self.ui.get_palette_query().as_str() {
+            self.ui.set_palette_query(query.into());
+            self.ui.set_palette_index(0);
+            self.ui.invoke_palette_filter();
+        }
+        let count = i32::try_from(self.ui.get_command_items().row_count()).unwrap_or(0);
+        let step = navigation(ui, &response);
+        if step != 0 && count > 0 {
+            self.ui
+                .set_palette_index((self.ui.get_palette_index() + step).clamp(0, count - 1));
+        }
+        if submitted(ui, &response) {
+            let index = usize::try_from(self.ui.get_palette_index()).unwrap_or(0);
+            if let Some(item) = self.ui.get_command_items().row_data(index) {
+                self.ui.invoke_palette_run(item.id);
+            }
+        }
+        let results = Rect::from_min_max(
+            pos2(inner.left(), search.bottom() + 12.0),
+            pos2(inner.right(), inner.bottom() - 30.0),
+        );
+        self.palette_results(
+            &mut ui.new_child(egui::UiBuilder::new().max_rect(results)),
+            step != 0,
+        );
+        ui.painter().text(
+            pos2(inner.left(), inner.bottom() - 9.0),
+            Align2::LEFT_CENTER,
+            "↑ ↓  Choose an action     Return  Run     Esc  Close",
+            theme::font(10.0),
+            Color32::from_rgb(0x86, 0x77, 0x8f),
+        );
+    }
+
+    fn palette_results(&self, ui: &mut Ui, scroll_to_current: bool) {
+        let items = self.ui.get_command_items();
+        if items.row_count() == 0 {
+            empty_state(
+                ui,
+                Rect::from_min_size(ui.max_rect().min, vec2(ui.max_rect().width(), 160.0)),
+                "No matching actions",
+                "Try a tool name, a panel, or an editing action.",
+            );
+            return;
+        }
+        let current = usize::try_from(self.ui.get_palette_index()).unwrap_or(0);
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                let width = ui.available_width();
+                for (index, item) in items.iter().enumerate() {
+                    let sense = if item.enabled {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    };
+                    let (row, response) = ui.allocate_exact_size(vec2(width, ITEM), sense);
+                    if index == current && scroll_to_current {
+                        response.scroll_to_me(None);
+                    }
+                    let painter = ui.painter();
+                    let fill = if index == current {
+                        Color32::from_rgb(0x3b, 0x30, 0x4c)
+                    } else {
+                        Color32::from_rgb(0x28, 0x25, 0x2f)
+                    };
+                    painter.rect_filled(row, 4.0, fill);
+                    let label = if item.enabled {
+                        Color32::from_rgb(0xe2, 0xd7, 0xee)
+                    } else {
+                        Color32::from_rgb(0x79, 0x70, 0x80)
+                    };
+                    text_elided(
+                        painter,
+                        row.left() + 12.0,
+                        row.top() + 15.0,
+                        &item.label,
+                        theme::font(12.0),
+                        label,
+                        row.width() - 140.0,
+                    );
+                    text_elided(
+                        painter,
+                        row.left() + 12.0,
+                        row.top() + 35.0,
+                        &item.detail,
+                        theme::font(9.0),
+                        Color32::from_rgb(0x8d, 0x80, 0x9a),
+                        row.width() - 110.0,
+                    );
+                    painter.text(
+                        pos2(row.right() - 12.0, row.top() + 21.0),
+                        Align2::RIGHT_CENTER,
+                        item.shortcut.as_str(),
+                        theme::font(10.0),
+                        Color32::from_rgb(0xb6, 0xa1, 0xcb),
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            item.enabled,
+                            item.label.as_str(),
+                        )
+                    });
+                    if response.clicked() {
+                        self.ui.invoke_palette_run(item.id.clone());
+                    }
+                }
+            });
+    }
+
+    /// A dialog box at the top centre, `width` × `height`; `None` if the
+    /// backdrop was clicked (the caller cancels).
+    fn dialog_box(ui: &mut Ui, width: f32, height: f32, title: &str) -> Option<Rect> {
+        let screen = ui.ctx().content_rect();
+        let dialog = Rect::from_min_size(
+            pos2(screen.center().x - width / 2.0, 120.0),
+            vec2(width, height),
+        );
+        if backdrop(ui, dialog) {
+            return None;
+        }
+        let painter = ui.painter();
+        painter.rect_filled(dialog, 6.0, theme::PANEL);
+        painter.rect_stroke(
+            dialog,
+            6.0,
+            Stroke::new(1.0, theme::BORDER),
+            StrokeKind::Inside,
+        );
+        let inner = dialog.shrink(16.0);
+        painter.text(
+            inner.min,
+            Align2::LEFT_TOP,
+            title,
+            theme::bold(13.0),
+            theme::TEXT_STRONG,
+        );
+        Some(inner)
+    }
+
+    /// Cancel and OK at the bottom right of `inner`; returns (cancel, ok).
+    fn dialog_buttons(&self, ui: &mut Ui, inner: Rect, ok_enabled: bool) -> (bool, bool) {
+        let at = |x: f32| {
+            Rect::from_min_size(
+                pos2(inner.right() - x, inner.bottom() - 30.0),
+                vec2(84.0, 30.0),
+            )
+        };
+        let cancel = Action::new("Cancel")
+            .show_at(ui, &self.icons, at(176.0))
+            .clicked();
+        let ok = Action::new("OK")
+            .primary()
+            .enabled(ok_enabled)
+            .show_at(ui, &self.icons, at(84.0))
+            .clicked();
+        (cancel, ok)
+    }
+
+    fn speed_dialog(&self, ui: &mut Ui) {
+        let Some(inner) = Self::dialog_box(ui, 380.0, 236.0, "Clip Speed / Duration") else {
+            self.ui.set_speed_dialog_open(false);
+            return;
+        };
+        let mut apply = false;
+        for (row, label, placeholder, by_duration) in [
+            (0, "Speed", "100%", false),
+            (1, "Duration", "Seconds, or 3/2", true),
+        ] {
+            #[allow(clippy::cast_precision_loss)]
+            let top = inner.top() + 26.0 + row as f32 * 38.0;
+            ui.painter().text(
+                pos2(inner.left(), top + 14.0),
+                Align2::LEFT_CENTER,
+                label,
+                theme::font(12.0),
+                theme::TEXT,
+            );
+            let slot = Rect::from_min_size(
+                pos2(inner.left() + 98.0, top),
+                vec2(inner.width() - 98.0, 28.0),
+            );
+            let mut text = if by_duration {
+                self.ui.get_speed_dialog_duration()
+            } else {
+                self.ui.get_speed_dialog_speed()
+            }
+            .to_string();
+            let response = field(
+                &mut ui.new_child(egui::UiBuilder::new().max_rect(slot)),
+                &self.icons,
+                &mut text,
+                placeholder,
+                false,
+                slot.width(),
+            );
+            if row == 0 && ui.ctx().memory(|memory| memory.focused().is_none()) {
+                response.request_focus();
+            }
+            if response.changed() {
+                self.ui.set_speed_dialog_by_duration(by_duration);
+                if by_duration {
+                    self.ui.set_speed_dialog_duration(text.into());
+                } else {
+                    self.ui.set_speed_dialog_speed(text.into());
+                }
+            }
+            apply |= submitted(ui, &response);
+        }
+        let mut check = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(
+            pos2(inner.left(), inner.top() + 102.0),
+            vec2(inner.width(), 24.0),
+        )));
+        let mut ripple = self.ui.get_speed_dialog_ripple();
+        if check
+            .checkbox(&mut ripple, "Ripple edit, shifting trailing clips")
+            .changed()
+        {
+            self.ui.set_speed_dialog_ripple(ripple);
+        }
+        let detail = ui.painter().layout(
+            self.ui.get_speed_dialog_detail().to_string(),
+            theme::font(10.0),
+            theme::TEXT_DIM,
+            inner.width(),
+        );
+        ui.painter().galley(
+            pos2(inner.left(), inner.top() + 134.0),
+            detail,
+            theme::TEXT_DIM,
+        );
+        let (cancel, ok) = self.dialog_buttons(ui, inner, true);
+        if cancel {
+            self.ui.set_speed_dialog_open(false);
+        } else if ok || apply {
+            self.ui.invoke_command_invoked("clip.speed_apply".into());
+        }
+    }
+
+    fn paste_attributes_dialog(&self, ui: &mut Ui) {
+        let Some(inner) = Self::dialog_box(ui, 360.0, 252.0, "Paste Attributes") else {
+            self.ui.set_paste_attributes_open(false);
+            return;
+        };
+        ui.painter().text(
+            pos2(inner.left(), inner.top() + 32.0),
+            Align2::LEFT_CENTER,
+            "From the copied clip onto the selected clips:",
+            theme::font(12.0),
+            theme::TEXT,
+        );
+        let mut boxes = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
+            pos2(inner.left(), inner.top() + 46.0),
+            pos2(inner.right(), inner.bottom() - 38.0),
+        )));
+        let rows: [Toggle; 4] = [
+            (
+                "Motion (position, scale, rotation, opacity)",
+                |s| s.get_paste_attributes_motion(),
+                |s, v| s.set_paste_attributes_motion(v),
+            ),
+            (
+                "Keyframes (replace the clip's own)",
+                |s| s.get_paste_attributes_keyframes(),
+                |s, v| s.set_paste_attributes_keyframes(v),
+            ),
+            (
+                "Speed",
+                |s| s.get_paste_attributes_speed(),
+                |s, v| s.set_paste_attributes_speed(v),
+            ),
+            (
+                "Audio fades",
+                |s| s.get_paste_attributes_fades(),
+                |s, v| s.set_paste_attributes_fades(v),
+            ),
+        ];
+        let mut any = false;
+        for (label, get, set) in rows {
+            let mut value = get(&self.ui);
+            if boxes.checkbox(&mut value, label).changed() {
+                set(&self.ui, value);
+            }
+            any |= value;
+        }
+        let (cancel, ok) = self.dialog_buttons(ui, inner, any);
+        if cancel {
+            self.ui.set_paste_attributes_open(false);
+        } else if ok {
+            self.ui
+                .invoke_command_invoked("edit.paste_attributes_apply".into());
+        }
+    }
+}

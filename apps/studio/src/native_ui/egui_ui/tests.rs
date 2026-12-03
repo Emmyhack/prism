@@ -4,7 +4,7 @@
 use super::offscreen::{Offscreen, snapshot};
 use super::{Studio, icons::Icons, theme};
 use crate::native_ui::project_edit::bind_editor_callbacks;
-use crate::native_ui::toolkit::{self, SharedString};
+use crate::native_ui::toolkit::{self, Model, SharedString};
 use crate::native_ui::{NativeExportRuntime, PrismStudio, RecentProjectItem};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -241,6 +241,92 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
     assert!(
         studio.ui.get_feedback().is_empty(),
         "Dismiss clears feedback"
+    );
+    Ok(())
+}
+
+fn key(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+#[test]
+fn commands_filters_as_you_type_and_runs_the_chosen_action() -> TestResult {
+    let studio = studio()?;
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&ran);
+    studio
+        .ui
+        .on_palette_run(move |id: SharedString| sink.borrow_mut().push(id.to_string()));
+    studio.open_palette();
+    let all = studio.ui.get_command_items().row_count();
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "COMMANDS");
+    // Typing goes to the search field, which has focus when Commands opens.
+    screen.frame(vec![egui::Event::Text("save".into())], |ui| studio.draw(ui))?;
+    let matches = studio.ui.get_command_items().row_count();
+    assert!(matches > 0 && matches < all, "{matches} of {all}");
+    let second = studio
+        .ui
+        .get_command_items()
+        .row_data(1)
+        .map(|item| item.id.to_string());
+    screen.frame(vec![key(egui::Key::ArrowDown)], |ui| studio.draw(ui))?;
+    assert_eq!(studio.ui.get_palette_index(), 1);
+    screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
+    assert_eq!(ran.borrow().first().cloned(), second);
+    // Clicking outside closes it.
+    click(&mut screen, &studio, 60.0, 600.0)?;
+    assert!(!studio.ui.get_palette_open());
+    Ok(())
+}
+
+#[test]
+fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    studio.ui.set_speed_dialog_open(true);
+    studio.ui.set_speed_dialog_speed("100%".into());
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "SPEED_DIALOG");
+    // Speed has focus: typing replaces nothing but appends; Return applies.
+    screen.frame(vec![key(egui::Key::Backspace)], |ui| studio.draw(ui))?;
+    screen.frame(vec![egui::Event::Text("5".into())], |ui| studio.draw(ui))?;
+    assert_eq!(studio.ui.get_speed_dialog_speed().as_str(), "1005");
+    assert!(!studio.ui.get_speed_dialog_by_duration());
+    screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
+    assert_eq!(commands.borrow().as_slice(), ["clip.speed_apply"]);
+    click(&mut screen, &studio, 760.0, 325.0)?;
+    assert!(!studio.ui.get_speed_dialog_open(), "Cancel closes it");
+
+    // Every attribute starts ticked, as in Slint; with none ticked OK is off.
+    studio.ui.set_paste_attributes_open(true);
+    studio.ui.set_paste_attributes_motion(false);
+    studio.ui.set_paste_attributes_keyframes(false);
+    studio.ui.set_paste_attributes_speed(false);
+    studio.ui.set_paste_attributes_fades(false);
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "PASTE_ATTRIBUTES");
+    click(&mut screen, &studio, 842.0, 341.0)?;
+    assert_eq!(commands.borrow().len(), 1, "OK is off with nothing ticked");
+    click(&mut screen, &studio, 566.0, 192.0)?;
+    assert!(studio.ui.get_paste_attributes_motion());
+    click(&mut screen, &studio, 842.0, 341.0)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("edit.paste_attributes_apply")
+    );
+    click(&mut screen, &studio, 100.0, 600.0)?;
+    assert!(
+        !studio.ui.get_paste_attributes_open(),
+        "the backdrop cancels"
     );
     Ok(())
 }
