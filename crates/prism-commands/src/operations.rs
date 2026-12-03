@@ -418,6 +418,37 @@ pub(super) fn set_track_locked(
     Ok(Event::TrackLockChanged { track_id, locked })
 }
 
+/// Points a clip at other media and a new source start; everything else
+/// about the clip stays.
+pub(super) fn set_clip_source(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    media_id: MediaAssetId,
+    source_start: RationalTime,
+) -> Result<Event, CommandError> {
+    if !project.media.contains_key(&media_id) {
+        return Err(CommandError::MediaNotFound);
+    }
+    if !source_start.is_non_negative() {
+        return Err(CommandError::InvalidTime {
+            field: "source_start",
+            constraint: "non-negative",
+        });
+    }
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    let clip = track
+        .clips
+        .iter_mut()
+        .find(|clip| clip.id == clip_id)
+        .ok_or(CommandError::ClipNotFound)?;
+    clip.media_id = media_id;
+    clip.source_start = source_start;
+    Ok(Event::ClipSourceChanged { id: clip_id })
+}
+
 /// Holds a video clip on a source frame, or releases it.
 pub(super) fn set_clip_hold(
     project: &mut Project,
