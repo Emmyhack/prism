@@ -4470,6 +4470,7 @@ dependencies = [
  "prism-render",
  "prism-script",
  "prism-timeline",
+ "resvg",
  "rfd",
  "serde",
  "serde_json",

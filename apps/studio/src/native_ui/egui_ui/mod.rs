@@ -1,0 +1,117 @@
+//! The egui front end (`docs/decisions/ADR-015-egui.md`), built with
+//! `--no-default-features --features egui-ui`. It draws `PrismStudio`'s state
+//! and calls its callbacks, as the Slint component did; the runtime polls
+//! background work once per frame. Screens are ported one at a time; until
+//! a screen is ported it shows a placeholder.
+
+mod header;
+mod home;
+mod icons;
+mod keyboard;
+#[cfg(test)]
+mod offscreen;
+#[cfg(test)]
+mod tests;
+mod theme;
+mod widgets;
+
+use super::toolkit::PlatformError;
+use super::{NativeExportRuntime, PrismStudio};
+use std::rc::Rc;
+use std::time::Duration;
+
+/// The window: Studio's state, its runtime and the drawing resources.
+struct Studio {
+    ui: PrismStudio,
+    runtime: Rc<NativeExportRuntime>,
+    icons: icons::Icons,
+}
+
+impl Studio {
+    /// Opens Commands with an empty search, as the Slint `open-palette`.
+    fn open_palette(&self) {
+        self.ui.set_palette_open(true);
+        self.ui.set_palette_query("".into());
+        self.ui.invoke_palette_filter();
+    }
+
+    /// Shows a Project group tab in the Edit workspace, as `show-browser`.
+    fn show_browser(&self, tab: &str) {
+        self.ui.set_active_workspace("EDIT".into());
+        self.ui.set_browser_tab(tab.into());
+    }
+
+    fn not_yet_ported(ui: &egui::Ui, name: &str) {
+        ui.painter().text(
+            ui.max_rect().center(),
+            egui::Align2::CENTER_CENTER,
+            format!("The {name} workspace is being moved to the new interface."),
+            theme::font(13.0),
+            theme::TEXT_DIM,
+        );
+    }
+}
+
+impl eframe::App for Studio {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let rect = ctx.content_rect();
+        let scale = ctx.pixels_per_point();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        self.ui.window().set_size(
+            super::toolkit_plain::PhysicalSize {
+                width: (rect.width() * scale).round() as u32,
+                height: (rect.height() * scale).round() as u32,
+            },
+            scale,
+        );
+        self.keyboard(ctx);
+        self.runtime.poll(&self.ui);
+        ctx.request_repaint_after(Duration::from_millis(50));
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+impl Studio {
+    /// Draws the whole window into `ui`.
+    fn draw(&self, ui: &mut egui::Ui) {
+        egui::Panel::top("header")
+            .exact_size(header::HEIGHT)
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| self.header(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme::GUTTER))
+            .show(ui, |ui| match self.ui.get_active_workspace().as_str() {
+                "HOME" => self.home(ui),
+                "IMPORT" => Self::not_yet_ported(ui, "Import"),
+                "EXPORT" => Self::not_yet_ported(ui, "Export"),
+                _ => Self::not_yet_ported(ui, "Edit"),
+            });
+    }
+}
+
+/// Opens the Studio window and runs until it closes.
+pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(), PlatformError> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Prism Studio — Edit with perspective")
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([1100.0, 720.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Prism Studio",
+        options,
+        Box::new(move |creation| {
+            theme::install(&creation.egui_ctx);
+            Ok(Box::new(Studio {
+                ui,
+                runtime,
+                icons: icons::Icons::default(),
+            }))
+        }),
+    )
+    .map_err(|error| PlatformError(error.to_string()))
+}

@@ -738,6 +738,6 @@ fn run_event_loop(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
 /// Runs the egui front end (`docs/decisions/ADR-015-egui.md`).
 #[cfg(feature = "egui-ui")]
 fn run_event_loop(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(), NativeUiError> {
-    super::egui_app::run(ui, runtime)?;
+    super::egui_ui::run(ui, runtime)?;
     Ok(())
 }

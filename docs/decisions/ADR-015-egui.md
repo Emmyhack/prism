@@ -47,8 +47,17 @@ each, keeping Studio working on `main` throughout:
   window with the workspace bar, the recent-projects list on Home and the
   status line; other workspaces show a placeholder. Tests that drive the
   Slint offscreen window build only in the Slint build until stage 3 moves
-  them. `PRISM_EGUI_SCREENSHOT=<file.ppm>` (with `PRISM_EGUI_WORKSPACE`)
-  saves a capture of the egui window and quits, for checking screens.
+  them.
+
+- Stage 3, Home (done): the header (Prism mark, Home, Import / Edit /
+  Export tabs, project name, Commands, Workspaces menu, Progress) and Home
+  (New, Open, Continue, autosave recovery, the filterable recent table) are
+  drawn in egui as in Slint, with Studio's SVG icons rasterized by resvg
+  (already shipped inside Slint) and no attribution. The window's keyboard
+  handling is ported. `egui_ui/offscreen.rs` renders the interface into a
+  wgpu texture with no window, so tests click real pointer positions and
+  check pixels (`PRISM_UI_SNAPSHOTS` saves `<name>-egui.ppm`), as the Slint
+  software renderer allowed.
 
 ## Consequences
 
