@@ -128,7 +128,12 @@ export function reframe(options: ReframeOptions): Reframed {
       incomingClip: mapped(transition.incomingClip), duration: transition.duration, alignment: transition.alignment, kind: "dissolve",
     });
   }
-  for (const marker of source.markers) operations.push({ type: "addMarker", sequenceId, id: newId(), time: marker.time, label: marker.label });
+  for (const marker of source.markers) {
+    const id = newId();
+    operations.push({ type: "addMarker", sequenceId, id, time: marker.time, label: marker.label });
+    // Keep the marker's colour; amber is the default and needs nothing.
+    if (marker.color && marker.color !== "amber") operations.push({ type: "setMarkerColor", markerId: id, color: marker.color });
+  }
   for (const title of source.titles) operations.push({ type: "addTitle", sequenceId, title: { ...title, id: newId() } });
   if (source.masterGain !== 1) operations.push({ type: "setMasterGain", sequenceId, gain: source.masterGain });
   for (const trackId of lockedTracks) operations.push({ type: "setTrackLocked", sequenceId, trackId, locked: true });

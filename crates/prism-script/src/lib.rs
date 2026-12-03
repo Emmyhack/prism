@@ -482,4 +482,6 @@ pub use title_dtos::{
 };
 
 #[cfg(test)]
+mod marker_tests;
+#[cfg(test)]
 mod tests;

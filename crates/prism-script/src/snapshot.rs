@@ -56,6 +56,8 @@ pub struct ClipMarkerSnapshotDto {
     pub time: RationalTimeDto,
     /// Label.
     pub label: String,
+    /// Colour.
+    pub color: super::marker_dtos::MarkerColorDto,
 }
 
 /// One sequence.
@@ -160,6 +162,8 @@ pub struct MarkerSnapshotDto {
     pub time: RationalTimeDto,
     /// Label.
     pub label: String,
+    /// Colour.
+    pub color: super::marker_dtos::MarkerColorDto,
 }
 
 /// One dissolve between adjacent video clips.
@@ -306,6 +310,7 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                 id: marker.id.as_uuid(),
                 time: time(marker.time),
                 label: marker.label.clone(),
+                color: project.marker_color(marker.id).into(),
             })
             .collect(),
         titles: sequence.titles.iter().map(title_dto).collect(),
@@ -360,6 +365,7 @@ impl From<&Project> for ProjectSnapshotDto {
                             id: marker.id.as_uuid(),
                             time: time(marker.time),
                             label: marker.label.clone(),
+                            color: project.marker_color(marker.id).into(),
                         })
                         .collect(),
                 })

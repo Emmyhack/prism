@@ -4,6 +4,7 @@
 use super::protocol::{ProtocolError, RationalTimeDto};
 use super::{Command, Deserialize, MarkerId, MediaAssetId, Serialize, Uuid};
 use prism_commands::SourceMarkerCommand;
+use prism_project::MarkerColor;
 
 /// The `addClipMarker` operation: marks a media file at an exact source time.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -62,5 +63,77 @@ impl DeleteClipMarkerDto {
         Command::SourceMarker(SourceMarkerCommand::Delete {
             marker_id: MarkerId::from_uuid(self.marker_id),
         })
+    }
+}
+
+/// A marker colour on the wire: `"amber"` (the default), `"red"`, `"rose"`,
+/// `"violet"`, `"blue"`, `"cyan"`, `"green"` or `"yellow"`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MarkerColorDto {
+    /// The default.
+    Amber,
+    /// Red.
+    Red,
+    /// Rose.
+    Rose,
+    /// Violet.
+    Violet,
+    /// Blue.
+    Blue,
+    /// Cyan.
+    Cyan,
+    /// Green.
+    Green,
+    /// Yellow.
+    Yellow,
+}
+
+impl From<MarkerColorDto> for MarkerColor {
+    fn from(value: MarkerColorDto) -> Self {
+        match value {
+            MarkerColorDto::Amber => Self::Amber,
+            MarkerColorDto::Red => Self::Red,
+            MarkerColorDto::Rose => Self::Rose,
+            MarkerColorDto::Violet => Self::Violet,
+            MarkerColorDto::Blue => Self::Blue,
+            MarkerColorDto::Cyan => Self::Cyan,
+            MarkerColorDto::Green => Self::Green,
+            MarkerColorDto::Yellow => Self::Yellow,
+        }
+    }
+}
+
+impl From<MarkerColor> for MarkerColorDto {
+    fn from(value: MarkerColor) -> Self {
+        match value {
+            MarkerColor::Amber => Self::Amber,
+            MarkerColor::Red => Self::Red,
+            MarkerColor::Rose => Self::Rose,
+            MarkerColor::Violet => Self::Violet,
+            MarkerColor::Blue => Self::Blue,
+            MarkerColor::Cyan => Self::Cyan,
+            MarkerColor::Green => Self::Green,
+            MarkerColor::Yellow => Self::Yellow,
+        }
+    }
+}
+
+/// The `setMarkerColor` operation: colours a sequence or clip marker.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkerColorChangeDto {
+    /// Marker to colour (sequence or clip marker).
+    pub marker_id: Uuid,
+    /// New colour.
+    pub color: MarkerColorDto,
+}
+
+impl MarkerColorChangeDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::SetMarkerColor {
+            marker_id: MarkerId::from_uuid(self.marker_id),
+            color: self.color.into(),
+        }
     }
 }
