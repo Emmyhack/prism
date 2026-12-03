@@ -1,0 +1,266 @@
+//! `SubRip` (`.srt`) captions: reading into [`Caption`]s and writing them back.
+//!
+//! Reading accepts Windows line endings, a byte-order mark, `.` or `,` before
+//! the milliseconds and position hints after the timing line. Times are exact
+//! milliseconds. A malformed cue, an end not after its start, empty text or
+//! overlapping cues are refused with the cue and line named. Writing numbers
+//! cues from 1 and rounds times to the nearest millisecond.
+
+use super::Caption;
+use prism_core::CaptionId;
+use prism_timeline::RationalTime;
+use std::fmt;
+use std::fmt::Write as _;
+
+/// Why an SRT file could not be read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SrtError {
+    /// 1-based line where the problem was found.
+    pub line: usize,
+    /// What is wrong.
+    pub reason: String,
+}
+
+impl fmt::Display for SrtError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "line {}: {}", self.line, self.reason)
+    }
+}
+
+impl std::error::Error for SrtError {}
+
+fn error(line: usize, reason: impl Into<String>) -> SrtError {
+    SrtError {
+        line,
+        reason: reason.into(),
+    }
+}
+
+/// Parses `HH:MM:SS,mmm` (or `.mmm`) into exact milliseconds.
+fn parse_time(text: &str) -> Option<RationalTime> {
+    let (clock, millis) = text.trim().split_once([',', '.'])?;
+    let mut parts = clock.split(':');
+    let (hours, minutes, seconds) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || millis.is_empty() || millis.len() > 3 {
+        return None;
+    }
+    let number = |part: &str| -> Option<i64> {
+        (!part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+            .then(|| part.parse().ok())
+            .flatten()
+    };
+    let (hours, minutes, seconds) = (number(hours)?, number(minutes)?, number(seconds)?);
+    if minutes >= 60 || seconds >= 60 {
+        return None;
+    }
+    // "5" after the comma is 500 ms, "05" is 50 ms.
+    let millis = number(&format!("{millis:0<3}"))?;
+    let total = ((hours * 60 + minutes) * 60 + seconds)
+        .checked_mul(1_000)?
+        .checked_add(millis)?;
+    RationalTime::new(total, 1_000).ok()
+}
+
+/// Reads an SRT file's text into captions in time order, with new IDs.
+///
+/// # Errors
+///
+/// Returns [`SrtError`] naming the line of the first malformed cue, or of a
+/// cue that overlaps the one before it.
+pub fn read_srt(text: &str) -> Result<Vec<Caption>, SrtError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .collect();
+    let mut captions: Vec<(usize, Caption)> = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        if lines[index].trim().is_empty() {
+            index += 1;
+            continue;
+        }
+        let start_line = index + 1;
+        // An optional cue number, then the timing line.
+        if !lines[index].contains("-->") {
+            index += 1;
+        }
+        let timing = lines
+            .get(index)
+            .filter(|line| line.contains("-->"))
+            .ok_or_else(|| {
+                error(
+                    start_line,
+                    "expected a timing line like 00:00:01,000 --> 00:00:02,000",
+                )
+            })?;
+        let timing_line = index + 1;
+        let (from, rest) = timing
+            .split_once("-->")
+            .ok_or_else(|| error(timing_line, "expected -->"))?;
+        let to = rest.split_whitespace().next().unwrap_or("");
+        let start = parse_time(from)
+            .ok_or_else(|| error(timing_line, format!("bad start time {:?}", from.trim())))?;
+        let end =
+            parse_time(to).ok_or_else(|| error(timing_line, format!("bad end time {to:?}")))?;
+        let duration = end
+            .checked_sub(start)
+            .ok()
+            .filter(|duration| duration.is_positive())
+            .ok_or_else(|| error(timing_line, "the end must be after the start"))?;
+        index += 1;
+        let mut text_lines = Vec::new();
+        while index < lines.len() && !lines[index].trim().is_empty() {
+            text_lines.push(lines[index].trim());
+            index += 1;
+        }
+        if text_lines.is_empty() {
+            return Err(error(timing_line, "the cue has no text"));
+        }
+        captions.push((
+            timing_line,
+            Caption {
+                id: CaptionId::new(),
+                start,
+                duration,
+                text: text_lines.join("\n"),
+            },
+        ));
+    }
+    captions.sort_by_key(|(_, caption)| caption.start);
+    for pair in captions.windows(2) {
+        let (_, previous) = &pair[0];
+        let (line, next) = &pair[1];
+        if previous.end().is_ok_and(|end| next.start < end) {
+            return Err(error(*line, "this cue overlaps the one before it"));
+        }
+    }
+    Ok(captions.into_iter().map(|(_, caption)| caption).collect())
+}
+
+/// Exact time to `HH:MM:SS,mmm`, rounded to the nearest millisecond.
+fn format_time(time: RationalTime) -> String {
+    let millis = (time.as_seconds_f64() * 1_000.0).round().max(0.0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let millis = millis as u64;
+    format!(
+        "{:02}:{:02}:{:02},{:03}",
+        millis / 3_600_000,
+        millis / 60_000 % 60,
+        millis / 1_000 % 60,
+        millis % 1_000
+    )
+}
+
+/// Writes captions as SRT text, numbered from 1 in time order.
+#[must_use]
+pub fn write_srt(captions: &[Caption]) -> String {
+    let mut sorted: Vec<&Caption> = captions.iter().collect();
+    sorted.sort_by_key(|caption| caption.start);
+    let mut out = String::new();
+    for (number, caption) in sorted.iter().enumerate() {
+        let end = caption.end().unwrap_or(caption.start);
+        let _ = write!(
+            out,
+            "{}\n{} --> {}\n{}\n\n",
+            number + 1,
+            format_time(caption.start),
+            format_time(end),
+            caption.text
+        );
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms(value: i64) -> RationalTime {
+        RationalTime::new(value, 1_000).unwrap_or(RationalTime::ZERO)
+    }
+
+    #[test]
+    fn reads_and_writes_srt_round_trip() -> Result<(), SrtError> {
+        let text = "\u{feff}1\r\n00:00:01,000 --> 00:00:02,500\r\nHello\r\nthere\r\n\r\n2\r\n00:00:03.25 --> 00:00:04,000 X1:10 Y1:20\r\nAgain\r\n";
+        let captions = read_srt(text)?;
+        assert_eq!(captions.len(), 2);
+        assert_eq!(
+            (captions[0].start, captions[0].duration),
+            (ms(1_000), ms(1_500))
+        );
+        assert_eq!(captions[0].text, "Hello\nthere");
+        assert_eq!(
+            (captions[1].start, captions[1].duration),
+            (ms(3_250), ms(750))
+        );
+        let written = write_srt(&captions);
+        assert_eq!(
+            written,
+            "1\n00:00:01,000 --> 00:00:02,500\nHello\nthere\n\n2\n00:00:03,250 --> 00:00:04,000\nAgain\n\n"
+        );
+        let again = read_srt(&written)?;
+        assert_eq!(
+            again
+                .iter()
+                .map(|c| (c.start, c.duration, c.text.clone()))
+                .collect::<Vec<_>>(),
+            captions
+                .iter()
+                .map(|c| (c.start, c.duration, c.text.clone()))
+                .collect::<Vec<_>>()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cue_numbers_are_optional_and_cues_are_sorted() -> Result<(), SrtError> {
+        let text = "00:00:05,000 --> 00:00:06,000\nLater\n\n00:00:01,000 --> 00:00:02,000\nFirst\n";
+        let captions = read_srt(text)?;
+        assert_eq!(captions[0].text, "First");
+        assert_eq!(captions[1].text, "Later");
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_cues_name_their_line() {
+        let cases = [
+            ("1\nnot a timing line\nText\n", 1, "expected a timing line"),
+            (
+                "1\n00:00:01,000 --> 00:61:00,000\nText\n",
+                2,
+                "bad end time",
+            ),
+            (
+                "1\n00:00:02,000 --> 00:00:01,000\nText\n",
+                2,
+                "after the start",
+            ),
+            ("1\n00:00:01,000 --> 00:00:02,000\n\n", 2, "no text"),
+            (
+                "1\n00:00:01,000 --> 00:00:03,000\nA\n\n2\n00:00:02,000 --> 00:00:04,000\nB\n",
+                6,
+                "overlaps",
+            ),
+        ];
+        for (text, line, reason) in cases {
+            let result = read_srt(text);
+            assert!(result.is_err(), "{text:?} should be refused");
+            if let Err(error) = result {
+                assert_eq!(error.line, line, "{text:?}: {error}");
+                assert!(error.reason.contains(reason), "{text:?}: {error}");
+            }
+        }
+    }
+
+    #[test]
+    fn writing_rounds_to_milliseconds() {
+        let caption = Caption {
+            id: CaptionId::new(),
+            start: RationalTime::new(1, 3).unwrap_or(RationalTime::ZERO),
+            duration: RationalTime::from_integer(1),
+            text: "Third".to_owned(),
+        };
+        assert!(write_srt(&[caption]).starts_with("1\n00:00:00,333 --> 00:00:01,333\n"));
+    }
+}

@@ -7,6 +7,7 @@ mod links;
 mod multicam;
 mod snapping;
 mod source_markers;
+mod srt;
 mod sync_lock;
 mod titles;
 
@@ -16,6 +17,7 @@ pub use links::{ClipLink, ClipLinkViolation};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 pub use source_markers::SourceMarker;
+pub use srt::{SrtError, read_srt, write_srt};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{
