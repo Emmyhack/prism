@@ -84,6 +84,22 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "Marks the selected clip (Timeline) or the source (Source monitor); otherwise a sequence marker",
         ),
         binding(
+            "m",
+            false,
+            true,
+            "Next marker",
+            C("playback.next_marker"),
+            "Jump to the sequence marker after the playhead",
+        ),
+        binding(
+            "m",
+            true,
+            true,
+            "Previous marker",
+            C("playback.previous_marker"),
+            "Jump to the sequence marker before the playhead",
+        ),
+        binding(
             "Space",
             false,
             false,
@@ -580,6 +596,16 @@ mod tests {
             assert_eq!(
                 resolve("v", true, true, false, premiere),
                 Some(Target::Command("timeline.paste_insert"))
+            );
+        }
+        for premiere in [true, false] {
+            assert_eq!(
+                resolve("M", false, true, false, premiere),
+                Some(Target::Command("playback.next_marker"))
+            );
+            assert_eq!(
+                resolve("m", true, true, false, premiere),
+                Some(Target::Command("playback.previous_marker"))
             );
         }
         assert!(resolve("n", false, false, true, true).is_none());

@@ -688,3 +688,23 @@ needed):
 Order of work, one PR each: (1) model, storage and engine command; (2)
 export; (3) Program preview and playback; (4) Studio (an Effects browser and
 the stack in Effect Controls); (5) scripting.
+
+## Marker navigation and colours
+
+Decided 2026-12-03, by default (no new choice needed from the user).
+
+1. **Which markers navigation visits.** Go to Next Marker (Shift+M) and Go
+   to Previous Marker (Ctrl/Cmd+Shift+M), also in the Markers menu and
+   Commands, move the playhead to the nearest sequence marker strictly after
+   or before it and select that marker in the Markers panel. Clip markers
+   are not visited, as in other editors when the Timeline has focus; the
+   Source monitor has no marker navigation yet. With no marker that way, the
+   playhead stays and Studio says so. Markers at the same time go to the
+   first one in the list.
+2. **Colours.** Sequence and clip markers will get a colour from a small
+   fixed set, defaulting to the current marker colour, saved in projects and
+   set through an undoable engine command.
+
+Order of work, one PR each: (1) navigation in Studio; (2) colours in the
+model, storage, engine and Studio; (3) colours in the scripting protocol and
+SDKs.
