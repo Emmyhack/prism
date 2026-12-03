@@ -85,6 +85,11 @@ each, keeping Studio working on `main` throughout:
   Opacity, Crop, the effect stack, Volume and the waveform; Time, Keyframes,
   Clip, Linked Audio and Video, Precision Edits; title text, appearance and
   time; the source range and media and proxies.
+- Stage 3, Mixer, Scopes and Keyboard Shortcuts (done): mixer strips (pan,
+  mute, solo, centre, ±1 dB, gain, meters with peak hold) and the mix strip;
+  histogram, waveform and vectorscope with the Program overlay toggle; the
+  keyboard layout choice and shortcut search. Meters and the scope plot are
+  shared painters for the Program monitor and Audio Meters to come.
 
 ## Consequences
 

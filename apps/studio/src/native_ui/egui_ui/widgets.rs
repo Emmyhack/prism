@@ -125,9 +125,15 @@ impl<'a> Action<'a> {
         self.paint(ui, icons, rect, response)
     }
 
-    /// Draws the button in `rect`.
+    /// Draws the button in `rect`, without moving the layout cursor.
     pub(super) fn show_at(self, ui: &mut Ui, icons: &Icons, rect: Rect) -> Response {
-        let response = ui.allocate_rect(rect, self.sense());
+        let id = ui.id().with((
+            "action",
+            self.label,
+            rect.min.x.to_bits(),
+            rect.min.y.to_bits(),
+        ));
+        let response = ui.interact(rect, id, self.sense());
         self.paint(ui, icons, rect, response)
     }
 

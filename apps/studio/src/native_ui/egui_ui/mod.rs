@@ -15,6 +15,8 @@ mod icons;
 mod import;
 mod keyboard;
 mod media_grid;
+mod meters;
+mod mixer;
 #[cfg(test)]
 mod offscreen;
 mod overlays;

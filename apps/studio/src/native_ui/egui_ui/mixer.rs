@@ -1,0 +1,291 @@
+//! The Audio Track Mixer, Scopes and Keyboard Shortcuts panels of the Source
+//! group, as in Slint: one vertical strip per audio track then the mix;
+//! histogram, waveform or vectorscope of the Program picture; the keyboard
+//! layout and a searchable shortcut list.
+
+use super::meters::{scope_plot, vertical_meter};
+use super::property_list::{note, value_field};
+use super::widgets::{Action, field, text_elided};
+use super::{Studio, theme};
+use crate::native_ui::MixerTrackItem;
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
+
+const STRIP: f32 = 96.0;
+
+impl Studio {
+    fn mixer_action(&self, row: i32, action: &str, value: &str) {
+        self.ui
+            .invoke_mixer_action(row, action.into(), value.into());
+    }
+
+    pub(super) fn mixer(&self, ui: &mut Ui, body: Rect) {
+        let tracks = self.ui.get_mixer_tracks();
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(6.0)));
+        egui::ScrollArea::horizontal()
+            .auto_shrink(false)
+            .show(&mut ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let height = ui.available_height();
+                    if tracks.row_count() == 0 {
+                        ui.allocate_ui(vec2(220.0, 40.0), |ui| {
+                            note(
+                                ui,
+                                "Add an audio track to mix it here.",
+                                11.0,
+                                theme::TEXT_DIM,
+                            );
+                        });
+                    }
+                    for (row, track) in tracks.iter().enumerate() {
+                        let (rect, _) = ui.allocate_exact_size(vec2(STRIP, height), Sense::hover());
+                        self.track_strip(ui, rect, i32::try_from(row).unwrap_or(-1), &track);
+                    }
+                    let (rect, _) = ui.allocate_exact_size(vec2(STRIP, height), Sense::hover());
+                    self.mix_strip(ui, rect);
+                });
+            });
+    }
+
+    fn track_strip(&self, ui: &mut Ui, rect: Rect, row: i32, track: &MixerTrackItem) {
+        ui.painter().rect_filled(rect, 2.0, theme::SUNKEN);
+        let inner = rect.shrink(5.0);
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            Rect::from_min_size(inner.min + vec2(x, y), vec2(w, h))
+        };
+        // Pan: L, value, R.
+        if Action::new("L")
+            .hint("Pan 10% left")
+            .quiet()
+            .show_at(ui, &self.icons, at(0.0, 0.0, 20.0, 22.0))
+            .clicked()
+        {
+            self.mixer_action(row, "pan-step", "-0.1");
+        }
+        let mut pan = ui.new_child(egui::UiBuilder::new().max_rect(at(
+            21.0,
+            0.0,
+            inner.width() - 42.0,
+            22.0,
+        )));
+        let edit = value_field(&mut pan, &format!("pan-{row}"), &track.pan, true);
+        if edit.accepted {
+            self.mixer_action(row, "pan", &edit.text.unwrap_or_default());
+        }
+        if Action::new("R")
+            .hint("Pan 10% right")
+            .quiet()
+            .show_at(ui, &self.icons, at(inner.width() - 20.0, 0.0, 20.0, 22.0))
+            .clicked()
+        {
+            self.mixer_action(row, "pan-step", "0.1");
+        }
+        // Mute, solo, centre.
+        let left = (inner.width() - 76.0) / 2.0;
+        let mute_hint = if track.muted {
+            "Unmute track"
+        } else {
+            "Mute track"
+        };
+        let solo_hint = if track.solo {
+            "Stop soloing this track"
+        } else {
+            "Solo this track"
+        };
+        if Action::new("M")
+            .hint(mute_hint)
+            .active(track.muted)
+            .show_at(ui, &self.icons, at(left, 26.0, 24.0, 22.0))
+            .clicked()
+        {
+            self.mixer_action(row, "mute", "");
+        }
+        if Action::new("S")
+            .hint(solo_hint)
+            .active(track.solo)
+            .show_at(ui, &self.icons, at(left + 26.0, 26.0, 24.0, 22.0))
+            .clicked()
+        {
+            self.mixer_action(row, "solo", "");
+        }
+        if Action::new("C")
+            .hint("Pan to centre")
+            .show_at(ui, &self.icons, at(left + 52.0, 26.0, 24.0, 22.0))
+            .clicked()
+        {
+            self.mixer_action(row, "pan", "C");
+        }
+        self.fader(
+            ui,
+            Rect::from_min_max(inner.min + vec2(0.0, 52.0), inner.max - vec2(0.0, 48.0)),
+            row,
+            (track.level, track.hold, track.clipped),
+            ("Raise gain by 1 dB", "Lower gain by 1 dB"),
+        );
+        self.gain_and_name(ui, inner, row, &track.gain_db, &track.name);
+    }
+
+    fn mix_strip(&self, ui: &mut Ui, rect: Rect) {
+        ui.painter().rect_filled(rect, 2.0, theme::RAISED);
+        let inner = rect.shrink(5.0);
+        let meter = (
+            self.ui.get_master_level(),
+            self.ui.get_master_hold(),
+            self.ui.get_master_clipped(),
+        );
+        self.fader(
+            ui,
+            Rect::from_min_max(inner.min + vec2(0.0, 52.0), inner.max - vec2(0.0, 48.0)),
+            -1,
+            meter,
+            ("Raise the mix by 1 dB", "Lower the mix by 1 dB"),
+        );
+        self.gain_and_name(ui, inner, -1, &self.ui.get_master_gain_db(), "Mix");
+    }
+
+    /// The meter with +1 dB above and −1 dB below beside it.
+    fn fader(
+        &self,
+        ui: &mut Ui,
+        rect: Rect,
+        row: i32,
+        (level, hold, clipped): (f32, f32, bool),
+        (up, down): (&str, &str),
+    ) {
+        let left = rect.center().x - 22.5;
+        vertical_meter(
+            ui.painter(),
+            Rect::from_min_size(pos2(left, rect.top()), vec2(9.0, rect.height())),
+            level,
+            hold,
+            clipped,
+        );
+        if Action::new("+1")
+            .hint(up)
+            .quiet()
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(pos2(left + 15.0, rect.top()), vec2(30.0, 24.0)),
+            )
+            .clicked()
+        {
+            self.mixer_action(row, "gain-step", "1");
+        }
+        if Action::new("−1")
+            .hint(down)
+            .quiet()
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(pos2(left + 15.0, rect.bottom() - 24.0), vec2(30.0, 24.0)),
+            )
+            .clicked()
+        {
+            self.mixer_action(row, "gain-step", "-1");
+        }
+    }
+
+    fn gain_and_name(&self, ui: &mut Ui, inner: Rect, row: i32, gain: &str, name: &str) {
+        let mut slot = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(
+            pos2(inner.left(), inner.bottom() - 44.0),
+            vec2(inner.width(), 22.0),
+        )));
+        let edit = value_field(&mut slot, &format!("gain-{row}"), gain, true);
+        if edit.accepted {
+            self.mixer_action(row, "gain", &edit.text.unwrap_or_default());
+        }
+        ui.painter().text(
+            pos2(inner.center().x, inner.bottom() - 9.0),
+            Align2::CENTER_CENTER,
+            name,
+            theme::font(12.0),
+            theme::TEXT_STRONG,
+        );
+    }
+
+    pub(super) fn scopes(&self, ui: &mut Ui, body: Rect) {
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
+        egui::ScrollArea::vertical().auto_shrink(false).show(&mut ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            let mode = self.ui.get_program_scope_mode();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (index, (label, hint)) in (0..).zip([("Histogram", "Luma histogram"), ("Waveform", "Luma waveform"), ("Vectorscope", "Chroma vectorscope")]) {
+                    if Action::new(label).hint(hint).quiet().active(mode == index).height(26.0).show(ui, &self.icons).clicked() {
+                        self.ui.set_program_scope_mode(index);
+                    }
+                }
+                ui.add_space(12.0);
+                let overlay = self.ui.get_show_monitor_scope();
+                if Action::new("Overlay on Program").quiet().active(overlay).height(26.0).show(ui, &self.icons).clicked() {
+                    self.ui.set_show_monitor_scope(!overlay);
+                }
+            });
+            let (plot, _) = ui.allocate_exact_size(vec2(ui.available_width(), 200.0), Sense::hover());
+            ui.painter().rect_filled(plot, 0.0, egui::Color32::from_rgb(0x10, 0x13, 0x19));
+            let has_frame = self.ui.get_has_program_frame();
+            if has_frame {
+                let histogram: Vec<f32> = self.ui.get_program_luma_scope().iter().collect();
+                let waveform: Vec<_> = self.ui.get_program_luma_waveform().iter().collect();
+                let chroma: Vec<f32> = self.ui.get_program_vectorscope().iter().collect();
+                scope_plot(ui.painter(), plot.shrink(6.0), mode, &histogram, &waveform, &chroma);
+            } else {
+                ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::TEXT_FAINT);
+            }
+            let explain = match mode {
+                0 => "Luma histogram, 0 (left) to 255 (right). Red edge bins flag samples near black or white.",
+                1 => "Luma waveform: image position left to right, luma 0 to 255 bottom to top. Red guides mark 16 and 235.",
+                _ => "Chroma vectorscope: neutral at the centre, Cb across, Cr up. A coarse view of colour spread.",
+            };
+            note(ui, explain, 11.0, theme::TEXT_DIM);
+            let sampled = if has_frame {
+                format!("Decoded preview · {}. ", if self.ui.get_playing() { "sampled during playback" } else { "paused frame" })
+            } else {
+                String::new()
+            };
+            note(ui, &format!("{sampled}Measures sampled 8-bit preview pixels; not a calibrated broadcast or HDR check."), 10.0, theme::TEXT_FAINT);
+        });
+    }
+
+    pub(super) fn shortcuts(&self, ui: &mut Ui, body: Rect) {
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
+        egui::ScrollArea::vertical().auto_shrink(false).show(&mut ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            let preset = self.ui.get_keyboard_preset();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(egui::RichText::new("Keyboard layout").font(theme::font(12.0)).color(theme::TEXT));
+                for (id, label) in [("Premiere", "Standard"), ("Prism", "Prism")] {
+                    if Action::new(label).quiet().active(preset.as_str() == id).size(96.0, 28.0).show(ui, &self.icons).clicked() {
+                        self.ui.set_keyboard_preset(id.into());
+                    }
+                }
+            });
+            note(ui, "The standard layout uses the keys most editors share. Keys for commands Prism does not have yet stay reserved and say so. Save Layout keeps the choice with the project.", 11.0, theme::TEXT_DIM);
+            let mut query = self.ui.get_shortcut_query().to_string();
+            let width = ui.available_width();
+            field(ui, &self.icons, &mut query, "Find a command or key", true, width);
+            if query != self.ui.get_shortcut_query().as_str() {
+                self.ui.set_shortcut_query(query.into());
+                self.ui.invoke_shortcuts_changed();
+            }
+            let items = self.ui.get_shortcut_items();
+            if items.row_count() == 0 {
+                note(ui, "No matching shortcut", 11.0, theme::TEXT_DIM);
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for item in items.iter() {
+                let (rect, _) = ui.allocate_exact_size(vec2(width, 44.0), Sense::hover());
+                let painter = ui.painter();
+                painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::DIVIDER));
+                let (keys, name) = if item.available { (theme::ACCENT_TEXT, theme::TEXT) } else { (theme::TEXT_FAINT, theme::TEXT_DIM) };
+                text_elided(painter, rect.left() + 4.0, rect.top() + 12.0, &item.keys, egui::FontId::monospace(12.0), keys, 110.0);
+                text_elided(painter, rect.left() + 120.0, rect.top() + 12.0, &item.name, theme::font(12.0), name, rect.width() - 124.0);
+                let detail = if item.available { item.detail.to_string() } else { format!("Not built yet · {}", item.detail) };
+                text_elided(painter, rect.left() + 120.0, rect.top() + 29.0, &detail, theme::font(10.0), theme::TEXT_FAINT, rect.width() - 124.0);
+            }
+        });
+    }
+}
