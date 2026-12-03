@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddClipMarker, AddMarker, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, AddClipMarker, AddMarker, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -269,6 +269,12 @@ class ProtocolTests(unittest.TestCase):
             DeleteClips("s", ()).as_dict()
         with self.assertRaises(ValueError):
             MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
+
+    def test_emits_clip_source(self) -> None:
+        self.assertEqual(
+            SetClipSource("s", "t", "c", "m", RationalTime(7, 1)).as_dict(),
+            {"type": "setClipSource", "sequenceId": "s", "trackId": "t", "clipId": "c", "mediaId": "m", "sourceStart": {"value": 7, "timescale": 1}},
+        )
 
     def test_emits_clip_hold(self) -> None:
         self.assertEqual(

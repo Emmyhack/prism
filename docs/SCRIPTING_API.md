@@ -130,6 +130,13 @@ before spawning and derives `project.read`, `project.write`, and
 `media.import` requirements again from the decoded transaction before mutation.
 Timeline markers are exposed through shared `addMarker` and `deleteMarker` operations. Marker times use exact rational values, and the core validates labels, ordering, and unique IDs.
 
+`setClipSource` (`sequenceId`, `trackId`, `clipId`, `mediaId`,
+`sourceStart`) points a clip at other media and a new source start, keeping
+its timing, speed, transform, keyframes, fades and links. Studio's Reverse
+uses it with a reversed render it makes in the background; rendering is host
+work, so scripts point clips at media they already have. Python:
+`SetClipSource`; JavaScript and TypeScript: `setClipSource`.
+
 Frame hold is exposed through `setClipHold` (`sequenceId`, `trackId`,
 `clipId`, `hold`): a video clip on an unlocked track shows the frame at source
 time `hold` for its whole length, and `hold: null` releases it. Splits,

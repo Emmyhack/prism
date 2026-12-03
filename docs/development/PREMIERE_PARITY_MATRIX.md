@@ -52,7 +52,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Program Match Frame | Available | F chooses visible video beneath playhead, resolves source offset and rejects gaps. |
 | Reverse Match Frame, match across sequences | Missing | Locate all occurrences with clear sequence/instance choice. |
 | Precision trim and trim monitor | Partial | Frame-based trim/slip/slide/roll controls; dedicated two-up trim playback/looping pending. |
-| Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool, kept by preview, playback, export (pitch kept) and scripting. Reverse, frame hold and time remapping not built. |
+| Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool; Clip › Reverse (a cached reversed render, picture and sound); Clip › Frame Hold (add, insert segment, hold first/last/playhead frame); each kept by preview, playback, export and scripting. Time remapping (variable speed within a clip) not built; dissolves touching a held clip are refused at export. |
 | Multiple open sequences, nesting and subsequences | Partial | Project supports sequence records; full native active-sequence/nesting workflow pending. |
 | Multicam synchronization and switching | Missing | Sync methods, angle monitor, live cuts and flattening/export. |
 | Clip/sequence markers | Partial | Sequence markers and editable list; clip markers, duration/colors and complete navigation pending. |

@@ -53,6 +53,12 @@ export function deleteTrack({ sequenceId, trackId }) {
   return { type: "deleteTrack", sequenceId, trackId };
 }
 
+/** Points a clip at other media and a new source start, keeping everything else. */
+export function setClipSource({ sequenceId, trackId, clipId, mediaId, sourceStart }) {
+  if (!(sourceStart instanceof RationalTime)) throw new TypeError("sourceStart must be RationalTime");
+  return { type: "setClipSource", sequenceId, trackId, clipId, mediaId, sourceStart: sourceStart.toJSON() };
+}
+
 /** Holds a video clip on the frame at source time `hold`; null releases it. */
 export function setClipHold({ sequenceId, trackId, clipId, hold }) {
   if (hold !== null && !(hold instanceof RationalTime)) throw new TypeError("hold must be RationalTime or null");

@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipSourceOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -75,6 +75,8 @@ export interface CreateTrackOperation { readonly type: "createTrack"; readonly s
 export interface DeleteTrackOperation { readonly type: "deleteTrack"; readonly sequenceId: string; readonly trackId: string; }
 export interface MoveClipToTrackOperation { readonly type: "moveClipToTrack"; readonly sequenceId: string; readonly clipId: string; readonly fromTrackId: string; readonly toTrackId: string; readonly timelineStart: RationalTime; }
 export interface SetClipSpeedOperation { readonly type: "setClipSpeed"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly speed: RationalTime; }
+/** Points a clip at other media and a new source start, keeping everything else. */
+export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
 /** Holds a video clip on one source frame, or releases it with `hold: null`. */
 export interface SetClipHoldOperation { readonly type: "setClipHold"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly hold: RationalTime | null; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
@@ -131,6 +133,9 @@ export function createTrack(sequenceId: string, id: string, kind: "video" | "aud
 export function deleteTrack(sequenceId: string, trackId: string): DeleteTrackOperation { return { type: "deleteTrack", sequenceId, trackId }; }
 export function moveClipToTrack(sequenceId: string, clipId: string, fromTrackId: string, toTrackId: string, timelineStart: RationalTime): MoveClipToTrackOperation { return { type: "moveClipToTrack", sequenceId, clipId, fromTrackId, toTrackId, timelineStart }; }
 export function setClipSpeed(sequenceId: string, trackId: string, clipId: string, speed: RationalTime): SetClipSpeedOperation { return { type: "setClipSpeed", sequenceId, trackId, clipId, speed }; }
+export function setClipSource(sequenceId: string, trackId: string, clipId: string, mediaId: string, sourceStart: RationalTime): SetClipSourceOperation {
+  return { type: "setClipSource", sequenceId, trackId, clipId, mediaId, sourceStart };
+}
 export function setClipHold(sequenceId: string, trackId: string, clipId: string, hold: RationalTime | null): SetClipHoldOperation {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold };
 }

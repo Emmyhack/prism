@@ -3,6 +3,7 @@ use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::hold_dtos::ClipHoldDto;
 use super::marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
+use super::source_dtos::ClipSourceDto;
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
     Error, KeyframeInterpolation, LinkId, LinkedClipId, MarkerId, MediaAssetId,
@@ -504,6 +505,8 @@ pub enum Operation {
     DeleteClipMarker(DeleteClipMarkerDto),
     /// Hold a video clip on one source frame, or release it.
     SetClipHold(ClipHoldDto),
+    /// Point a clip at other media and a new source start.
+    SetClipSource(ClipSourceDto),
     /// Remove material in a range on target tracks, leaving a gap.
     LiftRange(RangeDto),
     /// Lift a range on target tracks, then close the gap under the ripple rule.
@@ -1323,6 +1326,7 @@ impl Operation {
             Self::RenameClipMarker(dto) => dto.into_command(),
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
+            Self::SetClipSource(dto) => dto.into_command()?,
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,
         })
