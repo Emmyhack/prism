@@ -14,8 +14,17 @@ const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
 /// A list row `height` points tall across the list; selected rows are
 /// violet-grey, hovered rows lighter.
 pub(super) fn list_row(ui: &mut Ui, height: f32, selected: bool) -> (Rect, Response) {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    list_row_sensing(ui, height, selected, Sense::click())
+}
+
+/// A list row that senses `sense` (media rows also drag).
+pub(super) fn list_row_sensing(
+    ui: &mut Ui,
+    height: f32,
+    selected: bool,
+    sense: Sense,
+) -> (Rect, Response) {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), sense);
     let fill = if selected {
         theme::SELECTED
     } else if response.hovered() {
@@ -193,6 +202,7 @@ impl Studio {
         }
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
+            .id_salt("project_panel-1")
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -302,7 +312,12 @@ impl Studio {
     }
 
     fn media_row(&self, ui: &mut Ui, card: &crate::native_ui::MediaCard) {
-        let (rect, response) = list_row(ui, 28.0, self.ui.get_selected_media_index() == card.index);
+        let (rect, response) = list_row_sensing(
+            ui,
+            28.0,
+            self.ui.get_selected_media_index() == card.index,
+            Sense::click_and_drag(),
+        );
         let painter = ui.painter().clone();
         painter.rect_filled(
             Rect::from_min_size(rect.min + vec2(8.0, 9.0), vec2(10.0, 10.0)),
@@ -352,6 +367,12 @@ impl Studio {
             self.ui.set_focused_panel("lower".into());
             self.media_command(card.index, &card.name, "");
         }
+        // Drag onto the timeline: the name follows the pointer and the
+        // release point picks the track and time (see `timeline_lanes.rs`).
+        if response.drag_started() && !card.offline {
+            self.ui.set_dragging_media(card.index);
+            self.ui.set_drag_label(card.name.clone());
+        }
         self.media_menu(&response, card);
     }
 
@@ -369,6 +390,7 @@ impl Studio {
         column_header(ui, header, "Name", "In");
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
+            .id_salt("project_panel-2")
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -600,6 +622,7 @@ impl Studio {
         );
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
+            .id_salt("project_panel-3")
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;

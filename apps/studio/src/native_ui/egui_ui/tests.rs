@@ -602,3 +602,134 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
     );
     Ok(())
 }
+
+/// A recorded `clip-adjusted` call: clip, delta, mode, pixels per ratio.
+type Adjust = (i32, f32, String, f32);
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn the_timeline_selects_moves_and_drops_with_real_pointer_gestures() -> TestResult {
+    let studio = studio()?;
+    let adjusted: Rc<RefCell<Vec<Adjust>>> = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&adjusted);
+    studio
+        .ui
+        .on_clip_adjusted(move |index, delta, mode: SharedString, scale| {
+            sink.borrow_mut()
+                .push((index, delta, mode.to_string(), scale));
+        });
+    let seeks = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&seeks);
+    studio
+        .ui
+        .on_seek(move |ratio| sink.borrow_mut().push(ratio));
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&picked);
+    studio
+        .ui
+        .on_clip_selected(move |index| sink.borrow_mut().push(index));
+    let tracks = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&tracks);
+    studio
+        .ui
+        .on_track_action(move |index, action: SharedString| {
+            sink.borrow_mut().push((index, action.to_string()));
+        });
+    let drops = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&drops);
+    studio
+        .ui
+        .on_media_dropped(move |media, ratio, row| sink.borrow_mut().push((media, ratio, row)));
+
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_has_project(true);
+    studio.ui.set_clip_count(2);
+    studio.ui.set_tracks(toolkit::list(vec![
+        crate::native_ui::TrackItem {
+            name: "V1".into(),
+            display_row: 0,
+            visible: true,
+            sync_locked: true,
+            ..Default::default()
+        },
+        crate::native_ui::TrackItem {
+            name: "A1".into(),
+            display_row: 1,
+            audio: true,
+            sync_locked: true,
+            level: 0.6,
+            ..Default::default()
+        },
+    ]));
+    studio.ui.set_video_track_count(1);
+    studio.ui.set_timeline_clips(toolkit::list(vec![
+        crate::native_ui::TimelineClipItem {
+            name: "interview.mp4".into(),
+            start_ratio: 0.1,
+            width_ratio: 0.4,
+            row: 0,
+            ..Default::default()
+        },
+        crate::native_ui::TimelineClipItem {
+            name: "interview.mp4".into(),
+            start_ratio: 0.1,
+            width_ratio: 0.4,
+            row: 1,
+            audio: true,
+            waveform: toolkit::list(vec![0.2, 0.8, 0.5, 0.9]),
+            ..Default::default()
+        },
+    ]));
+    studio.ui.set_media_count(1);
+    studio
+        .ui
+        .set_media_cards(toolkit::list(vec![crate::native_ui::MediaCard {
+            index: 0,
+            name: "broll.mp4".into(),
+            ..Default::default()
+        }]));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "TIMELINE");
+    assert_eq!(
+        pixel(&image, 800.0, 485.0),
+        egui::Color32::from_rgb(0x4f, 0x43, 0x6a),
+        "the V1 clip"
+    );
+
+    // Click a clip: it is selected and the playhead moves into it.
+    click(&mut screen, &studio, 800.0, 475.0)?;
+    assert_eq!(picked.borrow().as_slice(), [0]);
+    assert_eq!(studio.ui.get_selected_clip_index(), 0);
+    let seek = seeks.borrow().last().copied().unwrap_or(-1.0);
+    assert!(seek > 0.1 && seek < 0.5, "{seek}");
+
+    // Drag it right with the Selection tool: a move by the dragged ratio.
+    studio.ui.set_active_tool("V".into());
+    drag(&mut screen, &studio, (800.0, 475.0), (900.0, 475.0))?;
+    let (index, delta, mode, _) = adjusted.borrow().last().cloned().ok_or("no adjustment")?;
+    assert_eq!((index, mode.as_str()), (0, "move"));
+    assert!((delta - 100.0 / 315.8 * 0.4).abs() < 0.01, "{delta}");
+
+    // An empty lane click seeks; the Razor tool is picked from the strip.
+    click(&mut screen, &studio, 1200.0, 475.0)?;
+    let seek = seeks.borrow().last().copied().unwrap_or(-1.0);
+    assert!((seek - (1200.0 - 559.4) / 824.6).abs() < 0.01, "{seek}");
+    click(&mut screen, &studio, 396.0, 580.0)?;
+    assert_eq!(studio.ui.get_active_tool().as_str(), "C");
+
+    // A1's mute toggle.
+    click(&mut screen, &studio, 492.0, 514.0)?;
+    assert_eq!(
+        tracks.borrow().last().cloned(),
+        Some((1, "mute".to_owned()))
+    );
+
+    // Drag media from the Project panel onto V1 at a time.
+    drag(&mut screen, &studio, (150.0, 479.0), (1200.0, 475.0))?;
+    let (media, ratio, row) = drops.borrow().last().copied().ok_or("nothing dropped")?;
+    assert_eq!((media, row), (0, 0));
+    assert!((ratio - (1200.0 - 559.4) / 824.6).abs() < 0.01, "{ratio}");
+    assert_eq!(studio.ui.get_dragging_media(), -1);
+    Ok(())
+}

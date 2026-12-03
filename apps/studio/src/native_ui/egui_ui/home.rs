@@ -241,6 +241,7 @@ impl Studio {
         }
         let filter = self.ui.get_home_filter();
         egui::ScrollArea::vertical()
+            .id_salt("home-1")
             .auto_shrink(false)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;

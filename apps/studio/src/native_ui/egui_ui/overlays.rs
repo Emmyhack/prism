@@ -183,6 +183,7 @@ impl Studio {
         }
         let current = usize::try_from(self.ui.get_palette_index()).unwrap_or(0);
         egui::ScrollArea::vertical()
+            .id_salt("overlays-1")
             .auto_shrink(false)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 3.0;

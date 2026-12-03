@@ -29,6 +29,7 @@ impl Studio {
     pub(super) fn media_grid(&self, ui: &mut Ui) {
         let cards = self.ui.get_media_cards();
         egui::ScrollArea::vertical()
+            .id_salt("media_grid-1")
             .auto_shrink(false)
             .show(ui, |ui| {
                 let width = ui.available_width();

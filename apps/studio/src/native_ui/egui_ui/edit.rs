@@ -95,21 +95,9 @@ impl Studio {
         self.program_group(ui, layout.program);
         self.monitor_splitter(ui, layout.splitter);
         self.project_group(ui, layout.project);
-        let painter = ui.painter();
-        for panel in [layout.tools, layout.meters] {
-            painter.rect_filled(panel, 3.0, theme::PANEL);
-        }
+        self.tools_strip(ui, layout.tools);
         self.timeline_group(ui, layout.timeline);
-    }
-
-    fn placeholder(ui: &Ui, rect: Rect, name: &str) {
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            format!("{name} is being moved to the new interface."),
-            theme::font(11.0),
-            theme::TEXT_FAINT,
-        );
+        self.audio_meters(ui, layout.meters);
     }
 
     /// Drag to resize the monitors, as the Slint splitter.
@@ -371,22 +359,6 @@ impl Studio {
             self.ui.set_focused_panel("program".into());
         }
         self.program_monitor(ui, body);
-    }
-
-    fn timeline_group(&self, ui: &mut Ui, rect: Rect) {
-        let tabs = [Tab {
-            id: "Timeline",
-            label: format!("Timeline: {}", self.ui.get_sequence_name()),
-            hint: "",
-        }];
-        let (_, body) = panel_group(
-            ui,
-            rect,
-            &tabs,
-            "Timeline",
-            self.ui.get_focused_panel().as_str() == "timeline",
-        );
-        Self::placeholder(ui, body, "The Timeline");
     }
 }
 

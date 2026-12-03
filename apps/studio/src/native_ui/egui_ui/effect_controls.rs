@@ -15,6 +15,7 @@ impl Studio {
     pub(super) fn effect_controls(&self, ui: &mut Ui, body: Rect) {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
         egui::ScrollArea::vertical()
+            .id_salt("effect_controls-1")
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;

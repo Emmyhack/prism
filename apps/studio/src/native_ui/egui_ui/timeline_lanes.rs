@@ -1,0 +1,669 @@
+//! The Timeline's lanes, as in Slint: track rows, clips (waveforms, clip
+//! markers, names), transitions and the playhead; clicking, box selection,
+//! the edit tools' drags, edge trims, the Hand tool, the clip and lane
+//! right-click menus, and dropping media dragged from the Project panel.
+
+use super::timeline::{ROW_H, RULER_H, View};
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use crate::native_ui::{TimelineClipItem, TrackItem};
+use egui::{Align2, Color32, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+
+const VIDEO: [Color32; 3] = [
+    Color32::from_rgb(0x4f, 0x43, 0x6a),
+    Color32::from_rgb(0x75, 0x60, 0x99),
+    Color32::from_rgb(0x8d, 0x73, 0xad),
+];
+const AUDIO: [Color32; 3] = [
+    Color32::from_rgb(0x31, 0x5e, 0x53),
+    Color32::from_rgb(0x47, 0x7d, 0x70),
+    Color32::from_rgb(0x53, 0x9a, 0x85),
+];
+const CLIP_TEXT: Color32 = Color32::from_rgb(0xe8, 0xdf, 0xf3);
+const HANDLE: f32 = 7.0;
+
+/// The `clip-adjusted` mode for a drag with `tool`, pressed in the clip's
+/// first half or not.
+pub(super) fn drag_mode(tool: &str, first_half: bool) -> &'static str {
+    match (tool, first_half) {
+        ("V" | "A", _) => "move",
+        ("T", true) => "in",
+        ("T", false) => "out",
+        ("B", true) => "ripple_in",
+        ("B", false) => "ripple_out",
+        ("Y", _) => "slip",
+        ("U", _) => "slide",
+        ("R", true) => "roll_in",
+        ("R", false) => "roll_out",
+        ("X", true) => "stretch_in",
+        ("X", false) => "stretch_out",
+        _ => "none",
+    }
+}
+
+/// The `clip-adjusted` mode for dragging a clip's In (`start`) or Out edge.
+pub(super) fn edge_mode(tool: &str, start: bool) -> &'static str {
+    match (tool, start) {
+        ("B", true) => "ripple_in",
+        ("B", false) => "ripple_out",
+        ("X", true) => "stretch_in",
+        ("X", false) => "stretch_out",
+        (_, true) => "in",
+        (_, false) => "out",
+    }
+}
+
+/// Where a drag began, recorded when it starts (egui forgets the press
+/// origin by the frame the button is released).
+fn drag_origin(ui: &Ui, response: &Response) -> Option<Pos2> {
+    let key = response.id.with("drag-origin");
+    if response.drag_started() {
+        let origin = ui.input(|input| input.pointer.press_origin())?;
+        ui.ctx().data_mut(|data| data.insert_temp(key, origin));
+    }
+    let origin = ui.ctx().data(|data| data.get_temp::<Pos2>(key));
+    if response.drag_stopped() {
+        ui.ctx().data_mut(|data| data.remove::<Pos2>(key));
+    }
+    origin
+}
+
+/// How far a drag has gone from where it began, while dragging and on the
+/// frame it ends; `None` otherwise.
+fn drag_delta(ui: &Ui, response: &Response) -> Option<egui::Vec2> {
+    if !(response.dragged() || response.drag_stopped() || response.drag_started()) {
+        return None;
+    }
+    let origin = drag_origin(ui, response)?;
+    let now = ui.input(|input| input.pointer.latest_pos())?;
+    Some(now - origin)
+}
+
+impl Studio {
+    pub(super) fn lanes(&self, ui: &mut Ui, lanes: Rect, view: View, tracks: &[TrackItem]) {
+        let painter = ui.painter().with_clip_rect(lanes);
+        painter.rect_filled(lanes, 0.0, Color32::from_rgb(0x1c, 0x1c, 0x23));
+        for track in tracks {
+            #[allow(clippy::cast_precision_loss)]
+            let row = Rect::from_min_size(
+                pos2(
+                    lanes.left(),
+                    lanes.top() + RULER_H + track.display_row as f32 * ROW_H,
+                ),
+                vec2(lanes.width(), ROW_H - 1.0),
+            );
+            painter.rect_filled(
+                row,
+                0.0,
+                if track.audio {
+                    Color32::from_rgb(0x20, 0x28, 0x27)
+                } else {
+                    Color32::from_rgb(0x22, 0x22, 0x2b)
+                },
+            );
+            painter.rect_stroke(
+                row,
+                0.0,
+                Stroke::new(1.0, Color32::from_rgb(0x2a, 0x2a, 0x33)),
+                StrokeKind::Inside,
+            );
+        }
+        let videos = self.ui.get_video_track_count();
+        if videos > 0 && usize::try_from(videos).unwrap_or(0) < tracks.len() {
+            #[allow(clippy::cast_precision_loss)]
+            let y = lanes.top() + RULER_H + videos as f32 * ROW_H - 3.0;
+            painter.rect_filled(
+                Rect::from_min_size(pos2(lanes.left(), y), vec2(lanes.width(), 4.0)),
+                0.0,
+                theme::GUTTER,
+            );
+        }
+        let area = Rect::from_min_max(pos2(lanes.left(), lanes.top() + RULER_H), lanes.max);
+        self.lane_background(ui, area, view);
+        let clips = self.ui.get_timeline_clips();
+        for (index, clip) in clips.iter().enumerate() {
+            let Some(track) = usize::try_from(clip.row)
+                .ok()
+                .and_then(|row| tracks.get(row))
+            else {
+                continue;
+            };
+            #[allow(clippy::cast_precision_loss)]
+            let top = area.top() + track.display_row as f32 * ROW_H + 1.0;
+            let left = view.x(clip.start_ratio);
+            let width = (view.width * clip.width_ratio * view.zoom - 1.0).max(3.0);
+            let rect = Rect::from_min_size(pos2(left, top), vec2(width, ROW_H - 3.0));
+            if rect.right() < lanes.left() || rect.left() > lanes.right() {
+                continue;
+            }
+            self.timeline_clip(ui, lanes, rect, i32::try_from(index).unwrap_or(-1), &clip);
+        }
+        self.transitions(&painter, area, view, tracks);
+        if self.ui.get_clip_count() == 0 {
+            painter.text(
+                pos2(lanes.center().x, area.top() + 36.0),
+                Align2::CENTER_CENTER,
+                "Import media to create a sequence",
+                theme::font(12.0),
+                theme::TEXT_FAINT,
+            );
+        }
+        self.media_drop(ui, area, view, tracks.len());
+    }
+
+    /// Cross dissolves, drawn over the clips they join.
+    fn transitions(&self, painter: &egui::Painter, area: Rect, view: View, tracks: &[TrackItem]) {
+        for transition in self.ui.get_timeline_transitions().iter() {
+            let Some(track) = usize::try_from(transition.row)
+                .ok()
+                .and_then(|row| tracks.get(row))
+            else {
+                continue;
+            };
+            let width = (view.width * transition.width_ratio * view.zoom).max(14.0);
+            #[allow(clippy::cast_precision_loss)]
+            let rect = Rect::from_min_size(
+                pos2(
+                    view.x(transition.ratio - transition.width_ratio / 2.0),
+                    area.top() + track.display_row as f32 * ROW_H + 2.0,
+                ),
+                vec2(width, 12.0),
+            );
+            painter.rect_filled(
+                rect,
+                1.0,
+                Color32::from_rgba_unmultiplied(0xb4, 0x8b, 0x4d, 0xcc),
+            );
+            painter.rect_stroke(
+                rect,
+                1.0,
+                Stroke::new(1.0, Color32::from_rgb(0xe2, 0xbd, 0x72)),
+                StrokeKind::Inside,
+            );
+            super::widgets::text_elided(
+                &painter.with_clip_rect(rect),
+                rect.left() + 2.0,
+                rect.center().y,
+                "Cross Dissolve",
+                theme::font(8.0),
+                Color32::from_rgb(0x21, 0x1a, 0x12),
+                rect.width() - 4.0,
+            );
+        }
+    }
+
+    /// The playhead line across the lanes and its head on the ruler, drawn
+    /// last so it stays on top.
+    pub(super) fn playhead(&self, ui: &Ui, lanes: Rect, view: View) {
+        let painter = ui.painter().with_clip_rect(lanes);
+        let x = view.x(self.ui.get_playhead_ratio());
+        painter.vline(x, lanes.y_range(), Stroke::new(1.0, theme::ACCENT));
+        painter.rect_filled(
+            Rect::from_min_size(
+                pos2(x - 5.0, lanes.top() + RULER_H - 14.0),
+                vec2(11.0, 12.0),
+            ),
+            2.0,
+            theme::ACCENT,
+        );
+    }
+
+    /// The name of media being dragged from the Project panel, beside the
+    /// pointer.
+    pub(super) fn drag_label(&self, ctx: &egui::Context) {
+        if self.ui.get_dragging_media() < 0 {
+            return;
+        }
+        let Some(pos) = ctx.input(|input| input.pointer.latest_pos()) else {
+            return;
+        };
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Tooltip,
+            egui::Id::new("media-drag"),
+        ));
+        let label = self.ui.get_drag_label();
+        let width = (painter
+            .layout_no_wrap(label.to_string(), theme::font(11.0), CLIP_TEXT)
+            .size()
+            .x
+            + 20.0)
+            .min(220.0);
+        let rect = Rect::from_min_size(pos + vec2(10.0, 6.0), vec2(width, 24.0));
+        painter.rect_filled(rect, 3.0, VIDEO[1]);
+        painter.rect_stroke(
+            rect,
+            3.0,
+            Stroke::new(1.0, theme::ACCENT_TEXT),
+            StrokeKind::Inside,
+        );
+        super::widgets::text_elided(
+            &painter,
+            rect.left() + 10.0,
+            rect.center().y,
+            &label,
+            theme::font(11.0),
+            CLIP_TEXT,
+            width - 20.0,
+        );
+    }
+
+    /// Empty lane space: a click seeks; with the Selection tool a drag draws
+    /// a box that selects every clip it touches; other tools scrub; the Hand
+    /// tool pans. Right-click adds tracks.
+    fn lane_background(&self, ui: &mut Ui, area: Rect, view: View) {
+        let response = ui.interact(area, ui.id().with("lanes"), Sense::click_and_drag());
+        let tool = self.ui.get_active_tool();
+        if response.clicked() {
+            self.ui.set_focused_panel("timeline".into());
+            if let Some(pos) = response.interact_pointer_pos() {
+                self.ui.invoke_seek(view.ratio(pos.x));
+            }
+        }
+        let origin = if response.dragged() || response.drag_stopped() || response.drag_started() {
+            drag_origin(ui, &response)
+        } else {
+            None
+        };
+        if response.drag_started() {
+            self.ui.set_focused_panel("timeline".into());
+            let hand_origin = self.ui.get_timeline_offset();
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(ui.id().with("hand-origin"), hand_origin));
+        }
+        if let (Some(origin), Some(pos)) = (origin, ui.input(|input| input.pointer.latest_pos()))
+            && (response.dragged() || response.drag_stopped())
+        {
+            match tool.as_str() {
+                "V" => {
+                    let boxed = Rect::from_two_pos(origin, pos);
+                    if response.drag_stopped() {
+                        let extend = ui.input(|input| {
+                            input.modifiers.shift || input.modifiers.command || input.modifiers.ctrl
+                        });
+                        let (top, bottom) = (
+                            (origin.y - area.top()) / ROW_H,
+                            (pos.y - area.top()) / ROW_H,
+                        );
+                        self.ui.invoke_timeline_marquee(
+                            view.ratio(origin.x),
+                            view.ratio(pos.x),
+                            top,
+                            bottom,
+                            extend,
+                        );
+                    } else {
+                        let painter = ui.painter().with_clip_rect(area);
+                        painter.rect_filled(
+                            boxed,
+                            0.0,
+                            Color32::from_rgba_unmultiplied(0x92, 0x85, 0xf5, 0x26),
+                        );
+                        painter.rect_stroke(
+                            boxed,
+                            0.0,
+                            Stroke::new(1.0, theme::ACCENT),
+                            StrokeKind::Inside,
+                        );
+                    }
+                }
+                "H" => {
+                    let zoom = view.zoom;
+                    if zoom > 1.0 {
+                        let start = ui
+                            .ctx()
+                            .data(|data| data.get_temp::<f32>(ui.id().with("hand-origin")))
+                            .unwrap_or(view.offset);
+                        let offset = (start - (pos.x - origin.x) / view.width / zoom)
+                            .clamp(0.0, 1.0 - 1.0 / zoom);
+                        self.ui.set_timeline_offset(offset);
+                        self.ui.invoke_view_changed();
+                    }
+                }
+                _ => {
+                    let ratio = view.offset
+                        + ((pos.x - view.left) / view.width).clamp(0.0, 1.0) / view.zoom;
+                    self.ui.invoke_seek(ratio);
+                }
+            }
+        }
+        let has_project = self.ui.get_has_project();
+        response.context_menu(|ui| {
+            for (label, command) in [
+                ("Add Video Track", "timeline.add_video_track"),
+                ("Add Audio Track", "timeline.add_audio_track"),
+            ] {
+                if ui
+                    .add_enabled(has_project, egui::Button::new(label))
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    fn timeline_clip(
+        &self,
+        ui: &mut Ui,
+        lanes: Rect,
+        rect: Rect,
+        index: i32,
+        clip: &TimelineClipItem,
+    ) {
+        let chosen = self.ui.get_selected_clip_index() == index
+            || self.ui.get_selected_companion_index() == index
+            || clip.selected;
+        let colours = if clip.audio { AUDIO } else { VIDEO };
+        let painter = ui.painter().with_clip_rect(lanes.intersect(rect));
+        painter.rect_filled(rect, 2.0, if chosen { colours[1] } else { colours[0] });
+        painter.rect_stroke(
+            rect,
+            2.0,
+            Stroke::new(
+                1.0,
+                if chosen {
+                    Color32::from_rgb(0xde, 0xce, 0xf6)
+                } else {
+                    colours[2]
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        if clip.audio {
+            let wave = Rect::from_min_max(
+                pos2(rect.left() + 1.0, rect.top() + 14.0),
+                pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+            );
+            let peaks: Vec<f32> = clip.waveform.iter().collect();
+            #[allow(clippy::cast_precision_loss)]
+            let pitch = wave.width() / peaks.len().max(1) as f32;
+            for (at, peak) in peaks.iter().enumerate() {
+                let height = (peak * (wave.height() - 2.0)).max(1.0);
+                #[allow(clippy::cast_precision_loss)]
+                let bar = Rect::from_center_size(
+                    pos2(
+                        wave.left() + at as f32 * pitch + pitch / 2.0,
+                        wave.center().y,
+                    ),
+                    vec2((pitch - 1.0).max(1.0), height),
+                );
+                painter.rect_filled(
+                    bar,
+                    0.0,
+                    Color32::from_rgba_unmultiplied(0x8b, 0xcb, 0xb8, 0xcc),
+                );
+            }
+        }
+        for at in clip.markers.iter() {
+            painter.rect_filled(
+                Rect::from_min_size(
+                    pos2(rect.left() + at * rect.width() - 3.0, rect.top()),
+                    vec2(6.0, 6.0),
+                ),
+                1.0,
+                theme::MARKER,
+            );
+        }
+        super::widgets::text_elided(
+            &painter,
+            rect.left() + 5.0,
+            rect.top() + 7.5,
+            &clip.name,
+            theme::font(10.0),
+            CLIP_TEXT,
+            rect.width() - 10.0,
+        );
+        let body = Rect::from_min_max(
+            pos2(rect.left() + HANDLE, rect.top()),
+            pos2(
+                (rect.right() - HANDLE).max(rect.left() + HANDLE),
+                rect.bottom(),
+            ),
+        );
+        let response = ui.interact(body, ui.id().with(("clip", index)), Sense::click_and_drag());
+        self.clip_body(ui, &response, body, rect, index, clip);
+        for start in [true, false] {
+            let edge = if start {
+                Rect::from_min_size(rect.min, vec2(HANDLE, rect.height()))
+            } else {
+                Rect::from_min_size(
+                    pos2(rect.right() - HANDLE, rect.top()),
+                    vec2(HANDLE, rect.height()),
+                )
+            };
+            let handle = ui
+                .interact(edge, ui.id().with(("edge", index, start)), Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            if handle.drag_stopped()
+                && let Some(delta) = drag_delta(ui, &handle)
+                && delta.x.abs() > 2.0
+            {
+                let mode = edge_mode(&self.ui.get_active_tool(), start);
+                self.ui.invoke_clip_adjusted(
+                    index,
+                    delta.x / rect.width() * clip.width_ratio,
+                    mode.into(),
+                    rect.width() / clip.width_ratio,
+                );
+            }
+        }
+        response.context_menu(|ui| self.clip_menu(ui, index, clip));
+    }
+
+    fn clip_body(
+        &self,
+        ui: &Ui,
+        response: &Response,
+        body: Rect,
+        rect: Rect,
+        index: i32,
+        clip: &TimelineClipItem,
+    ) {
+        let tool = self.ui.get_active_tool();
+        let modifiers = ui.input(|input| input.modifiers);
+        if response.hovered() && ui.input(|input| input.pointer.primary_pressed()) {
+            self.ui
+                .set_extend_selection(modifiers.shift || modifiers.command || modifiers.ctrl);
+            if tool.as_str() == "A" {
+                self.ui.invoke_clip_select_forward(index);
+            }
+        }
+        if response.clicked() {
+            self.ui.set_focused_panel("timeline".into());
+            if tool.as_str() == "A" {
+                return;
+            }
+            if self.ui.get_extend_selection() {
+                self.ui.invoke_clip_extend_selected(index);
+                return;
+            }
+            self.ui.set_selected_clip_index(index);
+            self.ui.invoke_clip_selected(index);
+            if let Some(pos) = response.interact_pointer_pos() {
+                let along = ((pos.x - body.left()) / body.width()).clamp(0.0, 1.0);
+                self.ui
+                    .invoke_seek(clip.start_ratio + along * clip.width_ratio);
+            }
+            if tool.as_str() == "C" {
+                self.ui.invoke_command_invoked("timeline.split".into());
+            }
+        }
+        let Some(delta) = drag_delta(ui, response) else {
+            return;
+        };
+        let moving = matches!(tool.as_str(), "V" | "A");
+        let rows = if tool.as_str() == "V" && delta.y.abs() > ROW_H / 2.0 {
+            (delta.y / ROW_H).round()
+        } else {
+            0.0
+        };
+        if response.dragged() && moving && (delta.x != 0.0 || rows != 0.0) {
+            let ghost = rect.translate(vec2(delta.x, rows * ROW_H));
+            ui.painter().rect_filled(
+                ghost,
+                2.0,
+                Color32::from_rgba_unmultiplied(0xc6, 0xbd, 0xff, 0x22),
+            );
+            ui.painter().rect_stroke(
+                ghost,
+                2.0,
+                Stroke::new(2.0, theme::ACCENT_TEXT),
+                StrokeKind::Inside,
+            );
+        }
+        if !response.drag_stopped() {
+            return;
+        }
+        let pixels_per_ratio = rect.width() / clip.width_ratio;
+        let ratio = delta.x / body.width() * clip.width_ratio;
+        if rows != 0.0 {
+            #[allow(clippy::cast_possible_truncation)]
+            self.ui
+                .invoke_clip_moved_to_row(index, ratio, rows as i32, pixels_per_ratio);
+        } else if tool.as_str() != "C" && delta.x.abs() > 3.0 {
+            let origin = ui
+                .input(|input| input.pointer.press_origin())
+                .unwrap_or(Pos2::ZERO);
+            let first_half = origin.x - body.left() < body.width() / 2.0;
+            self.ui.invoke_clip_adjusted(
+                index,
+                ratio,
+                drag_mode(&tool, first_half).into(),
+                pixels_per_ratio,
+            );
+        }
+    }
+
+    /// Selects the clip unless it is already in the selection, then runs
+    /// `command`, as the Slint `clip-command`.
+    fn clip_command(&self, index: i32, in_selection: bool, command: &str) {
+        if !in_selection && self.ui.get_selected_clip_index() != index {
+            self.ui.set_selected_clip_index(index);
+            self.ui.invoke_clip_selected(index);
+        }
+        if !command.is_empty() {
+            self.ui.invoke_command_invoked(command.into());
+        }
+    }
+
+    fn clip_menu(&self, ui: &mut Ui, index: i32, clip: &TimelineClipItem) {
+        let item = |ui: &mut Ui, label: &str, command: &str| {
+            if ui.button(label).clicked() {
+                self.clip_command(index, clip.selected, command);
+                ui.close();
+            }
+        };
+        for (label, command) in [
+            ("Cut", "timeline.cut"),
+            ("Copy", "timeline.copy"),
+            ("Clear", "timeline.delete"),
+            ("Ripple Delete", "timeline.ripple_delete"),
+        ] {
+            item(ui, label, command);
+        }
+        ui.separator();
+        for (label, command) in [
+            ("Add Edit at Playhead", "timeline.split"),
+            ("Duplicate", "timeline.duplicate"),
+            ("Apply or Remove Cross Dissolve", "timeline.toggle_dissolve"),
+            ("Speed/Duration…", "clip.speed_dialog"),
+            ("Reverse", "clip.reverse"),
+        ] {
+            item(ui, label, command);
+        }
+        if !clip.audio {
+            item(ui, "Add Frame Hold", "clip.hold.add");
+        }
+        for (label, command) in [
+            ("Paste Attributes…", "edit.paste_attributes"),
+            ("Link", "clip.link"),
+            ("Unlink", "clip.unlink"),
+        ] {
+            item(ui, label, command);
+        }
+        ui.separator();
+        for (label, command) in [
+            ("Match Frame", "source.match_frame"),
+            ("Move Clip to Track Above", "timeline.clip_track_up"),
+            ("Move Clip to Track Below", "timeline.clip_track_down"),
+            ("Move Track Up", "timeline.track_up"),
+            ("Move Track Down", "timeline.track_down"),
+        ] {
+            item(ui, label, command);
+        }
+        if !clip.audio {
+            item(ui, "Reset Transform", "timeline.reset_transform");
+        }
+        ui.separator();
+        if ui.button("Effect Controls").clicked() {
+            self.clip_command(index, clip.selected, "");
+            self.ui.set_active_workspace("EDIT".into());
+            self.ui.set_inspector_tab("Properties".into());
+            self.ui.set_inspector_open(true);
+            self.ui.set_inspector_section("Clip".into());
+            ui.close();
+        }
+    }
+
+    /// While media is dragged from the Project panel: highlight the track
+    /// and time it would land at; on release over a track, drop it there.
+    fn media_drop(&self, ui: &Ui, area: Rect, view: View, track_count: usize) {
+        let dragging = self.ui.get_dragging_media();
+        if dragging < 0 {
+            return;
+        }
+        let Some(pos) = ui.input(|input| input.pointer.latest_pos()) else {
+            return;
+        };
+        let over = area.contains(pos);
+        #[allow(clippy::cast_possible_truncation)]
+        let row = ((pos.y - area.top()) / ROW_H).floor() as i32;
+        #[allow(clippy::cast_precision_loss)]
+        let on_track = over && row >= 0 && (row as f32) < track_count as f32;
+        if on_track {
+            #[allow(clippy::cast_precision_loss)]
+            let band = Rect::from_min_size(
+                pos2(area.left(), area.top() + row as f32 * ROW_H),
+                vec2(area.width(), ROW_H - 1.0),
+            );
+            let painter = ui.painter().with_clip_rect(area);
+            painter.rect_filled(
+                band,
+                0.0,
+                Color32::from_rgba_unmultiplied(0x92, 0x85, 0xf5, 0x2e),
+            );
+            painter.rect_stroke(
+                band,
+                0.0,
+                Stroke::new(1.0, theme::ACCENT),
+                StrokeKind::Inside,
+            );
+            painter.vline(pos.x, band.y_range(), Stroke::new(2.0, theme::ACCENT_TEXT));
+        }
+        if ui.input(|input| input.pointer.primary_released()) {
+            if on_track {
+                self.ui
+                    .invoke_media_dropped(dragging, view.ratio(pos.x), row);
+            }
+            self.ui.set_dragging_media(-1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{drag_mode, edge_mode};
+
+    #[test]
+    fn each_tool_drags_with_its_slint_mode() {
+        assert_eq!(drag_mode("V", true), "move");
+        assert_eq!(drag_mode("B", false), "ripple_out");
+        assert_eq!(drag_mode("R", true), "roll_in");
+        assert_eq!(drag_mode("X", false), "stretch_out");
+        assert_eq!(drag_mode("C", true), "none");
+        assert_eq!(edge_mode("V", true), "in");
+        assert_eq!(edge_mode("B", false), "ripple_out");
+        assert_eq!(edge_mode("X", true), "stretch_in");
+    }
+}

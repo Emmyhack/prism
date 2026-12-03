@@ -99,6 +99,16 @@ each, keeping Studio working on `main` throughout:
   browser, Info, History with undo and redo, and Progress. Dragging media
   onto the timeline comes with the Timeline. The offscreen renderer now
   advances egui's clock 1/60 s per frame, so double-clicks work in tests.
+- Stage 3, Tools, Timeline and Audio Meters (done): the tool strip; track
+  headers (lock, targeting, output or mute/solo, sync lock, level meter,
+  right-click menu); the ruler (timecodes, In/Out range, ticks, captions,
+  markers, click or drag to seek); lanes with clips (waveforms, clip
+  markers), transitions and the playhead; clicking, Selection-tool box
+  select, move with a landing outline, moving between tracks, edge trims,
+  every edit tool's drag, the Razor, Track Select Forward, the Hand tool,
+  clip and lane right-click menus; dragging media from the Project panel
+  onto a track; the scroll bar with zoom; the stereo meters (click for the
+  Mixer). Every scroll area has its own id.
 
 ## Consequences
 
