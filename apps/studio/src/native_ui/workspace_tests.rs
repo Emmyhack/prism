@@ -10,29 +10,16 @@ use prism_timeline::RationalTime;
 #[test]
 #[allow(clippy::float_cmp, clippy::too_many_lines)]
 fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std::error::Error>> {
+    use super::egui_ui::test_window::TestWindow;
+    use super::toolkit::Model;
     use super::{
         NativeExportRuntime, PrismStudio, apply_project_summary, bind_editor_callbacks,
         display_timecode,
     };
-    use slint::platform::{
-        Platform, WindowAdapter,
-        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
-    };
-    use slint::{ComponentHandle, Model};
     use std::rc::Rc;
 
-    struct TestPlatform(Rc<MinimalSoftwareWindow>);
-    impl Platform for TestPlatform {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            Ok(self.0.clone())
-        }
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::default());
-    slint::platform::set_platform(Box::new(TestPlatform(window.clone())))?;
     let ui = PrismStudio::new()?;
     ui.on_media_matches(|name, query| name.to_lowercase().contains(&query.to_lowercase()));
-    window.set_size(slint::PhysicalSize::new(1440, 900));
-    ui.show()?;
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/media/av-ntsc-48k.mp4");
     let mut project = Project::new("A different perspective");
@@ -56,6 +43,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         Some(RationalTime::new(2, 1)?),
     );
     bind_editor_callbacks(&ui, &runtime);
+    let window = TestWindow::new(&ui, &runtime)?;
     assert!(ui.invoke_edit_shortcut("n".into(), false, false, false));
     assert_eq!(ui.get_active_tool(), "R");
     ui.set_active_tool("V".into());
@@ -79,38 +67,20 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert_eq!(ui.get_recovery_revision(), autosave_revision.to_string());
     // Exercise actual keyboard dispatch: open, type, navigate, run, restore focus.
     {
-        use slint::platform::{Key, WindowEvent};
-        let press = |text: slint::SharedString| {
-            window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-            window.dispatch_event(WindowEvent::KeyReleased { text });
-        };
-        window.dispatch_event(WindowEvent::KeyPressed {
-            text: Key::Control.into(),
-        });
-        window.dispatch_event(WindowEvent::KeyPressed {
-            text: Key::Shift.into(),
-        });
-        press("p".into());
-        window.dispatch_event(WindowEvent::KeyReleased {
-            text: Key::Shift.into(),
-        });
-        window.dispatch_event(WindowEvent::KeyReleased {
-            text: Key::Control.into(),
-        });
+        use egui::{Key, Modifiers};
+        window.key(Key::P, Modifiers::COMMAND | Modifiers::SHIFT)?;
         assert!(ui.get_palette_open());
-        for character in ["m", "a", "r", "k", "e", "r"] {
-            press(character.into());
-        }
+        window.type_text("marker")?;
         assert_eq!(ui.get_palette_query(), "marker");
-        press(Key::DownArrow.into());
+        window.key(Key::ArrowDown, Modifiers::NONE)?;
         assert_eq!(ui.get_palette_index(), 1);
-        press(Key::Tab.into());
-        press(Key::Return.into());
+        window.key(Key::Tab, Modifiers::NONE)?;
+        window.key(Key::Enter, Modifiers::NONE)?;
         assert!(!ui.get_palette_open());
         assert_eq!(ui.get_browser_tab(), "Markers");
-        press("s".into());
+        window.key(Key::S, Modifiers::NONE)?;
         assert!(!ui.get_snap_enabled());
-        press("s".into());
+        window.key(Key::S, Modifiers::NONE)?;
     }
     assert!(ui.get_snap_enabled());
     runtime.handle("timeline.toggle_snap", &ui)?;
@@ -299,9 +269,8 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
 
     // Render all four workspaces and the minimum supported desktop size.
     // Optional PPM artifacts support visual review without a live desktop session.
-    let snapshot_directory = std::env::var_os("PRISM_UI_SNAPSHOTS");
     for (width, height) in [(1440, 900), (1100, 720)] {
-        window.set_size(slint::PhysicalSize::new(width, height));
+        window.set_size(width, height);
         for workspace in [
             "HOME",
             "IMPORT",
@@ -390,21 +359,14 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
                 }
                 .into(),
             );
-            let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
-            window.request_redraw();
-            assert!(window.draw_if_needed(|renderer| {
-                renderer.render(buffer.make_mut_slice(), width as usize);
-            }));
-            assert!(buffer.as_bytes().iter().any(|byte| *byte > 80));
-            if let Some(directory) = &snapshot_directory {
-                use std::io::Write;
-                std::fs::create_dir_all(directory)?;
-                let mut file = std::fs::File::create(
-                    std::path::Path::new(directory).join(format!("{workspace}-{width}.ppm")),
-                )?;
-                write!(file, "P6\n{width} {height}\n255\n")?;
-                file.write_all(buffer.as_bytes())?;
-            }
+            // With PRISM_UI_SNAPSHOTS set, `draw` saves `<workspace>-<width>.ppm`.
+            let image = window.draw(workspace)?;
+            assert!(
+                image
+                    .pixels
+                    .iter()
+                    .any(|pixel| pixel.r() > 80 || pixel.g() > 80 || pixel.b() > 80)
+            );
         }
     }
     // Launcher filtering, context eligibility, and execution use the real callbacks.
@@ -765,26 +727,14 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert!(runtime.mix_playback.borrow().is_none());
     // With PRISM_UI_SNAPSHOTS set, also capture the Mixer while audio plays.
     let mixer_snapshot = || -> Result<(), Box<dyn std::error::Error>> {
-        use std::io::Write;
-        let Some(directory) = &snapshot_directory else {
+        if std::env::var_os("PRISM_UI_SNAPSHOTS").is_none() {
             return Ok(());
-        };
-        let (width, height) = (1440_u32, 900_u32);
-        window.set_size(slint::PhysicalSize::new(width, height));
+        }
+        window.set_size(1440, 900);
         ui.set_active_workspace("EDIT".into());
         ui.set_inspector_open(true);
         ui.set_inspector_tab("Mixer".into());
-        let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(buffer.make_mut_slice(), width as usize);
-        });
-        std::fs::create_dir_all(directory)?;
-        let mut file = std::fs::File::create(
-            std::path::Path::new(directory).join(format!("MIXER_PLAYING-{width}.ppm")),
-        )?;
-        write!(file, "P6\n{width} {height}\n255\n")?;
-        file.write_all(buffer.as_bytes())?;
+        window.draw("MIXER_PLAYING")?;
         Ok(())
     };
     super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
@@ -1305,7 +1255,6 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     super::journey_more_tests::montage(&ui)?;
     super::journey_social_tests::tutorial(&ui)?;
     super::journey_social_tests::vertical_short(&ui)?;
-    ui.hide()?;
     Ok(())
 }
 

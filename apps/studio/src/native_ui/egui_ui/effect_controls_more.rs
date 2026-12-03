@@ -1,4 +1,4 @@
-//! Effect Controls' Title and Source sections, as in Slint.
+//! Effect Controls' Title and Source sections.
 
 use super::panels::ScrubBar;
 use super::property_list::{Open, bind, buttons, note, plain_field, row, section};

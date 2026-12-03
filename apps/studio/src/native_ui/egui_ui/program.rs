@@ -1,4 +1,4 @@
-//! The Program monitor, as in Slint: the composed frame with safe margins and
+//! The Program monitor: the composed frame with safe margins and
 //! the optional scope overlay, timecode and duration, the sequence scrub bar
 //! with its In/Out range, and the transport.
 

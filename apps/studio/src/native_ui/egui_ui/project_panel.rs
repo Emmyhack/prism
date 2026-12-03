@@ -1,4 +1,4 @@
-//! The Project group, as in Slint: tabs for Project media, Markers, Captions,
+//! The Project group: tabs for Project media, Markers, Captions,
 //! Effects, Info, History and Progress. Media, Markers, Info and History are
 //! here; Captions, Effects and Progress in `project_panel_more.rs`.
 
@@ -318,6 +318,7 @@ impl Studio {
             self.ui.get_selected_media_index() == card.index,
             Sense::click_and_drag(),
         );
+        self.probe.borrow_mut().media_rows.push(rect);
         let painter = ui.painter().clone();
         painter.rect_filled(
             Rect::from_min_size(rect.min + vec2(8.0, 9.0), vec2(10.0, 10.0)),
@@ -461,8 +462,7 @@ impl Studio {
         }
     }
 
-    /// The clip markers below the sequence markers, as the Slint
-    /// `ClipMarkerList`, with its rename row for the selected one.
+    /// The clip markers below the sequence markers, with its rename row for the selected one.
     fn clip_marker_list(&self, ui: &mut Ui) {
         let markers = self.ui.get_clip_markers();
         if markers.row_count() == 0 {

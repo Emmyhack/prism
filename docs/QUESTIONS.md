@@ -716,5 +716,6 @@ Slint's free licence for an Apache-2.0 app requires a visible "Made with
 Slint" attribution; the alternatives were a paid commercial licence or
 shipping Studio under GPL-3.0. The owner chose to replace Slint with egui
 (MIT OR Apache-2.0), accepting a staged rewrite of Studio's interface and the
-new dependency. Plan and stages: `docs/decisions/ADR-015-egui.md`. Marker
-colours (above) resume after the port.
+new dependency. Plan and stages: `docs/decisions/ADR-015-egui.md`. Done
+2026-12-03: Slint and its attribution are removed. Marker colours (above)
+resume next.

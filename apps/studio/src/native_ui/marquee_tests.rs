@@ -2,11 +2,10 @@
 //! timeline space selects every clip it touches. Runs inside the offscreen
 //! workspace test on its single one-second V1 clip, split in two here.
 
-use super::familiarity_tests::{drag, draw};
+use super::egui_ui::test_window::TestWindow;
+use super::familiarity_tests::{drag, draw, lane, track_named};
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
-use slint::Model;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
-use slint::platform::{PointerEventButton, WindowEvent};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -20,10 +19,10 @@ fn selected(ui: &PrismStudio) -> Vec<bool> {
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_timeline_zoom(1.0);
@@ -42,15 +41,21 @@ pub(super) fn exercise(
     ui.set_selected_clip_index(-1);
     draw(window, "TIMELINE_CLICKS");
 
-    // V1 runs along y = 515, the clips meet near x = 965 and the space
-    // below V1 is empty. A box from there across the cut takes both clips.
-    drag(window, (900.0, 600.0), (1_020.0, 505.0));
+    // Points at a sequence ratio, `below` points under V1's middle; the
+    // clips meet at 0.5 and the space well below V1 is empty.
+    let v1 = track_named(ui, "V1")?;
+    let at = |ratio: f32, below: f32| -> TestResult<egui::Pos2> {
+        let point = lane(window, ratio, v1)?;
+        Ok(egui::pos2(point.x, point.y + below))
+    };
+    // A box from empty space across the cut takes both clips.
+    drag(window, at(0.42, 85.0)?, at(0.565, -10.0)?)?;
     assert_eq!(selected(ui), [true, true], "{}", ui.get_feedback());
     assert_eq!(ui.get_feedback(), "Selected 2 clips");
     assert!(ui.get_selected_clip_index() >= 0, "the inspector follows");
 
     // A box over the first clip only replaces the selection with it.
-    drag(window, (600.0, 600.0), (700.0, 505.0));
+    drag(window, at(0.062, 85.0)?, at(0.18, -10.0)?)?;
     assert_eq!(selected(ui), [true, false], "{}", ui.get_feedback());
     assert_eq!(ui.get_selected_clip_index(), 0);
 
@@ -60,18 +65,14 @@ pub(super) fn exercise(
     assert_eq!(selected(ui), [true, true], "{}", ui.get_feedback());
 
     // A box that touches no clip clears the selection.
-    drag(window, (600.0, 620.0), (900.0, 580.0));
+    drag(window, at(0.062, 105.0)?, at(0.42, 65.0)?)?;
     assert_eq!(selected(ui), [false, false], "{}", ui.get_feedback());
     assert_eq!(ui.get_selected_clip_index(), -1);
     assert_eq!(ui.get_feedback(), "No clips selected");
 
     // A plain click in empty space still moves the playhead.
     ui.invoke_seek(0.0);
-    let position = slint::LogicalPosition::new(1_100.0, 600.0);
-    let button = PointerEventButton::Left;
-    window.dispatch_event(WindowEvent::PointerMoved { position });
-    window.dispatch_event(WindowEvent::PointerPressed { position, button });
-    window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    window.click(at(0.661, 85.0)?)?;
     assert!(runtime.playhead.get().as_seconds_f64() > 0.5, "click seeks");
 
     while runtime.undo.borrow().len() > depth {

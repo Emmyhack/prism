@@ -1,5 +1,5 @@
 //! The Audio Track Mixer, Scopes and Keyboard Shortcuts panels of the Source
-//! group, as in Slint: one vertical strip per audio track then the mix;
+//! group: one vertical strip per audio track then the mix;
 //! histogram, waveform or vectorscope of the Program picture; the keyboard
 //! layout and a searchable shortcut list.
 

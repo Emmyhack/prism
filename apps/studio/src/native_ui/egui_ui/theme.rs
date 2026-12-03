@@ -1,5 +1,5 @@
-//! Prism's palette (graphite surfaces, one violet accent) and type, as in the
-//! Slint `Theme`, and installing them into egui.
+//! Prism's palette (graphite surfaces, one violet accent) and type, and
+//! installing them into egui.
 
 use egui::{Color32, FontFamily, FontId};
 use std::sync::Arc;
@@ -33,7 +33,7 @@ pub(super) fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
 }
 
-/// Bold Inter at `size` points (the Slint UI's weights 600 and 700).
+/// Bold Inter at `size` points (for semibold and bold text).
 pub(super) fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
 }
@@ -93,7 +93,7 @@ pub(super) fn install(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, visuals);
     ctx.style_mut_of(egui::Theme::Dark, |style| {
-        // Panels, menus and popups appear at once, as in Slint.
+        // Panels, menus and popups appear at once.
         style.animation_time = 0.0;
         style.text_styles.insert(egui::TextStyle::Body, font(12.0));
         style

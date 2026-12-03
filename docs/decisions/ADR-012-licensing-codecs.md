@@ -53,7 +53,7 @@ binary without the decisions below.
 
 | Component | Licence | Obligation / decision |
 | --- | --- | --- |
-| Slint 1.18 (UI toolkit, 14 crates) | GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint commercial | **Decision required.** GPL-3.0 conflicts with distributing Prism under Apache-2.0. Proposed: the Royalty-free 2.0 licence for desktop, which requires visible "Made with Slint" attribution and does not cover embedded systems. Studio now shows Slint's `AboutSlint` attribution on the Home screen, so the proposed licence's attribution term is met; legal must still confirm the terms for Prism's distribution. Being replaced by egui (MIT OR Apache-2.0, no in-app attribution; ADR-015); this row closes when Slint is removed. |
+| egui 0.35 / eframe 0.35 (UI toolkit), resvg 0.48 (icons) | MIT OR Apache-2.0; resvg Apache-2.0 OR MIT | Resolved (ADR-015): Slint was removed, so its Royalty-free licence's "Made with Slint" attribution no longer applies. These licences need only their texts in the third-party notices; nothing is shown in the product. egui's bundled fonts are not built; Studio uses Inter (OFL-1.1). |
 | `cpal` 0.18 and platform crates (`coreaudio-rs`, `objc2-*`, `alsa` on Linux) | Apache-2.0 / MIT / Zlib / BSD | Notices. Linux links the system `libasound` (LGPL-2.1) dynamically. |
 | `rusqlite` with bundled SQLite | MIT; SQLite public domain | Notices. |
 | ICU4X crates (`icu_*`, `fixed_decimal`, ...) | Unicode-3.0 | Include the Unicode licence text. |
@@ -135,7 +135,7 @@ Patents and trademarks (per target market):
 
 Rust and assets:
 
-- [ ] Slint removed (ADR-015), or its licence choice approved and its attribution requirement met.
+- [x] Slint removed (ADR-015); no UI-toolkit attribution is required.
 - [ ] Third-party notices regenerated from the release `Cargo.lock`
       (`cargo run --locked -p prism-license-inventory -- <notices file>`) and shipped.
 - [ ] Unicode-3.0, OFL-1.1 (Inter), BSL-1.0 and Zlib texts included.
@@ -150,6 +150,5 @@ Statements:
 
 ## Consequences
 
-The plan is concrete, but distribution remains blocked on decision 1 and the
-Slint licence choice. Until then Prism is a development build that uses the
+The plan is concrete, but distribution remains blocked on decision 1. Until then Prism is a development build that uses the
 developer's own FFmpeg.

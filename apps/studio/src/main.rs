@@ -1,13 +1,10 @@
 //! Desktop Prism Studio entry point.
 
-// Slint's generated item tree uses internal unwraps and invariant panics. Keep
-// these exceptions scoped to generated adapter code; hand-written Studio code
-// retains the workspace's strict lint policy.
 mod edit_shortcuts;
-#[allow(clippy::panic, clippy::unwrap_used)]
-// Slint's generated module hides `use super::*` from this lint; the
-// transitional egui build (ADR-015) sees them.
-#[cfg_attr(feature = "egui-ui", allow(clippy::wildcard_imports))]
+// The runtime's submodules share their parent's imports with `use super::*`.
+// Tests may unwrap and panic; the normal build still denies both.
+#[allow(clippy::wildcard_imports)]
+#[cfg_attr(test, allow(clippy::unwrap_used, clippy::panic))]
 mod native_ui;
 mod recent_projects;
 mod stream_preview;

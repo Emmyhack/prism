@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn every_inspector_tab_and_section_the_ui_offers_round_trips()
     -> Result<(), Box<dyn std::error::Error>> {
-        // Keep in step with the inspector tab bar and section buttons in studio.slint.
+        // Keep in step with the inspector tabs and sections in `native_ui/egui_ui`.
         for tab in [
             "Properties",
             "Mixer",

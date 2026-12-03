@@ -2,11 +2,11 @@
 //! Runs inside the offscreen workspace test, after the other familiarity
 //! checks, on its single one-second V1 clip.
 
-use super::familiarity_tests::{drag, draw};
+use super::egui_ui::test_window::TestWindow;
+use super::familiarity_tests::{across, drag, draw, lane, track_named};
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_timeline::RationalTime;
-use slint::Model;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -50,10 +50,10 @@ fn close(a: f64, b: f64) -> bool {
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
-    window.set_size(slint::PhysicalSize::new(1440, 900));
+    window.set_size(1440, 900);
     ui.set_active_workspace("EDIT".into());
     ui.set_layout_preset("Editing".into());
     ui.set_snap_enabled(false);
@@ -138,7 +138,14 @@ pub(super) fn exercise(
     assert!(ui.invoke_edit_shortcut("r".into(), false, false, false));
     assert_eq!(ui.get_active_tool(), "X");
     draw(window, "TIMELINE_CLICKS");
-    drag(window, (962.0, 515.0), (822.0, 515.0));
+    // The first clip ends halfway: drag its end handle a sixth of the lanes left.
+    let cut = lane(window, 0.5, track_named(ui, "V1")?)?;
+    let from = egui::pos2(cut.x - 3.0, cut.y);
+    drag(
+        window,
+        from,
+        egui::pos2(from.x - across(window, 140.0)?, from.y),
+    )?;
     let clips = v1(runtime);
     assert!(
         clips[0].2 > normal,

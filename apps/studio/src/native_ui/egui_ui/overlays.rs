@@ -1,4 +1,4 @@
-//! Windows drawn over the screen, as in Slint: Commands (the action
+//! Windows drawn over the screen: Commands (the action
 //! palette), Clip Speed / Duration and Paste Attributes. Each dims the screen
 //! behind it; clicking the dimmed area closes it.
 
@@ -120,7 +120,7 @@ impl Studio {
             vec2(inner.width(), 38.0),
         );
         let mut query = self.ui.get_palette_query().to_string();
-        let response = field(
+        let response = super::widgets::field_locked(
             &mut ui.new_child(egui::UiBuilder::new().max_rect(search)),
             &self.icons,
             &mut query,

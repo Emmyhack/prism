@@ -1,11 +1,11 @@
 //! The Effects browser and the effect stack in Effect Controls. Runs inside
 //! the offscreen workspace test on its V1 clip.
 
+use super::egui_ui::test_window::TestWindow;
 use super::familiarity_tests::draw;
+use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_project::{VideoEffect, VideoEffectKind};
-use slint::Model;
-use slint::platform::software_renderer::MinimalSoftwareWindow;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -36,7 +36,7 @@ fn run(ui: &PrismStudio, command: &str) {
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
-    window: &MinimalSoftwareWindow,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
     ui.set_active_workspace("EDIT".into());

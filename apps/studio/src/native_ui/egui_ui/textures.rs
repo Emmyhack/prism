@@ -38,8 +38,7 @@ impl Textures {
             .retain(|_, (pixels, _)| Arc::strong_count(pixels) > 1);
     }
 
-    /// Draws `image` centred in `rect` at its own aspect ratio, as Slint's
-    /// `image-fit: contain`. Returns false for an empty image.
+    /// Draws `image` centred in `rect` at its own aspect ratio. Returns false for an empty image.
     pub(super) fn contain(&self, ui: &Ui, image: &Image, rect: Rect) -> bool {
         let Some(texture) = self.get(ui.ctx(), image) else {
             return false;

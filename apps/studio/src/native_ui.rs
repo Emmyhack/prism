@@ -1,4 +1,4 @@
-//! Native Slint adapter for the Prism desktop workspace.
+//! The Prism desktop workspace: the runtime behind Studio's egui interface.
 
 use crate::stream_preview::{StreamControl, StreamPreview};
 use crate::view_preferences::ViewPreferences;
@@ -40,9 +40,6 @@ use std::{
 use thiserror::Error;
 use toolkit::Model;
 
-#[cfg(feature = "slint-ui")]
-slint::include_modules!();
-#[cfg(feature = "egui-ui")]
 pub use egui_state::*;
 
 const PROXY_AVAILABLE: &str = "AVAILABLE";
@@ -1262,7 +1259,6 @@ mod clip_reverse;
 mod clip_speed;
 mod clipboard;
 mod effects_ui;
-#[cfg(feature = "egui-ui")]
 mod egui_ui;
 mod frame_export;
 mod frame_hold;
@@ -1276,10 +1272,9 @@ mod selection;
 mod snapping;
 mod targeting;
 pub(crate) mod toolkit;
-#[cfg(feature = "egui-ui")]
+// Kept one item per line; `rustfmt` would triple its length.
 #[rustfmt::skip]
 mod egui_state;
-#[cfg(feature = "egui-ui")]
 mod toolkit_plain;
 mod track_layout;
 use snapping::Drag;
@@ -1309,7 +1304,7 @@ use project::import_media_into_project;
 use project_edit::{apply_project_summary, insert_stream_media_into_project};
 use runtime::NativeExportRuntime;
 
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 use project_edit::bind_editor_callbacks;
 #[cfg(test)]
 use project_edit::{insert_media_into_project, insert_video_into_project};
@@ -1317,41 +1312,41 @@ use project_edit::{insert_media_into_project, insert_video_into_project};
 pub use preview::NativeUiError;
 pub use project_edit::launch;
 
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod captions_ui_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod clip_markers_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod clip_reverse_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod effects_ui_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod familiarity_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod frame_hold_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod journey_more_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod journey_social_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod journey_tests;
 #[cfg(test)]
 mod link_edit_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod marquee_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod mixer_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod paste_attributes_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod scope_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod speed_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod sync_lock_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod visual_pipeline_tests;
-#[cfg(all(test, feature = "slint-ui"))]
+#[cfg(test)]
 mod workspace_tests;

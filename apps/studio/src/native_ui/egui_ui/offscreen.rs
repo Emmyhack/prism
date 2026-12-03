@@ -1,6 +1,5 @@
 //! Draws Studio's egui interface into a GPU texture with no window and reads
-//! the pixels back, for tests and screen checks (as the Slint build's
-//! software renderer did). Uses eframe's own wgpu; works with the display
+//! the pixels back, for tests and screen checks. Uses eframe's own wgpu; works with the display
 //! asleep. Pointer and key events can be fed in frame by frame.
 
 use eframe::egui_wgpu::{self, wgpu};
@@ -56,6 +55,11 @@ impl Offscreen {
             scale,
             time: 0.0,
         })
+    }
+
+    /// Draws at `width` × `height` points from the next frame.
+    pub(in crate::native_ui) fn set_size(&mut self, width: u32, height: u32) {
+        self.size = [width, height];
     }
 
     fn input(&mut self, events: Vec<egui::Event>) -> egui::RawInput {
@@ -201,7 +205,7 @@ impl Offscreen {
 }
 
 /// Writes `image` as a binary PPM to `PRISM_UI_SNAPSHOTS/<name>-egui.ppm`
-/// when that variable names a folder, as the Slint tests' snapshots.
+/// when that variable names a folder.
 pub(in crate::native_ui) fn snapshot(image: &egui::ColorImage, name: &str) {
     use std::io::Write;
     let Some(folder) = std::env::var_os("PRISM_UI_SNAPSHOTS") else {

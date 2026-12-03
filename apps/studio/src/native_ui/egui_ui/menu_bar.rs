@@ -1,7 +1,7 @@
 //! The standard editor menus (File, Edit, Clip, Sequence, Markers, Playback,
-//! View, Window, Help), as in Slint. Every item runs an existing command or
-//! changes the same view state. egui draws them in the window (Slint used
-//! the native menu bar on macOS); the Ctrl/Cmd shortcuts are handled by the
+//! View, Window, Help). Every item runs an existing command or
+//! changes the same view state. They are drawn in the window on
+//! every platform; the Ctrl/Cmd shortcuts are handled by the
 //! window's keyboard handling.
 
 use super::{Studio, theme};
