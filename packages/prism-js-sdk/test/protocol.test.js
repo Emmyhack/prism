@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, videoEffect, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -246,6 +246,27 @@ test("emits frame hold and its release", () => {
 test("emits setClipSource", () => {
   assert.deepEqual(setClipSource({ sequenceId: "s", trackId: "t", clipId: "c", mediaId: "m", sourceStart: new RationalTime(7, 1) }), { type: "setClipSource", sequenceId: "s", trackId: "t", clipId: "c", mediaId: "m", sourceStart: { value: 7, timescale: 1 } });
   assert.throws(() => setClipSource({ sequenceId: "s", trackId: "t", clipId: "c", mediaId: "m", sourceStart: 7 }), TypeError);
+});
+
+test("emits clip effect operations", () => {
+  const effects = [
+    videoEffect("basicColor", { exposure: 0.5 }),
+    videoEffect("gaussianBlur", { radius: 12 }, { enabled: false }),
+    videoEffect("blackAndWhite"),
+  ];
+  assert.deepEqual(setClipEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects }), {
+    type: "setClipEffects", sequenceId: "s", trackId: "t", clipId: "c", effects: [
+      { type: "basicColor", enabled: true, exposure: 0.5 },
+      { type: "gaussianBlur", enabled: false, radius: 12 },
+      { type: "blackAndWhite", enabled: true },
+    ],
+  });
+  assert.deepEqual(setClipEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [] }).effects, []);
+  assert.throws(() => videoEffect("glow"), TypeError);
+  assert.throws(() => videoEffect("vignette", { amount: 2 }), RangeError);
+  assert.throws(() => videoEffect("sharpen"), TypeError);
+  assert.throws(() => videoEffect("sharpen", { amount: 1, radius: 2 }), TypeError);
+  assert.throws(() => setClipEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [{ type: "vignette", amount: Number.NaN }] }), RangeError);
 });
 
 test("emits caption operations", () => {

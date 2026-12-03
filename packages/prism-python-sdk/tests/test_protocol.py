@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -270,7 +270,26 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MoveClips("s", (("t", "a"), ("t", "a")), RationalTime(1, 1)).as_dict()
 
-    def test_emits_captions(self) -> None:
+    def test_emits_clip_effects(self) -> None:
+        effects = (
+            VideoEffect("basicColor", {"exposure": 0.5}),
+            VideoEffect("gaussianBlur", {"radius": 12}, enabled=False),
+            VideoEffect("blackAndWhite"),
+        )
+        self.assertEqual(
+            SetClipEffects("s", "t", "c", effects).as_dict(),
+            {"type": "setClipEffects", "sequenceId": "s", "trackId": "t", "clipId": "c", "effects": [
+                {"type": "basicColor", "enabled": True, "exposure": 0.5},
+                {"type": "gaussianBlur", "enabled": False, "radius": 12.0},
+                {"type": "blackAndWhite", "enabled": True},
+            ]},
+        )
+        self.assertEqual(SetClipEffects("s", "t", "c", ()).as_dict()["effects"], [])
+        for bad in (VideoEffect("glow"), VideoEffect("vignette", {"amount": 2}), VideoEffect("sharpen"),
+                    VideoEffect("sharpen", {"amount": 1, "radius": 2}), VideoEffect("gaussianBlur", {"radius": float("nan")})):
+            with self.assertRaises(ValueError):
+                bad.as_dict()
+
         hello = CaptionValue("c1", RationalTime(1, 1), RationalTime(3, 2), "Hello")
         self.assertEqual(
             AddCaption("s", hello).as_dict(),

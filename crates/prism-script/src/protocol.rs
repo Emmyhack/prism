@@ -2,6 +2,7 @@ use super::audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, 
 use super::caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionReplaceDto};
 use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
+use super::effect_dtos::ClipEffectsDto;
 use super::hold_dtos::ClipHoldDto;
 use super::marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
 use super::source_dtos::ClipSourceDto;
@@ -506,6 +507,8 @@ pub enum Operation {
     DeleteClipMarker(DeleteClipMarkerDto),
     /// Hold a video clip on one source frame, or release it.
     SetClipHold(ClipHoldDto),
+    /// Replace a video clip's effect stack.
+    SetClipEffects(ClipEffectsDto),
     /// Point a clip at other media and a new source start.
     SetClipSource(ClipSourceDto),
     /// Add a caption.
@@ -1261,6 +1264,7 @@ impl Operation {
             Self::RenameClipMarker(dto) => dto.into_command(),
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
+            Self::SetClipEffects(dto) => dto.into_command(),
             Self::SetClipSource(dto) => dto.into_command()?,
             Self::AddCaption(dto) => dto.into_command(false)?,
             Self::UpdateCaption(dto) => dto.into_command(true)?,

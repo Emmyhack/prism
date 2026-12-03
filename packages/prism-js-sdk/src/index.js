@@ -85,6 +85,47 @@ export function setClipSource({ sequenceId, trackId, clipId, mediaId, sourceStar
   return { type: "setClipSource", sequenceId, trackId, clipId, mediaId, sourceStart: sourceStart.toJSON() };
 }
 
+// Each video effect's settings and their ranges (docs/QUESTIONS.md, "Video effects").
+const VIDEO_EFFECTS = {
+  basicColor: { exposure: [-4, 4], contrast: [-1, 1], saturation: [-1, 1], temperature: [-1, 1], tint: [-1, 1] },
+  gaussianBlur: { radius: [0, 100] },
+  sharpen: { amount: [0, 3] },
+  blackAndWhite: {},
+  vignette: { amount: [0, 1] },
+};
+
+/** One video effect: basicColor, gaussianBlur, sharpen, blackAndWhite or vignette,
+ * with its settings by name (Basic Colour settings default to 0). `enabled: false`
+ * bypasses it but keeps its settings. */
+export function videoEffect(type, settings = {}, { enabled = true } = {}) {
+  const ranges = VIDEO_EFFECTS[type];
+  if (!Object.hasOwn(VIDEO_EFFECTS, type)) throw new TypeError(`unknown video effect ${JSON.stringify(type)}`);
+  for (const name of Object.keys(settings)) {
+    if (!Object.hasOwn(ranges, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
+  }
+  if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
+  const effect = { type, enabled };
+  for (const [name, [low, high]] of Object.entries(ranges)) {
+    if (!Object.hasOwn(settings, name)) {
+      if (type === "basicColor") continue;
+      throw new TypeError(`${type} needs ${name}`);
+    }
+    const value = settings[name];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high) {
+      throw new RangeError(`${type} ${name} must be from ${low} to ${high}`);
+    }
+    effect[name] = value;
+  }
+  return effect;
+}
+
+/** Replaces a video clip's effects, in the order they apply; [] removes them. */
+export function setClipEffects({ sequenceId, trackId, clipId, effects }) {
+  if (!Array.isArray(effects)) throw new TypeError("effects must be an array of videoEffect values");
+  if (effects.length > 16) throw new RangeError("a clip can carry at most 16 effects");
+  return { type: "setClipEffects", sequenceId, trackId, clipId, effects: effects.map((effect) => videoEffect(effect.type, Object.fromEntries(Object.entries(effect).filter(([key]) => key !== "type" && key !== "enabled")), { enabled: effect.enabled ?? true })) };
+}
+
 /** Holds a video clip on the frame at source time `hold`; null releases it. */
 export function setClipHold({ sequenceId, trackId, clipId, hold }) {
   if (hold !== null && !(hold instanceof RationalTime)) throw new TypeError("hold must be RationalTime or null");

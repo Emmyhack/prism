@@ -889,6 +889,71 @@ class SetClipHold:
         }
 
 
+# Each video effect's settings and their ranges (`docs/QUESTIONS.md`, "Video effects").
+_VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
+    "basicColor": {
+        "exposure": (-4.0, 4.0), "contrast": (-1.0, 1.0), "saturation": (-1.0, 1.0),
+        "temperature": (-1.0, 1.0), "tint": (-1.0, 1.0),
+    },
+    "gaussianBlur": {"radius": (0.0, 100.0)},
+    "sharpen": {"amount": (0.0, 3.0)},
+    "blackAndWhite": {},
+    "vignette": {"amount": (0.0, 1.0)},
+}
+
+
+@dataclass(frozen=True)
+class VideoEffect:
+    """One video effect: `type` is basicColor, gaussianBlur, sharpen, blackAndWhite
+    or vignette, with its settings by name (Basic Colour settings default to 0).
+    `enabled=False` bypasses it but keeps its settings."""
+
+    type: str
+    settings: dict[str, float] = field(default_factory=dict)
+    enabled: bool = True
+
+    def as_dict(self) -> dict[str, Any]:
+        ranges = _VIDEO_EFFECTS.get(self.type)
+        if ranges is None:
+            raise ValueError(f"unknown video effect {self.type!r}")
+        unknown = sorted(set(self.settings) - set(ranges))
+        if unknown:
+            raise ValueError(f"{self.type} has no setting {unknown[0]!r}")
+        values: dict[str, float] = {}
+        for name, (low, high) in ranges.items():
+            if name not in self.settings:
+                if self.type == "basicColor":
+                    continue
+                raise ValueError(f"{self.type} needs {name!r}")
+            value = self.settings[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                    or not low <= value <= high:
+                raise ValueError(f"{self.type} {name} must be from {low:g} to {high:g}")
+            values[name] = float(value)
+        return {"type": self.type, "enabled": self.enabled, **values}
+
+
+@dataclass(frozen=True)
+class SetClipEffects:
+    """Replaces a video clip's effects, in the order they apply; `()` removes them."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    effects: tuple[VideoEffect, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        if len(self.effects) > 16:
+            raise ValueError("a clip can carry at most 16 effects")
+        return {
+            "type": "setClipEffects",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "effects": [effect.as_dict() for effect in self.effects],
+        }
+
+
 @dataclass(frozen=True)
 class SetClipSource:
     """Points a clip at other media and a new source start, keeping everything else."""
