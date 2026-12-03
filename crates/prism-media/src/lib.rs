@@ -127,6 +127,12 @@ pub enum MediaError {
     /// Proxy output parent is unavailable.
     #[error("proxy output parent is unavailable: {0}")]
     InvalidProxyOutputParent(PathBuf),
+    /// A reversed render failed.
+    #[error("reversed render failed: {stderr}")]
+    ReverseRender {
+        /// What `FFmpeg` or the file system reported.
+        stderr: String,
+    },
     /// Proxy generation was cancelled.
     #[error("proxy generation cancelled")]
     ProxyCancelled,
@@ -196,6 +202,7 @@ mod catalog;
 mod h264;
 mod probe;
 mod proxy;
+mod reverse;
 
 pub use catalog::{
     AudioMetadata, FrameRateEvidence, MediaArtifactError, MediaArtifactKind, MediaArtifactWorker,
@@ -212,6 +219,7 @@ pub use proxy::{
     FfmpegProxyGenerator, MediaFingerprint, MediaSourceSelection, ProxyProfile, ProxyRequest,
     ProxyStatus, proxy_status, select_media_source,
 };
+pub use reverse::{FfmpegReverseRenderer, ReverseRequest};
 
 use probe::checked_rgba_length;
 
