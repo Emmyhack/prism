@@ -90,6 +90,9 @@ each, keeping Studio working on `main` throughout:
   histogram, waveform and vectorscope with the Program overlay toggle; the
   keyboard layout choice and shortcut search. Meters and the scope plot are
   shared painters for the Program monitor and Audio Meters to come.
+- Stage 3, Program monitor (done): the composed frame, safe margins, the
+  scope overlay (click to change), timecode and duration, the sequence
+  scrub bar with In/Out, and the transport.
 
 ## Consequences
 
