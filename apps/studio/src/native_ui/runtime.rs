@@ -385,6 +385,7 @@ impl NativeExportRuntime {
             hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
+            effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),

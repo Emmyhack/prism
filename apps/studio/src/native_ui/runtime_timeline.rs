@@ -92,6 +92,9 @@ impl NativeExportRuntime {
             ui.set_clip_duration(timing_text(clip.source_duration));
             ui.set_clip_speed(super::clip_speed::speed_summary(clip).into());
             set_transform_fields(ui, clip.transform);
+            ui.set_clip_effects(slint::ModelRc::new(slint::VecModel::from(
+                super::effects_ui::effect_items(project.clip_effects(clip.id)),
+            )));
             if track.kind == TrackKind::Audio {
                 Self::show_clip_fades(ui, project, clip.id);
             }
@@ -112,6 +115,9 @@ impl NativeExportRuntime {
     }
 
     fn clear_clip_inspector(ui: &PrismStudio) {
+        ui.set_clip_effects(slint::ModelRc::new(slint::VecModel::from(Vec::<
+            super::EffectItem,
+        >::new())));
         ui.set_inspector_name("".into());
         ui.set_inspector_path("".into());
         ui.set_inspector_locked(false);

@@ -746,5 +746,6 @@ pub(super) fn exercise(
     super::frame_hold_tests::exercise(ui, runtime)?;
     super::clip_reverse_tests::exercise(ui, runtime)?;
     super::captions_ui_tests::exercise(ui, runtime, window)?;
+    super::effects_ui_tests::exercise(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }

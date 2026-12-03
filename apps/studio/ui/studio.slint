@@ -5,6 +5,7 @@ import { PasteAttributesDialog } from "paste_attributes_dialog.slint";
 import { ClipMarkerItem, ClipMarkerList } from "clip_markers.slint";
 import { CaptionItem, CaptionsPanel } from "captions_panel.slint";
 import { MixerTrackItem, MixerPanel } from "mixer_panel.slint";
+import { EffectCatalogItem, EffectItem, EffectsBrowser, EffectStack } from "effects_panel.slint";
 export { ContextHelp, LumaScopeColumn }
 
 export struct TimelineClipItem {
@@ -272,6 +273,14 @@ export component PrismStudio inherits Window {
     in property <bool> master-clipped;
     // Mixer edits: (mixer row or -1 for master, action, value).
     callback mixer-action(int, string, string);
+    // Video effects: the browser's list (filtered by effect-search) and the
+    // selected clip's stack; effect-edit is (effect, setting, value).
+    in property <[EffectCatalogItem]> effect-catalog;
+    in property <[EffectItem]> clip-effects;
+    in-out property <string> effect-query;
+    in-out property <int> selected-effect: -1;
+    callback effect-search(string);
+    callback effect-edit(int, int, string);
     in-out property <string> clip-fade-in: "0";
     in-out property <string> clip-fade-out: "0";
 
@@ -439,6 +448,7 @@ export component PrismStudio inherits Window {
             MenuItem { title: "Project"; checked: root.browser-tab == "Media"; activated => { root.show-browser("Media"); } }
             MenuItem { title: "Effect Controls"; checked: root.inspector-open && root.inspector-tab == "Properties"; activated => { root.show-panel("Properties"); } }
             MenuItem { title: "Audio Track Mixer"; checked: root.inspector-open && root.inspector-tab == "Mixer"; activated => { root.show-panel("Mixer"); } }
+            MenuItem { title: "Effects"; checked: root.browser-tab == "Effects"; activated => { root.show-browser("Effects"); } }
             MenuItem { title: "Scopes"; checked: root.inspector-open && root.inspector-tab == "Scopes"; activated => { root.active-workspace = "EDIT"; root.command-invoked("view.scopes"); } }
             MenuItem { title: "Markers"; checked: root.browser-tab == "Markers"; activated => { root.show-browser("Markers"); } }
             MenuItem { title: "Info"; checked: root.browser-tab == "Info"; activated => { root.show-browser("Info"); } }
@@ -730,6 +740,7 @@ export component PrismStudio inherits Window {
                                 PropertyRow { label: "Right / Bottom"; Field { value: true; text <=> root.clip-transform-crop-right; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } Field { value: true; text <=> root.clip-transform-crop-bottom; enabled: !root.inspector-locked; accepted => { root.command-invoked("timeline.apply_transform"); } } }
                             }
                             Text { text: "Position in pixels · scale 1 = 100% · rotation in degrees · anchor and crop 0–1 of the frame · opacity 0–1."; color: Theme.text-faint; font-size: 10px; wrap: word-wrap; }
+                            EffectStack { effects: root.clip-effects; enabled: !root.inspector-locked; command(id) => { root.command-invoked(id); } edit(index, setting, value) => { root.effect-edit(index, setting, value); } }
                         }
                         if root.selected-is-audio : VerticalLayout { spacing: 2px;
                             GroupLabel { text: "Audio"; }
@@ -952,6 +963,7 @@ export component PrismStudio inherits Window {
                     { id: "Media", label: "Project: " + (root.has-project ? root.project-name : "Untitled"), hint: "Media in this project" },
                     { id: "Markers", label: "Markers", hint: "Sequence markers" },
                     { id: "Captions", label: "Captions", hint: "Timed text; import and export SRT" },
+                    { id: "Effects", label: "Effects", hint: "Video effects to apply to clips" },
                     { id: "Info", label: "Info", hint: "Project details" },
                     { id: "History", label: "History", hint: "Every edit, reversible" },
                     { id: "Jobs", label: "Progress", hint: "Autosave, media preparation, cache and exports" }
@@ -1034,6 +1046,7 @@ export component PrismStudio inherits Window {
                         Action { width: 28px; height: 28px; icon-only: true; icon: @image-url("../../../assets/icons/marker.svg"); label: "Add Marker"; hint: "Add Marker · M"; quiet: true; enabled: root.clip-count > 0; clicked => { root.command-invoked("timeline.add_marker"); } }
                     }
                 }
+                if root.browser-tab == "Effects" : EffectsBrowser { catalog: root.effect-catalog; enabled: root.has-project; query <=> root.effect-query; selected <=> root.selected-effect; search(text) => { root.effect-search(text); } command(id) => { root.command-invoked(id); } }
                 if root.browser-tab == "Captions" : CaptionsPanel { captions: root.captions; enabled: root.has-project; selected <=> root.selected-caption; text <=> root.caption-text; start-text <=> root.caption-start; duration-text <=> root.caption-duration; seek(ratio) => { root.seek(ratio); } command(id) => { root.command-invoked(id); } }
                 if root.browser-tab == "Info" : ScrollView { VerticalLayout { padding: 10px; spacing: 6px; alignment: start;
                     Text { text: root.project-name; color: Theme.text-strong; font-size: 13px; wrap: word-wrap; }
