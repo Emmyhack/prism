@@ -109,6 +109,11 @@ each, keeping Studio working on `main` throughout:
   clip and lane right-click menus; dragging media from the Project panel
   onto a track; the scroll bar with zoom; the stereo meters (click for the
   Mixer). Every scroll area has its own id.
+- Stage 3, menu bar (done): File, Edit, Clip, Sequence, Markers, Playback,
+  View, Window and Help with every Slint item, its enabled state and ticks.
+  egui draws it in the window, above the header, on every platform; Slint
+  used the native menu bar on macOS. A native macOS menu would need another
+  dependency and is not planned. Animations are off, as in Slint.
 
 ## Consequences
 

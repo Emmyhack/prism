@@ -1,0 +1,573 @@
+//! The standard editor menus (File, Edit, Clip, Sequence, Markers, Playback,
+//! View, Window, Help), as in Slint. Every item runs an existing command or
+//! changes the same view state. egui draws them in the window (Slint used
+//! the native menu bar on macOS); the Ctrl/Cmd shortcuts are handled by the
+//! window's keyboard handling.
+
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use egui::Ui;
+
+/// What a menu item does.
+#[derive(Clone, Copy)]
+enum Act {
+    Command(&'static str),
+    Workspace(&'static str),
+    Layout(&'static str),
+    Browser(&'static str),
+    Panel(&'static str),
+    Recent(i32),
+    Palette,
+    Shortcuts,
+    Scopes,
+    SafeMargins,
+    ScopeOverlay,
+}
+
+/// One menu entry.
+enum Entry {
+    Item {
+        label: String,
+        shortcut: &'static str,
+        enabled: bool,
+        checked: Option<bool>,
+        act: Act,
+    },
+    Separator,
+    Submenu(&'static str, Vec<Entry>),
+}
+
+fn item(label: impl Into<String>, enabled: bool, act: Act) -> Entry {
+    Entry::Item {
+        label: label.into(),
+        shortcut: "",
+        enabled,
+        checked: None,
+        act,
+    }
+}
+
+fn keyed(label: &str, shortcut: &'static str, enabled: bool, act: Act) -> Entry {
+    Entry::Item {
+        label: label.to_owned(),
+        shortcut,
+        enabled,
+        checked: None,
+        act,
+    }
+}
+
+fn check(label: &str, checked: bool, enabled: bool, act: Act) -> Entry {
+    Entry::Item {
+        label: label.to_owned(),
+        shortcut: "",
+        enabled,
+        checked: Some(checked),
+        act,
+    }
+}
+
+use Act::Command as C;
+use Entry::Separator as S;
+
+impl Studio {
+    fn file_menu(&self) -> Vec<Entry> {
+        let project = self.ui.get_has_project();
+        let recent = self.ui.get_recent_projects();
+        let mut open_recent: Vec<Entry> = recent
+            .iter()
+            .enumerate()
+            .map(|(index, item_)| {
+                item(
+                    item_.name.to_string(),
+                    !item_.missing,
+                    Act::Recent(i32::try_from(index).unwrap_or(-1)),
+                )
+            })
+            .collect();
+        open_recent.push(S);
+        open_recent.push(item(
+            "Clear Recent Projects",
+            recent.row_count() > 0,
+            C("project.clear_recent"),
+        ));
+        vec![
+            keyed("New Project", "Ctrl/⌘ N", true, C("project.new")),
+            keyed("Open Project…", "Ctrl/⌘ O", true, C("project.open")),
+            Entry::Submenu("Open Recent", open_recent),
+            S,
+            keyed("Save", "Ctrl/⌘ S", project, C("project.save")),
+            keyed("Save As…", "Ctrl/⌘ Shift S", project, C("project.save_as")),
+            item(
+                "Recover Latest Autosave…",
+                self.ui.get_recovery_count() > 0,
+                C("recovery.recover_latest"),
+            ),
+            S,
+            keyed("Import…", "Ctrl/⌘ I", true, C("project.import_media")),
+            item(
+                "Relink Media…",
+                self.ui.get_selected_media_index() >= 0,
+                C("media.relink_source"),
+            ),
+            S,
+            item("Export Media…", project, Act::Workspace("EXPORT")),
+            item(
+                "Export Frame…",
+                self.ui.get_clip_count() > 0,
+                C("program.export_frame"),
+            ),
+        ]
+    }
+
+    fn edit_menu(&self) -> Vec<Entry> {
+        let clip = self.ui.get_selected_clip_index() >= 0;
+        let project = self.ui.get_has_project();
+        vec![
+            item("Undo", self.ui.get_can_undo(), C("edit.undo")),
+            item("Redo", self.ui.get_can_redo(), C("edit.redo")),
+            S,
+            item("Cut", clip, C("timeline.cut")),
+            item("Copy", clip, C("timeline.copy")),
+            item(
+                "Paste",
+                self.ui.get_clip_count() > 0 || project,
+                C("timeline.paste"),
+            ),
+            item("Paste Insert", project, C("timeline.paste_insert")),
+            item("Paste Attributes…", clip, C("edit.paste_attributes")),
+            S,
+            item("Clear", clip, C("timeline.delete")),
+            item("Ripple Delete", clip, C("timeline.ripple_delete")),
+            item("Duplicate", clip, C("timeline.duplicate")),
+            S,
+            item("Keyboard Shortcuts…", true, Act::Shortcuts),
+        ]
+    }
+
+    fn clip_menu_bar(&self) -> Vec<Entry> {
+        let clip = self.ui.get_selected_clip_index() >= 0;
+        let video = clip && !self.ui.get_selected_is_audio();
+        let av = self.ui.get_can_edit_av();
+        vec![
+            item("Match Frame", clip, C("source.match_frame")),
+            item(
+                "Move Clip to Track Above",
+                clip,
+                C("timeline.clip_track_up"),
+            ),
+            item(
+                "Move Clip to Track Below",
+                clip,
+                C("timeline.clip_track_down"),
+            ),
+            item("Speed/Duration…", clip, C("clip.speed_dialog")),
+            item("Add Clip Marker", clip, C("clip.add_marker")),
+            item("Reverse", clip, C("clip.reverse")),
+            Entry::Submenu(
+                "Frame Hold",
+                vec![
+                    item("Add Frame Hold", video, C("clip.hold.add")),
+                    item("Insert Frame Hold Segment", video, C("clip.hold.insert")),
+                    S,
+                    item("Hold on First Frame", video, C("clip.hold.first")),
+                    item("Hold on Last Frame", video, C("clip.hold.last")),
+                    item("Hold on Playhead Frame", video, C("clip.hold.playhead")),
+                    item("Remove Frame Hold", video, C("clip.hold.off")),
+                ],
+            ),
+            item("Link", clip, C("clip.link")),
+            item("Unlink", clip, C("clip.unlink")),
+            S,
+            item("Move Track Up", clip, C("timeline.track_up")),
+            item("Move Track Down", clip, C("timeline.track_down")),
+            S,
+            item("Reset Transform", video, C("timeline.reset_transform")),
+            item("Add Keyframe", clip, C("timeline.set_keyframe")),
+            item("Delete Keyframe", clip, C("timeline.delete_keyframe")),
+            S,
+            Entry::Submenu(
+                "Linked Audio and Video",
+                vec![
+                    item("Split Both at Playhead", av, C("timeline.split_av")),
+                    item("Delete Both", av, C("timeline.delete_av")),
+                    item("Ripple Delete Both", av, C("timeline.ripple_delete_av")),
+                ],
+            ),
+        ]
+    }
+
+    fn sequence_menu(&self) -> Vec<Entry> {
+        let project = self.ui.get_has_project();
+        let marked =
+            self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
+        let (width, height) = (self.ui.get_sequence_width(), self.ui.get_sequence_height());
+        let dissolve = if self.ui.get_selected_has_transition() {
+            "Remove Cross Dissolve"
+        } else {
+            "Apply Cross Dissolve"
+        };
+        vec![
+            keyed(
+                "Add Edit",
+                "Ctrl/⌘ K",
+                self.ui.get_selected_clip_index() >= 0,
+                C("timeline.split"),
+            ),
+            item("Lift", marked, C("sequence.lift")),
+            item("Extract", marked, C("sequence.extract")),
+            keyed(
+                "Add Edit to All Tracks",
+                "Ctrl/⌘ Shift K",
+                self.ui.get_clip_count() > 0,
+                C("timeline.split_all"),
+            ),
+            item(
+                dissolve,
+                self.ui.get_selected_clip_index() >= 0 && self.ui.get_selected_has_next(),
+                C("timeline.toggle_dissolve"),
+            ),
+            item("Add Title", project, C("timeline.add_title")),
+            Entry::Submenu(
+                "Frame Size",
+                vec![
+                    check(
+                        "1920 × 1080 (16:9)",
+                        width == 1920 && height == 1080,
+                        project,
+                        C("sequence.frame_landscape"),
+                    ),
+                    check(
+                        "3840 × 2160 (4K)",
+                        width == 3840,
+                        project,
+                        C("sequence.frame_4k"),
+                    ),
+                    check(
+                        "1080 × 1920 (9:16 Vertical)",
+                        width == 1080 && height == 1920,
+                        project,
+                        C("sequence.frame_vertical"),
+                    ),
+                    check(
+                        "1080 × 1080 (1:1 Square)",
+                        width == 1080 && height == 1080,
+                        project,
+                        C("sequence.frame_square"),
+                    ),
+                ],
+            ),
+            S,
+            item("Add Video Track", project, C("timeline.add_video_track")),
+            item("Add Audio Track", project, C("timeline.add_audio_track")),
+            item(
+                "Delete Track",
+                self.ui.get_selected_track_index() >= 0,
+                C("timeline.delete_track"),
+            ),
+            S,
+            check(
+                "Snapping",
+                self.ui.get_snap_enabled(),
+                true,
+                C("timeline.toggle_snap"),
+            ),
+            item("Zoom In", true, C("view.zoom_in")),
+            item("Zoom Out", true, C("view.zoom_out")),
+            item("Zoom to Sequence", true, C("timeline.fit")),
+        ]
+    }
+
+    fn markers_menu(&self) -> Vec<Entry> {
+        let ready = self.ui.get_source_ready();
+        let clips = self.ui.get_clip_count() > 0;
+        let marked =
+            self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
+        let markers = self.ui.get_timeline_markers().row_count() > 0;
+        vec![
+            item("Mark In", ready, C("source.mark_in")),
+            item("Mark Out", ready, C("source.mark_out")),
+            item("Clear Source In and Out", ready, C("source.clear_marks")),
+            S,
+            item("Mark Sequence In", clips, C("sequence.mark_in")),
+            item("Mark Sequence Out", clips, C("sequence.mark_out")),
+            item(
+                "Clear Sequence In and Out",
+                marked,
+                C("sequence.clear_marks"),
+            ),
+            S,
+            item("Add Marker", clips, C("timeline.add_marker")),
+            item(
+                "Add Sequence Marker",
+                clips,
+                C("timeline.add_sequence_marker"),
+            ),
+            item(
+                "Delete Marker",
+                self.ui.get_selected_marker_index() >= 0,
+                C("timeline.delete_marker"),
+            ),
+            item("Go to Next Marker", markers, C("playback.next_marker")),
+            item(
+                "Go to Previous Marker",
+                markers,
+                C("playback.previous_marker"),
+            ),
+            item("Show Markers", true, Act::Browser("Markers")),
+        ]
+    }
+
+    fn playback_menu(&self) -> Vec<Entry> {
+        let clips = self.ui.get_clip_count() > 0;
+        let source = if self.ui.get_source_playing() {
+            "Stop Source"
+        } else {
+            "Play Source"
+        };
+        vec![
+            item(
+                if self.ui.get_playing() {
+                    "Stop"
+                } else {
+                    "Play"
+                },
+                clips,
+                C("playback.play_pause"),
+            ),
+            item("Play Backward", clips, C("playback.reverse")),
+            item("Play Forward", clips, C("playback.forward")),
+            item(source, self.ui.get_source_ready(), C("source.play_pause")),
+            S,
+            item("Step Back One Frame", clips, C("playback.step_backward")),
+            item("Step Forward One Frame", clips, C("playback.step_forward")),
+            item("Go to Previous Edit", clips, C("playback.previous_edit")),
+            item("Go to Next Edit", clips, C("playback.next_edit")),
+            item("Go to Start", clips, C("playback.start")),
+            item("Go to End", clips, C("playback.end")),
+        ]
+    }
+
+    fn view_menu(&self) -> Vec<Entry> {
+        vec![
+            keyed("Command Palette…", "Ctrl/⌘ Shift P", true, Act::Palette),
+            S,
+            check(
+                "Safe Margins",
+                self.ui.get_show_safe_guides(),
+                true,
+                Act::SafeMargins,
+            ),
+            check(
+                "Scope Overlay on Program",
+                self.ui.get_show_monitor_scope(),
+                true,
+                Act::ScopeOverlay,
+            ),
+            check(
+                "Use Proxies",
+                self.ui.get_proxy_active(),
+                self.ui.get_proxy_status().as_str() == "AVAILABLE",
+                C("media.toggle_proxy"),
+            ),
+        ]
+    }
+
+    fn window_menu(&self) -> Vec<Entry> {
+        let layout = self.ui.get_layout_preset();
+        let workspace = self.ui.get_active_workspace();
+        let browser = self.ui.get_browser_tab();
+        let panel =
+            |tab: &str| self.ui.get_inspector_open() && self.ui.get_inspector_tab().as_str() == tab;
+        let mut entries = vec![
+            Entry::Submenu(
+                "Workspaces",
+                vec![
+                    check(
+                        "Editing",
+                        layout.as_str() == "Editing",
+                        true,
+                        Act::Layout("Editing"),
+                    ),
+                    check(
+                        "Assembly",
+                        layout.as_str() == "Assembly",
+                        true,
+                        Act::Layout("Assembly"),
+                    ),
+                    S,
+                    item(
+                        "Save Layout",
+                        self.ui.get_has_project(),
+                        C("view.save_layout"),
+                    ),
+                    item("Reset Layout", true, C("view.reset")),
+                ],
+            ),
+            S,
+        ];
+        for (label, id) in [
+            ("Home", "HOME"),
+            ("Import", "IMPORT"),
+            ("Edit", "EDIT"),
+            ("Export", "EXPORT"),
+        ] {
+            entries.push(check(
+                label,
+                workspace.as_str() == id,
+                true,
+                Act::Workspace(id),
+            ));
+        }
+        entries.push(S);
+        entries.extend([
+            check(
+                "Project",
+                browser.as_str() == "Media",
+                true,
+                Act::Browser("Media"),
+            ),
+            check(
+                "Effect Controls",
+                panel("Properties"),
+                true,
+                Act::Panel("Properties"),
+            ),
+            check(
+                "Audio Track Mixer",
+                panel("Mixer"),
+                true,
+                Act::Panel("Mixer"),
+            ),
+            check(
+                "Effects",
+                browser.as_str() == "Effects",
+                true,
+                Act::Browser("Effects"),
+            ),
+            check("Scopes", panel("Scopes"), true, Act::Scopes),
+            check(
+                "Markers",
+                browser.as_str() == "Markers",
+                true,
+                Act::Browser("Markers"),
+            ),
+            check(
+                "Info",
+                browser.as_str() == "Info",
+                true,
+                Act::Browser("Info"),
+            ),
+            check(
+                "History",
+                browser.as_str() == "History",
+                true,
+                Act::Browser("History"),
+            ),
+            check(
+                "Progress",
+                browser.as_str() == "Jobs",
+                true,
+                Act::Browser("Jobs"),
+            ),
+        ]);
+        entries
+    }
+
+    fn act(&self, act: Act) {
+        match act {
+            Act::Command(command) => self.ui.invoke_command_invoked(command.into()),
+            Act::Workspace(id) => self.ui.set_active_workspace(id.into()),
+            Act::Layout(preset) => {
+                self.ui.set_active_workspace("EDIT".into());
+                self.ui.set_layout_preset(preset.into());
+            }
+            Act::Browser(tab) => self.show_browser(tab),
+            Act::Panel(tab) => {
+                self.ui.set_active_workspace("EDIT".into());
+                self.ui.set_inspector_tab(tab.into());
+                self.ui.set_inspector_open(true);
+            }
+            Act::Recent(index) => self.ui.invoke_open_recent(index),
+            Act::Palette => self.open_palette(),
+            Act::Shortcuts => {
+                self.ui.set_active_workspace("EDIT".into());
+                self.ui.invoke_command_invoked("view.shortcuts".into());
+            }
+            Act::Scopes => {
+                self.ui.set_active_workspace("EDIT".into());
+                self.ui.invoke_command_invoked("view.scopes".into());
+            }
+            Act::SafeMargins => self
+                .ui
+                .set_show_safe_guides(!self.ui.get_show_safe_guides()),
+            Act::ScopeOverlay => self
+                .ui
+                .set_show_monitor_scope(!self.ui.get_show_monitor_scope()),
+        }
+    }
+
+    fn entries(&self, ui: &mut Ui, entries: Vec<Entry>) {
+        for entry in entries {
+            match entry {
+                Entry::Separator => {
+                    ui.separator();
+                }
+                Entry::Submenu(label, inner) => {
+                    // "›" rather than egui's arrow, which Inter does not have.
+                    let button = egui::Button::new(label).right_text("›");
+                    egui::containers::menu::SubMenuButton::from_button(button)
+                        .ui(ui, |ui| self.entries(ui, inner));
+                }
+                Entry::Item {
+                    label,
+                    shortcut,
+                    enabled,
+                    checked,
+                    act,
+                } => {
+                    let text = match checked {
+                        Some(true) => format!("✓ {label}"),
+                        Some(false) => format!("   {label}"),
+                        None => label,
+                    };
+                    let button = egui::Button::new(text).shortcut_text(shortcut);
+                    if ui.add_enabled(enabled, button).clicked() {
+                        self.act(act);
+                        ui.close();
+                    }
+                }
+            }
+        }
+    }
+
+    /// The menu bar along the top of the window.
+    pub(super) fn menu_bar(&self, ui: &mut Ui) {
+        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::GUTTER);
+        egui::MenuBar::new().ui(ui, |ui| {
+            let menus = [
+                ("File", self.file_menu()),
+                ("Edit", self.edit_menu()),
+                ("Clip", self.clip_menu_bar()),
+                ("Sequence", self.sequence_menu()),
+                ("Markers", self.markers_menu()),
+                ("Playback", self.playback_menu()),
+                ("View", self.view_menu()),
+                ("Window", self.window_menu()),
+                (
+                    "Help",
+                    vec![
+                        item("Keyboard Shortcuts", true, Act::Shortcuts),
+                        item("Find an Action…", true, Act::Palette),
+                    ],
+                ),
+            ];
+            for (title, entries) in menus {
+                ui.menu_button(title, |ui| {
+                    ui.set_min_width(220.0);
+                    self.entries(ui, entries);
+                });
+            }
+        });
+    }
+}

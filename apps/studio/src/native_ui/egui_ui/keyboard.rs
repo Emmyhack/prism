@@ -1,6 +1,7 @@
 //! The window's keyboard handling, as in the Slint root `FocusScope`: Escape
 //! closes Commands, Ctrl/Cmd+Shift+P toggles it, the Edit workspace's keys go
-//! through `edit-shortcut`, and Ctrl/Cmd Z, S, O, I and K work everywhere.
+//! through `edit-shortcut`, and Ctrl/Cmd Z, S, N, O, I and K work everywhere
+//! (N was a menu-bar key in Slint).
 //! Keys typed into a text field stay with the field.
 
 use super::Studio;
@@ -96,6 +97,7 @@ impl Studio {
             Key::Z => "edit.undo",
             Key::S if modifiers.shift => "project.save_as",
             Key::S => "project.save",
+            Key::N => "project.new",
             Key::O => "project.open",
             Key::I => "project.import_media",
             Key::K if self.ui.get_active_workspace().as_str() == "EDIT" => "timeline.split",

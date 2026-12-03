@@ -11,6 +11,9 @@ use std::rc::Rc;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
+/// Test coordinates are measured from below the menu bar.
+const MENU: f32 = super::MENU_BAR;
+
 fn studio() -> TestResult<Studio> {
     let ui = PrismStudio::new()?;
     let runtime = Rc::new(NativeExportRuntime::new(None, None));
@@ -34,7 +37,7 @@ fn settle(screen: &mut Offscreen, studio: &Studio, frames: usize) -> TestResult<
 
 /// A real left click at (`x`, `y`) points: move, press, release.
 fn click(screen: &mut Offscreen, studio: &Studio, x: f32, y: f32) -> TestResult {
-    let pos = egui::pos2(x, y);
+    let pos = egui::pos2(x, y + MENU);
     let button = |pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -55,7 +58,7 @@ fn click(screen: &mut Offscreen, studio: &Studio, x: f32, y: f32) -> TestResult 
 /// The pixel at (`x`, `y`) points.
 fn pixel(image: &egui::ColorImage, x: f32, y: f32) -> egui::Color32 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let (x, y) = ((x * 2.0) as usize, (y * 2.0) as usize);
+    let (x, y) = ((x * 2.0) as usize, ((y + MENU) * 2.0) as usize);
     image.pixels[y * image.size[0] + x]
 }
 
@@ -230,14 +233,15 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "EXPORT");
-    // With feedback the status line is 30 points; the progress bar above the
+    // Bottom-anchored controls and the status line do not move with the
+    // menu bar. With feedback the status line is 30 points; the progress bar above the
     // controls is violet up to 40 % of the preview's width.
-    assert_eq!(pixel(&image, 700.0, 813.0), theme::ACCENT);
-    assert_eq!(pixel(&image, 1300.0, 813.0), theme::SUNKEN);
+    assert_eq!(pixel(&image, 700.0, 813.0 - MENU), theme::ACCENT);
+    assert_eq!(pixel(&image, 1300.0, 813.0 - MENU), theme::SUNKEN);
 
-    click(&mut screen, &studio, 1377.0, 841.0)?;
+    click(&mut screen, &studio, 1377.0, 841.0 - MENU)?;
     assert_eq!(commands.borrow().as_slice(), ["export.queue"]);
-    click(&mut screen, &studio, 1422.0, 885.0)?;
+    click(&mut screen, &studio, 1422.0, 885.0 - MENU)?;
     assert!(
         studio.ui.get_feedback().is_empty(),
         "Dismiss clears feedback"
@@ -292,6 +296,7 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    // Dialogs sit at a fixed height, not below the menu bar.
     studio.ui.set_speed_dialog_open(true);
     studio.ui.set_speed_dialog_speed("100%".into());
     let image = settle(&mut screen, &studio, 2)?;
@@ -303,7 +308,7 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
     assert!(!studio.ui.get_speed_dialog_by_duration());
     screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
     assert_eq!(commands.borrow().as_slice(), ["clip.speed_apply"]);
-    click(&mut screen, &studio, 760.0, 325.0)?;
+    click(&mut screen, &studio, 760.0, 325.0 - MENU)?;
     assert!(!studio.ui.get_speed_dialog_open(), "Cancel closes it");
 
     // Every attribute starts ticked, as in Slint; with none ticked OK is off.
@@ -314,11 +319,11 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
     studio.ui.set_paste_attributes_fades(false);
     let image = settle(&mut screen, &studio, 2)?;
     snapshot(&image, "PASTE_ATTRIBUTES");
-    click(&mut screen, &studio, 842.0, 341.0)?;
+    click(&mut screen, &studio, 842.0, 341.0 - MENU)?;
     assert_eq!(commands.borrow().len(), 1, "OK is off with nothing ticked");
-    click(&mut screen, &studio, 566.0, 192.0)?;
+    click(&mut screen, &studio, 566.0, 192.0 - MENU)?;
     assert!(studio.ui.get_paste_attributes_motion());
-    click(&mut screen, &studio, 842.0, 341.0)?;
+    click(&mut screen, &studio, 842.0, 341.0 - MENU)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
         Some("edit.paste_attributes_apply")
@@ -333,7 +338,12 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
 
 /// A real drag from `from` to `to` in points, in a few steps.
 fn drag(screen: &mut Offscreen, studio: &Studio, from: (f32, f32), to: (f32, f32)) -> TestResult {
-    let at = |t: f32| egui::pos2(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+    let at = |t: f32| {
+        egui::pos2(
+            from.0 + (to.0 - from.0) * t,
+            from.1 + (to.1 - from.1) * t + MENU,
+        )
+    };
     let button = |pos, pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -731,5 +741,26 @@ fn the_timeline_selects_moves_and_drops_with_real_pointer_gestures() -> TestResu
     assert_eq!((media, row), (0, 0));
     assert!((ratio - (1200.0 - 559.4) / 824.6).abs() < 0.01, "{ratio}");
     assert_eq!(studio.ui.get_dragging_media(), -1);
+    Ok(())
+}
+
+#[test]
+fn the_menu_bar_opens_menus_and_runs_their_commands() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_has_project(true);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    // The menu bar is above the test origin. File › Import….
+    click(&mut screen, &studio, 20.0, -MENU / 2.0)?;
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "MENU_FILE");
+    click(&mut screen, &studio, 60.0, 178.5 - MENU)?;
+    assert_eq!(commands.borrow().as_slice(), ["project.import_media"]);
+    // View, with Safe Margins ticked.
+    studio.ui.set_show_safe_guides(true);
+    click(&mut screen, &studio, 312.0, -MENU / 2.0)?;
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "MENU_VIEW");
     Ok(())
 }

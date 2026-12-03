@@ -93,6 +93,8 @@ pub(super) fn install(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, visuals);
     ctx.style_mut_of(egui::Theme::Dark, |style| {
+        // Panels, menus and popups appear at once, as in Slint.
+        style.animation_time = 0.0;
         style.text_styles.insert(egui::TextStyle::Body, font(12.0));
         style
             .text_styles
