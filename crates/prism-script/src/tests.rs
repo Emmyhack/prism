@@ -173,6 +173,8 @@ fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>>
         serde_json::json!({"type": "setClipFades", "sequenceId": seq, "trackId": track, "clipId": clip,
                            "fadeIn": {"value": 1, "timescale": 2}, "fadeOut": {"value": 0, "timescale": 1}}),
         serde_json::json!({"type": "setMasterGain", "sequenceId": seq, "gain": 2.0}),
+        serde_json::json!({"type": "setTrackEffects", "sequenceId": seq, "trackId": track,
+                           "stereoWidth": 1.5, "invertPolarity": true}),
     ];
     let mut commands = Vec::new();
     for operation in operations {
@@ -210,6 +212,10 @@ fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(*fade_out, prism_timeline::RationalTime::ZERO);
     assert!(
         matches!(commands[4], AudioCommand::SetMasterGain { gain, .. } if (gain - 2.0).abs() < f32::EPSILON)
+    );
+    assert!(
+        matches!(commands[5], AudioCommand::SetTrackEffects { stereo_width, invert_polarity: true, .. }
+            if (stereo_width - 1.5).abs() < f32::EPSILON)
     );
     Ok(())
 }

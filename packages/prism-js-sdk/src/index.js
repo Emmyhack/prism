@@ -613,6 +613,15 @@ export function setTrackPan({ sequenceId, trackId, pan }) {
   return { type: "setTrackPan", sequenceId, trackId, pan };
 }
 
+/** Sets stereo width (0 to 2, with 1 neutral) and polarity. */
+export function setTrackEffects({ sequenceId, trackId, stereoWidth, invertPolarity }) {
+  if (!Number.isFinite(stereoWidth) || stereoWidth < 0 || stereoWidth > 2) {
+    throw new RangeError("stereoWidth must be from 0 to 2");
+  }
+  if (typeof invertPolarity !== "boolean") throw new TypeError("invertPolarity must be a boolean");
+  return { type: "setTrackEffects", sequenceId, trackId, stereoWidth, invertPolarity };
+}
+
 /** Solos or unsolos an audio track. */
 export function setTrackSolo({ sequenceId, trackId, solo }) {
   if (typeof solo !== "boolean") throw new TypeError("solo must be a boolean");

@@ -125,6 +125,42 @@ impl Studio {
             ("Raise gain by 1 dB", "Lower gain by 1 dB"),
         );
         self.gain_and_name(ui, inner, row, &track.gain_db, &track.name);
+        self.track_effects(ui, inner, row, track);
+    }
+
+    fn track_effects(&self, ui: &mut Ui, inner: Rect, row: i32, track: &MixerTrackItem) {
+        let active = (track.stereo_width - 1.0).abs() > f32::EPSILON || track.invert_polarity;
+        let button = Action::new("FX")
+            .hint("Track effects")
+            .quiet()
+            .active(active)
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(inner.right_bottom() - vec2(28.0, 21.0), vec2(28.0, 21.0)),
+            );
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_min_width(142.0);
+                ui.label("Stereo width");
+                let width = format!("{:.1}%", track.stereo_width * 100.0);
+                let edit = value_field(ui, &format!("width-{row}"), &width, true);
+                if edit.accepted {
+                    self.mixer_action(row, "stereo-width", &edit.text.unwrap_or_default());
+                }
+                ui.horizontal(|ui| {
+                    for (label, width) in [("Mono", "0"), ("Normal", "100"), ("Wide", "150")] {
+                        if ui.button(label).clicked() {
+                            self.mixer_action(row, "stereo-width", width);
+                        }
+                    }
+                });
+                let mut invert = track.invert_polarity;
+                if ui.checkbox(&mut invert, "Invert polarity").changed() {
+                    self.mixer_action(row, "polarity", "");
+                }
+            });
     }
 
     fn mix_strip(&self, ui: &mut Ui, rect: Rect) {
@@ -198,7 +234,10 @@ impl Studio {
             self.mixer_action(row, "gain", &edit.text.unwrap_or_default());
         }
         ui.painter().text(
-            pos2(inner.center().x, inner.bottom() - 9.0),
+            pos2(
+                inner.center().x - if row >= 0 { 14.0 } else { 0.0 },
+                inner.bottom() - 9.0,
+            ),
             Align2::CENTER_CENTER,
             name,
             theme::font(12.0),

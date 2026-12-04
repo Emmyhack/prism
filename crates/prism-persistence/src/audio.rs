@@ -34,12 +34,14 @@ pub(super) fn write_audio(
     let audio = project.audio();
     for (track_id, controls) in &audio.tracks {
         transaction.execute(
-            "INSERT INTO track_audio(track_id, gain, pan, solo) VALUES(?1, ?2, ?3, ?4)",
+            "INSERT INTO track_audio(track_id, gain, pan, solo, stereo_width, invert_polarity) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 track_id.as_uuid().to_string(),
                 f64::from(controls.gain),
                 f64::from(controls.pan),
-                i64::from(controls.solo)
+                controls.solo,
+                f64::from(controls.stereo_width),
+                controls.invert_polarity
             ],
         )?;
     }
@@ -68,23 +70,29 @@ pub(super) fn write_audio(
 #[allow(clippy::cast_possible_truncation)]
 pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, PersistenceError> {
     let mut audio = ProjectAudio::default();
-    let mut statement = connection.prepare("SELECT track_id, gain, pan, solo FROM track_audio")?;
+    let mut statement = connection.prepare(
+        "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity FROM track_audio",
+    )?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, f64>(1)?,
             row.get::<_, f64>(2)?,
             row.get::<_, bool>(3)?,
+            row.get::<_, f64>(4)?,
+            row.get::<_, bool>(5)?,
         ))
     })?;
     for row in rows {
-        let (raw_id, gain, pan, solo) = row?;
+        let (raw_id, gain, pan, solo, width, invert_polarity) = row?;
         audio.tracks.insert(
             TrackId::from_uuid(parse_uuid("track_audio.track_id", &raw_id)?),
             TrackAudio {
                 gain: gain as f32,
                 pan: pan as f32,
                 solo,
+                stereo_width: width as f32,
+                invert_polarity,
             },
         );
     }

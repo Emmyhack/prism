@@ -32,6 +32,17 @@ pub enum AudioCommand {
         /// New pan position.
         pan: f32,
     },
+    /// Updates a track's stereo width and polarity.
+    SetTrackEffects {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// Stereo width from 0 (mono) to 2 (double width).
+        stereo_width: f32,
+        /// Inverts both channels when true.
+        invert_polarity: bool,
+    },
     /// Solos or unsolos an audio track.
     SetTrackSolo {
         /// Owning sequence.
@@ -101,6 +112,31 @@ fn audio_track_mut(
     Ok(track)
 }
 
+fn set_track_effects(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    stereo_width: f32,
+    invert_polarity: bool,
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    if !(0.0..=2.0).contains(&stereo_width) {
+        return Err(CommandError::InvalidAudio(
+            "stereo width must be from 0% to 200%",
+        ));
+    }
+    let controls = project.track_audio(track_id);
+    project.set_track_audio(
+        track_id,
+        prism_project::TrackAudio {
+            stereo_width,
+            invert_polarity,
+            ..controls
+        },
+    );
+    Ok(AudioEvent::TrackAudioChanged { track_id })
+}
+
 pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Event, CommandError> {
     let event = match command {
         AudioCommand::SetTrackGain {
@@ -129,6 +165,18 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
             project.set_track_audio(track_id, prism_project::TrackAudio { pan, ..controls });
             AudioEvent::TrackAudioChanged { track_id }
         }
+        AudioCommand::SetTrackEffects {
+            sequence_id,
+            track_id,
+            stereo_width,
+            invert_polarity,
+        } => set_track_effects(
+            project,
+            sequence_id,
+            track_id,
+            stereo_width,
+            invert_polarity,
+        )?,
         AudioCommand::SetTrackSolo {
             sequence_id,
             track_id,

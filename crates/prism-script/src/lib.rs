@@ -452,7 +452,9 @@ mod snapshot;
 mod source_dtos;
 mod title_dtos;
 
-pub use audio_dtos::{ClipFadesDto, MasterGainDto, TrackGainDto, TrackPanDto, TrackSoloDto};
+pub use audio_dtos::{
+    ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackPanDto, TrackSoloDto,
+};
 pub use caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionDto, CaptionReplaceDto};
 pub use clipboard_dtos::{
     ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,

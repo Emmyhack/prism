@@ -129,6 +129,17 @@ pub(super) fn exercise(
     );
     assert_eq!(mixer_row(ui, track_row)?.1.gain_db, "-5.0 dB");
 
+    ui.invoke_mixer_action(strip, "stereo-width".into(), "150%".into());
+    ui.invoke_mixer_action(strip, "polarity".into(), "".into());
+    assert!((controls(runtime)?.stereo_width - 1.5).abs() < f32::EPSILON);
+    assert!(mixer_row(ui, track_row)?.1.invert_polarity);
+    ui.invoke_mixer_action(strip, "stereo-width".into(), "201".into());
+    assert!(ui.get_feedback().contains("200%"));
+    runtime.apply_history(ui, false)?;
+    assert!(!mixer_row(ui, track_row)?.1.invert_polarity);
+    runtime.apply_history(ui, false)?;
+    assert!((controls(runtime)?.stereo_width - 1.0).abs() < f32::EPSILON);
+
     // Solo from the track header shows in both places.
     ui.invoke_track_action(i32::try_from(track_row)?, "solo".into());
     assert!(controls(runtime)?.solo);

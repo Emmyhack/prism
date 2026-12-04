@@ -134,7 +134,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     add_effect_params(connection)?;
     connection.execute_batch(LUT_TABLE)?;
     connection.execute_batch(super::media_log::TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 24;")?;
+    add_audio_effect_columns(connection)?;
+    connection.execute_batch("PRAGMA user_version = 25;")?;
     Ok(())
 }
 
@@ -358,6 +359,35 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     if version == 23 {
         connection.execute_batch(super::media_log::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 24;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 24 {
+        add_audio_effect_columns(connection)?;
+        connection.execute_batch("PRAGMA user_version = 25;")?;
+    }
+    Ok(())
+}
+
+/// Adds track audio effects with neutral values for existing projects.
+fn add_audio_effect_columns(connection: &Connection) -> Result<(), PersistenceError> {
+    for (column, ddl) in [
+        (
+            "stereo_width",
+            "ALTER TABLE track_audio ADD COLUMN stereo_width REAL NOT NULL DEFAULT 1.0;",
+        ),
+        (
+            "invert_polarity",
+            "ALTER TABLE track_audio ADD COLUMN invert_polarity INTEGER NOT NULL DEFAULT 0 CHECK(invert_polarity IN (0, 1));",
+        ),
+    ] {
+        let exists: bool = connection.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('track_audio') WHERE name = ?1",
+            [column],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            connection.execute_batch(ddl)?;
+        }
     }
     Ok(())
 }

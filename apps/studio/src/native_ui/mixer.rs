@@ -136,6 +136,8 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                     .into(),
                 gain_db: gain_db_text(controls.gain).into(),
                 pan: pan_text(controls.pan).into(),
+                stereo_width: controls.stereo_width,
+                invert_polarity: controls.invert_polarity,
                 muted: track.muted,
                 solo: controls.solo,
                 level: 0.0,
@@ -303,6 +305,28 @@ impl NativeExportRuntime {
                         }),
                         "Track solo",
                     ),
+                    "stereo-width" | "polarity" => {
+                        let (stereo_width, invert_polarity) = if action == "stereo-width" {
+                            let width = value
+                                .trim()
+                                .trim_end_matches('%')
+                                .trim()
+                                .parse::<f32>()
+                                .map_err(|_| "Enter a stereo width from 0% to 200%")?;
+                            (width / 100.0, controls.invert_polarity)
+                        } else {
+                            (controls.stereo_width, !controls.invert_polarity)
+                        };
+                        (
+                            Command::Audio(AudioCommand::SetTrackEffects {
+                                sequence_id,
+                                track_id,
+                                stereo_width,
+                                invert_polarity,
+                            }),
+                            "Track effects",
+                        )
+                    }
                     "pan" | "pan-step" => {
                         let pan = if action == "pan" {
                             parse_pan(value)?
