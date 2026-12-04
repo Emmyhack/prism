@@ -43,6 +43,7 @@ fn plan(effects: Vec<ClipEffect>, frames: i64) -> MixPlan {
                 fade_in: 0,
                 fade_out: 0,
                 effects,
+                effect_automation: Vec::new(),
             }],
         }],
         master_gain: 1.0,
@@ -227,5 +228,48 @@ fn a_restart_is_inaudible() -> Result<(), Box<dyn std::error::Error>> {
         .map(|window| (window[2] - window[0]).abs())
         .fold(0.0_f32, f32::max);
     assert!(jump <= largest * 1.01, "jump {jump} vs {largest}");
+    Ok(())
+}
+
+#[test]
+fn automated_effects_change_the_sound_without_block_or_seek_dependence()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::{EffectAutomation, GainPoint, GainShape};
+    let mut plan = plan(
+        vec![ClipEffect::Equalizer {
+            low_db: 0.0,
+            mid_db: 0.0,
+            high_db: 0.0,
+        }],
+        3 * 48_000,
+    );
+    plan.tracks[0].clips[0].effect_automation = vec![EffectAutomation {
+        stage: 0,
+        setting: 1,
+        points: vec![
+            GainPoint {
+                frame: 0.0,
+                value: 0.0,
+                shape: GainShape::Linear,
+            },
+            GainPoint {
+                frame: 48_000.0,
+                value: -12.0,
+                shape: GainShape::Hold,
+            },
+        ],
+    }];
+    let mut sines = Sines(vec![vec![(1000.0, 0.1)]]);
+    let whole = render(&plan, &mut sines, 0, 3 * 48_000, 3 * 48_000)?;
+    assert_eq!(whole, render(&plan, &mut sines, 0, 3 * 48_000, 333)?);
+    let start = usize::try_from(SEGMENT_FRAMES)? + 37;
+    let sought = render(&plan, &mut sines, i64::try_from(start)?, 2048, 257)?;
+    assert_eq!(sought, whole[start * 2..(start + 2048) * 2]);
+    let first = rms(&whole[..4800 * 2]);
+    let last = rms(&whole[110_000 * 2..120_000 * 2]);
+    assert!(
+        last < first * 0.32 && last > first * 0.24,
+        "{first} -> {last}"
+    );
     Ok(())
 }

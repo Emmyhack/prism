@@ -177,8 +177,8 @@ impl Studio {
                 for line in VIDEO_KEYFRAMES {
                     choose(ui, &line);
                 }
-                self.effect_keyframe_choice(ui, current.as_str());
             }
+            self.effect_keyframe_choice(ui, current.as_str());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let (rect, _) = ui.allocate_exact_size(vec2(62.0, ROW), Sense::hover());

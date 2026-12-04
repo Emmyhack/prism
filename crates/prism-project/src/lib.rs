@@ -70,7 +70,7 @@ pub enum AnimatedProperty {
     Opacity,
     /// Linear audio gain multiplier.
     AudioGain,
-    /// Setting `setting` (in `VideoEffectKind::values` order) of the clip's
+    /// Setting `setting` (in the effect kind's `values()` order) of the clip's
     /// effect at stack position `effect`. Reordering a stack does not move
     /// these keyframes; the engine drops any that no longer match.
     Effect {
@@ -298,7 +298,13 @@ impl Project {
             AnimatedProperty::Effect { effect, setting } => self
                 .clip_effects(clip.id)
                 .get(usize::from(effect))
-                .and_then(|effect| effect.kind.values().get(usize::from(setting)).copied())
+                .map(|effect| effect.kind.values())
+                .or_else(|| {
+                    self.clip_audio_effects(clip.id)
+                        .get(usize::from(effect))
+                        .map(|effect| effect.kind.values())
+                })
+                .and_then(|values| values.get(usize::from(setting)).copied())
                 .unwrap_or(0.0),
         };
         let keyframes = self.clip_keyframes(clip.id).iter().filter_map(|keyframe| {

@@ -176,7 +176,7 @@ impl NativeExportRuntime {
         action: &str,
         index: usize,
     ) -> Result<(), String> {
-        let (command, label, feedback) = {
+        let (commands, label, feedback) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let mut effects = project.clip_audio_effects(clip.clip_id).to_vec();
@@ -209,9 +209,17 @@ impl NativeExportRuntime {
                 "up" | "down" => return Ok(()),
                 _ => return Err("Unknown effect action".to_owned()),
             };
-            (set(sequence_id, clip, effects), label, feedback)
+            let commands = super::effects_ui::remap_effect_keyframes(
+                project,
+                sequence_id,
+                clip,
+                action,
+                index,
+                set(sequence_id, clip, effects),
+            );
+            (commands, label, feedback)
         };
-        self.commit(ui, command, label)?;
+        self.commit_commands(ui, commands, label)?;
         self.update_inspector(ui);
         ui.set_feedback(feedback.into());
         Ok(())

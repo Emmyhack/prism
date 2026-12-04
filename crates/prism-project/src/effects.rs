@@ -346,6 +346,11 @@ impl Project {
         self.clip_effects(clip_id)
             .get(usize::from(effect))
             .is_some_and(|effect| setting_allows(&effect.kind, usize::from(setting), value))
+            || self
+                .clip_audio_effects(clip_id)
+                .get(usize::from(effect))
+                .and_then(|effect| effect.kind.ranges().get(usize::from(setting)))
+                .is_some_and(|(_, low, high)| (*low..=*high).contains(&value))
     }
 
     /// Drops effect keyframes that no longer match their clip's stack (the

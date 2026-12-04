@@ -379,9 +379,32 @@ pub(super) fn audio_effects(
     assert_eq!(ui.get_feedback(), "Ratio must be from 1 to 20");
     run(ui, "effect.toggle.1");
     assert!(!stack(runtime)[1].enabled);
-    run(ui, "effect.remove.0");
+    ui.set_keyframe_property("effect.0.0".into());
+    ui.set_keyframe_time("0".into());
+    ui.set_keyframe_value("400".into());
+    run(ui, "timeline.set_keyframe");
+    assert!(ui.get_feedback().contains("saved"), "{}", ui.get_feedback());
+    let keys = || {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.clip_keyframes(clip_id).to_vec())
+            .unwrap_or_default()
+    };
+    assert_eq!(keys().len(), 1);
+    run(ui, "effect.down.0");
+    assert_eq!(
+        keys()[0].property,
+        prism_project::AnimatedProperty::Effect {
+            effect: 1,
+            setting: 0
+        }
+    );
+    run(ui, "effect.remove.1");
+    assert!(keys().is_empty());
     assert_eq!(stack(runtime).len(), 1);
-    assert_eq!(runtime.undo.borrow().len(), depth + 5);
+    assert_eq!(runtime.undo.borrow().len(), depth + 7);
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
     }

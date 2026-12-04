@@ -229,10 +229,10 @@ new sequences default to 1920x1080; alpha complete-sequence exports must match
 the persisted canvas exactly.
 
 Clip animation is exposed through `setClipKeyframe` and `deleteClipKeyframe`.
-Keyframe time is exact, clip-local, and must fall in the half-open source range.
+Keyframe time is exact and must fall within the clip’s half-open local timeline range.
 The scalar properties are `positionX`, `positionY`, `scaleX`, `scaleY`,
 `rotation`, `opacity`, and `audioGain`; visual properties are valid only on
-video clips and audio gain only on audio clips. A video effect setting is
+video clips and audio gain only on audio clips. An audio or video effect setting is
 `{"effect": {"index": E, "setting": S}}`: setting `S` of the clip's effect at
 stack position `E`, settings in the order the effect lists them (Python
 `effect_property(E, S)`, JavaScript and TypeScript `effectProperty(E, S)`).

@@ -440,6 +440,29 @@ fn plan_carries_each_clips_enabled_audio_effects_in_order() -> TestResult {
             }),
         ],
     );
+    f.project.set_clip_keyframes(
+        second,
+        vec![
+            prism_project::PropertyKeyframe {
+                property: AnimatedProperty::Effect {
+                    effect: 1,
+                    setting: 0,
+                },
+                time: RationalTime::ZERO,
+                value: -30.0,
+                interpolation: KeyframeInterpolation::Hold,
+            },
+            prism_project::PropertyKeyframe {
+                property: AnimatedProperty::Effect {
+                    effect: 2,
+                    setting: 1,
+                },
+                time: RationalTime::ZERO,
+                value: -12.0,
+                interpolation: KeyframeInterpolation::Hold,
+            },
+        ],
+    );
     let (plan, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
     let effects: Vec<&Vec<ClipEffect>> = plan
         .tracks
@@ -460,5 +483,14 @@ fn plan_carries_each_clips_enabled_audio_effects_in_order() -> TestResult {
         ]],
         "the bypassed compressor is left out"
     );
+    let automation = plan
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|clip| !clip.effect_automation.is_empty())
+        .ok_or("missing effect automation")?;
+    assert_eq!(automation.effect_automation.len(), 1);
+    assert_eq!(automation.effect_automation[0].stage, 1);
+    assert_eq!(automation.effect_automation[0].setting, 1);
     Ok(())
 }

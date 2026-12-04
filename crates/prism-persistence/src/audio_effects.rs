@@ -172,18 +172,38 @@ mod tests {
                 },
             ],
         )?;
+        let property = prism_project::AnimatedProperty::Effect {
+            effect: 0,
+            setting: 0,
+        };
+        CommandEngine::execute(
+            &mut project,
+            Command::SetClipKeyframe {
+                sequence_id,
+                track_id,
+                clip_id,
+                property,
+                time: RationalTime::ZERO,
+                value: 220.0,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            },
+        )?;
         let mut connection = Connection::open_in_memory()?;
         save_to_connection(&mut connection, &project)?;
         assert_eq!(
             load_from_connection(&connection)?.clip_audio_effects(clip_id),
             effects.as_slice()
         );
-        // Recreate the v27 layout: no audio effect table.
-        connection.execute_batch("DROP TABLE clip_audio_effect; PRAGMA user_version = 27;")?;
+        assert_eq!(
+            load_from_connection(&connection)?.clip_keyframes(clip_id),
+            project.clip_keyframes(clip_id)
+        );
+        // Recreate the v27 layout, before audio effects and their keyframes.
+        connection.execute_batch("DELETE FROM clip_effect_keyframe; DROP TABLE clip_audio_effect; PRAGMA user_version = 27;")?;
         let migrated = load_from_connection(&connection)?;
         assert!(migrated.clip_audio_effects(clip_id).is_empty());
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        assert_eq!(version, 28);
+        assert_eq!(version, 29);
         Ok(())
     }
 }

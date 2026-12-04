@@ -75,7 +75,6 @@ impl NativeExportRuntime {
             );
             ui.set_inspector_locked(track.locked);
             ui.set_selected_is_audio(track.kind == TrackKind::Audio);
-            Self::update_keyframe_property(ui, track.kind);
             let waveform = self
                 .waveforms
                 .borrow()
@@ -99,6 +98,7 @@ impl NativeExportRuntime {
             if track.kind == TrackKind::Audio {
                 Self::show_audio_clip(ui, project, clip.id);
             }
+            Self::update_keyframe_property(ui, track.kind);
             let next = track
                 .clips
                 .iter()
@@ -137,9 +137,8 @@ impl NativeExportRuntime {
     }
 
     fn update_keyframe_property(ui: &PrismStudio, track_kind: TrackKind) {
-        if track_kind == TrackKind::Video
-            && let Some(AnimatedProperty::Effect { effect, setting }) =
-                effect_property(&ui.get_keyframe_property())
+        if let Some(AnimatedProperty::Effect { effect, setting }) =
+            effect_property(&ui.get_keyframe_property())
         {
             // An effect setting the newly selected clip lacks falls back.
             let exists = ui
@@ -147,7 +146,12 @@ impl NativeExportRuntime {
                 .row_data(usize::from(effect))
                 .is_some_and(|item| item.params.row_count() > usize::from(setting));
             if !exists {
-                ui.set_keyframe_property("opacity".into());
+                let fallback = if track_kind == TrackKind::Audio {
+                    "audioGain"
+                } else {
+                    "opacity"
+                };
+                ui.set_keyframe_property(fallback.into());
             }
             return;
         }
