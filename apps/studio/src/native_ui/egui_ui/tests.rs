@@ -567,6 +567,70 @@ fn the_program_monitor_shows_the_frame_and_its_transport_works() -> TestResult {
 }
 
 #[test]
+fn program_zoom_can_pan_and_return_to_fit() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_sequence_width(1920);
+    studio.ui.set_sequence_height(1080);
+    studio.ui.set_has_program_frame(true);
+    studio.ui.set_program_frame(toolkit::rgba_image(
+        &[0x20, 0xc0, 0x60, 0xff].repeat(16 * 9),
+        16,
+        9,
+    ));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let fit = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing fitted image")?;
+    let select = |screen: &mut Offscreen, percent| -> TestResult {
+        let menu = studio
+            .probe
+            .borrow()
+            .program_zoom
+            .ok_or("missing zoom menu")?
+            .center();
+        click(screen, &studio, menu.x, menu.y - MENU)?;
+        let choice = studio
+            .probe
+            .borrow()
+            .program_zoom_choices
+            .iter()
+            .find(|(value, _)| *value == percent)
+            .ok_or("missing zoom choice")?
+            .1
+            .center();
+        click(screen, &studio, choice.x, choice.y - MENU)?;
+        Ok(())
+    };
+    select(&mut screen, 200)?;
+    let zoomed = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing zoomed image")?;
+    assert!((zoomed.width() - 1920.0).abs() < 0.01);
+    let center = fit.center();
+    drag(
+        &mut screen,
+        &studio,
+        (center.x, center.y - MENU),
+        (center.x + 90.0, center.y - MENU),
+    )?;
+    let panned = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing panned image")?;
+    assert!(panned.center().x > zoomed.center().x + 60.0);
+    select(&mut screen, 0)?;
+    assert_eq!(studio.probe.borrow().program_image, Some(fit));
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

@@ -25,6 +25,7 @@ mod overlays;
 mod panels;
 pub(super) mod probe;
 mod program;
+mod program_view;
 mod project_panel;
 mod project_panel_more;
 mod property_list;

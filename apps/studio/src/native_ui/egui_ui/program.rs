@@ -156,7 +156,7 @@ impl Studio {
 
     fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
         use crate::native_ui::playback_resolution::PlaybackResolution;
-        let settings = Rect::from_center_size(times.center(), vec2(112.0, 22.0));
+        let settings = Rect::from_center_size(times.center(), vec2(172.0, 22.0));
         let loop_button = Rect::from_min_size(settings.min, vec2(48.0, settings.height()));
         if Action::new("Loop")
             .hint("Loop forward playback between sequence marks or repeat the whole sequence")
@@ -173,13 +173,17 @@ impl Studio {
             .into_iter()
             .find(|(value, _, _)| *value == current)
             .map_or("Full", |(_, label, _)| label);
-        let rect = Rect::from_min_max(
+        let resolution_rect = Rect::from_min_size(
             pos2(loop_button.right() + 4.0, settings.top()),
+            vec2(52.0, settings.height()),
+        );
+        let zoom_rect = Rect::from_min_max(
+            pos2(resolution_rect.right() + 8.0, settings.top()),
             settings.max,
         );
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(resolution_rect), |ui| {
             egui::ComboBox::from_id_salt("program-playback-resolution")
-                .width(rect.width())
+                .width(resolution_rect.width())
                 .selected_text(label)
                 .show_ui(ui, |ui| {
                     for (resolution, label, command) in PlaybackResolution::CHOICES {
@@ -191,17 +195,16 @@ impl Studio {
                 .response
                 .on_hover_text("Playback resolution");
         });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(zoom_rect), |ui| {
+            self.program_zoom_menu(ui, zoom_rect.width());
+        });
     }
 
     fn program_picture(&self, ui: &mut Ui, well: Rect) {
         let painter = ui.painter().clone();
         painter.rect_filled(well, 0.0, theme::WELL);
-        let has_frame = self.ui.get_has_program_frame();
-        if !(has_frame
-            && self
-                .textures
-                .contain(ui, &self.ui.get_program_frame(), well))
-        {
+        let picture = self.program_view(ui, well);
+        if picture.is_none() {
             painter.text(
                 well.center(),
                 Align2::CENTER_CENTER,
@@ -210,30 +213,27 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        if ui
-            .interact(well, ui.id().with("program-well"), Sense::click())
-            .clicked()
-        {
-            self.ui.set_focused_panel("program".into());
-        }
         if self.ui.get_show_safe_guides() {
+            let bounds = picture.unwrap_or(well);
             let guide = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xbc, 0xb6, 0xd4, 0x80));
             for margin in [0.05, 0.1] {
                 let inset = Rect::from_min_max(
                     pos2(
-                        well.left() + well.width() * margin,
-                        well.top() + well.height() * margin,
+                        bounds.left() + bounds.width() * margin,
+                        bounds.top() + bounds.height() * margin,
                     ),
                     pos2(
-                        well.right() - well.width() * margin,
-                        well.bottom() - well.height() * margin,
+                        bounds.right() - bounds.width() * margin,
+                        bounds.bottom() - bounds.height() * margin,
                     ),
                 );
-                painter.rect_stroke(inset, 0.0, guide, StrokeKind::Inside);
+                painter
+                    .with_clip_rect(well)
+                    .rect_stroke(inset, 0.0, guide, StrokeKind::Inside);
             }
         }
         let histogram: Vec<f32> = self.ui.get_program_luma_scope().iter().collect();
-        if self.ui.get_show_monitor_scope() && has_frame && !histogram.is_empty() {
+        if self.ui.get_show_monitor_scope() && picture.is_some() && !histogram.is_empty() {
             let overlay = Rect::from_min_size(
                 pos2(well.right() - 150.0, well.bottom() - 74.0),
                 vec2(142.0, 66.0),

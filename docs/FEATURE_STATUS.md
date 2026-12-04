@@ -72,3 +72,8 @@ sequence. When playback wraps, the audio clock and video restart together.
 Program playback resolution offers Full, 1/2 and 1/4 in the monitor.
 The lower settings reduce preview decode and compositing dimensions.
 Paused frames, Source playback and exports keep their existing resolution.
+
+The Program zoom menu offers Fit, 25%, 50%, 100% and 200%. Percentage
+levels use sequence pixels and display scaling, independent of playback
+resolution. Drag to pan an enlarged image. Safe margins follow the
+displayed picture and stay clipped to the monitor.
