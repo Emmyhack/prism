@@ -214,7 +214,7 @@ impl Studio {
             let mode = self.ui.get_program_scope_mode();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for (index, (label, hint)) in (0..).zip([("Histogram", "Luma histogram"), ("Waveform", "Luma waveform"), ("Vectorscope", "Chroma vectorscope")]) {
+                for (index, (label, hint)) in (0..).zip([("Histogram", "Luma histogram"), ("Waveform", "Luma waveform"), ("Vectorscope", "Chroma vectorscope"), ("RGB Parade", "Red, green and blue waveforms side by side")]) {
                     if Action::new(label).hint(hint).quiet().active(mode == index).height(26.0).show(ui, &self.icons).clicked() {
                         self.ui.set_program_scope_mode(index);
                     }
@@ -229,17 +229,15 @@ impl Studio {
             ui.painter().rect_filled(plot, 0.0, egui::Color32::from_rgb(0x10, 0x13, 0x19));
             let has_frame = self.ui.get_has_program_frame();
             if has_frame {
-                let histogram: Vec<f32> = self.ui.get_program_luma_scope().iter().collect();
-                let waveform: Vec<_> = self.ui.get_program_luma_waveform().iter().collect();
-                let chroma: Vec<f32> = self.ui.get_program_vectorscope().iter().collect();
-                scope_plot(ui.painter(), plot.shrink(6.0), mode, &histogram, &waveform, &chroma);
+                scope_plot(ui.painter(), plot.shrink(6.0), mode, &self.scope_data());
             } else {
                 ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::TEXT_FAINT);
             }
             let explain = match mode {
                 0 => "Luma histogram, 0 (left) to 255 (right). Red edge bins flag samples near black or white.",
                 1 => "Luma waveform: image position left to right, luma 0 to 255 bottom to top. Red guides mark 16 and 235.",
-                _ => "Chroma vectorscope: neutral at the centre, Cb across, Cr up. A coarse view of colour spread.",
+                2 => "Chroma vectorscope: neutral at the centre, Cb across, Cr up. A coarse view of colour spread.",
+                _ => "RGB parade: red, green and blue waveforms side by side, 0 to 255 bottom to top. Matching heights in a white or grey area mean it is neutral. Red guides mark 16 and 235.",
             };
             note(ui, explain, 11.0, theme::TEXT_DIM);
             let sampled = if has_frame {

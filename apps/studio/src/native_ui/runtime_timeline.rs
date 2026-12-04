@@ -1222,6 +1222,13 @@ impl NativeExportRuntime {
                         16,
                         65_536,
                     )));
+                    ui.set_program_rgb_parade(super::toolkit::list(rgb_parade(
+                        &frame.rgba,
+                        frame.width,
+                        frame.height,
+                        64,
+                        65_536,
+                    )));
                     ui.set_program_frame(super::toolkit::rgba_image(
                         &frame.rgba,
                         frame.width,
@@ -1238,6 +1245,7 @@ impl NativeExportRuntime {
                         Vec::<LumaScopeColumn>::new(),
                     ));
                     ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
+                    ui.set_program_rgb_parade(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
                     ui.set_preview_status(
                         "Preview unavailable · check FFmpeg and source media".into(),
                     );

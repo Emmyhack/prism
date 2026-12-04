@@ -85,7 +85,7 @@ impl ViewPreferences {
             || !(220.0..=4096.0).contains(&self.monitor_height)
             || !(0..=2).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
-            || !(0..=2).contains(&self.scope_mode)
+            || !(0..=3).contains(&self.scope_mode)
             || !["Premiere", "Prism"].contains(&self.keyboard_preset.as_str())
             || self.targeted_tracks.len() > 256
             || !self.targeted_tracks.iter().all(|id| is_canonical_uuid(id))
@@ -177,7 +177,7 @@ mod tests {
         assert!(!legacy.monitor_scope);
         assert!(
             ViewPreferences {
-                scope_mode: 3,
+                scope_mode: 4,
                 ..Default::default()
             }
             .validate()

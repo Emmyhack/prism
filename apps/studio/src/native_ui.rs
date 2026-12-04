@@ -277,6 +277,58 @@ fn luma_waveform(
     column_count: usize,
     sample_ceiling: usize,
 ) -> Vec<LumaScopeColumn> {
+    channel_waveform(
+        rgba,
+        width,
+        height,
+        column_count,
+        sample_ceiling,
+        pixel_luma,
+    )
+}
+
+/// The RGB parade: red, green and blue waveforms of `column_count` columns
+/// each, one after another.
+fn rgb_parade(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    column_count: usize,
+    sample_ceiling: usize,
+) -> Vec<LumaScopeColumn> {
+    #[allow(clippy::cast_precision_loss)]
+    let channel = |index: usize| move |pixel: &[u8]| f32::from(pixel[index]) / 255.0;
+    let per_channel = sample_ceiling / 3;
+    let mut parade = channel_waveform(rgba, width, height, column_count, per_channel, channel(0));
+    parade.extend(channel_waveform(
+        rgba,
+        width,
+        height,
+        column_count,
+        per_channel,
+        channel(1),
+    ));
+    parade.extend(channel_waveform(
+        rgba,
+        width,
+        height,
+        column_count,
+        per_channel,
+        channel(2),
+    ));
+    parade
+}
+
+/// Per column of the picture, the lowest and highest `value` (0 to 1) of the
+/// sampled pixels.
+fn channel_waveform(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    column_count: usize,
+    sample_ceiling: usize,
+    value: impl Fn(&[u8]) -> f32,
+) -> Vec<LumaScopeColumn> {
     let Ok(width) = usize::try_from(width) else {
         return Vec::new();
     };
@@ -300,9 +352,9 @@ fn luma_waveform(
             let mut high = 0.0_f32;
             for y in (0..height).step_by(row_stride) {
                 let offset = (y.saturating_mul(width).saturating_add(x)).saturating_mul(4);
-                let value = pixel_luma(&rgba[offset..offset + 4]);
-                low = low.min(value);
-                high = high.max(value);
+                let sample = value(&rgba[offset..offset + 4]);
+                low = low.min(sample);
+                high = high.max(sample);
             }
             LumaScopeColumn { low, high }
         })

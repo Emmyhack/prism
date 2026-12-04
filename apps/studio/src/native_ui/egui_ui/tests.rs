@@ -839,3 +839,28 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
     assert_eq!(commands.borrow().as_slice(), ["text.select"]);
     Ok(())
 }
+
+#[test]
+fn scopes_draw_the_rgb_parade() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Scopes".into());
+    studio.ui.set_program_scope_mode(3);
+    studio.ui.set_has_program_frame(true);
+    let column = |low, high| crate::native_ui::LumaScopeColumn { low, high };
+    let mut parade = vec![column(0.6, 0.9); 16];
+    parade.extend(vec![column(0.3, 0.5); 16]);
+    parade.extend(vec![column(0.1, 0.2); 16]);
+    studio.ui.set_program_rgb_parade(toolkit::list(parade));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "RGB_PARADE");
+    let reddish = image
+        .pixels
+        .iter()
+        .filter(|pixel| pixel.r() > 150 && pixel.g() < 120 && pixel.b() < 120)
+        .count();
+    assert!(reddish > 1_000, "the red channel is drawn: {reddish}");
+    Ok(())
+}
