@@ -209,7 +209,8 @@ impl Studio {
             let name = match mode {
                 0 => "Histogram",
                 1 => "Waveform",
-                _ => "Vectorscope",
+                2 => "Vectorscope",
+                _ => "RGB parade",
             };
             painter.text(
                 overlay.min + vec2(5.0, 3.0),
@@ -218,21 +219,17 @@ impl Studio {
                 theme::font(8.0),
                 theme::TEXT_DIM,
             );
-            let waveform: Vec<_> = self.ui.get_program_luma_waveform().iter().collect();
-            let chroma: Vec<f32> = self.ui.get_program_vectorscope().iter().collect();
             scope_plot(
                 &painter,
                 Rect::from_min_max(overlay.min + vec2(5.0, 14.0), overlay.max - vec2(5.0, 5.0)),
                 mode,
-                &histogram,
-                &waveform,
-                &chroma,
+                &self.scope_data(),
             );
             if ui
                 .interact(overlay, ui.id().with("scope-overlay"), Sense::click())
                 .clicked()
             {
-                self.ui.set_program_scope_mode((mode + 1) % 3);
+                self.ui.set_program_scope_mode((mode + 1) % 4);
             }
         }
     }

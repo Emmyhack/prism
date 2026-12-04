@@ -110,15 +110,19 @@ pub(super) fn level_meter(painter: &Painter, rect: Rect, level: f32, hold: f32, 
     }
 }
 
-/// The scope: 0 histogram, 1 waveform, otherwise vectorscope.
-pub(super) fn scope_plot(
-    painter: &Painter,
-    rect: Rect,
-    mode: i32,
-    histogram: &[f32],
-    waveform: &[LumaScopeColumn],
-    chroma: &[f32],
-) {
+/// The Program picture's measurements, as the runtime computes them.
+#[derive(Default)]
+pub(super) struct ScopeData {
+    pub(super) histogram: Vec<f32>,
+    pub(super) waveform: Vec<LumaScopeColumn>,
+    pub(super) chroma: Vec<f32>,
+    /// Red, then green, then blue waveform columns.
+    pub(super) parade: Vec<LumaScopeColumn>,
+}
+
+/// The scope: 0 histogram, 1 waveform, 2 vectorscope, 3 RGB parade.
+pub(super) fn scope_plot(painter: &Painter, rect: Rect, mode: i32, data: &ScopeData) {
+    let (histogram, waveform, chroma) = (&data.histogram, &data.waveform, &data.chroma);
     painter.rect_filled(rect, 0.0, Color32::from_rgb(0x10, 0x13, 0x19));
     let painter = painter.with_clip_rect(rect);
     #[allow(clippy::cast_precision_loss)]
@@ -166,6 +170,7 @@ pub(super) fn scope_plot(
                 );
             }
         }
+        3 => rgb_parade(&painter, rect, &data.parade),
         _ => {
             let cell = vec2(rect.width() / 16.0, rect.height() / 16.0);
             for (index, density) in chroma.iter().enumerate() {
@@ -184,6 +189,46 @@ pub(super) fn scope_plot(
             let axis = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0x8b, 0x91, 0xa0, 0x44));
             painter.vline(rect.center().x, rect.y_range(), axis);
             painter.hline(rect.x_range(), rect.center().y, axis);
+        }
+    }
+}
+
+/// Red, green and blue waveforms side by side, with guides at 16 and 235.
+fn rgb_parade(painter: &Painter, rect: Rect, parade: &[LumaScopeColumn]) {
+    let per_channel = parade.len() / 3;
+    if per_channel == 0 {
+        return;
+    }
+    let colours = [
+        Color32::from_rgba_unmultiplied(0xe0, 0x6a, 0x6a, 0xb0),
+        Color32::from_rgba_unmultiplied(0x6a, 0xc8, 0x7a, 0xb0),
+        Color32::from_rgba_unmultiplied(0x6a, 0x8c, 0xe6, 0xb0),
+    ];
+    let gap = 4.0;
+    let section = (rect.width() - gap * 2.0) / 3.0;
+    let guide = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xd9, 0x89, 0x89, 0x55));
+    #[allow(clippy::cast_precision_loss)]
+    for (channel, columns) in parade.chunks(per_channel).take(3).enumerate() {
+        let left = rect.left() + channel as f32 * (section + gap);
+        let pitch = section / columns.len() as f32;
+        for (index, column) in columns.iter().enumerate() {
+            let top = rect.top() + rect.height() * (1.0 - column.high);
+            let height = (rect.height() * (column.high - column.low)).max(1.0);
+            painter.rect_filled(
+                Rect::from_min_size(
+                    pos2(left + index as f32 * pitch, top),
+                    vec2(pitch.max(1.0), height),
+                ),
+                0.0,
+                colours[channel],
+            );
+        }
+        for level in [235.0, 16.0] {
+            painter.hline(
+                left..=left + section,
+                rect.top() + rect.height() * (1.0 - level / 255.0),
+                guide,
+            );
         }
     }
 }

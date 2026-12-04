@@ -70,3 +70,16 @@ fn vectorscope_places_neutral_and_saturated_samples_in_chroma_space() {
     assert!(super::vectorscope(&rgba, 0, 8).is_empty());
     assert!(super::vectorscope(&rgba, 4, 0).is_empty());
 }
+
+#[test]
+fn the_rgb_parade_measures_each_channel_separately() {
+    // One red pixel and one blue pixel, side by side.
+    let rgba = [255, 0, 0, 255, 0, 0, 255, 255];
+    let parade = super::rgb_parade(&rgba, 2, 1, 2, 6);
+    assert_eq!(parade.len(), 6, "two columns for each of red, green, blue");
+    let (red, green, blue) = (&parade[0..2], &parade[2..4], &parade[4..6]);
+    assert!((red[0].high - 1.0).abs() < f32::EPSILON && red[1].high.abs() < f32::EPSILON);
+    assert!(green.iter().all(|column| column.high.abs() < f32::EPSILON));
+    assert!(blue[0].high.abs() < f32::EPSILON && (blue[1].high - 1.0).abs() < f32::EPSILON);
+    assert!(super::rgb_parade(&rgba, 0, 1, 2, 6).is_empty());
+}

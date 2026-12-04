@@ -57,6 +57,17 @@ struct Studio {
 }
 
 impl Studio {
+    /// The Program picture's current scope measurements.
+    fn scope_data(&self) -> meters::ScopeData {
+        use crate::native_ui::toolkit::Model;
+        meters::ScopeData {
+            histogram: self.ui.get_program_luma_scope().iter().collect(),
+            waveform: self.ui.get_program_luma_waveform().iter().collect(),
+            chroma: self.ui.get_program_vectorscope().iter().collect(),
+            parade: self.ui.get_program_rgb_parade().iter().collect(),
+        }
+    }
+
     /// Opens Commands with an empty search, as the old `open-palette`.
     fn open_palette(&self) {
         self.ui.set_palette_open(true);

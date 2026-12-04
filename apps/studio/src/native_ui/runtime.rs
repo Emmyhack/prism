@@ -1325,6 +1325,7 @@ impl NativeExportRuntime {
         } else {
             ui.set_has_program_frame(false);
             ui.set_program_luma_scope(super::toolkit::list(Vec::<f32>::new()));
+            ui.set_program_rgb_parade(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
             ui.set_program_luma_waveform(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
             ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
             self.program_preview.invalidate();
