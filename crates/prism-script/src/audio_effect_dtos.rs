@@ -1,0 +1,196 @@
+//! Protocol shapes for audio clip effects (`docs/QUESTIONS.md`, "Audio clip
+//! effects"). An effect on the wire is `{"type": "highPass", "enabled": true,
+//! "cutoffHz": 80}`; `enabled` defaults to true and equalizer gains to 0.
+
+use super::{ClipId, Command, Deserialize, SequenceId, Serialize, TrackId, Uuid};
+use prism_project::{AudioEffect, AudioEffectKind};
+
+/// An audio effect and its settings.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AudioEffectKindDto {
+    /// High-pass filter, cutoff 20 to 1000 Hz.
+    HighPass {
+        /// Cutoff frequency in hertz.
+        cutoff_hz: f32,
+    },
+    /// Low shelf 120 Hz, bell 1 kHz, high shelf 8 kHz; each -15 to 15 dB,
+    /// default 0.
+    Equalizer {
+        /// Low shelf gain in dB.
+        #[serde(default)]
+        low_db: f32,
+        /// Mid bell gain in dB.
+        #[serde(default)]
+        mid_db: f32,
+        /// High shelf gain in dB.
+        #[serde(default)]
+        high_db: f32,
+    },
+    /// Compressor: threshold -60 to 0 dBFS, ratio 1 to 20, makeup 0 to 24 dB.
+    Compressor {
+        /// Threshold in dBFS.
+        threshold_db: f32,
+        /// Ratio.
+        ratio: f32,
+        /// Makeup gain in dB.
+        #[serde(default)]
+        makeup_db: f32,
+    },
+}
+
+const fn enabled() -> bool {
+    true
+}
+
+/// One effect in an audio clip's stack.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioEffectDto {
+    /// Whether the effect applies; false bypasses it. Defaults to true.
+    #[serde(default = "enabled")]
+    pub enabled: bool,
+    /// The effect and its settings.
+    #[serde(flatten)]
+    pub kind: AudioEffectKindDto,
+}
+
+impl From<AudioEffectDto> for AudioEffect {
+    fn from(value: AudioEffectDto) -> Self {
+        let kind = match value.kind {
+            AudioEffectKindDto::HighPass { cutoff_hz } => AudioEffectKind::HighPass { cutoff_hz },
+            AudioEffectKindDto::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            } => AudioEffectKind::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            },
+            AudioEffectKindDto::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            } => AudioEffectKind::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            },
+        };
+        Self {
+            enabled: value.enabled,
+            kind,
+        }
+    }
+}
+
+impl From<AudioEffect> for AudioEffectDto {
+    fn from(value: AudioEffect) -> Self {
+        let kind = match value.kind {
+            AudioEffectKind::HighPass { cutoff_hz } => AudioEffectKindDto::HighPass { cutoff_hz },
+            AudioEffectKind::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            } => AudioEffectKindDto::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            },
+            AudioEffectKind::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            } => AudioEffectKindDto::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            },
+        };
+        Self {
+            enabled: value.enabled,
+            kind,
+        }
+    }
+}
+
+/// The `setClipAudioEffects` operation: replaces an audio clip's effect stack
+/// (an empty list removes it).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipAudioEffectsDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Owning audio track.
+    pub track_id: Uuid,
+    /// Clip to update.
+    pub clip_id: Uuid,
+    /// Effects in the order they apply.
+    pub effects: Vec<AudioEffectDto>,
+}
+
+impl ClipAudioEffectsDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::SetClipAudioEffects {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            track_id: TrackId::from_uuid(self.track_id),
+            clip_id: ClipId::from_uuid(self.clip_id),
+            effects: self.effects.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{API_VERSION, Request};
+    use prism_commands::Command;
+    use prism_project::{AudioEffect, AudioEffectKind};
+
+    #[test]
+    fn set_clip_audio_effects_reads_defaults_and_round_trips()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let id = "00000000-0000-0000-0000-000000000001";
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "fx", "apiVersion": API_VERSION,
+            "operation": {"type": "setClipAudioEffects", "sequenceId": id, "trackId": id, "clipId": id,
+                "effects": [
+                    {"type": "highPass", "cutoffHz": 90},
+                    {"type": "equalizer", "lowDb": 3, "enabled": false},
+                    {"type": "compressor", "thresholdDb": -20, "ratio": 4}
+                ]}
+        }))?;
+        let Command::SetClipAudioEffects { effects, .. } = request.into_command()? else {
+            return Err("not setClipAudioEffects".into());
+        };
+        assert_eq!(
+            effects,
+            [
+                AudioEffect::new(AudioEffectKind::HighPass { cutoff_hz: 90.0 }),
+                AudioEffect {
+                    enabled: false,
+                    kind: AudioEffectKind::Equalizer {
+                        low_db: 3.0,
+                        mid_db: 0.0,
+                        high_db: 0.0
+                    }
+                },
+                AudioEffect::new(AudioEffectKind::Compressor {
+                    threshold_db: -20.0,
+                    ratio: 4.0,
+                    makeup_db: 0.0
+                }),
+            ]
+        );
+        let wire = serde_json::to_value(super::AudioEffectDto::from(effects[2]))?;
+        assert_eq!(
+            wire,
+            serde_json::json!({"enabled": true, "type": "compressor", "thresholdDb": -20.0, "ratio": 4.0, "makeupDb": 0.0})
+        );
+        Ok(())
+    }
+}

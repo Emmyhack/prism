@@ -440,6 +440,7 @@ impl TransactionDebugger {
 }
 
 mod audio_dtos;
+mod audio_effect_dtos;
 mod caption_dtos;
 mod clipboard_dtos;
 mod edit_dtos;
@@ -456,6 +457,7 @@ pub use audio_dtos::{
     ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackLimiterDto, TrackPanDto,
     TrackSoloDto,
 };
+pub use audio_effect_dtos::{AudioEffectDto, AudioEffectKindDto, ClipAudioEffectsDto};
 pub use caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionDto, CaptionReplaceDto};
 pub use clipboard_dtos::{
     ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,
