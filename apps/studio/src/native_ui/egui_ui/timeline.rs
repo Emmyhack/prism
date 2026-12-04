@@ -550,6 +550,18 @@ impl Studio {
         let selected = self.ui.get_selected_marker_index();
         let mut marker_clicked = false;
         for (index, marker) in self.ui.get_timeline_markers().iter().enumerate() {
+            if marker.range > 0.0 {
+                let from = view.x(marker.ratio).max(rect.left());
+                let to = view
+                    .x((marker.ratio + marker.range).min(1.0))
+                    .min(rect.right());
+                if to > from {
+                    painter.line_segment(
+                        [pos2(from, rect.top() + 14.0), pos2(to, rect.top() + 14.0)],
+                        Stroke::new(3.0, theme::color(marker.color)),
+                    );
+                }
+            }
             if marker.ratio < view.offset || marker.ratio > view.offset + 1.0 / view.zoom {
                 continue;
             }
@@ -577,6 +589,7 @@ impl Studio {
                 .clicked()
             {
                 marker_clicked = true;
+                self.ui.set_selected_clip_marker_index(-1);
                 self.ui.set_selected_marker_index(index);
                 self.ui.set_marker_label(marker.label.clone());
                 self.ui.invoke_seek(marker.ratio);

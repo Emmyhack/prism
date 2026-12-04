@@ -42,7 +42,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 29;
+const STORAGE_SCHEMA_VERSION: u32 = 31;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -188,6 +188,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         captions,
         clip_effects,
         marker_colors,
+        marker_durations: marker_colors::read_marker_durations(connection)?,
         luts,
         media_logs: media_log::read(connection)?,
         clip_audio_effects,
@@ -271,6 +272,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM clip_effect_keyframe;
          DELETE FROM media_log;
          DELETE FROM lut;
+         DELETE FROM marker_duration;
          DELETE FROM marker_color;
          DELETE FROM clip_effect;
          DELETE FROM caption;
@@ -367,6 +369,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     captions::write_captions(transaction, project)?;
     effects::write_clip_effects(transaction, project)?;
     marker_colors::write_marker_colors(transaction, project)?;
+    marker_colors::write_marker_durations(transaction, project)?;
     effects::write_luts(transaction, project)?;
     effect_keyframes::write(transaction, project)?;
     audio_effects::write(transaction, project)?;

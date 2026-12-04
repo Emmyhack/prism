@@ -114,10 +114,11 @@ function wheelsAndCurves(type, settings, enabled) {
   for (const [name, value] of Object.entries(settings)) {
     if (!names.includes(name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
     if (type === "colorWheels") {
-      if (value === null || typeof value !== "object" || Object.keys(value).some((key) => key !== "hue" && key !== "amount")) {
-        throw new TypeError(`colorWheels ${name} needs hue and amount`);
+      if (value === null || typeof value !== "object" || Object.keys(value).some((key) => !["hue", "amount", "lightness"].includes(key))) {
+        throw new TypeError(`colorWheels ${name} accepts hue, amount and lightness`);
       }
       effect[name] = {
+        ...(value.lightness === undefined ? {} : { lightness: checkedNumber(value.lightness, -1, 1, `colorWheels ${name} lightness`) }),
         hue: checkedNumber(value.hue ?? 0, 0, 360, `colorWheels ${name} hue`),
         amount: checkedNumber(value.amount ?? 0, 0, 1, `colorWheels ${name} amount`),
       };
@@ -295,6 +296,13 @@ export const MARKER_COLORS = Object.freeze(["amber", "red", "rose", "violet", "b
 export function setMarkerColor({ markerId, color }) {
   if (!MARKER_COLORS.includes(color)) throw new RangeError(`color must be one of ${MARKER_COLORS.join(", ")}`);
   return { type: "setMarkerColor", markerId, color };
+}
+
+/** Sets a sequence or clip marker's duration. Zero restores a point marker. */
+export function setMarkerDuration({ markerId, duration }) {
+  if (!(duration instanceof RationalTime)) throw new TypeError("duration must be RationalTime");
+  if (duration.value < 0) throw new RangeError("duration must be non-negative");
+  return { type: "setMarkerDuration", markerId, duration: duration.toJSON() };
 }
 
 export function deleteMarker({ sequenceId, markerId }) {

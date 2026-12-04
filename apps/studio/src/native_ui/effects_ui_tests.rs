@@ -145,7 +145,7 @@ pub(super) fn colour(
     assert!(ui.get_colour_clip(), "a video clip is selected");
     assert_eq!(
         ui.get_colour_wheels().iter().collect::<Vec<f32>>(),
-        [0.0; 6]
+        [0.0; 9]
     );
 
     run(ui, "colour.set.wheels.0=240,1=0.3");
@@ -173,7 +173,7 @@ pub(super) fn colour(
     run(ui, "colour.reset.wheels");
     assert_eq!(
         ui.get_colour_wheels().iter().collect::<Vec<f32>>(),
-        [0.0; 6]
+        [0.0; 9]
     );
     assert_eq!(names(runtime).len(), 3, "reset keeps the effect, neutral");
     // Effect Controls shows the wheels' values as ordinary settings.
@@ -258,7 +258,7 @@ fn lut(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     runtime.relink_lut(ui, &moved)?;
     assert!(!ui.get_colour_lut_missing());
     assert_eq!(ui.get_colour_lut().as_str(), "moved.cube");
-    // A file that is not a 3D LUT is refused.
+    // A missing LUT is refused.
     assert!(runtime.use_lut(ui, &folder.join("nothing.cube")).is_err());
     ui.invoke_command_invoked("colour.lut.remove".into());
     assert_eq!(ui.get_colour_lut().as_str(), "");

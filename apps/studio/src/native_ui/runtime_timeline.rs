@@ -870,37 +870,38 @@ impl NativeExportRuntime {
         if !ratio.is_finite() || !self.source_duration.get().is_positive() {
             return;
         }
+        let time = self.quantize_to_frame(
+            self.source_duration.get().as_seconds_f64() * f64::from(ratio.clamp(0.0, 1.0)),
+        );
+        let last_frame = self
+            .source_duration
+            .get()
+            .checked_sub(self.frame_duration())
+            .unwrap_or(RationalTime::ZERO)
+            .max(RationalTime::ZERO);
+        self.seek_source_time(ui, time.min(last_frame));
+    }
+
+    pub(super) fn seek_source_time(&self, ui: &PrismStudio, time: RationalTime) {
         let asset = self.project.borrow().as_ref().and_then(|project| {
             let asset = project
                 .media
                 .values()
-                .nth(usize::try_from(ui.get_selected_media_index()).ok()?)
-                .cloned()?;
+                .nth(usize::try_from(ui.get_selected_media_index()).ok()?)?
+                .clone();
             let (has_video, _, _) = media_stream_summary(project, asset.id);
             Some((asset, has_video))
         });
         if let Some((asset, has_video)) = asset {
-            let time = self.quantize_to_frame(
-                self.source_duration.get().as_seconds_f64() * f64::from(ratio.clamp(0.0, 1.0)),
-            );
-            {
-                let last_frame = self
-                    .source_duration
-                    .get()
-                    .checked_sub(self.frame_duration())
-                    .unwrap_or(RationalTime::ZERO)
-                    .max(RationalTime::ZERO);
-                let time = time.min(last_frame);
-                self.source_position.set(time);
-                self.update_source_labels(ui);
-                if has_video {
-                    let path = if self.use_proxy.get() && self.proxy_is_available(&asset) {
-                        asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
-                    } else {
-                        &asset.source_path
-                    };
-                    self.source_preview.request(PathBuf::from(path), time);
-                }
+            self.source_position.set(time);
+            self.update_source_labels(ui);
+            if has_video {
+                let path = if self.use_proxy.get() && self.proxy_is_available(&asset) {
+                    asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
+                } else {
+                    &asset.source_path
+                };
+                self.source_preview.request(PathBuf::from(path), time);
             }
         }
     }

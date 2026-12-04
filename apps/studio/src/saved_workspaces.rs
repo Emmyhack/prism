@@ -39,7 +39,14 @@ impl SavedWorkspace {
             && self.upper.as_deref().is_none_or(|tab| {
                 matches!(
                     tab,
-                    "Properties" | "Mixer" | "Colour" | "Scopes" | "Timecode" | "Shortcuts"
+                    "Properties"
+                        | "Mixer"
+                        | "Colour"
+                        | "Scopes"
+                        | "Timecode"
+                        | "Reference"
+                        | "Clip Mixer"
+                        | "Shortcuts"
                 )
             })
             && matches!(self.section.as_str(), "Clip" | "Title" | "Source")
@@ -103,6 +110,15 @@ pub(crate) fn load(store: &Path) -> Result<Vec<SavedWorkspace>, io::Error> {
 
 /// Writes `workspaces` to `store` atomically.
 pub(crate) fn save(store: &Path, workspaces: &[SavedWorkspace]) -> Result<(), io::Error> {
+    write_list(store, workspaces, true)
+}
+
+/// Writes one portable workspace without replacing an existing file.
+pub(crate) fn export(path: &Path, workspace: &SavedWorkspace) -> Result<(), io::Error> {
+    write_list(path, std::slice::from_ref(workspace), false)
+}
+
+fn write_list(store: &Path, workspaces: &[SavedWorkspace], replace: bool) -> Result<(), io::Error> {
     let list = StoredList {
         version: 1,
         workspaces: workspaces.to_vec(),
@@ -124,9 +140,13 @@ pub(crate) fn save(store: &Path, workspaces: &[SavedWorkspace]) -> Result<(), io
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
-        fs::rename(&temporary, store)
+        if replace {
+            fs::rename(&temporary, store)
+        } else {
+            fs::hard_link(&temporary, store)
+        }
     })();
-    if result.is_err() {
+    if result.is_err() || !replace {
         let _ = fs::remove_file(&temporary);
     }
     result
@@ -156,7 +176,7 @@ pub(crate) fn with_saved(
 
 #[cfg(test)]
 mod tests {
-    use super::{LIMIT, SavedWorkspace, load, save, with_saved};
+    use super::{LIMIT, SavedWorkspace, export, load, save, with_saved};
 
     fn workspace(name: &str) -> SavedWorkspace {
         SavedWorkspace {
@@ -187,6 +207,11 @@ mod tests {
         assert_eq!(list.len(), 1, "same name, any case, replaces");
         save(&store, &list)?;
         assert_eq!(load(&store)?, list);
+        let exported = folder.join("export.json");
+        export(&exported, &list[0])?;
+        assert_eq!(load(&exported)?, list);
+        assert!(export(&exported, &workspace("Replacement")).is_err());
+        assert_eq!(load(&exported)?, list);
         let full: Vec<SavedWorkspace> = (0..LIMIT)
             .map(|index| workspace(&format!("W{index}")))
             .collect();

@@ -37,6 +37,7 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_frame_rate: RationalTime,
     /// The outgoing clip's compiled effect filters.
     pub(super) outgoing_effects: String,
+    animated_effects: bool,
     pub(super) blend: PreviewBlend,
 }
 
@@ -109,7 +110,7 @@ pub(super) fn dissolve_at(
         };
         let effects = |clip: &prism_project::Clip| {
             prism_render::ffmpeg_preview_effect_filters(
-                project.clip_effects(clip.id),
+                &project.evaluate_clip_effects(clip, clip_local(clip)),
                 1.0,
                 project.luts(),
             )
@@ -125,6 +126,8 @@ pub(super) fn dissolve_at(
             outgoing_static_transform: outgoing.transform,
             outgoing_frame_rate: rate(outgoing),
             outgoing_effects: effects(outgoing),
+            animated_effects: project.has_effect_keyframes(outgoing.id)
+                || project.has_effect_keyframes(incoming.id),
             blend: PreviewBlend {
                 path: media_path(incoming_asset),
                 time: incoming_time,
@@ -179,6 +182,21 @@ impl super::NativeExportRuntime {
         ) else {
             return false;
         };
+        if dissolve.animated_effects {
+            self.program_preview.request_program_blend(
+                dissolve.outgoing_path,
+                dissolve.outgoing_time,
+                ClipLook {
+                    transform: dissolve.outgoing_transform,
+                    effects: dissolve.outgoing_effects,
+                },
+                target.timeline_time,
+                target.titles.clone(),
+                target.canvas,
+                Some(dissolve.blend),
+            );
+            return true;
+        }
         // Both clips decode continuously and are blended frame by frame.
         self.program_preview.request_playback_blend(
             dissolve.outgoing_path,

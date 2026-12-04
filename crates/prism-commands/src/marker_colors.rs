@@ -19,6 +19,21 @@ pub(super) fn set_marker_color(
     Ok(Event::MarkerColorChanged { id: marker_id })
 }
 
+pub(super) fn set_marker_duration(
+    project: &mut Project,
+    marker_id: MarkerId,
+    duration: prism_timeline::RationalTime,
+) -> Result<Event, CommandError> {
+    if !project.marker_exists(marker_id) {
+        return Err(CommandError::MarkerNotFound);
+    }
+    if !duration.is_non_negative() {
+        return Err(CommandError::InvalidMarkerDuration);
+    }
+    project.set_marker_duration(marker_id, duration);
+    Ok(Event::MarkerDurationChanged { id: marker_id })
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{Command, CommandEngine, CommandError, Event};

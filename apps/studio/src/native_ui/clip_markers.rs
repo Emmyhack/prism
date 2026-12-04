@@ -66,10 +66,20 @@ pub(super) fn clip_marker_flags(project: &Project, clip: &Clip) -> Vec<MarkerFla
                 as f32;
             MarkerFlag {
                 at,
+                range: marker_range(project.marker_duration(marker.id), length),
                 color: marker_rgb(project.marker_color(marker.id)),
             }
         })
         .collect()
+}
+
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn marker_range(duration: RationalTime, length: f64) -> f32 {
+    if length > 0.0 {
+        (duration.as_seconds_f64() / length).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    }
 }
 
 /// The source playhead's media and source time, from the Source monitor.
@@ -88,6 +98,7 @@ pub(super) fn clip_marker_items(
     occurrences(project)
         .into_iter()
         .map(|(id, label, at)| ClipMarkerItem {
+            duration: super::preview::timing_text(project.marker_duration(id)),
             label: label.into(),
             color: marker_rgb(project.marker_color(id)),
             timecode: super::display_timecode_at_rate(at, frame_rate).into(),
@@ -119,6 +130,10 @@ impl NativeExportRuntime {
                             let at = (marker.time.as_seconds_f64() / source_length) as f32;
                             MarkerFlag {
                                 at,
+                                range: marker_range(
+                                    project.marker_duration(marker.id),
+                                    source_length,
+                                ),
                                 color: marker_rgb(project.marker_color(marker.id)),
                             }
                         })

@@ -76,6 +76,8 @@ impl ViewPreferences {
                 "Scopes",
                 "Shortcuts",
                 "Timecode",
+                "Reference",
+                "Clip Mixer",
                 "Colour",
             ]
             .contains(&self.inspector_tab.as_str())
@@ -247,6 +249,8 @@ mod tests {
             "Scopes",
             "Shortcuts",
             "Timecode",
+            "Reference",
+            "Clip Mixer",
             "Colour",
         ] {
             for section in ["Clip", "Title", "Source"] {

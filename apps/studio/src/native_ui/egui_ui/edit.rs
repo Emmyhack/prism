@@ -74,7 +74,14 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
     if inspector_open
         && matches!(
             inspector_tab,
-            "Properties" | "Mixer" | "Colour" | "Scopes" | "Timecode" | "Shortcuts"
+            "Properties"
+                | "Mixer"
+                | "Clip Mixer"
+                | "Colour"
+                | "Scopes"
+                | "Timecode"
+                | "Reference"
+                | "Shortcuts"
         )
     {
         inspector_tab
@@ -159,6 +166,20 @@ impl Studio {
                 hint: "Program and Source timecodes in large type",
             },
         ];
+        if upper == "Clip Mixer" {
+            tabs.push(Tab {
+                id: "Clip Mixer",
+                label: "Audio Clip Mixer".into(),
+                hint: "Clip gain at the playhead",
+            });
+        }
+        if upper == "Reference" {
+            tabs.push(Tab {
+                id: "Reference",
+                label: "Reference Monitor".into(),
+                hint: "Hold a Program frame for comparison",
+            });
+        }
         if upper == "Shortcuts" {
             tabs.push(Tab {
                 id: "Shortcuts",
@@ -188,8 +209,10 @@ impl Studio {
             "Source" => self.source_monitor(ui, body),
             "Properties" => self.effect_controls(ui, body),
             "Mixer" => self.mixer(ui, body),
+            "Clip Mixer" => self.clip_mixer(ui, body),
             "Scopes" => self.scopes(ui, body),
             "Timecode" => self.timecode_panel(ui, body),
+            "Reference" => self.reference_monitor(ui, body),
             "Colour" => self.colour_panel(ui, body),
             _ => self.shortcuts(ui, body),
         }

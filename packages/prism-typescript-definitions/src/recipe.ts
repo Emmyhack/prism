@@ -34,7 +34,7 @@ export interface TrackSnapshot {
 export interface SequenceSnapshot {
   readonly id: string; readonly name: string; readonly frameRate: RationalTime; readonly width: number; readonly height: number;
   readonly duration: RationalTime; readonly masterGain: number; readonly tracks: readonly TrackSnapshot[];
-  readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string; readonly color: MarkerColor }[];
+  readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string; readonly color: MarkerColor; readonly duration?: RationalTime }[];
   readonly titles: readonly TitleValue[];
   readonly captions: readonly { readonly id: string; readonly start: RationalTime; readonly duration: RationalTime; readonly text: string }[];
   readonly transitions: readonly {
@@ -48,7 +48,7 @@ export interface ProjectSnapshot {
   readonly media: readonly {
     readonly id: string; readonly sourcePath: string; readonly proxyPath?: string;
     /** Clip markers on this media, in source-time order. */
-    readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string; readonly color: MarkerColor }[];
+    readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string; readonly color: MarkerColor; readonly duration?: RationalTime }[];
   }[];
   readonly sequences: readonly SequenceSnapshot[];
   readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[];

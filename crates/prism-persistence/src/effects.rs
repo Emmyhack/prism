@@ -95,7 +95,7 @@ fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, 
         field: "clip_effect.params",
         value: params.to_owned(),
     };
-    let values: Vec<f32> = if uses_params(template) {
+    let mut values: Vec<f32> = if uses_params(template) {
         params
             .split_whitespace()
             .map(str::parse)
@@ -104,6 +104,9 @@ fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, 
     } else {
         columns[..template.values().len()].to_vec()
     };
+    if matches!(template, VideoEffectKind::ColorWheels { .. }) && values.len() == 6 {
+        values.extend([0.0; 3]);
+    }
     template.with_values(&values).ok_or_else(invalid)
 }
 

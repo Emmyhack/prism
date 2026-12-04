@@ -171,6 +171,15 @@ impl Studio {
                     .invoke_command_invoked("workspace.save_dialog".into());
                 ui.close();
             }
+            for (label, command) in [
+                ("Import Workspace…", "workspace.import"),
+                ("Export Current Workspace…", "workspace.export"),
+            ] {
+                if ui.button(label).clicked() {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
             if ui
                 .add_enabled(self.ui.get_has_project(), egui::Button::new("Save Layout"))
                 .clicked()

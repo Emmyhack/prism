@@ -47,3 +47,45 @@ pub(super) fn read_marker_colors(
     }
     Ok(colors)
 }
+
+pub(super) const MARKER_DURATION_TABLE: &str = "CREATE TABLE IF NOT EXISTS marker_duration (
+    marker_id TEXT PRIMARY KEY,
+    duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+    duration_scale INTEGER NOT NULL CHECK(duration_scale > 0)
+);";
+
+pub(super) fn write_marker_durations(
+    transaction: &Transaction<'_>,
+    project: &Project,
+) -> Result<(), PersistenceError> {
+    for (id, duration) in project.marker_durations() {
+        transaction.execute(
+            "INSERT INTO marker_duration(marker_id, duration_value, duration_scale) VALUES(?1, ?2, ?3)",
+            params![id.as_uuid().to_string(), duration.value(), i64::from(duration.timescale())],
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn read_marker_durations(
+    connection: &Connection,
+) -> Result<BTreeMap<MarkerId, prism_timeline::RationalTime>, PersistenceError> {
+    let mut statement = connection
+        .prepare("SELECT marker_id, duration_value, duration_scale FROM marker_duration")?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?,
+        ))
+    })?;
+    rows.map(|row| {
+        let (raw_id, value, scale) = row?;
+        let id = MarkerId::from_uuid(parse_uuid("marker_duration.marker_id", &raw_id)?);
+        Ok((
+            id,
+            super::read_time(value, scale, "marker_duration.duration_scale")?,
+        ))
+    })
+    .collect()
+}

@@ -136,6 +136,7 @@ export function reframe(options: ReframeOptions): Reframed {
   for (const marker of source.markers) {
     const id = newId();
     operations.push({ type: "addMarker", sequenceId, id, time: marker.time, label: marker.label });
+    if (marker.duration) operations.push({ type: "setMarkerDuration", markerId: id, duration: marker.duration });
     // Keep the marker's colour; amber is the default and needs nothing.
     if (marker.color && marker.color !== "amber") operations.push({ type: "setMarkerColor", markerId: id, color: marker.color });
   }

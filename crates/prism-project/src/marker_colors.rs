@@ -6,6 +6,7 @@
 
 use super::Project;
 use prism_core::MarkerId;
+use prism_timeline::RationalTime;
 
 /// A marker's colour.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -89,6 +90,32 @@ impl Project {
         } else {
             self.marker_colors.insert(id, color);
         }
+    }
+
+    /// The marker's duration. Zero means a point marker.
+    #[must_use]
+    pub fn marker_duration(&self, id: MarkerId) -> RationalTime {
+        self.marker_durations
+            .get(&id)
+            .copied()
+            .unwrap_or(RationalTime::ZERO)
+    }
+
+    /// Updates the marker's duration. Zero removes the stored range.
+    pub fn set_marker_duration(&mut self, id: MarkerId, duration: RationalTime) {
+        if duration == RationalTime::ZERO {
+            self.marker_durations.remove(&id);
+        } else {
+            self.marker_durations.insert(id, duration);
+        }
+    }
+
+    /// The nonzero durations of markers that still exist.
+    pub fn marker_durations(&self) -> impl Iterator<Item = (MarkerId, RationalTime)> + '_ {
+        self.marker_durations
+            .iter()
+            .filter(|(id, _)| self.marker_exists(**id))
+            .map(|(&id, &duration)| (id, duration))
     }
 
     /// The non-default colours of markers that exist, by marker ID.

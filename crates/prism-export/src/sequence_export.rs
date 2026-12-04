@@ -935,7 +935,7 @@ fn build_arguments(
         ]);
         next_input
     });
-    let filter = build_filter(plan, request, &video_inputs, &title_inputs)?;
+    let filter = build_filter(project, plan, request, &video_inputs, &title_inputs)?;
     arguments.extend([
         OsString::from("-filter_complex"),
         OsString::from(filter),
@@ -1019,8 +1019,93 @@ fn validate_lut_sources(plan: &SequenceExportPlan) -> Result<(), ExportError> {
     Ok(())
 }
 
+/// Renders contiguous runs of identical effects on a dissolve side, then
+/// puts the processed frames back on the export grid before crossfading.
+fn animated_dissolve_side(
+    output: &mut String,
+    project: &Project,
+    clip: &prism_project::Clip,
+    request: &SequenceMp4ExportRequest,
+    (start, duration): (RationalTime, RationalTime),
+    (label, transform): (&str, ClipTransform),
+) -> Result<(), ExportError> {
+    let frame = RationalTime::new(
+        i64::from(request.frame_rate.timescale()),
+        u32::try_from(request.frame_rate.value()).map_err(|_| ExportError::InvalidVideoSettings)?,
+    )?;
+    let frame_rate = rate(request.frame_rate);
+    let mut runs: Vec<(i64, i64, String)> = Vec::new();
+    let mut elapsed = RationalTime::ZERO;
+    let mut index = 0;
+    while elapsed < duration {
+        let local = start
+            .checked_add(elapsed)?
+            .checked_sub(clip.timeline_start)?;
+        let effects = project.evaluate_clip_effects(clip, local);
+        let filters = ffmpeg_effect_filters(&effects, 1.0, project.luts());
+        if let Some((_, end, previous)) = runs.last_mut()
+            && *previous == filters
+        {
+            *end += 1;
+        } else {
+            runs.push((index, index + 1, filters));
+        }
+        index += 1;
+        elapsed = frame.checked_mul_i64(index)?;
+    }
+    if runs.len() > 1 {
+        let _ = write!(output, "[{label}_raw]split={}", runs.len());
+        for run in 0..runs.len() {
+            let _ = write!(output, "[{label}_{run}_raw]");
+        }
+        output.push(';');
+    }
+    for (run, (from, to, effects)) in runs.iter().enumerate() {
+        let input = if runs.len() == 1 {
+            format!("{label}_raw")
+        } else {
+            format!("{label}_{run}_raw")
+        };
+        let trimmed = format!("{label}_{run}_trim");
+        let transformed = format!("{label}_{run}_fx");
+        let _ = write!(
+            output,
+            "[{input}]trim=start_frame={from}:end_frame={to},setpts=PTS-STARTPTS[{trimmed}];"
+        );
+        output.push_str(
+            &ffmpeg_clip_transform_filter(
+                &trimmed,
+                &transformed,
+                request.width,
+                request.height,
+                transform,
+                effects,
+            )
+            .map_err(|_| ExportError::InvalidVideoSettings)?,
+        );
+        let _ = write!(
+            output,
+            ";[{transformed}]setsar=1,format=rgba[{label}_{run}];"
+        );
+    }
+    for run in 0..runs.len() {
+        let _ = write!(output, "[{label}_{run}]");
+    }
+    if runs.len() > 1 {
+        let _ = write!(output, "concat=n={}:v=1:a=0,", runs.len());
+    }
+    let _ = write!(
+        output,
+        "settb=expr={}/{},setpts=N,fps={frame_rate}[{label}];",
+        frame.value(),
+        frame.timescale()
+    );
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines)]
 fn build_filter(
+    project: &Project,
     plan: &SequenceExportPlan,
     request: &SequenceMp4ExportRequest,
     video_inputs: &[Vec<Vec<usize>>],
@@ -1091,6 +1176,9 @@ fn build_filter(
                 }
                 SequenceVideoSegment::Dissolve {
                     duration,
+                    timeline_start,
+                    outgoing_clip,
+                    incoming_clip,
                     outgoing_speed,
                     incoming_speed,
                     outgoing_transform,
@@ -1126,6 +1214,60 @@ fn build_filter(
                     } else {
                         String::new()
                     };
+                    if project.has_effect_keyframes(*outgoing_clip)
+                        || project.has_effect_keyframes(*incoming_clip)
+                    {
+                        let seq = project
+                            .sequences
+                            .get(&plan.sequence_id)
+                            .ok_or(ExportError::SequenceNotFound)?;
+                        let find = |id| {
+                            seq.tracks
+                                .iter()
+                                .flat_map(|track| &track.clips)
+                                .find(|clip| clip.id == id)
+                                .ok_or(ExportError::InvalidTrackLayout)
+                        };
+                        let out = format!("{label}_out");
+                        let incoming_label = format!("{label}_in");
+                        for (input, pts, hold, clip_id, transform, name) in [
+                            (
+                                outgoing,
+                                out_pts,
+                                out_hold,
+                                *outgoing_clip,
+                                *outgoing_transform,
+                                &out,
+                            ),
+                            (
+                                incoming,
+                                in_pts,
+                                in_hold,
+                                *incoming_clip,
+                                *incoming_transform,
+                                &incoming_label,
+                            ),
+                        ] {
+                            let _ = write!(
+                                filter,
+                                "[{input}:v:0]{pts},fps={frame_rate}:round=near{hold}[{name}_raw];"
+                            );
+                            animated_dissolve_side(
+                                &mut filter,
+                                project,
+                                find(clip_id)?,
+                                request,
+                                (*timeline_start, *duration),
+                                (name, transform),
+                            )?;
+                        }
+                        let _ = write!(
+                            filter,
+                            "[{out}][{incoming_label}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
+                            format_timestamp(*duration)?
+                        );
+                        continue;
+                    }
                     if *outgoing_transform == ClipTransform::default()
                         && *incoming_transform == ClipTransform::default()
                     {

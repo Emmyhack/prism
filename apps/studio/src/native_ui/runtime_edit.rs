@@ -1004,6 +1004,7 @@ impl NativeExportRuntime {
                     .ok()
                     .filter(std::fs::Metadata::is_file);
                 MediaCard {
+                    log: prism_project::MediaLog::default(),
                     uses: 0,
                     offline: metadata.is_none(),
                     file_size: metadata
@@ -1066,7 +1067,7 @@ impl NativeExportRuntime {
                     .collect::<BTreeMap<_, _>>()
             })
             .unwrap_or_default();
-        let paths = self
+        let sources = self
             .project
             .borrow()
             .as_ref()
@@ -1078,7 +1079,10 @@ impl NativeExportRuntime {
                     .map(|(index, asset)| {
                         (
                             i32::try_from(index).unwrap_or(i32::MAX),
-                            asset.source_path.clone(),
+                            (
+                                asset.source_path.clone(),
+                                project.media_log(asset.id).cloned().unwrap_or_default(),
+                            ),
                         )
                     })
                     .collect::<BTreeMap<_, _>>()
@@ -1089,14 +1093,26 @@ impl NativeExportRuntime {
             .cards
             .borrow()
             .iter()
-            .filter(|item| item.name.to_lowercase().contains(&query))
             .cloned()
             .map(|mut item| {
                 item.uses = *usage.get(&item.index).unwrap_or(&0);
-                if let Some(path) = paths.get(&item.index) {
+                if let Some((path, log)) = sources.get(&item.index) {
                     item.offline = !Path::new(path).is_file();
+                    item.log = log.clone();
                 }
                 item
+            })
+            .filter(|item| {
+                query.is_empty()
+                    || item.name.to_lowercase().contains(&query)
+                    || [
+                        &item.log.description,
+                        &item.log.scene,
+                        &item.log.take,
+                        &item.log.notes,
+                    ]
+                    .iter()
+                    .any(|value| value.to_lowercase().contains(&query))
             })
             .filter(|item| match ui.get_media_filter() {
                 1 => item.uses > 0,

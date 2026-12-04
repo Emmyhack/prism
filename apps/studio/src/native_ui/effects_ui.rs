@@ -74,6 +74,11 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
                     (format!("{name} amount"), 0.0, 1.0),
                 ]
             })
+            .chain(
+                WHEEL_NAMES
+                    .iter()
+                    .map(|name| (format!("{name} brightness"), -1.0, 1.0)),
+            )
             .collect(),
         VideoEffectKind::Curves { .. } => CURVE_NAMES
             .iter()

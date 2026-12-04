@@ -215,6 +215,12 @@ snapshots report their `color`. Python: `SetMarkerColor` and
 TypeScript: `MarkerColor` and `setMarkerColor` (the reframe helper keeps
 each marker's colour).
 
+Use `setMarkerDuration` with `markerId` and an exact, non-negative
+`duration` for either kind of marker. Set the duration to zero to restore
+a point marker. Snapshots include `duration` for range markers, and the
+TypeScript reframe helper preserves it. Use `SetMarkerDuration` in Python
+and `setMarkerDuration` in JavaScript and TypeScript.
+
 Timed text overlays are exposed through `addTitle`, `updateTitle`, and
 `deleteTitle`. A title carries its stable ID, text, font family, positive pixel
 size, `regular` or `bold` weight, horizontal alignment, normalized RGBA fill,

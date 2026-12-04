@@ -137,7 +137,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     add_audio_effect_columns(connection)?;
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 29;")?;
+    connection.execute_batch(super::marker_colors::MARKER_DURATION_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 31;")?;
     Ok(())
 }
 
@@ -383,6 +384,16 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     if version == 28 {
         // The existing effect keyframe table now supports audio clip parameters.
         connection.execute_batch("PRAGMA user_version = 29;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 29 {
+        // Older six-value wheel rows are extended with neutral brightness on read.
+        connection.execute_batch("PRAGMA user_version = 30;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 30 {
+        connection.execute_batch(super::marker_colors::MARKER_DURATION_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 31;")?;
     }
     Ok(())
 }

@@ -173,6 +173,7 @@ pub struct Project {
     captions: BTreeMap<SequenceId, Vec<Caption>>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
+    marker_durations: BTreeMap<MarkerId, RationalTime>,
     luts: BTreeMap<LutId, String>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
     clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
@@ -200,6 +201,7 @@ impl Project {
             captions: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
+            marker_durations: BTreeMap::new(),
             luts: BTreeMap::new(),
             media_logs: BTreeMap::new(),
             clip_audio_effects: BTreeMap::new(),
@@ -237,6 +239,7 @@ impl Project {
             captions: state.captions,
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
+            marker_durations: state.marker_durations,
             luts: state.luts,
             media_logs: state.media_logs,
             clip_audio_effects: state.clip_audio_effects,
@@ -496,6 +499,13 @@ impl Project {
             validate_sequence(*sequence_key, sequence, &self.media, &mut ids)?;
         }
         self.validate_keyframes()?;
+        if self
+            .marker_durations
+            .values()
+            .any(|duration| !duration.is_positive())
+        {
+            return Err(ProjectValidationError::InvalidMarkerDuration.into());
+        }
         self.validate_clip_links()?;
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
@@ -782,6 +792,8 @@ pub struct RestoredProject {
     pub clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     /// Non-default marker colours (schema v21).
     pub marker_colors: BTreeMap<MarkerId, MarkerColor>,
+    /// Positive durations of sequence and source markers.
+    pub marker_durations: BTreeMap<MarkerId, RationalTime>,
     /// LUT files used by LUT effects, keyed by identifier (schema v23).
     pub luts: BTreeMap<LutId, String>,
     /// Logging fields keyed by source media.
@@ -1227,6 +1239,9 @@ pub enum ProjectValidationError {
         /// Which rule failed.
         reason: &'static str,
     },
+    /// A stored marker duration was not positive.
+    #[error("stored marker durations must be positive")]
+    InvalidMarkerDuration,
     /// A clip (source) marker is orphaned or invalid.
     #[error("invalid clip marker: {reason}")]
     InvalidSourceMarker {

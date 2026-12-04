@@ -368,7 +368,7 @@ impl Studio {
     fn wheels_section(&self, ui: &mut Ui) {
         self.section_heading(ui, "Colour Wheels", "wheels");
         let stored: Vec<f32> = self.ui.get_colour_wheels().iter().collect();
-        if stored.len() != 6 {
+        if stored.len() != 9 {
             return;
         }
         let mut values = pending(ui, "wheels").unwrap_or_else(|| stored.clone());
@@ -413,6 +413,27 @@ impl Studio {
                  double-click to reset.",
                 name.to_lowercase()
             ));
+            self.finish(ui, &response, "wheels", &stored);
+        }
+        for (index, name) in WHEELS.into_iter().enumerate() {
+            let setting = index + 6;
+            let mut brightness = values[setting];
+            let response = ui.add(
+                egui::Slider::new(&mut brightness, -1.0..=1.0)
+                    .fixed_decimals(2)
+                    .text(format!("{name} brightness")),
+            );
+            if response.changed() {
+                values[setting] = brightness;
+                set_pending(ui, "wheels", Some(values.clone()));
+                if !response.is_pointer_button_down_on()
+                    && !response.drag_stopped()
+                    && let Some(command) = changes("wheels", &stored, &values)
+                {
+                    set_pending(ui, "wheels", None);
+                    self.ui.invoke_command_invoked(command.into());
+                }
+            }
             self.finish(ui, &response, "wheels", &stored);
         }
     }

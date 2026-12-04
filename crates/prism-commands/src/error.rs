@@ -44,6 +44,9 @@ pub enum CommandError {
     /// A marker ID was not found.
     #[error("marker not found")]
     MarkerNotFound,
+    /// A marker cannot have a negative duration.
+    #[error("marker duration must be non-negative")]
+    InvalidMarkerDuration,
     /// A transition ID was not found.
     #[error("transition not found")]
     TransitionNotFound,

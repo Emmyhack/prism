@@ -67,21 +67,7 @@ pub(super) fn check_lut_file(path: &Path) -> Result<(), String> {
         return Err("That LUT file is too large".to_owned());
     }
     if extension == "cube" {
-        use std::io::Read as _;
-        let mut text = String::new();
-        let bytes = file
-            .take(MAX_LUT_BYTES + 1)
-            .read_to_string(&mut text)
-            .map_err(read_error)?;
-        if u64::try_from(bytes).unwrap_or(u64::MAX) > MAX_LUT_BYTES {
-            return Err("That LUT file is too large".to_owned());
-        }
-        if !text
-            .lines()
-            .any(|line| line.split_whitespace().next() == Some("LUT_3D_SIZE"))
-        {
-            return Err("That .cube file is not a 3D LUT (no LUT_3D_SIZE)".to_owned());
-        }
+        prism_render::cube_lut_kind(path).map_err(read_error)?;
     }
     Ok(())
 }
@@ -201,7 +187,7 @@ mod tests {
     use super::{check_lut_file, lut_title};
 
     #[test]
-    fn only_3d_lut_files_are_accepted_and_missing_ones_are_named()
+    fn accepts_one_and_three_dimensional_cube_files_and_names_missing_files()
     -> Result<(), Box<dyn std::error::Error>> {
         let folder = std::env::temp_dir().join(format!("prism-lut-check-{}", std::process::id()));
         std::fs::create_dir_all(&folder)?;
@@ -213,7 +199,10 @@ mod tests {
         check_lut_file(&good)?;
         let one_d = folder.join("curve.cube");
         std::fs::write(&one_d, "LUT_1D_SIZE 2\n0 0 0\n1 1 1\n")?;
-        assert!(check_lut_file(&one_d).is_err());
+        check_lut_file(&one_d)?;
+        let invalid = folder.join("invalid.cube");
+        std::fs::write(&invalid, "TITLE \"No table\"\n")?;
+        assert!(check_lut_file(&invalid).is_err());
         assert!(check_lut_file(&folder.join("photo.png")).is_err());
         assert!(check_lut_file(&folder.join("gone.cube")).is_err());
         assert_eq!(

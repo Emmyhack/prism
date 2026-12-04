@@ -806,6 +806,7 @@ fn a_marker_colour_swatch_colours_the_selected_marker() -> TestResult {
             color: crate::native_ui::marker_colors_ui::marker_rgb(
                 prism_project::MarkerColor::Amber,
             ),
+            ..Default::default()
         }]));
     studio.ui.set_selected_marker_index(0);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
@@ -902,7 +903,7 @@ fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
     studio
         .ui
         .set_colour_curves(toolkit::list(prism_project::IDENTITY_CURVE.repeat(4)));
-    studio.ui.set_colour_wheels(toolkit::list(vec![0.0_f32; 6]));
+    studio.ui.set_colour_wheels(toolkit::list(vec![0.0_f32; 9]));
     let mut screen = Offscreen::new(1440, 1500, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "COLOUR_PANEL");

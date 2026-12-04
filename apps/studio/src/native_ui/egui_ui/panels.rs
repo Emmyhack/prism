@@ -194,6 +194,15 @@ impl ScrubBar<'_> {
         );
         let at = |ratio: f32| rect.left() + rect.width() * ratio;
         for marker in self.markers {
+            if marker.range > 0.0 {
+                painter.line_segment(
+                    [
+                        pos2(at(marker.at), rect.top() + 8.0),
+                        pos2(at((marker.at + marker.range).min(1.0)), rect.top() + 8.0),
+                    ],
+                    Stroke::new(2.0, theme::color(marker.color)),
+                );
+            }
             painter.rect_filled(
                 Rect::from_min_size(pos2(at(marker.at) - 3.0, rect.top() + 4.0), vec2(6.0, 8.0)),
                 1.0,

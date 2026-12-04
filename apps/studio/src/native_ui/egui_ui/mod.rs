@@ -2,6 +2,7 @@
 //! draws `PrismStudio`'s state and calls its callbacks; the runtime polls
 //! background work once per frame.
 
+mod clip_mixer;
 mod colour;
 mod edit;
 mod effect_controls;
@@ -26,6 +27,7 @@ mod program;
 mod project_panel;
 mod project_panel_more;
 mod property_list;
+mod reference;
 #[cfg(test)]
 pub(super) mod test_window;
 #[cfg(test)]
