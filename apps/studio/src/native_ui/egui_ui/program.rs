@@ -133,6 +133,17 @@ impl Studio {
             self.ui.get_sequence_out_ratio(),
         );
         let has_clips = self.ui.get_clip_count() > 0;
+        let loop_button = Rect::from_center_size(times.center(), vec2(48.0, 22.0));
+        if Action::new("Loop")
+            .hint("Loop forward playback between sequence marks or repeat the whole sequence")
+            .quiet()
+            .active(self.ui.get_program_loop())
+            .enabled(has_clips)
+            .show_at(ui, &self.icons, loop_button)
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("playback.loop".into());
+        }
         let scrub = ScrubBar {
             position: self.ui.get_playhead_ratio(),
             range_in: marked_in.max(0.0),

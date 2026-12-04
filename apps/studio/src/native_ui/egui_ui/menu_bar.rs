@@ -388,6 +388,12 @@ impl Studio {
                 clips,
                 C("playback.play_pause"),
             ),
+            check(
+                "Loop Playback",
+                self.ui.get_program_loop(),
+                clips,
+                C("playback.loop"),
+            ),
             item("Play Backward", clips, C("playback.reverse")),
             item("Play Forward", clips, C("playback.forward")),
             item(source, self.ui.get_source_ready(), C("source.play_pause")),

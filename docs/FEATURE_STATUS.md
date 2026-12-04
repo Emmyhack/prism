@@ -61,3 +61,10 @@ order. Select a row to seek to the title and edit it in Effect Controls.
 The panel can add, delete, and duplicate a title at the playhead while
 preserving its appearance and duration. The Captions and Graphics workspace
 opens this panel.
+
+### Program loop playback
+
+Loop in the Program monitor and Playback › Loop Playback repeat forward
+playback between sequence In and Out. A single mark uses the corresponding
+sequence boundary. With no valid marked range, playback repeats the entire
+sequence. When playback wraps, the audio clock and video restart together.

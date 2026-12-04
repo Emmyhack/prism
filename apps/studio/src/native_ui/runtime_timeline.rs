@@ -1100,10 +1100,7 @@ impl NativeExportRuntime {
                 };
                 if let Some(delta) = delta {
                     if let Ok(target) = self.playback_origin.get().checked_add(delta) {
-                        self.seek_time(ui, target);
-                        if ui.get_playhead_ratio() >= 1.0 {
-                            self.stop_playback(ui);
-                        }
+                        self.advance_program_playback(ui, target);
                     }
                 } else if started.elapsed() > Duration::from_secs(5) {
                     self.stop_playback(ui);

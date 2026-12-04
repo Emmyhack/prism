@@ -144,6 +144,7 @@ struct Properties {
     shortcut_items: RefCell<ModelRc<ShortcutItem>>,
     inspector_open: RefCell<bool>,
     show_safe_guides: RefCell<bool>,
+    program_loop: RefCell<bool>,
     active_tool: RefCell<SharedString>,
     snap_enabled: RefCell<bool>,
     timeline_zoom: RefCell<f32>,
@@ -430,6 +431,7 @@ impl PrismStudio {
                 shortcut_items: RefCell::new(Default::default()),
                 inspector_open: RefCell::new(true),
                 show_safe_guides: RefCell::new(false),
+                program_loop: RefCell::new(false),
                 active_tool: RefCell::new(SharedString::from("V")),
                 snap_enabled: RefCell::new(true),
                 timeline_zoom: RefCell::new(1.0_f32),
@@ -787,6 +789,8 @@ impl PrismStudio {
     pub fn set_shortcut_items(&self, value: ModelRc<ShortcutItem>) { *self.0.properties.shortcut_items.borrow_mut() = value; }
     pub fn get_inspector_open(&self) -> bool { self.0.properties.inspector_open.borrow().clone() }
     pub fn set_inspector_open(&self, value: bool) { *self.0.properties.inspector_open.borrow_mut() = value; }
+    pub fn get_program_loop(&self) -> bool { *self.0.properties.program_loop.borrow() }
+    pub fn set_program_loop(&self, value: bool) { *self.0.properties.program_loop.borrow_mut() = value; }
     pub fn get_show_safe_guides(&self) -> bool { self.0.properties.show_safe_guides.borrow().clone() }
     pub fn set_show_safe_guides(&self, value: bool) { *self.0.properties.show_safe_guides.borrow_mut() = value; }
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }

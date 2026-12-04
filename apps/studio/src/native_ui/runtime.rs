@@ -475,21 +475,17 @@ impl NativeExportRuntime {
                 ui.set_playing(playing);
                 if playing {
                     self.stop_source_playback(ui);
-                    self.playback_origin.set(self.playhead.get());
-                    self.playback_started.set(Some(Instant::now()));
-                    if let Err(error) = self.start_audio_playback(ui) {
-                        self.stop_playback(ui);
-                        ui.set_feedback(error.into());
-                    }
-                    ui.set_playback_buffering(
-                        self.playing.get() && self.mix_playback.borrow().is_some(),
-                    );
+                    self.start_program_playback(ui);
                 } else {
                     let retain_picture = ui.get_has_program_frame();
                     self.stop_playback(ui);
                     self.seek_time(ui, self.playhead.get());
                     ui.set_has_program_frame(retain_picture);
                 }
+                Ok(())
+            }
+            "playback.loop" => {
+                ui.set_program_loop(!ui.get_program_loop());
                 Ok(())
             }
             "timeline.fit" => {

@@ -23,7 +23,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Import/Edit/Export navigation | Available | Familiar workflow shell; does not imply all Premiere panels exist. |
 | Project/media panel | Partial | Thumbnails, filtering/sorting and metadata; hierarchical bins, search bins, labels and configurable metadata columns pending. |
 | Media Browser, device ingest and spanned clips | Missing | Browse camera packages, preserve metadata and validate partial/offline imports. |
-| Source and Program monitors | Partial | Independent source scrub and Program playback; source transport, complete overlay/button editors and monitor context commands pending. |
+| Source and Program monitors | Partial | Independent Source and Program playback. Program repeats marked ranges or the whole sequence. Comparison View, playback resolution, monitor zoom and button customization remain open. |
 | Arbitrary panel docking, floating windows and monitor layouts | Missing | Persist tabs, splits, floating geometry and recover inaccessible windows. |
 | Panel maximize and panel focus shortcuts | Missing | Focus-specific command routing and accessible navigation required. |
 | Editing/Assembly saved layouts | Available | Fixed layouts and panel sizing; not arbitrary workspace parity. |

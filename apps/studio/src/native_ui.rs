@@ -1344,6 +1344,7 @@ use snapping::Drag;
 mod media_drop;
 mod preview;
 mod preview_dissolve;
+mod program_loop;
 mod project;
 mod project_edit;
 mod recent;
