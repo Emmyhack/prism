@@ -53,6 +53,11 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// A 3D look-up table from a file the project lists (`Project::luts`).
+    Lut {
+        /// Which of the project's LUTs.
+        lut: prism_core::LutId,
+    },
 }
 
 /// One colour wheel: a push toward `hue` by `amount`.
@@ -132,6 +137,7 @@ impl VideoEffectKind {
             Self::Vignette { .. } => "Vignette",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
+            Self::Lut { .. } => "LUT",
         }
     }
 
@@ -166,7 +172,7 @@ impl VideoEffectKind {
             }
             Self::GaussianBlur { radius } => within(radius, 0.0, 100.0),
             Self::Sharpen { amount } => within(amount, 0.0, 3.0),
-            Self::BlackAndWhite => true,
+            Self::BlackAndWhite | Self::Lut { .. } => true,
             Self::Vignette { amount } => within(amount, 0.0, 1.0),
             Self::ColorWheels { wheels } => wheels
                 .iter()
@@ -192,7 +198,7 @@ impl VideoEffectKind {
             } => vec![exposure, contrast, saturation, temperature, tint],
             Self::GaussianBlur { radius } => vec![radius],
             Self::Sharpen { amount } | Self::Vignette { amount } => vec![amount],
-            Self::BlackAndWhite => Vec::new(),
+            Self::BlackAndWhite | Self::Lut { .. } => Vec::new(),
             Self::ColorWheels { wheels } => wheels
                 .iter()
                 .flat_map(|wheel| [wheel.hue, wheel.amount])
@@ -219,7 +225,7 @@ impl VideoEffectKind {
             Self::GaussianBlur { .. } => Self::GaussianBlur { radius: values[0] },
             Self::Sharpen { .. } => Self::Sharpen { amount: values[0] },
             Self::Vignette { .. } => Self::Vignette { amount: values[0] },
-            Self::BlackAndWhite => Self::BlackAndWhite,
+            Self::BlackAndWhite | Self::Lut { .. } => *self,
             Self::ColorWheels { .. } => Self::ColorWheels {
                 wheels: [0, 1, 2].map(|wheel| ColorWheel {
                     hue: values[wheel * 2],
@@ -295,6 +301,7 @@ impl Project {
             .collect();
         self.clip_effects
             .retain(|clip_id, _| live.contains(clip_id));
+        self.retain_used_luts();
     }
 
     pub(super) fn validate_clip_effects(&self) -> Result<(), ProjectError> {

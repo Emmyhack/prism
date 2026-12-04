@@ -94,6 +94,7 @@ const VIDEO_EFFECTS = {
   vignette: { amount: [0, 1] },
   colorWheels: {},
   curves: {},
+  lut: {},
 };
 
 /** Colour Wheels' wheels and Curves' curves; any left out are neutral. */
@@ -139,6 +140,13 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   if (!Object.hasOwn(VIDEO_EFFECTS, type)) throw new TypeError(`unknown video effect ${JSON.stringify(type)}`);
   if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
   if (type === "colorWheels" || type === "curves") return wheelsAndCurves(type, settings, enabled);
+  if (type === "lut") {
+    const keys = Object.keys(settings);
+    if (keys.length !== 1 || keys[0] !== "lutId" || typeof settings.lutId !== "string" || settings.lutId === "") {
+      throw new TypeError("lut needs only lutId, the id given to addLut");
+    }
+    return { type, enabled, lutId: settings.lutId };
+  }
   for (const name of Object.keys(settings)) {
     if (!Object.hasOwn(ranges, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
   }
@@ -156,6 +164,19 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
     effect[name] = value;
   }
   return effect;
+}
+
+/** Lists a LUT file (.cube or .3dl) under `id` for lut effects; add it in the
+ * same transaction as the setClipEffects that uses it (unused LUTs are dropped). */
+export function addLut({ id, sourcePath }) {
+  if (typeof sourcePath !== "string" || sourcePath.trim() === "") throw new TypeError("sourcePath is required");
+  return { type: "addLut", id, sourcePath };
+}
+
+/** Points a listed LUT at another file; every clip using it follows. */
+export function relinkLut({ id, sourcePath }) {
+  if (typeof sourcePath !== "string" || sourcePath.trim() === "") throw new TypeError("sourcePath is required");
+  return { type: "relinkLut", id, sourcePath };
 }
 
 /** Replaces a video clip's effects, in the order they apply; [] removes them. */

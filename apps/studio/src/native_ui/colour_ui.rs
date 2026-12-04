@@ -29,10 +29,16 @@ fn shown(effects: &[VideoEffect], template: VideoEffectKind) -> Vec<f32> {
 
 /// Shows `effects` (the selected clip's) in Effect Controls and the Colour
 /// panel; `video` is false when no video clip is selected.
-pub(super) fn show_effects(ui: &PrismStudio, effects: &[VideoEffect], video: bool) {
+pub(super) fn show_effects(
+    ui: &PrismStudio,
+    effects: &[VideoEffect],
+    luts: &std::collections::BTreeMap<prism_core::LutId, String>,
+    video: bool,
+) {
     ui.set_clip_effects(super::toolkit::list(super::effects_ui::effect_items(
-        effects,
+        effects, luts,
     )));
+    super::lut_ui::show_lut(ui, effects, luts);
     let values = |section: &str| {
         super::toolkit::list(
             section_kind(section).map_or_else(Vec::new, |kind| shown(effects, kind)),

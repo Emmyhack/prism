@@ -167,14 +167,20 @@ bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
 with `hue` 0 to 360 degrees from red through green at 120 and blue at 240,
 and `amount` 0 to 1; each defaults to neutral) and `curves` (`master`,
 `red`, `green`, `blue`, each five outputs 0 to 1 at inputs 0, 0.25, 0.5,
-0.75 and 1; each defaults to straight). A clip
+0.75 and 1; each defaults to straight) and `lut` (`lutId`, a LUT listed
+with `addLut`). `addLut` (`id`, `sourcePath`, a `.cube` or `.3dl` file)
+lists a LUT and `relinkLut` (`id`, `sourcePath`) points it at another file;
+a LUT no effect uses is dropped when the transaction commits, so add it in
+the same transaction as the `setClipEffects` that uses it. Snapshots list
+the project's `luts` (`id`, `sourcePath`) when there are any. Clipboard
+payloads include the LUT references used by the copied clips. A clip
 carries at most 16; audio clips, locked tracks and out-of-range settings are
 refused. Splits, duplicates and pastes keep the stack; each clip in the
 project snapshot reports `effects` when it has any, and clipboard clips carry
-an optional `effects`. Python: `VideoEffect`, `SetClipEffects`, `COLOR_WHEELS`, `CURVES`;
-JavaScript: `videoEffect`, `setClipEffects`, `COLOR_WHEELS`, `CURVES`;
-TypeScript: `VideoEffect`, `ColorWheel`, `ToneCurve` and
-`setClipEffects` (the reframe helper keeps each clip's effects).
+an optional `effects`. Python: `VideoEffect`, `SetClipEffects`, `AddLut`, `RelinkLut`,
+`COLOR_WHEELS`, `CURVES`; JavaScript: `videoEffect`, `setClipEffects`,
+`addLut`, `relinkLut`, `COLOR_WHEELS`, `CURVES`; TypeScript: `VideoEffect`,
+`ColorWheel`, `ToneCurve`, `setClipEffects`, `addLut` and `relinkLut` (the reframe helper keeps each clip's effects).
 
 Clip markers live on source media at an exact source time, so they show on
 every clip that uses that footage and survive splits, trims and speed

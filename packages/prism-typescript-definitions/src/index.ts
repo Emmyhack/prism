@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -28,6 +28,10 @@ export interface RenameClipMarkerOperation { readonly type: "renameClipMarker"; 
 export interface DeleteClipMarkerOperation { readonly type: "deleteClipMarker"; readonly markerId: string; }
 /** A marker colour; amber is the default. */
 export type MarkerColor = "amber" | "red" | "rose" | "violet" | "blue" | "cyan" | "green" | "yellow";
+/** Lists a LUT file for `lut` effects; add it with the setClipEffects that uses it. */
+export interface AddLutOperation { readonly type: "addLut"; readonly id: string; readonly sourcePath: string; }
+/** Points a listed LUT at another file. */
+export interface RelinkLutOperation { readonly type: "relinkLut"; readonly id: string; readonly sourcePath: string; }
 export interface SetMarkerColorOperation { readonly type: "setMarkerColor"; readonly markerId: string; readonly color: MarkerColor; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
 export interface TitleStroke { readonly color: RgbaColor; readonly width: number; }
@@ -62,7 +66,7 @@ export interface ClipboardKeyframe { readonly property: string; readonly time: R
 export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; readonly hold?: RationalTime; readonly effects?: readonly VideoEffect[]; }
 export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
 /** A versioned clipboard payload produced by a host copy. */
-export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; }
+export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[]; }
 export interface PasteClipsOperation { readonly type: "pasteClips"; readonly sequenceId: string; readonly payload: ClipboardPayload; readonly time: RationalTime; readonly baseTrackId: string; readonly mode: "insert" | "overwrite"; readonly clipIds: readonly LinkedClipId[]; readonly linkIds: readonly SplitLinkId[]; readonly splitIds: readonly LinkedClipId[]; readonly splitLinkIds: readonly SplitLinkId[]; }
 export interface RippleTrimOperation { readonly type: "rippleTrim"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly edge: "start" | "end"; readonly delta: RationalTime; }
 /** Dissolves a link group; its clips stay on the timeline. */
@@ -95,6 +99,7 @@ export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "vignette"; readonly amount: number }
   | { readonly type: "colorWheels"; readonly shadows?: ColorWheel; readonly midtones?: ColorWheel; readonly highlights?: ColorWheel }
   | { readonly type: "curves"; readonly master?: ToneCurve; readonly red?: ToneCurve; readonly green?: ToneCurve; readonly blue?: ToneCurve }
+  | { readonly type: "lut"; readonly lutId: string }
 );
 /** A colour wheel: `hue` in degrees (red 0, green 120, blue 240) and `amount` 0 to 1. */
 export interface ColorWheel { readonly hue?: number; readonly amount?: number; }
@@ -216,6 +221,8 @@ export function renameClipMarker(markerId: string, label: string): RenameClipMar
 }
 export function deleteClipMarker(markerId: string): DeleteClipMarkerOperation { return { type: "deleteClipMarker", markerId }; }
 /** Colours a sequence or clip marker. */
+export function addLut(id: string, sourcePath: string): AddLutOperation { return { type: "addLut", id, sourcePath }; }
+export function relinkLut(id: string, sourcePath: string): RelinkLutOperation { return { type: "relinkLut", id, sourcePath }; }
 export function setMarkerColor(markerId: string, color: MarkerColor): SetMarkerColorOperation { return { type: "setMarkerColor", markerId, color }; }
 export function titleValue(value: Omit<TitleValue, "fill" | "stroke" | "background"> & Partial<Pick<TitleValue, "fill" | "stroke" | "background">>): TitleValue {
   const result: TitleValue = { fill: { red: 1, green: 1, blue: 1, alpha: 1 }, stroke: null, background: null, ...value };

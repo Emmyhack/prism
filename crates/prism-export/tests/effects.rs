@@ -9,6 +9,7 @@ use prism_project::{
     TrackKind, VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -289,4 +290,128 @@ fn colour_wheels_and_curves_change_exported_colour_and_tone() -> TestResult {
     );
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-lut-{}", std::process::id()));
+    // Quotes, brackets, commas, semicolons and colons all need escaping.
+    let name = if cfg!(windows) {
+        "it's [odd], a;b"
+    } else {
+        "it's [odd], a;b:c"
+    };
+    let looks = folder.join(name);
+    std::fs::create_dir_all(&looks)?;
+    let media = folder.join("bars.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("testsrc2=s=320x180:r=30:d=1")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (cube, mesh) = write_inverting_luts(&looks)?;
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    let lut = prism_core::LutId::new();
+    project.set_lut_path(lut, cube.to_string_lossy().into_owned());
+    project.set_clip_effects(ids[1], vec![VideoEffect::new(VideoEffectKind::Lut { lut })]);
+    let mesh_id = prism_core::LutId::new();
+    project.set_lut_path(mesh_id, mesh.to_string_lossy().into_owned());
+    project.set_clip_effects(
+        ids[2],
+        vec![VideoEffect::new(VideoEffectKind::Lut { lut: mesh_id })],
+    );
+    project.set_clip_effects(ids[3], Vec::new());
+    project.validate()?;
+    let output = folder.join("lut.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
+    exporter.export_sequence_with_control(&project, sequence_id, &request, None, |_| {})?;
+    let plain = mean_rgb(&ffmpeg, &output, 0.5)?;
+    for time in [1.5, 2.5] {
+        let inverted = mean_rgb(&ffmpeg, &output, time)?;
+        for (plain, inverted) in plain.iter().zip(inverted) {
+            assert!(
+                (plain + inverted - 255.0).abs() < 12.0,
+                "the LUT at {time}s inverts: {inverted:?} vs {plain:?}"
+            );
+        }
+    }
+    // Moved away, the export is refused before FFmpeg runs, naming the file.
+    std::fs::remove_file(&cube)?;
+    let second = SequenceMp4ExportRequest {
+        output: folder.join("missing.mp4"),
+        ..request
+    };
+    let refused =
+        exporter.export_sequence_with_control(&project, sequence_id, &second, None, |_| {});
+    assert!(
+        matches!(&refused, Err(prism_export::ExportError::InvalidSource(path)) if *path == cube),
+        "{refused:?}"
+    );
+    project.set_clip_effects(
+        ids[1],
+        vec![VideoEffect {
+            enabled: false,
+            kind: VideoEffectKind::Lut { lut },
+        }],
+    );
+    exporter.export_sequence_with_control(&project, sequence_id, &second, None, |_| {})?;
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+fn write_inverting_luts(looks: &Path) -> TestResult<(PathBuf, PathBuf)> {
+    // A 2-point cube that inverts every channel.
+    let cube = looks.join("invert.cube");
+    let mut text = String::from("LUT_3D_SIZE 2\n");
+    for blue in 0..2 {
+        for green in 0..2 {
+            for red in 0..2 {
+                writeln!(text, "{} {} {}", 1 - red, 1 - green, 1 - blue)?;
+            }
+        }
+    }
+    std::fs::write(&cube, text)?;
+    // A 17-point 3DL mesh stores the blue axis fastest and uses 12-bit values.
+    let mesh = looks.join("invert.3dl");
+    let steps = (0..=16)
+        .map(|step| (step * 4095 + 8) / 16)
+        .collect::<Vec<_>>();
+    let mut text = steps
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    text.push('\n');
+    for red in &steps {
+        for green in &steps {
+            for blue in &steps {
+                writeln!(text, "{} {} {}", 4095 - red, 4095 - green, 4095 - blue)?;
+            }
+        }
+    }
+    std::fs::write(&mesh, text)?;
+    Ok((cube, mesh))
 }

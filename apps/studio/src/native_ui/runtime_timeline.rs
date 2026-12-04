@@ -95,6 +95,7 @@ impl NativeExportRuntime {
             super::colour_ui::show_effects(
                 ui,
                 project.clip_effects(clip.id),
+                project.luts(),
                 track.kind == TrackKind::Video,
             );
             if track.kind == TrackKind::Audio {
@@ -117,7 +118,7 @@ impl NativeExportRuntime {
     }
 
     fn clear_clip_inspector(ui: &PrismStudio) {
-        super::colour_ui::show_effects(ui, &[], false);
+        super::colour_ui::show_effects(ui, &[], &std::collections::BTreeMap::new(), false);
         ui.set_inspector_name("".into());
         ui.set_inspector_path("".into());
         ui.set_inspector_locked(false);

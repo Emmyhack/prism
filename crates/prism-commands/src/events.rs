@@ -121,6 +121,11 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// A LUT was listed or pointed at another file.
+    LutChanged {
+        /// The LUT.
+        id: prism_core::LutId,
+    },
     /// A sequence or clip marker's colour changed.
     MarkerColorChanged {
         /// Updated marker.

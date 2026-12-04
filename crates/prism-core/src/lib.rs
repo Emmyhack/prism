@@ -106,6 +106,8 @@ pub enum TitleTag {}
 pub enum LinkTag {}
 /// Marker for a caption identifier.
 pub enum CaptionTag {}
+/// Marker for a look-up table (LUT) identifier.
+pub enum LutTag {}
 
 /// Project identifier.
 pub type ProjectId = Id<ProjectTag>;
@@ -127,3 +129,5 @@ pub type TitleId = Id<TitleTag>;
 pub type LinkId = Id<LinkTag>;
 /// Stable identifier for a caption.
 pub type CaptionId = Id<CaptionTag>;
+/// Stable identifier for a project LUT.
+pub type LutId = Id<LutTag>;

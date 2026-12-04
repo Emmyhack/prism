@@ -71,6 +71,8 @@ pub struct ClipboardPayload {
     pub clips: Vec<ClipboardClip>,
     /// Link groups among the copied clips.
     pub links: Vec<ClipboardLink>,
+    /// LUT files used by copied effects.
+    pub luts: BTreeMap<prism_core::LutId, String>,
 }
 
 /// How a paste makes room for the pasted clips.
@@ -147,7 +149,18 @@ pub fn copy_clips(
             })
         })
         .collect();
+    let luts = copied
+        .iter()
+        .flat_map(|clip| &clip.effects)
+        .filter_map(|effect| {
+            if let prism_project::VideoEffectKind::Lut { lut } = effect.kind {
+                return project.lut_path(lut).map(|path| (lut, path.to_owned()));
+            }
+            None
+        })
+        .collect();
     Ok(ClipboardPayload {
+        luts,
         version: CLIPBOARD_VERSION,
         clips: copied,
         links,
@@ -284,6 +297,11 @@ pub(super) fn paste_clips(
                 end,
             };
             clear_range(project, &span, request.ids.splits, &new_ids)?;
+        }
+    }
+    for (id, path) in &request.payload.luts {
+        if project.lut_path(*id).is_none() {
+            project.set_lut_path(*id, path.clone());
         }
     }
     place_clips(project, request, &tracks, &clip_ids)?;

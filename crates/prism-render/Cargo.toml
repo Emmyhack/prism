@@ -11,9 +11,7 @@ workspace = true
 [dependencies]
 ab_glyph.workspace = true
 prism-compositor = { path = "../prism-compositor" }
+prism-core = { path = "../prism-core" }
 prism-project = { path = "../prism-project" }
 prism-timeline = { path = "../prism-timeline" }
 thiserror.workspace = true
-
-[dev-dependencies]
-prism-core = { path = "../prism-core" }

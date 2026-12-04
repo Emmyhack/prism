@@ -203,6 +203,8 @@ pub struct SequenceExportPlan {
     pub titles: Vec<Title>,
     /// Captions burned in after the titles (empty unless burn-in is chosen).
     pub captions: Vec<prism_project::Caption>,
+    /// The project's LUT files, for LUT effects.
+    pub luts: std::collections::BTreeMap<prism_core::LutId, String>,
 }
 
 /// Plans all visible video and unmuted audio tracks without launching tools.
@@ -254,6 +256,7 @@ pub fn plan_sequence_export(
         audio_tracks,
         titles: sequence.titles.clone(),
         captions: Vec::new(),
+        luts: project.luts().clone(),
     })
 }
 
@@ -990,6 +993,21 @@ fn append_media_input(
     Ok(())
 }
 
+fn export_effect_filters(
+    plan: &SequenceExportPlan,
+    effects: &[VideoEffect],
+) -> Result<String, ExportError> {
+    for effect in effects.iter().filter(|effect| effect.enabled) {
+        if let prism_project::VideoEffectKind::Lut { lut } = effect.kind
+            && let Some(path) = plan.luts.get(&lut)
+            && !Path::new(path).is_file()
+        {
+            return Err(ExportError::InvalidSource(PathBuf::from(path)));
+        }
+    }
+    Ok(ffmpeg_effect_filters(effects, 1.0, &plan.luts))
+}
+
 #[allow(clippy::too_many_lines)]
 fn build_filter(
     plan: &SequenceExportPlan,
@@ -1020,7 +1038,7 @@ fn build_filter(
                     effects,
                     ..
                 } => {
-                    let effects = ffmpeg_effect_filters(effects, 1.0);
+                    let effects = export_effect_filters(plan, effects)?;
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
                     // A held frame: keep the first frame and repeat it for
@@ -1072,8 +1090,8 @@ fn build_filter(
                     incoming_effects,
                     ..
                 } => {
-                    let out_fx = ffmpeg_effect_filters(outgoing_effects, 1.0);
-                    let in_fx = ffmpeg_effect_filters(incoming_effects, 1.0);
+                    let out_fx = export_effect_filters(plan, outgoing_effects)?;
+                    let in_fx = export_effect_filters(plan, incoming_effects)?;
                     let outgoing = video_inputs[track_index][segment_index][0];
                     let incoming = video_inputs[track_index][segment_index][1];
                     let out_pts = super::retime::reset_pts(*outgoing_speed);

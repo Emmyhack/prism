@@ -5,6 +5,7 @@ mod captions;
 mod effects;
 mod holds;
 mod links;
+mod luts;
 mod marker_colors;
 mod multicam;
 mod snapping;
@@ -28,7 +29,8 @@ pub use srt::{SrtError, read_srt, write_srt};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{
-    ClipId, LinkId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId, TransitionId,
+    ClipId, LinkId, LutId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId,
+    TransitionId,
 };
 use prism_effects::{AutomationCurve, Keyframe};
 use prism_timeline::{RationalTime, TimeError};
@@ -155,6 +157,7 @@ pub struct Project {
     captions: BTreeMap<SequenceId, Vec<Caption>>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
+    luts: BTreeMap<LutId, String>,
     revision: u64,
 }
 
@@ -179,6 +182,7 @@ impl Project {
             captions: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
+            luts: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -213,6 +217,7 @@ impl Project {
             captions: state.captions,
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
+            luts: state.luts,
             revision: state.revision,
         };
         project.validate()?;
@@ -490,6 +495,7 @@ impl Project {
         self.validate_source_markers()?;
         self.validate_clip_holds()?;
         self.validate_clip_effects()?;
+        self.validate_luts()?;
         self.validate_captions()?;
         self.validate_audio()
     }
@@ -721,6 +727,8 @@ pub struct RestoredProject {
     pub clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     /// Non-default marker colours (schema v21).
     pub marker_colors: BTreeMap<MarkerId, MarkerColor>,
+    /// LUT files used by LUT effects, keyed by identifier (schema v23).
+    pub luts: BTreeMap<LutId, String>,
 }
 
 /// A nondestructive reference to source media.

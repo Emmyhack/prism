@@ -4,7 +4,7 @@
 //! `params` as space-separated numbers.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
-use prism_core::ClipId;
+use prism_core::{ClipId, LutId};
 use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
@@ -28,6 +28,41 @@ pub(super) const CLIP_EFFECT_TABLE: &str = "CREATE TABLE IF NOT EXISTS clip_effe
 pub(super) const CLIP_EFFECT_PARAMS: &str =
     "ALTER TABLE clip_effect ADD COLUMN params TEXT NOT NULL DEFAULT '';";
 
+/// The project's LUT files (schema v23); a LUT effect keeps its LUT's ID in
+/// `params`.
+pub(super) const LUT_TABLE: &str = "CREATE TABLE IF NOT EXISTS lut (
+     id TEXT PRIMARY KEY NOT NULL,
+     source_path TEXT NOT NULL CHECK(length(source_path) > 0)
+ );";
+
+pub(super) fn write_luts(
+    transaction: &Transaction<'_>,
+    project: &Project,
+) -> Result<(), PersistenceError> {
+    for (id, path) in project.luts() {
+        transaction.execute(
+            "INSERT INTO lut(id, source_path) VALUES(?1, ?2)",
+            params![id.as_uuid().to_string(), path],
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn read_luts(
+    connection: &Connection,
+) -> Result<BTreeMap<LutId, String>, PersistenceError> {
+    let mut statement = connection.prepare("SELECT id, source_path FROM lut ORDER BY id")?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut luts = BTreeMap::new();
+    for row in rows {
+        let (id, path) = row?;
+        luts.insert(LutId::from_uuid(parse_uuid("lut.id", &id)?), path);
+    }
+    Ok(luts)
+}
+
 /// The stored kind name of an effect.
 const fn kind_name(kind: &VideoEffectKind) -> &'static str {
     match kind {
@@ -38,12 +73,17 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Vignette { .. } => "vignette",
         VideoEffectKind::ColorWheels { .. } => "color_wheels",
         VideoEffectKind::Curves { .. } => "curves",
+        VideoEffectKind::Lut { .. } => "lut",
     }
 }
 
 /// The effect named `name` with its stored values: `columns` for the first
 /// five kinds, `params` for the rest.
 fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, PersistenceError> {
+    if name == "lut" {
+        let lut = LutId::from_uuid(parse_uuid("clip_effect.params", params)?);
+        return Ok(VideoEffectKind::Lut { lut });
+    }
     let template = VIDEO_EFFECTS
         .iter()
         .find(|effect| kind_name(effect) == name)
@@ -82,7 +122,9 @@ pub(super) fn write_clip_effects(
     for (clip_id, effects) in project.all_clip_effects() {
         for (position, effect) in effects.iter().enumerate() {
             let all = effect.kind.values();
-            let (values, params) = if uses_params(&effect.kind) {
+            let (values, params) = if let VideoEffectKind::Lut { lut } = effect.kind {
+                ([0.0; 5], lut.as_uuid().to_string())
+            } else if uses_params(&effect.kind) {
                 let params: Vec<String> = all.iter().map(f32::to_string).collect();
                 ([0.0; 5], params.join(" "))
             } else {

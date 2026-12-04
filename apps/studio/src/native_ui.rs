@@ -1319,6 +1319,7 @@ mod frame_export;
 mod frame_hold;
 mod launcher;
 mod link_edits;
+mod lut_ui;
 mod marker_colors_ui;
 mod marker_navigation;
 mod metadata;

@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -293,6 +293,12 @@ class ProtocolTests(unittest.TestCase):
             VideoEffect("curves", {"master": (0, 0.2, 0.5, 0.8, 1)}).as_dict(),
             {"type": "curves", "enabled": True, "master": [0.0, 0.2, 0.5, 0.8, 1.0]},
         )
+        self.assertEqual(VideoEffect("lut", {"lutId": "l1"}).as_dict(), {"type": "lut", "enabled": True, "lutId": "l1"})
+        self.assertEqual(AddLut("l1", "/looks/film.cube").as_dict(), {"type": "addLut", "id": "l1", "sourcePath": "/looks/film.cube"})
+        self.assertEqual(RelinkLut("l1", "/moved.cube").as_dict()["type"], "relinkLut")
+        for bad in (VideoEffect("lut"), VideoEffect("lut", {"lutId": "l1", "amount": 1}), AddLut("l1", " ")):
+            with self.assertRaises(ValueError):
+                bad.as_dict()
         for bad in (VideoEffect("colorWheels", {"shadows": {"hue": 400}}), VideoEffect("curves", {"master": (0, 1)}),
                     VideoEffect("curves", {"luma": (0, 0.25, 0.5, 0.75, 1)})):
             with self.assertRaises(ValueError):

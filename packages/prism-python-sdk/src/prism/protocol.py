@@ -917,6 +917,7 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "vignette": {"amount": (0.0, 1.0)},
     "colorWheels": {},
     "curves": {},
+    "lut": {},
 }
 
 # Colour Wheels' wheels and Curves' curves; any left out are neutral.
@@ -970,6 +971,11 @@ class VideoEffect:
         ranges = _VIDEO_EFFECTS.get(self.type)
         if ranges is None:
             raise ValueError(f"unknown video effect {self.type!r}")
+        if self.type == "lut":
+            lut_id = self.settings.get("lutId")
+            if set(self.settings) != {"lutId"} or not isinstance(lut_id, str) or not lut_id:
+                raise ValueError("lut needs only 'lutId', the id given to AddLut")
+            return {"type": "lut", "enabled": self.enabled, "lutId": lut_id}
         if self.type in ("colorWheels", "curves"):
             return {"type": self.type, "enabled": self.enabled, **_wheels_and_curves(self.type, self.settings)}
         unknown = sorted(set(self.settings) - set(ranges))
@@ -987,6 +993,34 @@ class VideoEffect:
                 raise ValueError(f"{self.type} {name} must be from {low:g} to {high:g}")
             values[name] = float(value)
         return {"type": self.type, "enabled": self.enabled, **values}
+
+
+@dataclass(frozen=True)
+class AddLut:
+    """Lists a LUT file (`.cube` or `.3dl`) under `id` for `lut` effects. A LUT no
+    effect uses is dropped when the transaction commits, so add it in the same
+    transaction as the SetClipEffects that uses it."""
+
+    id: str
+    source_path: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.source_path.strip():
+            raise ValueError("source_path is required")
+        return {"type": "addLut", "id": self.id, "sourcePath": self.source_path}
+
+
+@dataclass(frozen=True)
+class RelinkLut:
+    """Points a listed LUT at another file; every clip using it follows."""
+
+    id: str
+    source_path: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.source_path.strip():
+            raise ValueError("source_path is required")
+        return {"type": "relinkLut", "id": self.id, "sourcePath": self.source_path}
 
 
 @dataclass(frozen=True)
