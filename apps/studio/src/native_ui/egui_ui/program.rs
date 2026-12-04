@@ -156,7 +156,7 @@ impl Studio {
 
     fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
         use crate::native_ui::playback_resolution::PlaybackResolution;
-        let settings = Rect::from_center_size(times.center(), vec2(172.0, 22.0));
+        let settings = Rect::from_center_size(times.center(), vec2(244.0, 22.0));
         let loop_button = Rect::from_min_size(settings.min, vec2(48.0, settings.height()));
         if Action::new("Loop")
             .hint("Loop forward playback between sequence marks or repeat the whole sequence")
@@ -177,10 +177,13 @@ impl Studio {
             pos2(loop_button.right() + 4.0, settings.top()),
             vec2(52.0, settings.height()),
         );
-        let zoom_rect = Rect::from_min_max(
+        let zoom_rect = Rect::from_min_size(
             pos2(resolution_rect.right() + 8.0, settings.top()),
-            settings.max,
+            vec2(60.0, settings.height()),
         );
+        let compare_rect =
+            Rect::from_min_max(pos2(zoom_rect.right() + 8.0, settings.top()), settings.max);
+        self.program_compare_button(ui, compare_rect);
         ui.scope_builder(egui::UiBuilder::new().max_rect(resolution_rect), |ui| {
             egui::ComboBox::from_id_salt("program-playback-resolution")
                 .width(resolution_rect.width())
@@ -196,14 +199,20 @@ impl Studio {
                 .on_hover_text("Playback resolution");
         });
         ui.scope_builder(egui::UiBuilder::new().max_rect(zoom_rect), |ui| {
-            self.program_zoom_menu(ui, zoom_rect.width());
+            if Self::comparison_enabled(ui) {
+                ui.add_enabled(false, egui::Button::new("Fit"))
+                    .on_disabled_hover_text("Comparison fits both pictures");
+            } else {
+                self.program_zoom_menu(ui, zoom_rect.width());
+            }
         });
     }
 
     fn program_picture(&self, ui: &mut Ui, well: Rect) {
         let painter = ui.painter().clone();
         painter.rect_filled(well, 0.0, theme::WELL);
-        let picture = self.program_view(ui, well);
+        let (well, comparing) = self.program_comparison(ui, well);
+        let picture = self.program_view(ui, well, comparing);
         if picture.is_none() {
             painter.text(
                 well.center(),

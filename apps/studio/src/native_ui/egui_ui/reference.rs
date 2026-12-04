@@ -10,29 +10,57 @@ struct ReferenceFrame {
 }
 
 impl Studio {
-    pub(super) fn reference_monitor(&self, ui: &mut Ui, body: Rect) {
-        let project = self
-            .runtime
+    fn reference_project(&self) -> Option<ProjectId> {
+        self.runtime
             .project
             .borrow()
             .as_ref()
-            .map(|project| project.id);
+            .map(|project| project.id)
+    }
+
+    pub(super) fn can_capture_reference(&self) -> bool {
+        self.ui.get_has_program_frame() && self.reference_project().is_some()
+    }
+
+    pub(super) fn capture_reference(&self, ui: &Ui) -> bool {
+        if !self.can_capture_reference() {
+            return false;
+        }
+        let Some(project) = self.reference_project() else {
+            return false;
+        };
+        let image = self.ui.get_program_frame();
+        ui.data_mut(|data| {
+            data.insert_temp(
+                Id::new("reference-frame"),
+                ReferenceFrame { project, image },
+            );
+        });
+        true
+    }
+
+    pub(super) fn reference_frame(&self, ui: &Ui) -> Option<Image> {
+        let project = self.reference_project();
         let id = Id::new("reference-frame");
-        let reference = ui.data_mut(|data| {
+        ui.data_mut(|data| {
             let reference = data.get_temp::<ReferenceFrame>(id)?;
             if Some(reference.project) == project {
-                Some(reference)
+                Some(reference.image)
             } else {
                 data.remove::<ReferenceFrame>(id);
                 None
             }
-        });
+        })
+    }
+
+    pub(super) fn reference_monitor(&self, ui: &mut Ui, body: Rect) {
+        let reference = self.reference_frame(ui);
         let footer_top = (body.bottom() - 32.0).max(body.top());
         let well = Rect::from_min_max(body.min, pos2(body.right(), footer_top));
         ui.painter().rect_filled(well, 0.0, theme::WELL);
         if !reference
             .as_ref()
-            .is_some_and(|frame| self.textures.contain(ui, &frame.image, well))
+            .is_some_and(|frame| self.textures.contain(ui, frame, well))
         {
             ui.painter().text(
                 well.center(),
@@ -45,21 +73,20 @@ impl Studio {
         let footer = Rect::from_min_max(pos2(body.left(), footer_top), body.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(footer.shrink(4.0)), |ui| {
             ui.horizontal(|ui| {
-                let capture = ui.add_enabled(
-                    project.is_some() && self.ui.get_has_program_frame(),
-                    egui::Button::new("Capture Program Frame"),
-                );
-                if capture.clicked()
-                    && let Some(project) = project
+                if ui
+                    .add_enabled(
+                        self.can_capture_reference(),
+                        egui::Button::new("Capture Program Frame"),
+                    )
+                    .clicked()
                 {
-                    let image = self.ui.get_program_frame();
-                    ui.data_mut(|data| data.insert_temp(id, ReferenceFrame { project, image }));
+                    self.capture_reference(ui);
                 }
                 if ui
                     .add_enabled(reference.is_some(), egui::Button::new("Clear"))
                     .clicked()
                 {
-                    ui.data_mut(|data| data.remove::<ReferenceFrame>(id));
+                    ui.data_mut(|data| data.remove::<ReferenceFrame>(Id::new("reference-frame")));
                 }
             });
         });

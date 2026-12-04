@@ -77,3 +77,8 @@ The Program zoom menu offers Fit, 25%, 50%, 100% and 200%. Percentage
 levels use sequence pixels and display scaling, independent of playback
 resolution. Drag to pan an enlarged image. Safe margins follow the
 displayed picture and stay clipped to the monitor.
+
+Program's Compare button opens a side-by-side view using the held Reference
+Monitor frame. If no reference is held, Compare captures the displayed
+Program frame. Set Reference replaces the held frame. Both panes fit their
+pictures, and the reference stays fixed while Program plays or scrubs.

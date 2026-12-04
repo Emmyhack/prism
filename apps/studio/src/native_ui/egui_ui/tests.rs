@@ -631,6 +631,58 @@ fn program_zoom_can_pan_and_return_to_fit() -> TestResult {
 }
 
 #[test]
+fn program_comparison_holds_the_reference_while_program_changes() -> TestResult {
+    let studio = studio()?;
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Comparison"));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_sequence_width(1920);
+    studio.ui.set_sequence_height(1080);
+    studio.ui.set_has_program_frame(true);
+    let set_frame = |rgba: [u8; 4]| {
+        studio
+            .ui
+            .set_program_frame(toolkit::rgba_image(&rgba.repeat(16 * 9), 16, 9));
+    };
+    set_frame([0x20, 0xc0, 0x60, 0xff]);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let full = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing Program image")?;
+    let button = studio
+        .probe
+        .borrow()
+        .program_compare
+        .ok_or("missing Compare button")?
+        .center();
+    click(&mut screen, &studio, button.x, button.y - MENU)?;
+    set_frame([0xe0, 0x50, 0x10, 0xff]);
+    let image = settle(&mut screen, &studio, 2)?;
+    let live = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing live pane")?;
+    let x_reference = full.center().x * 2.0 - live.center().x;
+    let y = live.center().y - MENU;
+    assert_eq!(
+        pixel(&image, x_reference, y),
+        egui::Color32::from_rgb(0x20, 0xc0, 0x60)
+    );
+    assert_eq!(
+        pixel(&image, live.center().x, y),
+        egui::Color32::from_rgb(0xe0, 0x50, 0x10)
+    );
+
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Other project"));
+    settle(&mut screen, &studio, 2)?;
+    assert_eq!(studio.probe.borrow().program_image, Some(full));
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

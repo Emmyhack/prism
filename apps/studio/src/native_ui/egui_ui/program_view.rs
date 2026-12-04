@@ -81,13 +81,13 @@ impl Studio {
     }
 
     /// Paints the Program image and returns its onscreen bounds for safe guides.
-    pub(super) fn program_view(&self, ui: &Ui, bounds: Rect) -> Option<Rect> {
+    pub(super) fn program_view(&self, ui: &Ui, bounds: Rect, fit: bool) -> Option<Rect> {
         let texture = self
             .ui
             .get_has_program_frame()
             .then(|| self.ui.get_program_frame())
             .and_then(|image| self.textures.get(ui.ctx(), &image));
-        let mut view = View::read(ui);
+        let mut view = if fit { View::default() } else { View::read(ui) };
         let size = texture.as_ref().map(|texture| {
             #[allow(clippy::cast_precision_loss)]
             let canvas = vec2(
