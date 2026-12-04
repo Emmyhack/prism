@@ -7,6 +7,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) worker: RefCell<Option<ExportWorker>>,
     pub(super) queued_export: RefCell<Option<(Project, ExportPreset, prism_export::CaptionExport)>>,
     pub(super) program_preview: PreviewWorker,
+    pub(super) program_title_draft: RefCell<Option<super::program_titles::ProgramTitleDraft>>,
     pub(super) source_preview: PreviewWorker,
     pub(super) playhead: Cell<RationalTime>,
     pub(super) playing: Cell<bool>,
@@ -87,6 +88,7 @@ impl NativeExportRuntime {
             worker: RefCell::new(None),
             queued_export: RefCell::new(None),
             program_preview: PreviewWorker::new(),
+            program_title_draft: RefCell::new(None),
             source_preview: PreviewWorker::new(),
             playhead: Cell::new(RationalTime::ZERO),
             playing: Cell::new(false),
@@ -868,6 +870,7 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
+        self.program_title_draft.borrow_mut().take();
         self.stop_playback(ui);
         self.stop_source_playback(ui);
         self.reverse_playback.set(None);
@@ -1282,7 +1285,7 @@ impl NativeExportRuntime {
             .and_then(|s| s.duration().ok())
             .unwrap_or(RationalTime::ZERO);
         let time = time.min(duration).max(RationalTime::ZERO);
-        self.playhead.set(time);
+        let same_position = self.playhead.replace(time) == time;
         ui.set_timecode(self.display_timecode(time).into());
         #[allow(clippy::cast_possible_truncation)]
         let ratio = if duration.is_positive() {
@@ -1307,7 +1310,19 @@ impl NativeExportRuntime {
                 })
             })
         });
-        if let Some(target) = target {
+        if let Some(mut target) = target {
+            let draft_preview = !self.playing.get()
+                && project
+                    .as_ref()
+                    .zip(sequence)
+                    .is_some_and(|(project, sequence)| {
+                        self.program_title_draft
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|draft| {
+                                draft.preview(project.id, sequence.id, time, &mut target.titles)
+                            })
+                    });
             let in_dissolve = self.playing.get()
                 && project
                     .as_ref()
@@ -1333,7 +1348,9 @@ impl NativeExportRuntime {
                     target.canvas,
                 );
             } else {
-                ui.set_has_program_frame(false);
+                if !draft_preview || !same_position {
+                    ui.set_has_program_frame(false);
+                }
                 if let (Some(project), Some(sequence)) = (project.as_ref(), sequence) {
                     self.request_paused_program(project, sequence, target, time);
                 }

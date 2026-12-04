@@ -10,6 +10,8 @@ use egui::Rect;
 pub(in crate::native_ui) struct LayoutProbe {
     /// The Program monitor group.
     pub(in crate::native_ui) program: Option<Rect>,
+    pub(in crate::native_ui) program_title_edit: Option<Rect>,
+    pub(in crate::native_ui) program_title_apply: Option<Rect>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     /// Each timeline clip, by its index in `timeline-clips`.

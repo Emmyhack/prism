@@ -113,6 +113,7 @@ impl Studio {
         );
         let well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
         self.program_picture(ui, well);
+        self.program_title_editor(ui, well);
         let painter = ui.painter();
         painter.text(
             pos2(times.left() + 10.0, times.center().y),

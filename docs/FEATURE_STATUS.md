@@ -66,3 +66,8 @@ The Graphics panel can save a selected title as a portable JSON template
 and insert a template at the playhead. Templates preserve text, style and
 duration. Each insertion gets a new title ID and can be undone in one step.
 Templates reference fonts by family name. Saving requires a new filename.
+
+When a selected title is visible at the paused playhead, Edit Title in
+Program opens a multiline editor. The paused preview renders the draft as
+you type. Apply saves one undoable text edit. Cancel or Escape discards the
+draft. Preview edits leave the title's style and timing intact.
