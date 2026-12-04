@@ -121,6 +121,11 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// Logging fields changed for a source asset.
+    MediaLogChanged {
+        /// Updated source asset.
+        id: prism_core::MediaAssetId,
+    },
     /// A LUT was listed or pointed at another file.
     LutChanged {
         /// The LUT.

@@ -7,6 +7,8 @@ mod holds;
 mod links;
 mod luts;
 mod marker_colors;
+mod media_log;
+pub use media_log::MediaLog;
 mod multicam;
 mod snapping;
 mod source_markers;
@@ -158,6 +160,7 @@ pub struct Project {
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
     luts: BTreeMap<LutId, String>,
+    media_logs: BTreeMap<MediaAssetId, MediaLog>,
     revision: u64,
 }
 
@@ -183,6 +186,7 @@ impl Project {
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
             luts: BTreeMap::new(),
+            media_logs: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -218,6 +222,7 @@ impl Project {
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
             luts: state.luts,
+            media_logs: state.media_logs,
             revision: state.revision,
         };
         project.validate()?;
@@ -496,6 +501,13 @@ impl Project {
         self.validate_clip_holds()?;
         self.validate_clip_effects()?;
         self.validate_luts()?;
+        if self
+            .media_logs
+            .keys()
+            .any(|id| !self.media.contains_key(id))
+        {
+            return Err(ProjectValidationError::OrphanMediaLog.into());
+        }
         self.validate_captions()?;
         self.validate_audio()
     }
@@ -729,6 +741,8 @@ pub struct RestoredProject {
     pub marker_colors: BTreeMap<MarkerId, MarkerColor>,
     /// LUT files used by LUT effects, keyed by identifier (schema v23).
     pub luts: BTreeMap<LutId, String>,
+    /// Logging fields keyed by source media.
+    pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
 }
 
 /// A nondestructive reference to source media.
@@ -1159,6 +1173,9 @@ pub enum ProjectValidationError {
         /// Which rule failed.
         reason: &'static str,
     },
+    /// Logging fields refer to absent media.
+    #[error("media log refers to unknown source media")]
+    OrphanMediaLog,
     /// A clip's effects are orphaned or invalid.
     #[error("invalid clip effects: {reason}")]
     InvalidClipEffects {

@@ -26,6 +26,7 @@ mod effects;
 mod holds;
 mod links;
 mod marker_colors;
+mod media_log;
 mod schema;
 mod source_markers;
 mod sync_lock;
@@ -39,7 +40,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 23;
+const STORAGE_SCHEMA_VERSION: u32 = 24;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -184,6 +185,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_effects,
         marker_colors,
         luts,
+        media_logs: media_log::read(connection)?,
     })
     .map_err(PersistenceError::from)
 }
@@ -260,7 +262,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM lut;
+        "DELETE FROM media_log;
+         DELETE FROM lut;
          DELETE FROM marker_color;
          DELETE FROM clip_effect;
          DELETE FROM caption;
@@ -358,6 +361,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     effects::write_clip_effects(transaction, project)?;
     marker_colors::write_marker_colors(transaction, project)?;
     effects::write_luts(transaction, project)?;
+    media_log::write(transaction, project)?;
     Ok(())
 }
 

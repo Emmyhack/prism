@@ -777,3 +777,20 @@ files in place and relink them like media):
 - **One per clip from the panel.** Choosing a LUT replaces the clip's
   first LUT effect; scripts may stack more.
 - **Open:** LUT intensity (a blend with the ungraded picture) and 1D LUTs.
+
+## Media logs and dragging effects
+
+Resolved 2026-12-04:
+
+- **Log fields.** The Metadata panel's Logging section edits description,
+  scene, take and notes for the selected source media. They belong to the
+  media in this project, so every clip from that file shares them. Apply
+  saves all four as one undoable edit; a log with every field empty is
+  removed. They are saved in storage schema v24 and are not written into
+  the media file.
+- **Dragging an effect.** An effect dragged from the Effects browser onto a
+  timeline video clip is added to that clip alone, as one undoable step.
+  Audio clips do not accept the drop, and the target clip is outlined while
+  the pointer is over it.
+- **Open:** showing log fields as columns in the Project panel, and
+  searching by them.

@@ -1,11 +1,23 @@
 //! The Project group's Captions, Effects and Progress tabs.
 
-use super::project_panel::{column_header, list_frame, list_row};
+use super::project_panel::{column_header, list_frame, list_row, list_row_sensing};
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+
+pub(super) struct EffectDrag {
+    pub(super) index: i32,
+}
+
+#[derive(Clone)]
+struct MediaLogDraft {
+    project_id: prism_core::ProjectId,
+    media_id: prism_core::MediaAssetId,
+    saved: prism_project::MediaLog,
+    edited: prism_project::MediaLog,
+}
 
 fn wrapped(ui: &mut Ui, text: &str, size: f32, colour: Color32) {
     ui.add(
@@ -260,7 +272,9 @@ impl Studio {
                     );
                 }
                 for item in catalog.iter() {
-                    let (rect, response) = list_row(ui, 40.0, selected == item.index);
+                    let (rect, response) =
+                        list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
+                    response.dnd_set_drag_payload(EffectDrag { index: item.index });
                     let painter = ui.painter();
                     painter.text(
                         rect.min + vec2(10.0, 4.0),
@@ -317,6 +331,7 @@ impl Studio {
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
+                self.media_log_editor(ui);
                 for row in rows.iter() {
                     if row.heading {
                         ui.add_space(6.0);
@@ -349,6 +364,83 @@ impl Studio {
                     });
                 }
             });
+    }
+
+    fn media_log_editor(&self, ui: &mut Ui) {
+        let Ok(media_id) = self.runtime.selected_media_id(&self.ui) else {
+            return;
+        };
+        let (project_id, saved) = {
+            let project = self.runtime.project.borrow();
+            let Some(project) = project.as_ref() else {
+                return;
+            };
+            (
+                project.id,
+                project.media_log(media_id).cloned().unwrap_or_default(),
+            )
+        };
+        let draft_id = ui.id().with("media-log");
+        let mut draft = ui
+            .data(|data| data.get_temp::<MediaLogDraft>(draft_id))
+            .filter(|draft| {
+                draft.project_id == project_id && draft.media_id == media_id && draft.saved == saved
+            })
+            .unwrap_or_else(|| MediaLogDraft {
+                project_id,
+                media_id,
+                saved: saved.clone(),
+                edited: saved,
+            });
+        ui.push_id((project_id, media_id), |ui| {
+            ui.label(egui::RichText::new("Logging").font(theme::bold(12.0)));
+            for (label, text) in [
+                ("Description", &mut draft.edited.description),
+                ("Scene", &mut draft.edited.scene),
+                ("Take", &mut draft.edited.take),
+                ("Notes", &mut draft.edited.notes),
+            ] {
+                let label_id = ui.label(label).id;
+                let edit = if label == "Notes" {
+                    egui::TextEdit::multiline(text).desired_rows(2)
+                } else {
+                    egui::TextEdit::singleline(text)
+                };
+                ui.add(edit.desired_width(ui.available_width()))
+                    .labelled_by(label_id);
+            }
+            let dirty = draft.edited != draft.saved;
+            ui.horizontal(|ui| {
+                if Action::new("Apply")
+                    .primary()
+                    .enabled(dirty)
+                    .show(ui, &self.icons)
+                    .clicked()
+                {
+                    let command = prism_commands::Command::SetMediaLog {
+                        id: media_id,
+                        log: draft.edited.clone(),
+                    };
+                    match self
+                        .runtime
+                        .commit(&self.ui, command, "Edit media metadata")
+                    {
+                        Ok(()) => draft.saved = draft.edited.clone(),
+                        Err(error) => self.ui.set_feedback(error.into()),
+                    }
+                }
+                if Action::new("Reset")
+                    .quiet()
+                    .enabled(dirty)
+                    .show(ui, &self.icons)
+                    .clicked()
+                {
+                    draft.edited = draft.saved.clone();
+                }
+            });
+        });
+        ui.data_mut(|data| data.insert_temp(draft_id, draft));
+        ui.separator();
     }
 
     /// Progress: autosave, codecs, thumbnails, proxies, cache and exports.

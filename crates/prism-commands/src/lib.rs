@@ -240,6 +240,13 @@ pub enum Command {
         /// The LUT file.
         source_path: String,
     },
+    /// Updates project-local logging fields for a source asset.
+    SetMediaLog {
+        /// Source asset to update.
+        id: MediaAssetId,
+        /// Replacement logging fields.
+        log: prism_project::MediaLog,
+    },
     /// Points LUT `id` at another file (a moved or replaced LUT).
     RelinkLut {
         /// The LUT.
@@ -855,6 +862,13 @@ impl CommandEngine {
             Command::Caption(command) => captions::apply(project, command),
             Command::AddLut { id, source_path } => luts::add_lut(project, id, source_path),
             Command::RelinkLut { id, source_path } => luts::relink_lut(project, id, source_path),
+            Command::SetMediaLog { id, log } => {
+                if !project.media.contains_key(&id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                project.set_media_log(id, log);
+                Ok(Event::MediaLogChanged { id })
+            }
             Command::SetMarkerColor { marker_id, color } => {
                 marker_colors::set_marker_color(project, marker_id, color)
             }

@@ -182,7 +182,11 @@ impl NativeExportRuntime {
             .and_then(|(action, index)| Some((action, index.parse::<usize>().ok()?)))
             .ok_or("Unknown effect action")?;
         if action == "apply" {
-            return self.apply_effect(ui, index);
+            return self.apply_effect(ui, index, None);
+        }
+        if let Some(target) = action.strip_prefix("drop.") {
+            let target = target.parse().map_err(|_| "Unknown effect drop target")?;
+            return self.apply_effect(ui, index, Some(target));
         }
         let (commands, label, feedback) = {
             let project = self.project.borrow();
@@ -231,20 +235,33 @@ impl NativeExportRuntime {
 
     /// Adds browser effect `index` to the end of each selected video clip's
     /// stack, in one step.
-    fn apply_effect(&self, ui: &PrismStudio, index: usize) -> Result<(), String> {
+    fn apply_effect(
+        &self,
+        ui: &PrismStudio,
+        index: usize,
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
         let kind = *VIDEO_EFFECTS.get(index).ok_or("Unknown effect")?;
         let (commands, count) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let sequence_id = first_sequence(project)?;
-            let targets: Vec<ClipRef> = selection::group_or_clip(
-                project,
-                &ui.get_selected_clips(),
-                ui.get_selected_clip_index(),
-            )?
-            .into_iter()
-            .filter(|clip| is_video(project, sequence_id, *clip))
-            .collect();
+            let targets = if let Some(index) = drop_target {
+                vec![
+                    selection::clip_at(project, index)
+                        .ok_or("That clip is no longer on the timeline")?,
+                ]
+            } else {
+                selection::group_or_clip(
+                    project,
+                    &ui.get_selected_clips(),
+                    ui.get_selected_clip_index(),
+                )?
+            };
+            let targets: Vec<ClipRef> = targets
+                .into_iter()
+                .filter(|clip| is_video(project, sequence_id, *clip))
+                .collect();
             if targets.is_empty() {
                 return Err("Effects apply to video clips; select one first".to_owned());
             }
