@@ -495,10 +495,28 @@ export function setClipTransform({ sequenceId, trackId, clipId, transform }) {
 }
 
 const KEYFRAME_PROPERTIES = new Set(["positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"]);
+
+/** The keyframe property for setting `setting` of the effect at stack position
+ * `index` (settings in the order the effect lists them). */
+export function effectProperty(index, setting) {
+  for (const [name, value] of [["index", index], ["setting", setting]]) {
+    if (!Number.isInteger(value) || value < 0 || value > 255) throw new RangeError(`effect ${name} must be an integer from 0 to 255`);
+  }
+  return { effect: { index, setting } };
+}
+
+function checkKeyframeProperty(property) {
+  if (typeof property === "string" && KEYFRAME_PROPERTIES.has(property)) return;
+  if (property !== null && typeof property === "object" && Object.keys(property).length === 1 && property.effect !== null && typeof property.effect === "object") {
+    effectProperty(property.effect.index, property.effect.setting);
+    return;
+  }
+  throw new TypeError("unsupported keyframe property");
+}
 const KEYFRAME_INTERPOLATIONS = new Set(["hold", "linear", "easeIn", "easeOut", "easeInOut"]);
 
 export function setClipKeyframe({ sequenceId, trackId, clipId, property, time, value, interpolation = "linear" }) {
-  if (!KEYFRAME_PROPERTIES.has(property)) throw new TypeError("unsupported keyframe property");
+  checkKeyframeProperty(property);
   if (!(time instanceof RationalTime)) throw new TypeError("time must be a RationalTime");
   if (!Number.isFinite(value)) throw new TypeError("keyframe value must be finite");
   if (!KEYFRAME_INTERPOLATIONS.has(interpolation)) throw new TypeError("unsupported keyframe interpolation");
@@ -506,7 +524,7 @@ export function setClipKeyframe({ sequenceId, trackId, clipId, property, time, v
 }
 
 export function deleteClipKeyframe({ sequenceId, trackId, clipId, property, time }) {
-  if (!KEYFRAME_PROPERTIES.has(property)) throw new TypeError("unsupported keyframe property");
+  checkKeyframeProperty(property);
   if (!(time instanceof RationalTime)) throw new TypeError("time must be a RationalTime");
   return { type: "deleteClipKeyframe", sequenceId, trackId, clipId, property, time: time.toJSON() };
 }

@@ -436,7 +436,7 @@ fn push_clip_segments(
             speed: clip.speed,
             transform: project.evaluate_clip_transform(clip, local_time),
             held: hold.is_some(),
-            effects: project.clip_effects(clip.id).to_vec(),
+            effects: project.evaluate_clip_effects(clip, local_time),
         });
         elapsed = elapsed.checked_add(segment_duration)?;
     }

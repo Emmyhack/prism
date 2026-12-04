@@ -296,6 +296,10 @@ pub(super) fn keyframe(value: PropertyKeyframe) -> KeyframeDto {
             AnimatedProperty::Rotation => AnimatedPropertyDto::Rotation,
             AnimatedProperty::Opacity => AnimatedPropertyDto::Opacity,
             AnimatedProperty::AudioGain => AnimatedPropertyDto::AudioGain,
+            AnimatedProperty::Effect { effect, setting } => AnimatedPropertyDto::Effect {
+                index: effect,
+                setting,
+            },
         },
         time: time(value.time),
         value: value.value,

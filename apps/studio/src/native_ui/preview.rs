@@ -53,8 +53,12 @@ pub(super) struct ProgramPreviewTarget {
     /// The clip holds one frame (`source_time`), so playback shows that
     /// still frame instead of decoding continuously.
     pub(super) held: bool,
-    /// The clip's effects compiled to filters, as export compiles them.
+    /// The clip's effects compiled to filters, without keyframes. Continuous
+    /// playback keys decoder-session reuse on this value.
     pub(super) effects: String,
+    /// The effects with keyframes evaluated at the clip-local playhead, as
+    /// export evaluates them for the same output frame.
+    pub(super) evaluated_effects: String,
 }
 
 impl ProgramPreviewTarget {
@@ -62,7 +66,7 @@ impl ProgramPreviewTarget {
     pub(super) fn evaluated_look(&self) -> ClipLook {
         ClipLook {
             transform: self.evaluated_transform,
-            effects: self.effects.clone(),
+            effects: self.evaluated_effects.clone(),
         }
     }
 
@@ -138,6 +142,11 @@ pub(super) fn program_preview_target(
                 speed: clip.speed,
                 effects: prism_render::ffmpeg_preview_effect_filters(
                     project.clip_effects(clip.id),
+                    1.0,
+                    project.luts(),
+                ),
+                evaluated_effects: prism_render::ffmpeg_preview_effect_filters(
+                    &project.evaluate_clip_effects(clip, local_time),
                     1.0,
                     project.luts(),
                 ),

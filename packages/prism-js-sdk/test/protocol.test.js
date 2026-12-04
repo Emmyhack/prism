@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, effectProperty, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -121,6 +121,9 @@ test("emits validated keyframe operations", () => {
   assert.equal(setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time, value: 0.5, interpolation: "easeInOut" }).interpolation, "easeInOut");
   assert.equal(deleteClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time }).type, "deleteClipKeyframe");
   assert.throws(() => setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "bad", time, value: 1 }), /property/);
+  assert.deepEqual(setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: effectProperty(1, 0), time, value: 0.5 }).property, { effect: { index: 1, setting: 0 } });
+  assert.throws(() => effectProperty(-1, 0), RangeError);
+  assert.throws(() => setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: { other: 1 }, time, value: 1 }), /property/);
 });
 
 test("emits transition operations", () => {

@@ -146,6 +146,50 @@ pub(super) fn effect_items(
         .collect()
 }
 
+/// Commands that move a clip's effect keyframes after its stack changes:
+/// `moved` maps each old stack position to its new one. Keyframes of a
+/// removed effect go with it (the engine drops them).
+fn follow_effect_keyframes(
+    project: &Project,
+    sequence_id: SequenceId,
+    clip: ClipRef,
+    moved: impl Fn(usize) -> Option<usize>,
+) -> Vec<Command> {
+    let mut deletes = Vec::new();
+    let mut sets = Vec::new();
+    for keyframe in project.clip_keyframes(clip.clip_id) {
+        let prism_project::AnimatedProperty::Effect { effect, setting } = keyframe.property else {
+            continue;
+        };
+        let Some(new) = moved(usize::from(effect)).and_then(|new| u8::try_from(new).ok()) else {
+            continue;
+        };
+        if new == effect {
+            continue;
+        }
+        deletes.push(Command::DeleteClipKeyframe {
+            sequence_id,
+            track_id: clip.track_id,
+            clip_id: clip.clip_id,
+            property: keyframe.property,
+            time: keyframe.time,
+        });
+        sets.push(Command::SetClipKeyframe {
+            sequence_id,
+            track_id: clip.track_id,
+            clip_id: clip.clip_id,
+            property: prism_project::AnimatedProperty::Effect {
+                effect: new,
+                setting,
+            },
+            time: keyframe.time,
+            value: keyframe.value,
+            interpolation: keyframe.interpolation,
+        });
+    }
+    deletes.into_iter().chain(sets).collect()
+}
+
 pub(super) fn first_sequence(project: &Project) -> Result<SequenceId, String> {
     project
         .sequences
@@ -257,7 +301,21 @@ impl NativeExportRuntime {
                 "up" | "down" => return Ok(()),
                 _ => return Err("Unknown effect action".to_owned()),
             };
-            (vec![set(sequence_id, clip, effects)], label, feedback)
+            // Where each old stack position ends up (None: removed).
+            let moved = |old: usize| -> Option<usize> {
+                match action {
+                    "remove" if old == index => None,
+                    "remove" if old > index => Some(old - 1),
+                    "up" if old == index => Some(index - 1),
+                    "up" if old + 1 == index => Some(index),
+                    "down" if old == index => Some(index + 1),
+                    "down" if old == index + 1 => Some(index),
+                    _ => Some(old),
+                }
+            };
+            let mut commands = vec![set(sequence_id, clip, effects)];
+            commands.extend(follow_effect_keyframes(project, sequence_id, clip, moved));
+            (commands, label, feedback)
         };
         self.commit_commands(ui, commands, label)?;
         self.update_inspector(ui);

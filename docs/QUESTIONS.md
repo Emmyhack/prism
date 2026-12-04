@@ -843,3 +843,32 @@ Resolved 2026-12-04:
   in scripts) and do not claim transparent limiting.
 - **Open:** a look-ahead limiter with release, which needs state carried
   between mix windows, and a master-bus limiter.
+
+## Keyframed effect settings
+
+Resolved 2026-12-04:
+
+- **Same keyframes as motion.** An effect setting is one more keyframe
+  property, `Effect { effect, setting }` (stack position and setting
+  position), in the clip's keyframe list, so splits, trims, speed changes,
+  copy and paste and undo treat it exactly as motion. Stored in a separate
+  table (schema v27) because the motion table limits property names.
+- **Position, not identity.** Effects have no IDs, so a keyframe names its
+  effect's position. Studio's move up, move down and remove carry the
+  keyframes to their effect's new position in the same undoable step.
+  Scripts that reorder a stack re-send the keyframes; the engine removes any
+  that end up on a missing effect or a different kind.
+- **Ranges.** A keyframe value must be in the setting's range; eased
+  curves stay within their end values, so evaluated values do too.
+- **Where it shows.** Export evaluates every frame; paused Program frames
+  show evaluated values; continuous playback shows stored values, as it
+  does for motion (the playback stream bakes in one look).
+- **Cuts keep values.** Found while building this: a split, Insert,
+  Overwrite or Lift through any animation used to drop the keyframes on the
+  far side, so the piece jumped to another value (or to the clip's static
+  value); trimming the end of an animated clip was refused. Each piece now
+  gets a keyframe at its start with the value there and, when the
+  animation continues, one on its last frame. Linear and hold curves are
+  exact; eased curves keep their end values but not their exact shape.
+- **Open:** keyframes on dissolve sides, and a keyframe lane in the
+  timeline.

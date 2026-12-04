@@ -670,6 +670,15 @@ pub enum AnimatedPropertyDto {
     Opacity,
     /// Linear audio gain.
     AudioGain,
+    /// A video effect setting: `{"effect": {"index": 0, "setting": 2}}`, the
+    /// effect's position in the clip's stack and the setting's position in
+    /// that effect's settings.
+    Effect {
+        /// Position in the clip's effect stack.
+        index: u8,
+        /// Position in the effect's settings.
+        setting: u8,
+    },
 }
 
 /// Serialized outgoing keyframe interpolation.
@@ -1342,6 +1351,10 @@ impl From<AnimatedPropertyDto> for AnimatedProperty {
             AnimatedPropertyDto::Rotation => Self::Rotation,
             AnimatedPropertyDto::Opacity => Self::Opacity,
             AnimatedPropertyDto::AudioGain => Self::AudioGain,
+            AnimatedPropertyDto::Effect { index, setting } => Self::Effect {
+                effect: index,
+                setting,
+            },
         }
     }
 }
