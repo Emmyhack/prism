@@ -64,6 +64,8 @@ fn track(clips: Vec<MixClip>) -> MixTrack {
     MixTrack {
         gain: 1.0,
         pan: 0.0,
+        stereo_width: 1.0,
+        invert_polarity: false,
         clips,
     }
 }
@@ -314,5 +316,28 @@ fn metered_rendering_is_identical_and_reports_post_fader_levels() -> TestResult 
         / 4.0)
         .sqrt() as f32;
     assert!(close(levels.master.rms_left, rms));
+    Ok(())
+}
+
+#[test]
+fn stereo_width_and_polarity_work_on_the_shared_mix() -> TestResult {
+    let mut track = track(vec![clip(0, 0, 0, 4)]);
+    track.stereo_width = 0.0;
+    let (mono, _) = render(&plan(vec![track.clone()]), 0, 4)?;
+    for frame in mono.chunks_exact(2) {
+        assert!((frame[0] - frame[1]).abs() < f32::EPSILON);
+    }
+    track.stereo_width = 1.5;
+    track.invert_polarity = true;
+    let plan = plan(vec![track]);
+    let (wide, _) = render(&plan, 0, 4)?;
+    let gain = StereoGainPan::new().channel_gains().0;
+    assert!((wide[0] - (-1.5 * gain)).abs() < f32::EPSILON);
+    assert!((wide[1] - (1.5 * gain)).abs() < f32::EPSILON);
+    let (tail, _) = render(&plan, 2, 2)?;
+    assert_eq!(
+        wide[4..].iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        tail.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
     Ok(())
 }

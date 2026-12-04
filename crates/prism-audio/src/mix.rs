@@ -7,7 +7,7 @@
 //! bit-identical output.
 //!
 //! Signal order per clip: source samples, clip gain automation, fade-in and
-//! fade-out. Per track: track gain and pan through [`StereoGainPan`]. Tracks
+//! fade-out. Per track: stereo width and polarity, then gain and pan through [`StereoGainPan`]. Tracks
 //! sum into the master bus, then master gain applies. There is no limiter.
 //! Mute and solo are resolved when the plan is built: a plan lists only
 //! audible tracks.
@@ -70,6 +70,10 @@ pub struct MixTrack {
     pub gain: f32,
     /// Pan from -1 (left) to 1 (right).
     pub pan: f32,
+    /// Side-channel gain from 0 (mono) to 2 (double width), with 1 neutral.
+    pub stereo_width: f32,
+    /// Whether to invert both channels before the fader.
+    pub invert_polarity: bool,
     /// Clips ordered by timeline start.
     pub clips: Vec<MixClip>,
 }
@@ -266,6 +270,9 @@ fn render(
         processor.set_gain(track.gain)?;
         processor.set_pan(track.pan)?;
         let (left, right) = processor.channel_gains();
+        if !(0.0..=2.0).contains(&track.stereo_width) {
+            return Err(AudioError::InvalidStereoWidth);
+        }
         scratch.track.fill(0.0);
         let mut audible = false;
         for clip in &track.clips {
@@ -296,6 +303,19 @@ fn render(
         }
         if !audible {
             continue;
+        }
+        if (track.stereo_width - 1.0).abs() > f32::EPSILON {
+            for frame in scratch.track.chunks_exact_mut(2) {
+                let mid = 0.5 * frame[0] + 0.5 * frame[1];
+                let side = (0.5 * frame[0] - 0.5 * frame[1]) * track.stereo_width;
+                frame[0] = mid + side;
+                frame[1] = mid - side;
+            }
+        }
+        if track.invert_polarity {
+            for sample in &mut scratch.track {
+                *sample = -*sample;
+            }
         }
         if let Some(levels) = levels.as_deref_mut() {
             levels.tracks[track_index] = BlockLevels::measure(&scratch.track, left, right);

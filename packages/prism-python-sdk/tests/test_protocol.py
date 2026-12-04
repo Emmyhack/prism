@@ -2,7 +2,7 @@ import unittest
 
 from prism import (
     AddLut, RelinkLut, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
-    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
+    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackGain, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
 
@@ -365,6 +365,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(SetTrackGain("s", "t", 0.5).as_dict(),
                          {"type": "setTrackGain", "sequenceId": "s", "trackId": "t", "gain": 0.5})
         self.assertEqual(SetTrackPan("s", "t", -1).as_dict()["pan"], -1.0)
+        self.assertEqual(SetTrackEffects("s", "t", 1.5, True).as_dict()["stereoWidth"], 1.5)
+        with self.assertRaises(ValueError):
+            SetTrackEffects("s", "t", 3, False).as_dict()
         self.assertTrue(SetTrackSolo("s", "t", True).as_dict()["solo"])
         fades = SetClipFades("s", "t", "c", RationalTime(1, 2), RationalTime(0, 1)).as_dict()
         self.assertEqual(fades["fadeIn"], {"value": 1, "timescale": 2})

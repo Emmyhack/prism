@@ -22,6 +22,10 @@ pub struct TrackAudio {
     pub pan: f32,
     /// Whether the track is soloed.
     pub solo: bool,
+    /// Stereo side-channel gain. Zero folds to mono, one is neutral.
+    pub stereo_width: f32,
+    /// Inverts both channels without exchanging them.
+    pub invert_polarity: bool,
 }
 
 impl Default for TrackAudio {
@@ -30,15 +34,19 @@ impl Default for TrackAudio {
             gain: 1.0,
             pan: 0.0,
             solo: false,
+            stereo_width: 1.0,
+            invert_polarity: false,
         }
     }
 }
 
 impl TrackAudio {
-    /// Returns whether gain and pan are finite and in range.
+    /// Returns whether the numeric controls are finite and in range.
     #[must_use]
     pub fn is_valid(self) -> bool {
-        is_valid_gain(self.gain) && self.pan.is_finite() && (-1.0..=1.0).contains(&self.pan)
+        is_valid_gain(self.gain)
+            && (-1.0..=1.0).contains(&self.pan)
+            && (0.0..=2.0).contains(&self.stereo_width)
     }
 }
 
@@ -221,7 +229,7 @@ impl Project {
                 return Err(fail("track audio controls reference a missing track"));
             }
             if !controls.is_valid() {
-                return Err(fail("track gain or pan is out of range"));
+                return Err(fail("track gain, pan or stereo width is out of range"));
             }
         }
         for (clip_id, fades) in &self.audio.clip_fades {

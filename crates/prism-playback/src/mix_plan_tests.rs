@@ -219,6 +219,7 @@ fn plan_converts_clips_controls_fades_and_automation_to_frames() -> TestResult {
             gain: 0.5,
             pan: -0.5,
             solo: false,
+            ..TrackAudio::default()
         },
     );
     f.project.set_master_gain(f.sequence_id, 2.0);

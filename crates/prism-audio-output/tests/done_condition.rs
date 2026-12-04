@@ -321,7 +321,7 @@ fn playback_mix_matches_the_exported_mix() -> TestResult {
     let tools = Tools::new("export")?;
     let tone = |frequency: u32, level: f32| format!("{level}*sin(2*PI*{frequency}*n/48000)");
     let a = tools.wav("a.wav", &tone(220, 0.3))?;
-    let b = tools.wav("b.wav", &tone(330, 0.25))?;
+    let b = tools.wav("b.wav", &format!("{}|{}", tone(330, 0.25), tone(440, 0.15)))?;
     let c = tools.wav("c.wav", &tone(523, 0.2))?;
     let (mut project, sequence_id) = project(&[
         (a, RationalTime::ZERO, RationalTime::ZERO),
@@ -350,6 +350,12 @@ fn playback_mix_matches_the_exported_mix() -> TestResult {
                 sequence_id,
                 track_id: tracks[1],
                 pan: -0.5,
+            }),
+            Command::Audio(prism_commands::AudioCommand::SetTrackEffects {
+                sequence_id,
+                track_id: tracks[1],
+                stereo_width: 1.5,
+                invert_polarity: true,
             }),
             Command::Audio(prism_commands::AudioCommand::SetTrackGain {
                 sequence_id,

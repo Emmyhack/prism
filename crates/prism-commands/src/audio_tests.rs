@@ -147,7 +147,8 @@ fn track_and_master_controls_validate_store_and_undo() -> TestResult {
         TrackAudio {
             gain: 0.5,
             pan: -0.25,
-            solo: true
+            solo: true,
+            ..TrackAudio::default()
         }
     );
     assert!((f.project.master_gain(sequence_id) - 2.0).abs() < f32::EPSILON);

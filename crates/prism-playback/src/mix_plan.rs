@@ -122,6 +122,8 @@ pub fn build_mix_plan(
         tracks.push(MixTrack {
             gain: controls.gain,
             pan: controls.pan,
+            stereo_width: controls.stereo_width,
+            invert_polarity: controls.invert_polarity,
             clips,
         });
     }

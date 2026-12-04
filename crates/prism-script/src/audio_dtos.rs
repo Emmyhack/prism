@@ -28,6 +28,31 @@ pub struct TrackPanDto {
     pub pan: f32,
 }
 
+/// The `setTrackEffects` operation.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackEffectsDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Audio track to update.
+    pub track_id: Uuid,
+    /// Stereo width from 0 to 2, with 1 neutral.
+    pub stereo_width: f32,
+    /// Invert the polarity of both channels.
+    pub invert_polarity: bool,
+}
+
+impl TrackEffectsDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Audio(AudioCommand::SetTrackEffects {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            track_id: TrackId::from_uuid(self.track_id),
+            stereo_width: self.stereo_width,
+            invert_polarity: self.invert_polarity,
+        })
+    }
+}
+
 /// The `setTrackSolo` operation.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

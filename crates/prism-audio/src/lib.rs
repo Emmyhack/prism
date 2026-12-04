@@ -30,6 +30,9 @@ pub enum AudioError {
     /// Pan must remain in the normalized range.
     #[error("pan must be between -1.0 and 1.0")]
     InvalidPan,
+    /// Stereo width must be between mono and twice the normal width.
+    #[error("stereo width must be between 0.0 and 2.0")]
+    InvalidStereoWidth,
     /// Gain must be finite.
     #[error("gain must be finite")]
     InvalidGain,

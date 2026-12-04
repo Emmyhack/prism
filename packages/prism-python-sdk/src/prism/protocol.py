@@ -1303,6 +1303,25 @@ class SetTrackPan:
 
 
 @dataclass(frozen=True)
+class SetTrackEffects:
+    """Set an audio track's stereo width (0 to 2) and polarity."""
+
+    sequence_id: str
+    track_id: str
+    stereo_width: float
+    invert_polarity: bool
+
+    def as_dict(self) -> dict[str, Any]:
+        if isinstance(self.stereo_width, bool) or not isinstance(self.stereo_width, (int, float)) \
+                or not 0 <= self.stereo_width <= 2:
+            raise ValueError("stereo_width must be from 0 to 2")
+        if not isinstance(self.invert_polarity, bool):
+            raise TypeError("invert_polarity must be a boolean")
+        return {"type": "setTrackEffects", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "stereoWidth": float(self.stereo_width), "invertPolarity": self.invert_polarity}
+
+
+@dataclass(frozen=True)
 class SetTrackSolo:
     """Solo or unsolo an audio track."""
 
