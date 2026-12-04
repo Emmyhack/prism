@@ -439,6 +439,8 @@ impl Studio {
         );
         let response = ui.interact(body, ui.id().with(("clip", index)), Sense::click_and_drag());
         self.clip_body(ui, &response, body, rect, index, clip);
+        self.effect_drop(ui, lanes.intersect(rect), index, clip);
+
         for start in [true, false] {
             let edge = if start {
                 Rect::from_min_size(rect.min, vec2(HANDLE, rect.height()))
@@ -467,6 +469,34 @@ impl Studio {
             }
         }
         response.context_menu(|ui| self.clip_menu(ui, index, clip));
+    }
+
+    fn effect_drop(&self, ui: &mut Ui, rect: Rect, index: i32, clip: &TimelineClipItem) {
+        if clip.audio
+            || !egui::DragAndDrop::has_payload_of_type::<super::project_panel_more::EffectDrag>(
+                ui.ctx(),
+            )
+        {
+            return;
+        }
+        let response = ui.interact(rect, ui.id().with(("effect-drop", index)), Sense::hover());
+        if response
+            .dnd_hover_payload::<super::project_panel_more::EffectDrag>()
+            .is_some()
+        {
+            ui.painter().rect_stroke(
+                rect,
+                2.0,
+                Stroke::new(2.0, theme::ACCENT_TEXT),
+                StrokeKind::Inside,
+            );
+        }
+        if let Some(effect) =
+            response.dnd_release_payload::<super::project_panel_more::EffectDrag>()
+        {
+            self.ui
+                .invoke_command_invoked(format!("effect.drop.{index}.{}", effect.index).into());
+        }
     }
 
     fn clip_body(

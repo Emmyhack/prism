@@ -758,6 +758,15 @@ fn the_timeline_selects_moves_and_drops_with_real_pointer_gestures() -> TestResu
     assert_eq!((media, row), (0, 0));
     assert!((ratio - (1200.0 - 559.4) / 824.6).abs() < 0.01, "{ratio}");
     assert_eq!(studio.ui.get_dragging_media(), -1);
+
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_browser_tab("Effects".into());
+    studio
+        .ui
+        .set_effect_catalog(toolkit::list(super::super::effects_ui::catalog_items("")));
+    settle(&mut screen, &studio, 2)?;
+    drag(&mut screen, &studio, (150.0, 491.0), (800.0, 475.0))?;
+    assert_eq!(commands.borrow().as_slice(), ["effect.drop.0.0"]);
     Ok(())
 }
 

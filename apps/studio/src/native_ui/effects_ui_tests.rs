@@ -51,7 +51,10 @@ pub(super) fn exercise(
     ui.invoke_effect_search("".into());
     assert_eq!(ui.get_effect_catalog().row_count(), 7);
     run(ui, "effect.apply.1");
-    run(ui, "effect.apply.3");
+    // A drop targets its clip even with no selection.
+    ui.set_selected_clip_index(-1);
+    run(ui, "effect.drop.0.3");
+    ui.invoke_clip_selected(0);
     assert_eq!(
         names(runtime),
         ["Gaussian Blur", "Black & White"],
