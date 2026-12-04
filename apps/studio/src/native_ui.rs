@@ -1401,6 +1401,7 @@ mod playback_resolution;
 mod preview;
 mod preview_dissolve;
 mod program_loop;
+mod program_titles;
 pub(crate) mod program_toolbar;
 mod project;
 mod project_bins;
@@ -1467,6 +1468,8 @@ mod marquee_tests;
 mod mixer_tests;
 #[cfg(test)]
 mod paste_attributes_tests;
+#[cfg(test)]
+mod program_titles_tests;
 #[cfg(test)]
 mod scope_tests;
 #[cfg(test)]
