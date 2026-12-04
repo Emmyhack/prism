@@ -609,6 +609,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
             speed: prism_project::NORMAL_SPEED,
             source_id: ClipId::from_uuid(id(3)?),
             effects: Vec::new(),
+            audio_effects: Vec::new(),
             track_offset: 1,
             track_kind: TrackKind::Video,
             offset: prism_timeline::RationalTime::from_integer(2),

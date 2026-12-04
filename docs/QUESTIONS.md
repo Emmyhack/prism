@@ -872,3 +872,33 @@ Resolved 2026-12-04:
   exact; eased curves keep their end values but not their exact shape.
 - **Open:** keyframes on dissolve sides, and a keyframe lane in the
   timeline.
+
+## Audio clip effects
+
+Resolved 2026-12-04 under the standing instruction to finish the effects
+follow-ups; recorded before the mix changes so they can be reviewed:
+
+- **Three effects first.** High-Pass Filter (cutoff 20 to 1000 Hz, 12 dB per
+  octave), a three-band Equalizer (low shelf 120 Hz, bell 1 kHz, high shelf
+  8 kHz, each -15 to 15 dB) and a Compressor (threshold -60 to 0 dBFS, ratio
+  1 to 20, makeup 0 to 24 dB, fixed 10 ms attack and 120 ms release), up to
+  8 per audio clip, each with a bypass switch. Settings are static for now.
+- **Where in the chain.** Source samples, then the clip's audio effects in
+  stack order, then clip gain automation and fades, then the track. Fades
+  therefore fade the processed sound, and a compressor does not undo them.
+- **Keeping the mix contract.** The approved contract (item 3) requires the
+  mix to be pure: a sample depends only on the plan, the sources and its
+  timeline position, so any split into blocks is bit-identical. Filters and
+  compressors carry state, so each effect restarts from silence at fixed
+  points every 2 s of clip time after 1 s of pre-roll read from the source,
+  and a sample's output depends only on its position. A cache continues
+  state between back-to-back blocks, which gives the same samples, so
+  playback and export pay the pre-roll about once per 2 s. The restarts are
+  not perfectly seamless: after 1 s of pre-roll the filters have settled to
+  far below audibility, and the compressor's envelope to under 0.01 dB.
+- **Order of work, one PR each:** (1) model, storage and engine; (2) the
+  mix applies them, playback and export alike, with real-media tests;
+  (3) Studio (Effects browser and Effect Controls for audio clips);
+  (4) scripting; (5) keyframes on audio effect settings.
+- **Open:** noise reduction, de-essing and reverb; presets for audio
+  effects.

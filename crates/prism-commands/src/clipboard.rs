@@ -51,6 +51,8 @@ pub struct ClipboardClip {
     pub hold: Option<RationalTime>,
     /// Video effects, in the order they apply.
     pub effects: Vec<prism_project::VideoEffect>,
+    /// Audio effects (audio clips only), in the order they apply.
+    pub audio_effects: Vec<prism_project::AudioEffect>,
 }
 
 /// A link group among copied clips.
@@ -134,6 +136,7 @@ pub fn copy_clips(
             fades: project.clip_fades(clip.id),
             hold: project.clip_hold(clip.id),
             effects: project.clip_effects(clip.id).to_vec(),
+            audio_effects: project.clip_audio_effects(clip.id).to_vec(),
         });
     }
     copied.sort_by_key(|clip| (clip.track_offset, clip.offset));
@@ -390,6 +393,10 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_effects(id, clip.effects.clone());
+        if !clip.audio_effects.is_empty() && clip.track_kind != TrackKind::Audio {
+            return Err(CommandError::InvalidClipboard);
+        }
+        project.set_clip_audio_effects(id, clip.audio_effects.clone());
     }
     Ok(())
 }

@@ -1,6 +1,7 @@
 //! Authoritative in-memory project model, independent of persistence formats.
 
 mod audio;
+mod audio_effects;
 mod captions;
 mod effects;
 mod holds;
@@ -17,6 +18,7 @@ mod sync_lock;
 mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
+pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use captions::Caption;
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, IDENTITY_CURVE, MAX_CLIP_EFFECTS, ToneCurve,
@@ -173,6 +175,7 @@ pub struct Project {
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
     luts: BTreeMap<LutId, String>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
     revision: u64,
 }
 
@@ -199,6 +202,7 @@ impl Project {
             marker_colors: BTreeMap::new(),
             luts: BTreeMap::new(),
             media_logs: BTreeMap::new(),
+            clip_audio_effects: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -235,6 +239,7 @@ impl Project {
             marker_colors: state.marker_colors,
             luts: state.luts,
             media_logs: state.media_logs,
+            clip_audio_effects: state.clip_audio_effects,
             revision: state.revision,
         };
         project.validate()?;
@@ -491,6 +496,7 @@ impl Project {
         self.validate_clip_holds()?;
         self.validate_clip_effects()?;
         self.validate_luts()?;
+        self.validate_clip_audio_effects()?;
         if self
             .media_logs
             .keys()
@@ -774,6 +780,8 @@ pub struct RestoredProject {
     pub luts: BTreeMap<LutId, String>,
     /// Logging fields keyed by source media.
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    /// Audio effect stacks keyed by clip, in the order they apply (schema v28).
+    pub clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
 }
 
 /// A nondestructive reference to source media.
