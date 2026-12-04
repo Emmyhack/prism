@@ -31,7 +31,7 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
 /// The browser's effects whose name or description contains `query`.
 pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
     let query = query.trim().to_lowercase();
-    VIDEO_EFFECTS
+    let mut items: Vec<EffectCatalogItem> = VIDEO_EFFECTS
         .iter()
         .enumerate()
         .filter(|(_, kind)| {
@@ -44,7 +44,9 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
             name: kind.name().into(),
             detail: detail(kind).into(),
         })
-        .collect()
+        .collect();
+    items.extend(super::audio_effects_ui::catalog_items(&query));
+    items
 }
 
 /// An effect's settings' labels and allowed ranges, in `values()` order.
@@ -257,12 +259,22 @@ impl NativeExportRuntime {
             .and_then(|rest| rest.rsplit_once('.'))
             .and_then(|(action, index)| Some((action, index.parse::<usize>().ok()?)))
             .ok_or("Unknown effect action")?;
+        let audio = index.checked_sub(super::audio_effects_ui::AUDIO_CATALOG_OFFSET);
         if action == "apply" {
-            return self.apply_effect(ui, index, None);
+            return match audio {
+                Some(audio) => self.apply_audio_effect(ui, audio, None),
+                None => self.apply_effect(ui, index, None),
+            };
         }
         if let Some(target) = action.strip_prefix("drop.") {
             let target = target.parse().map_err(|_| "Unknown effect drop target")?;
-            return self.apply_effect(ui, index, Some(target));
+            return match audio {
+                Some(audio) => self.apply_audio_effect(ui, audio, Some(target)),
+                None => self.apply_effect(ui, index, Some(target)),
+            };
+        }
+        if let Some(selected) = self.selected_audio_clip(ui) {
+            return self.audio_stack_command(ui, selected, action, index);
         }
         let (commands, label, feedback) = {
             let project = self.project.borrow();
@@ -406,6 +418,11 @@ impl NativeExportRuntime {
             .trim()
             .parse()
             .map_err(|_| format!("\"{}\" is not a number", text.trim()))?;
+        if let Some(selected) = self.selected_audio_clip(ui) {
+            let index = usize::try_from(index).map_err(|_| "Unknown effect")?;
+            let setting = usize::try_from(setting).map_err(|_| "Unknown setting")?;
+            return self.edit_audio_effect(ui, selected, index, setting, value);
+        }
         let command = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -441,7 +458,10 @@ mod tests {
 
     #[test]
     fn the_browser_searches_names_and_descriptions() {
-        assert_eq!(catalog_items("").len(), VIDEO_EFFECTS.len());
+        assert_eq!(
+            catalog_items("").len(),
+            VIDEO_EFFECTS.len() + prism_project::AUDIO_EFFECTS.len()
+        );
         let names = |query| {
             catalog_items(query)
                 .into_iter()

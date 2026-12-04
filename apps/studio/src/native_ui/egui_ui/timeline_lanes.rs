@@ -472,11 +472,16 @@ impl Studio {
     }
 
     fn effect_drop(&self, ui: &mut Ui, rect: Rect, index: i32, clip: &TimelineClipItem) {
-        if clip.audio
-            || !egui::DragAndDrop::has_payload_of_type::<super::project_panel_more::EffectDrag>(
-                ui.ctx(),
-            )
-        {
+        // Audio effects (catalog indexes from 100) go on audio clips, video
+        // effects on video clips.
+        let Some(effect) =
+            egui::DragAndDrop::payload::<super::project_panel_more::EffectDrag>(ui.ctx())
+        else {
+            return;
+        };
+        let audio_effect = usize::try_from(effect.index)
+            .is_ok_and(|index| index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET);
+        if clip.audio != audio_effect {
             return;
         }
         let response = ui.interact(rect, ui.id().with(("effect-drop", index)), Sense::hover());

@@ -204,6 +204,7 @@ pub(super) fn exercise(
     assert_eq!(fades.fade_out, RationalTime::new(1, 4)?);
     runtime.update_inspector(ui);
     assert_eq!(ui.get_clip_fade_out(), "1/4");
+    super::effects_ui_tests::audio_effects(ui, runtime, clip_id)?;
 
     // Meters move while the mix plays (simulated device in tests).
     ui.set_selected_clip_index(-1);

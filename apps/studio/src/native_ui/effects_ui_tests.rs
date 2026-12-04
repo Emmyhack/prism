@@ -49,7 +49,7 @@ pub(super) fn exercise(
     ui.invoke_effect_search("blur".into());
     assert_eq!(ui.get_effect_catalog().row_count(), 1);
     ui.invoke_effect_search("".into());
-    assert_eq!(ui.get_effect_catalog().row_count(), 7);
+    assert_eq!(ui.get_effect_catalog().row_count(), 10, "7 video, 3 audio");
     run(ui, "effect.apply.1");
     // A drop targets its clip even with no selection.
     ui.set_selected_clip_index(-1);
@@ -334,4 +334,58 @@ fn effect_keyframes(ui: &PrismStudio, runtime: &NativeExportRuntime) {
     assert_eq!(names(runtime), ["Gaussian Blur"]);
     assert_eq!(keyed(runtime).len(), 1, "undo brings both back");
     ui.set_keyframe_property("opacity".into());
+}
+
+/// Audio effects on the selected audio clip: applied from the browser,
+/// listed in Effect Controls, edited, refused out of range, bypassed and
+/// removed, each one undoable step; video effects are refused on it.
+pub(super) fn audio_effects(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    clip_id: prism_core::ClipId,
+) -> TestResult {
+    let stack = |runtime: &NativeExportRuntime| {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.clip_audio_effects(clip_id).to_vec())
+            .unwrap_or_default()
+    };
+    let depth = runtime.undo.borrow().len();
+    ui.invoke_effect_search("".into());
+    run(ui, "effect.apply.0");
+    assert!(
+        ui.get_feedback().contains("video clips"),
+        "{}",
+        ui.get_feedback()
+    );
+    run(ui, "effect.apply.100");
+    run(ui, "effect.apply.102");
+    assert_eq!(stack(runtime).len(), 2, "{}", ui.get_feedback());
+    assert_eq!(
+        ui.get_clip_effects()
+            .iter()
+            .map(|item| item.name.to_string())
+            .collect::<Vec<_>>(),
+        ["High-Pass Filter", "Compressor"]
+    );
+    ui.invoke_effect_edit(0, 0, "150".into());
+    assert_eq!(
+        stack(runtime)[0].kind,
+        prism_project::AudioEffectKind::HighPass { cutoff_hz: 150.0 }
+    );
+    ui.invoke_effect_edit(1, 1, "50".into());
+    assert_eq!(ui.get_feedback(), "Ratio must be from 1 to 20");
+    run(ui, "effect.toggle.1");
+    assert!(!stack(runtime)[1].enabled);
+    run(ui, "effect.remove.0");
+    assert_eq!(stack(runtime).len(), 1);
+    assert_eq!(runtime.undo.borrow().len(), depth + 5);
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert!(stack(runtime).is_empty());
+    Ok(())
 }

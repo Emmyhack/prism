@@ -97,7 +97,7 @@ impl NativeExportRuntime {
                 (track.kind == TrackKind::Video).then_some((project, clip.id)),
             );
             if track.kind == TrackKind::Audio {
-                Self::show_clip_fades(ui, project, clip.id);
+                Self::show_audio_clip(ui, project, clip.id);
             }
             let next = track
                 .clips
@@ -113,6 +113,14 @@ impl NativeExportRuntime {
         } else {
             Self::clear_clip_inspector(ui);
         }
+    }
+
+    /// An audio clip's fades and audio effects.
+    fn show_audio_clip(ui: &PrismStudio, project: &prism_project::Project, clip_id: ClipId) {
+        Self::show_clip_fades(ui, project, clip_id);
+        ui.set_clip_effects(super::toolkit::list(super::audio_effects_ui::effect_items(
+            project.clip_audio_effects(clip_id),
+        )));
     }
 
     fn clear_clip_inspector(ui: &PrismStudio) {
