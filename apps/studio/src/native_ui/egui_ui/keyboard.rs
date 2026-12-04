@@ -54,6 +54,7 @@ impl Studio {
             self.ui.set_palette_open(false);
             self.ui.set_speed_dialog_open(false);
             self.ui.set_paste_attributes_open(false);
+            self.ui.set_workspace_save_open(false);
             return true;
         }
         if self.ui.get_paste_attributes_open() {
@@ -64,7 +65,7 @@ impl Studio {
             }
             return false;
         }
-        if self.ui.get_speed_dialog_open() {
+        if self.ui.get_speed_dialog_open() || self.ui.get_workspace_save_open() {
             return false;
         }
         if primary && modifiers.shift && key == Key::P {

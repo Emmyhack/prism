@@ -7,6 +7,7 @@ mod edit_shortcuts;
 #[cfg_attr(test, allow(clippy::unwrap_used, clippy::panic))]
 mod native_ui;
 mod recent_projects;
+mod saved_workspaces;
 mod stream_preview;
 mod view_preferences;
 

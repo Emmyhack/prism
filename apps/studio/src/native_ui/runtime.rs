@@ -47,6 +47,8 @@ pub(super) struct NativeExportRuntime {
     /// The app-level recent-projects file; `None` in tests unless a test sets
     /// one, so they never touch the user's list.
     pub(super) recent_store: RefCell<Option<PathBuf>>,
+    /// Where saved workspaces live (none in tests).
+    pub(super) workspace_store: RefCell<Option<PathBuf>>,
     /// Probed source lengths by file path (`None`: a still, or unreadable).
     pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
     /// The Metadata panel's file inspections.
@@ -125,6 +127,11 @@ impl NativeExportRuntime {
                 None
             } else {
                 crate::recent_projects::default_store()
+            }),
+            workspace_store: RefCell::new(if cfg!(test) {
+                None
+            } else {
+                crate::saved_workspaces::default_store()
             }),
             source_lengths: RefCell::new(BTreeMap::new()),
             metadata: super::metadata::MetadataState::default(),
@@ -503,9 +510,7 @@ impl NativeExportRuntime {
                 self.marker_color_command(command, ui)
             }
             command if command.starts_with("text.") => self.text_command(command, ui),
-            command if command.starts_with("workspace.") => {
-                super::workspaces::workspace_command(command, ui)
-            }
+            command if command.starts_with("workspace.") => self.workspace_command(command, ui),
             "playback.next_marker" => self.go_to_marker(ui, true),
             "playback.previous_marker" => self.go_to_marker(ui, false),
             "playback.step_backward" | "playback.step_forward" => {

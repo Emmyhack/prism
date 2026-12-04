@@ -3,7 +3,9 @@
 //! monitors are). Choosing one arranges the panels; Save Layout keeps the
 //! arrangement with the project, and the name is remembered for the menus.
 
-use super::PrismStudio;
+use super::toolkit::Model;
+use super::{NativeExportRuntime, PrismStudio};
+use crate::saved_workspaces::{self, SavedWorkspace};
 
 /// One preset: its id, name and arrangement.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,6 +97,145 @@ pub(super) const PRESETS: [Preset; 8] = [
 /// The preset with command id `id`.
 pub(super) fn preset_by_id(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|preset| preset.id == id)
+}
+
+/// The current arrangement, saved under `name`.
+fn current(ui: &PrismStudio, name: &str) -> SavedWorkspace {
+    SavedWorkspace {
+        name: name.to_owned(),
+        layout: ui.get_layout_preset().to_string(),
+        upper: ui
+            .get_inspector_open()
+            .then(|| ui.get_inspector_tab().to_string()),
+        section: ui.get_inspector_section().to_string(),
+        browser: ui.get_browser_tab().to_string(),
+        monitor_height: ui.get_monitor_height(),
+        scope_mode: ui.get_program_scope_mode(),
+    }
+}
+
+/// Arranges the panels as saved workspace `saved`.
+fn apply_saved(ui: &PrismStudio, saved: &SavedWorkspace) {
+    let window = ui
+        .window()
+        .size()
+        .to_logical(ui.window().scale_factor())
+        .height;
+    ui.set_active_workspace("EDIT".into());
+    ui.set_workspace_name(saved.name.as_str().into());
+    ui.set_layout_preset(saved.layout.as_str().into());
+    ui.set_monitor_height(
+        saved
+            .monitor_height
+            .clamp(220.0, (window - 360.0).max(220.0)),
+    );
+    match &saved.upper {
+        Some(tab) => {
+            ui.set_inspector_open(true);
+            ui.set_inspector_tab(tab.as_str().into());
+        }
+        None => ui.set_inspector_open(false),
+    }
+    ui.set_inspector_section(saved.section.as_str().into());
+    ui.set_browser_tab(saved.browser.as_str().into());
+    ui.set_program_scope_mode(saved.scope_mode);
+}
+
+impl NativeExportRuntime {
+    fn saved_workspaces(&self) -> Result<Vec<SavedWorkspace>, String> {
+        match self.workspace_store.borrow().as_deref() {
+            Some(store) => saved_workspaces::load(store).map_err(|error| error.to_string()),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Lists the saved workspaces' names for the menus.
+    pub(super) fn refresh_saved_workspaces(&self, ui: &PrismStudio) {
+        let names: Vec<super::toolkit::SharedString> = self
+            .saved_workspaces()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|saved| saved.name.into())
+            .collect();
+        ui.set_custom_workspaces(super::toolkit::list(names));
+    }
+
+    /// `workspace.save_dialog`, `workspace.save`, `workspace.saved.N` and
+    /// `workspace.delete.N`; anything else is a preset.
+    pub(super) fn workspace_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        let index = |prefix: &str| {
+            command
+                .strip_prefix(prefix)
+                .and_then(|index| index.parse::<usize>().ok())
+        };
+        if command == "workspace.save_dialog" {
+            let count = ui.get_custom_workspaces().row_count();
+            ui.set_workspace_save_name(format!("Workspace {}", count + 1).into());
+            ui.set_workspace_save_open(true);
+            return Ok(());
+        }
+        if command == "workspace.save" {
+            return self.save_workspace(ui);
+        }
+        if let Some(index) = index("workspace.saved.") {
+            let saved = self.saved_workspaces()?;
+            let saved = saved
+                .get(index)
+                .ok_or("That workspace is no longer saved")?;
+            apply_saved(ui, saved);
+            ui.set_feedback(format!("{} workspace", saved.name).into());
+            return Ok(());
+        }
+        if let Some(index) = index("workspace.delete.") {
+            let mut saved = self.saved_workspaces()?;
+            if index >= saved.len() {
+                return Err("That workspace is no longer saved".to_owned());
+            }
+            let removed = saved.remove(index);
+            self.store_workspaces(&saved)?;
+            self.refresh_saved_workspaces(ui);
+            ui.set_feedback(format!("Deleted the {} workspace", removed.name).into());
+            return Ok(());
+        }
+        workspace_command(command, ui)
+    }
+
+    fn store_workspaces(&self, saved: &[SavedWorkspace]) -> Result<(), String> {
+        let store = self
+            .workspace_store
+            .borrow()
+            .clone()
+            .ok_or("No folder to save workspaces in")?;
+        saved_workspaces::save(&store, saved).map_err(|error| error.to_string())
+    }
+
+    /// Saves the current arrangement under the name in the Save Workspace
+    /// dialog; a preset's name is refused, a saved one's is replaced.
+    fn save_workspace(&self, ui: &PrismStudio) -> Result<(), String> {
+        let name = ui.get_workspace_save_name().trim().to_owned();
+        if name.is_empty() {
+            return Err("Give the workspace a name".to_owned());
+        }
+        if PRESETS
+            .iter()
+            .any(|preset| preset.name.eq_ignore_ascii_case(&name))
+        {
+            return Err(format!(
+                "{name} is a built-in workspace; choose another name"
+            ));
+        }
+        let workspace = current(ui, &name);
+        if !workspace.is_valid() {
+            return Err("Names can be up to 40 characters".to_owned());
+        }
+        let saved = saved_workspaces::with_saved(self.saved_workspaces()?, workspace)?;
+        self.store_workspaces(&saved)?;
+        ui.set_workspace_name(name.as_str().into());
+        ui.set_workspace_save_open(false);
+        self.refresh_saved_workspaces(ui);
+        ui.set_feedback(format!("Saved the {name} workspace").into());
+        Ok(())
+    }
 }
 
 /// `workspace.<id>`: arranges the Edit workspace as preset `<id>`.
@@ -198,6 +339,64 @@ mod tests {
         assert_eq!(ui.get_workspace_name().as_str(), "Colour");
         assert_eq!(ui.get_inspector_tab().as_str(), "Scopes");
         assert!(super::workspace_command("workspace.nonsense", &ui).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn your_own_workspaces_save_apply_replace_and_delete() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use crate::native_ui::toolkit::Model;
+        let ui = crate::native_ui::PrismStudio::new()?;
+        let runtime = crate::native_ui::NativeExportRuntime::new(None, None);
+        let folder =
+            std::env::temp_dir().join(format!("prism-own-workspaces-{}", std::process::id()));
+        *runtime.workspace_store.borrow_mut() = Some(folder.join("workspaces.json"));
+        runtime.handle("workspace.audio", &ui)?;
+        ui.set_browser_tab("Markers".into());
+        runtime.handle("workspace.save_dialog", &ui)?;
+        assert!(ui.get_workspace_save_open());
+        assert_eq!(ui.get_workspace_save_name().as_str(), "Workspace 1");
+        ui.set_workspace_save_name("colour".into());
+        assert!(
+            runtime.handle("workspace.save", &ui).is_err(),
+            "a preset's name"
+        );
+        ui.set_workspace_save_name("  ".into());
+        assert!(runtime.handle("workspace.save", &ui).is_err(), "no name");
+        ui.set_workspace_save_name("Interviews".into());
+        runtime.handle("workspace.save", &ui)?;
+        assert!(!ui.get_workspace_save_open());
+        assert_eq!(ui.get_workspace_name().as_str(), "Interviews");
+        assert_eq!(
+            ui.get_custom_workspaces()
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<_>>(),
+            ["Interviews"]
+        );
+        // Another preset, then the saved one brings its arrangement back.
+        runtime.handle("workspace.colour", &ui)?;
+        runtime.handle("workspace.saved.0", &ui)?;
+        assert_eq!(ui.get_workspace_name().as_str(), "Interviews");
+        assert_eq!(ui.get_inspector_tab().as_str(), "Mixer");
+        assert_eq!(ui.get_browser_tab().as_str(), "Markers");
+        // Saving under the same name in any case replaces it.
+        ui.set_browser_tab("Metadata".into());
+        ui.set_workspace_save_name("INTERVIEWS".into());
+        runtime.handle("workspace.save", &ui)?;
+        assert_eq!(ui.get_custom_workspaces().row_count(), 1);
+        // A fresh runtime reads the same file, as Studio does at launch.
+        let again = crate::native_ui::NativeExportRuntime::new(None, None);
+        *again.workspace_store.borrow_mut() = runtime.workspace_store.borrow().clone();
+        again.refresh_saved_workspaces(&ui);
+        assert_eq!(ui.get_custom_workspaces().row_count(), 1);
+        runtime.handle("workspace.colour", &ui)?;
+        runtime.handle("workspace.saved.0", &ui)?;
+        assert_eq!(ui.get_browser_tab().as_str(), "Metadata");
+        runtime.handle("workspace.delete.0", &ui)?;
+        assert_eq!(ui.get_custom_workspaces().row_count(), 0);
+        assert!(runtime.handle("workspace.saved.0", &ui).is_err());
+        std::fs::remove_dir_all(folder)?;
         Ok(())
     }
 }
