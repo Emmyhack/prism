@@ -162,12 +162,18 @@ the order the effects apply; `[]` removes them. Each effect is
 bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
 `saturation`, `temperature`, `tint` -1 to 1; each defaults to 0),
 `gaussianBlur` (`radius` 0 to 100 sequence-frame pixels), `sharpen`
-(`amount` 0 to 3), `blackAndWhite`, and `vignette` (`amount` 0 to 1). A clip
+(`amount` 0 to 3), `blackAndWhite`, `vignette` (`amount` 0 to 1),
+`colorWheels` (`shadows`, `midtones`, `highlights`, each `{hue, amount}`
+with `hue` 0 to 360 degrees from red through green at 120 and blue at 240,
+and `amount` 0 to 1; each defaults to neutral) and `curves` (`master`,
+`red`, `green`, `blue`, each five outputs 0 to 1 at inputs 0, 0.25, 0.5,
+0.75 and 1; each defaults to straight). A clip
 carries at most 16; audio clips, locked tracks and out-of-range settings are
 refused. Splits, duplicates and pastes keep the stack; each clip in the
 project snapshot reports `effects` when it has any, and clipboard clips carry
-an optional `effects`. Python: `VideoEffect`, `SetClipEffects`; JavaScript:
-`videoEffect`, `setClipEffects`; TypeScript: `VideoEffect` and
+an optional `effects`. Python: `VideoEffect`, `SetClipEffects`, `COLOR_WHEELS`, `CURVES`;
+JavaScript: `videoEffect`, `setClipEffects`, `COLOR_WHEELS`, `CURVES`;
+TypeScript: `VideoEffect`, `ColorWheel`, `ToneCurve` and
 `setClipEffects` (the reframe helper keeps each clip's effects).
 
 Clip markers live on source media at an exact source time, so they show on

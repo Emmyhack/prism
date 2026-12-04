@@ -43,10 +43,64 @@ pub enum VideoEffectKind {
         /// Strength, 0 (none) to 1 (strongest).
         amount: f32,
     },
+    /// Shadow, midtone and highlight colour balance, as three wheels.
+    ColorWheels {
+        /// Shadows, midtones and highlights in that order.
+        wheels: [ColorWheel; 3],
+    },
+    /// Tone curves: a master curve and one per channel.
+    Curves {
+        /// Master, red, green and blue in that order.
+        curves: [ToneCurve; 4],
+    },
 }
 
+/// One colour wheel: a push toward `hue` by `amount`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColorWheel {
+    /// The hue pushed toward, in degrees from red (0) through green (120)
+    /// and blue (240); 0 to 360.
+    pub hue: f32,
+    /// How far, 0 (neutral) to 1.
+    pub amount: f32,
+}
+
+impl ColorWheel {
+    /// A neutral wheel.
+    pub const NEUTRAL: Self = Self {
+        hue: 0.0,
+        amount: 0.0,
+    };
+
+    /// The red, green and blue offsets, each -1 to 1, this wheel applies.
+    #[must_use]
+    pub fn offsets(self) -> [f32; 3] {
+        let hue = self.hue.to_radians();
+        [0.0_f32, 120.0, 240.0].map(|channel| {
+            let offset = self.amount * (hue - channel.to_radians()).cos();
+            // Clean up rounding so a neutral channel is exactly 0.
+            if offset.abs() < 1e-6 { 0.0 } else { offset }
+        })
+    }
+}
+
+/// A tone curve through five points at inputs 0, 25, 50, 75 and 100%.
+pub type ToneCurve = [f32; 5];
+
+/// The straight curve that changes nothing.
+pub const IDENTITY_CURVE: ToneCurve = [0.0, 0.25, 0.5, 0.75, 1.0];
+
+/// The inputs a curve's points sit at.
+pub const CURVE_INPUTS: ToneCurve = IDENTITY_CURVE;
+
+/// The wheels' names, in order.
+pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
+
+/// The curves' names, in order.
+pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
+
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 5] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 7] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -58,6 +112,12 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 5] = [
     VideoEffectKind::Sharpen { amount: 1.0 },
     VideoEffectKind::BlackAndWhite,
     VideoEffectKind::Vignette { amount: 0.5 },
+    VideoEffectKind::ColorWheels {
+        wheels: [ColorWheel::NEUTRAL; 3],
+    },
+    VideoEffectKind::Curves {
+        curves: [IDENTITY_CURVE; 4],
+    },
 ];
 
 impl VideoEffectKind {
@@ -70,6 +130,8 @@ impl VideoEffectKind {
             Self::Sharpen { .. } => "Sharpen",
             Self::BlackAndWhite => "Black & White",
             Self::Vignette { .. } => "Vignette",
+            Self::ColorWheels { .. } => "Colour Wheels",
+            Self::Curves { .. } => "Curves",
         }
     }
 
@@ -106,7 +168,69 @@ impl VideoEffectKind {
             Self::Sharpen { amount } => within(amount, 0.0, 3.0),
             Self::BlackAndWhite => true,
             Self::Vignette { amount } => within(amount, 0.0, 1.0),
+            Self::ColorWheels { wheels } => wheels
+                .iter()
+                .all(|wheel| within(wheel.hue, 0.0, 360.0) && within(wheel.amount, 0.0, 1.0)),
+            Self::Curves { curves } => curves
+                .iter()
+                .flatten()
+                .all(|&point| within(point, 0.0, 1.0)),
         }
+    }
+
+    /// Every parameter as a flat list, in a fixed order per kind (storage and
+    /// the generic settings rows use it).
+    #[must_use]
+    pub fn values(&self) -> Vec<f32> {
+        match *self {
+            Self::BasicColor {
+                exposure,
+                contrast,
+                saturation,
+                temperature,
+                tint,
+            } => vec![exposure, contrast, saturation, temperature, tint],
+            Self::GaussianBlur { radius } => vec![radius],
+            Self::Sharpen { amount } | Self::Vignette { amount } => vec![amount],
+            Self::BlackAndWhite => Vec::new(),
+            Self::ColorWheels { wheels } => wheels
+                .iter()
+                .flat_map(|wheel| [wheel.hue, wheel.amount])
+                .collect(),
+            Self::Curves { curves } => curves.iter().flatten().copied().collect(),
+        }
+    }
+
+    /// The same kind with its parameters taken from `values` (as `values`
+    /// lists them); `None` when the count is wrong. Ranges are not checked.
+    #[must_use]
+    pub fn with_values(&self, values: &[f32]) -> Option<Self> {
+        if values.len() != self.values().len() {
+            return None;
+        }
+        Some(match *self {
+            Self::BasicColor { .. } => Self::BasicColor {
+                exposure: values[0],
+                contrast: values[1],
+                saturation: values[2],
+                temperature: values[3],
+                tint: values[4],
+            },
+            Self::GaussianBlur { .. } => Self::GaussianBlur { radius: values[0] },
+            Self::Sharpen { .. } => Self::Sharpen { amount: values[0] },
+            Self::Vignette { .. } => Self::Vignette { amount: values[0] },
+            Self::BlackAndWhite => Self::BlackAndWhite,
+            Self::ColorWheels { .. } => Self::ColorWheels {
+                wheels: [0, 1, 2].map(|wheel| ColorWheel {
+                    hue: values[wheel * 2],
+                    amount: values[wheel * 2 + 1],
+                }),
+            },
+            Self::Curves { .. } => Self::Curves {
+                curves: [0, 1, 2, 3]
+                    .map(|curve| [0, 1, 2, 3, 4].map(|point| values[curve * 5 + point])),
+            },
+        })
     }
 }
 

@@ -265,6 +265,11 @@ test("emits clip effect operations", () => {
   });
   assert.deepEqual(setClipEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [] }).effects, []);
   assert.throws(() => videoEffect("glow"), TypeError);
+  assert.deepEqual(videoEffect("colorWheels", { shadows: { hue: 240, amount: 0.25 } }), { type: "colorWheels", enabled: true, shadows: { hue: 240, amount: 0.25 } });
+  assert.deepEqual(videoEffect("curves", { master: [0, 0.2, 0.5, 0.8, 1] }), { type: "curves", enabled: true, master: [0, 0.2, 0.5, 0.8, 1] });
+  assert.throws(() => videoEffect("colorWheels", { shadows: { hue: 400 } }), RangeError);
+  assert.throws(() => videoEffect("curves", { master: [0, 1] }), TypeError);
+  assert.throws(() => videoEffect("curves", { luma: [0, 0.25, 0.5, 0.75, 1] }), TypeError);
   assert.throws(() => videoEffect("vignette", { amount: 2 }), RangeError);
   assert.throws(() => videoEffect("sharpen"), TypeError);
   assert.throws(() => videoEffect("sharpen", { amount: 1, radius: 2 }), TypeError);

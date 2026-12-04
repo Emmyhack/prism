@@ -879,3 +879,61 @@ fn scopes_draw_the_rgb_parade() -> TestResult {
     assert!(reddish > 1_000, "the red channel is drawn: {reddish}");
     Ok(())
 }
+
+#[test]
+fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Colour".into());
+    studio.ui.set_monitor_height(1100.0);
+    studio.ui.set_colour_clip(true);
+    studio.ui.set_colour_basic(toolkit::list(vec![0.0_f32; 5]));
+    studio
+        .ui
+        .set_colour_curves(toolkit::list(prism_project::IDENTITY_CURVE.repeat(4)));
+    studio.ui.set_colour_wheels(toolkit::list(vec![0.0_f32; 6]));
+    let mut screen = Offscreen::new(1440, 1500, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "COLOUR_PANEL");
+    let values = |command: &str, prefix: &str| -> Vec<(usize, f32)> {
+        command
+            .strip_prefix(prefix)
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|pair| {
+                let (index, value) = pair.split_once('=')?;
+                Some((index.parse().ok()?, value.parse().ok()?))
+            })
+            .collect()
+    };
+    // Shadows: from the centre toward blue (240 degrees), 40% of the radius.
+    drag(&mut screen, &studio, (90.0, 714.0), (75.0, 740.0))?;
+    let last = commands.borrow().last().cloned().unwrap_or_default();
+    let wheel = values(&last, "colour.set.wheels.");
+    assert_eq!(wheel.len(), 2, "{last}");
+    assert!((wheel[0].1 - 240.0).abs() < 2.0, "{last}");
+    assert!((wheel[1].1 - 0.4).abs() < 0.03, "{last}");
+    // The Master curve's middle point, dragged up a fifth of the graph.
+    drag(&mut screen, &studio, (135.0, 477.0), (135.0, 429.0))?;
+    let last = commands.borrow().last().cloned().unwrap_or_default();
+    let curve = values(&last, "colour.set.curves.");
+    assert_eq!(curve.len(), 1, "{last}");
+    assert_eq!(curve[0].0, 2, "{last}");
+    assert!((curve[0].1 - 0.7).abs() < 0.01, "{last}");
+    // A click on Exposure's track sets it there: three quarters is +2 stops.
+    click(&mut screen, &studio, 517.0, 151.0)?;
+    let last = commands.borrow().last().cloned().unwrap_or_default();
+    let exposure = values(&last, "colour.set.basic.");
+    assert_eq!(exposure.len(), 1, "{last}");
+    assert!((exposure[0].1 - 2.0).abs() < 0.03, "{last}");
+    assert_eq!(commands.borrow().len(), 3, "one command per gesture");
+    // Reset is one click.
+    click(&mut screen, &studio, 678.0, 621.0)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("colour.reset.wheels")
+    );
+    Ok(())
+}

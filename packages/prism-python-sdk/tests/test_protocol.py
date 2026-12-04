@@ -285,6 +285,18 @@ class ProtocolTests(unittest.TestCase):
             ]},
         )
         self.assertEqual(SetClipEffects("s", "t", "c", ()).as_dict()["effects"], [])
+        self.assertEqual(
+            VideoEffect("colorWheels", {"shadows": {"hue": 240, "amount": 0.25}}).as_dict(),
+            {"type": "colorWheels", "enabled": True, "shadows": {"hue": 240.0, "amount": 0.25}},
+        )
+        self.assertEqual(
+            VideoEffect("curves", {"master": (0, 0.2, 0.5, 0.8, 1)}).as_dict(),
+            {"type": "curves", "enabled": True, "master": [0.0, 0.2, 0.5, 0.8, 1.0]},
+        )
+        for bad in (VideoEffect("colorWheels", {"shadows": {"hue": 400}}), VideoEffect("curves", {"master": (0, 1)}),
+                    VideoEffect("curves", {"luma": (0, 0.25, 0.5, 0.75, 1)})):
+            with self.assertRaises(ValueError):
+                bad.as_dict()
         for bad in (VideoEffect("glow"), VideoEffect("vignette", {"amount": 2}), VideoEffect("sharpen"),
                     VideoEffect("sharpen", {"amount": 1, "radius": 2}), VideoEffect("gaussianBlur", {"radius": float("nan")})):
             with self.assertRaises(ValueError):

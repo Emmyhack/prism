@@ -915,23 +915,63 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "sharpen": {"amount": (0.0, 3.0)},
     "blackAndWhite": {},
     "vignette": {"amount": (0.0, 1.0)},
+    "colorWheels": {},
+    "curves": {},
 }
+
+# Colour Wheels' wheels and Curves' curves; any left out are neutral.
+COLOR_WHEELS = ("shadows", "midtones", "highlights")
+CURVES = ("master", "red", "green", "blue")
+
+
+def _number(value: Any, low: float, high: float, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+            or not low <= value <= high:
+        raise ValueError(f"{what} must be from {low:g} to {high:g}")
+    return float(value)
+
+
+def _wheels_and_curves(kind: str, settings: dict[str, Any]) -> dict[str, Any]:
+    names = COLOR_WHEELS if kind == "colorWheels" else CURVES
+    unknown = sorted(set(settings) - set(names))
+    if unknown:
+        raise ValueError(f"{kind} has no setting {unknown[0]!r}")
+    values: dict[str, Any] = {}
+    for name, value in settings.items():
+        if kind == "colorWheels":
+            if not isinstance(value, dict) or set(value) - {"hue", "amount"}:
+                raise ValueError(f"colorWheels {name} needs hue and amount")
+            values[name] = {
+                "hue": _number(value.get("hue", 0.0), 0.0, 360.0, f"colorWheels {name} hue"),
+                "amount": _number(value.get("amount", 0.0), 0.0, 1.0, f"colorWheels {name} amount"),
+            }
+        else:
+            if not isinstance(value, (list, tuple)) or len(value) != 5:
+                raise ValueError(f"curves {name} needs five points")
+            values[name] = [_number(point, 0.0, 1.0, f"curves {name} points") for point in value]
+    return values
 
 
 @dataclass(frozen=True)
 class VideoEffect:
-    """One video effect: `type` is basicColor, gaussianBlur, sharpen, blackAndWhite
-    or vignette, with its settings by name (Basic Colour settings default to 0).
-    `enabled=False` bypasses it but keeps its settings."""
+    """One video effect: `type` is basicColor, gaussianBlur, sharpen, blackAndWhite,
+    vignette, colorWheels or curves, with its settings by name (Basic Colour
+    settings default to 0). Colour Wheels settings are `shadows`, `midtones` and
+    `highlights`, each `{"hue": 0-360, "amount": 0-1}`; Curves settings are
+    `master`, `red`, `green` and `blue`, each five outputs 0-1 at inputs 0, 0.25,
+    0.5, 0.75 and 1. Wheels and curves left out are neutral. `enabled=False`
+    bypasses it but keeps its settings."""
 
     type: str
-    settings: dict[str, float] = field(default_factory=dict)
+    settings: dict[str, Any] = field(default_factory=dict)
     enabled: bool = True
 
     def as_dict(self) -> dict[str, Any]:
         ranges = _VIDEO_EFFECTS.get(self.type)
         if ranges is None:
             raise ValueError(f"unknown video effect {self.type!r}")
+        if self.type in ("colorWheels", "curves"):
+            return {"type": self.type, "enabled": self.enabled, **_wheels_and_curves(self.type, self.settings)}
         unknown = sorted(set(self.settings) - set(ranges))
         if unknown:
             raise ValueError(f"{self.type} has no setting {unknown[0]!r}")

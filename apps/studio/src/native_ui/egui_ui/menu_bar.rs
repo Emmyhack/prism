@@ -476,7 +476,7 @@ impl Studio {
         }
         entries.push(S);
         // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 12] = [
+        let panels: [(&str, bool, Act); 13] = [
             (
                 "Project",
                 browser.as_str() == "Media",
@@ -493,6 +493,7 @@ impl Studio {
                 browser.as_str() == "Effects",
                 Act::Browser("Effects"),
             ),
+            ("Colour", panel("Colour"), Act::Panel("Colour")),
             ("Scopes", panel("Scopes"), Act::Scopes),
             ("Timecode", panel("Timecode"), Act::Panel("Timecode")),
             (

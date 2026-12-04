@@ -2,6 +2,7 @@
 //! draws `PrismStudio`'s state and calls its callbacks; the runtime polls
 //! background work once per frame.
 
+mod colour;
 mod edit;
 mod effect_controls;
 mod effect_controls_clip;

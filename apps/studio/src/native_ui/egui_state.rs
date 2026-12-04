@@ -252,6 +252,10 @@ struct Properties {
     master_clipped: RefCell<bool>,
     effect_catalog: RefCell<ModelRc<EffectCatalogItem>>,
     clip_effects: RefCell<ModelRc<EffectItem>>,
+    colour_clip: RefCell<bool>,
+    colour_basic: RefCell<ModelRc<f32>>,
+    colour_curves: RefCell<ModelRc<f32>>,
+    colour_wheels: RefCell<ModelRc<f32>>,
     effect_query: RefCell<SharedString>,
     selected_effect: RefCell<i32>,
     clip_fade_in: RefCell<SharedString>,
@@ -531,6 +535,10 @@ impl PrismStudio {
                 master_clipped: RefCell::new(Default::default()),
                 effect_catalog: RefCell::new(Default::default()),
                 clip_effects: RefCell::new(Default::default()),
+                colour_clip: RefCell::new(false),
+                colour_basic: RefCell::new(Default::default()),
+                colour_curves: RefCell::new(Default::default()),
+                colour_wheels: RefCell::new(Default::default()),
                 effect_query: RefCell::new(Default::default()),
                 selected_effect: RefCell::new(-1),
                 clip_fade_in: RefCell::new(SharedString::from("0")),
@@ -991,6 +999,14 @@ impl PrismStudio {
     pub fn get_effect_catalog(&self) -> ModelRc<EffectCatalogItem> { self.0.properties.effect_catalog.borrow().clone() }
     pub fn set_effect_catalog(&self, value: ModelRc<EffectCatalogItem>) { *self.0.properties.effect_catalog.borrow_mut() = value; }
     pub fn get_clip_effects(&self) -> ModelRc<EffectItem> { self.0.properties.clip_effects.borrow().clone() }
+    pub fn get_colour_clip(&self) -> bool { self.0.properties.colour_clip.borrow().clone() }
+    pub fn set_colour_clip(&self, value: bool) { *self.0.properties.colour_clip.borrow_mut() = value; }
+    pub fn get_colour_basic(&self) -> ModelRc<f32> { self.0.properties.colour_basic.borrow().clone() }
+    pub fn set_colour_basic(&self, value: ModelRc<f32>) { *self.0.properties.colour_basic.borrow_mut() = value; }
+    pub fn get_colour_curves(&self) -> ModelRc<f32> { self.0.properties.colour_curves.borrow().clone() }
+    pub fn set_colour_curves(&self, value: ModelRc<f32>) { *self.0.properties.colour_curves.borrow_mut() = value; }
+    pub fn get_colour_wheels(&self) -> ModelRc<f32> { self.0.properties.colour_wheels.borrow().clone() }
+    pub fn set_colour_wheels(&self, value: ModelRc<f32>) { *self.0.properties.colour_wheels.borrow_mut() = value; }
     pub fn set_clip_effects(&self, value: ModelRc<EffectItem>) { *self.0.properties.clip_effects.borrow_mut() = value; }
     pub fn get_effect_query(&self) -> SharedString { self.0.properties.effect_query.borrow().clone() }
     pub fn set_effect_query(&self, value: SharedString) { *self.0.properties.effect_query.borrow_mut() = value; }

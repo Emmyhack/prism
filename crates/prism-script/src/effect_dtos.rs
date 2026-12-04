@@ -3,7 +3,7 @@
 //! "radius": 10}`; `enabled` defaults to true and Basic Colour settings to 0.
 
 use super::{ClipId, Command, Deserialize, SequenceId, Serialize, TrackId, Uuid};
-use prism_project::{VideoEffect, VideoEffectKind};
+use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEffectKind};
 
 /// An effect and its settings.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -49,6 +49,70 @@ pub enum VideoEffectKindDto {
         /// Strength.
         amount: f32,
     },
+    /// Shadow, midtone and highlight colour balance; each wheel defaults to
+    /// neutral.
+    ColorWheels {
+        /// Shadows.
+        #[serde(default)]
+        shadows: ColorWheelDto,
+        /// Midtones.
+        #[serde(default)]
+        midtones: ColorWheelDto,
+        /// Highlights.
+        #[serde(default)]
+        highlights: ColorWheelDto,
+    },
+    /// Tone curves: five outputs (0 to 1) at inputs 0, 0.25, 0.5, 0.75 and
+    /// 1; each curve defaults to straight.
+    Curves {
+        /// All channels.
+        #[serde(default = "identity")]
+        master: ToneCurve,
+        /// Red.
+        #[serde(default = "identity")]
+        red: ToneCurve,
+        /// Green.
+        #[serde(default = "identity")]
+        green: ToneCurve,
+        /// Blue.
+        #[serde(default = "identity")]
+        blue: ToneCurve,
+    },
+}
+
+/// One colour wheel: `hue` in degrees (red 0, green 120, blue 240) and
+/// `amount` 0 to 1.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorWheelDto {
+    /// Hue pushed toward, 0 to 360.
+    #[serde(default)]
+    pub hue: f32,
+    /// Strength, 0 to 1.
+    #[serde(default)]
+    pub amount: f32,
+}
+
+impl From<ColorWheelDto> for ColorWheel {
+    fn from(value: ColorWheelDto) -> Self {
+        Self {
+            hue: value.hue,
+            amount: value.amount,
+        }
+    }
+}
+
+impl From<ColorWheel> for ColorWheelDto {
+    fn from(value: ColorWheel) -> Self {
+        Self {
+            hue: value.hue,
+            amount: value.amount,
+        }
+    }
+}
+
+const fn identity() -> ToneCurve {
+    IDENTITY_CURVE
 }
 
 const fn enabled() -> bool {
@@ -87,6 +151,21 @@ impl From<VideoEffectDto> for VideoEffect {
             VideoEffectKindDto::Sharpen { amount } => VideoEffectKind::Sharpen { amount },
             VideoEffectKindDto::BlackAndWhite => VideoEffectKind::BlackAndWhite,
             VideoEffectKindDto::Vignette { amount } => VideoEffectKind::Vignette { amount },
+            VideoEffectKindDto::ColorWheels {
+                shadows,
+                midtones,
+                highlights,
+            } => VideoEffectKind::ColorWheels {
+                wheels: [shadows.into(), midtones.into(), highlights.into()],
+            },
+            VideoEffectKindDto::Curves {
+                master,
+                red,
+                green,
+                blue,
+            } => VideoEffectKind::Curves {
+                curves: [master, red, green, blue],
+            },
         };
         Self {
             enabled: value.enabled,
@@ -115,6 +194,21 @@ impl From<VideoEffect> for VideoEffectDto {
             VideoEffectKind::Sharpen { amount } => VideoEffectKindDto::Sharpen { amount },
             VideoEffectKind::BlackAndWhite => VideoEffectKindDto::BlackAndWhite,
             VideoEffectKind::Vignette { amount } => VideoEffectKindDto::Vignette { amount },
+            VideoEffectKind::ColorWheels {
+                wheels: [shadows, midtones, highlights],
+            } => VideoEffectKindDto::ColorWheels {
+                shadows: shadows.into(),
+                midtones: midtones.into(),
+                highlights: highlights.into(),
+            },
+            VideoEffectKind::Curves {
+                curves: [master, red, green, blue],
+            } => VideoEffectKindDto::Curves {
+                master,
+                red,
+                green,
+                blue,
+            },
         };
         Self {
             enabled: value.enabled,

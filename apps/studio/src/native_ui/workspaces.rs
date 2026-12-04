@@ -26,6 +26,8 @@ pub(super) struct Preset {
     pub(super) monitor_height: f32,
     /// The scope shown, when it changes.
     pub(super) scope_mode: Option<i32>,
+    /// Whether the scope is drawn over Program, when it changes.
+    pub(super) scope_overlay: Option<bool>,
 }
 
 const fn preset(
@@ -45,6 +47,7 @@ const fn preset(
         browser,
         monitor_height,
         scope_mode: None,
+        scope_overlay: None,
     }
 }
 
@@ -62,11 +65,12 @@ pub(super) const PRESETS: [Preset; 8] = [
     preset("audio", "Audio", "Editing", Some("Mixer"), "Media", 300.0),
     Preset {
         scope_mode: Some(3),
+        scope_overlay: Some(true),
         ..preset(
             "colour",
             "Colour",
             "Editing",
-            Some("Scopes"),
+            Some("Colour"),
             "Effects",
             420.0,
         )
@@ -278,6 +282,9 @@ pub(super) fn apply_preset(ui: &PrismStudio, preset: &Preset) {
     if let Some(mode) = preset.scope_mode {
         ui.set_program_scope_mode(mode);
     }
+    if let Some(overlay) = preset.scope_overlay {
+        ui.set_show_monitor_scope(overlay);
+    }
 }
 
 #[cfg(test)]
@@ -296,7 +303,7 @@ mod tests {
             );
             assert!(preset.upper.is_none_or(|tab| matches!(
                 tab,
-                "Properties" | "Mixer" | "Scopes" | "Timecode" | "Shortcuts"
+                "Properties" | "Mixer" | "Colour" | "Scopes" | "Timecode" | "Shortcuts"
             )));
             assert!(matches!(
                 preset.browser,
@@ -326,8 +333,9 @@ mod tests {
         assert_eq!(ui.get_active_workspace().as_str(), "EDIT");
         assert_eq!(ui.get_workspace_name().as_str(), "Colour");
         assert!(ui.get_inspector_open());
-        assert_eq!(ui.get_inspector_tab().as_str(), "Scopes");
+        assert_eq!(ui.get_inspector_tab().as_str(), "Colour");
         assert_eq!(ui.get_program_scope_mode(), 3);
+        assert!(ui.get_show_monitor_scope(), "the parade stays in view");
         assert_eq!(ui.get_browser_tab().as_str(), "Effects");
         // Saved and reopened, the arrangement and its name come back.
         let saved = crate::native_ui::capture_view(&ui);
@@ -337,7 +345,7 @@ mod tests {
         assert_eq!(ui.get_browser_tab().as_str(), "Markers");
         crate::native_ui::apply_view(&ui, &saved);
         assert_eq!(ui.get_workspace_name().as_str(), "Colour");
-        assert_eq!(ui.get_inspector_tab().as_str(), "Scopes");
+        assert_eq!(ui.get_inspector_tab().as_str(), "Colour");
         assert!(super::workspace_command("workspace.nonsense", &ui).is_err());
         Ok(())
     }

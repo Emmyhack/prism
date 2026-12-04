@@ -116,7 +116,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -173,7 +173,7 @@ fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult 
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
     Ok(())
 }
@@ -189,7 +189,7 @@ fn sync_lock_round_trips_and_v15_projects_keep_every_track_locked() -> TestResul
     connection.execute_batch("DROP TABLE track_sync_off; PRAGMA user_version = 15;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert!(migrated.is_sync_locked(track_id));
     Ok(())
 }
@@ -217,7 +217,7 @@ fn clip_markers_round_trip_and_v16_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE source_marker; PRAGMA user_version = 16;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert!(migrated.source_markers().is_empty());
     Ok(())
 }
@@ -275,7 +275,7 @@ fn frame_holds_round_trip_and_v17_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE clip_hold; PRAGMA user_version = 17;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert_eq!(migrated.clip_hold(clip_id), None);
     Ok(())
 }
@@ -308,7 +308,7 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE caption; PRAGMA user_version = 18;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert!(migrated.captions(sequence_id).is_empty());
     Ok(())
 }
@@ -330,6 +330,27 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
         VideoEffect::new(VideoEffectKind::Sharpen { amount: 2.0 }),
         VideoEffect::new(VideoEffectKind::BlackAndWhite),
         VideoEffect::new(VideoEffectKind::Vignette { amount: 0.25 }),
+        VideoEffect::new(VideoEffectKind::ColorWheels {
+            wheels: [
+                prism_project::ColorWheel {
+                    hue: 210.5,
+                    amount: 0.3,
+                },
+                prism_project::ColorWheel::NEUTRAL,
+                prism_project::ColorWheel {
+                    hue: 33.0,
+                    amount: 0.125,
+                },
+            ],
+        }),
+        VideoEffect::new(VideoEffectKind::Curves {
+            curves: [
+                [0.0, 0.2, 0.5, 0.8, 1.0],
+                prism_project::IDENTITY_CURVE,
+                [0.05, 0.25, 0.55, 0.75, 0.95],
+                prism_project::IDENTITY_CURVE,
+            ],
+        }),
     ];
     let mut project = Project::new("Effects");
     let (media_id, sequence_id, track_id, clip_id) = (
@@ -378,11 +399,21 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
         load_from_connection(&connection)?.clip_effects(clip_id),
         effects.as_slice()
     );
+    // Recreate the v21 layout (no params column) with the first five kinds,
+    // which keep their values in the a to e columns.
+    project.set_clip_effects(clip_id, effects[..5].to_vec());
+    save_to_connection(&mut connection, &project)?;
+    connection
+        .execute_batch("ALTER TABLE clip_effect DROP COLUMN params; PRAGMA user_version = 21;")?;
+    assert_eq!(
+        load_from_connection(&connection)?.clip_effects(clip_id),
+        &effects[..5]
+    );
     // Recreate the v19 layout: no effect table.
     connection.execute_batch("DROP TABLE clip_effect; PRAGMA user_version = 19;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert!(migrated.clip_effects(clip_id).is_empty());
     Ok(())
 }
@@ -428,7 +459,7 @@ fn marker_colours_round_trip_and_v20_projects_open_amber() -> TestResult {
     connection.execute_batch("DROP TABLE marker_color; PRAGMA user_version = 20;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     assert_eq!(migrated.marker_color(sequence_marker), MarkerColor::Amber);
     assert!(migrated.marker_colors().is_empty());
     Ok(())
