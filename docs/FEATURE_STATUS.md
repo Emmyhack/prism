@@ -82,3 +82,10 @@ Program's Compare button opens a side-by-side view using the held Reference
 Monitor frame. If no reference is held, Compare captures the displayed
 Program frame. Set Reference replaces the held frame. Both panes fit their
 pictures, and the reference stays fixed while Program plays or scrubs.
+
+### Source monitor frame commands
+
+Go to Source In and Go to Source Out move the Source playhead to the first
+and last visible frames of the marked range. Export Source Frame writes a
+PNG from the original media at the Source playhead, independently of the
+timeline and proxy. Existing output files are preserved.

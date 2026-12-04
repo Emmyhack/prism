@@ -306,6 +306,8 @@ impl Studio {
         vec![
             item("Mark In", ready, C("source.mark_in")),
             item("Mark Out", ready, C("source.mark_out")),
+            item("Go to Source In", ready, C("source.go_in")),
+            item("Go to Source Out", ready, C("source.go_out")),
             item("Clear Source In and Out", ready, C("source.clear_marks")),
             S,
             item("Mark Sequence In", clips, C("sequence.mark_in")),
@@ -397,6 +399,11 @@ impl Studio {
             item("Play Backward", clips, C("playback.reverse")),
             item("Play Forward", clips, C("playback.forward")),
             item(source, self.ui.get_source_ready(), C("source.play_pause")),
+            item(
+                "Export Source Frame",
+                self.ui.get_has_source_frame(),
+                C("source.export_frame"),
+            ),
             S,
             item("Step Back One Frame", clips, C("playback.step_backward")),
             item("Step Forward One Frame", clips, C("playback.step_forward")),

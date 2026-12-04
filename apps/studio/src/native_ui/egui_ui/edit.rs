@@ -287,6 +287,40 @@ impl Studio {
             self.ui.invoke_source_seek(ratio);
         }
         self.source_transport(ui, transport, ready);
+        self.source_frame_controls(ui, times, ready);
+    }
+
+    fn source_frame_controls(&self, ui: &mut Ui, times: Rect, ready: bool) {
+        let size = vec2(28.0, 22.0);
+        for (offset, label, icon, command, enabled) in [
+            (
+                -30.0,
+                "Go to Source In",
+                "previous-edit",
+                "source.go_in",
+                ready,
+            ),
+            (0.0, "Go to Source Out", "next-edit", "source.go_out", ready),
+            (
+                30.0,
+                "Export Source Frame",
+                "camera",
+                "source.export_frame",
+                self.ui.get_has_source_frame(),
+            ),
+        ] {
+            let rect = Rect::from_center_size(times.center() + vec2(offset, 0.0), size);
+            if Action::new(label)
+                .icon_only(icon)
+                .hint(label)
+                .quiet()
+                .enabled(enabled)
+                .show_at(ui, &self.icons, rect)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked(command.into());
+            }
+        }
     }
 
     fn source_transport(&self, ui: &mut Ui, rect: Rect, ready: bool) {

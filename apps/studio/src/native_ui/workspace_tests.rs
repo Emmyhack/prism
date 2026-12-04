@@ -805,6 +805,13 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.source_out.set(RationalTime::new(1, 2)?);
     ui.set_source_ready(true);
     ui.set_selected_media_index(0);
+    runtime.handle("source.go_in", &ui)?;
+    assert_eq!(runtime.source_position.get(), RationalTime::new(1, 4)?);
+    runtime.handle("source.go_out", &ui)?;
+    assert_eq!(
+        runtime.source_position.get(),
+        RationalTime::new(1, 2)?.checked_sub(runtime.frame_duration())?,
+    );
     runtime.seek_source(&ui, 0.4);
     assert_eq!(runtime.playhead.get(), sequence_position);
     runtime.append_source(&ui)?;

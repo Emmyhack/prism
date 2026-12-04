@@ -173,3 +173,45 @@ fn exports_one_composited_frame_as_png() -> TestResult {
     std::fs::remove_dir_all(folder)?;
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn exports_original_source_dimensions_and_uses_source_time() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let folder = std::env::temp_dir().join(format!("prism-source-frame-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&folder)?;
+    let source = folder.join("red then blue.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i"])
+        .arg("color=red:s=352x192:r=30:d=1[r];color=blue:s=352x192:r=30:d=1[b];[r][b]concat")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&source)
+        .status()?;
+    assert!(status.success());
+    let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
+    let early = folder.join("early.png");
+    let late = folder.join("late.png");
+    exporter.export_source_frame(&source, RationalTime::new(1, 2)?, &early)?;
+    exporter.export_source_frame(&source, RationalTime::new(3, 2)?, &late)?;
+    let (size, red) = inspect(&ffmpeg, &ffprobe, &early)?;
+    let (_, blue) = inspect(&ffmpeg, &ffprobe, &late)?;
+    assert_eq!(size, (352, 192));
+    assert!(red[0] > 200 && red[2] < 60);
+    assert!(blue[2] > 200 && blue[0] < 60);
+    assert!(
+        exporter
+            .export_source_frame(&source, RationalTime::ZERO, &early)
+            .is_err()
+    );
+    let beyond = folder.join("beyond.png");
+    assert!(
+        exporter
+            .export_source_frame(&source, RationalTime::from_integer(8), &beyond)
+            .is_err()
+    );
+    assert!(!beyond.exists());
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}

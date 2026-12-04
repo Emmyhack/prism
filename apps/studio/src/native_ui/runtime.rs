@@ -305,6 +305,26 @@ impl NativeExportRuntime {
                 self.match_frame(ui)
             }
             "source.match_frame" => self.match_frame(ui),
+            "source.export_frame" => self.export_source_frame(ui),
+            "source.go_in" | "source.go_out" => {
+                if !ui.get_source_ready() {
+                    return Err("Select an available source first".to_owned());
+                }
+                let time = if command == "source.go_in" {
+                    self.source_in.get()
+                } else {
+                    // Source Out is stored as the exclusive end of the marked range.
+                    self.source_out
+                        .get()
+                        .checked_sub(self.frame_duration())
+                        .unwrap_or(RationalTime::ZERO)
+                        .max(self.source_in.get())
+                };
+                self.stop_source_playback(ui);
+                self.seek_source_time(ui, time);
+                ui.set_focused_panel("upper".into());
+                Ok(())
+            }
             "source.clear_marks" => {
                 if !ui.get_source_ready() {
                     return Err("Select an available source first".to_owned());

@@ -657,6 +657,50 @@ impl BasicMp4Exporter {
         arguments.extend([
             OsString::from("-ss"),
             OsString::from(format_timestamp(time)?),
+        ]);
+        self.write_png(arguments, guard, output)
+    }
+
+    /// Writes the first video stream at a source timestamp to an original-size PNG.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the source or timestamp is invalid, the output
+    /// already exists, or the decoder cannot produce a frame.
+    pub fn export_source_frame(
+        &self,
+        source: &Path,
+        time: RationalTime,
+        output: &Path,
+    ) -> Result<(), ExportError> {
+        validate_output_path(output)?;
+        if !source.is_file() {
+            return Err(ExportError::InvalidSource(source.to_path_buf()));
+        }
+        if time.is_negative() {
+            return Err(ExportError::InvalidVideoSettings);
+        }
+        let guard = TemporaryExport::new(temporary_output_path(output)?);
+        let arguments = vec![
+            OsString::from("-v"),
+            OsString::from("error"),
+            OsString::from("-ss"),
+            OsString::from(format_timestamp(time)?),
+            OsString::from("-i"),
+            source.as_os_str().to_owned(),
+            OsString::from("-map"),
+            OsString::from("0:V:0"),
+        ];
+        self.write_png(arguments, guard, output)
+    }
+
+    fn write_png(
+        &self,
+        mut arguments: Vec<OsString>,
+        guard: TemporaryExport,
+        output: &Path,
+    ) -> Result<(), ExportError> {
+        arguments.extend([
             OsString::from("-frames:v"),
             OsString::from("1"),
             OsString::from("-c:v"),
