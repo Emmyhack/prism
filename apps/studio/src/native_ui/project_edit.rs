@@ -329,6 +329,9 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         })
         .unwrap_or_default();
     ui.set_timeline_markers(super::toolkit::list(marker_items));
+    ui.set_text_items(super::toolkit::list(super::text_panel::text_items(
+        project, frame_rate, duration,
+    )));
     ui.set_selected_marker_index(-1);
     ui.set_clip_markers(super::toolkit::list(
         super::clip_markers::clip_marker_items(project, frame_rate, duration),

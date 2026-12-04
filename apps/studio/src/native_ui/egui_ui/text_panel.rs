@@ -1,0 +1,227 @@
+//! The Text panel: find and replace across every title and caption, the
+//! lines in time order (filtered by the search), and an editor for the
+//! selected line.
+
+use super::project_panel::list_row;
+use super::property_list::plain_field;
+use super::widgets::{Action, empty_state, field, text_elided};
+use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+
+/// Whether `text` matches the search `query`, ignoring case.
+pub(super) fn matches(text: &str, query: &str) -> bool {
+    query.is_empty() || text.to_lowercase().contains(&query.to_lowercase())
+}
+
+impl Studio {
+    pub(super) fn text_panel(&self, ui: &mut Ui, body: Rect) {
+        let search = Rect::from_min_size(body.min, vec2(body.width(), 70.0));
+        let selected = self.ui.get_selected_text();
+        let editor = if selected >= 0 { 36.0 } else { 0.0 };
+        let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
+        let edit = Rect::from_min_max(
+            pos2(body.left(), footer.top() - 1.0 - editor),
+            pos2(body.right(), footer.top() - 1.0),
+        );
+        let list = Rect::from_min_max(
+            pos2(body.left(), search.bottom()),
+            pos2(body.right(), edit.top()),
+        );
+        self.text_search(ui, search);
+        self.text_lines(ui, list);
+        if selected >= 0 {
+            let mut row = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(edit.shrink(4.0))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            row.spacing_mut().item_spacing.x = 4.0;
+            let width = row.available_width() - 74.0;
+            let edit = plain_field(
+                &mut row,
+                "text-edit",
+                &self.ui.get_text_edit(),
+                width,
+                "Text",
+            );
+            if let Some(text) = edit.text {
+                self.ui.set_text_edit(text.into());
+            }
+            if edit.accepted
+                || Action::new("Apply")
+                    .primary()
+                    .size(70.0, 26.0)
+                    .show(&mut row, &self.icons)
+                    .clicked()
+            {
+                self.ui.invoke_command_invoked("text.apply".into());
+            }
+        }
+        let items = self.ui.get_text_items();
+        let titles = items
+            .iter()
+            .filter(|item| item.kind.as_str() == "Title")
+            .count();
+        let painter = ui.painter();
+        painter.hline(
+            body.x_range(),
+            footer.top() - 0.5,
+            Stroke::new(1.0, theme::DIVIDER),
+        );
+        painter.text(
+            pos2(footer.left() + 8.0, footer.center().y),
+            Align2::LEFT_CENTER,
+            format!("{titles} titles · {} captions", items.row_count() - titles),
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+    }
+
+    /// Find, Replace with and Replace All.
+    fn text_search(&self, ui: &mut Ui, rect: Rect) {
+        let mut area = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(4.0)));
+        area.spacing_mut().item_spacing.y = 4.0;
+        let width = area.available_width();
+        let mut query = self.ui.get_text_query().to_string();
+        field(
+            &mut area,
+            &self.icons,
+            &mut query,
+            "Find in titles and captions",
+            true,
+            width,
+        );
+        if query != self.ui.get_text_query().as_str() {
+            self.ui.set_text_query(query.into());
+        }
+        area.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let mut replace = self.ui.get_text_replace().to_string();
+            field(
+                ui,
+                &self.icons,
+                &mut replace,
+                "Replace with",
+                false,
+                width - 108.0,
+            );
+            if replace != self.ui.get_text_replace().as_str() {
+                self.ui.set_text_replace(replace.into());
+            }
+            let enabled = !self.ui.get_text_query().is_empty();
+            if Action::new("Replace All")
+                .hint("Replace in every title and caption, as one step")
+                .enabled(enabled)
+                .size(100.0, 28.0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("text.replace_all".into());
+            }
+        });
+    }
+
+    /// The lines that match the search, each with its kind and timecode.
+    fn text_lines(&self, ui: &mut Ui, list: Rect) {
+        let items = self.ui.get_text_items();
+        let query = self.ui.get_text_query();
+        let selected = self.ui.get_selected_text();
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical()
+            .id_salt("text-lines")
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if items.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "No text yet",
+                        "Titles and captions on the sequence appear here.",
+                    );
+                }
+                let mut shown = 0;
+                for (index, item) in items.iter().enumerate() {
+                    if !matches(&item.text, &query) {
+                        continue;
+                    }
+                    shown += 1;
+                    let index = i32::try_from(index).unwrap_or(-1);
+                    let (rect, response) = list_row(ui, 30.0, selected == index);
+                    let painter = ui.painter();
+                    let title = item.kind.as_str() == "Title";
+                    let badge = Rect::from_min_size(rect.min + vec2(8.0, 7.0), vec2(22.0, 16.0));
+                    painter.rect_filled(
+                        badge,
+                        3.0,
+                        if title {
+                            Color32::from_rgb(0x4f, 0x43, 0x6a)
+                        } else {
+                            theme::RAISED
+                        },
+                    );
+                    painter.text(
+                        badge.center(),
+                        Align2::CENTER_CENTER,
+                        if title { "T" } else { "CC" },
+                        theme::bold(9.0),
+                        theme::TEXT_STRONG,
+                    );
+                    text_elided(
+                        painter,
+                        rect.left() + 38.0,
+                        rect.center().y,
+                        &item.text,
+                        theme::font(12.0),
+                        theme::TEXT,
+                        rect.width() - 150.0,
+                    );
+                    painter.text(
+                        pos2(rect.right() - 10.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        item.timecode.as_str(),
+                        egui::FontId::monospace(11.0),
+                        theme::TEXT_DIM,
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::SelectableLabel,
+                            true,
+                            selected == index,
+                            item.text.as_str(),
+                        )
+                    });
+                    if response.clicked() {
+                        self.ui.set_selected_text(index);
+                        self.ui.invoke_command_invoked("text.select".into());
+                    }
+                }
+                if items.row_count() > 0 && shown == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        "No matches",
+                        theme::font(12.0),
+                        theme::TEXT_DIM,
+                    );
+                }
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    #[test]
+    fn the_search_ignores_case_and_an_empty_search_shows_everything() {
+        assert!(matches("Chapter One", "chapter"));
+        assert!(matches("anything", ""));
+        assert!(!matches("Intro", "outro"));
+    }
+}

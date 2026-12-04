@@ -29,6 +29,7 @@ mod property_list;
 pub(super) mod test_window;
 #[cfg(test)]
 mod tests;
+mod text_panel;
 mod textures;
 mod theme;
 mod timecode;
