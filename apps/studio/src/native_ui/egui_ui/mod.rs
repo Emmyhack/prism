@@ -31,6 +31,7 @@ pub(super) mod test_window;
 mod tests;
 mod textures;
 mod theme;
+mod timecode;
 pub(super) mod timeline;
 mod timeline_lanes;
 mod tools;

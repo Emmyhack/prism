@@ -72,10 +72,14 @@ impl ViewPreferences {
                 "Jobs",
                 "Scopes",
                 "Shortcuts",
+                "Timecode",
             ]
             .contains(&self.inspector_tab.as_str())
             || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
-            || !["Media", "Markers", "Info", "History", "Jobs"].contains(&self.browser_tab.as_str())
+            || ![
+                "Media", "Markers", "Captions", "Effects", "Metadata", "Info", "History", "Jobs",
+            ]
+            .contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
             || !(0..=2).contains(&self.media_sort)
@@ -235,6 +239,7 @@ mod tests {
             "Jobs",
             "Scopes",
             "Shortcuts",
+            "Timecode",
         ] {
             for section in ["Clip", "Title", "Source"] {
                 let view = ViewPreferences {
@@ -247,7 +252,9 @@ mod tests {
             }
         }
         // Keep in step with the Project group's tabs.
-        for tab in ["Media", "Markers", "Info", "History", "Jobs"] {
+        for tab in [
+            "Media", "Markers", "Captions", "Effects", "Metadata", "Info", "History", "Jobs",
+        ] {
             ViewPreferences {
                 browser_tab: tab.into(),
                 ..ViewPreferences::default()

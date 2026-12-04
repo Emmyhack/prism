@@ -1,0 +1,306 @@
+//! The Metadata panel's facts about the selected media: file, container,
+//! video and audio streams. The file is inspected once on a background
+//! thread when it is first selected and the result is cached by path, so a
+//! relinked file is inspected again.
+
+use super::{MetadataRow, NativeExportRuntime, PrismStudio, format_bytes, media_tool};
+use prism_media::{FfprobeInspector, MediaMetadata, StreamKind};
+use prism_timeline::RationalTime;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+
+type Inspection = Result<MediaMetadata, String>;
+
+/// Cached inspections by source path, and the one in progress.
+#[derive(Default)]
+pub(super) struct MetadataState {
+    cache: RefCell<BTreeMap<String, Inspection>>,
+    pending: RefCell<Option<(String, Receiver<Inspection>)>>,
+}
+
+fn row(label: &str, value: impl Into<String>) -> MetadataRow {
+    MetadataRow {
+        label: label.into(),
+        value: value.into().into(),
+        heading: false,
+    }
+}
+
+fn heading(label: &str) -> MetadataRow {
+    MetadataRow {
+        label: label.into(),
+        value: "".into(),
+        heading: true,
+    }
+}
+
+/// `count/scale` as a frame rate with up to three decimals, e.g. "29.97 fps".
+fn frames_per_second(rate: RationalTime) -> String {
+    let fps = rate.as_seconds_f64();
+    let text = format!("{fps:.3}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    format!("{text} fps")
+}
+
+/// The rows the Metadata panel shows for a file at `path` of `size` bytes.
+pub(super) fn metadata_rows(
+    path: &str,
+    size: Option<u64>,
+    inspection: Option<&Inspection>,
+) -> Vec<MetadataRow> {
+    let name = Path::new(path).file_name().map_or_else(
+        || path.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let mut rows = vec![heading("File"), row("Name", name), row("Location", path)];
+    rows.push(row(
+        "Size",
+        size.map_or_else(|| "Unavailable".to_owned(), format_bytes),
+    ));
+    let metadata = match inspection {
+        None => {
+            rows.push(row("Details", "Reading the file…"));
+            return rows;
+        }
+        Some(Err(error)) => {
+            rows.push(row("Details", format!("Could not read the file: {error}")));
+            return rows;
+        }
+        Some(Ok(metadata)) => metadata,
+    };
+    rows.push(row("Container", metadata.format_names.join(", ")));
+    if let Some(duration) = metadata.duration {
+        rows.push(row(
+            "Duration",
+            format!("{:.3} s", duration.as_seconds_f64()),
+        ));
+    }
+    for stream in &metadata.streams {
+        let codec = stream.codec.clone().unwrap_or_else(|| "unknown".to_owned());
+        match &stream.kind {
+            StreamKind::Video(video) => {
+                rows.push(heading("Video"));
+                rows.push(row("Codec", codec));
+                if let (Some(width), Some(height)) = (video.width, video.height) {
+                    rows.push(row("Frame size", format!("{width} × {height}")));
+                }
+                if let Some(rate) = video.nominal_frame_rate.or(video.average_frame_rate) {
+                    rows.push(row("Frame rate", frames_per_second(rate)));
+                }
+                if let Some(format) = &video.pixel_format {
+                    rows.push(row("Pixel format", format.clone()));
+                }
+                if let Some(primaries) = &video.color_primaries {
+                    rows.push(row("Colour primaries", primaries.clone()));
+                }
+                if let Some(transfer) = &video.color_transfer {
+                    rows.push(row("Transfer", transfer.clone()));
+                }
+                if let Some(space) = &video.color_space {
+                    rows.push(row("Colour matrix", space.clone()));
+                }
+                if let Some(degrees) = video.rotation_degrees.filter(|degrees| *degrees != 0) {
+                    rows.push(row("Rotation", format!("{degrees}°")));
+                }
+                if let Some(timecode) = &video.timecode {
+                    rows.push(row("Start timecode", timecode.clone()));
+                }
+            }
+            StreamKind::Audio(audio) => {
+                rows.push(heading("Audio"));
+                rows.push(row("Codec", codec));
+                if let Some(rate) = audio.sample_rate {
+                    rows.push(row("Sample rate", format!("{rate} Hz")));
+                }
+                let channels = match (audio.channels, &audio.channel_layout) {
+                    (Some(count), Some(layout)) => format!("{count} ({layout})"),
+                    (Some(count), None) => count.to_string(),
+                    (None, Some(layout)) => layout.clone(),
+                    (None, None) => "unknown".to_owned(),
+                };
+                rows.push(row("Channels", channels));
+            }
+            StreamKind::Other { .. } => {}
+        }
+    }
+    rows
+}
+
+impl NativeExportRuntime {
+    /// The selected media's source path, if any.
+    fn selected_media_path(&self, ui: &PrismStudio) -> Option<String> {
+        let index = usize::try_from(ui.get_selected_media_index()).ok()?;
+        let project = self.project.borrow();
+        let asset = project.as_ref()?.media.values().nth(index)?;
+        Some(asset.source_path.clone())
+    }
+
+    /// Shows the selected media's metadata, inspecting it in the background
+    /// the first time.
+    pub(super) fn request_metadata(&self, ui: &PrismStudio) {
+        let Some(path) = self.selected_media_path(ui) else {
+            ui.set_metadata_rows(super::toolkit::list(Vec::new()));
+            return;
+        };
+        let known = self.metadata.cache.borrow().contains_key(&path);
+        let waiting = self
+            .metadata
+            .pending
+            .borrow()
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending == path);
+        if !known && !waiting {
+            let (sender, receiver) = mpsc::channel();
+            let probe_path = path.clone();
+            std::thread::spawn(move || {
+                let result = FfprobeInspector::new(media_tool("ffprobe"))
+                    .inspect(Path::new(&probe_path))
+                    .map_err(|error| error.to_string());
+                let _ = sender.send(result);
+            });
+            *self.metadata.pending.borrow_mut() = Some((path.clone(), receiver));
+        }
+        self.show_metadata(ui, &path);
+    }
+
+    /// Takes a finished inspection and refreshes the panel.
+    pub(super) fn poll_metadata(&self, ui: &PrismStudio) {
+        let finished = {
+            let pending = self.metadata.pending.borrow();
+            let Some((path, receiver)) = pending.as_ref() else {
+                return;
+            };
+            match receiver.try_recv() {
+                Ok(result) => Some((path.clone(), result)),
+                Err(TryRecvError::Disconnected) => {
+                    Some((path.clone(), Err("inspection stopped".to_owned())))
+                }
+                Err(TryRecvError::Empty) => None,
+            }
+        };
+        if let Some((path, result)) = finished {
+            self.metadata.pending.borrow_mut().take();
+            self.metadata
+                .cache
+                .borrow_mut()
+                .insert(path.clone(), result);
+            if self.selected_media_path(ui).as_deref() == Some(path.as_str()) {
+                self.show_metadata(ui, &path);
+            }
+        }
+    }
+
+    fn show_metadata(&self, ui: &PrismStudio, path: &str) {
+        let size = std::fs::metadata(path).ok().map(|file| file.len());
+        let cache = self.metadata.cache.borrow();
+        ui.set_metadata_rows(super::toolkit::list(metadata_rows(
+            path,
+            size,
+            cache.get(path),
+        )));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{frames_per_second, metadata_rows};
+    use prism_media::{
+        AudioMetadata, FrameRateEvidence, MediaMetadata, StreamKind, StreamMetadata, VideoMetadata,
+    };
+    use prism_timeline::RationalTime;
+
+    #[test]
+    fn rows_describe_the_file_and_each_stream() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(
+            frames_per_second(RationalTime::new(30_000, 1_001)?),
+            "29.97 fps"
+        );
+        assert_eq!(frames_per_second(RationalTime::new(25, 1)?), "25 fps");
+        let metadata = MediaMetadata {
+            format_names: vec!["mov".to_owned(), "mp4".to_owned()],
+            duration: Some(RationalTime::new(3, 2)?),
+            streams: vec![
+                StreamMetadata {
+                    index: 0,
+                    codec: Some("h264".to_owned()),
+                    time_base: None,
+                    kind: StreamKind::Video(VideoMetadata {
+                        width: Some(1920),
+                        height: Some(1080),
+                        pixel_format: Some("yuv420p".to_owned()),
+                        nominal_frame_rate: Some(RationalTime::new(30_000, 1_001)?),
+                        average_frame_rate: None,
+                        frame_rate_evidence: FrameRateEvidence::Unknown,
+                        color_primaries: None,
+                        color_transfer: None,
+                        color_space: None,
+                        rotation_degrees: None,
+                        timecode: Some("01:00:00:00".to_owned()),
+                    }),
+                },
+                StreamMetadata {
+                    index: 1,
+                    codec: Some("aac".to_owned()),
+                    time_base: None,
+                    kind: StreamKind::Audio(AudioMetadata {
+                        sample_rate: Some(48_000),
+                        channels: Some(2),
+                        channel_layout: Some("stereo".to_owned()),
+                    }),
+                },
+            ],
+        };
+        let rows = metadata_rows("/footage/interview.mp4", Some(2_048), Some(&Ok(metadata)));
+        let find = |label: &str| {
+            rows.iter()
+                .find(|row| row.label.as_str() == label)
+                .map(|row| row.value.to_string())
+        };
+        assert_eq!(find("Name").as_deref(), Some("interview.mp4"));
+        assert_eq!(find("Frame size").as_deref(), Some("1920 × 1080"));
+        assert_eq!(find("Frame rate").as_deref(), Some("29.97 fps"));
+        assert_eq!(find("Channels").as_deref(), Some("2 (stereo)"));
+        assert_eq!(find("Start timecode").as_deref(), Some("01:00:00:00"));
+        assert_eq!(find("Sample rate").as_deref(), Some("48000 Hz"));
+        assert_eq!(
+            rows.iter().filter(|row| row.heading).count(),
+            3,
+            "File, Video, Audio"
+        );
+        let reading = metadata_rows("/footage/interview.mp4", None, None);
+        assert_eq!(
+            reading.last().map(|row| row.value.to_string()).as_deref(),
+            Some("Reading the file…")
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires PRISM_FFPROBE"]
+    fn a_real_file_is_described_from_its_inspection() -> Result<(), Box<dyn std::error::Error>> {
+        let ffprobe = std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?;
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/media/av-ntsc-48k.mp4");
+        let inspection = prism_media::FfprobeInspector::new(std::path::PathBuf::from(ffprobe))
+            .inspect(&fixture)
+            .map_err(|error| error.to_string());
+        let path = fixture.display().to_string();
+        let size = std::fs::metadata(&fixture)?.len();
+        let rows = metadata_rows(&path, Some(size), Some(&inspection));
+        let find = |label: &str| {
+            rows.iter()
+                .find(|row| row.label.as_str() == label)
+                .map(|row| row.value.to_string())
+        };
+        assert_eq!(find("Name").as_deref(), Some("av-ntsc-48k.mp4"));
+        assert!(
+            find("Frame size").is_some_and(|size| size.contains(" × ")),
+            "{rows:?}"
+        );
+        assert_eq!(find("Frame rate").as_deref(), Some("29.97 fps"), "{rows:?}");
+        assert_eq!(find("Sample rate").as_deref(), Some("48000 Hz"), "{rows:?}");
+        Ok(())
+    }
+}

@@ -547,6 +547,7 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     ui.on_media_selected(move |index| {
         if let Some(ui) = weak.upgrade() {
             handler.select_media(&ui, index);
+            handler.request_metadata(&ui);
             ui.set_inspector_section("Source".into());
         }
     });

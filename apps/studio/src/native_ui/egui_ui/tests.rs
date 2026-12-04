@@ -792,3 +792,24 @@ fn a_marker_colour_swatch_colours_the_selected_marker() -> TestResult {
     assert_eq!(commands.borrow().as_slice(), ["marker.color.6"]);
     Ok(())
 }
+
+#[test]
+fn the_timecode_panel_shows_program_and_source_timecodes() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Timecode".into());
+    studio.ui.set_timecode("00:00:12:05".into());
+    studio.ui.set_sequence_in_label("00:00:02:00".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "TIMECODE");
+    // The large Program timecode is drawn in the accent text colour.
+    let accent = image
+        .pixels
+        .iter()
+        .filter(|pixel| **pixel == theme::ACCENT_TEXT)
+        .count();
+    assert!(accent > 500, "{accent} accent pixels");
+    Ok(())
+}

@@ -120,6 +120,11 @@ impl Studio {
                 hint: "Video effects to apply to clips",
             },
             Tab {
+                id: "Metadata",
+                label: "Metadata".into(),
+                hint: "File, video and audio details of the selected media",
+            },
+            Tab {
                 id: "Info",
                 label: "Info".into(),
                 hint: "Project details",
@@ -153,6 +158,7 @@ impl Studio {
             "Markers" => self.markers_list(&mut panel, body),
             "Captions" => self.captions_list(&mut panel, body),
             "Effects" => self.effects_browser(&mut panel, body),
+            "Metadata" => self.metadata_panel(&mut panel, body),
             "Info" => self.project_info(&mut panel, body),
             "History" => self.history_list(&mut panel, body),
             _ => self.jobs(&mut panel, body),

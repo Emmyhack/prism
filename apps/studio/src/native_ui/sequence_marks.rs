@@ -169,5 +169,16 @@ impl NativeExportRuntime {
         };
         ui.set_sequence_in_ratio(ratio(self.sequence_in.get()));
         ui.set_sequence_out_ratio(ratio(self.sequence_out.get()));
+        // Timecodes for the Timecode panel; "—" when unmarked.
+        let label = |time: Option<RationalTime>| {
+            time.map_or_else(|| "—".to_owned(), |time| self.display_timecode(time))
+        };
+        ui.set_sequence_in_label(label(self.sequence_in.get()).into());
+        ui.set_sequence_out_label(label(self.sequence_out.get()).into());
+        let range = self
+            .marked_range()
+            .ok()
+            .and_then(|(start, end)| end.checked_sub(start).ok());
+        ui.set_sequence_range_label(label(range).into());
     }
 }

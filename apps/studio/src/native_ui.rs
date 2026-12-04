@@ -1266,6 +1266,7 @@ mod launcher;
 mod link_edits;
 mod marker_colors_ui;
 mod marker_navigation;
+mod metadata;
 mod mix_playback;
 mod mixer;
 mod paste_attributes;

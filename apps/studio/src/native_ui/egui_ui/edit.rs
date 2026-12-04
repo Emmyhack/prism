@@ -74,7 +74,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
     if inspector_open
         && matches!(
             inspector_tab,
-            "Properties" | "Mixer" | "Scopes" | "Shortcuts"
+            "Properties" | "Mixer" | "Scopes" | "Timecode" | "Shortcuts"
         )
     {
         inspector_tab
@@ -148,6 +148,11 @@ impl Studio {
                 label: "Scopes".into(),
                 hint: "Program brightness and colour",
             },
+            Tab {
+                id: "Timecode",
+                label: "Timecode".into(),
+                hint: "Program and Source timecodes in large type",
+            },
         ];
         if upper == "Shortcuts" {
             tabs.push(Tab {
@@ -179,6 +184,7 @@ impl Studio {
             "Properties" => self.effect_controls(ui, body),
             "Mixer" => self.mixer(ui, body),
             "Scopes" => self.scopes(ui, body),
+            "Timecode" => self.timecode_panel(ui, body),
             _ => self.shortcuts(ui, body),
         }
     }
@@ -397,5 +403,6 @@ mod tests {
         assert_eq!(upper_panel(true, "Mixer"), "Mixer");
         assert_eq!(upper_panel(false, "Mixer"), "Source");
         assert_eq!(upper_panel(true, "History"), "Source");
+        assert_eq!(upper_panel(true, "Timecode"), "Timecode");
     }
 }
