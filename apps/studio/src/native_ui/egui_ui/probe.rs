@@ -11,6 +11,14 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The Program monitor group.
     pub(in crate::native_ui) program: Option<Rect>,
     pub(super) program_compare: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_editor: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_apply: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_hide_first: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_move_first: Option<Rect>,
     pub(super) source_compare: Option<Rect>,
     pub(super) source_picture: Option<Rect>,
     pub(super) program_image: Option<Rect>,

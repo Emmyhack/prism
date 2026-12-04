@@ -145,6 +145,7 @@ struct Properties {
     inspector_open: RefCell<bool>,
     show_safe_guides: RefCell<bool>,
     program_loop: RefCell<bool>,
+    program_buttons: RefCell<Option<Vec<String>>>,
     playback_resolution: RefCell<super::playback_resolution::PlaybackResolution>,
     active_tool: RefCell<SharedString>,
     snap_enabled: RefCell<bool>,
@@ -433,6 +434,7 @@ impl PrismStudio {
                 inspector_open: RefCell::new(true),
                 show_safe_guides: RefCell::new(false),
                 program_loop: RefCell::new(false),
+                program_buttons: RefCell::new(None),
                 playback_resolution: RefCell::new(super::playback_resolution::PlaybackResolution::Full),
                 active_tool: RefCell::new(SharedString::from("V")),
                 snap_enabled: RefCell::new(true),
@@ -793,6 +795,8 @@ impl PrismStudio {
     pub fn set_inspector_open(&self, value: bool) { *self.0.properties.inspector_open.borrow_mut() = value; }
     pub(super) fn get_playback_resolution(&self) -> super::playback_resolution::PlaybackResolution { *self.0.properties.playback_resolution.borrow() }
     pub(super) fn set_playback_resolution(&self, value: super::playback_resolution::PlaybackResolution) { *self.0.properties.playback_resolution.borrow_mut() = value; }
+    pub(super) fn get_program_buttons(&self) -> Option<Vec<String>> { self.0.properties.program_buttons.borrow().clone() }
+    pub(super) fn set_program_buttons(&self, value: Option<Vec<String>>) { *self.0.properties.program_buttons.borrow_mut() = value; }
     pub fn get_program_loop(&self) -> bool { *self.0.properties.program_loop.borrow() }
     pub fn set_program_loop(&self, value: bool) { *self.0.properties.program_loop.borrow_mut() = value; }
     pub fn get_show_safe_guides(&self) -> bool { self.0.properties.show_safe_guides.borrow().clone() }

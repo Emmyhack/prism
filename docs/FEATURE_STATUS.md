@@ -94,3 +94,8 @@ Source Compare holds a frame of the loaded media beside the live Source
 picture. Set Reference captures a new frame from the same clip. Switching
 media or closing the comparison clears the held Source frame. Source and
 Program keep separate references.
+
+Program’s Buttons menu opens the Button Editor for the transport. Show,
+hide or move buttons, then Apply to update the transport. Reset restores
+the standard arrangement. Save Layout keeps the arrangement with the
+project's view preferences.

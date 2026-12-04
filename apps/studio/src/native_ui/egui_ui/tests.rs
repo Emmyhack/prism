@@ -748,6 +748,41 @@ fn source_comparison_keeps_a_reference_until_the_clip_changes() -> TestResult {
 }
 
 #[test]
+fn program_button_editor_reorders_and_hides_transport_buttons() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let point = |rect: Option<egui::Rect>| {
+        rect.map(|rect| rect.center())
+            .ok_or("missing button editor control")
+    };
+    let open = point(studio.probe.borrow().program_button_editor)?;
+    click(&mut screen, &studio, open.x, open.y - MENU)?;
+    let down = point(studio.probe.borrow().program_button_move_first)?;
+    click(&mut screen, &studio, down.x, down.y - MENU)?;
+    let hide = point(studio.probe.borrow().program_button_hide_first)?;
+    click(&mut screen, &studio, hide.x, hide.y - MENU)?;
+    assert!(
+        studio.ui.get_program_buttons().is_none(),
+        "draft stays separate until applied"
+    );
+    let apply = point(studio.probe.borrow().program_button_apply)?;
+    click(&mut screen, &studio, apply.x, apply.y - MENU)?;
+    let saved = studio
+        .ui
+        .get_program_buttons()
+        .ok_or("custom layout missing")?;
+    assert_eq!(
+        saved.first().map(String::as_str),
+        Some("timeline.add_marker")
+    );
+    assert!(!saved.iter().any(|button| button == "sequence.mark_in"));
+    assert!(crate::native_ui::program_toolbar::valid_layout(&saved));
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

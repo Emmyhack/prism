@@ -9,97 +9,6 @@ use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-/// One transport button: width, label, icon, hint, command; `None` is a
-/// 10-point gap.
-type Button = Option<(f32, &'static str, &'static str, &'static str, &'static str)>;
-
-/// The Program transport: marks, navigation and play, then range edits,
-/// Export Frame and Safe Margins.
-fn transport_buttons(playing: bool) -> [Button; 14] {
-    [
-        Some((
-            28.0,
-            "Add Marker",
-            "marker",
-            "Add Marker · M",
-            "timeline.add_marker",
-        )),
-        Some((
-            28.0,
-            "Mark In",
-            "mark-in",
-            "Mark sequence In · I with Program or the Timeline focused",
-            "sequence.mark_in",
-        )),
-        Some((
-            28.0,
-            "Mark Out",
-            "mark-out",
-            "Mark sequence Out · O with Program or the Timeline focused",
-            "sequence.mark_out",
-        )),
-        None,
-        Some((
-            28.0,
-            "Go to Previous Edit",
-            "previous-edit",
-            "Go to Previous Edit · Up Arrow",
-            "playback.previous_edit",
-        )),
-        Some((
-            28.0,
-            "Step Back 1 Frame",
-            "previous-frame",
-            "Step Back 1 Frame · Left Arrow",
-            "playback.step_backward",
-        )),
-        Some((
-            32.0,
-            if playing { "Stop" } else { "Play" },
-            if playing { "stop" } else { "play" },
-            "Play/Stop · Space",
-            "playback.play_pause",
-        )),
-        Some((
-            28.0,
-            "Step Forward 1 Frame",
-            "next-frame",
-            "Step Forward 1 Frame · Right Arrow",
-            "playback.step_forward",
-        )),
-        Some((
-            28.0,
-            "Go to Next Edit",
-            "next-edit",
-            "Go to Next Edit · Down Arrow",
-            "playback.next_edit",
-        )),
-        None,
-        Some((
-            28.0,
-            "Lift",
-            "lift",
-            "Lift: remove the marked range, leaving a gap · ;",
-            "sequence.lift",
-        )),
-        Some((
-            28.0,
-            "Extract",
-            "extract",
-            "Extract: remove the marked range and close the gap · '",
-            "sequence.extract",
-        )),
-        Some((
-            28.0,
-            "Export Frame",
-            "camera",
-            "Export Frame: save the frame at the playhead as a PNG",
-            "program.export_frame",
-        )),
-        Some((28.0, "Safe Margins", "safe-guides", "Safe Margins", "")),
-    ]
-}
-
 impl Studio {
     pub(super) fn program_monitor(&self, ui: &mut Ui, body: Rect) {
         let transport = Rect::from_min_max(pos2(body.left(), body.bottom() - 34.0), body.max);
@@ -156,7 +65,7 @@ impl Studio {
 
     fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
         use crate::native_ui::playback_resolution::PlaybackResolution;
-        let settings = Rect::from_center_size(times.center(), vec2(244.0, 22.0));
+        let settings = Rect::from_center_size(times.center(), vec2(316.0, 22.0));
         let loop_button = Rect::from_min_size(settings.min, vec2(48.0, settings.height()));
         if Action::new("Loop")
             .hint("Loop forward playback between sequence marks or repeat the whole sequence")
@@ -181,8 +90,15 @@ impl Studio {
             pos2(resolution_rect.right() + 8.0, settings.top()),
             vec2(60.0, settings.height()),
         );
-        let compare_rect =
-            Rect::from_min_max(pos2(zoom_rect.right() + 8.0, settings.top()), settings.max);
+        let compare_rect = Rect::from_min_size(
+            pos2(zoom_rect.right() + 8.0, settings.top()),
+            vec2(68.0, settings.height()),
+        );
+        let buttons_rect = Rect::from_min_max(
+            pos2(compare_rect.right() + 4.0, settings.top()),
+            settings.max,
+        );
+        self.program_button_editor(ui, buttons_rect);
         self.program_compare_button(ui, compare_rect);
         ui.scope_builder(egui::UiBuilder::new().max_rect(resolution_rect), |ui| {
             egui::ComboBox::from_id_salt("program-playback-resolution")
@@ -285,7 +201,8 @@ impl Studio {
 
     fn program_transport(&self, ui: &mut Ui, rect: Rect, has_clips: bool, marked: bool) {
         let playing = self.ui.get_playing();
-        let buttons = transport_buttons(playing);
+        let layout = self.ui.get_program_buttons();
+        let buttons = crate::native_ui::program_toolbar::slots(playing, layout.as_deref());
         let total: f32 = buttons
             .iter()
             .map(|button| button.map_or(10.0, |button| button.0 + 2.0))
@@ -299,7 +216,7 @@ impl Studio {
             };
             let slot = Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(width, 28.0));
             x += width + 2.0;
-            let safe = label == "Safe Margins";
+            let safe = command == "view.safe_margins";
             let enabled = match command {
                 "sequence.lift" | "sequence.extract" => marked,
                 _ => safe || has_clips,
