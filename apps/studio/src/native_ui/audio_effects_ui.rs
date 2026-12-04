@@ -123,6 +123,16 @@ impl NativeExportRuntime {
         drop_target: Option<i32>,
     ) -> Result<(), String> {
         let kind = *AUDIO_EFFECTS.get(index).ok_or("Unknown effect")?;
+        self.apply_audio_stack(ui, kind.name(), &[AudioEffect::new(kind)], drop_target)
+    }
+
+    pub(super) fn apply_audio_stack(
+        &self,
+        ui: &PrismStudio,
+        name: &str,
+        stack: &[AudioEffect],
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
         let (commands, count) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -149,19 +159,19 @@ impl NativeExportRuntime {
                 .iter()
                 .map(|clip| {
                     let mut effects = project.clip_audio_effects(clip.clip_id).to_vec();
-                    effects.push(AudioEffect::new(kind));
+                    effects.extend_from_slice(stack);
                     set(sequence_id, *clip, effects)
                 })
                 .collect();
             (commands, targets.len())
         };
-        self.commit_commands(ui, commands, &format!("Apply {}", kind.name()))?;
+        self.commit_commands(ui, commands, &format!("Apply {name}"))?;
         self.update_inspector(ui);
         ui.set_feedback(
             if count == 1 {
-                format!("Applied {}", kind.name())
+                format!("Applied {name}")
             } else {
-                format!("Applied {} to {count} clips", kind.name())
+                format!("Applied {name} to {count} clips")
             }
             .into(),
         );
@@ -176,7 +186,7 @@ impl NativeExportRuntime {
         action: &str,
         index: usize,
     ) -> Result<(), String> {
-        let (command, label, feedback) = {
+        let (commands, label, feedback) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let mut effects = project.clip_audio_effects(clip.clip_id).to_vec();
@@ -209,9 +219,17 @@ impl NativeExportRuntime {
                 "up" | "down" => return Ok(()),
                 _ => return Err("Unknown effect action".to_owned()),
             };
-            (set(sequence_id, clip, effects), label, feedback)
+            let commands = super::effects_ui::remap_effect_keyframes(
+                project,
+                sequence_id,
+                clip,
+                action,
+                index,
+                set(sequence_id, clip, effects),
+            );
+            (commands, label, feedback)
         };
-        self.commit(ui, command, label)?;
+        self.commit_commands(ui, commands, label)?;
         self.update_inspector(ui);
         ui.set_feedback(feedback.into());
         Ok(())

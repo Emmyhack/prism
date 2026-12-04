@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -244,6 +244,10 @@ test("emits clip marker operations", () => {
   assert.deepEqual(deleteClipMarker({ markerId: "m1" }), { type: "deleteClipMarker", markerId: "m1" });
   assert.deepEqual(setMarkerColor({ markerId: "m1", color: "green" }), { type: "setMarkerColor", markerId: "m1", color: "green" });
   assert.throws(() => setMarkerColor({ markerId: "m1", color: "orange" }), RangeError);
+  assert.deepEqual(setMarkerDuration({ markerId: "m1", duration: new RationalTime(3, 2) }), {
+    type: "setMarkerDuration", markerId: "m1", duration: { value: 3, timescale: 2 }
+  });
+  assert.throws(() => setMarkerDuration({ markerId: "m1", duration: new RationalTime(-1, 2) }), RangeError);
 });
 
 test("emits frame hold and its release", () => {

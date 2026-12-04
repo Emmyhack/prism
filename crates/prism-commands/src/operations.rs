@@ -1031,8 +1031,7 @@ pub(super) fn set_clip_keyframe(
         AnimatedProperty::AudioGain => kind == TrackKind::Audio,
         // An effect keyframe needs that effect and setting, and a value in range.
         AnimatedProperty::Effect { effect, setting } => {
-            kind == TrackKind::Video
-                && project.effect_keyframe_fits(clip_id, effect, setting, keyframe.value)
+            project.effect_keyframe_fits(clip_id, effect, setting, keyframe.value)
         }
         _ => kind == TrackKind::Video,
     };

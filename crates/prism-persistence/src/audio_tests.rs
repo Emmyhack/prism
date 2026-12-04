@@ -164,7 +164,7 @@ fn migrates_v13_project_to_neutral_audio_controls() -> TestResult {
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert_eq!(migrated.audio(), &prism_project::ProjectAudio::default());
     Ok(())
 }
@@ -221,7 +221,7 @@ fn clip_speed_round_trips_and_v14_projects_play_at_normal_speed() -> TestResult 
     )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert_eq!(speed_of(&migrated), Some(prism_project::NORMAL_SPEED));
     Ok(())
 }
@@ -237,7 +237,7 @@ fn sync_lock_round_trips_and_v15_projects_keep_every_track_locked() -> TestResul
     connection.execute_batch("DROP TABLE track_sync_off; PRAGMA user_version = 15;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert!(migrated.is_sync_locked(track_id));
     Ok(())
 }
@@ -265,7 +265,7 @@ fn clip_markers_round_trip_and_v16_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE source_marker; PRAGMA user_version = 16;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert!(migrated.source_markers().is_empty());
     Ok(())
 }
@@ -323,7 +323,7 @@ fn frame_holds_round_trip_and_v17_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE clip_hold; PRAGMA user_version = 17;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert_eq!(migrated.clip_hold(clip_id), None);
     Ok(())
 }
@@ -356,7 +356,7 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE caption; PRAGMA user_version = 18;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert!(migrated.captions(sequence_id).is_empty());
     Ok(())
 }
@@ -383,11 +383,13 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
                 prism_project::ColorWheel {
                     hue: 210.5,
                     amount: 0.3,
+                    lightness: -0.25,
                 },
                 prism_project::ColorWheel::NEUTRAL,
                 prism_project::ColorWheel {
                     hue: 33.0,
                     amount: 0.125,
+                    lightness: 0.0,
                 },
             ],
         }),
@@ -457,7 +459,7 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
     connection.execute_batch("DROP TABLE clip_effect; PRAGMA user_version = 19;")?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert!(migrated.clip_effects(clip_id).is_empty());
     Ok(())
 }
@@ -516,6 +518,9 @@ fn marker_colours_round_trip_and_v20_projects_open_amber() -> TestResult {
     });
     project.set_marker_color(sequence_marker, MarkerColor::Green);
     project.set_marker_color(clip_marker, MarkerColor::Blue);
+    let duration = RationalTime::new(3, 2)?;
+    project.set_marker_duration(sequence_marker, duration);
+    project.set_marker_duration(clip_marker, duration);
     // A colour left behind by a deleted marker is not saved.
     project.set_marker_color(gone, MarkerColor::Red);
     let mut connection = Connection::open_in_memory()?;
@@ -526,12 +531,20 @@ fn marker_colours_round_trip_and_v20_projects_open_amber() -> TestResult {
     let loaded = load_from_connection(&connection)?;
     assert_eq!(loaded.marker_color(sequence_marker), MarkerColor::Green);
     assert_eq!(loaded.marker_color(clip_marker), MarkerColor::Blue);
-    // Recreate the v20 layout: no colour table; every marker is amber.
-    connection.execute_batch("DROP TABLE marker_color; PRAGMA user_version = 20;")?;
+    assert_eq!(loaded.marker_duration(sequence_marker), duration);
+    assert_eq!(loaded.marker_duration(clip_marker), duration);
+    // Recreate the v20 layout: point markers with the default colour.
+    connection.execute_batch(
+        "DROP TABLE marker_duration; DROP TABLE marker_color; PRAGMA user_version = 20;",
+    )?;
     let migrated = load_from_connection(&connection)?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 28);
+    assert_eq!(version, 31);
     assert_eq!(migrated.marker_color(sequence_marker), MarkerColor::Amber);
     assert!(migrated.marker_colors().is_empty());
+    assert_eq!(
+        migrated.marker_duration(sequence_marker),
+        RationalTime::ZERO
+    );
     Ok(())
 }

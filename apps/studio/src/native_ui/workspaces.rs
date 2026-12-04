@@ -90,7 +90,7 @@ pub(super) const PRESETS: [Preset; 8] = [
             "Captions and Graphics",
             "Editing",
             Some("Properties"),
-            "Text",
+            "Graphics",
             360.0,
         )
     },
@@ -145,6 +145,45 @@ fn apply_saved(ui: &PrismStudio, saved: &SavedWorkspace) {
     ui.set_program_scope_mode(saved.scope_mode);
 }
 
+fn merge_workspaces(
+    mut saved: Vec<SavedWorkspace>,
+    imported: Vec<SavedWorkspace>,
+) -> Result<Vec<SavedWorkspace>, String> {
+    if saved.len() + imported.len() > saved_workspaces::LIMIT {
+        return Err(format!(
+            "Up to {} workspaces can be saved. Delete a saved workspace before importing.",
+            saved_workspaces::LIMIT
+        ));
+    }
+    for mut workspace in imported {
+        let original_name = std::mem::take(&mut workspace.name);
+        let base = original_name.trim();
+        let in_use = |name: &str| {
+            PRESETS
+                .iter()
+                .any(|preset| preset.name.eq_ignore_ascii_case(name))
+                || saved
+                    .iter()
+                    .any(|saved| saved.name.eq_ignore_ascii_case(name))
+        };
+        if in_use(base) {
+            for number in 2.. {
+                let suffix = format!(" ({number})");
+                let prefix: String = base.chars().take(40 - suffix.len()).collect();
+                let candidate = format!("{prefix}{suffix}");
+                if !in_use(&candidate) {
+                    workspace.name = candidate;
+                    break;
+                }
+            }
+        } else {
+            base.clone_into(&mut workspace.name);
+        }
+        saved.push(workspace);
+    }
+    Ok(saved)
+}
+
 impl NativeExportRuntime {
     fn saved_workspaces(&self) -> Result<Vec<SavedWorkspace>, String> {
         match self.workspace_store.borrow().as_deref() {
@@ -181,6 +220,12 @@ impl NativeExportRuntime {
         if command == "workspace.save" {
             return self.save_workspace(ui);
         }
+        if command == "workspace.export" {
+            return Self::export_workspace(ui);
+        }
+        if command == "workspace.import" {
+            return self.import_workspaces(ui);
+        }
         if let Some(index) = index("workspace.saved.") {
             let saved = self.saved_workspaces()?;
             let saved = saved
@@ -202,6 +247,43 @@ impl NativeExportRuntime {
             return Ok(());
         }
         workspace_command(command, ui)
+    }
+
+    fn export_workspace(ui: &PrismStudio) -> Result<(), String> {
+        let name = ui.get_workspace_name();
+        let workspace = current(ui, &name);
+        if !workspace.is_valid() {
+            return Err("The current workspace cannot be exported".to_owned());
+        }
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Export Workspace")
+            .set_file_name("Workspace.prism-workspace.json")
+            .add_filter("Prism workspace", &["json"])
+            .save_file()
+        {
+            saved_workspaces::export(&path, &workspace).map_err(|error| error.to_string())?;
+            ui.set_feedback("Exported workspace".into());
+        }
+        Ok(())
+    }
+
+    fn import_workspaces(&self, ui: &PrismStudio) -> Result<(), String> {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Import Workspace")
+            .add_filter("Prism workspace", &["json"])
+            .pick_file()
+        else {
+            return Ok(());
+        };
+        let imported = saved_workspaces::load(&path).map_err(|error| error.to_string())?;
+        if imported.is_empty() {
+            return Err("The file contains no valid workspaces".to_owned());
+        }
+        let saved = merge_workspaces(self.saved_workspaces()?, imported)?;
+        self.store_workspaces(&saved)?;
+        self.refresh_saved_workspaces(ui);
+        ui.set_feedback("Imported workspace layouts".into());
+        Ok(())
     }
 
     fn store_workspaces(&self, saved: &[SavedWorkspace]) -> Result<(), String> {
@@ -303,7 +385,14 @@ mod tests {
             );
             assert!(preset.upper.is_none_or(|tab| matches!(
                 tab,
-                "Properties" | "Mixer" | "Colour" | "Scopes" | "Timecode" | "Shortcuts"
+                "Properties"
+                    | "Mixer"
+                    | "Colour"
+                    | "Scopes"
+                    | "Timecode"
+                    | "Reference"
+                    | "Clip Mixer"
+                    | "Shortcuts"
             )));
             assert!(matches!(
                 preset.browser,
@@ -311,6 +400,7 @@ mod tests {
                     | "Markers"
                     | "Captions"
                     | "Text"
+                    | "Graphics"
                     | "Effects"
                     | "Metadata"
                     | "Info"

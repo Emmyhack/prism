@@ -9,21 +9,22 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak as RcWeak};
 
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub duration: SharedString, pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectCatalogItem { pub index: i32, pub name: SharedString, pub detail: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectParam { pub label: SharedString, pub value: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub stereo_width: f32, pub invert_polarity: bool, pub limiter_db: Option<f32>, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag> }
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct TimelineKeyframe { pub ratio: f32, pub keyframe: prism_project::PropertyKeyframe }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TextItem { pub kind: SharedString, pub text: SharedString, pub timecode: SharedString, pub ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
-#[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub color: Color }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
+#[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub range: f32, pub color: Color }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub duration: SharedString, pub range: f32, pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32 }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub uses: i32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub uses: i32, pub log: prism_project::MediaLog }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32 }

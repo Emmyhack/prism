@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -355,6 +355,11 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(SetMarkerColor("m1", "green").as_dict(), {"type": "setMarkerColor", "markerId": "m1", "color": "green"})
         with self.assertRaises(ValueError):
             SetMarkerColor("m1", "orange").as_dict()
+        self.assertEqual(SetMarkerDuration("m1", RationalTime(3, 2)).as_dict(), {
+            "type": "setMarkerDuration", "markerId": "m1", "duration": {"value": 3, "timescale": 2},
+        })
+        with self.assertRaises(ValueError):
+            SetMarkerDuration("m1", RationalTime(-1, 2)).as_dict()
         with self.assertRaises(ValueError):
             AddClipMarker("m1", "media", RationalTime(0, 1), " ").as_dict()
         with self.assertRaises(ValueError):

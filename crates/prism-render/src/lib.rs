@@ -11,7 +11,9 @@ pub use clip_transform::{
     ClipTransformFilterError, ffmpeg_clip_transform_filter,
     ffmpeg_composited_clip_transform_filter, ffmpeg_timed_clip_transform_filter,
 };
-pub use effects::{ffmpeg_effect_filters, ffmpeg_preview_effect_filters};
+pub use effects::{
+    CubeLutKind, cube_lut_kind, ffmpeg_effect_filters, ffmpeg_preview_effect_filters,
+};
 pub use title::{TitleRenderError, render_titles, render_titles_rgba8};
 
 use prism_compositor::{

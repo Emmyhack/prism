@@ -235,6 +235,7 @@ fn colour_wheels_and_curves_change_exported_colour_and_tone() -> TestResult {
     let blue = prism_project::ColorWheel {
         hue: 240.0,
         amount: 0.6,
+        lightness: 0.0,
     };
     project.set_clip_effects(
         ids[1],
@@ -335,7 +336,14 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
         ids[2],
         vec![VideoEffect::new(VideoEffectKind::Lut { lut: mesh_id })],
     );
-    project.set_clip_effects(ids[3], Vec::new());
+    let one_d = looks.join("invert-1d.cube");
+    std::fs::write(&one_d, "LUT_1D_SIZE 2\n1 1 1\n0 0 0\n")?;
+    let one_d_id = prism_core::LutId::new();
+    project.set_lut_path(one_d_id, one_d.to_string_lossy().into_owned());
+    project.set_clip_effects(
+        ids[3],
+        vec![VideoEffect::new(VideoEffectKind::Lut { lut: one_d_id })],
+    );
     project.validate()?;
     let output = folder.join("lut.mp4");
     let request = SequenceMp4ExportRequest {
@@ -349,7 +357,7 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
     let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
     exporter.export_sequence_with_control(&project, sequence_id, &request, None, |_| {})?;
     let plain = mean_rgb(&ffmpeg, &output, 0.5)?;
-    for time in [1.5, 2.5] {
+    for time in [1.5, 2.5, 3.5] {
         let inverted = mean_rgb(&ffmpeg, &output, time)?;
         for (plain, inverted) in plain.iter().zip(inverted) {
             assert!(
@@ -445,7 +453,7 @@ fn a_keyframed_effect_setting_changes_over_the_exported_clip() -> TestResult {
     let media = folder.join("grey.mp4");
     let status = Command::new(&ffmpeg)
         .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
-        .arg("color=c=0xb0b0b0:s=320x180:r=30:d=1")
+        .arg("color=c=0xb0b0b0:s=320x180:r=30:d=2")
         .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
         .arg(&media)
         .status()?;
@@ -510,6 +518,67 @@ fn a_keyframed_effect_setting_changes_over_the_exported_clip() -> TestResult {
         start > middle + 10.0 && middle > end + 10.0,
         "the corner darkens as the vignette grows: {start} {middle} {end}"
     );
+    check_animated_dissolve(&mut project, sequence_id, &request, &ffmpeg, &ffprobe)?;
     let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+fn check_animated_dissolve(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    request: &SequenceMp4ExportRequest,
+    ffmpeg: &Path,
+    ffprobe: &Path,
+) -> TestResult {
+    use prism_project::{
+        AnimatedProperty, KeyframeInterpolation, PropertyKeyframe, Transition, TransitionAlignment,
+        TransitionKind,
+    };
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?;
+    let (outgoing_clip, incoming_clip) = (
+        sequence.tracks[0].clips[0].id,
+        sequence.tracks[0].clips[1].id,
+    );
+    sequence.tracks[0].clips[1].source_start = RationalTime::new(2, 5)?;
+    sequence.transitions.push(Transition {
+        id: prism_core::TransitionId::new(),
+        outgoing_clip,
+        incoming_clip,
+        duration: RationalTime::new(4, 5)?,
+        alignment: TransitionAlignment::Centered,
+        kind: TransitionKind::Dissolve,
+    });
+    project.set_clip_effects(
+        incoming_clip,
+        vec![VideoEffect::new(VideoEffectKind::Vignette { amount: 0.0 })],
+    );
+    project.set_clip_keyframes(
+        incoming_clip,
+        vec![PropertyKeyframe {
+            property: AnimatedProperty::Effect {
+                effect: 0,
+                setting: 0,
+            },
+            time: RationalTime::ZERO,
+            value: 1.0,
+            interpolation: KeyframeInterpolation::Hold,
+        }],
+    );
+    project.validate()?;
+    let output = request.output.with_file_name("dissolve.mp4");
+    let request = SequenceMp4ExportRequest {
+        output: output.clone(),
+        ..request.clone()
+    };
+    BasicMp4Exporter::new(ffmpeg, ffprobe).export_sequence(project, sequence_id, &request)?;
+    let early = corner(ffmpeg, &output, 0.62)?;
+    let late = corner(ffmpeg, &output, 1.28)?;
+    assert!(
+        early > late + 5.0 && mean_rgb(ffmpeg, &output, 1.28)?[1] > 20.0,
+        "animated sides should darken throughout the dissolve: {early} -> {late}"
+    );
     Ok(())
 }

@@ -299,6 +299,8 @@ impl Studio {
         let marked =
             self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
         let markers = self.ui.get_timeline_markers().row_count() > 0;
+        let clip_markers = self.ui.get_clip_markers().row_count() > 0;
+        let source_markers = self.ui.get_source_marker_ratios().row_count() > 0;
         let any_marker = self.ui.get_selected_marker_index() >= 0
             || self.ui.get_selected_clip_marker_index() >= 0;
         vec![
@@ -344,6 +346,26 @@ impl Studio {
                 "Go to Previous Marker",
                 markers,
                 C("playback.previous_marker"),
+            ),
+            item(
+                "Go to Next Clip Marker",
+                clip_markers,
+                C("playback.next_clip_marker"),
+            ),
+            item(
+                "Go to Previous Clip Marker",
+                clip_markers,
+                C("playback.previous_clip_marker"),
+            ),
+            item(
+                "Go to Next Source Marker",
+                source_markers,
+                C("source.next_marker"),
+            ),
+            item(
+                "Go to Previous Source Marker",
+                source_markers,
+                C("source.previous_marker"),
             ),
             item("Show Markers", true, Act::Browser("Markers")),
         ]
@@ -436,6 +458,12 @@ impl Studio {
             true,
             C("workspace.save_dialog"),
         ));
+        items.push(item("Import Workspace…", true, C("workspace.import")));
+        items.push(item(
+            "Export Current Workspace…",
+            true,
+            C("workspace.export"),
+        ));
         if saved.row_count() > 0 {
             items.push(Entry::Submenu(
                 "Delete Workspace",
@@ -476,7 +504,7 @@ impl Studio {
         }
         entries.push(S);
         // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 13] = [
+        let panels: [(&str, bool, Act); 16] = [
             (
                 "Project",
                 browser.as_str() == "Media",
@@ -489,6 +517,11 @@ impl Studio {
             ),
             ("Audio Track Mixer", panel("Mixer"), Act::Panel("Mixer")),
             (
+                "Audio Clip Mixer",
+                panel("Clip Mixer"),
+                Act::Panel("Clip Mixer"),
+            ),
+            (
                 "Effects",
                 browser.as_str() == "Effects",
                 Act::Browser("Effects"),
@@ -496,6 +529,11 @@ impl Studio {
             ("Colour", panel("Colour"), Act::Panel("Colour")),
             ("Scopes", panel("Scopes"), Act::Scopes),
             ("Timecode", panel("Timecode"), Act::Panel("Timecode")),
+            (
+                "Reference Monitor",
+                panel("Reference"),
+                Act::Panel("Reference"),
+            ),
             (
                 "Markers",
                 browser.as_str() == "Markers",
@@ -507,6 +545,11 @@ impl Studio {
                 Act::Browser("Metadata"),
             ),
             ("Text", browser.as_str() == "Text", Act::Browser("Text")),
+            (
+                "Graphics",
+                browser.as_str() == "Graphics",
+                Act::Browser("Graphics"),
+            ),
             ("Info", browser.as_str() == "Info", Act::Browser("Info")),
             (
                 "History",

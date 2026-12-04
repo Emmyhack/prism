@@ -136,6 +136,11 @@ pub enum Event {
         /// Updated marker.
         id: MarkerId,
     },
+    /// A sequence or source marker's duration changed.
+    MarkerDurationChanged {
+        /// Updated marker.
+        id: MarkerId,
+    },
     /// A clip's video effects changed.
     ClipEffectsChanged {
         /// Updated clip.

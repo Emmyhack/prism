@@ -79,6 +79,32 @@ fn drag_delta(ui: &Ui, response: &Response) -> Option<egui::Vec2> {
     Some(now - origin)
 }
 
+fn paint_clip_waveform(painter: &egui::Painter, rect: Rect, clip: &TimelineClipItem) {
+    let wave = Rect::from_min_max(
+        pos2(rect.left() + 1.0, rect.top() + 14.0),
+        pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+    );
+    let peaks: Vec<f32> = clip.waveform.iter().collect();
+    #[allow(clippy::cast_precision_loss)]
+    let pitch = wave.width() / peaks.len().max(1) as f32;
+    for (at, peak) in peaks.iter().enumerate() {
+        let height = (peak * (wave.height() - 2.0)).max(1.0);
+        #[allow(clippy::cast_precision_loss)]
+        let bar = Rect::from_center_size(
+            pos2(
+                wave.left() + at as f32 * pitch + pitch / 2.0,
+                wave.center().y,
+            ),
+            vec2((pitch - 1.0).max(1.0), height),
+        );
+        painter.rect_filled(
+            bar,
+            0.0,
+            Color32::from_rgba_unmultiplied(0x8b, 0xcb, 0xb8, 0xcc),
+        );
+    }
+}
+
 impl Studio {
     pub(super) fn lanes(&self, ui: &mut Ui, lanes: Rect, view: View, tracks: &[TrackItem]) {
         let painter = ui.painter().with_clip_rect(lanes);
@@ -387,31 +413,21 @@ impl Studio {
             StrokeKind::Inside,
         );
         if clip.audio {
-            let wave = Rect::from_min_max(
-                pos2(rect.left() + 1.0, rect.top() + 14.0),
-                pos2(rect.right() - 1.0, rect.bottom() - 1.0),
-            );
-            let peaks: Vec<f32> = clip.waveform.iter().collect();
-            #[allow(clippy::cast_precision_loss)]
-            let pitch = wave.width() / peaks.len().max(1) as f32;
-            for (at, peak) in peaks.iter().enumerate() {
-                let height = (peak * (wave.height() - 2.0)).max(1.0);
-                #[allow(clippy::cast_precision_loss)]
-                let bar = Rect::from_center_size(
-                    pos2(
-                        wave.left() + at as f32 * pitch + pitch / 2.0,
-                        wave.center().y,
-                    ),
-                    vec2((pitch - 1.0).max(1.0), height),
-                );
-                painter.rect_filled(
-                    bar,
-                    0.0,
-                    Color32::from_rgba_unmultiplied(0x8b, 0xcb, 0xb8, 0xcc),
-                );
-            }
+            paint_clip_waveform(&painter, rect, clip);
         }
         for flag in clip.markers.iter() {
+            if flag.range > 0.0 {
+                painter.line_segment(
+                    [
+                        pos2(rect.left() + flag.at * rect.width(), rect.top() + 5.0),
+                        pos2(
+                            rect.left() + (flag.at + flag.range).min(1.0) * rect.width(),
+                            rect.top() + 5.0,
+                        ),
+                    ],
+                    Stroke::new(2.0, theme::color(flag.color)),
+                );
+            }
             painter.rect_filled(
                 Rect::from_min_size(
                     pos2(rect.left() + flag.at * rect.width() - 3.0, rect.top()),
@@ -468,7 +484,84 @@ impl Studio {
                 );
             }
         }
+        if self.ui.get_selected_clip_index() == index && self.ui.get_active_tool() == "V" {
+            self.timeline_keyframes(ui, lanes, rect, index, clip);
+        }
         response.context_menu(|ui| self.clip_menu(ui, index, clip));
+    }
+
+    fn timeline_keyframes(
+        &self,
+        ui: &mut Ui,
+        lanes: Rect,
+        clip_rect: Rect,
+        index: i32,
+        clip: &TimelineClipItem,
+    ) {
+        let property = self.ui.get_keyframe_property();
+        let painter = ui.painter().with_clip_rect(lanes.intersect(clip_rect));
+        let y = clip_rect.bottom() - 6.0;
+        let keys: Vec<_> = clip
+            .keyframes
+            .iter()
+            .filter(|item| {
+                crate::native_ui::timeline_keyframes::property_id(item.keyframe.property)
+                    == property.as_str()
+            })
+            .collect();
+        if keys.is_empty() {
+            return;
+        }
+        painter.hline(clip_rect.x_range(), y, Stroke::new(1.0, theme::DIVIDER));
+        for (offset, item) in keys.iter().enumerate() {
+            let center = pos2(clip_rect.left() + item.ratio * clip_rect.width(), y);
+            let hit = Rect::from_center_size(center, vec2(12.0, 12.0)).intersect(lanes);
+            if !hit.is_positive() {
+                continue;
+            }
+            let response = ui
+                .interact(
+                    hit,
+                    ui.id().with(("timeline-key", index, offset)),
+                    Sense::click_and_drag(),
+                )
+                .on_hover_text(format!(
+                    "Keyframe · {}
+Drag to move",
+                    item.keyframe.value
+                ));
+            let radius = 4.0;
+            let delta = drag_delta(ui, &response);
+            let x = delta.map_or(center.x, |delta| {
+                (center.x + delta.x).clamp(clip_rect.left(), clip_rect.right())
+            });
+            let fill = if response.hovered() || response.dragged() {
+                theme::TEXT_STRONG
+            } else {
+                theme::ACCENT_TEXT
+            };
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    pos2(x, y - radius),
+                    pos2(x + radius, y),
+                    pos2(x, y + radius),
+                    pos2(x - radius, y),
+                ],
+                fill,
+                Stroke::new(1.0, theme::WELL),
+            ));
+            if response.clicked() || response.drag_stopped() {
+                let movement = response
+                    .drag_stopped()
+                    .then(|| (x - clip_rect.left()) / clip_rect.width());
+                if let Err(error) =
+                    self.runtime
+                        .use_timeline_keyframe(&self.ui, index, item.keyframe, movement)
+                {
+                    self.ui.set_feedback(error.into());
+                }
+            }
+        }
     }
 
     fn effect_drop(&self, ui: &mut Ui, rect: Rect, index: i32, clip: &TimelineClipItem) {

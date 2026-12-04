@@ -254,6 +254,13 @@ pub enum Command {
         /// The new file.
         source_path: String,
     },
+    /// Sets a marker range, or clears the range with zero.
+    SetMarkerDuration {
+        /// Marker to edit.
+        marker_id: MarkerId,
+        /// Non-negative marker duration.
+        duration: RationalTime,
+    },
     /// Sets a sequence or clip marker's colour.
     SetMarkerColor {
         /// Marker to colour.
@@ -880,6 +887,10 @@ impl CommandEngine {
                 project.set_media_log(id, log);
                 Ok(Event::MediaLogChanged { id })
             }
+            Command::SetMarkerDuration {
+                marker_id,
+                duration,
+            } => marker_colors::set_marker_duration(project, marker_id, duration),
             Command::SetMarkerColor { marker_id, color } => {
                 marker_colors::set_marker_color(project, marker_id, color)
             }

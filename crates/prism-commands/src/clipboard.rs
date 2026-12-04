@@ -368,6 +368,7 @@ fn place_clips(
         let length = timeline_length(clip)?;
         let fits_track = |key: &PropertyKeyframe| match key.property {
             AnimatedProperty::AudioGain => clip.track_kind == TrackKind::Audio,
+            AnimatedProperty::Effect { .. } => true,
             _ => clip.track_kind == TrackKind::Video,
         };
         if clip_end(placed).is_err()

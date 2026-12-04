@@ -74,6 +74,11 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
                     (format!("{name} amount"), 0.0, 1.0),
                 ]
             })
+            .chain(
+                WHEEL_NAMES
+                    .iter()
+                    .map(|name| (format!("{name} brightness"), -1.0, 1.0)),
+            )
             .collect(),
         VideoEffectKind::Curves { .. } => CURVE_NAMES
             .iter()
@@ -155,6 +160,7 @@ fn follow_effect_keyframes(
     project: &Project,
     sequence_id: SequenceId,
     clip: ClipRef,
+    stack: Command,
     moved: impl Fn(usize) -> Option<usize>,
 ) -> Vec<Command> {
     let mut deletes = Vec::new();
@@ -163,10 +169,8 @@ fn follow_effect_keyframes(
         let prism_project::AnimatedProperty::Effect { effect, setting } = keyframe.property else {
             continue;
         };
-        let Some(new) = moved(usize::from(effect)).and_then(|new| u8::try_from(new).ok()) else {
-            continue;
-        };
-        if new == effect {
+        let new = moved(usize::from(effect)).and_then(|new| u8::try_from(new).ok());
+        if new == Some(effect) {
             continue;
         }
         deletes.push(Command::DeleteClipKeyframe {
@@ -176,6 +180,7 @@ fn follow_effect_keyframes(
             property: keyframe.property,
             time: keyframe.time,
         });
+        let Some(new) = new else { continue };
         sets.push(Command::SetClipKeyframe {
             sequence_id,
             track_id: clip.track_id,
@@ -189,7 +194,26 @@ fn follow_effect_keyframes(
             interpolation: keyframe.interpolation,
         });
     }
-    deletes.into_iter().chain(sets).collect()
+    deletes.into_iter().chain([stack]).chain(sets).collect()
+}
+
+pub(super) fn remap_effect_keyframes(
+    project: &Project,
+    sequence_id: SequenceId,
+    clip: ClipRef,
+    action: &str,
+    index: usize,
+    stack: Command,
+) -> Vec<Command> {
+    follow_effect_keyframes(project, sequence_id, clip, stack, |old| match action {
+        "remove" if old == index => None,
+        "remove" if old > index => Some(old - 1),
+        "up" if old == index => Some(index - 1),
+        "up" if old + 1 == index => Some(index),
+        "down" if old == index => Some(index + 1),
+        "down" if old == index + 1 => Some(index),
+        _ => Some(old),
+    })
 }
 
 pub(super) fn first_sequence(project: &Project) -> Result<SequenceId, String> {
@@ -313,20 +337,14 @@ impl NativeExportRuntime {
                 "up" | "down" => return Ok(()),
                 _ => return Err("Unknown effect action".to_owned()),
             };
-            // Where each old stack position ends up (None: removed).
-            let moved = |old: usize| -> Option<usize> {
-                match action {
-                    "remove" if old == index => None,
-                    "remove" if old > index => Some(old - 1),
-                    "up" if old == index => Some(index - 1),
-                    "up" if old + 1 == index => Some(index),
-                    "down" if old == index => Some(index + 1),
-                    "down" if old == index + 1 => Some(index),
-                    _ => Some(old),
-                }
-            };
-            let mut commands = vec![set(sequence_id, clip, effects)];
-            commands.extend(follow_effect_keyframes(project, sequence_id, clip, moved));
+            let commands = remap_effect_keyframes(
+                project,
+                sequence_id,
+                clip,
+                action,
+                index,
+                set(sequence_id, clip, effects),
+            );
             (commands, label, feedback)
         };
         self.commit_commands(ui, commands, label)?;

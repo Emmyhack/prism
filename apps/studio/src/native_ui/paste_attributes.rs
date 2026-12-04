@@ -150,6 +150,7 @@ fn clip_commands(
     let own = project
         .clip_keyframes(clip_id)
         .iter()
+        .filter(|keyframe| applies_to(keyframe.property, kind))
         .map(|keyframe| {
             keyframe
                 .time

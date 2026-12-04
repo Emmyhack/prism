@@ -91,6 +91,23 @@ pub(super) fn list_frame(
     (header, list, editor, footer)
 }
 
+fn paint_log_columns(painter: &egui::Painter, rect: Rect, values: [&str; 4]) {
+    for ((x, width), value) in [(210.0, 130.0), (350.0, 60.0), (420.0, 45.0), (475.0, 145.0)]
+        .into_iter()
+        .zip(values)
+    {
+        text_elided(
+            painter,
+            rect.left() + x,
+            rect.center().y,
+            value.lines().next().unwrap_or_default(),
+            theme::font(11.0),
+            theme::TEXT_DIM,
+            width,
+        );
+    }
+}
+
 impl Studio {
     pub(super) fn project_group(&self, ui: &mut Ui, rect: Rect) {
         let project = if self.ui.get_has_project() {
@@ -98,7 +115,7 @@ impl Studio {
         } else {
             "Untitled".to_owned()
         };
-        let tabs = [
+        let mut tabs = vec![
             Tab {
                 id: "Media",
                 label: format!("Project: {project}"),
@@ -146,6 +163,13 @@ impl Studio {
             },
         ];
         let current = self.ui.get_browser_tab().to_string();
+        if current == "Graphics" {
+            tabs.push(Tab {
+                id: "Graphics",
+                label: "Graphics".into(),
+                hint: "Sequence title overlays",
+            });
+        }
         let (clicked, body) = panel_group(
             ui,
             rect,
@@ -162,6 +186,7 @@ impl Studio {
             "Media" => self.media_list(&mut panel, body),
             "Markers" => self.markers_list(&mut panel, body),
             "Captions" => self.captions_list(&mut panel, body),
+            "Graphics" => self.graphics_panel(&mut panel, body),
             "Text" => self.text_panel(&mut panel, body),
             "Effects" => self.effects_browser(&mut panel, body),
             "Metadata" => self.metadata_panel(&mut panel, body),
@@ -183,6 +208,13 @@ impl Studio {
             &format!("{} of {count} items", cards.row_count()),
             0.0,
         );
+        let logging_id = ui.id().with("project-log-columns");
+        if ui.data(|data| data.get_temp::<bool>(logging_id).unwrap_or(false)) {
+            let area = Rect::from_min_max(header.min, list.max);
+            self.logging_media_table(ui, area, &cards, logging_id);
+            self.media_footer(ui, footer);
+            return;
+        }
         let sort = self.ui.get_media_sort();
         let arrow = match sort {
             1 => "  ▲",
@@ -204,11 +236,16 @@ impl Studio {
             theme::font(11.0),
             theme::TEXT_DIM,
         );
-        if ui
+        let sort_header = ui
             .interact(header, ui.id().with("media-sort"), Sense::click())
-            .on_hover_text("Sort by name: A–Z, Z–A, or project order")
-            .clicked()
-        {
+            .on_hover_text("Sort by name. Right-click for log columns.");
+        sort_header.context_menu(|ui| {
+            if ui.button("Show Log Columns").clicked() {
+                ui.data_mut(|data| data.insert_temp(logging_id, true));
+                ui.close();
+            }
+        });
+        if sort_header.clicked() {
             self.ui.set_media_sort((sort + 1) % 3);
             self.ui.invoke_filter_changed();
         }
@@ -229,7 +266,7 @@ impl Studio {
                     );
                 }
                 for card in cards.iter() {
-                    self.media_row(ui, &card);
+                    self.media_row(ui, &card, false);
                 }
                 if count > 0 && cards.row_count() == 0 {
                     let (rect, _) =
@@ -323,7 +360,50 @@ impl Studio {
         }
     }
 
-    fn media_row(&self, ui: &mut Ui, card: &crate::native_ui::MediaCard) {
+    fn logging_media_table(
+        &self,
+        ui: &mut Ui,
+        area: Rect,
+        cards: &crate::native_ui::toolkit::ModelRc<crate::native_ui::MediaCard>,
+        logging_id: egui::Id,
+    ) {
+        let mut table = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        egui::ScrollArea::both()
+            .id_salt("project-logging")
+            .auto_shrink(false)
+            .show(&mut table, |ui| {
+                ui.set_min_width(690.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let (header, header_click) = ui.allocate_exact_size(
+                    vec2(ui.available_width().max(690.0), 22.0),
+                    Sense::click(),
+                );
+                column_header(ui, header, "Name", "Uses");
+                paint_log_columns(
+                    ui.painter(),
+                    header,
+                    ["Description", "Scene", "Take", "Notes"],
+                );
+                header_click.context_menu(|ui| {
+                    if ui.button("Hide Log Columns").clicked() {
+                        ui.data_mut(|data| data.insert_temp(logging_id, false));
+                        ui.close();
+                    }
+                });
+                if header_click.clicked() {
+                    self.ui.set_media_sort((self.ui.get_media_sort() + 1) % 3);
+                    self.ui.invoke_filter_changed();
+                }
+                if cards.row_count() == 0 {
+                    ui.label("No matching media");
+                }
+                for card in cards.iter() {
+                    self.media_row(ui, &card, true);
+                }
+            });
+    }
+
+    fn media_row(&self, ui: &mut Ui, card: &crate::native_ui::MediaCard, logging: bool) {
         let (rect, response) = list_row_sensing(
             ui,
             28.0,
@@ -358,8 +438,20 @@ impl Studio {
             &card.name,
             theme::font(12.0),
             colour,
-            rect.width() - 122.0,
+            if logging { 126.0 } else { rect.width() - 122.0 },
         );
+        if logging {
+            paint_log_columns(
+                &painter,
+                rect,
+                [
+                    &card.log.description,
+                    &card.log.scene,
+                    &card.log.take,
+                    &card.log.notes,
+                ],
+            );
+        }
         let uses = if card.offline {
             "Offline".to_owned()
         } else {
@@ -402,7 +494,8 @@ impl Studio {
         } else {
             0.0
         };
-        let editor = rename + swatches;
+        let duration_height = if swatches > 0.0 { 28.0 } else { 0.0 };
+        let editor = rename + swatches + duration_height;
         let summary = format!(
             "{} sequence · {} clip markers",
             markers.row_count(),
@@ -452,6 +545,7 @@ impl Studio {
                         theme::TEXT_DIM,
                     );
                     if response.clicked() {
+                        self.ui.set_selected_clip_marker_index(-1);
                         self.ui.set_selected_marker_index(index);
                         self.ui.set_marker_label(marker.label.clone());
                         self.ui.invoke_seek(marker.ratio);
@@ -476,7 +570,16 @@ impl Studio {
                 editor_rect.max,
             );
             self.marker_swatches(ui, row, current);
+            let duration_row = Rect::from_min_size(
+                row.min - vec2(0.0, duration_height),
+                vec2(row.width(), duration_height),
+            );
+            self.marker_duration_row(ui, duration_row, selected);
         }
+        self.add_marker_button(ui, footer);
+    }
+
+    fn add_marker_button(&self, ui: &mut Ui, footer: Rect) {
         let add = Rect::from_min_size(
             pos2(footer.right() - 32.0, footer.top() + 2.0),
             vec2(28.0, 28.0),
@@ -531,6 +634,7 @@ impl Studio {
                 theme::TEXT_DIM,
             );
             if response.clicked() {
+                self.ui.set_selected_marker_index(-1);
                 self.ui.set_selected_clip_marker_index(index);
                 self.ui.set_clip_marker_label(marker.label.clone());
                 self.ui.invoke_seek(marker.ratio);
@@ -545,6 +649,33 @@ impl Studio {
                 },
             );
         }
+    }
+
+    fn marker_duration_row(&self, ui: &mut Ui, row: Rect, selected: i32) {
+        let value = if let Ok(index) = usize::try_from(selected) {
+            self.ui
+                .get_timeline_markers()
+                .row_data(index)
+                .map(|marker| marker.duration)
+        } else {
+            usize::try_from(self.ui.get_selected_clip_marker_index())
+                .ok()
+                .and_then(|index| self.ui.get_clip_markers().row_data(index))
+                .map(|marker| marker.duration)
+        };
+        let Some(value) = value else { return };
+        let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink(4.0)));
+        edit.horizontal(|ui| {
+            ui.label("Duration (s)")
+                .on_hover_text("Zero makes a point marker");
+            let edit = super::property_list::value_field(ui, "marker-duration", &value, true);
+            if edit.accepted
+                && let Some(value) = edit.text
+                && let Err(error) = self.runtime.set_marker_duration(&self.ui, &value)
+            {
+                self.ui.set_feedback(error.into());
+            }
+        });
     }
 
     /// The colour of the selected sequence marker, or else of the selected

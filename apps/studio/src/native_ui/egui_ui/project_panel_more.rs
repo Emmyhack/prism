@@ -264,7 +264,7 @@ impl Studio {
             if Action::new("Apply Preset…")
                 .size(width, 28.0)
                 .quiet()
-                .hint("Add effects from a preset file to the selected video clips")
+                .hint("Add effects from a preset file to the selected clips of the matching kind")
                 .enabled(self.ui.get_has_project())
                 .show(ui, &self.icons)
                 .clicked()

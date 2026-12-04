@@ -272,6 +272,31 @@ fn audio_clip_effects_change_the_exported_mix() -> TestResult {
         (ratio - 10.0_f32.powf(-12.0 / 20.0)).abs() < 0.03,
         "a -12 dB bell on the tone gave an RMS ratio of {ratio}"
     );
+    let key = |time, value| Command::SetClipKeyframe {
+        sequence_id,
+        track_id,
+        clip_id,
+        property: prism_project::AnimatedProperty::Effect {
+            effect: 0,
+            setting: 1,
+        },
+        time,
+        value,
+        interpolation: prism_project::KeyframeInterpolation::Linear,
+    };
+    CommandEngine::execute_transaction(
+        &mut setup.project,
+        "Animate EQ",
+        vec![
+            key(RationalTime::ZERO, 0.0),
+            key(RationalTime::new(3, 10)?, -12.0),
+        ],
+    )?;
+    let (_, automated) = export(tools, &setup, &directory, "automated")?;
+    assert!(
+        automated > cut * 1.5 && automated < neutral * 0.8,
+        "automated EQ should sit between the static mixes: {cut}, {automated}, {neutral}"
+    );
     // Bypassed, the export is unchanged.
     CommandEngine::execute(
         &mut setup.project,

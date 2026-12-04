@@ -1,11 +1,13 @@
-//! Portable video effect presets. The file retains effect order, bypass flags
+//! Portable audio and video effect presets. The file retains effect order, bypass flags
 //! and the LUT references needed to apply the stack in another project.
 
-use super::effects_ui::{first_sequence, is_video};
+use super::effects_ui::first_sequence;
 use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_core::LutId;
-use prism_project::{MAX_CLIP_EFFECTS, Project, VideoEffect, VideoEffectKind};
-use prism_script::{LutDto, VideoEffectDto};
+use prism_project::{
+    AudioEffect, MAX_CLIP_AUDIO_EFFECTS, MAX_CLIP_EFFECTS, Project, VideoEffect, VideoEffectKind,
+};
+use prism_script::{AudioEffectDto, LutDto, VideoEffectDto};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
@@ -15,15 +17,19 @@ use std::path::Path;
 const MAX_PRESET_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct PresetFile {
     version: u32,
     effects: Vec<VideoEffectDto>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    audio_effects: Vec<AudioEffectDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     luts: Vec<LutDto>,
 }
 
 struct EffectPreset {
     effects: Vec<VideoEffect>,
+    audio_effects: Vec<AudioEffect>,
     luts: BTreeMap<LutId, String>,
 }
 
@@ -50,6 +56,7 @@ impl EffectPreset {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             effects: effects.to_vec(),
+            audio_effects: Vec::new(),
             luts,
         })
     }
@@ -64,23 +71,29 @@ impl EffectPreset {
         }
         let file: PresetFile = serde_json::from_slice(&bytes)
             .map_err(|error| format!("Could not read preset: {error}"))?;
-        if file.version != 1 {
+        if !matches!(file.version, 1 | 2) || (file.version == 1 && !file.audio_effects.is_empty()) {
             return Err("This preset file version is unsupported".to_owned());
         }
         let effects: Vec<VideoEffect> = file.effects.into_iter().map(Into::into).collect();
-        if effects.is_empty()
+        let audio_effects: Vec<AudioEffect> =
+            file.audio_effects.into_iter().map(Into::into).collect();
+        if effects.is_empty() == audio_effects.is_empty()
             || effects.len() > MAX_CLIP_EFFECTS
+            || audio_effects.len() > MAX_CLIP_AUDIO_EFFECTS
             || effects.iter().any(|effect| !effect.kind.is_valid())
+            || audio_effects.iter().any(|effect| !effect.kind.is_valid())
         {
             return Err("The preset contains an invalid effect stack".to_owned());
         }
+        let listed_luts = file.luts.len();
         let luts = file
             .luts
             .into_iter()
             .map(|lut| (LutId::from_uuid(lut.id), lut.source_path))
             .collect::<BTreeMap<_, _>>();
         let used = referenced_luts(&effects);
-        if luts.len() != used.len()
+        if luts.len() != listed_luts
+            || luts.len() != used.len()
             || used.iter().any(|id| {
                 luts.get(id)
                     .is_none_or(|path| path.trim().is_empty() || path.contains('\0'))
@@ -88,13 +101,18 @@ impl EffectPreset {
         {
             return Err("The preset has invalid LUT references".to_owned());
         }
-        Ok(Self { effects, luts })
+        Ok(Self {
+            effects,
+            audio_effects,
+            luts,
+        })
     }
 
     fn save(&self, path: &Path) -> Result<(), String> {
         let file = PresetFile {
-            version: 1,
+            version: if self.audio_effects.is_empty() { 1 } else { 2 },
             effects: self.effects.iter().copied().map(Into::into).collect(),
+            audio_effects: self.audio_effects.iter().copied().map(Into::into).collect(),
             luts: self
                 .luts
                 .iter()
@@ -130,13 +148,20 @@ impl NativeExportRuntime {
             let project = project.as_ref().ok_or("Open a project first")?;
             let sequence = first_sequence(project)?;
             let clip = selection::clip_at(project, ui.get_selected_clip_index())
-                .filter(|clip| is_video(project, sequence, *clip))
-                .ok_or("Select a video clip with effects")?;
+                .ok_or("Select a clip with effects")?;
             let effects = project.clip_effects(clip.clip_id);
-            if effects.is_empty() {
+            let audio_effects = project.clip_audio_effects(clip.clip_id);
+            if super::effects_ui::is_video(project, sequence, clip) && !effects.is_empty() {
+                EffectPreset::from_clip(project, effects)?
+            } else if !audio_effects.is_empty() {
+                EffectPreset {
+                    effects: Vec::new(),
+                    audio_effects: audio_effects.to_vec(),
+                    luts: BTreeMap::new(),
+                }
+            } else {
                 return Err("The selected clip has no effects to save".to_owned());
             }
-            EffectPreset::from_clip(project, effects)?
         };
         if let Some(path) = rfd::FileDialog::new()
             .set_title("Save Effect Preset")
@@ -161,7 +186,11 @@ impl NativeExportRuntime {
                 || "effect preset".to_owned(),
                 |name| name.to_string_lossy().into_owned(),
             );
-            self.apply_video_stack(ui, &name, &preset.effects, &preset.luts, None)?;
+            if preset.audio_effects.is_empty() {
+                self.apply_video_stack(ui, &name, &preset.effects, &preset.luts, None)?;
+            } else {
+                self.apply_audio_stack(ui, &name, &preset.audio_effects, None)?;
+            }
         }
         Ok(())
     }
@@ -183,6 +212,7 @@ mod tests {
                 },
                 VideoEffect::new(VideoEffectKind::Lut { lut }),
             ],
+            audio_effects: Vec::new(),
             luts: BTreeMap::from([(lut, "/looks/film.cube".to_owned())]),
         };
         preset.save(&path)?;
@@ -194,6 +224,36 @@ mod tests {
         fs::remove_file(&path)?;
         assert_eq!(loaded.effects, preset.effects);
         assert_eq!(loaded.luts, preset.luts);
+        Ok(())
+    }
+
+    #[test]
+    fn audio_preset_preserves_order_and_bypass() -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::AudioEffectKind;
+        let path = std::env::temp_dir().join(format!(
+            "prism-audio-preset-{}.json",
+            LutId::new().as_uuid()
+        ));
+        let preset = EffectPreset {
+            effects: Vec::new(),
+            audio_effects: vec![
+                AudioEffect::new(AudioEffectKind::HighPass { cutoff_hz: 120.0 }),
+                AudioEffect {
+                    enabled: false,
+                    kind: AudioEffectKind::Compressor {
+                        threshold_db: -24.0,
+                        ratio: 4.0,
+                        makeup_db: 1.0,
+                    },
+                },
+            ],
+            luts: BTreeMap::new(),
+        };
+        preset.save(&path)?;
+        let loaded = EffectPreset::load(&path)?;
+        fs::remove_file(path)?;
+        assert_eq!(loaded.audio_effects, preset.audio_effects);
+        assert!(loaded.effects.is_empty());
         Ok(())
     }
 }

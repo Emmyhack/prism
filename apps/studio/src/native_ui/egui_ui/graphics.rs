@@ -1,0 +1,58 @@
+use super::Studio;
+use egui::{Rect, Ui};
+
+impl Studio {
+    pub(super) fn graphics_panel(&self, ui: &mut Ui, body: Rect) {
+        let titles = self
+            .runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .map(|sequence| sequence.titles.clone())
+            .unwrap_or_default();
+        let selected = self.ui.get_selected_title_index();
+        let has_selection = usize::try_from(selected)
+            .ok()
+            .is_some_and(|index| index < titles.len());
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
+        ui.horizontal_wrapped(|ui| {
+            for (label, enabled, command) in [
+                ("Add Title", self.ui.get_has_project(), "timeline.add_title"),
+                ("Duplicate at Playhead", has_selection, "graphics.duplicate"),
+                ("Delete Title", has_selection, "timeline.delete_title"),
+            ] {
+                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                    self.ui.invoke_command_invoked(command.into());
+                }
+            }
+        });
+        ui.separator();
+        if titles.is_empty() {
+            ui.label("No titles in this sequence.");
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("graphics")
+            .show(&mut ui, |ui| {
+                for (index, title) in titles.iter().enumerate() {
+                    let Ok(index) = i32::try_from(index) else {
+                        break;
+                    };
+                    let time = self.runtime.display_timecode(title.start);
+                    let text = title.text.lines().next().unwrap_or_default();
+                    if ui
+                        .add(
+                            egui::Button::selectable(selected == index, format!("{time}  {text}"))
+                                .truncate(),
+                        )
+                        .on_hover_text(&title.text)
+                        .clicked()
+                    {
+                        self.runtime.show_graphic(&self.ui, index);
+                        self.runtime.stop_playback(&self.ui);
+                        self.runtime.seek_time(&self.ui, title.start);
+                    }
+                }
+            });
+    }
+}

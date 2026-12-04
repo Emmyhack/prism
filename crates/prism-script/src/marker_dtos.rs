@@ -137,3 +137,22 @@ impl MarkerColorChangeDto {
         }
     }
 }
+
+/// The `setMarkerDuration` operation for sequence and source markers.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkerDurationChangeDto {
+    /// Marker to resize.
+    pub marker_id: Uuid,
+    /// Exact duration. Zero restores a point marker.
+    pub duration: RationalTimeDto,
+}
+
+impl MarkerDurationChangeDto {
+    pub(super) fn into_command(self) -> Result<Command, ProtocolError> {
+        Ok(Command::SetMarkerDuration {
+            marker_id: MarkerId::from_uuid(self.marker_id),
+            duration: self.duration.try_into()?,
+        })
+    }
+}

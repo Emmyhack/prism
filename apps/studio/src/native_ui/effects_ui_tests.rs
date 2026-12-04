@@ -145,7 +145,7 @@ pub(super) fn colour(
     assert!(ui.get_colour_clip(), "a video clip is selected");
     assert_eq!(
         ui.get_colour_wheels().iter().collect::<Vec<f32>>(),
-        [0.0; 6]
+        [0.0; 9]
     );
 
     run(ui, "colour.set.wheels.0=240,1=0.3");
@@ -173,7 +173,7 @@ pub(super) fn colour(
     run(ui, "colour.reset.wheels");
     assert_eq!(
         ui.get_colour_wheels().iter().collect::<Vec<f32>>(),
-        [0.0; 6]
+        [0.0; 9]
     );
     assert_eq!(names(runtime).len(), 3, "reset keeps the effect, neutral");
     // Effect Controls shows the wheels' values as ordinary settings.
@@ -258,7 +258,7 @@ fn lut(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     runtime.relink_lut(ui, &moved)?;
     assert!(!ui.get_colour_lut_missing());
     assert_eq!(ui.get_colour_lut().as_str(), "moved.cube");
-    // A file that is not a 3D LUT is refused.
+    // A missing LUT is refused.
     assert!(runtime.use_lut(ui, &folder.join("nothing.cube")).is_err());
     ui.invoke_command_invoked("colour.lut.remove".into());
     assert_eq!(ui.get_colour_lut().as_str(), "");
@@ -379,9 +379,32 @@ pub(super) fn audio_effects(
     assert_eq!(ui.get_feedback(), "Ratio must be from 1 to 20");
     run(ui, "effect.toggle.1");
     assert!(!stack(runtime)[1].enabled);
-    run(ui, "effect.remove.0");
+    ui.set_keyframe_property("effect.0.0".into());
+    ui.set_keyframe_time("0".into());
+    ui.set_keyframe_value("400".into());
+    run(ui, "timeline.set_keyframe");
+    assert!(ui.get_feedback().contains("saved"), "{}", ui.get_feedback());
+    let keys = || {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.clip_keyframes(clip_id).to_vec())
+            .unwrap_or_default()
+    };
+    assert_eq!(keys().len(), 1);
+    run(ui, "effect.down.0");
+    assert_eq!(
+        keys()[0].property,
+        prism_project::AnimatedProperty::Effect {
+            effect: 1,
+            setting: 0
+        }
+    );
+    run(ui, "effect.remove.1");
+    assert!(keys().is_empty());
     assert_eq!(stack(runtime).len(), 1);
-    assert_eq!(runtime.undo.borrow().len(), depth + 5);
+    assert_eq!(runtime.undo.borrow().len(), depth + 7);
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
     }

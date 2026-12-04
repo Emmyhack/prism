@@ -739,6 +739,12 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         Ok(())
     };
     super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
+    let inspector = (ui.get_inspector_open(), ui.get_inspector_tab());
+    ui.set_inspector_open(true);
+    ui.set_inspector_tab("Clip Mixer".into());
+    window.draw("CLIP_MIXER")?;
+    ui.set_inspector_open(inspector.0);
+    ui.set_inspector_tab(inspector.1);
     super::familiarity_tests::exercise(&ui, &runtime, &window)?;
     runtime.add_title(&ui)?;
     assert_eq!(ui.get_inspector_section(), "Title");
@@ -783,6 +789,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     );
     runtime.apply_history(&ui, true)?;
     assert_eq!(ui.get_title_text(), "Edited in Studio");
+    exercise_graphics_panel(&ui, &runtime, &window)?;
     runtime.delete_title(&ui)?;
     assert_eq!(ui.get_title_count(), 0);
     assert_eq!(ui.get_selected_title_index(), -1);
@@ -1409,5 +1416,28 @@ fn thumbnail_preview_reuses_cache_before_decoding_source() -> Result<(), Box<dyn
         None
     );
     std::fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+fn exercise_graphics_panel(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let before = runtime.playhead.get();
+    runtime.seek_time(ui, RationalTime::ZERO);
+    runtime.duplicate_graphic(ui)?;
+    assert_eq!(ui.get_title_count(), 2);
+    assert_eq!(ui.get_selected_title_index(), 0);
+    assert_eq!(ui.get_title_text(), "Edited in Studio");
+    assert_eq!(ui.get_title_font_size(), "72");
+    let browser = ui.get_browser_tab();
+    ui.set_browser_tab("Graphics".into());
+    window.draw("GRAPHICS")?;
+    ui.set_browser_tab(browser);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(ui.get_title_count(), 1);
+    assert_eq!(ui.get_title_text(), "Edited in Studio");
+    runtime.seek_time(ui, before);
     Ok(())
 }

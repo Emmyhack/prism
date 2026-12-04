@@ -255,6 +255,19 @@ class SetMarkerColor:
 
 
 @dataclass(frozen=True)
+class SetMarkerDuration:
+    """Sets the duration of either kind of marker. Zero restores a point marker."""
+
+    marker_id: str
+    duration: RationalTime
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.duration.value < 0:
+            raise ValueError("duration must be non-negative")
+        return {"type": "setMarkerDuration", "markerId": self.marker_id, "duration": self.duration.as_dict()}
+
+
+@dataclass(frozen=True)
 class DeleteMarker:
     sequence_id: str
     marker_id: str
@@ -958,12 +971,14 @@ def _wheels_and_curves(kind: str, settings: dict[str, Any]) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for name, value in settings.items():
         if kind == "colorWheels":
-            if not isinstance(value, dict) or set(value) - {"hue", "amount"}:
-                raise ValueError(f"colorWheels {name} needs hue and amount")
+            if not isinstance(value, dict) or set(value) - {"hue", "amount", "lightness"}:
+                raise ValueError(f"colorWheels {name} accepts hue, amount and lightness")
             values[name] = {
                 "hue": _number(value.get("hue", 0.0), 0.0, 360.0, f"colorWheels {name} hue"),
                 "amount": _number(value.get("amount", 0.0), 0.0, 1.0, f"colorWheels {name} amount"),
             }
+            if "lightness" in value:
+                values[name]["lightness"] = _number(value["lightness"], -1.0, 1.0, f"colorWheels {name} lightness")
         else:
             if not isinstance(value, (list, tuple)) or len(value) != 5:
                 raise ValueError(f"curves {name} needs five points")

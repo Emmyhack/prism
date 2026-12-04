@@ -8,6 +8,61 @@ use prism_project::{
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+
+/// Whether a .cube file declares a one-dimensional or three-dimensional table.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CubeLutKind {
+    /// Per-channel lookup table.
+    OneDimensional,
+    /// RGB color cube.
+    ThreeDimensional,
+}
+
+/// Reads the table type from a .cube header. The scan is bounded so preview
+/// compilation never reads the full lookup table.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be read or the header is unrecognized.
+pub fn cube_lut_kind(path: &Path) -> std::io::Result<CubeLutKind> {
+    let file = std::fs::File::open(path)?;
+    let mut lines = BufReader::new(file.take(64 * 1024)).lines();
+    let mut kind = None;
+    while let Some(line) = lines.next().transpose()? {
+        match line.split_whitespace().next() {
+            Some("LUT_1D_SIZE") => kind = Some(CubeLutKind::OneDimensional),
+            Some("LUT_3D_SIZE") => return Ok(CubeLutKind::ThreeDimensional),
+            Some(token) if token.parse::<f32>().is_ok() => break,
+            _ => {}
+        }
+    }
+    kind.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "expected a LUT_1D_SIZE or LUT_3D_SIZE header",
+        )
+    })
+}
+
+fn lut_filter(chain: &mut String, path: &str) {
+    let file = Path::new(path);
+    let one_dimensional = file
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("cube"))
+        && matches!(cube_lut_kind(file), Ok(CubeLutKind::OneDimensional));
+    let (filter, interpolation) = if one_dimensional {
+        ("lut1d", "linear")
+    } else {
+        ("lut3d", "tetrahedral")
+    };
+    let _ = write!(
+        chain,
+        ",{filter}=file={}:interp={interpolation}",
+        filter_path(path)
+    );
+}
 
 /// `path` escaped for a filter option inside a filter graph: first as an
 /// option value (`\`, `'`, `:`), then as graph text (`\`, `'`, `[`, `]`,
@@ -103,11 +158,7 @@ fn compile_effects<'a>(
             VideoEffectKind::Curves { curves } => tone_curves(&mut chain, curves),
             VideoEffectKind::Lut { lut } => {
                 if let Some(path) = lut_path(lut) {
-                    let _ = write!(
-                        chain,
-                        ",lut3d=file={}:interp=tetrahedral",
-                        filter_path(path)
-                    );
+                    lut_filter(&mut chain, path);
                 }
             }
         }
@@ -256,11 +307,13 @@ mod tests {
                 ColorWheel {
                     hue: 240.0,
                     amount: 0.5,
+                    lightness: 0.0,
                 },
                 ColorWheel::NEUTRAL,
                 ColorWheel {
                     hue: 0.0,
                     amount: 0.2,
+                    lightness: 0.0,
                 },
             ],
         };

@@ -39,6 +39,46 @@ pub(super) const fn marker_color_label(color: MarkerColor) -> &'static str {
 }
 
 impl NativeExportRuntime {
+    fn selected_marker_id(&self, ui: &PrismStudio) -> Result<prism_core::MarkerId, String> {
+        let project = self.project.borrow();
+        let project = project.as_ref().ok_or("Open a project first")?;
+        let sequence_marker = usize::try_from(ui.get_selected_marker_index())
+            .ok()
+            .and_then(|index| {
+                project
+                    .sequences
+                    .values()
+                    .next()?
+                    .markers
+                    .get(index)
+                    .map(|marker| marker.id)
+            });
+        let clip_marker = usize::try_from(ui.get_selected_clip_marker_index())
+            .ok()
+            .and_then(|index| {
+                super::clip_markers::occurrences(project)
+                    .get(index)
+                    .map(|found| found.0)
+            });
+        sequence_marker
+            .or(clip_marker)
+            .ok_or("Select a marker first")
+            .map_err(str::to_owned)
+    }
+
+    pub(super) fn set_marker_duration(&self, ui: &PrismStudio, value: &str) -> Result<(), String> {
+        let marker_id = self.selected_marker_id(ui)?;
+        let duration = super::preview::parse_timing(value)?;
+        self.commit(
+            ui,
+            Command::SetMarkerDuration {
+                marker_id,
+                duration,
+            },
+            "Set marker duration",
+        )
+    }
+
     /// `marker.color.N`: colours the selected sequence marker, or else the
     /// selected clip marker, with colour N of `MarkerColor::ALL`.
     pub(super) fn marker_color_command(
@@ -51,31 +91,7 @@ impl NativeExportRuntime {
             .and_then(|index| index.parse::<usize>().ok())
             .and_then(|index| MarkerColor::ALL.get(index).copied())
             .ok_or("Unknown marker colour")?;
-        let marker_id = {
-            let project = self.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence_marker = usize::try_from(ui.get_selected_marker_index())
-                .ok()
-                .and_then(|index| {
-                    project
-                        .sequences
-                        .values()
-                        .next()?
-                        .markers
-                        .get(index)
-                        .map(|marker| marker.id)
-                });
-            let clip_marker = usize::try_from(ui.get_selected_clip_marker_index())
-                .ok()
-                .and_then(|index| {
-                    super::clip_markers::occurrences(project)
-                        .get(index)
-                        .map(|found| found.0)
-                });
-            sequence_marker
-                .or(clip_marker)
-                .ok_or("Select a marker first")?
-        };
+        let marker_id = self.selected_marker_id(ui)?;
         self.commit(
             ui,
             Command::SetMarkerColor { marker_id, color },

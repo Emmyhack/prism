@@ -1310,6 +1310,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 mod audio_effects_ui;
 mod captions_ui;
 mod clip_markers;
+mod clip_mixer;
 mod clip_reverse;
 mod clip_speed;
 mod clipboard;
@@ -1355,6 +1356,7 @@ mod sequence_settings;
 mod shuttle;
 mod source_bounds;
 mod source_playback;
+mod timeline_keyframes;
 mod track_edit;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};

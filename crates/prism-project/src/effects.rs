@@ -68,6 +68,8 @@ pub struct ColorWheel {
     pub hue: f32,
     /// How far, 0 (neutral) to 1.
     pub amount: f32,
+    /// Neutral brightness offset from -1 to 1.
+    pub lightness: f32,
 }
 
 impl ColorWheel {
@@ -75,6 +77,7 @@ impl ColorWheel {
     pub const NEUTRAL: Self = Self {
         hue: 0.0,
         amount: 0.0,
+        lightness: 0.0,
     };
 
     /// The red, green and blue offsets, each -1 to 1, this wheel applies.
@@ -82,7 +85,8 @@ impl ColorWheel {
     pub fn offsets(self) -> [f32; 3] {
         let hue = self.hue.to_radians();
         [0.0_f32, 120.0, 240.0].map(|channel| {
-            let offset = self.amount * (hue - channel.to_radians()).cos();
+            let offset = (self.amount * (hue - channel.to_radians()).cos() + self.lightness)
+                .clamp(-1.0, 1.0);
             // Clean up rounding so a neutral channel is exactly 0.
             if offset.abs() < 1e-6 { 0.0 } else { offset }
         })
@@ -174,9 +178,11 @@ impl VideoEffectKind {
             Self::Sharpen { amount } => within(amount, 0.0, 3.0),
             Self::BlackAndWhite | Self::Lut { .. } => true,
             Self::Vignette { amount } => within(amount, 0.0, 1.0),
-            Self::ColorWheels { wheels } => wheels
-                .iter()
-                .all(|wheel| within(wheel.hue, 0.0, 360.0) && within(wheel.amount, 0.0, 1.0)),
+            Self::ColorWheels { wheels } => wheels.iter().all(|wheel| {
+                within(wheel.hue, 0.0, 360.0)
+                    && within(wheel.amount, 0.0, 1.0)
+                    && within(wheel.lightness, -1.0, 1.0)
+            }),
             Self::Curves { curves } => curves
                 .iter()
                 .flatten()
@@ -202,6 +208,7 @@ impl VideoEffectKind {
             Self::ColorWheels { wheels } => wheels
                 .iter()
                 .flat_map(|wheel| [wheel.hue, wheel.amount])
+                .chain(wheels.iter().map(|wheel| wheel.lightness))
                 .collect(),
             Self::Curves { curves } => curves.iter().flatten().copied().collect(),
         }
@@ -230,6 +237,7 @@ impl VideoEffectKind {
                 wheels: [0, 1, 2].map(|wheel| ColorWheel {
                     hue: values[wheel * 2],
                     amount: values[wheel * 2 + 1],
+                    lightness: values[6 + wheel],
                 }),
             },
             Self::Curves { .. } => Self::Curves {
@@ -346,6 +354,11 @@ impl Project {
         self.clip_effects(clip_id)
             .get(usize::from(effect))
             .is_some_and(|effect| setting_allows(&effect.kind, usize::from(setting), value))
+            || self
+                .clip_audio_effects(clip_id)
+                .get(usize::from(effect))
+                .and_then(|effect| effect.kind.ranges().get(usize::from(setting)))
+                .is_some_and(|(_, low, high)| (*low..=*high).contains(&value))
     }
 
     /// Drops effect keyframes that no longer match their clip's stack (the

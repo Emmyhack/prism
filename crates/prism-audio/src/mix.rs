@@ -63,6 +63,8 @@ pub struct MixClip {
     pub fade_out: i64,
     /// Enabled clip effects in the order they apply, before gain and fades.
     pub effects: Vec<super::ClipEffect>,
+    /// Curves for settings of the enabled stages.
+    pub effect_automation: Vec<super::EffectAutomation>,
 }
 
 /// One audible track: non-overlapping clips plus gain and pan.
@@ -163,7 +165,7 @@ pub struct MixReport {
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn gain_at(points: &[GainPoint], local: f64) -> f32 {
+pub(super) fn gain_at(points: &[GainPoint], local: f64) -> f32 {
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
         return 1.0;
     };
@@ -173,7 +175,7 @@ fn gain_at(points: &[GainPoint], local: f64) -> f32 {
     if local >= last.frame {
         return last.value;
     }
-    let right = points.partition_point(|point| point.frame < local);
+    let right = points.partition_point(|point| point.frame <= local);
     let (left, right) = (points[right - 1], points[right]);
     let progress = (local - left.frame) / (right.frame - left.frame);
     let fraction = match left.shape {

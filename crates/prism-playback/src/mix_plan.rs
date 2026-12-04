@@ -9,7 +9,8 @@ use super::audio_buffers::{
     AudioChunkCache, AudioChunkKey, AudioSource, AudioSourceKey, CHUNK_FRAMES,
 };
 use prism_audio::{
-    ClipEffect, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixSource, MixTrack,
+    ClipEffect, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan,
+    MixSource, MixTrack,
 };
 use prism_core::{MediaAssetId, SequenceId};
 use prism_project::{
@@ -103,6 +104,7 @@ pub fn build_mix_plan(
                     .checked_mul_ratio(prism_project::NORMAL_SPEED, clip.speed)?
             };
             let fades = project.clip_fades(clip.id);
+            let (effects, effect_automation) = clip_effects(project, clip.id);
             clips.push(MixClip {
                 source: index,
                 timeline_start: start,
@@ -120,7 +122,8 @@ pub fn build_mix_plan(
                     .collect(),
                 fade_in: frame(fades.fade_in)?,
                 fade_out: frame(fades.fade_out)?,
-                effects: clip_effects(project, clip.id),
+                effects,
+                effect_automation,
             });
         }
         let controls = project.track_audio(track.id);
@@ -234,12 +237,20 @@ impl MixSource for CachedMixSource<'_> {
     }
 }
 /// A clip's enabled audio effects in mix form, in stack order.
-fn clip_effects(project: &Project, clip_id: prism_core::ClipId) -> Vec<ClipEffect> {
-    project
+fn clip_effects(
+    project: &Project,
+    clip_id: prism_core::ClipId,
+) -> (Vec<ClipEffect>, Vec<EffectAutomation>) {
+    let mut effects = Vec::new();
+    let mut automation = Vec::new();
+    for (original, effect) in project
         .clip_audio_effects(clip_id)
         .iter()
-        .filter(|effect| effect.enabled)
-        .map(|effect| match effect.kind {
+        .enumerate()
+        .filter(|(_, effect)| effect.enabled)
+    {
+        let stage = effects.len();
+        effects.push(match effect.kind {
             AudioEffectKind::HighPass { cutoff_hz } => ClipEffect::HighPass { cutoff_hz },
             AudioEffectKind::Equalizer {
                 low_db,
@@ -259,6 +270,36 @@ fn clip_effects(project: &Project, clip_id: prism_core::ClipId) -> Vec<ClipEffec
                 ratio,
                 makeup_db,
             },
-        })
-        .collect()
+        });
+        for setting in 0..effect.kind.ranges().len() {
+            let points: Vec<_> = project
+                .clip_keyframes(clip_id)
+                .iter()
+                .filter_map(|key| {
+                    let AnimatedProperty::Effect {
+                        effect,
+                        setting: parameter,
+                    } = key.property
+                    else {
+                        return None;
+                    };
+                    (usize::from(effect) == original && usize::from(parameter) == setting).then(
+                        || GainPoint {
+                            frame: exact_frame(key.time),
+                            value: key.value,
+                            shape: shape(key.interpolation),
+                        },
+                    )
+                })
+                .collect();
+            if !points.is_empty() {
+                automation.push(EffectAutomation {
+                    stage,
+                    setting,
+                    points,
+                });
+            }
+        }
+    }
+    (effects, automation)
 }

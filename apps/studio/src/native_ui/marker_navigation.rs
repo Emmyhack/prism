@@ -15,28 +15,94 @@ pub(super) fn marker_target(
     forward: bool,
 ) -> Option<(usize, RationalTime)> {
     let sequence = project.sequences.values().next()?;
-    let mut best: Option<(usize, RationalTime)> = None;
-    for (index, marker) in sequence.markers.iter().enumerate() {
+    nearest_marker(
+        sequence.markers.iter().map(|marker| marker.time),
+        position,
+        forward,
+    )
+}
+
+fn nearest_marker(
+    times: impl IntoIterator<Item = RationalTime>,
+    position: RationalTime,
+    forward: bool,
+) -> Option<(usize, RationalTime)> {
+    let mut best = None;
+    for (index, time) in times.into_iter().enumerate() {
         let beyond = if forward {
-            marker.time > position
+            time > position
         } else {
-            marker.time < position
+            time < position
         };
-        let closer = best.is_none_or(|(_, time)| {
+        let closer = best.is_none_or(|(_, previous)| {
             if forward {
-                marker.time < time
+                time < previous
             } else {
-                marker.time > time
+                time > previous
             }
         });
         if beyond && closer {
-            best = Some((index, marker.time));
+            best = Some((index, time));
         }
     }
     best
 }
 
 impl NativeExportRuntime {
+    pub(super) fn go_to_clip_marker(&self, ui: &PrismStudio, forward: bool) -> Result<(), String> {
+        let (index, time, label) = {
+            let project = self.project.borrow();
+            let project = project
+                .as_ref()
+                .ok_or("Open a sequence to go to its clip markers")?;
+            let clips = super::clip_markers::occurrences(project);
+            let (index, time) = nearest_marker(
+                clips.iter().map(|marker| marker.2),
+                self.playhead.get(),
+                forward,
+            )
+            .ok_or("No more clip markers in that direction")?;
+            (index, time, clips[index].1.clone())
+        };
+        self.stop_playback(ui);
+        self.seek_time(ui, time);
+        ui.set_selected_marker_index(-1);
+        ui.set_selected_clip_marker_index(i32::try_from(index).unwrap_or(-1));
+        ui.set_clip_marker_label(label.clone().into());
+        ui.set_feedback(format!("At clip marker \"{label}\"").into());
+        Ok(())
+    }
+
+    pub(super) fn go_to_source_marker(
+        &self,
+        ui: &PrismStudio,
+        forward: bool,
+    ) -> Result<(), String> {
+        let id = self.selected_media_id(ui)?;
+        let (time, label) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let markers: Vec<_> = project
+                .media_markers(id)
+                .into_iter()
+                .filter(|marker| marker.time < self.source_duration.get())
+                .collect();
+            let (index, time) = nearest_marker(
+                markers.iter().map(|marker| marker.time),
+                self.source_position.get(),
+                forward,
+            )
+            .ok_or("No more source markers in that direction")?;
+            let label = markers[index].label.clone();
+            (time, label)
+        };
+        self.stop_source_playback(ui);
+        self.seek_source_time(ui, time);
+        ui.set_inspector_open(false);
+        ui.set_feedback(format!("At source marker \"{label}\"").into());
+        Ok(())
+    }
+
     /// Runs `playback.next_marker` or `playback.previous_marker`.
     pub(super) fn go_to_marker(&self, ui: &PrismStudio, forward: bool) -> Result<(), String> {
         let (index, time, label) = {
@@ -61,6 +127,7 @@ impl NativeExportRuntime {
         };
         self.stop_playback(ui);
         self.seek_time(ui, time);
+        ui.set_selected_clip_marker_index(-1);
         ui.set_selected_marker_index(i32::try_from(index).unwrap_or(-1));
         ui.set_marker_label(label.clone().into());
         ui.set_feedback(format!("At marker \"{label}\"").into());

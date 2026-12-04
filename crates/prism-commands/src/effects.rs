@@ -68,6 +68,24 @@ pub(super) fn set_clip_audio_effects(
             "an audio effect setting is out of range",
         ));
     }
+    let old = project.clip_audio_effects(clip_id);
+    let kept = project
+        .clip_keyframes(clip_id)
+        .iter()
+        .copied()
+        .filter(|key| {
+            let prism_project::AnimatedProperty::Effect { effect, .. } = key.property else {
+                return true;
+            };
+            let index = usize::from(effect);
+            old.get(index)
+                .zip(effects.get(index))
+                .is_some_and(|(before, after)| {
+                    std::mem::discriminant(&before.kind) == std::mem::discriminant(&after.kind)
+                })
+        })
+        .collect();
+    project.set_clip_keyframes(clip_id, kept);
     project.set_clip_audio_effects(clip_id, effects);
     Ok(Event::ClipEffectsChanged { id: clip_id })
 }

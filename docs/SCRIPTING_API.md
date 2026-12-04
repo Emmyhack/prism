@@ -215,6 +215,12 @@ snapshots report their `color`. Python: `SetMarkerColor` and
 TypeScript: `MarkerColor` and `setMarkerColor` (the reframe helper keeps
 each marker's colour).
 
+Use `setMarkerDuration` with `markerId` and an exact, non-negative
+`duration` for either kind of marker. Set the duration to zero to restore
+a point marker. Snapshots include `duration` for range markers, and the
+TypeScript reframe helper preserves it. Use `SetMarkerDuration` in Python
+and `setMarkerDuration` in JavaScript and TypeScript.
+
 Timed text overlays are exposed through `addTitle`, `updateTitle`, and
 `deleteTitle`. A title carries its stable ID, text, font family, positive pixel
 size, `regular` or `bold` weight, horizontal alignment, normalized RGBA fill,
@@ -229,10 +235,10 @@ new sequences default to 1920x1080; alpha complete-sequence exports must match
 the persisted canvas exactly.
 
 Clip animation is exposed through `setClipKeyframe` and `deleteClipKeyframe`.
-Keyframe time is exact, clip-local, and must fall in the half-open source range.
+Keyframe time is exact and must fall within the clip’s half-open local timeline range.
 The scalar properties are `positionX`, `positionY`, `scaleX`, `scaleY`,
 `rotation`, `opacity`, and `audioGain`; visual properties are valid only on
-video clips and audio gain only on audio clips. A video effect setting is
+video clips and audio gain only on audio clips. An audio or video effect setting is
 `{"effect": {"index": E, "setting": S}}`: setting `S` of the clip's effect at
 stack position `E`, settings in the order the effect lists them (Python
 `effect_property(E, S)`, JavaScript and TypeScript `effectProperty(E, S)`).

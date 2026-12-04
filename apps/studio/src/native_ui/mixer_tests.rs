@@ -101,6 +101,7 @@ pub(super) fn exercise(
     let depth = runtime.undo.borrow().len();
     let playhead = runtime.playhead.get();
     let clip_id = ensure_audio_clip(ui, runtime)?;
+    exercise_clip_mixer(ui, runtime, clip_id)?;
     let (track_row, track_id) = audio_track(runtime)?;
     let (strip, _) = mixer_row(ui, track_row)?;
     let strip = i32::try_from(strip)?;
@@ -255,5 +256,55 @@ pub(super) fn exercise(
     ui.set_selected_clip_index(-1);
     runtime.update_inspector(ui);
     runtime.seek_time(ui, playhead);
+    Ok(())
+}
+
+fn exercise_clip_mixer(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    clip_id: ClipId,
+) -> TestResult {
+    let (start, end) = {
+        let project = runtime.project.borrow();
+        let clip = project
+            .as_ref()
+            .and_then(|project| {
+                project
+                    .sequences
+                    .values()
+                    .next()?
+                    .tracks
+                    .iter()
+                    .flat_map(|track| &track.clips)
+                    .find(|clip| clip.id == clip_id)
+            })
+            .ok_or("missing mixer clip")?;
+        (clip.timeline_start, clip.timeline_end()?)
+    };
+    let target = |time| {
+        runtime.project.borrow().as_ref().and_then(|project| {
+            super::clip_mixer::rows(project, time)
+                .into_iter()
+                .filter_map(|row| row.clip)
+                .find(|clip| clip.id == clip_id)
+        })
+    };
+    assert!(target(end).is_none());
+    let original = target(start).ok_or("no clip at playhead")?;
+    assert_eq!(original.time, RationalTime::ZERO);
+    let depth = runtime.undo.borrow().len();
+    runtime.commit(ui, original.command(0.5), "Set clip gain")?;
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    let edited = target(start).ok_or("missing edited clip")?;
+    assert!(edited.keyed);
+    assert!((edited.gain - 0.5).abs() < f32::EPSILON);
+    runtime.commit(ui, edited.delete_command(), "Remove clip gain keyframe")?;
+    assert!(!target(start).ok_or("missing clip after deletion")?.keyed);
+    runtime.apply_history(ui, false)?;
+    assert!(target(start).ok_or("missing clip after undo")?.keyed);
+    runtime.apply_history(ui, false)?;
+    assert!(
+        (target(start).ok_or("missing restored clip")?.gain - original.gain).abs() < f32::EPSILON
+    );
     Ok(())
 }

@@ -766,17 +766,16 @@ files in place and relink them like media):
   project.
 - **Kept tidy.** A LUT no effect uses is dropped when edits commit, so
   scripts add a LUT in the same transaction as the effect that uses it.
-- **Formats.** `.cube` (3D only: a `LUT_1D_SIZE` file is refused) and
-  `.3dl`, up to 64 MB, through `FFmpeg`'s `lut3d` with tetrahedral
-  interpolation. The path is escaped for both filter-option and
-  filter-graph text, tested with quotes, brackets, commas, semicolons and
-  colons in a real export.
+- **Formats.** Studio accepts 1D and 3D `.cube` files and 3D `.3dl` files
+  up to 64 MB. Preview and export use `lut1d` with linear interpolation for
+  1D tables and `lut3d` with tetrahedral interpolation for 3D tables.
+  Filter paths support quotes, brackets, commas, semicolons and colons.
 - **Missing files.** Effect Controls and the Colour panel name the file and
   mark it missing; export stops before `FFmpeg` runs and names it; preview
   shows the clip without the LUT.
 - **One per clip from the panel.** Choosing a LUT replaces the clip's
   first LUT effect; scripts may stack more.
-- **Open:** LUT intensity (a blend with the ungraded picture) and 1D LUTs.
+- **Open:** LUT intensity (a blend with the ungraded picture).
 
 ## Media logs and dragging effects
 
@@ -870,8 +869,8 @@ Resolved 2026-12-04:
   gets a keyframe at its start with the value there and, when the
   animation continues, one on its last frame. Linear and hold curves are
   exact; eased curves keep their end values but not their exact shape.
-- **Open:** keyframes on dissolve sides, and a keyframe lane in the
-  timeline.
+- **Implemented:** dissolve sides evaluate animated effects. The selected
+  clip shows the active property’s keyframes in the timeline.
 
 ## Audio clip effects
 

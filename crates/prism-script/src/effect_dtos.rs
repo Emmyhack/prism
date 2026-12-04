@@ -97,6 +97,14 @@ pub struct ColorWheelDto {
     /// Strength, 0 to 1.
     #[serde(default)]
     pub amount: f32,
+    /// Brightness offset, -1 to 1.
+    #[serde(default, skip_serializing_if = "neutral_lightness")]
+    pub lightness: f32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // Serde passes fields by reference.
+fn neutral_lightness(value: &f32) -> bool {
+    *value == 0.0
 }
 
 impl From<ColorWheelDto> for ColorWheel {
@@ -104,6 +112,7 @@ impl From<ColorWheelDto> for ColorWheel {
         Self {
             hue: value.hue,
             amount: value.amount,
+            lightness: value.lightness,
         }
     }
 }
@@ -113,6 +122,7 @@ impl From<ColorWheel> for ColorWheelDto {
         Self {
             hue: value.hue,
             amount: value.amount,
+            lightness: value.lightness,
         }
     }
 }

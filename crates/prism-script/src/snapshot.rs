@@ -61,6 +61,9 @@ pub struct ClipMarkerSnapshotDto {
     pub label: String,
     /// Colour.
     pub color: super::marker_dtos::MarkerColorDto,
+    /// Range duration, omitted for point markers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<RationalTimeDto>,
 }
 
 /// One sequence.
@@ -179,6 +182,9 @@ pub struct MarkerSnapshotDto {
     pub label: String,
     /// Colour.
     pub color: super::marker_dtos::MarkerColorDto,
+    /// Range duration, omitted for point markers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<RationalTimeDto>,
 }
 
 /// One dissolve between adjacent video clips.
@@ -336,6 +342,7 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                 time: time(marker.time),
                 label: marker.label.clone(),
                 color: project.marker_color(marker.id).into(),
+                duration: marker_duration(project, marker.id),
             })
             .collect(),
         titles: sequence.titles.iter().map(title_dto).collect(),
@@ -391,6 +398,7 @@ impl From<&Project> for ProjectSnapshotDto {
                             time: time(marker.time),
                             label: marker.label.clone(),
                             color: project.marker_color(marker.id).into(),
+                            duration: marker_duration(project, marker.id),
                         })
                         .collect(),
                 })
@@ -410,4 +418,9 @@ impl From<&Project> for ProjectSnapshotDto {
                 .collect(),
         }
     }
+}
+
+fn marker_duration(project: &Project, id: prism_core::MarkerId) -> Option<RationalTimeDto> {
+    let duration = project.marker_duration(id);
+    duration.is_positive().then(|| time(duration))
 }

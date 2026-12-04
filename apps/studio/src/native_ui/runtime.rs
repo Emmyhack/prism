@@ -371,6 +371,7 @@ impl NativeExportRuntime {
                 self.clip_marker_command(command, ui)
             }
             "timeline.add_title" => self.add_title(ui),
+            "graphics.duplicate" => self.duplicate_graphic(ui),
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
                 Ok(())
@@ -515,6 +516,10 @@ impl NativeExportRuntime {
             command if command.starts_with("workspace.") => self.workspace_command(command, ui),
             "playback.next_marker" => self.go_to_marker(ui, true),
             "playback.previous_marker" => self.go_to_marker(ui, false),
+            "playback.next_clip_marker" => self.go_to_clip_marker(ui, true),
+            "playback.previous_clip_marker" => self.go_to_clip_marker(ui, false),
+            "source.next_marker" => self.go_to_source_marker(ui, true),
+            "source.previous_marker" => self.go_to_source_marker(ui, false),
             "playback.step_backward" | "playback.step_forward" => {
                 self.stop_playback(ui);
                 let frame = self.frame_duration();
