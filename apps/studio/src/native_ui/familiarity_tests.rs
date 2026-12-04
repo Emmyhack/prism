@@ -552,6 +552,15 @@ fn sequence_in_out_lift_extract(ui: &PrismStudio, runtime: &NativeExportRuntime)
         ui.get_sequence_in_ratio() >= 0.0
             && ui.get_sequence_out_ratio() > ui.get_sequence_in_ratio()
     );
+    // The Timecode panel's labels: In at 0.25 s, Out at 0.5 s, a quarter
+    // second marked.
+    let quarter = runtime.display_timecode(prism_timeline::RationalTime::new(1, 4)?);
+    assert_eq!(ui.get_sequence_in_label().as_str(), quarter);
+    assert_eq!(
+        ui.get_sequence_out_label().as_str(),
+        runtime.display_timecode(prism_timeline::RationalTime::new(1, 2)?)
+    );
+    assert_eq!(ui.get_sequence_range_label().as_str(), quarter);
     assert_eq!(
         (runtime.source_in.get(), runtime.source_out.get()),
         source_marks,

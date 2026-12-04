@@ -958,6 +958,7 @@ impl NativeExportRuntime {
     #[allow(clippy::collapsible_if, clippy::too_many_lines)]
     pub(super) fn poll(&self, ui: &PrismStudio) {
         self.update_meters(ui);
+        self.poll_metadata(ui);
         let cache_result = self
             .cache_eviction
             .borrow()

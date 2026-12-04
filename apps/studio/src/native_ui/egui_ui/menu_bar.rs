@@ -448,57 +448,49 @@ impl Studio {
             ));
         }
         entries.push(S);
-        entries.extend([
-            check(
+        // Panels: (label, shown when, how to show it).
+        let panels: [(&str, bool, Act); 11] = [
+            (
                 "Project",
                 browser.as_str() == "Media",
-                true,
                 Act::Browser("Media"),
             ),
-            check(
+            (
                 "Effect Controls",
                 panel("Properties"),
-                true,
                 Act::Panel("Properties"),
             ),
-            check(
-                "Audio Track Mixer",
-                panel("Mixer"),
-                true,
-                Act::Panel("Mixer"),
-            ),
-            check(
+            ("Audio Track Mixer", panel("Mixer"), Act::Panel("Mixer")),
+            (
                 "Effects",
                 browser.as_str() == "Effects",
-                true,
                 Act::Browser("Effects"),
             ),
-            check("Scopes", panel("Scopes"), true, Act::Scopes),
-            check(
+            ("Scopes", panel("Scopes"), Act::Scopes),
+            ("Timecode", panel("Timecode"), Act::Panel("Timecode")),
+            (
                 "Markers",
                 browser.as_str() == "Markers",
-                true,
                 Act::Browser("Markers"),
             ),
-            check(
-                "Info",
-                browser.as_str() == "Info",
-                true,
-                Act::Browser("Info"),
+            (
+                "Metadata",
+                browser.as_str() == "Metadata",
+                Act::Browser("Metadata"),
             ),
-            check(
+            ("Info", browser.as_str() == "Info", Act::Browser("Info")),
+            (
                 "History",
                 browser.as_str() == "History",
-                true,
                 Act::Browser("History"),
             ),
-            check(
-                "Progress",
-                browser.as_str() == "Jobs",
-                true,
-                Act::Browser("Jobs"),
-            ),
-        ]);
+            ("Progress", browser.as_str() == "Jobs", Act::Browser("Jobs")),
+        ];
+        entries.extend(
+            panels
+                .into_iter()
+                .map(|(label, shown, act)| check(label, shown, true, act)),
+        );
         entries
     }
 

@@ -15,6 +15,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag> }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
@@ -76,6 +77,10 @@ struct Properties {
     playing: RefCell<bool>,
     source_playing: RefCell<bool>,
     sequence_in_ratio: RefCell<f32>,
+    metadata_rows: RefCell<ModelRc<MetadataRow>>,
+    sequence_in_label: RefCell<SharedString>,
+    sequence_out_label: RefCell<SharedString>,
+    sequence_range_label: RefCell<SharedString>,
     sequence_out_ratio: RefCell<f32>,
     playback_buffering: RefCell<bool>,
     timecode: RefCell<SharedString>,
@@ -341,6 +346,10 @@ impl PrismStudio {
                 playing: RefCell::new(false),
                 source_playing: RefCell::new(false),
                 sequence_in_ratio: RefCell::new(-1.0_f32),
+                metadata_rows: RefCell::new(Default::default()),
+                sequence_in_label: RefCell::new(SharedString::from("—")),
+                sequence_out_label: RefCell::new(SharedString::from("—")),
+                sequence_range_label: RefCell::new(SharedString::from("—")),
                 sequence_out_ratio: RefCell::new(-1.0_f32),
                 playback_buffering: RefCell::new(false),
                 timecode: RefCell::new(SharedString::from("00:00:00:00")),
@@ -612,6 +621,14 @@ impl PrismStudio {
     pub fn set_playing(&self, value: bool) { *self.0.properties.playing.borrow_mut() = value; }
     pub fn get_source_playing(&self) -> bool { self.0.properties.source_playing.borrow().clone() }
     pub fn set_source_playing(&self, value: bool) { *self.0.properties.source_playing.borrow_mut() = value; }
+    pub fn get_sequence_in_label(&self) -> SharedString { self.0.properties.sequence_in_label.borrow().clone() }
+    pub fn set_sequence_in_label(&self, value: SharedString) { *self.0.properties.sequence_in_label.borrow_mut() = value; }
+    pub fn get_sequence_out_label(&self) -> SharedString { self.0.properties.sequence_out_label.borrow().clone() }
+    pub fn set_sequence_out_label(&self, value: SharedString) { *self.0.properties.sequence_out_label.borrow_mut() = value; }
+    pub fn get_sequence_range_label(&self) -> SharedString { self.0.properties.sequence_range_label.borrow().clone() }
+    pub fn set_sequence_range_label(&self, value: SharedString) { *self.0.properties.sequence_range_label.borrow_mut() = value; }
+    pub fn get_metadata_rows(&self) -> ModelRc<MetadataRow> { self.0.properties.metadata_rows.borrow().clone() }
+    pub fn set_metadata_rows(&self, value: ModelRc<MetadataRow>) { *self.0.properties.metadata_rows.borrow_mut() = value; }
     pub fn get_sequence_in_ratio(&self) -> f32 { self.0.properties.sequence_in_ratio.borrow().clone() }
     pub fn set_sequence_in_ratio(&self, value: f32) { *self.0.properties.sequence_in_ratio.borrow_mut() = value; }
     pub fn get_sequence_out_ratio(&self) -> f32 { self.0.properties.sequence_out_ratio.borrow().clone() }

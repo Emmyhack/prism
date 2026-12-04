@@ -299,6 +299,58 @@ impl Studio {
             });
     }
 
+    /// The selected media's file, video and audio details.
+    pub(super) fn metadata_panel(&self, ui: &mut Ui, body: Rect) {
+        let rows = self.ui.get_metadata_rows();
+        if rows.row_count() == 0 {
+            empty_state(
+                ui,
+                Rect::from_min_size(body.min, vec2(body.width(), 120.0)),
+                "No media selected",
+                "Select media in the Project panel to see its details.",
+            );
+            return;
+        }
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
+        egui::ScrollArea::vertical()
+            .id_salt("metadata")
+            .auto_shrink(false)
+            .show(&mut ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                for row in rows.iter() {
+                    if row.heading {
+                        ui.add_space(6.0);
+                        ui.label(
+                            egui::RichText::new(row.label.as_str())
+                                .font(theme::bold(12.0))
+                                .color(theme::TEXT_STRONG),
+                        );
+                        continue;
+                    }
+                    ui.horizontal_top(|ui| {
+                        let (label, _) = ui.allocate_exact_size(vec2(110.0, 18.0), Sense::hover());
+                        ui.painter().text(
+                            label.left_center(),
+                            Align2::LEFT_CENTER,
+                            row.label.as_str(),
+                            theme::font(11.0),
+                            theme::TEXT_DIM,
+                        );
+                        // Values wrap and can be selected and copied.
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(row.value.as_str())
+                                    .font(theme::font(11.0))
+                                    .color(theme::TEXT),
+                            )
+                            .wrap()
+                            .selectable(true),
+                        );
+                    });
+                }
+            });
+    }
+
     /// Progress: autosave, codecs, thumbnails, proxies, cache and exports.
     pub(super) fn jobs(&self, ui: &mut Ui, body: Rect) {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));

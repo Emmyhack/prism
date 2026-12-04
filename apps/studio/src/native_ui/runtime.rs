@@ -49,6 +49,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) recent_store: RefCell<Option<PathBuf>>,
     /// Probed source lengths by file path (`None`: a still, or unreadable).
     pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
+    /// The Metadata panel's file inspections.
+    pub(super) metadata: super::metadata::MetadataState,
     /// The Source monitor while it plays.
     pub(super) source_playback: RefCell<Option<super::source_playback::SourcePlayback>>,
     /// Sequence In and Out marks (view state, not saved).
@@ -125,6 +127,7 @@ impl NativeExportRuntime {
                 crate::recent_projects::default_store()
             }),
             source_lengths: RefCell::new(BTreeMap::new()),
+            metadata: super::metadata::MetadataState::default(),
             source_playback: RefCell::new(None),
             sequence_in: Cell::new(None),
             sequence_out: Cell::new(None),
