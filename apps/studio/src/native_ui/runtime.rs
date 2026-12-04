@@ -372,6 +372,8 @@ impl NativeExportRuntime {
             }
             "timeline.add_title" => self.add_title(ui),
             "graphics.duplicate" => self.duplicate_graphic(ui),
+            "graphics.save_template" => self.save_title_template(ui),
+            "graphics.insert_template" => self.open_title_template(ui),
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
                 Ok(())

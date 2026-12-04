@@ -61,3 +61,8 @@ order. Select a row to seek to the title and edit it in Effect Controls.
 The panel can add, delete, and duplicate a title at the playhead while
 preserving its appearance and duration. The Captions and Graphics workspace
 opens this panel.
+
+The Graphics panel can save a selected title as a portable JSON template
+and insert a template at the playhead. Templates preserve text, style and
+duration. Each insertion gets a new title ID and can be undone in one step.
+Templates reference fonts by family name. Saving requires a new filename.

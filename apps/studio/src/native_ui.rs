@@ -1357,6 +1357,7 @@ mod shuttle;
 mod source_bounds;
 mod source_playback;
 mod timeline_keyframes;
+mod title_templates;
 mod track_edit;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};

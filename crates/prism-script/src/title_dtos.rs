@@ -138,3 +138,40 @@ impl TryFrom<TitleDto> for Title {
         })
     }
 }
+
+const fn color(value: RgbaColor) -> RgbaColorDto {
+    RgbaColorDto {
+        red: value.red,
+        green: value.green,
+        blue: value.blue,
+        alpha: value.alpha,
+    }
+}
+
+impl From<&Title> for TitleDto {
+    fn from(title: &Title) -> Self {
+        Self {
+            id: title.id.as_uuid(),
+            text: title.text.clone(),
+            font_family: title.font_family.clone(),
+            font_size: title.font_size,
+            font_weight: match title.font_weight {
+                TitleFontWeight::Regular => TitleFontWeightDto::Regular,
+                TitleFontWeight::Bold => TitleFontWeightDto::Bold,
+            },
+            alignment: match title.alignment {
+                TitleAlignment::Left => TitleAlignmentDto::Left,
+                TitleAlignment::Center => TitleAlignmentDto::Center,
+                TitleAlignment::Right => TitleAlignmentDto::Right,
+            },
+            fill: color(title.fill),
+            stroke: title.stroke.map(|stroke| TitleStrokeDto {
+                color: color(stroke.color),
+                width: stroke.width,
+            }),
+            background: title.background.map(color),
+            start: super::clipboard_dtos::time(title.start),
+            duration: super::clipboard_dtos::time(title.duration),
+        }
+    }
+}

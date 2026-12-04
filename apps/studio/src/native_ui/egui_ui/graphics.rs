@@ -21,6 +21,12 @@ impl Studio {
                 ("Add Title", self.ui.get_has_project(), "timeline.add_title"),
                 ("Duplicate at Playhead", has_selection, "graphics.duplicate"),
                 ("Delete Title", has_selection, "timeline.delete_title"),
+                ("Save Template…", has_selection, "graphics.save_template"),
+                (
+                    "Insert Template…",
+                    self.ui.get_has_project(),
+                    "graphics.insert_template",
+                ),
             ] {
                 if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                     self.ui.invoke_command_invoked(command.into());

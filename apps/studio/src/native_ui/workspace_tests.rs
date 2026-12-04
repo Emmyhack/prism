@@ -790,6 +790,12 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.apply_history(&ui, true)?;
     assert_eq!(ui.get_title_text(), "Edited in Studio");
     exercise_graphics_panel(&ui, &runtime, &window)?;
+    exercise_title_template(
+        &ui,
+        &runtime,
+        title,
+        &path.with_extension("prism-title.json"),
+    )?;
     runtime.delete_title(&ui)?;
     assert_eq!(ui.get_title_count(), 0);
     assert_eq!(ui.get_selected_title_index(), -1);
@@ -1438,6 +1444,40 @@ fn exercise_graphics_panel(
     runtime.apply_history(ui, false)?;
     assert_eq!(ui.get_title_count(), 1);
     assert_eq!(ui.get_title_text(), "Edited in Studio");
+    runtime.seek_time(ui, before);
+    Ok(())
+}
+
+fn exercise_title_template(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    original: &prism_project::Title,
+    path: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let before = runtime.playhead.get();
+    runtime.seek_time(ui, RationalTime::ZERO);
+    super::title_templates::save(path, original)?;
+    assert!(super::title_templates::save(path, original).is_err());
+    let inserted = runtime.insert_title_template(ui, path);
+    std::fs::remove_file(path)?;
+    inserted?;
+    assert_eq!(ui.get_title_count(), 2);
+    assert_eq!(ui.get_selected_title_index(), 0);
+    let mut expected = original.clone();
+    {
+        let project = runtime.project.borrow();
+        let title = project
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .and_then(|sequence| sequence.titles.first())
+            .ok_or("Missing inserted title")?;
+        assert_ne!(title.id, original.id);
+        expected.id = title.id;
+        expected.start = RationalTime::ZERO;
+        assert_eq!(*title, expected);
+    }
+    runtime.apply_history(ui, false)?;
+    assert_eq!(ui.get_title_count(), 1);
     runtime.seek_time(ui, before);
     Ok(())
 }
