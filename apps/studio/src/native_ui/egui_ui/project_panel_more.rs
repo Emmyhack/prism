@@ -228,15 +228,7 @@ impl Studio {
             footer.top() - 0.5,
             Stroke::new(1.0, theme::DIVIDER),
         );
-        text_elided(
-            &painter,
-            footer.left() + 6.0,
-            footer.center().y,
-            "Double-click to apply to the selected clips",
-            theme::font(11.0),
-            theme::TEXT_DIM,
-            footer.width() - 80.0,
-        );
+        self.effect_preset_buttons(ui, footer);
         let apply = Rect::from_min_size(
             pos2(footer.right() - 66.0, footer.top() + 2.0),
             vec2(64.0, 28.0),
@@ -250,6 +242,36 @@ impl Studio {
             self.ui
                 .invoke_command_invoked(format!("effect.apply.{selected}").into());
         }
+    }
+
+    fn effect_preset_buttons(&self, ui: &mut Ui, footer: Rect) {
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
+            footer.min + vec2(6.0, 2.0),
+            footer.max - vec2(68.0, 0.0),
+        )));
+        let width = (row.available_width() - row.spacing().item_spacing.x) / 2.0;
+        row.horizontal(|ui| {
+            if Action::new("Save Preset…")
+                .size(width, 28.0)
+                .quiet()
+                .hint("Save the selected clip’s effect stack to a preset file")
+                .enabled(self.ui.get_clip_effects().row_count() > 0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("effect.preset.save".into());
+            }
+            if Action::new("Apply Preset…")
+                .size(width, 28.0)
+                .quiet()
+                .hint("Add effects from a preset file to the selected video clips")
+                .enabled(self.ui.get_has_project())
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("effect.preset.open".into());
+            }
+        });
     }
 
     fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect) {

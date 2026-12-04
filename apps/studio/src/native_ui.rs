@@ -1313,6 +1313,7 @@ mod clip_reverse;
 mod clip_speed;
 mod clipboard;
 mod colour_ui;
+mod effect_presets;
 mod effects_ui;
 mod egui_ui;
 mod frame_export;
