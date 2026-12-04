@@ -57,6 +57,7 @@ fn clip(source: usize, timeline_start: i64, source_start: i64, frames: i64) -> M
         gain: Vec::new(),
         fade_in: 0,
         fade_out: 0,
+        effects: Vec::new(),
     }
 }
 

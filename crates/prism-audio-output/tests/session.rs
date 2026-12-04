@@ -82,6 +82,7 @@ fn plan(master_gain: f32) -> PlaybackPlan {
         gain: Vec::new(),
         fade_in: 0,
         fade_out: 0,
+        effects: Vec::new(),
     };
     PlaybackPlan {
         plan: MixPlan {

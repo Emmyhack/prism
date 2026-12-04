@@ -6,8 +6,8 @@
 //! absolute timeline frame, so any split of a range into blocks yields
 //! bit-identical output.
 //!
-//! Signal order per clip: source samples, clip gain automation, fade-in and
-//! fade-out. Per track: stereo width, polarity and peak limiting, then gain and pan. Tracks
+//! Signal order per clip: source samples, clip effects (see
+//! `clip_effects`), clip gain automation, fade-in and fade-out. Per track: stereo width, polarity and peak limiting, then gain and pan. Tracks
 //! sum into the master bus, then master gain applies.
 //! Mute and solo are resolved when the plan is built: a plan lists only
 //! audible tracks.
@@ -61,6 +61,8 @@ pub struct MixClip {
     pub fade_in: i64,
     /// Fade-out length in frames.
     pub fade_out: i64,
+    /// Enabled clip effects in the order they apply, before gain and fades.
+    pub effects: Vec<super::ClipEffect>,
 }
 
 /// One audible track: non-overlapping clips plus gain and pan.
@@ -101,6 +103,7 @@ pub trait MixSource {
 pub struct MixScratch {
     clip: Vec<f32>,
     track: Vec<f32>,
+    effects: super::clip_effects::EffectCache,
 }
 
 /// Peak and RMS of one stereo signal over one rendered block.
@@ -330,6 +333,9 @@ fn render(
                 samples,
             );
             report.missing_frames += frames.saturating_sub(available) as u64;
+            scratch
+                .effects
+                .apply(track_index, clip, source, local_start, samples);
             let offset = (from - start_frame) as usize * 2;
             for ((index, frame), local) in samples.chunks_exact(2).enumerate().zip(local_start..) {
                 let gain = gain_at(&clip.gain, local as f64) * fade_at(clip, local);

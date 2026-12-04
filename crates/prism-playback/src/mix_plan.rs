@@ -8,9 +8,13 @@ use super::EvaluationError;
 use super::audio_buffers::{
     AudioChunkCache, AudioChunkKey, AudioSource, AudioSourceKey, CHUNK_FRAMES,
 };
-use prism_audio::{GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixSource, MixTrack};
+use prism_audio::{
+    ClipEffect, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan, MixSource, MixTrack,
+};
 use prism_core::{MediaAssetId, SequenceId};
-use prism_project::{AnimatedProperty, KeyframeInterpolation, Project, Sequence, Track, TrackKind};
+use prism_project::{
+    AnimatedProperty, AudioEffectKind, KeyframeInterpolation, Project, Sequence, Track, TrackKind,
+};
 use prism_timeline::{RationalTime, RoundingMode};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -116,6 +120,7 @@ pub fn build_mix_plan(
                     .collect(),
                 fade_in: frame(fades.fade_in)?,
                 fade_out: frame(fades.fade_out)?,
+                effects: clip_effects(project, clip.id),
             });
         }
         let controls = project.track_audio(track.id);
@@ -227,4 +232,33 @@ impl MixSource for CachedMixSource<'_> {
         }
         available
     }
+}
+/// A clip's enabled audio effects in mix form, in stack order.
+fn clip_effects(project: &Project, clip_id: prism_core::ClipId) -> Vec<ClipEffect> {
+    project
+        .clip_audio_effects(clip_id)
+        .iter()
+        .filter(|effect| effect.enabled)
+        .map(|effect| match effect.kind {
+            AudioEffectKind::HighPass { cutoff_hz } => ClipEffect::HighPass { cutoff_hz },
+            AudioEffectKind::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            } => ClipEffect::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            },
+            AudioEffectKind::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            } => ClipEffect::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            },
+        })
+        .collect()
 }

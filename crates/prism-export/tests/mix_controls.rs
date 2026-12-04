@@ -220,3 +220,70 @@ fn non_gpl_h264_encoder_exports_the_same_picture() -> TestResult {
     fs::remove_dir_all(directory)?;
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+fn audio_clip_effects_change_the_exported_mix() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let directory = std::env::temp_dir().join(format!("prism-clip-fx-{}", Uuid::new_v4()));
+    fs::create_dir(&directory)?;
+    let tools = (&ffmpeg, &ffprobe);
+    let mut setup = setup(&fixture.to_string_lossy())?;
+    let (sequence_id, track_id) = (setup.sequence_id, setup.audio);
+    let clip_id = setup
+        .project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks
+        .iter()
+        .find(|track| track.id == track_id)
+        .and_then(|track| track.clips.first())
+        .ok_or("no audio clip")?
+        .id;
+    let (_, neutral) = export(tools, &setup, &directory, "neutral")?;
+    // The fixture is a 1 kHz sine: the mid bell at -12 dB sits on it.
+    let effects = |enabled| {
+        vec![prism_project::AudioEffect {
+            enabled,
+            kind: prism_project::AudioEffectKind::Equalizer {
+                low_db: 0.0,
+                mid_db: -12.0,
+                high_db: 0.0,
+            },
+        }]
+    };
+    CommandEngine::execute(
+        &mut setup.project,
+        Command::SetClipAudioEffects {
+            sequence_id,
+            track_id,
+            clip_id,
+            effects: effects(true),
+        },
+    )?;
+    let (_, cut) = export(tools, &setup, &directory, "cut")?;
+    let ratio = cut / neutral;
+    assert!(
+        (ratio - 10.0_f32.powf(-12.0 / 20.0)).abs() < 0.03,
+        "a -12 dB bell on the tone gave an RMS ratio of {ratio}"
+    );
+    // Bypassed, the export is unchanged.
+    CommandEngine::execute(
+        &mut setup.project,
+        Command::SetClipAudioEffects {
+            sequence_id,
+            track_id,
+            clip_id,
+            effects: effects(false),
+        },
+    )?;
+    let (_, bypassed) = export(tools, &setup, &directory, "bypassed")?;
+    assert!((bypassed - neutral).abs() < 1e-6, "{bypassed} vs {neutral}");
+    fs::remove_dir(&directory)?;
+    Ok(())
+}

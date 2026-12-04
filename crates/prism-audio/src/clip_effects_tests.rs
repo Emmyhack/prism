@@ -1,0 +1,231 @@
+//! Clip effects in the mix: block splits stay bit-identical, and each effect
+//! does what it says on real signals.
+
+use super::{
+    ClipEffect, MixClip, MixPlan, MixScratch, MixSource, MixTrack, PREROLL_FRAMES, SEGMENT_FRAMES,
+    render_mix,
+};
+use std::f32::consts::TAU;
+
+/// Sources of sines: `(frequency, amplitude)` per source, stereo.
+struct Sines(Vec<Vec<(f32, f32)>>);
+
+impl MixSource for Sines {
+    fn read(&mut self, source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        for (index, frame) in out.chunks_exact_mut(2).enumerate() {
+            #[allow(clippy::cast_precision_loss, clippy::cast_possible_wrap)]
+            let time = (start_frame + index as i64) as f32 / 48_000.0;
+            let value: f32 = self.0[source]
+                .iter()
+                .map(|(frequency, amplitude)| amplitude * (TAU * frequency * time).sin())
+                .sum();
+            frame[0] = value;
+            frame[1] = value;
+        }
+        out.len() / 2
+    }
+}
+
+fn plan(effects: Vec<ClipEffect>, frames: i64) -> MixPlan {
+    MixPlan {
+        tracks: vec![MixTrack {
+            gain: 1.0,
+            pan: 0.0,
+            stereo_width: 1.0,
+            invert_polarity: false,
+            limiter_db: None,
+            clips: vec![MixClip {
+                source: 0,
+                timeline_start: 0,
+                source_start: 0,
+                frames,
+                gain: Vec::new(),
+                fade_in: 0,
+                fade_out: 0,
+                effects,
+            }],
+        }],
+        master_gain: 1.0,
+    }
+}
+
+/// Renders `frames` from `start` in blocks of `block` frames.
+fn render(
+    plan: &MixPlan,
+    sines: &mut Sines,
+    start: i64,
+    frames: usize,
+    block: usize,
+) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+    let mut scratch = MixScratch::default();
+    let mut out = vec![0.0; frames * 2];
+    let mut done = 0;
+    while done < frames {
+        let count = block.min(frames - done);
+        let at = start + i64::try_from(done)?;
+        render_mix(
+            plan,
+            sines,
+            at,
+            &mut out[done * 2..(done + count) * 2],
+            &mut scratch,
+        )?;
+        done += count;
+    }
+    Ok(out)
+}
+
+fn rms(samples: &[f32]) -> f32 {
+    #[allow(clippy::cast_precision_loss)]
+    let count = samples.len() as f32;
+    (samples.iter().map(|sample| sample * sample).sum::<f32>() / count).sqrt()
+}
+
+fn all_three() -> Vec<ClipEffect> {
+    vec![
+        ClipEffect::HighPass { cutoff_hz: 100.0 },
+        ClipEffect::Equalizer {
+            low_db: 6.0,
+            mid_db: -4.0,
+            high_db: 3.0,
+        },
+        ClipEffect::Compressor {
+            threshold_db: -20.0,
+            ratio: 4.0,
+            makeup_db: 6.0,
+        },
+    ]
+}
+
+#[test]
+fn any_block_split_and_any_start_give_identical_samples() -> Result<(), Box<dyn std::error::Error>>
+{
+    let plan = plan(all_three(), 10 * 48_000);
+    let mut sines = Sines(vec![vec![(60.0, 0.4), (440.0, 0.3), (5000.0, 0.1)]]);
+    // Five seconds across two restarts, rendered whole and in odd blocks.
+    let whole = render(&plan, &mut sines, 0, 5 * 48_000, 5 * 48_000)?;
+    for block in [1, 333, 1024, 47_999] {
+        assert_eq!(
+            render(&plan, &mut sines, 0, 5 * 48_000, block)?,
+            whole,
+            "block {block}"
+        );
+    }
+    // Starting late (a seek) gives the same samples as getting there.
+    let late = usize::try_from(SEGMENT_FRAMES + 12_345)?;
+    let sought = render(&plan, &mut sines, i64::try_from(late)?, 48_000, 512)?;
+    assert_eq!(sought, whole[late * 2..(late + 48_000) * 2]);
+    Ok(())
+}
+
+/// The change in level, in dB, that `effects` make to `signal` (after the
+/// first `skip` frames), against the same signal with no effects, so the
+/// pan law cancels. `peak` measures peaks, otherwise RMS.
+fn change_db(
+    effects: Vec<ClipEffect>,
+    signal: Vec<(f32, f32)>,
+    skip: usize,
+    peak: bool,
+) -> Result<f32, Box<dyn std::error::Error>> {
+    let mut sines = Sines(vec![signal]);
+    let wet = render(&plan(effects, 48_000), &mut sines, 0, 48_000, 4_800)?;
+    let dry = render(&plan(Vec::new(), 48_000), &mut sines, 0, 48_000, 4_800)?;
+    let measure = |samples: &[f32]| {
+        if peak {
+            samples
+                .iter()
+                .fold(0.0_f32, |peak, sample| peak.max(sample.abs()))
+        } else {
+            rms(samples)
+        }
+    };
+    Ok(20.0 * (measure(&wet[skip * 2..]) / measure(&dry[skip * 2..])).log10())
+}
+
+#[test]
+fn the_high_pass_removes_rumble_and_keeps_the_voice() -> Result<(), Box<dyn std::error::Error>> {
+    let high_pass = || vec![ClipEffect::HighPass { cutoff_hz: 200.0 }];
+    assert!(
+        change_db(high_pass(), vec![(30.0, 0.5)], 4_800, false)? < -26.0,
+        "30 Hz is cut"
+    );
+    assert!(
+        change_db(high_pass(), vec![(2_000.0, 0.5)], 4_800, false)?.abs() < 0.2,
+        "2 kHz passes"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_equalizer_moves_each_band_by_its_gain() -> Result<(), Box<dyn std::error::Error>> {
+    let eq = |low_db, mid_db, high_db| {
+        vec![ClipEffect::Equalizer {
+            low_db,
+            mid_db,
+            high_db,
+        }]
+    };
+    let at = |effects, frequency| change_db(effects, vec![(frequency, 0.1)], 4_800, false);
+    assert!(
+        (at(eq(12.0, 0.0, 0.0), 40.0)? - 12.0).abs() < 1.0,
+        "low shelf"
+    );
+    assert!(
+        (at(eq(0.0, -9.0, 0.0), 1_000.0)? + 9.0).abs() < 0.5,
+        "mid bell"
+    );
+    assert!(
+        (at(eq(0.0, 0.0, 6.0), 16_000.0)? - 6.0).abs() < 1.0,
+        "high shelf"
+    );
+    assert!(
+        at(eq(12.0, 0.0, 0.0), 5_000.0)?.abs() < 0.5,
+        "other bands untouched"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_compressor_turns_loud_passages_down_and_makeup_brings_them_up()
+-> Result<(), Box<dyn std::error::Error>> {
+    let compressor = |threshold_db, makeup_db| {
+        vec![ClipEffect::Compressor {
+            threshold_db,
+            ratio: 4.0,
+            makeup_db,
+        }]
+    };
+    // Clip effects run before the track's pan, so a full-scale sine is 20 dB
+    // over -20 dBFS; 4:1 takes away three quarters of that, 15 dB (a little
+    // less, as the 10 ms detector rides just under a sine's peaks).
+    let loud = || vec![(1_000.0, 1.0)];
+    let reduced = change_db(compressor(-20.0, 0.0), loud(), 24_000, true)?;
+    assert!((reduced + 15.0).abs() < 1.0, "{reduced}");
+    let made_up = change_db(compressor(-20.0, 6.0), loud(), 24_000, true)?;
+    assert!((made_up - reduced - 6.0).abs() < 0.1, "{made_up}");
+    let quiet = change_db(compressor(0.0, 0.0), loud(), 24_000, true)?;
+    assert!(
+        quiet.abs() < 0.1,
+        "below the threshold nothing changes: {quiet}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_restart_is_inaudible() -> Result<(), Box<dyn std::error::Error>> {
+    // Across the 2 s restart, the chain's output barely differs from one
+    // that never restarted: compare with a plan whose pre-roll covers it.
+    const { assert!(PREROLL_FRAMES >= 48_000) };
+    let plan = plan(all_three(), 6 * 48_000);
+    let mut sines = Sines(vec![vec![(80.0, 0.5), (900.0, 0.3)]]);
+    let out = render(&plan, &mut sines, 0, 4 * 48_000, 4 * 48_000)?;
+    let seam = usize::try_from(SEGMENT_FRAMES)? * 2;
+    // The step at the seam is no bigger than the signal's own steps.
+    let jump = (out[seam] - out[seam - 2]).abs();
+    let largest = out[seam - 2_000..seam - 2]
+        .windows(3)
+        .map(|window| (window[2] - window[0]).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(jump <= largest * 1.01, "jump {jump} vs {largest}");
+    Ok(())
+}
