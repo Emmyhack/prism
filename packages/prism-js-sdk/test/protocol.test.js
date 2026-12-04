@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, videoEffect, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setSequenceFrameRate, setClipFades, setMasterGain, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -269,6 +269,11 @@ test("emits clip effect operations", () => {
   assert.deepEqual(videoEffect("curves", { master: [0, 0.2, 0.5, 0.8, 1] }), { type: "curves", enabled: true, master: [0, 0.2, 0.5, 0.8, 1] });
   assert.throws(() => videoEffect("colorWheels", { shadows: { hue: 400 } }), RangeError);
   assert.throws(() => videoEffect("curves", { master: [0, 1] }), TypeError);
+  assert.deepEqual(videoEffect("lut", { lutId: "l1" }), { type: "lut", enabled: true, lutId: "l1" });
+  assert.throws(() => videoEffect("lut", {}), TypeError);
+  assert.deepEqual(addLut({ id: "l1", sourcePath: "/looks/film.cube" }), { type: "addLut", id: "l1", sourcePath: "/looks/film.cube" });
+  assert.equal(relinkLut({ id: "l1", sourcePath: "/moved.cube" }).type, "relinkLut");
+  assert.throws(() => addLut({ id: "l1", sourcePath: " " }), TypeError);
   assert.throws(() => videoEffect("curves", { luma: [0, 0.25, 0.5, 0.75, 1] }), TypeError);
   assert.throws(() => videoEffect("vignette", { amount: 2 }), RangeError);
   assert.throws(() => videoEffect("sharpen"), TypeError);

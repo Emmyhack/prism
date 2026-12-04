@@ -231,6 +231,22 @@ pub enum Command {
     SourceMarker(SourceMarkerCommand),
     /// Adds, updates, deletes or replaces captions.
     Caption(CaptionCommand),
+    /// Lists a LUT file under `id` for LUT effects to use. A LUT no effect
+    /// uses is dropped when the transaction commits, so add it in the same
+    /// transaction as the effect that uses it.
+    AddLut {
+        /// New LUT identifier.
+        id: prism_core::LutId,
+        /// The LUT file.
+        source_path: String,
+    },
+    /// Points LUT `id` at another file (a moved or replaced LUT).
+    RelinkLut {
+        /// The LUT.
+        id: prism_core::LutId,
+        /// The new file.
+        source_path: String,
+    },
     /// Sets a sequence or clip marker's colour.
     SetMarkerColor {
         /// Marker to colour.
@@ -837,6 +853,8 @@ impl CommandEngine {
             Command::Audio(command) => audio::apply(project, command),
             Command::SourceMarker(command) => source_markers::apply(project, command),
             Command::Caption(command) => captions::apply(project, command),
+            Command::AddLut { id, source_path } => luts::add_lut(project, id, source_path),
+            Command::RelinkLut { id, source_path } => luts::relink_lut(project, id, source_path),
             Command::SetMarkerColor { marker_id, color } => {
                 marker_colors::set_marker_color(project, marker_id, color)
             }
@@ -1159,6 +1177,7 @@ mod group;
 mod lift;
 mod linked_edit;
 mod links;
+mod luts;
 mod marker_colors;
 mod ripple;
 mod ripple_delete;

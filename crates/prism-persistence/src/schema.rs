@@ -2,7 +2,7 @@
 
 use super::audio::AUDIO_TABLES;
 use super::captions::CAPTION_TABLE;
-use super::effects::{CLIP_EFFECT_PARAMS, CLIP_EFFECT_TABLE};
+use super::effects::{CLIP_EFFECT_PARAMS, CLIP_EFFECT_TABLE, LUT_TABLE};
 use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
 use super::marker_colors::MARKER_COLOR_TABLE;
@@ -132,7 +132,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(CLIP_EFFECT_TABLE)?;
     connection.execute_batch(MARKER_COLOR_TABLE)?;
     add_effect_params(connection)?;
-    connection.execute_batch("PRAGMA user_version = 22;")?;
+    connection.execute_batch(LUT_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 23;")?;
     Ok(())
 }
 
@@ -345,6 +346,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // step of this same upgrade may already have it.
         add_effect_params(connection)?;
         connection.execute_batch("PRAGMA user_version = 22;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 22 {
+        // LUTs: existing projects have none; the table starts empty.
+        connection.execute_batch(LUT_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 23;")?;
     }
     Ok(())
 }

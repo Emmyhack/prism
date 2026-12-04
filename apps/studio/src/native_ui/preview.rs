@@ -136,7 +136,11 @@ pub(super) fn program_preview_target(
                     .collect(),
                 canvas,
                 speed: clip.speed,
-                effects: prism_render::ffmpeg_effect_filters(project.clip_effects(clip.id), 1.0),
+                effects: prism_render::ffmpeg_preview_effect_filters(
+                    project.clip_effects(clip.id),
+                    1.0,
+                    project.luts(),
+                ),
             })
         })
 }

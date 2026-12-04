@@ -27,18 +27,25 @@ fn shown(effects: &[VideoEffect], template: VideoEffectKind) -> Vec<f32> {
         .map_or_else(|| template.values(), |effect| effect.kind.values())
 }
 
-/// Shows `effects` (the selected clip's) in Effect Controls and the Colour
-/// panel; `video` is false when no video clip is selected.
-pub(super) fn show_effects(ui: &PrismStudio, effects: &[VideoEffect], video: bool) {
+/// Updates Effect Controls and the Colour panel for the selected video clip.
+pub(super) fn show_effects(
+    ui: &PrismStudio,
+    clip: Option<(&prism_project::Project, prism_core::ClipId)>,
+) {
+    let empty = std::collections::BTreeMap::new();
+    let (effects, luts) = clip.map_or((&[] as &[VideoEffect], &empty), |(project, id)| {
+        (project.clip_effects(id), project.luts())
+    });
     ui.set_clip_effects(super::toolkit::list(super::effects_ui::effect_items(
-        effects,
+        effects, luts,
     )));
+    super::lut_ui::show_lut(ui, effects, luts);
     let values = |section: &str| {
         super::toolkit::list(
             section_kind(section).map_or_else(Vec::new, |kind| shown(effects, kind)),
         )
     };
-    ui.set_colour_clip(video);
+    ui.set_colour_clip(clip.is_some());
     ui.set_colour_basic(values("basic"));
     ui.set_colour_curves(values("curves"));
     ui.set_colour_wheels(values("wheels"));

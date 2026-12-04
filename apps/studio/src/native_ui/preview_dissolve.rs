@@ -108,7 +108,11 @@ pub(super) fn dissolve_at(
                 .min(clip.timeline_duration().unwrap_or(clip.source_duration))
         };
         let effects = |clip: &prism_project::Clip| {
-            prism_render::ffmpeg_effect_filters(project.clip_effects(clip.id), 1.0)
+            prism_render::ffmpeg_preview_effect_filters(
+                project.clip_effects(clip.id),
+                1.0,
+                project.luts(),
+            )
         };
         #[allow(clippy::cast_possible_truncation)]
         let weight = (time.checked_sub(start).ok()?.as_seconds_f64()

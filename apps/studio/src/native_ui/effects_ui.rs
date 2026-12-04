@@ -24,6 +24,7 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
             "Colour balance for shadows, midtones and highlights"
         }
         VideoEffectKind::Curves { .. } => "Master and red, green, blue tone curves",
+        VideoEffectKind::Lut { .. } => "A look from a .cube or .3dl file",
     }
 }
 
@@ -61,7 +62,7 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
         .collect(),
         VideoEffectKind::GaussianBlur { .. } => vec![("Radius".to_owned(), 0.0, 100.0)],
         VideoEffectKind::Sharpen { .. } => vec![("Amount".to_owned(), 0.0, 3.0)],
-        VideoEffectKind::BlackAndWhite => Vec::new(),
+        VideoEffectKind::BlackAndWhite | VideoEffectKind::Lut { .. } => Vec::new(),
         VideoEffectKind::Vignette { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
         VideoEffectKind::ColorWheels { .. } => WHEEL_NAMES
             .iter()
@@ -117,12 +118,20 @@ fn with_setting(
     with_settings(kind, &[(index, value)])
 }
 
-/// Effect Controls rows for a clip's stack.
-pub(super) fn effect_items(effects: &[VideoEffect]) -> Vec<EffectItem> {
+/// Effect Controls rows for a clip's stack; a LUT is named by its file,
+/// marked when the file is missing.
+pub(super) fn effect_items(
+    effects: &[VideoEffect],
+    luts: &std::collections::BTreeMap<prism_core::LutId, String>,
+) -> Vec<EffectItem> {
     effects
         .iter()
         .map(|effect| EffectItem {
-            name: effect.kind.name().into(),
+            name: match effect.kind {
+                VideoEffectKind::Lut { lut } => super::lut_ui::lut_title(luts.get(&lut)),
+                _ => effect.kind.name().to_owned(),
+            }
+            .into(),
             enabled: effect.enabled,
             params: super::toolkit::list(
                 settings(&effect.kind)

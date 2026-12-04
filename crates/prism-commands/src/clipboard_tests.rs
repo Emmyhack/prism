@@ -384,3 +384,53 @@ fn rejects_invalid_pastes_without_mutation() -> Result<(), Box<dyn std::error::E
     assert_eq!(fixture.project.revision(), revision);
     Ok(())
 }
+
+#[test]
+fn paste_restores_a_lut_after_the_source_effect_is_removed()
+-> Result<(), Box<dyn std::error::Error>> {
+    use prism_project::{VideoEffect, VideoEffectKind};
+    let mut fixture = fixture()?;
+    let lut = prism_core::LutId::new();
+    let path = "/looks/film.cube";
+    let effect = VideoEffect::new(VideoEffectKind::Lut { lut });
+    let (sequence_id, track_id, clip_id) = (
+        fixture.sequence_id,
+        fixture.tracks[VIDEO],
+        fixture.clips[V1],
+    );
+    let set_effects = |effects| Command::SetClipEffects {
+        sequence_id,
+        track_id,
+        clip_id,
+        effects,
+    };
+    CommandEngine::execute_transaction(
+        &mut fixture.project,
+        "Apply LUT",
+        vec![
+            Command::AddLut {
+                id: lut,
+                source_path: path.to_owned(),
+            },
+            set_effects(vec![effect]),
+        ],
+    )?;
+    let payload = copy_v1(&fixture)?;
+    CommandEngine::execute(&mut fixture.project, set_effects(Vec::new()))?;
+    assert!(fixture.project.luts().is_empty());
+    let ids = fresh(&payload);
+    let paste = paste(
+        &fixture,
+        &payload,
+        (7, VIDEO, PasteMode::Overwrite),
+        &ids,
+        Vec::new(),
+    );
+    CommandEngine::execute(&mut fixture.project, paste)?;
+    assert_eq!(fixture.project.lut_path(lut), Some(path));
+    assert_eq!(
+        fixture.project.clip_effects(ids.clips[0].new_clip_id),
+        &[effect]
+    );
+    Ok(())
+}

@@ -2,18 +2,68 @@
 //! Export, the paused Program preview and playback all use this compiler,
 //! so they agree.
 
+use prism_core::LutId;
 use prism_project::{
     CURVE_INPUTS, ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEffectKind,
 };
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
+
+/// `path` escaped for a filter option inside a filter graph: first as an
+/// option value (`\`, `'`, `:`), then as graph text (`\`, `'`, `[`, `]`,
+/// `,`, `;`).
+#[must_use]
+fn filter_path(path: &str) -> String {
+    let escape = |text: &str, special: &[char]| {
+        let mut escaped = String::with_capacity(text.len());
+        for character in text.chars() {
+            if special.contains(&character) {
+                escaped.push('\\');
+            }
+            escaped.push(character);
+        }
+        escaped
+    };
+    escape(
+        &escape(path, &['\\', '\'', ':']),
+        &['\\', '\'', '[', ']', ',', ';'],
+    )
+}
 
 /// Compiles a clip's enabled effects, in stack order, into filters to append
 /// to a chain: empty when nothing applies, otherwise starting with a comma.
 ///
 /// `pixel_scale` is the output height over the sequence frame height, so a
-/// blur keeps its look in a smaller preview (1 for export).
+/// blur keeps its look in a smaller preview (1 for export). `luts` are the
+/// project's LUT files; a LUT effect whose file is not listed adds nothing.
 #[must_use]
-pub fn ffmpeg_effect_filters(effects: &[VideoEffect], pixel_scale: f64) -> String {
+pub fn ffmpeg_effect_filters(
+    effects: &[VideoEffect],
+    pixel_scale: f64,
+    luts: &BTreeMap<LutId, String>,
+) -> String {
+    compile_effects(effects, pixel_scale, |id| luts.get(&id).map(String::as_str))
+}
+
+/// Compiles preview effects, bypassing LUTs whose files are offline.
+#[must_use]
+pub fn ffmpeg_preview_effect_filters(
+    effects: &[VideoEffect],
+    pixel_scale: f64,
+    luts: &BTreeMap<LutId, String>,
+) -> String {
+    compile_effects(effects, pixel_scale, |id| {
+        luts.get(&id)
+            .map(String::as_str)
+            .filter(|path| std::path::Path::new(path).is_file())
+    })
+}
+
+fn compile_effects<'a>(
+    effects: &[VideoEffect],
+    pixel_scale: f64,
+    lut_path: impl Fn(LutId) -> Option<&'a str>,
+) -> String {
     let mut chain = String::new();
     for effect in effects.iter().filter(|effect| effect.enabled) {
         match effect.kind {
@@ -51,6 +101,15 @@ pub fn ffmpeg_effect_filters(effects: &[VideoEffect], pixel_scale: f64) -> Strin
             }
             VideoEffectKind::ColorWheels { wheels } => color_wheels(&mut chain, wheels),
             VideoEffectKind::Curves { curves } => tone_curves(&mut chain, curves),
+            VideoEffectKind::Lut { lut } => {
+                if let Some(path) = lut_path(lut) {
+                    let _ = write!(
+                        chain,
+                        ",lut3d=file={}:interp=tetrahedral",
+                        filter_path(path)
+                    );
+                }
+            }
         }
     }
     chain
@@ -132,12 +191,13 @@ fn tone_curves(chain: &mut String, curves: [ToneCurve; 4]) {
 
 #[cfg(test)]
 mod tests {
-    use super::ffmpeg_effect_filters;
+    use super::{ffmpeg_effect_filters, ffmpeg_preview_effect_filters, filter_path};
     use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
+    use std::collections::BTreeMap;
 
     #[test]
     fn effects_compile_in_stack_order_and_skip_neutral_or_bypassed_ones() {
-        assert_eq!(ffmpeg_effect_filters(&[], 1.0), "");
+        assert_eq!(ffmpeg_effect_filters(&[], 1.0, &BTreeMap::new()), "");
         // Neutral wheels and straight curves add nothing.
         assert_eq!(
             ffmpeg_effect_filters(
@@ -145,7 +205,8 @@ mod tests {
                     VideoEffect::new(VIDEO_EFFECTS[5]),
                     VideoEffect::new(VIDEO_EFFECTS[6])
                 ],
-                1.0
+                1.0,
+                &BTreeMap::new(),
             ),
             ""
         );
@@ -163,7 +224,7 @@ mod tests {
             .collect();
         // Defaults: neutral colour, blur radius 10, sharpen 1, vignette 0.5.
         assert_eq!(
-            ffmpeg_effect_filters(&neutral, 1.0),
+            ffmpeg_effect_filters(&neutral, 1.0, &BTreeMap::new()),
             ",gblur=sigma=5.000000,unsharp=5:5:1.000000:5:5:0,vignette=angle=0.785398"
         );
         let stack = [
@@ -182,7 +243,7 @@ mod tests {
             }),
         ];
         assert_eq!(
-            ffmpeg_effect_filters(&stack, 0.5),
+            ffmpeg_effect_filters(&stack, 0.5, &BTreeMap::new()),
             ",hue=s=0,gblur=sigma=2.000000,exposure=exposure=0.500000,eq=contrast=1.250000:saturation=0.000000,colortemperature=temperature=3500.000:pl=1,colorchannelmixer=rr=0.875000:bb=0.875000"
         );
     }
@@ -204,7 +265,7 @@ mod tests {
             ],
         };
         assert_eq!(
-            ffmpeg_effect_filters(&[VideoEffect::new(wheels)], 1.0),
+            ffmpeg_effect_filters(&[VideoEffect::new(wheels)], 1.0, &BTreeMap::new()),
             ",colorbalance=rs=-0.250000:gs=-0.250000:bs=0.500000:rm=0.000000:gm=0.000000:bm=0.000000:rh=0.200000:gh=-0.100000:bh=-0.100000"
         );
         let curves = VideoEffectKind::Curves {
@@ -216,8 +277,22 @@ mod tests {
             ],
         };
         assert_eq!(
-            ffmpeg_effect_filters(&[VideoEffect::new(curves)], 1.0),
+            ffmpeg_effect_filters(&[VideoEffect::new(curves)], 1.0, &BTreeMap::new()),
             ",curves=master=0/0.000000 0.25/0.200000 0.5/0.500000 0.75/0.800000 1/1.000000:blue=0/0.100000 0.25/0.250000 0.5/0.500000 0.75/0.750000 1/1.000000"
         );
+    }
+
+    #[test]
+    fn a_lut_compiles_with_its_path_escaped_and_an_unlisted_one_adds_nothing() {
+        let lut = prism_core::LutId::new();
+        let effect = [VideoEffect::new(VideoEffectKind::Lut { lut })];
+        assert_eq!(ffmpeg_effect_filters(&effect, 1.0, &BTreeMap::new()), "");
+        let luts = BTreeMap::from([(lut, "/looks/it's [odd], a;b:c.cube".to_owned())]);
+        assert_eq!(
+            ffmpeg_effect_filters(&effect, 1.0, &luts),
+            r",lut3d=file=/looks/it\\\'s \[odd\]\, a\;b\\:c.cube:interp=tetrahedral"
+        );
+        assert_eq!(ffmpeg_preview_effect_filters(&effect, 1.0, &luts), "");
+        assert_eq!(filter_path("plain/path.cube"), "plain/path.cube");
     }
 }

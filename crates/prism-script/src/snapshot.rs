@@ -29,6 +29,9 @@ pub struct ProjectSnapshotDto {
     pub media: Vec<MediaSnapshotDto>,
     /// Sequences in identifier order.
     pub sequences: Vec<SequenceSnapshotDto>,
+    /// LUT files that LUT effects use; omitted when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub luts: Vec<super::LutDto>,
 }
 
 /// One media asset.
@@ -368,6 +371,14 @@ impl From<&Project> for ProjectSnapshotDto {
                             color: project.marker_color(marker.id).into(),
                         })
                         .collect(),
+                })
+                .collect(),
+            luts: project
+                .luts()
+                .iter()
+                .map(|(id, path)| super::LutDto {
+                    id: id.as_uuid(),
+                    source_path: path.clone(),
                 })
                 .collect(),
             sequences: project

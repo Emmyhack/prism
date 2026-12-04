@@ -59,6 +59,9 @@ pub enum CommandError {
     /// A media asset ID was not found.
     #[error("media asset not found")]
     MediaNotFound,
+    /// A LUT ID was not found.
+    #[error("LUT not found")]
+    LutNotFound,
     /// A locked track rejected a mutation.
     #[error("track is locked")]
     TrackLocked,

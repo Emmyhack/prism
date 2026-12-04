@@ -396,6 +396,7 @@ impl NativeExportRuntime {
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
+            lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
             colour if colour.starts_with("colour.") => self.colour_command(colour, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),

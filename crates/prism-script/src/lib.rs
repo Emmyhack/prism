@@ -459,7 +459,7 @@ pub use clipboard_dtos::{
     PasteModeDto,
 };
 pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
-pub use effect_dtos::{ClipEffectsDto, VideoEffectDto, VideoEffectKindDto};
+pub use effect_dtos::{ClipEffectsDto, LutDto, VideoEffectDto, VideoEffectKindDto};
 pub use hold_dtos::ClipHoldDto;
 pub use marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
 pub use protocol::{

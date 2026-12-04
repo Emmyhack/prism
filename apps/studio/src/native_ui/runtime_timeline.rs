@@ -94,8 +94,7 @@ impl NativeExportRuntime {
             set_transform_fields(ui, clip.transform);
             super::colour_ui::show_effects(
                 ui,
-                project.clip_effects(clip.id),
-                track.kind == TrackKind::Video,
+                (track.kind == TrackKind::Video).then_some((project, clip.id)),
             );
             if track.kind == TrackKind::Audio {
                 Self::show_clip_fades(ui, project, clip.id);
@@ -117,7 +116,7 @@ impl NativeExportRuntime {
     }
 
     fn clear_clip_inspector(ui: &PrismStudio) {
-        super::colour_ui::show_effects(ui, &[], false);
+        super::colour_ui::show_effects(ui, None);
         ui.set_inspector_name("".into());
         ui.set_inspector_path("".into());
         ui.set_inspector_locked(false);

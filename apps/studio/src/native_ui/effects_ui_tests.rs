@@ -180,6 +180,8 @@ pub(super) fn colour(
         Some("Highlights amount".to_owned())
     );
 
+    lut(ui, runtime)?;
+
     ui.set_selected_clip_index(-1);
     ui.invoke_clip_selected(-1);
     assert!(!ui.get_colour_clip());
@@ -196,5 +198,67 @@ pub(super) fn colour(
     runtime.redo.borrow_mut().clear();
     assert!(stack(runtime).is_empty());
     ui.set_inspector_tab("Properties".into());
+    Ok(())
+}
+
+/// A LUT file is applied, replaced, relinked when moved and removed, each one
+/// undoable step; the project lists only LUTs in use.
+fn lut(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let folder = std::env::temp_dir().join(format!("prism-lut-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let cube = |name: &str| -> TestResult<std::path::PathBuf> {
+        let path = folder.join(name);
+        std::fs::write(
+            &path,
+            "LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n",
+        )?;
+        Ok(path)
+    };
+    let (film, warm) = (cube("film.cube")?, cube("warm.cube")?);
+    let listed = || {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.luts().clone())
+            .unwrap_or_default()
+    };
+    let depth = runtime.undo.borrow().len();
+    runtime.use_lut(ui, &film)?;
+    assert_eq!(ui.get_colour_lut().as_str(), "film.cube");
+    assert!(!ui.get_colour_lut_missing());
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one step");
+    assert_eq!(
+        ui.get_clip_effects()
+            .iter()
+            .last()
+            .map(|item| item.name.to_string()),
+        Some("LUT · film.cube".to_owned())
+    );
+    // Choosing another replaces it; the first file is no longer listed.
+    runtime.use_lut(ui, &warm)?;
+    assert_eq!(
+        names(runtime).iter().filter(|name| **name == "LUT").count(),
+        1
+    );
+    assert_eq!(
+        listed().values().cloned().collect::<Vec<_>>(),
+        [warm.to_string_lossy().into_owned()]
+    );
+    // Moved away, it shows as missing until relinked.
+    let moved = folder.join("moved.cube");
+    std::fs::rename(&warm, &moved)?;
+    runtime.update_inspector(ui);
+    assert!(ui.get_colour_lut_missing());
+    runtime.relink_lut(ui, &moved)?;
+    assert!(!ui.get_colour_lut_missing());
+    assert_eq!(ui.get_colour_lut().as_str(), "moved.cube");
+    // A file that is not a 3D LUT is refused.
+    assert!(runtime.use_lut(ui, &folder.join("nothing.cube")).is_err());
+    ui.invoke_command_invoked("colour.lut.remove".into());
+    assert_eq!(ui.get_colour_lut().as_str(), "");
+    assert!(listed().is_empty(), "an unused LUT is dropped");
+    assert_eq!(runtime.undo.borrow().len(), depth + 4);
+    std::fs::remove_dir_all(folder)?;
     Ok(())
 }

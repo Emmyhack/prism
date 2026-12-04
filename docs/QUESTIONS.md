@@ -752,7 +752,28 @@ done items:
 - **One step per gesture.** A drag shows at once and commits on release.
 - **Storage.** Schema v22 adds `clip_effect.params` (space-separated
   numbers) for kinds with more than five values.
-- **Open: LUTs.** A LUT is a file, not numbers; whether to copy it into the
-  project or reference it in place (and relink it like media) is the next
-  decision.
+- **LUTs.** Resolved below ("LUTs").
 - **Open:** per-range brightness on the wheels, and HSL secondaries.
+
+## LUTs
+
+Resolved 2026-12-04 (the user said "go ahead" to the plan to reference LUT
+files in place and relink them like media):
+
+- **Referenced in place.** A LUT effect names a project LUT by ID; the
+  project lists each LUT file once (schema v23 `lut` table), so relinking a
+  moved file fixes every clip using it. Files are not copied into the
+  project.
+- **Kept tidy.** A LUT no effect uses is dropped when edits commit, so
+  scripts add a LUT in the same transaction as the effect that uses it.
+- **Formats.** `.cube` (3D only: a `LUT_1D_SIZE` file is refused) and
+  `.3dl`, up to 64 MB, through `FFmpeg`'s `lut3d` with tetrahedral
+  interpolation. The path is escaped for both filter-option and
+  filter-graph text, tested with quotes, brackets, commas, semicolons and
+  colons in a real export.
+- **Missing files.** Effect Controls and the Colour panel name the file and
+  mark it missing; export stops before `FFmpeg` runs and names it; preview
+  shows the clip without the LUT.
+- **One per clip from the panel.** Choosing a LUT replaces the clip's
+  first LUT effect; scripts may stack more.
+- **Open:** LUT intensity (a blend with the ungraded picture) and 1D LUTs.

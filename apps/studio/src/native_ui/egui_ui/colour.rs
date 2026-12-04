@@ -107,12 +107,13 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(
                     egui::RichText::new(
-                        "Adjustments are Basic Colour, Curves and Colour Wheels effects on the \
-                         clip; turn them off or reorder them in Effect Controls.",
+                        "Adjustments are LUT, Basic Colour, Curves and Colour Wheels effects on \
+                         the clip; turn them off or reorder them in Effect Controls.",
                     )
                     .font(theme::font(10.0))
                     .color(theme::TEXT_DIM),
                 );
+                self.lut_section(ui);
                 self.basic_section(ui);
                 self.curves_section(ui);
                 self.wheels_section(ui);
@@ -153,6 +154,64 @@ impl Studio {
                 self.ui.invoke_command_invoked(command.into());
             }
         }
+    }
+
+    /// The clip's LUT file: choose, relink when missing, remove.
+    fn lut_section(&self, ui: &mut Ui) {
+        ui.add_space(6.0);
+        let (heading, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+        ui.painter().text(
+            heading.left_center(),
+            Align2::LEFT_CENTER,
+            "LUT",
+            theme::bold(12.0),
+            theme::TEXT_STRONG,
+        );
+        let name = self.ui.get_colour_lut();
+        let missing = self.ui.get_colour_lut_missing();
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+        let (text, colour) = if name.is_empty() {
+            ("None".to_owned(), theme::TEXT_DIM)
+        } else if missing {
+            (format!("{name} (missing)"), theme::WARNING)
+        } else {
+            (name.to_string(), theme::TEXT)
+        };
+        ui.painter().text(
+            row.left_center(),
+            Align2::LEFT_CENTER,
+            text,
+            theme::font(11.0),
+            colour,
+        );
+        let mut right = row.right();
+        let mut button = |label: &str, hint: &str, command: &str| {
+            let width = 84.0;
+            let slot = Rect::from_min_size(pos2(right - width, row.top()), vec2(width, 28.0));
+            right -= width + 6.0;
+            if Action::new(label)
+                .hint(hint)
+                .show_at(ui, &self.icons, slot)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked(command.into());
+            }
+        };
+        if !name.is_empty() {
+            button(
+                "Remove",
+                "Remove the LUT from the clip",
+                "colour.lut.remove",
+            );
+        }
+        if missing {
+            button("Relink…", "Find the moved LUT file", "colour.lut.relink");
+        }
+        button(
+            "Choose…",
+            "Apply a .cube or .3dl LUT file to the clip",
+            "colour.lut.choose",
+        );
     }
 
     fn basic_section(&self, ui: &mut Ui) {

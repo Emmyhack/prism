@@ -513,6 +513,10 @@ pub enum Operation {
     SetClipHold(ClipHoldDto),
     /// Replace a video clip's effect stack.
     SetClipEffects(ClipEffectsDto),
+    /// List a LUT file for LUT effects.
+    AddLut(super::LutDto),
+    /// Point a listed LUT at another file.
+    RelinkLut(super::LutDto),
     /// Point a clip at other media and a new source start.
     SetClipSource(ClipSourceDto),
     /// Add a caption.
@@ -1269,6 +1273,8 @@ impl Operation {
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
             Self::SetClipEffects(dto) => dto.into_command(),
+            Self::AddLut(dto) => dto.into_add(),
+            Self::RelinkLut(dto) => dto.into_relink(),
             Self::SetMarkerColor(dto) => dto.into_command(),
             Self::SetClipSource(dto) => dto.into_command()?,
             Self::AddCaption(dto) => dto.into_command(false)?,

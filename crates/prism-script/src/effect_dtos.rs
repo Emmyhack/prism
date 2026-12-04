@@ -3,6 +3,7 @@
 //! "radius": 10}`; `enabled` defaults to true and Basic Colour settings to 0.
 
 use super::{ClipId, Command, Deserialize, SequenceId, Serialize, TrackId, Uuid};
+use prism_core::LutId;
 use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEffectKind};
 
 /// An effect and its settings.
@@ -61,6 +62,11 @@ pub enum VideoEffectKindDto {
         /// Highlights.
         #[serde(default)]
         highlights: ColorWheelDto,
+    },
+    /// A 3D LUT the project lists (`addLut`).
+    Lut {
+        /// The LUT's ID.
+        lut_id: Uuid,
     },
     /// Tone curves: five outputs (0 to 1) at inputs 0, 0.25, 0.5, 0.75 and
     /// 1; each curve defaults to straight.
@@ -166,6 +172,9 @@ impl From<VideoEffectDto> for VideoEffect {
             } => VideoEffectKind::Curves {
                 curves: [master, red, green, blue],
             },
+            VideoEffectKindDto::Lut { lut_id } => VideoEffectKind::Lut {
+                lut: LutId::from_uuid(lut_id),
+            },
         };
         Self {
             enabled: value.enabled,
@@ -209,6 +218,9 @@ impl From<VideoEffect> for VideoEffectDto {
                 green,
                 blue,
             },
+            VideoEffectKind::Lut { lut } => VideoEffectKindDto::Lut {
+                lut_id: lut.as_uuid(),
+            },
         };
         Self {
             enabled: value.enabled,
@@ -239,6 +251,34 @@ impl ClipEffectsDto {
             track_id: TrackId::from_uuid(self.track_id),
             clip_id: ClipId::from_uuid(self.clip_id),
             effects: self.effects.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// The `addLut` and `relinkLut` operations: list a LUT file under `id`, or
+/// point a listed LUT at another file. A LUT no effect uses is dropped when
+/// the transaction commits, so add it with the `setClipEffects` that uses it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LutDto {
+    /// The LUT's ID.
+    pub id: Uuid,
+    /// The LUT file (`.cube` or `.3dl`).
+    pub source_path: String,
+}
+
+impl LutDto {
+    pub(super) fn into_add(self) -> Command {
+        Command::AddLut {
+            id: LutId::from_uuid(self.id),
+            source_path: self.source_path,
+        }
+    }
+
+    pub(super) fn into_relink(self) -> Command {
+        Command::RelinkLut {
+            id: LutId::from_uuid(self.id),
+            source_path: self.source_path,
         }
     }
 }

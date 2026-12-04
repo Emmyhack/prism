@@ -51,6 +51,7 @@ export interface ProjectSnapshot {
     readonly markers: readonly { readonly id: string; readonly time: RationalTime; readonly label: string; readonly color: MarkerColor }[];
   }[];
   readonly sequences: readonly SequenceSnapshot[];
+  readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[];
 }
 export interface MediaProbe {
   /** Null for still images, which have no duration. */

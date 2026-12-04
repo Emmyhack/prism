@@ -252,6 +252,8 @@ struct Properties {
     master_clipped: RefCell<bool>,
     effect_catalog: RefCell<ModelRc<EffectCatalogItem>>,
     clip_effects: RefCell<ModelRc<EffectItem>>,
+    colour_lut: RefCell<SharedString>,
+    colour_lut_missing: RefCell<bool>,
     colour_clip: RefCell<bool>,
     colour_basic: RefCell<ModelRc<f32>>,
     colour_curves: RefCell<ModelRc<f32>>,
@@ -535,6 +537,8 @@ impl PrismStudio {
                 master_clipped: RefCell::new(Default::default()),
                 effect_catalog: RefCell::new(Default::default()),
                 clip_effects: RefCell::new(Default::default()),
+                colour_lut: RefCell::new(Default::default()),
+                colour_lut_missing: RefCell::new(false),
                 colour_clip: RefCell::new(false),
                 colour_basic: RefCell::new(Default::default()),
                 colour_curves: RefCell::new(Default::default()),
@@ -1007,6 +1011,10 @@ impl PrismStudio {
     pub fn set_colour_curves(&self, value: ModelRc<f32>) { *self.0.properties.colour_curves.borrow_mut() = value; }
     pub fn get_colour_wheels(&self) -> ModelRc<f32> { self.0.properties.colour_wheels.borrow().clone() }
     pub fn set_colour_wheels(&self, value: ModelRc<f32>) { *self.0.properties.colour_wheels.borrow_mut() = value; }
+    pub fn get_colour_lut(&self) -> SharedString { self.0.properties.colour_lut.borrow().clone() }
+    pub fn set_colour_lut(&self, value: SharedString) { *self.0.properties.colour_lut.borrow_mut() = value; }
+    pub fn get_colour_lut_missing(&self) -> bool { self.0.properties.colour_lut_missing.borrow().clone() }
+    pub fn set_colour_lut_missing(&self, value: bool) { *self.0.properties.colour_lut_missing.borrow_mut() = value; }
     pub fn set_clip_effects(&self, value: ModelRc<EffectItem>) { *self.0.properties.clip_effects.borrow_mut() = value; }
     pub fn get_effect_query(&self) -> SharedString { self.0.properties.effect_query.borrow().clone() }
     pub fn set_effect_query(&self, value: SharedString) { *self.0.properties.effect_query.borrow_mut() = value; }

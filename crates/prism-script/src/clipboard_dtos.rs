@@ -90,6 +90,9 @@ pub struct ClipboardPayloadDto {
     /// Link groups among the copied clips.
     #[serde(default)]
     pub links: Vec<ClipboardLinkDto>,
+    /// LUT files used by copied effects.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub luts: Vec<super::LutDto>,
 }
 
 /// Paste mode on the wire.
@@ -201,6 +204,11 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
             version: value.version,
             clips,
             links,
+            luts: value
+                .luts
+                .into_iter()
+                .map(|lut| (prism_core::LutId::from_uuid(lut.id), lut.source_path))
+                .collect(),
         })
     }
 }
@@ -216,6 +224,14 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
     fn from(value: &ClipboardPayload) -> Self {
         Self {
             version: value.version,
+            luts: value
+                .luts
+                .iter()
+                .map(|(id, path)| super::LutDto {
+                    id: id.as_uuid(),
+                    source_path: path.clone(),
+                })
+                .collect(),
             clips: value
                 .clips
                 .iter()

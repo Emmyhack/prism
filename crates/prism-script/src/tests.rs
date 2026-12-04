@@ -589,6 +589,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
         interpolation: KeyframeInterpolation::EaseIn,
     };
     let payload = ClipboardPayload {
+        luts: std::collections::BTreeMap::new(),
         version: prism_commands::CLIPBOARD_VERSION,
         clips: vec![ClipboardClip {
             speed: prism_project::NORMAL_SPEED,
@@ -1459,6 +1460,22 @@ fn colour_wheels_and_curves_fill_in_neutral_defaults_and_round_trip()
             expected
         );
     }
+    // A LUT is listed and used in one transaction; the snapshot lists it.
+    let lut = "00000000-0000-0000-0000-0000000000aa";
+    let add: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "lut", "apiVersion": API_VERSION,
+        "operation": {"type": "addLut", "id": lut, "sourcePath": "/looks/film.cube"}
+    }))?;
+    assert!(matches!(
+        add.into_command()?,
+        prism_commands::Command::AddLut { .. }
+    ));
+    let effect: VideoEffectDto =
+        serde_json::from_value(serde_json::json!({"type": "lut", "lutId": lut}))?;
+    assert_eq!(
+        serde_json::to_value(effect)?,
+        serde_json::json!({"enabled": true, "type": "lut", "lutId": lut})
+    );
     let too_strong: VideoEffectDto = serde_json::from_value(
         serde_json::json!({"type": "colorWheels", "midtones": {"hue": 10.0, "amount": 1.5}}),
     )?;

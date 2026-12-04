@@ -39,7 +39,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 22;
+const STORAGE_SCHEMA_VERSION: u32 = 23;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -164,6 +164,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let captions = captions::read_captions(connection)?;
     let clip_effects = effects::read_clip_effects(connection)?;
     let marker_colors = marker_colors::read_marker_colors(connection)?;
+    let luts = effects::read_luts(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -182,6 +183,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         captions,
         clip_effects,
         marker_colors,
+        luts,
     })
     .map_err(PersistenceError::from)
 }
@@ -258,7 +260,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM marker_color;
+        "DELETE FROM lut;
+         DELETE FROM marker_color;
          DELETE FROM clip_effect;
          DELETE FROM caption;
          DELETE FROM clip_hold;
@@ -354,6 +357,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     captions::write_captions(transaction, project)?;
     effects::write_clip_effects(transaction, project)?;
     marker_colors::write_marker_colors(transaction, project)?;
+    effects::write_luts(transaction, project)?;
     Ok(())
 }
 
