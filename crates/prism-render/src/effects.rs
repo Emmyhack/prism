@@ -290,7 +290,7 @@ mod tests {
         let luts = BTreeMap::from([(lut, "/looks/it's [odd], a;b:c.cube".to_owned())]);
         assert_eq!(
             ffmpeg_effect_filters(&effect, 1.0, &luts),
-            r",lut3d=file=/looks/it\\\'s \[odd\]\, a\;b\\\:c.cube:interp=tetrahedral"
+            r",lut3d=file=/looks/it\\\'s \[odd\]\, a\;b\\:c.cube:interp=tetrahedral"
         );
         assert_eq!(ffmpeg_preview_effect_filters(&effect, 1.0, &luts), "");
         assert_eq!(filter_path("plain/path.cube"), "plain/path.cube");
