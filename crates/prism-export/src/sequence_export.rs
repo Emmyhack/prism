@@ -551,6 +551,7 @@ impl BasicMp4Exporter {
                 requested_height: request.height,
             });
         }
+        validate_lut_sources(&plan)?;
         resolve_outgoing_holds(self, project, &mut plan)?;
         if captions.burn_in {
             plan.captions = project.captions(sequence_id).to_vec();
@@ -632,6 +633,7 @@ impl BasicMp4Exporter {
             output: output.to_path_buf(),
         };
         validate_sequence_request(&request)?;
+        validate_lut_sources(&plan)?;
         resolve_outgoing_holds(self, project, &mut plan)?;
         let temporary = temporary_output_path(output)?;
         let guard = TemporaryExport::new(temporary);
@@ -993,11 +995,20 @@ fn append_media_input(
     Ok(())
 }
 
-fn export_effect_filters(
-    plan: &SequenceExportPlan,
-    effects: &[VideoEffect],
-) -> Result<String, ExportError> {
-    for effect in effects.iter().filter(|effect| effect.enabled) {
+fn validate_lut_sources(plan: &SequenceExportPlan) -> Result<(), ExportError> {
+    let segments = plan.video_tracks.iter().flat_map(|track| &track.segments);
+    let effects = segments
+        .flat_map(|segment| match segment {
+            SequenceVideoSegment::Gap { .. } => [&[] as &[VideoEffect], &[]],
+            SequenceVideoSegment::Clip { effects, .. } => [effects.as_slice(), &[]],
+            SequenceVideoSegment::Dissolve {
+                outgoing_effects,
+                incoming_effects,
+                ..
+            } => [outgoing_effects.as_slice(), incoming_effects.as_slice()],
+        })
+        .flatten();
+    for effect in effects.filter(|effect| effect.enabled) {
         if let prism_project::VideoEffectKind::Lut { lut } = effect.kind
             && let Some(path) = plan.luts.get(&lut)
             && !Path::new(path).is_file()
@@ -1005,7 +1016,7 @@ fn export_effect_filters(
             return Err(ExportError::InvalidSource(PathBuf::from(path)));
         }
     }
-    Ok(ffmpeg_effect_filters(effects, 1.0, &plan.luts))
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1038,7 +1049,7 @@ fn build_filter(
                     effects,
                     ..
                 } => {
-                    let effects = export_effect_filters(plan, effects)?;
+                    let effects = ffmpeg_effect_filters(effects, 1.0, &plan.luts);
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
                     // A held frame: keep the first frame and repeat it for
@@ -1090,8 +1101,8 @@ fn build_filter(
                     incoming_effects,
                     ..
                 } => {
-                    let out_fx = export_effect_filters(plan, outgoing_effects)?;
-                    let in_fx = export_effect_filters(plan, incoming_effects)?;
+                    let out_fx = ffmpeg_effect_filters(outgoing_effects, 1.0, &plan.luts);
+                    let in_fx = ffmpeg_effect_filters(incoming_effects, 1.0, &plan.luts);
                     let outgoing = video_inputs[track_index][segment_index][0];
                     let incoming = video_inputs[track_index][segment_index][1];
                     let out_pts = super::retime::reset_pts(*outgoing_speed);
