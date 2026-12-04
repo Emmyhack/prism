@@ -102,11 +102,12 @@ impl PropertyKeyframe {
                 AnimatedProperty::ScaleX | AnimatedProperty::ScaleY => self.value > 0.0,
                 AnimatedProperty::Opacity => (0.0..=1.0).contains(&self.value),
                 AnimatedProperty::AudioGain => self.value >= 0.0,
+                // Effect ranges depend on the effect; `Project::validate`
+                // checks them.
                 AnimatedProperty::PositionX
                 | AnimatedProperty::PositionY
-                | AnimatedProperty::Rotation => true,
-                // Ranges depend on the effect; `Project::validate` checks them.
-                AnimatedProperty::Effect { .. } => true,
+                | AnimatedProperty::Rotation
+                | AnimatedProperty::Effect { .. } => true,
             }
     }
 }
@@ -483,6 +484,25 @@ impl Project {
         for (sequence_key, sequence) in &self.sequences {
             validate_sequence(*sequence_key, sequence, &self.media, &mut ids)?;
         }
+        self.validate_keyframes()?;
+        self.validate_clip_links()?;
+        self.validate_sync_lock()?;
+        self.validate_source_markers()?;
+        self.validate_clip_holds()?;
+        self.validate_clip_effects()?;
+        self.validate_luts()?;
+        if self
+            .media_logs
+            .keys()
+            .any(|id| !self.media.contains_key(id))
+        {
+            return Err(ProjectValidationError::OrphanMediaLog.into());
+        }
+        self.validate_captions()?;
+        self.validate_audio()
+    }
+
+    fn validate_keyframes(&self) -> Result<(), ProjectError> {
         for (clip_id, keyframes) in &self.clip_keyframes {
             let clip = self
                 .sequences
@@ -520,21 +540,7 @@ impl Project {
                 previous = Some(key);
             }
         }
-        self.validate_clip_links()?;
-        self.validate_sync_lock()?;
-        self.validate_source_markers()?;
-        self.validate_clip_holds()?;
-        self.validate_clip_effects()?;
-        self.validate_luts()?;
-        if self
-            .media_logs
-            .keys()
-            .any(|id| !self.media.contains_key(id))
-        {
-            return Err(ProjectValidationError::OrphanMediaLog.into());
-        }
-        self.validate_captions()?;
-        self.validate_audio()
+        Ok(())
     }
 }
 
