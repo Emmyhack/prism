@@ -154,6 +154,9 @@ pub struct ClipSnapshotDto {
     /// Video effects in the order they apply; absent when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<super::VideoEffectDto>,
+    /// Audio effects in the order they apply; absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub audio_effects: Vec<super::AudioEffectDto>,
     /// Visual transform.
     pub transform: ClipTransformDto,
     /// Audio fade-in length.
@@ -254,6 +257,12 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
         hold: project.clip_hold(clip.id).map(time),
         effects: project
             .clip_effects(clip.id)
+            .iter()
+            .copied()
+            .map(Into::into)
+            .collect(),
+        audio_effects: project
+            .clip_audio_effects(clip.id)
             .iter()
             .copied()
             .map(Into::into)

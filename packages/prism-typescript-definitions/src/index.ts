@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -106,6 +106,17 @@ export interface ColorWheel { readonly hue?: number; readonly amount?: number; }
 /** Five outputs, 0 to 1, at inputs 0, 0.25, 0.5, 0.75 and 1. */
 export type ToneCurve = readonly [number, number, number, number, number];
 /** Replaces a video clip's effects, in the order they apply; `[]` removes them. */
+/** One audio clip effect (docs/QUESTIONS.md, "Audio clip effects"). `enabled: false` bypasses it. */
+export type AudioEffect = { readonly enabled?: boolean } & (
+  | { readonly type: "highPass"; readonly cutoffHz: number }
+  | { readonly type: "equalizer"; readonly lowDb?: number; readonly midDb?: number; readonly highDb?: number }
+  | { readonly type: "compressor"; readonly thresholdDb: number; readonly ratio: number; readonly makeupDb?: number }
+);
+/** Replaces an audio clip's effects, in the order they apply; `[]` removes them. */
+export interface SetClipAudioEffectsOperation { readonly type: "setClipAudioEffects"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly effects: readonly AudioEffect[]; }
+export function setClipAudioEffects(sequenceId: string, trackId: string, clipId: string, effects: readonly AudioEffect[]): SetClipAudioEffectsOperation {
+  return { type: "setClipAudioEffects", sequenceId, trackId, clipId, effects };
+}
 export interface SetClipEffectsOperation { readonly type: "setClipEffects"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly effects: readonly VideoEffect[]; }
 /** Holds a video clip on one source frame, or releases it with `hold: null`. */
 export interface SetClipHoldOperation { readonly type: "setClipHold"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly hold: RationalTime | null; }

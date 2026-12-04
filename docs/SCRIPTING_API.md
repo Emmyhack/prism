@@ -155,6 +155,20 @@ duplicates and pastes keep the hold; each clip in the project snapshot reports
 `hold` when it has one, and clipboard clips carry an optional `hold`. Python:
 `SetClipHold`; JavaScript and TypeScript: `setClipHold`.
 
+Audio clip effects are exposed through `setClipAudioEffects` (`sequenceId`,
+`trackId`, `clipId`, `effects`), which replaces an audio clip's whole stack in
+the order the effects apply; `[]` removes them. Each effect is
+`{type, enabled, ...settings}` with `enabled` defaulting to true:
+`highPass` (`cutoffHz` 20 to 1000), `equalizer` (`lowDb`, `midDb`, `highDb`,
+-15 to 15, each default 0; shelf at 120 Hz, bell at 1 kHz, shelf at 8 kHz)
+and `compressor` (`thresholdDb` -60 to 0, `ratio` 1 to 20, `makeupDb` 0 to
+24, default 0). A clip carries at most 8; video clips, locked tracks and
+out-of-range settings are refused. Snapshot clips report `audioEffects` and
+clipboard clips carry an optional `audioEffects`. Python: `AudioEffect`,
+`SetClipAudioEffects`; JavaScript: `audioEffect`, `setClipAudioEffects`;
+TypeScript: `AudioEffect` and `setClipAudioEffects` (the reframe helper
+keeps them).
+
 Video effects are exposed through `setClipEffects` (`sequenceId`,
 `trackId`, `clipId`, `effects`), which replaces a video clip's whole stack in
 the order the effects apply; `[]` removes them. Each effect is

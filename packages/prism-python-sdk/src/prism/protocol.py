@@ -1041,6 +1041,65 @@ class RelinkLut:
         return {"type": "relinkLut", "id": self.id, "sourcePath": self.source_path}
 
 
+# Each audio effect's settings, ranges and defaults (`docs/QUESTIONS.md`,
+# "Audio clip effects"); a setting without a default is required.
+_AUDIO_EFFECTS: dict[str, dict[str, tuple[float, float, float | None]]] = {
+    "highPass": {"cutoffHz": (20.0, 1000.0, None)},
+    "equalizer": {"lowDb": (-15.0, 15.0, 0.0), "midDb": (-15.0, 15.0, 0.0), "highDb": (-15.0, 15.0, 0.0)},
+    "compressor": {"thresholdDb": (-60.0, 0.0, None), "ratio": (1.0, 20.0, None), "makeupDb": (0.0, 24.0, 0.0)},
+}
+
+
+@dataclass(frozen=True)
+class AudioEffect:
+    """One audio clip effect: `type` is highPass (cutoffHz 20-1000), equalizer
+    (lowDb, midDb, highDb, each -15 to 15, default 0) or compressor
+    (thresholdDb -60 to 0, ratio 1-20, makeupDb 0-24, default 0).
+    `enabled=False` bypasses it but keeps its settings."""
+
+    type: str
+    settings: dict[str, float] = field(default_factory=dict)
+    enabled: bool = True
+
+    def as_dict(self) -> dict[str, Any]:
+        ranges = _AUDIO_EFFECTS.get(self.type)
+        if ranges is None:
+            raise ValueError(f"unknown audio effect {self.type!r}")
+        unknown = sorted(set(self.settings) - set(ranges))
+        if unknown:
+            raise ValueError(f"{self.type} has no setting {unknown[0]!r}")
+        values: dict[str, float] = {}
+        for name, (low, high, default) in ranges.items():
+            if name not in self.settings:
+                if default is None:
+                    raise ValueError(f"{self.type} needs {name!r}")
+                values[name] = default
+                continue
+            values[name] = _number(self.settings[name], low, high, f"{self.type} {name}")
+        return {"type": self.type, "enabled": self.enabled, **values}
+
+
+@dataclass(frozen=True)
+class SetClipAudioEffects:
+    """Replaces an audio clip's effects, in the order they apply; `()` removes them."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    effects: tuple[AudioEffect, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        if len(self.effects) > 8:
+            raise ValueError("a clip can carry at most 8 audio effects")
+        return {
+            "type": "setClipAudioEffects",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "effects": [effect.as_dict() for effect in self.effects],
+        }
+
+
 @dataclass(frozen=True)
 class SetClipEffects:
     """Replaces a video clip's effects, in the order they apply; `()` removes them."""

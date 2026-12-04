@@ -67,6 +67,9 @@ pub struct ClipboardClipDto {
     /// Video effects in the order they apply; absent means none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<super::VideoEffectDto>,
+    /// Audio effects in the order they apply; absent means none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_effects: Vec<super::AudioEffectDto>,
 }
 
 /// A link group among copied clips.
@@ -190,8 +193,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 },
                 hold: clip.hold.map(TryInto::try_into).transpose()?,
                 effects: clip.effects.iter().copied().map(Into::into).collect(),
-                // Audio effects are not on the wire yet (audio effects step 5).
-                audio_effects: Vec::new(),
+                audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
             });
         }
         let links = value
@@ -257,6 +259,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                         .then(|| time(clip.fades.fade_out)),
                     hold: clip.hold.map(time),
                     effects: clip.effects.iter().copied().map(Into::into).collect(),
+                    audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
                 })
                 .collect(),
             links: value

@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    AddLut, RelinkLut, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -290,6 +290,14 @@ class ProtocolTests(unittest.TestCase):
             ]},
         )
         self.assertEqual(SetClipEffects("s", "t", "c", ()).as_dict()["effects"], [])
+        self.assertEqual(
+            SetClipAudioEffects("s", "t", "c", (AudioEffect("highPass", {"cutoffHz": 90}), AudioEffect("equalizer", {"lowDb": 3}, enabled=False))).as_dict()["effects"],
+            [{"type": "highPass", "enabled": True, "cutoffHz": 90.0},
+             {"type": "equalizer", "enabled": False, "lowDb": 3.0, "midDb": 0.0, "highDb": 0.0}],
+        )
+        for bad in (AudioEffect("reverb"), AudioEffect("highPass"), AudioEffect("compressor", {"thresholdDb": -10, "ratio": 50})):
+            with self.assertRaises(ValueError):
+                bad.as_dict()
         self.assertEqual(
             VideoEffect("colorWheels", {"shadows": {"hue": 240, "amount": 0.25}}).as_dict(),
             {"type": "colorWheels", "enabled": True, "shadows": {"hue": 240.0, "amount": 0.25}},

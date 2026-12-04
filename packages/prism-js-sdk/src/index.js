@@ -179,6 +179,42 @@ export function relinkLut({ id, sourcePath }) {
   return { type: "relinkLut", id, sourcePath };
 }
 
+// Each audio effect's settings: [low, high, default] (null default: required).
+const AUDIO_EFFECTS = {
+  highPass: { cutoffHz: [20, 1000, null] },
+  equalizer: { lowDb: [-15, 15, 0], midDb: [-15, 15, 0], highDb: [-15, 15, 0] },
+  compressor: { thresholdDb: [-60, 0, null], ratio: [1, 20, null], makeupDb: [0, 24, 0] },
+};
+
+/** One audio clip effect: highPass (cutoffHz), equalizer (lowDb, midDb, highDb,
+ * default 0) or compressor (thresholdDb, ratio, makeupDb default 0).
+ * `enabled: false` bypasses it but keeps its settings. */
+export function audioEffect(type, settings = {}, { enabled = true } = {}) {
+  if (!Object.hasOwn(AUDIO_EFFECTS, type)) throw new TypeError(`unknown audio effect ${JSON.stringify(type)}`);
+  if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
+  const ranges = AUDIO_EFFECTS[type];
+  for (const name of Object.keys(settings)) {
+    if (!Object.hasOwn(ranges, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
+  }
+  const effect = { type, enabled };
+  for (const [name, [low, high, fallback]] of Object.entries(ranges)) {
+    if (!Object.hasOwn(settings, name)) {
+      if (fallback === null) throw new TypeError(`${type} needs ${name}`);
+      effect[name] = fallback;
+      continue;
+    }
+    effect[name] = checkedNumber(settings[name], low, high, `${type} ${name}`);
+  }
+  return effect;
+}
+
+/** Replaces an audio clip's effects, in the order they apply; [] removes them. */
+export function setClipAudioEffects({ sequenceId, trackId, clipId, effects }) {
+  if (!Array.isArray(effects)) throw new TypeError("effects must be an array of audioEffect values");
+  if (effects.length > 8) throw new RangeError("a clip can carry at most 8 audio effects");
+  return { type: "setClipAudioEffects", sequenceId, trackId, clipId, effects: effects.map((effect) => audioEffect(effect.type, Object.fromEntries(Object.entries(effect).filter(([key]) => key !== "type" && key !== "enabled")), { enabled: effect.enabled ?? true })) };
+}
+
 /** Replaces a video clip's effects, in the order they apply; [] removes them. */
 export function setClipEffects({ sequenceId, trackId, clipId, effects }) {
   if (!Array.isArray(effects)) throw new TypeError("effects must be an array of videoEffect values");
