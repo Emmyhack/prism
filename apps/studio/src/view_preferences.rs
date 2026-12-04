@@ -26,6 +26,8 @@ pub(crate) struct ViewPreferences {
     pub scope_mode: i32,
     pub monitor_scope: bool,
     pub keyboard_preset: String,
+    /// The workspace preset last chosen (its name).
+    pub workspace: String,
     /// Targeted track IDs as canonical UUID strings.
     pub targeted_tracks: Vec<String>,
 }
@@ -47,6 +49,7 @@ impl Default for ViewPreferences {
             scope_mode: 0,
             monitor_scope: false,
             keyboard_preset: "Premiere".into(),
+            workspace: "Editing".into(),
             targeted_tracks: Vec::new(),
         }
     }
@@ -86,6 +89,8 @@ impl ViewPreferences {
             || !(0..=2).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
             || !(0..=3).contains(&self.scope_mode)
+            || self.workspace.trim().is_empty()
+            || self.workspace.chars().count() > 40
             || !["Premiere", "Prism"].contains(&self.keyboard_preset.as_str())
             || self.targeted_tracks.len() > 256
             || !self.targeted_tracks.iter().all(|id| is_canonical_uuid(id))
