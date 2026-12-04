@@ -173,9 +173,41 @@ pub(super) fn set(sequence_id: SequenceId, clip: ClipRef, effects: Vec<VideoEffe
     }
 }
 
+/// Restores references whose files are carried with the effect stack.
+pub(super) fn restore_effect_luts<'a>(
+    project: &Project,
+    references: &std::collections::BTreeMap<prism_core::LutId, String>,
+    effects: impl IntoIterator<Item = &'a VideoEffect>,
+) -> Result<Vec<Command>, String> {
+    let missing: std::collections::BTreeSet<_> = effects
+        .into_iter()
+        .filter_map(|effect| match effect.kind {
+            VideoEffectKind::Lut { lut } if project.lut_path(lut).is_none() => Some(lut),
+            _ => None,
+        })
+        .collect();
+    missing
+        .into_iter()
+        .map(|id| {
+            let source_path = references
+                .get(&id)
+                .ok_or("The copied effects are missing a LUT reference")?;
+            Ok(Command::AddLut {
+                id,
+                source_path: source_path.clone(),
+            })
+        })
+        .collect()
+}
+
 impl NativeExportRuntime {
     /// Runs one of the `effect.*` commands.
     pub(super) fn effect_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        match command {
+            "effect.preset.save" => return self.save_effect_preset(ui),
+            "effect.preset.open" => return self.open_effect_preset(ui),
+            _ => {}
+        }
         let (action, index) = command
             .strip_prefix("effect.")
             .and_then(|rest| rest.rsplit_once('.'))
@@ -242,6 +274,24 @@ impl NativeExportRuntime {
         drop_target: Option<i32>,
     ) -> Result<(), String> {
         let kind = *VIDEO_EFFECTS.get(index).ok_or("Unknown effect")?;
+        self.apply_video_stack(
+            ui,
+            kind.name(),
+            &[VideoEffect::new(kind)],
+            &std::collections::BTreeMap::new(),
+            drop_target,
+        )
+    }
+
+    /// Appends effects to the target clips in one undoable edit.
+    pub(super) fn apply_video_stack(
+        &self,
+        ui: &PrismStudio,
+        name: &str,
+        stack: &[VideoEffect],
+        luts: &std::collections::BTreeMap<prism_core::LutId, String>,
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
         let (commands, count) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -265,23 +315,21 @@ impl NativeExportRuntime {
             if targets.is_empty() {
                 return Err("Effects apply to video clips; select one first".to_owned());
             }
-            let commands: Vec<Command> = targets
-                .iter()
-                .map(|clip| {
-                    let mut effects = project.clip_effects(clip.clip_id).to_vec();
-                    effects.push(VideoEffect::new(kind));
-                    set(sequence_id, *clip, effects)
-                })
-                .collect();
+            let mut commands = restore_effect_luts(project, luts, stack)?;
+            commands.extend(targets.iter().map(|clip| {
+                let mut effects = project.clip_effects(clip.clip_id).to_vec();
+                effects.extend_from_slice(stack);
+                set(sequence_id, *clip, effects)
+            }));
             (commands, targets.len())
         };
-        self.commit_commands(ui, commands, &format!("Apply {}", kind.name()))?;
+        self.commit_commands(ui, commands, &format!("Apply {name}"))?;
         self.update_inspector(ui);
         ui.set_feedback(
             if count == 1 {
-                format!("Applied {}", kind.name())
+                format!("Applied {name}")
             } else {
-                format!("Applied {} to {count} clips", kind.name())
+                format!("Applied {name} to {count} clips")
             }
             .into(),
         );

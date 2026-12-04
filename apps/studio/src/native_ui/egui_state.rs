@@ -208,6 +208,7 @@ struct Properties {
     paste_attributes_keyframes: RefCell<bool>,
     paste_attributes_speed: RefCell<bool>,
     paste_attributes_fades: RefCell<bool>,
+    paste_attributes_effects: RefCell<bool>,
     clip_transform_position_x: RefCell<SharedString>,
     clip_transform_position_y: RefCell<SharedString>,
     clip_transform_scale_x: RefCell<SharedString>,
@@ -493,6 +494,7 @@ impl PrismStudio {
                 paste_attributes_keyframes: RefCell::new(true),
                 paste_attributes_speed: RefCell::new(true),
                 paste_attributes_fades: RefCell::new(true),
+                paste_attributes_effects: RefCell::new(false),
                 clip_transform_position_x: RefCell::new(SharedString::from("0")),
                 clip_transform_position_y: RefCell::new(SharedString::from("0")),
                 clip_transform_scale_x: RefCell::new(SharedString::from("1")),
@@ -914,6 +916,8 @@ impl PrismStudio {
     pub fn set_paste_attributes_keyframes(&self, value: bool) { *self.0.properties.paste_attributes_keyframes.borrow_mut() = value; }
     pub fn get_paste_attributes_speed(&self) -> bool { self.0.properties.paste_attributes_speed.borrow().clone() }
     pub fn set_paste_attributes_speed(&self, value: bool) { *self.0.properties.paste_attributes_speed.borrow_mut() = value; }
+    pub fn get_paste_attributes_effects(&self) -> bool { *self.0.properties.paste_attributes_effects.borrow() }
+    pub fn set_paste_attributes_effects(&self, value: bool) { *self.0.properties.paste_attributes_effects.borrow_mut() = value; }
     pub fn get_paste_attributes_fades(&self) -> bool { self.0.properties.paste_attributes_fades.borrow().clone() }
     pub fn set_paste_attributes_fades(&self, value: bool) { *self.0.properties.paste_attributes_fades.borrow_mut() = value; }
     pub fn get_clip_transform_position_x(&self) -> SharedString { self.0.properties.clip_transform_position_x.borrow().clone() }

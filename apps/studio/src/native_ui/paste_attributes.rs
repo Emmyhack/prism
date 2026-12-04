@@ -1,5 +1,5 @@
 //! Edit › Paste Attributes: copies the copied clip's motion, keyframes,
-//! speed and audio fades onto the selected clips in one undoable step.
+//! speed, video effects and audio fades onto the selected clips in one undoable step.
 //!
 //! Each selected clip takes its attributes from the first copied clip of the
 //! same kind (video or audio); speed may come from either kind. Keyframes
@@ -22,6 +22,8 @@ pub(super) struct Attributes {
     pub speed: bool,
     /// Fade-in and fade-out lengths (audio clips).
     pub fades: bool,
+    /// The video effect stack, replacing the target stack.
+    pub effects: bool,
 }
 
 fn applies_to(property: AnimatedProperty, kind: TrackKind) -> bool {
@@ -73,7 +75,15 @@ pub(super) fn paste_attributes_commands(
     if commands.is_empty() {
         return Err("Nothing to paste: the selected clips already match".to_owned());
     }
-    Ok(commands)
+    let luts = super::effects_ui::restore_effect_luts(
+        project,
+        &payload.luts,
+        commands.iter().flat_map(|command| match command {
+            Command::SetClipEffects { effects, .. } => effects.as_slice(),
+            _ => &[],
+        }),
+    )?;
+    Ok(luts.into_iter().chain(commands).collect())
 }
 
 struct Target<'a> {
@@ -127,6 +137,14 @@ fn clip_commands(
             clip_id,
             transform: source.transform,
         });
+    }
+    if chosen.effects && kind == TrackKind::Video && source.effects != project.clip_effects(clip_id)
+    {
+        commands.push(super::effects_ui::set(
+            sequence_id,
+            target.clip_ref,
+            source.effects.clone(),
+        ));
     }
     // A speed change above has already rescaled the clip's own keyframes.
     let own = project
@@ -209,6 +227,7 @@ impl NativeExportRuntime {
             keyframes: ui.get_paste_attributes_keyframes(),
             speed: ui.get_paste_attributes_speed(),
             fades: ui.get_paste_attributes_fades(),
+            effects: ui.get_paste_attributes_effects(),
         };
         let (commands, count) = {
             let project = self.project.borrow();
@@ -257,6 +276,7 @@ mod tests {
         keyframes: true,
         speed: true,
         fades: true,
+        effects: true,
     };
 
     /// Two linked A/V pairs: 0-3 s (indexes 0 and 2) and 3-6 s (1 and 3).
@@ -364,6 +384,52 @@ mod tests {
     }
 
     #[test]
+    fn effect_paste_replaces_the_stack_and_restores_unused_lut_references()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::{VideoEffect, VideoEffectKind};
+        let mut project = project()?;
+        let clips = refs(&project);
+        let sequence = *project.sequences.keys().next().ok_or("sequence")?;
+        let lut = prism_core::LutId::new();
+        let effects = vec![VideoEffect {
+            enabled: false,
+            kind: VideoEffectKind::Lut { lut },
+        }];
+        let assign = |clip, effects| super::super::effects_ui::set(sequence, clip, effects);
+        run(
+            &mut project,
+            vec![
+                Command::AddLut {
+                    id: lut,
+                    source_path: "/looks/film.cube".into(),
+                },
+                assign(clips[0], effects.clone()),
+                assign(
+                    clips[1],
+                    vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+                ),
+            ],
+        )?;
+        let payload = super::super::clipboard::copy_refs(&project, &[clips[0]])?;
+        run(&mut project, vec![assign(clips[0], Vec::new())])?;
+        assert!(project.lut_path(lut).is_none());
+        let chosen = Attributes {
+            effects: true,
+            motion: false,
+            keyframes: false,
+            speed: false,
+            fades: false,
+        };
+        let commands =
+            paste_attributes_commands(&project, &payload, &[clips[1], clips[3]], chosen)?;
+        run(&mut project, commands)?;
+        assert_eq!(project.clip_effects(clips[1].clip_id), effects);
+        assert!(project.clip_effects(clips[3].clip_id).is_empty());
+        assert_eq!(project.lut_path(lut), Some("/looks/film.cube"));
+        Ok(())
+    }
+
+    #[test]
     fn speed_and_only_the_chosen_attributes_are_pasted() -> Result<(), Box<dyn std::error::Error>> {
         let mut project = project()?;
         let clips = refs(&project);
@@ -396,6 +462,7 @@ mod tests {
             keyframes: false,
             speed: true,
             fades: false,
+            effects: false,
         };
         let commands = paste_attributes_commands(&project, &payload, &[clips[0]], only_speed)?;
         run(&mut project, commands)?;

@@ -448,7 +448,7 @@ impl Studio {
             pos2(inner.left(), inner.top() + 46.0),
             pos2(inner.right(), inner.bottom() - 38.0),
         )));
-        let rows: [Toggle; 4] = [
+        let rows: [Toggle; 5] = [
             (
                 "Motion (position, scale, rotation, opacity)",
                 |s| s.get_paste_attributes_motion(),
@@ -468,6 +468,11 @@ impl Studio {
                 "Audio fades",
                 |s| s.get_paste_attributes_fades(),
                 |s, v| s.set_paste_attributes_fades(v),
+            ),
+            (
+                "Video effects (replace the clip’s stack)",
+                |s| s.get_paste_attributes_effects(),
+                |s, v| s.set_paste_attributes_effects(v),
             ),
         ];
         let mut any = false;

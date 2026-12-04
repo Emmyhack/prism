@@ -794,3 +794,22 @@ Resolved 2026-12-04:
   the pointer is over it.
 - **Open:** showing log fields as columns in the Project panel, and
   searching by them.
+
+## Effect presets
+
+Resolved 2026-12-04:
+
+- **A file, not a project item.** Save Preset… writes the selected clip's
+  stack (order, bypass switches, settings) as a versioned JSON file
+  (`.prism-effects.json`, up to 256 KB), so a look can move between
+  projects. Saving never replaces an existing file.
+- **Applying appends.** Apply Preset… adds the preset's effects to the end
+  of each selected video clip's stack, as one undoable step; a stack would
+  be refused past 16 effects.
+- **LUTs travel by path.** A preset lists the files its LUT effects use.
+  Applied in another project or on another computer, a file that is not
+  there shows as missing and can be relinked from the Colour panel.
+- **Paste Attributes.** Its new Effects option replaces each target
+  video clip's stack with the copied clip's, LUTs included.
+- **Open:** a presets list in the Effects browser (presets are opened as
+  files for now), and presets for audio effects.
