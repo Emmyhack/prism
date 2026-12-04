@@ -828,3 +828,18 @@ Resolved 2026-12-04:
 - **Each change is one undoable step.**
 - **Open:** these are track settings, not clip effects; audio effects on
   clips (EQ, compression, noise reduction) are still to come.
+
+## Track peak ceiling
+
+Resolved 2026-12-04:
+
+- **What it is.** Each audio track can have a ceiling from -40 to 0 dBFS,
+  off by default (schema v26), applied after width and polarity and before
+  gain and pan. When either channel of a sample is over the ceiling, both
+  channels of that sample are scaled down to it, so the stereo image holds.
+- **What it is not.** It has no attack, release or look-ahead, so on
+  material driven well past the ceiling it distorts like a clipper. Studio
+  and the docs call it a peak ceiling (the mixer's FX menu, `setTrackLimiter`
+  in scripts) and do not claim transparent limiting.
+- **Open:** a look-ahead limiter with release, which needs state carried
+  between mix windows, and a master-bus limiter.

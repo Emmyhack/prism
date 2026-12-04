@@ -168,8 +168,10 @@ impl Studio {
     }
 
     fn track_limiter(&self, ui: &mut Ui, row: i32, ceiling_db: Option<f32>) {
-        ui.label("Peak limiter (dBFS)")
-            .on_hover_text("Limits sample peaks before the track fader");
+        ui.label("Peak ceiling (dBFS)").on_hover_text(
+            "Scales any sample over this level down to it, before the track fader. \
+             It acts instantly, so driving it hard distorts like a clipper.",
+        );
         let ceiling = ceiling_db.map_or_else(|| "Off".to_owned(), |db| format!("{db:.1}"));
         let edit = value_field(ui, &format!("limiter-{row}"), &ceiling, true);
         if edit.accepted {
