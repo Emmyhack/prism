@@ -79,6 +79,7 @@ struct Properties {
     source_playing: RefCell<bool>,
     sequence_in_ratio: RefCell<f32>,
     metadata_rows: RefCell<ModelRc<MetadataRow>>,
+    workspace_name: RefCell<SharedString>,
     program_rgb_parade: RefCell<ModelRc<LumaScopeColumn>>,
     text_items: RefCell<ModelRc<TextItem>>,
     selected_text: RefCell<i32>,
@@ -354,6 +355,7 @@ impl PrismStudio {
                 source_playing: RefCell::new(false),
                 sequence_in_ratio: RefCell::new(-1.0_f32),
                 metadata_rows: RefCell::new(Default::default()),
+                workspace_name: RefCell::new(SharedString::from("Editing")),
                 program_rgb_parade: RefCell::new(Default::default()),
                 text_items: RefCell::new(Default::default()),
                 selected_text: RefCell::new(-1),
@@ -652,6 +654,8 @@ impl PrismStudio {
     pub fn set_text_replace(&self, value: SharedString) { *self.0.properties.text_replace.borrow_mut() = value; }
     pub fn get_program_rgb_parade(&self) -> ModelRc<LumaScopeColumn> { self.0.properties.program_rgb_parade.borrow().clone() }
     pub fn set_program_rgb_parade(&self, value: ModelRc<LumaScopeColumn>) { *self.0.properties.program_rgb_parade.borrow_mut() = value; }
+    pub fn get_workspace_name(&self) -> SharedString { self.0.properties.workspace_name.borrow().clone() }
+    pub fn set_workspace_name(&self, value: SharedString) { *self.0.properties.workspace_name.borrow_mut() = value; }
     pub fn get_metadata_rows(&self) -> ModelRc<MetadataRow> { self.0.properties.metadata_rows.borrow().clone() }
     pub fn set_metadata_rows(&self, value: ModelRc<MetadataRow>) { *self.0.properties.metadata_rows.borrow_mut() = value; }
     pub fn get_sequence_in_ratio(&self) -> f32 { self.0.properties.sequence_in_ratio.borrow().clone() }

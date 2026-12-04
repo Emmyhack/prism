@@ -132,21 +132,21 @@ impl Studio {
         {
             self.open_palette();
         }
-        let layout = self.ui.get_layout_preset();
         let workspaces = Action::new("Workspaces")
             .icon_only("workspaces")
-            .hint(format!("Workspaces · {layout}"))
+            .hint(format!("Workspaces · {}", self.ui.get_workspace_name()))
             .quiet()
             .show_at(ui, &self.icons, at(right - 70.0, 6.0, 28.0, 28.0));
         egui::Popup::menu(&workspaces).show(|ui| {
             ui.set_min_width(160.0);
-            for preset in ["Editing", "Assembly"] {
+            let current = self.ui.get_workspace_name();
+            for preset in crate::native_ui::workspaces::PRESETS {
                 if ui
-                    .selectable_label(layout.as_str() == preset, preset)
+                    .selectable_label(current.as_str() == preset.name, preset.name)
                     .clicked()
                 {
-                    self.ui.set_active_workspace("EDIT".into());
-                    self.ui.set_layout_preset(preset.into());
+                    self.ui
+                        .invoke_command_invoked(format!("workspace.{}", preset.id).into());
                     ui.close();
                 }
             }

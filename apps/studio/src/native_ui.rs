@@ -1252,6 +1252,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         scope_mode: ui.get_program_scope_mode(),
         monitor_scope: ui.get_show_monitor_scope(),
         keyboard_preset: ui.get_keyboard_preset().to_string(),
+        workspace: ui.get_workspace_name().to_string(),
         targeted_tracks: targeting::parse(&ui.get_track_targets())
             .into_iter()
             .collect(),
@@ -1266,6 +1267,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
         .to_logical(ui.window().scale_factor())
         .height;
     ui.set_layout_preset(view.layout.clone().into());
+    ui.set_workspace_name(view.workspace.clone().into());
     ui.set_monitor_height(
         view.monitor_height
             .clamp(220.0, (height - 360.0).max(220.0)),
@@ -1332,6 +1334,7 @@ pub(crate) mod toolkit;
 mod egui_state;
 mod toolkit_plain;
 mod track_layout;
+mod workspaces;
 use snapping::Drag;
 mod media_drop;
 mod preview;

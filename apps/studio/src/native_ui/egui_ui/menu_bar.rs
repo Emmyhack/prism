@@ -13,7 +13,7 @@ use egui::Ui;
 enum Act {
     Command(&'static str),
     Workspace(&'static str),
-    Layout(&'static str),
+    Preset(&'static str),
     Browser(&'static str),
     Panel(&'static str),
     Recent(i32),
@@ -402,36 +402,33 @@ impl Studio {
     }
 
     fn window_menu(&self) -> Vec<Entry> {
-        let layout = self.ui.get_layout_preset();
         let workspace = self.ui.get_active_workspace();
         let browser = self.ui.get_browser_tab();
         let panel =
             |tab: &str| self.ui.get_inspector_open() && self.ui.get_inspector_tab().as_str() == tab;
         let mut entries = vec![
-            Entry::Submenu(
-                "Workspaces",
-                vec![
-                    check(
-                        "Editing",
-                        layout.as_str() == "Editing",
-                        true,
-                        Act::Layout("Editing"),
-                    ),
-                    check(
-                        "Assembly",
-                        layout.as_str() == "Assembly",
-                        true,
-                        Act::Layout("Assembly"),
-                    ),
-                    S,
-                    item(
-                        "Save Layout",
-                        self.ui.get_has_project(),
-                        C("view.save_layout"),
-                    ),
-                    item("Reset Layout", true, C("view.reset")),
-                ],
-            ),
+            Entry::Submenu("Workspaces", {
+                let current = self.ui.get_workspace_name();
+                let mut items: Vec<Entry> = crate::native_ui::workspaces::PRESETS
+                    .iter()
+                    .map(|preset| {
+                        check(
+                            preset.name,
+                            current.as_str() == preset.name,
+                            true,
+                            Act::Preset(preset.id),
+                        )
+                    })
+                    .collect();
+                items.push(S);
+                items.push(item(
+                    "Save Layout",
+                    self.ui.get_has_project(),
+                    C("view.save_layout"),
+                ));
+                items.push(item("Reset Layout", true, C("view.reset")));
+                items
+            }),
             S,
         ];
         for (label, id) in [
@@ -499,10 +496,9 @@ impl Studio {
         match act {
             Act::Command(command) => self.ui.invoke_command_invoked(command.into()),
             Act::Workspace(id) => self.ui.set_active_workspace(id.into()),
-            Act::Layout(preset) => {
-                self.ui.set_active_workspace("EDIT".into());
-                self.ui.set_layout_preset(preset.into());
-            }
+            Act::Preset(id) => self
+                .ui
+                .invoke_command_invoked(format!("workspace.{id}").into()),
             Act::Browser(tab) => self.show_browser(tab),
             Act::Panel(tab) => {
                 self.ui.set_active_workspace("EDIT".into());
