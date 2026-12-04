@@ -722,3 +722,10 @@ shipping Studio under GPL-3.0. The owner chose to replace Slint with egui
 new dependency. Plan and stages: `docs/decisions/ADR-015-egui.md`. Done
 2026-12-03: Slint and its attribution are removed. Marker colours (above)
 resume next.
+
+## Saved workspaces
+
+- **Where do your own workspaces live?** Resolved: in `workspaces.json` beside the recent-projects list in the config folder, not in the project, so they are offered in every project. The file is versioned (1), written atomically, and a newer version is refused rather than overwritten.
+- **Can a saved workspace take a preset's name?** Resolved: no, so the menus never show two entries with the same name; a saved name used again (any case) replaces that workspace.
+- **How many?** Resolved: 20, enough for the menu to stay readable.
+- **Open:** exporting and importing workspaces to share them between machines or people.

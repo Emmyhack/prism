@@ -80,6 +80,9 @@ struct Properties {
     sequence_in_ratio: RefCell<f32>,
     metadata_rows: RefCell<ModelRc<MetadataRow>>,
     workspace_name: RefCell<SharedString>,
+    custom_workspaces: RefCell<ModelRc<SharedString>>,
+    workspace_save_open: RefCell<bool>,
+    workspace_save_name: RefCell<SharedString>,
     program_rgb_parade: RefCell<ModelRc<LumaScopeColumn>>,
     text_items: RefCell<ModelRc<TextItem>>,
     selected_text: RefCell<i32>,
@@ -356,6 +359,9 @@ impl PrismStudio {
                 sequence_in_ratio: RefCell::new(-1.0_f32),
                 metadata_rows: RefCell::new(Default::default()),
                 workspace_name: RefCell::new(SharedString::from("Editing")),
+                custom_workspaces: RefCell::new(Default::default()),
+                workspace_save_open: RefCell::new(false),
+                workspace_save_name: RefCell::new(Default::default()),
                 program_rgb_parade: RefCell::new(Default::default()),
                 text_items: RefCell::new(Default::default()),
                 selected_text: RefCell::new(-1),
@@ -654,6 +660,12 @@ impl PrismStudio {
     pub fn set_text_replace(&self, value: SharedString) { *self.0.properties.text_replace.borrow_mut() = value; }
     pub fn get_program_rgb_parade(&self) -> ModelRc<LumaScopeColumn> { self.0.properties.program_rgb_parade.borrow().clone() }
     pub fn set_program_rgb_parade(&self, value: ModelRc<LumaScopeColumn>) { *self.0.properties.program_rgb_parade.borrow_mut() = value; }
+    pub fn get_custom_workspaces(&self) -> ModelRc<SharedString> { self.0.properties.custom_workspaces.borrow().clone() }
+    pub fn set_custom_workspaces(&self, value: ModelRc<SharedString>) { *self.0.properties.custom_workspaces.borrow_mut() = value; }
+    pub fn get_workspace_save_open(&self) -> bool { self.0.properties.workspace_save_open.borrow().clone() }
+    pub fn set_workspace_save_open(&self, value: bool) { *self.0.properties.workspace_save_open.borrow_mut() = value; }
+    pub fn get_workspace_save_name(&self) -> SharedString { self.0.properties.workspace_save_name.borrow().clone() }
+    pub fn set_workspace_save_name(&self, value: SharedString) { *self.0.properties.workspace_save_name.borrow_mut() = value; }
     pub fn get_workspace_name(&self) -> SharedString { self.0.properties.workspace_name.borrow().clone() }
     pub fn set_workspace_name(&self, value: SharedString) { *self.0.properties.workspace_name.borrow_mut() = value; }
     pub fn get_metadata_rows(&self) -> ModelRc<MetadataRow> { self.0.properties.metadata_rows.borrow().clone() }

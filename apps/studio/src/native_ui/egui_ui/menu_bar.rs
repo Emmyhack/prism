@@ -14,6 +14,9 @@ enum Act {
     Command(&'static str),
     Workspace(&'static str),
     Preset(&'static str),
+    /// A saved workspace, by index.
+    Saved(usize),
+    DeleteSaved(usize),
     Browser(&'static str),
     Panel(&'static str),
     Recent(i32),
@@ -57,9 +60,9 @@ fn keyed(label: &str, shortcut: &'static str, enabled: bool, act: Act) -> Entry 
     }
 }
 
-fn check(label: &str, checked: bool, enabled: bool, act: Act) -> Entry {
+fn check(label: impl Into<String>, checked: bool, enabled: bool, act: Act) -> Entry {
     Entry::Item {
-        label: label.to_owned(),
+        label: label.into(),
         shortcut: "",
         enabled,
         checked: Some(checked),
@@ -401,36 +404,63 @@ impl Studio {
         ]
     }
 
+    /// Window › Workspaces: presets, saved workspaces and layout actions.
+    fn workspaces_menu(&self) -> Vec<Entry> {
+        let current = self.ui.get_workspace_name();
+        let mut items: Vec<Entry> = crate::native_ui::workspaces::PRESETS
+            .iter()
+            .map(|preset| {
+                check(
+                    preset.name,
+                    current.as_str() == preset.name,
+                    true,
+                    Act::Preset(preset.id),
+                )
+            })
+            .collect();
+        let saved = self.ui.get_custom_workspaces();
+        if saved.row_count() > 0 {
+            items.push(S);
+        }
+        for (index, name) in (0..).zip(saved.iter()) {
+            items.push(check(
+                name.to_string(),
+                current.as_str() == name.as_str(),
+                true,
+                Act::Saved(index),
+            ));
+        }
+        items.push(S);
+        items.push(item(
+            "Save as New Workspace…",
+            true,
+            C("workspace.save_dialog"),
+        ));
+        if saved.row_count() > 0 {
+            items.push(Entry::Submenu(
+                "Delete Workspace",
+                (0..)
+                    .zip(saved.iter())
+                    .map(|(index, name)| item(name.to_string(), true, Act::DeleteSaved(index)))
+                    .collect(),
+            ));
+        }
+        items.push(S);
+        items.push(item(
+            "Save Layout",
+            self.ui.get_has_project(),
+            C("view.save_layout"),
+        ));
+        items.push(item("Reset Layout", true, C("view.reset")));
+        items
+    }
+
     fn window_menu(&self) -> Vec<Entry> {
         let workspace = self.ui.get_active_workspace();
         let browser = self.ui.get_browser_tab();
         let panel =
             |tab: &str| self.ui.get_inspector_open() && self.ui.get_inspector_tab().as_str() == tab;
-        let mut entries = vec![
-            Entry::Submenu("Workspaces", {
-                let current = self.ui.get_workspace_name();
-                let mut items: Vec<Entry> = crate::native_ui::workspaces::PRESETS
-                    .iter()
-                    .map(|preset| {
-                        check(
-                            preset.name,
-                            current.as_str() == preset.name,
-                            true,
-                            Act::Preset(preset.id),
-                        )
-                    })
-                    .collect();
-                items.push(S);
-                items.push(item(
-                    "Save Layout",
-                    self.ui.get_has_project(),
-                    C("view.save_layout"),
-                ));
-                items.push(item("Reset Layout", true, C("view.reset")));
-                items
-            }),
-            S,
-        ];
+        let mut entries = vec![Entry::Submenu("Workspaces", self.workspaces_menu()), S];
         for (label, id) in [
             ("Home", "HOME"),
             ("Import", "IMPORT"),
@@ -499,6 +529,12 @@ impl Studio {
             Act::Preset(id) => self
                 .ui
                 .invoke_command_invoked(format!("workspace.{id}").into()),
+            Act::Saved(index) => self
+                .ui
+                .invoke_command_invoked(format!("workspace.saved.{index}").into()),
+            Act::DeleteSaved(index) => self
+                .ui
+                .invoke_command_invoked(format!("workspace.delete.{index}").into()),
             Act::Browser(tab) => self.show_browser(tab),
             Act::Panel(tab) => {
                 self.ui.set_active_workspace("EDIT".into());

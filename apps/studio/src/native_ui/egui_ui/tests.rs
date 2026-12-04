@@ -334,6 +334,21 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
         !studio.ui.get_paste_attributes_open(),
         "the backdrop cancels"
     );
+
+    // Save as New Workspace: the name field has focus; Return saves it.
+    studio.ui.set_workspace_save_open(true);
+    studio.ui.set_workspace_save_name("Interviews".into());
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "SAVE_WORKSPACE");
+    screen.frame(vec![egui::Event::Text("!".into())], |ui| studio.draw(ui))?;
+    assert_eq!(studio.ui.get_workspace_save_name().as_str(), "Interviews!");
+    screen.frame(vec![key(egui::Key::Enter)], |ui| studio.draw(ui))?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("workspace.save")
+    );
+    screen.frame(vec![key(egui::Key::Escape)], |ui| studio.draw(ui))?;
+    assert!(!studio.ui.get_workspace_save_open(), "Escape closes it");
     Ok(())
 }
 

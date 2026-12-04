@@ -4,6 +4,7 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// Height of the header.
@@ -150,7 +151,26 @@ impl Studio {
                     ui.close();
                 }
             }
+            let saved = self.ui.get_custom_workspaces();
+            if saved.row_count() > 0 {
+                ui.separator();
+            }
+            for (index, name) in saved.iter().enumerate() {
+                if ui
+                    .selectable_label(current.as_str() == name.as_str(), name.as_str())
+                    .clicked()
+                {
+                    self.ui
+                        .invoke_command_invoked(format!("workspace.saved.{index}").into());
+                    ui.close();
+                }
+            }
             ui.separator();
+            if ui.button("Save as New Workspace…").clicked() {
+                self.ui
+                    .invoke_command_invoked("workspace.save_dialog".into());
+                ui.close();
+            }
             if ui
                 .add_enabled(self.ui.get_has_project(), egui::Button::new("Save Layout"))
                 .clicked()

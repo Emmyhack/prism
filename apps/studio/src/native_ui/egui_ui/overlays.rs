@@ -57,7 +57,8 @@ impl Studio {
         }
         let open = self.ui.get_palette_open()
             || self.ui.get_speed_dialog_open()
-            || self.ui.get_paste_attributes_open();
+            || self.ui.get_paste_attributes_open()
+            || self.ui.get_workspace_save_open();
         if !open {
             return;
         }
@@ -71,6 +72,8 @@ impl Studio {
                     self.palette(ui);
                 } else if self.ui.get_speed_dialog_open() {
                     self.speed_dialog(ui);
+                } else if self.ui.get_workspace_save_open() {
+                    self.workspace_save_dialog(ui);
                 } else {
                     self.paste_attributes_dialog(ui);
                 }
@@ -375,6 +378,57 @@ impl Studio {
             self.ui.set_speed_dialog_open(false);
         } else if ok || apply {
             self.ui.invoke_command_invoked("clip.speed_apply".into());
+        }
+    }
+
+    /// Save as New Workspace: a name for the current arrangement.
+    fn workspace_save_dialog(&self, ui: &mut Ui) {
+        let Some(inner) = Self::dialog_box(ui, 360.0, 150.0, "Save as New Workspace") else {
+            self.ui.set_workspace_save_open(false);
+            return;
+        };
+        // Before the field, which would otherwise take Escape.
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.ui.set_workspace_save_open(false);
+            return;
+        }
+        let slot = Rect::from_min_size(
+            pos2(inner.left(), inner.top() + 28.0),
+            vec2(inner.width(), 28.0),
+        );
+        let mut text = self.ui.get_workspace_save_name().to_string();
+        // Its own id, so no other dialog's cursor carries over.
+        let response = field(
+            &mut ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("prism-workspace-name")
+                    .max_rect(slot),
+            ),
+            &self.icons,
+            &mut text,
+            "Workspace name",
+            false,
+            slot.width(),
+        );
+        if ui.ctx().memory(|memory| memory.focused().is_none()) {
+            // Focused with the cursor after the suggested name.
+            response.request_focus();
+            let mut state = egui::TextEdit::load_state(ui.ctx(), response.id).unwrap_or_default();
+            let end = egui::text::CCursor::new(text.chars().count());
+            state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::one(end)));
+            state.store(ui.ctx(), response.id);
+        }
+        if response.changed() {
+            self.ui.set_workspace_save_name(text.as_str().into());
+        }
+        let named = !text.trim().is_empty();
+        let (cancel, ok) = self.dialog_buttons(ui, inner, named);
+        if cancel {
+            self.ui.set_workspace_save_open(false);
+        } else if named && (ok || submitted(ui, &response)) {
+            self.ui.invoke_command_invoked("workspace.save".into());
         }
     }
 
