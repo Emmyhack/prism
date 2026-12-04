@@ -2950,6 +2950,7 @@ name = "prism-commands"
 version = "0.1.0"
 dependencies = [
  "prism-core",
+ "prism-effects",
  "prism-project",
  "prism-timeline",
  "thiserror 2.0.21",

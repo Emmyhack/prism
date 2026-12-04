@@ -950,12 +950,23 @@ pub(super) fn trim_clip(
             .checked_mul_ratio(prism_project::NORMAL_SPEED, speed)
             .map_err(|error| CommandError::Commit(error.to_string()))?
     };
+    // A shorter clip keeps its animation up to the new end, holding the
+    // value it had there.
     if project
         .clip_keyframes(clip_id)
         .iter()
         .any(|keyframe| keyframe.time >= length)
     {
-        return Err(CommandError::InvalidKeyframe);
+        let frame = project
+            .sequence_frame_duration(sequence_id)
+            .ok_or(CommandError::SequenceNotFound)?;
+        let keyframes = super::keyframe_cut::piece(
+            project.clip_keyframes(clip_id),
+            RationalTime::ZERO,
+            length,
+            frame,
+        )?;
+        project.set_clip_keyframes(clip_id, keyframes);
     }
     let track = find_track_mut(project, sequence_id, track_id)?;
     ensure_track_editable(track)?;
@@ -1018,6 +1029,11 @@ pub(super) fn set_clip_keyframe(
     };
     let property_matches_track = match keyframe.property {
         AnimatedProperty::AudioGain => kind == TrackKind::Audio,
+        // An effect keyframe needs that effect and setting, and a value in range.
+        AnimatedProperty::Effect { effect, setting } => {
+            kind == TrackKind::Video
+                && project.effect_keyframe_fits(clip_id, effect, setting, keyframe.value)
+        }
         _ => kind == TrackKind::Video,
     };
     if !keyframe.is_valid() || keyframe.time >= duration || !property_matches_track {
@@ -1128,19 +1144,20 @@ pub(super) fn split_clip(
             transform: original.transform,
         },
     );
-    let mut left_keyframes = Vec::new();
-    let mut right_keyframes = Vec::new();
-    for mut keyframe in original_keyframes {
-        if keyframe.time < left_duration {
-            left_keyframes.push(keyframe);
-        } else {
-            keyframe.time = keyframe
-                .time
-                .checked_sub(left_duration)
-                .map_err(|error| CommandError::Commit(error.to_string()))?;
-            right_keyframes.push(keyframe);
-        }
-    }
+    let frame = project
+        .sequence_frame_duration(sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let whole = original_end
+        .checked_sub(original.timeline_start)
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
+    let left_keyframes = super::keyframe_cut::piece(
+        &original_keyframes,
+        RationalTime::ZERO,
+        left_duration,
+        frame,
+    )?;
+    let right_keyframes =
+        super::keyframe_cut::piece(&original_keyframes, left_duration, whole, frame)?;
     project.set_clip_keyframes(clip_id, left_keyframes);
     project.set_clip_keyframes(right_clip_id, right_keyframes);
     project.partition_clip_fades(clip_id, Some(clip_id), Some(right_clip_id));

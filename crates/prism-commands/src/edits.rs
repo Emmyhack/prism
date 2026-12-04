@@ -467,24 +467,21 @@ fn apply_cut(
         track.clips.push(tail.clone());
     }
     track.clips.sort_by_key(|clip| clip.timeline_start);
-    let head_keys = cut.head.map(|head| {
-        keyframes
-            .iter()
-            .filter(|key| key.time < head)
-            .copied()
-            .collect::<Vec<_>>()
-    });
-    let mut tail_keys = Vec::new();
-    if let Some(offset) = cut.tail {
-        for key in keyframes.iter().filter(|key| key.time >= offset) {
-            let mut key = *key;
-            key.time = key
-                .time
-                .checked_sub(offset)
-                .map_err(|_| representable("keyframe_time"))?;
-            tail_keys.push(key);
-        }
-    }
+    let frame = project
+        .sequence_frame_duration(sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let whole = cut
+        .clip
+        .timeline_duration()
+        .map_err(|_| representable("keyframe_time"))?;
+    let head_keys = cut
+        .head
+        .map(|head| super::keyframe_cut::piece(&keyframes, RationalTime::ZERO, head, frame))
+        .transpose()?;
+    let tail_keys = match cut.tail {
+        Some(offset) => super::keyframe_cut::piece(&keyframes, offset, whole, frame)?,
+        None => Vec::new(),
+    };
     project.remove_clip_keyframes(cut.clip.id);
     match (head_keys, &tail_clip) {
         (Some(head_keys), tail) => {

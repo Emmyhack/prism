@@ -22,6 +22,7 @@ use uuid::Uuid;
 mod audio;
 mod autosave;
 mod captions;
+mod effect_keyframes;
 mod effects;
 mod holds;
 mod links;
@@ -40,7 +41,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 26;
+const STORAGE_SCHEMA_VERSION: u32 = 27;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -156,7 +157,8 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     read_titles(connection, &mut sequences)?;
     read_tracks(connection, &mut sequences)?;
     read_clips(connection, &mut sequences, &media)?;
-    let clip_keyframes = read_keyframes(connection)?;
+    let mut clip_keyframes = read_keyframes(connection)?;
+    effect_keyframes::read_into(connection, &mut clip_keyframes)?;
     let clip_links = links::read_links(connection)?;
     let audio = audio::read_audio(connection)?;
     let sync_off_tracks = sync_lock::read_sync_off(connection)?;
@@ -262,7 +264,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM media_log;
+        "DELETE FROM clip_effect_keyframe;
+         DELETE FROM media_log;
          DELETE FROM lut;
          DELETE FROM marker_color;
          DELETE FROM clip_effect;
@@ -361,6 +364,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     effects::write_clip_effects(transaction, project)?;
     marker_colors::write_marker_colors(transaction, project)?;
     effects::write_luts(transaction, project)?;
+    effect_keyframes::write(transaction, project)?;
     media_log::write(transaction, project)?;
     Ok(())
 }
@@ -370,7 +374,11 @@ fn write_keyframes(
     project: &Project,
 ) -> Result<(), PersistenceError> {
     for (clip_id, keyframes) in project.keyed_clips() {
-        for keyframe in keyframes {
+        // Effect keyframes have their own table (`effect_keyframes`).
+        for keyframe in keyframes
+            .iter()
+            .filter(|keyframe| !matches!(keyframe.property, AnimatedProperty::Effect { .. }))
+        {
             transaction.execute(
                 "INSERT INTO clip_keyframe(clip_id, property, time_value, time_scale, value, interpolation)
                  VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
@@ -1078,6 +1086,8 @@ const fn property_name(property: AnimatedProperty) -> &'static str {
         AnimatedProperty::Rotation => "rotation",
         AnimatedProperty::Opacity => "opacity",
         AnimatedProperty::AudioGain => "audio_gain",
+        // Never written to `clip_keyframe`; see `effect_keyframes`.
+        AnimatedProperty::Effect { .. } => "effect",
     }
 }
 

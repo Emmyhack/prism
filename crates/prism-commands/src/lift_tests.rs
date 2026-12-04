@@ -188,8 +188,10 @@ fn lift_splits_spanning_clips_and_leaves_a_gap() -> Result<(), Box<dyn std::erro
         "lift never ripples"
     );
     assert_eq!(at(&fixture, x), Some((s(0), s(1), s(4))), "untargeted");
-    // The key at 1 s sat at the range start; the key at 3 s moves to the tail.
-    assert!(fixture.project.clip_keyframes(a).is_empty());
+    // The key at 1 s sat at the range start; the key at 3 s moves to the
+    // tail. A keeps the value it showed before the lifted range.
+    assert_eq!(fixture.project.clip_keyframes(a).len(), 1);
+    assert_eq!(fixture.project.clip_keyframes(a)[0].time, s(0));
     assert_eq!(fixture.project.clip_keyframes(a_tail)[0].time, s(0));
     assert!(fixture.project.link_of_clip(a).is_some());
     assert!(fixture.project.link_of_clip(a_tail).is_none());

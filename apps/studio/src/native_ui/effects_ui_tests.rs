@@ -103,6 +103,8 @@ pub(super) fn exercise(
     run(ui, "effect.remove.0");
     assert_eq!(names(runtime), ["Gaussian Blur"]);
 
+    effect_keyframes(ui, runtime);
+
     // With no clip selected, nothing is applied (audio clips are refused by
     // the engine; see prism-commands effect tests).
     ui.set_selected_clip_index(-1);
@@ -264,4 +266,72 @@ fn lut(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     assert_eq!(runtime.undo.borrow().len(), depth + 4);
     std::fs::remove_dir_all(folder)?;
     Ok(())
+}
+
+/// Keyframes on the remaining blur's radius: set, refused out of range,
+/// carried when effects move, removed with the effect and back on undo.
+fn effect_keyframes(ui: &PrismStudio, runtime: &NativeExportRuntime) {
+    // Keyframe the blur's radius: Effect Controls lists it as a property.
+    ui.set_keyframe_property("effect.0.0".into());
+    ui.set_keyframe_time("0".into());
+    ui.set_keyframe_value("40".into());
+    run(ui, "timeline.set_keyframe");
+    let keyed = |runtime: &NativeExportRuntime| {
+        let project = runtime.project.borrow();
+        project
+            .as_ref()
+            .and_then(|project| {
+                let clip = project.sequences.values().next()?.tracks[0].clips.first()?;
+                Some(
+                    project
+                        .clip_keyframes(clip.id)
+                        .iter()
+                        .copied()
+                        .filter(|keyframe| {
+                            matches!(
+                                keyframe.property,
+                                prism_project::AnimatedProperty::Effect { .. }
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(keyed(runtime).len(), 1, "{}", ui.get_feedback());
+    assert_eq!(
+        keyed(runtime)[0].property,
+        prism_project::AnimatedProperty::Effect {
+            effect: 0,
+            setting: 0
+        }
+    );
+    ui.set_keyframe_value("500".into());
+    run(ui, "timeline.set_keyframe");
+    assert_eq!(keyed(runtime).len(), 1, "out of range is refused");
+    assert!((keyed(runtime)[0].value - 40.0).abs() < f32::EPSILON);
+    // An effect moved in front of the blur pushes its keyframe to position
+    // 1; moving it back returns the keyframe to 0; removing the effect in
+    // front moves it back too.
+    let blur_at =
+        |runtime: &NativeExportRuntime| keyed(runtime).first().map(|keyframe| keyframe.property);
+    let at = |effect| Some(prism_project::AnimatedProperty::Effect { effect, setting: 0 });
+    run(ui, "effect.apply.3");
+    run(ui, "effect.up.1");
+    assert_eq!(names(runtime), ["Black & White", "Gaussian Blur"]);
+    assert_eq!(blur_at(runtime), at(1), "the keyframe moved with the blur");
+    run(ui, "effect.down.0");
+    assert_eq!(names(runtime), ["Gaussian Blur", "Black & White"]);
+    assert_eq!(blur_at(runtime), at(0));
+    run(ui, "effect.up.1");
+    run(ui, "effect.remove.0");
+    assert_eq!(names(runtime), ["Gaussian Blur"]);
+    assert_eq!(blur_at(runtime), at(0), "removing the effect in front");
+    // Removing the effect removes its keyframes.
+    run(ui, "effect.remove.0");
+    assert!(keyed(runtime).is_empty());
+    run(ui, "edit.undo");
+    assert_eq!(names(runtime), ["Gaussian Blur"]);
+    assert_eq!(keyed(runtime).len(), 1, "undo brings both back");
+    ui.set_keyframe_property("opacity".into());
 }

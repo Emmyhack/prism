@@ -135,7 +135,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(LUT_TABLE)?;
     connection.execute_batch(super::media_log::TABLE)?;
     add_audio_effect_columns(connection)?;
-    connection.execute_batch("PRAGMA user_version = 26;")?;
+    connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 27;")?;
     Ok(())
 }
 
@@ -364,6 +365,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     if matches!(version, 24 | 25) {
         add_audio_effect_columns(connection)?;
         connection.execute_batch("PRAGMA user_version = 26;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 26 {
+        // Effect keyframes: existing projects have none; the table starts empty.
+        connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 27;")?;
     }
     Ok(())
 }

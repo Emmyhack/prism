@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 prism-core = { path = "../prism-core" }
 prism-project = { path = "../prism-project" }
+prism-effects = { path = "../prism-effects" }
 prism-timeline = { path = "../prism-timeline" }
 thiserror.workspace = true
 

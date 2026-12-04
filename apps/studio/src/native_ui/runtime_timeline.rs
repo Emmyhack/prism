@@ -129,6 +129,20 @@ impl NativeExportRuntime {
     }
 
     fn update_keyframe_property(ui: &PrismStudio, track_kind: TrackKind) {
+        if track_kind == TrackKind::Video
+            && let Some(AnimatedProperty::Effect { effect, setting }) =
+                effect_property(&ui.get_keyframe_property())
+        {
+            // An effect setting the newly selected clip lacks falls back.
+            let exists = ui
+                .get_clip_effects()
+                .row_data(usize::from(effect))
+                .is_some_and(|item| item.params.row_count() > usize::from(setting));
+            if !exists {
+                ui.set_keyframe_property("opacity".into());
+            }
+            return;
+        }
         if track_kind == TrackKind::Audio {
             ui.set_keyframe_property("audioGain".into());
         } else if ui.get_keyframe_property() == "audioGain" {
@@ -202,7 +216,8 @@ impl NativeExportRuntime {
             "rotation" => AnimatedProperty::Rotation,
             "opacity" => AnimatedProperty::Opacity,
             "audioGain" => AnimatedProperty::AudioGain,
-            _ => return Err("Choose a supported keyframe property".to_owned()),
+            other => effect_property(other)
+                .ok_or_else(|| "Choose a supported keyframe property".to_owned())?,
         };
         let (sequence_id, track_id, clip_id) = {
             let project = self.project.borrow();
@@ -1398,5 +1413,14 @@ fn transform_fields(ui: &PrismStudio) -> Result<ClipTransform, String> {
             ui.get_clip_transform_crop_bottom().as_str(),
             "Crop bottom",
         )?,
+    })
+}
+
+/// `effect.E.S`: setting `S` of the effect at stack position `E`.
+pub(super) fn effect_property(id: &str) -> Option<AnimatedProperty> {
+    let (effect, setting) = id.strip_prefix("effect.")?.split_once('.')?;
+    Some(AnimatedProperty::Effect {
+        effect: effect.parse().ok()?,
+        setting: setting.parse().ok()?,
     })
 }

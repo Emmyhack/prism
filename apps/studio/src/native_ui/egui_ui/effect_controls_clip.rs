@@ -3,6 +3,7 @@
 use super::property_list::{Open, ROW, bind, buttons, note, nudge, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::native_ui::toolkit::Model as _;
 use egui::{Sense, Ui, vec2};
 
 /// Keyframe properties of a video clip, two rows of three.
@@ -176,6 +177,7 @@ impl Studio {
                 for line in VIDEO_KEYFRAMES {
                     choose(ui, &line);
                 }
+                self.effect_keyframe_choice(ui, current.as_str());
             }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -239,6 +241,44 @@ impl Studio {
                 None => {}
             }
         });
+    }
+
+    /// A dropdown of the clip's effect settings to keyframe, when it has any.
+    fn effect_keyframe_choice(&self, ui: &mut Ui, current: &str) {
+        let effects = self.ui.get_clip_effects();
+        let choices: Vec<(String, String)> = effects
+            .iter()
+            .enumerate()
+            .flat_map(|(effect, item)| {
+                item.params
+                    .iter()
+                    .enumerate()
+                    .map(move |(setting, param)| {
+                        (
+                            format!("effect.{effect}.{setting}"),
+                            format!("{} · {}", item.name, param.label),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        if choices.is_empty() {
+            return;
+        }
+        let shown = choices
+            .iter()
+            .find(|(id, _)| id == current)
+            .map_or("Effect setting…", |(_, label)| label.as_str());
+        egui::ComboBox::from_id_salt("effect-keyframe-setting")
+            .selected_text(shown)
+            .width(ui.available_width().min(260.0))
+            .show_ui(ui, |ui| {
+                for (id, label) in &choices {
+                    if ui.selectable_label(id == current, label).clicked() {
+                        self.ui.set_keyframe_property(id.as_str().into());
+                    }
+                }
+            });
     }
 
     pub(super) fn clip_edits(&self, ui: &mut Ui, enabled: bool) {

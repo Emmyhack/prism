@@ -415,3 +415,101 @@ fn write_inverting_luts(looks: &Path) -> TestResult<(PathBuf, PathBuf)> {
     std::fs::write(&mesh, text)?;
     Ok((cube, mesh))
 }
+
+/// The average brightness (0 to 255) of a 40×24 corner of the frame at
+/// `seconds`.
+fn corner(ffmpeg: &Path, file: &Path, seconds: f64) -> TestResult<f64> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-ss", &format!("{seconds}"), "-i"])
+        .arg(file)
+        .args(["-frames:v", "1", "-vf", "crop=40:24:0:0,format=gray"])
+        .args(["-f", "rawvideo", "-"])
+        .output()?;
+    if output.stdout.len() != 40 * 24 {
+        return Err(format!("no frame at {seconds}s").into());
+    }
+    Ok(output
+        .stdout
+        .iter()
+        .map(|value| f64::from(*value))
+        .sum::<f64>()
+        / (40.0 * 24.0))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_keyframed_effect_setting_changes_over_the_exported_clip() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-keyed-fx-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("grey.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=0xb0b0b0:s=320x180:r=30:d=1")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    let clip_id = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips[0]
+        .id;
+    project.set_clip_effects(
+        clip_id,
+        vec![VideoEffect::new(VideoEffectKind::Vignette { amount: 0.0 })],
+    );
+    let vignette = prism_project::AnimatedProperty::Effect {
+        effect: 0,
+        setting: 0,
+    };
+    project.set_clip_keyframes(
+        clip_id,
+        [(0, 0.0), (29, 1.0)]
+            .into_iter()
+            .map(
+                |(frame, value)| -> TestResult<prism_project::PropertyKeyframe> {
+                    Ok(prism_project::PropertyKeyframe {
+                        property: vignette,
+                        time: RationalTime::new(frame, 30)?,
+                        value,
+                        interpolation: prism_project::KeyframeInterpolation::Linear,
+                    })
+                },
+            )
+            .collect::<TestResult<Vec<_>>>()?,
+    );
+    project.validate()?;
+    let output = folder.join("keyed.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let (start, middle, end) = (
+        corner(&ffmpeg, &output, 0.0)?,
+        corner(&ffmpeg, &output, 0.5)?,
+        corner(&ffmpeg, &output, 0.95)?,
+    );
+    assert!(
+        start > middle + 10.0 && middle > end + 10.0,
+        "the corner darkens as the vignette grows: {start} {middle} {end}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

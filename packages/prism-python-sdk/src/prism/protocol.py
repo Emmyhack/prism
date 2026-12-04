@@ -765,21 +765,41 @@ class SetClipTransform:
         return {"type": "setClipTransform", "sequenceId": self.sequence_id, "trackId": self.track_id, "clipId": self.clip_id, "transform": self.transform.as_dict()}
 
 
+_KEYFRAME_PROPERTIES = {"positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"}
+
+
+def effect_property(index: int, setting: int) -> dict[str, Any]:
+    """The keyframe property for setting `setting` of the effect at stack position
+    `index` (settings in the order the effect lists them)."""
+    for name, value in (("index", index), ("setting", setting)):
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 255:
+            raise ValueError(f"effect {name} must be an integer from 0 to 255")
+    return {"effect": {"index": index, "setting": setting}}
+
+
+def _check_keyframe_property(value: Any) -> None:
+    if isinstance(value, str) and value in _KEYFRAME_PROPERTIES:
+        return
+    if isinstance(value, dict) and set(value) == {"effect"} and isinstance(value["effect"], dict):
+        effect = value["effect"]
+        effect_property(effect.get("index", -1), effect.get("setting", -1))
+        return
+    raise ValueError("unsupported keyframe property")
+
+
 @dataclass(frozen=True)
 class SetClipKeyframe:
     sequence_id: str
     track_id: str
     clip_id: str
-    property: str
+    property: Any
     time: "RationalTime"
     value: float
     interpolation: str = "linear"
 
     def as_dict(self) -> dict[str, Any]:
-        properties = {"positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"}
         interpolations = {"hold", "linear", "easeIn", "easeOut", "easeInOut"}
-        if self.property not in properties:
-            raise ValueError("unsupported keyframe property")
+        _check_keyframe_property(self.property)
         if not isinstance(self.time, RationalTime):
             raise TypeError("time must be RationalTime")
         if not isinstance(self.value, (int, float)) or not math.isfinite(self.value):
@@ -796,13 +816,11 @@ class DeleteClipKeyframe:
     sequence_id: str
     track_id: str
     clip_id: str
-    property: str
+    property: Any
     time: "RationalTime"
 
     def as_dict(self) -> dict[str, Any]:
-        properties = {"positionX", "positionY", "scaleX", "scaleY", "rotation", "opacity", "audioGain"}
-        if self.property not in properties:
-            raise ValueError("unsupported keyframe property")
+        _check_keyframe_property(self.property)
         if not isinstance(self.time, RationalTime):
             raise TypeError("time must be RationalTime")
         return {"type": "deleteClipKeyframe", "sequenceId": self.sequence_id, "trackId": self.track_id,

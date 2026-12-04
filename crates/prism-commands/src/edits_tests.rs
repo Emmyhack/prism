@@ -221,8 +221,11 @@ fn insert_splits_ripples_and_places_linked_clips() -> Result<(), Box<dyn std::er
         Some(s(1)),
         "locked never moves"
     );
-    assert_eq!(key_times(&fixture, a), vec![s(1)]);
-    assert_eq!(key_times(&fixture, a_right), vec![s(1)]);
+    // Each half keeps the value at its start: A from the held first value,
+    // the right half from the value at the cut (the keys hold between them,
+    // so no keyframe is needed on A's last frame).
+    assert_eq!(key_times(&fixture, a), vec![s(0), s(1)]);
+    assert_eq!(key_times(&fixture, a_right), vec![s(0), s(1)]);
     let sequence = &fixture.project.sequences[&fixture.sequence_id];
     assert_eq!(sequence.markers[0].time, s(4));
     assert_eq!(
@@ -354,10 +357,8 @@ fn overwrite_trims_splits_and_removes_on_targets_only() -> Result<(), Box<dyn st
     assert_eq!(at(&fixture, b), Some((s(5), s(2), s(1))));
     assert_eq!(at(&fixture, p_video), Some((s(1), s(0), s(4))));
     assert_eq!(at(&fixture, x), Some((s(0), s(1), s(4))));
-    assert!(
-        key_times(&fixture, a).is_empty(),
-        "keys at 1 s and 3 s were overwritten"
-    );
+    // The keys at 1 s and 3 s were overwritten; A keeps the value it showed.
+    assert_eq!(key_times(&fixture, a), vec![s(0)]);
     assert_eq!(
         members(&fixture, fixture.link_id),
         Some(BTreeSet::from([a, x]))

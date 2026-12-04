@@ -282,3 +282,39 @@ impl LutDto {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{API_VERSION, Request};
+    use prism_commands::Command;
+    use prism_project::AnimatedProperty;
+
+    #[test]
+    fn set_clip_keyframe_can_name_an_effect_setting() -> Result<(), Box<dyn std::error::Error>> {
+        let id = "00000000-0000-0000-0000-000000000001";
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "key", "apiVersion": API_VERSION,
+            "operation": {"type": "setClipKeyframe", "sequenceId": id, "trackId": id, "clipId": id,
+                "property": {"effect": {"index": 1, "setting": 3}},
+                "time": {"value": 1, "timescale": 2}, "value": 0.25, "interpolation": "linear"}
+        }))?;
+        assert!(matches!(
+            request.into_command()?,
+            Command::SetClipKeyframe {
+                property: AnimatedProperty::Effect {
+                    effect: 1,
+                    setting: 3
+                },
+                ..
+            }
+        ));
+        // Named properties still read as before.
+        let named: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "key", "apiVersion": API_VERSION,
+            "operation": {"type": "deleteClipKeyframe", "sequenceId": id, "trackId": id, "clipId": id,
+                "property": "opacity", "time": {"value": 0, "timescale": 1}}
+        }))?;
+        assert!(named.into_command().is_ok());
+        Ok(())
+    }
+}

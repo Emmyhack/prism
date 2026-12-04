@@ -1188,6 +1188,7 @@ mod edits;
 mod effects;
 mod error;
 mod group;
+mod keyframe_cut;
 mod lift;
 mod linked_edit;
 mod links;
@@ -1241,6 +1242,8 @@ mod clip_source_tests;
 mod clipboard_tests;
 #[cfg(test)]
 mod edits_tests;
+#[cfg(test)]
+mod effect_keyframe_tests;
 #[cfg(test)]
 mod effect_tests;
 #[cfg(test)]

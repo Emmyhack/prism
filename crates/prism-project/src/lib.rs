@@ -68,6 +68,15 @@ pub enum AnimatedProperty {
     Opacity,
     /// Linear audio gain multiplier.
     AudioGain,
+    /// Setting `setting` (in `VideoEffectKind::values` order) of the clip's
+    /// effect at stack position `effect`. Reordering a stack does not move
+    /// these keyframes; the engine drops any that no longer match.
+    Effect {
+        /// Position in the clip's effect stack.
+        effect: u8,
+        /// Index into the effect's `values()`.
+        setting: u8,
+    },
 }
 
 /// One persisted scalar keyframe at clip-local exact time.
@@ -93,9 +102,12 @@ impl PropertyKeyframe {
                 AnimatedProperty::ScaleX | AnimatedProperty::ScaleY => self.value > 0.0,
                 AnimatedProperty::Opacity => (0.0..=1.0).contains(&self.value),
                 AnimatedProperty::AudioGain => self.value >= 0.0,
+                // Effect ranges depend on the effect; `Project::validate`
+                // checks them.
                 AnimatedProperty::PositionX
                 | AnimatedProperty::PositionY
-                | AnimatedProperty::Rotation => true,
+                | AnimatedProperty::Rotation
+                | AnimatedProperty::Effect { .. } => true,
             }
     }
 }
@@ -278,6 +290,11 @@ impl Project {
             AnimatedProperty::Rotation => clip.transform.rotation_degrees,
             AnimatedProperty::Opacity => clip.transform.opacity,
             AnimatedProperty::AudioGain => 1.0,
+            AnimatedProperty::Effect { effect, setting } => self
+                .clip_effects(clip.id)
+                .get(usize::from(effect))
+                .and_then(|effect| effect.kind.values().get(usize::from(setting)).copied())
+                .unwrap_or(0.0),
         };
         let keyframes = self.clip_keyframes(clip.id).iter().filter_map(|keyframe| {
             (keyframe.property == property).then_some(Keyframe {
@@ -467,34 +484,7 @@ impl Project {
         for (sequence_key, sequence) in &self.sequences {
             validate_sequence(*sequence_key, sequence, &self.media, &mut ids)?;
         }
-        for (clip_id, keyframes) in &self.clip_keyframes {
-            let clip = self
-                .sequences
-                .values()
-                .flat_map(|sequence| &sequence.tracks)
-                .flat_map(|track| &track.clips)
-                .find(|clip| clip.id == *clip_id)
-                .ok_or(ProjectValidationError::KeyframeClipMissing {
-                    clip_id: clip_id.as_uuid().to_string(),
-                })?;
-            let mut previous = None;
-            for keyframe in keyframes {
-                if !keyframe.is_valid() || keyframe.time >= clip.timeline_duration()? {
-                    return Err(ProjectValidationError::InvalidKeyframe {
-                        clip_id: clip_id.as_uuid().to_string(),
-                    }
-                    .into());
-                }
-                let key = (keyframe.property, keyframe.time);
-                if previous.is_some_and(|previous| previous >= key) {
-                    return Err(ProjectValidationError::KeyframeOrder {
-                        clip_id: clip_id.as_uuid().to_string(),
-                    }
-                    .into());
-                }
-                previous = Some(key);
-            }
-        }
+        self.validate_keyframes()?;
         self.validate_clip_links()?;
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
@@ -510,6 +500,47 @@ impl Project {
         }
         self.validate_captions()?;
         self.validate_audio()
+    }
+
+    fn validate_keyframes(&self) -> Result<(), ProjectError> {
+        for (clip_id, keyframes) in &self.clip_keyframes {
+            let clip = self
+                .sequences
+                .values()
+                .flat_map(|sequence| &sequence.tracks)
+                .flat_map(|track| &track.clips)
+                .find(|clip| clip.id == *clip_id)
+                .ok_or(ProjectValidationError::KeyframeClipMissing {
+                    clip_id: clip_id.as_uuid().to_string(),
+                })?;
+            let mut previous = None;
+            for keyframe in keyframes {
+                let fits_effect = match keyframe.property {
+                    AnimatedProperty::Effect { effect, setting } => {
+                        self.effect_keyframe_fits(*clip_id, effect, setting, keyframe.value)
+                    }
+                    _ => true,
+                };
+                if !keyframe.is_valid()
+                    || !fits_effect
+                    || keyframe.time >= clip.timeline_duration()?
+                {
+                    return Err(ProjectValidationError::InvalidKeyframe {
+                        clip_id: clip_id.as_uuid().to_string(),
+                    }
+                    .into());
+                }
+                let key = (keyframe.property, keyframe.time);
+                if previous.is_some_and(|previous| previous >= key) {
+                    return Err(ProjectValidationError::KeyframeOrder {
+                        clip_id: clip_id.as_uuid().to_string(),
+                    }
+                    .into());
+                }
+                previous = Some(key);
+            }
+        }
+        Ok(())
     }
 }
 

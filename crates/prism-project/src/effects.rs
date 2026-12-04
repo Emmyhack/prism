@@ -260,7 +260,116 @@ impl VideoEffect {
     }
 }
 
+/// Whether `value` is allowed for setting `setting` of `kind`.
+fn setting_allows(kind: &VideoEffectKind, setting: usize, value: f32) -> bool {
+    let mut values = kind.values();
+    match values.get_mut(setting) {
+        Some(slot) => {
+            *slot = value;
+            kind.with_values(&values)
+                .is_some_and(|kind| kind.is_valid())
+        }
+        None => false,
+    }
+}
+
 impl Project {
+    /// A clip's effects with every keyframed setting evaluated at clip-local
+    /// `local_time`; unkeyframed settings keep their stored values.
+    #[must_use]
+    pub fn evaluate_clip_effects(
+        &self,
+        clip: &super::Clip,
+        local_time: prism_timeline::RationalTime,
+    ) -> Vec<VideoEffect> {
+        let keyed: BTreeSet<(u8, u8)> = self
+            .clip_keyframes(clip.id)
+            .iter()
+            .filter_map(|keyframe| match keyframe.property {
+                super::AnimatedProperty::Effect { effect, setting } => Some((effect, setting)),
+                _ => None,
+            })
+            .collect();
+        let mut effects = self.clip_effects(clip.id).to_vec();
+        for (index, effect) in effects.iter_mut().enumerate() {
+            let Ok(position) = u8::try_from(index) else {
+                break;
+            };
+            let mut values = effect.kind.values();
+            let mut changed = false;
+            for (setting, value) in values.iter_mut().enumerate() {
+                let Ok(setting) = u8::try_from(setting) else {
+                    break;
+                };
+                if keyed.contains(&(position, setting)) {
+                    *value = self.evaluate_clip_property(
+                        clip,
+                        super::AnimatedProperty::Effect {
+                            effect: position,
+                            setting,
+                        },
+                        local_time,
+                    );
+                    changed = true;
+                }
+            }
+            if changed
+                && let Some(kind) = effect
+                    .kind
+                    .with_values(&values)
+                    .filter(VideoEffectKind::is_valid)
+            {
+                effect.kind = kind;
+            }
+        }
+        effects
+    }
+
+    /// Whether any of a clip's keyframes animate an effect setting.
+    #[must_use]
+    pub fn has_effect_keyframes(&self, clip_id: ClipId) -> bool {
+        self.clip_keyframes(clip_id)
+            .iter()
+            .any(|keyframe| matches!(keyframe.property, super::AnimatedProperty::Effect { .. }))
+    }
+
+    /// Whether keyframe `property` = `value` fits the clip's effect stack: the
+    /// effect and setting exist and the value is in range.
+    #[must_use]
+    pub fn effect_keyframe_fits(
+        &self,
+        clip_id: ClipId,
+        effect: u8,
+        setting: u8,
+        value: f32,
+    ) -> bool {
+        self.clip_effects(clip_id)
+            .get(usize::from(effect))
+            .is_some_and(|effect| setting_allows(&effect.kind, usize::from(setting), value))
+    }
+
+    /// Drops effect keyframes that no longer match their clip's stack (the
+    /// effect was removed, or another kind now sits at that position).
+    fn retain_matching_effect_keyframes(&mut self) {
+        let clips: Vec<ClipId> = self.clip_keyframes.keys().copied().collect();
+        for clip_id in clips {
+            let keep: Vec<super::PropertyKeyframe> = self
+                .clip_keyframes(clip_id)
+                .iter()
+                .copied()
+                .filter(|keyframe| match keyframe.property {
+                    super::AnimatedProperty::Effect { effect, setting } => {
+                        self.effect_keyframe_fits(clip_id, effect, setting, keyframe.value)
+                    }
+                    _ => true,
+                })
+                .collect();
+            if keep.len() != self.clip_keyframes(clip_id).len() {
+                self.set_clip_keyframes(clip_id, keep);
+            }
+        }
+    }
+
     /// A clip's effects in the order they apply; empty when it has none.
     #[must_use]
     pub fn clip_effects(&self, clip_id: ClipId) -> &[VideoEffect] {
@@ -301,6 +410,7 @@ impl Project {
             .collect();
         self.clip_effects
             .retain(|clip_id, _| live.contains(clip_id));
+        self.retain_matching_effect_keyframes();
         self.retain_used_luts();
     }
 

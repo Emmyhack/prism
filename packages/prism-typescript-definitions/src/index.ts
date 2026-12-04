@@ -123,7 +123,11 @@ export interface SlideEditOperation { readonly type: "slideEdit"; readonly seque
 export interface TrimClipOperation { readonly type: "trimClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly timelineStart: RationalTime; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; }
 export interface ClipTransform { readonly positionX: number; readonly positionY: number; readonly scaleX: number; readonly scaleY: number; readonly rotationDegrees: number; readonly anchorX: number; readonly anchorY: number; readonly opacity: number; readonly cropLeft: number; readonly cropTop: number; readonly cropRight: number; readonly cropBottom: number; }
 export interface SetClipTransformOperation { readonly type: "setClipTransform"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly transform: ClipTransform; }
-export type AnimatedProperty = "positionX" | "positionY" | "scaleX" | "scaleY" | "rotation" | "opacity" | "audioGain";
+export type AnimatedProperty = "positionX" | "positionY" | "scaleX" | "scaleY" | "rotation" | "opacity" | "audioGain" | EffectProperty;
+/** Setting `setting` of the clip's effect at stack position `index`. */
+export interface EffectProperty { readonly effect: { readonly index: number; readonly setting: number } }
+/** The keyframe property for an effect setting. */
+export function effectProperty(index: number, setting: number): EffectProperty { return { effect: { index, setting } }; }
 export type KeyframeInterpolation = "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut";
 export interface SetClipKeyframeOperation { readonly type: "setClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; readonly value: number; readonly interpolation: KeyframeInterpolation; }
 export interface DeleteClipKeyframeOperation { readonly type: "deleteClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; }

@@ -218,7 +218,12 @@ Clip animation is exposed through `setClipKeyframe` and `deleteClipKeyframe`.
 Keyframe time is exact, clip-local, and must fall in the half-open source range.
 The scalar properties are `positionX`, `positionY`, `scaleX`, `scaleY`,
 `rotation`, `opacity`, and `audioGain`; visual properties are valid only on
-video clips and audio gain only on audio clips. Interpolation belongs to the
+video clips and audio gain only on audio clips. A video effect setting is
+`{"effect": {"index": E, "setting": S}}`: setting `S` of the clip's effect at
+stack position `E`, settings in the order the effect lists them (Python
+`effect_property(E, S)`, JavaScript and TypeScript `effectProperty(E, S)`).
+Its value must be in the setting's range; keyframes on an effect are removed
+when that effect is removed or another kind takes its position. Interpolation belongs to the
 outgoing key and is one of `hold`, `linear`, `easeIn`, `easeOut`, or
 `easeInOut`. Setting the same property and time replaces that key atomically.
 Deleting a missing key is rejected. Both operations use the command engine and
