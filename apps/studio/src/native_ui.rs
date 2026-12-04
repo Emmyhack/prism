@@ -1273,6 +1273,7 @@ mod paste_attributes;
 mod selection;
 mod snapping;
 mod targeting;
+mod text_panel;
 pub(crate) mod toolkit;
 // Kept one item per line; `rustfmt` would triple its length.
 #[rustfmt::skip]
@@ -1348,6 +1349,8 @@ mod speed_tests;
 mod sync_lock_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_panel_tests;
 #[cfg(test)]
 mod visual_pipeline_tests;
 #[cfg(test)]

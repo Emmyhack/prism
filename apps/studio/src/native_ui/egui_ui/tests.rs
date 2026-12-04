@@ -598,8 +598,8 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
     assert_eq!(seeks.borrow().as_slice(), [0.25]);
     assert_eq!(studio.ui.get_selected_marker_index(), 0);
 
-    // With Markers in front, Media shrinks: Effects is the fourth tab.
-    click(&mut screen, &studio, 228.0, 394.0)?;
+    // With Markers in front, Media shrinks: Effects is the fifth tab, after Text.
+    click(&mut screen, &studio, 286.0, 394.0)?;
     assert_eq!(studio.ui.get_browser_tab().as_str(), "Effects");
     let catalog = super::super::effects_ui::catalog_items("");
     studio.ui.set_effect_catalog(toolkit::list(catalog));
@@ -811,5 +811,31 @@ fn the_timecode_panel_shows_program_and_source_timecodes() -> TestResult {
         .filter(|pixel| **pixel == theme::ACCENT_TEXT)
         .count();
     assert!(accent > 500, "{accent} accent pixels");
+    Ok(())
+}
+
+#[test]
+fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_browser_tab("Text".into());
+    let item = |kind: &str, text: &str, timecode: &str| crate::native_ui::TextItem {
+        kind: kind.into(),
+        text: text.into(),
+        timecode: timecode.into(),
+        ratio: 0.0,
+    };
+    studio.ui.set_text_items(toolkit::list(vec![
+        item("Title", "Chapter one", "00:00:00:00"),
+        item("Caption", "Welcome to the show", "00:00:00:15"),
+    ]));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "TEXT_PANEL");
+    // The second line, under the search and replace rows.
+    click(&mut screen, &studio, 150.0, 409.0 + 70.0 + 30.0 + 15.0)?;
+    assert_eq!(studio.ui.get_selected_text(), 1);
+    assert_eq!(commands.borrow().as_slice(), ["text.select"]);
     Ok(())
 }

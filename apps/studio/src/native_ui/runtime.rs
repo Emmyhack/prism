@@ -502,6 +502,7 @@ impl NativeExportRuntime {
             command if command.starts_with("marker.color.") => {
                 self.marker_color_command(command, ui)
             }
+            command if command.starts_with("text.") => self.text_command(command, ui),
             "playback.next_marker" => self.go_to_marker(ui, true),
             "playback.previous_marker" => self.go_to_marker(ui, false),
             "playback.step_backward" | "playback.step_forward" => {

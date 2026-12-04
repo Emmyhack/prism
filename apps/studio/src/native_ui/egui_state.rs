@@ -15,6 +15,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag> }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TextItem { pub kind: SharedString, pub text: SharedString, pub timecode: SharedString, pub ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub color: Color }
@@ -78,6 +79,11 @@ struct Properties {
     source_playing: RefCell<bool>,
     sequence_in_ratio: RefCell<f32>,
     metadata_rows: RefCell<ModelRc<MetadataRow>>,
+    text_items: RefCell<ModelRc<TextItem>>,
+    selected_text: RefCell<i32>,
+    text_edit: RefCell<SharedString>,
+    text_query: RefCell<SharedString>,
+    text_replace: RefCell<SharedString>,
     sequence_in_label: RefCell<SharedString>,
     sequence_out_label: RefCell<SharedString>,
     sequence_range_label: RefCell<SharedString>,
@@ -347,6 +353,11 @@ impl PrismStudio {
                 source_playing: RefCell::new(false),
                 sequence_in_ratio: RefCell::new(-1.0_f32),
                 metadata_rows: RefCell::new(Default::default()),
+                text_items: RefCell::new(Default::default()),
+                selected_text: RefCell::new(-1),
+                text_edit: RefCell::new(Default::default()),
+                text_query: RefCell::new(Default::default()),
+                text_replace: RefCell::new(Default::default()),
                 sequence_in_label: RefCell::new(SharedString::from("—")),
                 sequence_out_label: RefCell::new(SharedString::from("—")),
                 sequence_range_label: RefCell::new(SharedString::from("—")),
@@ -627,6 +638,16 @@ impl PrismStudio {
     pub fn set_sequence_out_label(&self, value: SharedString) { *self.0.properties.sequence_out_label.borrow_mut() = value; }
     pub fn get_sequence_range_label(&self) -> SharedString { self.0.properties.sequence_range_label.borrow().clone() }
     pub fn set_sequence_range_label(&self, value: SharedString) { *self.0.properties.sequence_range_label.borrow_mut() = value; }
+    pub fn get_text_items(&self) -> ModelRc<TextItem> { self.0.properties.text_items.borrow().clone() }
+    pub fn set_text_items(&self, value: ModelRc<TextItem>) { *self.0.properties.text_items.borrow_mut() = value; }
+    pub fn get_selected_text(&self) -> i32 { self.0.properties.selected_text.borrow().clone() }
+    pub fn set_selected_text(&self, value: i32) { *self.0.properties.selected_text.borrow_mut() = value; }
+    pub fn get_text_edit(&self) -> SharedString { self.0.properties.text_edit.borrow().clone() }
+    pub fn set_text_edit(&self, value: SharedString) { *self.0.properties.text_edit.borrow_mut() = value; }
+    pub fn get_text_query(&self) -> SharedString { self.0.properties.text_query.borrow().clone() }
+    pub fn set_text_query(&self, value: SharedString) { *self.0.properties.text_query.borrow_mut() = value; }
+    pub fn get_text_replace(&self) -> SharedString { self.0.properties.text_replace.borrow().clone() }
+    pub fn set_text_replace(&self, value: SharedString) { *self.0.properties.text_replace.borrow_mut() = value; }
     pub fn get_metadata_rows(&self) -> ModelRc<MetadataRow> { self.0.properties.metadata_rows.borrow().clone() }
     pub fn set_metadata_rows(&self, value: ModelRc<MetadataRow>) { *self.0.properties.metadata_rows.borrow_mut() = value; }
     pub fn get_sequence_in_ratio(&self) -> f32 { self.0.properties.sequence_in_ratio.borrow().clone() }

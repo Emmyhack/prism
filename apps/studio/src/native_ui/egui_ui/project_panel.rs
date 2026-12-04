@@ -115,6 +115,11 @@ impl Studio {
                 hint: "Timed text; import and export SRT",
             },
             Tab {
+                id: "Text",
+                label: "Text".into(),
+                hint: "Every title and caption: find, edit and replace",
+            },
+            Tab {
                 id: "Effects",
                 label: "Effects".into(),
                 hint: "Video effects to apply to clips",
@@ -157,6 +162,7 @@ impl Studio {
             "Media" => self.media_list(&mut panel, body),
             "Markers" => self.markers_list(&mut panel, body),
             "Captions" => self.captions_list(&mut panel, body),
+            "Text" => self.text_panel(&mut panel, body),
             "Effects" => self.effects_browser(&mut panel, body),
             "Metadata" => self.metadata_panel(&mut panel, body),
             "Info" => self.project_info(&mut panel, body),
