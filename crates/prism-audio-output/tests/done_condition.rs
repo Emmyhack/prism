@@ -357,6 +357,11 @@ fn playback_mix_matches_the_exported_mix() -> TestResult {
                 stereo_width: 1.5,
                 invert_polarity: true,
             }),
+            Command::Audio(prism_commands::AudioCommand::SetTrackLimiter {
+                sequence_id,
+                track_id: tracks[1],
+                ceiling_db: Some(-18.0),
+            }),
             Command::Audio(prism_commands::AudioCommand::SetTrackGain {
                 sequence_id,
                 track_id: tracks[2],

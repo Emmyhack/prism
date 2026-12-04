@@ -1303,6 +1303,23 @@ class SetTrackPan:
 
 
 @dataclass(frozen=True)
+class SetTrackLimiter:
+    """Set a pre-fader limiter ceiling in dBFS, or None to bypass."""
+
+    sequence_id: str
+    track_id: str
+    ceiling_db: float | None
+
+    def as_dict(self) -> dict[str, Any]:
+        ceiling = self.ceiling_db
+        if ceiling is not None and (isinstance(ceiling, bool) or not isinstance(ceiling, (int, float))
+                                    or not -40 <= ceiling <= 0):
+            raise ValueError("ceiling_db must be from -40 to 0, or None")
+        return {"type": "setTrackLimiter", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "ceilingDb": ceiling}
+
+
+@dataclass(frozen=True)
 class SetTrackEffects:
     """Set an audio track's stereo width (0 to 2) and polarity."""
 

@@ -140,6 +140,14 @@ pub(super) fn exercise(
     runtime.apply_history(ui, false)?;
     assert!((controls(runtime)?.stereo_width - 1.0).abs() < f32::EPSILON);
 
+    ui.invoke_mixer_action(strip, "limiter".into(), "-6".into());
+    assert_eq!(mixer_row(ui, track_row)?.1.limiter_db, Some(-6.0));
+    ui.invoke_mixer_action(strip, "limiter".into(), "-41".into());
+    assert!(ui.get_feedback().contains("-40"));
+    assert_eq!(controls(runtime)?.limiter_db, Some(-6.0));
+    ui.invoke_mixer_action(strip, "limiter".into(), "off".into());
+    assert_eq!(controls(runtime)?.limiter_db, None);
+
     // Solo from the track header shows in both places.
     ui.invoke_track_action(i32::try_from(track_row)?, "solo".into());
     assert!(controls(runtime)?.solo);

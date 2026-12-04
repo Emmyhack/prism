@@ -124,6 +124,9 @@ pub struct TrackSnapshotDto {
     /// Polarity inversion, present when enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invert_polarity: Option<bool>,
+    /// Peak limiter ceiling in dBFS, omitted when bypassed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limiter_db: Option<f32>,
     /// Clips in time order.
     pub clips: Vec<ClipSnapshotDto>,
 }
@@ -284,6 +287,7 @@ fn track_snapshot(project: &Project, track: &prism_project::Track) -> TrackSnaps
         stereo_width: ((controls.stereo_width - 1.0).abs() > f32::EPSILON)
             .then_some(controls.stereo_width),
         invert_polarity: controls.invert_polarity.then_some(true),
+        limiter_db: controls.limiter_db,
         clips: track
             .clips
             .iter()

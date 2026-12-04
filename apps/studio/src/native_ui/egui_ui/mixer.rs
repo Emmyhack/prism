@@ -129,7 +129,9 @@ impl Studio {
     }
 
     fn track_effects(&self, ui: &mut Ui, inner: Rect, row: i32, track: &MixerTrackItem) {
-        let active = (track.stereo_width - 1.0).abs() > f32::EPSILON || track.invert_polarity;
+        let active = (track.stereo_width - 1.0).abs() > f32::EPSILON
+            || track.invert_polarity
+            || track.limiter_db.is_some();
         let button = Action::new("FX")
             .hint("Track effects")
             .quiet()
@@ -160,7 +162,27 @@ impl Studio {
                 if ui.checkbox(&mut invert, "Invert polarity").changed() {
                     self.mixer_action(row, "polarity", "");
                 }
+                ui.separator();
+                self.track_limiter(ui, row, track.limiter_db);
             });
+    }
+
+    fn track_limiter(&self, ui: &mut Ui, row: i32, ceiling_db: Option<f32>) {
+        ui.label("Peak limiter (dBFS)")
+            .on_hover_text("Limits sample peaks before the track fader");
+        let ceiling = ceiling_db.map_or_else(|| "Off".to_owned(), |db| format!("{db:.1}"));
+        let edit = value_field(ui, &format!("limiter-{row}"), &ceiling, true);
+        if edit.accepted {
+            self.mixer_action(row, "limiter", &edit.text.unwrap_or_default());
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Bypass").clicked() {
+                self.mixer_action(row, "limiter", "off");
+            }
+            if ui.button("−1 dB").clicked() {
+                self.mixer_action(row, "limiter", "-1");
+            }
+        });
     }
 
     fn mix_strip(&self, ui: &mut Ui, rect: Rect) {

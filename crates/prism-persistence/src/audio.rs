@@ -34,14 +34,15 @@ pub(super) fn write_audio(
     let audio = project.audio();
     for (track_id, controls) in &audio.tracks {
         transaction.execute(
-            "INSERT INTO track_audio(track_id, gain, pan, solo, stereo_width, invert_polarity) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO track_audio(track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 track_id.as_uuid().to_string(),
                 f64::from(controls.gain),
                 f64::from(controls.pan),
                 controls.solo,
                 f64::from(controls.stereo_width),
-                controls.invert_polarity
+                controls.invert_polarity,
+                controls.limiter_db.map(f64::from)
             ],
         )?;
     }
@@ -71,7 +72,7 @@ pub(super) fn write_audio(
 pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, PersistenceError> {
     let mut audio = ProjectAudio::default();
     let mut statement = connection.prepare(
-        "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity FROM track_audio",
+        "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db FROM track_audio",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -81,10 +82,11 @@ pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, Persis
             row.get::<_, bool>(3)?,
             row.get::<_, f64>(4)?,
             row.get::<_, bool>(5)?,
+            row.get::<_, Option<f64>>(6)?,
         ))
     })?;
     for row in rows {
-        let (raw_id, gain, pan, solo, width, invert_polarity) = row?;
+        let (raw_id, gain, pan, solo, width, invert_polarity, limiter_db) = row?;
         audio.tracks.insert(
             TrackId::from_uuid(parse_uuid("track_audio.track_id", &raw_id)?),
             TrackAudio {
@@ -93,6 +95,7 @@ pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, Persis
                 solo,
                 stereo_width: width as f32,
                 invert_polarity,
+                limiter_db: limiter_db.map(|db| db as f32),
             },
         );
     }

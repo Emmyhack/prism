@@ -17,6 +17,55 @@ use prism_project::{MAX_AUDIO_GAIN, Project, TrackKind};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+fn track_effect_command(
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    controls: prism_project::TrackAudio,
+    action: &str,
+    value: &str,
+) -> Result<(Command, &'static str), String> {
+    if action == "limiter" {
+        let ceiling_db = if value.trim().eq_ignore_ascii_case("off") {
+            None
+        } else {
+            Some(
+                value
+                    .trim()
+                    .parse()
+                    .map_err(|_| "Enter a ceiling from -40 to 0 dBFS, or Off")?,
+            )
+        };
+        return Ok((
+            Command::Audio(AudioCommand::SetTrackLimiter {
+                sequence_id,
+                track_id,
+                ceiling_db,
+            }),
+            "Track limiter",
+        ));
+    }
+    let (stereo_width, invert_polarity) = if action == "stereo-width" {
+        let width = value
+            .trim()
+            .trim_end_matches('%')
+            .trim()
+            .parse::<f32>()
+            .map_err(|_| "Enter a stereo width from 0% to 200%")?;
+        (width / 100.0, controls.invert_polarity)
+    } else {
+        (controls.stereo_width, !controls.invert_polarity)
+    };
+    Ok((
+        Command::Audio(AudioCommand::SetTrackEffects {
+            sequence_id,
+            track_id,
+            stereo_width,
+            invert_polarity,
+        }),
+        "Track effects",
+    ))
+}
+
 /// Bottom of the meter scale.
 const METER_FLOOR_DB: f32 = -60.0;
 
@@ -138,6 +187,7 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                 pan: pan_text(controls.pan).into(),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
+                limiter_db: controls.limiter_db,
                 muted: track.muted,
                 solo: controls.solo,
                 level: 0.0,
@@ -305,27 +355,8 @@ impl NativeExportRuntime {
                         }),
                         "Track solo",
                     ),
-                    "stereo-width" | "polarity" => {
-                        let (stereo_width, invert_polarity) = if action == "stereo-width" {
-                            let width = value
-                                .trim()
-                                .trim_end_matches('%')
-                                .trim()
-                                .parse::<f32>()
-                                .map_err(|_| "Enter a stereo width from 0% to 200%")?;
-                            (width / 100.0, controls.invert_polarity)
-                        } else {
-                            (controls.stereo_width, !controls.invert_polarity)
-                        };
-                        (
-                            Command::Audio(AudioCommand::SetTrackEffects {
-                                sequence_id,
-                                track_id,
-                                stereo_width,
-                                invert_polarity,
-                            }),
-                            "Track effects",
-                        )
+                    "stereo-width" | "polarity" | "limiter" => {
+                        track_effect_command(sequence_id, track_id, controls, action, value)?
                     }
                     "pan" | "pan-step" => {
                         let pan = if action == "pan" {

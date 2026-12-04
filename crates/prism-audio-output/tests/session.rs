@@ -91,6 +91,7 @@ fn plan(master_gain: f32) -> PlaybackPlan {
                     pan: -0.4,
                     stereo_width: 1.0,
                     invert_polarity: false,
+                    limiter_db: None,
                     clips: vec![clip(0, 0, 1_000, 480_000)],
                 },
                 MixTrack {
@@ -98,6 +99,7 @@ fn plan(master_gain: f32) -> PlaybackPlan {
                     pan: 0.6,
                     stereo_width: 1.0,
                     invert_polarity: false,
+                    limiter_db: None,
                     clips: vec![clip(1, 24_000, 3_000, 360_000)],
                 },
             ],

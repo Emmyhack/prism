@@ -7,8 +7,8 @@
 //! bit-identical output.
 //!
 //! Signal order per clip: source samples, clip gain automation, fade-in and
-//! fade-out. Per track: stereo width and polarity, then gain and pan through [`StereoGainPan`]. Tracks
-//! sum into the master bus, then master gain applies. There is no limiter.
+//! fade-out. Per track: stereo width, polarity and peak limiting, then gain and pan. Tracks
+//! sum into the master bus, then master gain applies.
 //! Mute and solo are resolved when the plan is built: a plan lists only
 //! audible tracks.
 
@@ -74,6 +74,8 @@ pub struct MixTrack {
     pub stereo_width: f32,
     /// Whether to invert both channels before the fader.
     pub invert_polarity: bool,
+    /// Peak limiter ceiling in dBFS. None bypasses the limiter.
+    pub limiter_db: Option<f32>,
     /// Clips ordered by timeline start.
     pub clips: Vec<MixClip>,
 }
@@ -199,13 +201,39 @@ fn fade_at(clip: &MixClip, local: i64) -> f32 {
     gain as f32
 }
 
+fn process_track_effects(track: &MixTrack, ceiling: Option<f32>, samples: &mut [f32]) {
+    if (track.stereo_width - 1.0).abs() > f32::EPSILON {
+        for frame in samples.chunks_exact_mut(2) {
+            let mid = 0.5 * frame[0] + 0.5 * frame[1];
+            let side = (0.5 * frame[0] - 0.5 * frame[1]) * track.stereo_width;
+            frame[0] = mid + side;
+            frame[1] = mid - side;
+        }
+    }
+    if track.invert_polarity {
+        for sample in samples.iter_mut() {
+            *sample = -*sample;
+        }
+    }
+    if let Some(ceiling) = ceiling {
+        for frame in samples.chunks_exact_mut(2) {
+            let peak = frame[0].abs().max(frame[1].abs());
+            if peak > ceiling {
+                let gain = ceiling / peak;
+                frame[0] *= gain;
+                frame[1] *= gain;
+            }
+        }
+    }
+}
+
 /// Renders the mix for timeline frames [`start_frame`, `start_frame +
 /// out.len() / 2`) into `out` (interleaved stereo), replacing its contents.
 ///
 /// # Errors
 ///
-/// Returns [`AudioError`] for an odd buffer, a non-finite gain or an
-/// out-of-range pan.
+/// Returns [`AudioError`] for an odd buffer, a non-finite gain, or a pan,
+/// stereo width or limiter ceiling outside its allowed range.
 pub fn render_mix(
     plan: &MixPlan,
     source: &mut impl MixSource,
@@ -273,6 +301,15 @@ fn render(
         if !(0.0..=2.0).contains(&track.stereo_width) {
             return Err(AudioError::InvalidStereoWidth);
         }
+        let ceiling = track
+            .limiter_db
+            .map(|db| {
+                if !(-40.0..=0.0).contains(&db) {
+                    return Err(AudioError::InvalidLimiterCeiling);
+                }
+                Ok(10.0_f32.powf(db / 20.0))
+            })
+            .transpose()?;
         scratch.track.fill(0.0);
         let mut audible = false;
         for clip in &track.clips {
@@ -304,19 +341,7 @@ fn render(
         if !audible {
             continue;
         }
-        if (track.stereo_width - 1.0).abs() > f32::EPSILON {
-            for frame in scratch.track.chunks_exact_mut(2) {
-                let mid = 0.5 * frame[0] + 0.5 * frame[1];
-                let side = (0.5 * frame[0] - 0.5 * frame[1]) * track.stereo_width;
-                frame[0] = mid + side;
-                frame[1] = mid - side;
-            }
-        }
-        if track.invert_polarity {
-            for sample in &mut scratch.track {
-                *sample = -*sample;
-            }
-        }
+        process_track_effects(track, ceiling, &mut scratch.track);
         if let Some(levels) = levels.as_deref_mut() {
             levels.tracks[track_index] = BlockLevels::measure(&scratch.track, left, right);
         }

@@ -66,6 +66,7 @@ fn track(clips: Vec<MixClip>) -> MixTrack {
         pan: 0.0,
         stereo_width: 1.0,
         invert_polarity: false,
+        limiter_db: None,
         clips,
     }
 }
@@ -338,6 +339,30 @@ fn stereo_width_and_polarity_work_on_the_shared_mix() -> TestResult {
     assert_eq!(
         wide[4..].iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
         tail.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
+#[test]
+fn linked_peak_limiter_caps_peaks_and_preserves_the_stereo_ratio() -> TestResult {
+    let mut item = clip(0, 0, 1000, 4);
+    item.fade_in = 4;
+    let mut track = track(vec![item]);
+    let (dry, _) = render(&plan(vec![track.clone()]), 0, 4)?;
+    track.limiter_db = Some(-6.0);
+    let limited = plan(vec![track]);
+    let (wet, _) = render(&limited, 0, 4)?;
+    assert!((wet[2] - dry[2]).abs() < f32::EPSILON, "below the ceiling");
+    let gain = StereoGainPan::new().channel_gains().0;
+    let ceiling = 10.0_f32.powf(-6.0 / 20.0) * gain;
+    assert!((wet[6] - ceiling).abs() < f32::EPSILON);
+    assert!((wet[6] * dry[7] - wet[7] * dry[6]).abs() < f32::EPSILON);
+    let (partial, _) = render(&limited, 2, 2)?;
+    assert!(
+        wet[4..]
+            .iter()
+            .zip(partial)
+            .all(|(a, b)| a.to_bits() == b.to_bits())
     );
     Ok(())
 }
