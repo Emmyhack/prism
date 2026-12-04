@@ -176,3 +176,117 @@ fn effects_change_exported_pixels_and_bypassed_ones_do_not() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+/// The average red, green and blue (0 to 255) of the frame at `seconds`.
+fn mean_rgb(ffmpeg: &Path, file: &Path, seconds: f64) -> TestResult<[f64; 3]> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-ss", &format!("{seconds}"), "-i"])
+        .arg(file)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "format=rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .output()?;
+    let pixels = output.stdout;
+    if pixels.len() != 320 * 180 * 3 {
+        return Err(format!("no frame at {seconds}s").into());
+    }
+    let mut sums = [0.0; 3];
+    for pixel in pixels.chunks_exact(3) {
+        for (sum, value) in sums.iter_mut().zip(pixel) {
+            *sum += f64::from(*value);
+        }
+    }
+    Ok(sums.map(|sum| sum / (320.0 * 180.0)))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn colour_wheels_and_curves_change_exported_colour_and_tone() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-grade-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("bars.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("testsrc2=s=320x180:r=30:d=1")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    let blue = prism_project::ColorWheel {
+        hue: 240.0,
+        amount: 0.6,
+    };
+    project.set_clip_effects(
+        ids[1],
+        vec![VideoEffect::new(VideoEffectKind::ColorWheels {
+            wheels: [blue; 3],
+        })],
+    );
+    project.set_clip_effects(
+        ids[2],
+        vec![VideoEffect::new(VideoEffectKind::Curves {
+            curves: [
+                [0.0, 0.1, 0.25, 0.45, 1.0],
+                prism_project::IDENTITY_CURVE,
+                prism_project::IDENTITY_CURVE,
+                prism_project::IDENTITY_CURVE,
+            ],
+        })],
+    );
+    project.set_clip_effects(ids[3], Vec::new());
+    project.validate()?;
+    let output = folder.join("grade.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let plain = mean_rgb(&ffmpeg, &output, 0.5)?;
+    let wheels = mean_rgb(&ffmpeg, &output, 1.5)?;
+    let curves = mean_rgb(&ffmpeg, &output, 2.5)?;
+    assert!(
+        wheels[2] - wheels[0] > plain[2] - plain[0] + 20.0,
+        "the wheels push toward blue: {wheels:?} vs {plain:?}"
+    );
+    // The test pattern is mostly pure colours at 0 or 255, which a curve
+    // pinned at both ends keeps, so the mean moves less than the midtones
+    // do (mid grey goes from 128 to 64 with this curve).
+    assert!(
+        curves
+            .iter()
+            .zip(plain)
+            .all(|(curved, plain)| *curved < plain - 4.0),
+        "the lowered master curve darkens every channel: {curves:?} vs {plain:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

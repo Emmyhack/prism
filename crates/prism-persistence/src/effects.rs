@@ -1,9 +1,11 @@
 //! Storage for video clip effects (schema v20): one row per effect, in stack
-//! order. Each kind keeps its parameters in the `a` to `e` columns.
+//! order. The first five kinds keep their parameters in the `a` to `e`
+//! columns; Colour Wheels and Curves (schema v22) have more, kept in
+//! `params` as space-separated numbers.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
 use prism_core::ClipId;
-use prism_project::{VideoEffect, VideoEffectKind};
+use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
 
@@ -21,46 +23,56 @@ pub(super) const CLIP_EFFECT_TABLE: &str = "CREATE TABLE IF NOT EXISTS clip_effe
      PRIMARY KEY(clip_id, position)
  );";
 
-/// The stored kind name and parameter columns of an effect.
-fn columns(kind: VideoEffectKind) -> (&'static str, [f32; 5]) {
+/// Adds the `params` column (schema v22), for fresh databases and the v21 to
+/// v22 migration alike.
+pub(super) const CLIP_EFFECT_PARAMS: &str =
+    "ALTER TABLE clip_effect ADD COLUMN params TEXT NOT NULL DEFAULT '';";
+
+/// The stored kind name of an effect.
+const fn kind_name(kind: &VideoEffectKind) -> &'static str {
     match kind {
-        VideoEffectKind::BasicColor {
-            exposure,
-            contrast,
-            saturation,
-            temperature,
-            tint,
-        } => (
-            "basic_color",
-            [exposure, contrast, saturation, temperature, tint],
-        ),
-        VideoEffectKind::GaussianBlur { radius } => ("gaussian_blur", [radius, 0.0, 0.0, 0.0, 0.0]),
-        VideoEffectKind::Sharpen { amount } => ("sharpen", [amount, 0.0, 0.0, 0.0, 0.0]),
-        VideoEffectKind::BlackAndWhite => ("black_and_white", [0.0; 5]),
-        VideoEffectKind::Vignette { amount } => ("vignette", [amount, 0.0, 0.0, 0.0, 0.0]),
+        VideoEffectKind::BasicColor { .. } => "basic_color",
+        VideoEffectKind::GaussianBlur { .. } => "gaussian_blur",
+        VideoEffectKind::Sharpen { .. } => "sharpen",
+        VideoEffectKind::BlackAndWhite => "black_and_white",
+        VideoEffectKind::Vignette { .. } => "vignette",
+        VideoEffectKind::ColorWheels { .. } => "color_wheels",
+        VideoEffectKind::Curves { .. } => "curves",
     }
 }
 
-fn kind(name: String, values: [f32; 5]) -> Result<VideoEffectKind, PersistenceError> {
-    Ok(match name.as_str() {
-        "basic_color" => VideoEffectKind::BasicColor {
-            exposure: values[0],
-            contrast: values[1],
-            saturation: values[2],
-            temperature: values[3],
-            tint: values[4],
-        },
-        "gaussian_blur" => VideoEffectKind::GaussianBlur { radius: values[0] },
-        "sharpen" => VideoEffectKind::Sharpen { amount: values[0] },
-        "black_and_white" => VideoEffectKind::BlackAndWhite,
-        "vignette" => VideoEffectKind::Vignette { amount: values[0] },
-        _ => {
-            return Err(PersistenceError::InvalidEnum {
-                field: "clip_effect.kind",
-                value: name,
-            });
-        }
-    })
+/// The effect named `name` with its stored values: `columns` for the first
+/// five kinds, `params` for the rest.
+fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, PersistenceError> {
+    let template = VIDEO_EFFECTS
+        .iter()
+        .find(|effect| kind_name(effect) == name)
+        .ok_or_else(|| PersistenceError::InvalidEnum {
+            field: "clip_effect.kind",
+            value: name.to_owned(),
+        })?;
+    let invalid = || PersistenceError::InvalidEnum {
+        field: "clip_effect.params",
+        value: params.to_owned(),
+    };
+    let values: Vec<f32> = if uses_params(template) {
+        params
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .map_err(|_| invalid())?
+    } else {
+        columns[..template.values().len()].to_vec()
+    };
+    template.with_values(&values).ok_or_else(invalid)
+}
+
+/// Whether a kind keeps its values in `params`.
+const fn uses_params(kind: &VideoEffectKind) -> bool {
+    matches!(
+        kind,
+        VideoEffectKind::ColorWheels { .. } | VideoEffectKind::Curves { .. }
+    )
 }
 
 pub(super) fn write_clip_effects(
@@ -69,20 +81,31 @@ pub(super) fn write_clip_effects(
 ) -> Result<(), PersistenceError> {
     for (clip_id, effects) in project.all_clip_effects() {
         for (position, effect) in effects.iter().enumerate() {
-            let (name, values) = columns(effect.kind);
+            let all = effect.kind.values();
+            let (values, params) = if uses_params(&effect.kind) {
+                let params: Vec<String> = all.iter().map(f32::to_string).collect();
+                ([0.0; 5], params.join(" "))
+            } else {
+                let mut values = [0.0; 5];
+                for (slot, value) in values.iter_mut().zip(&all) {
+                    *slot = *value;
+                }
+                (values, String::new())
+            };
             transaction.execute(
-                "INSERT INTO clip_effect(clip_id, position, kind, enabled, a, b, c, d, e)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO clip_effect(clip_id, position, kind, enabled, a, b, c, d, e, params)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     clip_id.as_uuid().to_string(),
                     i64::try_from(position).unwrap_or(i64::MAX),
-                    name,
+                    kind_name(&effect.kind),
                     effect.enabled,
                     f64::from(values[0]),
                     f64::from(values[1]),
                     f64::from(values[2]),
                     f64::from(values[3]),
-                    f64::from(values[4])
+                    f64::from(values[4]),
+                    params
                 ],
             )?;
         }
@@ -96,7 +119,8 @@ pub(super) fn read_clip_effects(
     connection: &Connection,
 ) -> Result<BTreeMap<ClipId, Vec<VideoEffect>>, PersistenceError> {
     let mut statement = connection.prepare(
-        "SELECT clip_id, kind, enabled, a, b, c, d, e FROM clip_effect ORDER BY clip_id, position",
+        "SELECT clip_id, kind, enabled, a, b, c, d, e, params FROM clip_effect
+         ORDER BY clip_id, position",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -110,11 +134,12 @@ pub(super) fn read_clip_effects(
                 row.get::<_, f64>(6)?,
                 row.get::<_, f64>(7)?,
             ],
+            row.get::<_, String>(8)?,
         ))
     })?;
     let mut stacks: BTreeMap<ClipId, Vec<VideoEffect>> = BTreeMap::new();
     for row in rows {
-        let (raw_clip, name, enabled, values) = row?;
+        let (raw_clip, name, enabled, values, params) = row?;
         #[allow(clippy::cast_possible_truncation)]
         let values = values.map(|value| value as f32);
         stacks
@@ -125,7 +150,7 @@ pub(super) fn read_clip_effects(
             .or_default()
             .push(VideoEffect {
                 enabled,
-                kind: kind(name, values)?,
+                kind: kind(&name, values, &params)?,
             });
     }
     Ok(stacks)

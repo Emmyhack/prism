@@ -92,14 +92,53 @@ const VIDEO_EFFECTS = {
   sharpen: { amount: [0, 3] },
   blackAndWhite: {},
   vignette: { amount: [0, 1] },
+  colorWheels: {},
+  curves: {},
 };
 
-/** One video effect: basicColor, gaussianBlur, sharpen, blackAndWhite or vignette,
- * with its settings by name (Basic Colour settings default to 0). `enabled: false`
- * bypasses it but keeps its settings. */
+/** Colour Wheels' wheels and Curves' curves; any left out are neutral. */
+export const COLOR_WHEELS = Object.freeze(["shadows", "midtones", "highlights"]);
+export const CURVES = Object.freeze(["master", "red", "green", "blue"]);
+
+function checkedNumber(value, low, high, what) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high) {
+    throw new RangeError(`${what} must be from ${low} to ${high}`);
+  }
+  return value;
+}
+
+function wheelsAndCurves(type, settings, enabled) {
+  const names = type === "colorWheels" ? COLOR_WHEELS : CURVES;
+  const effect = { type, enabled };
+  for (const [name, value] of Object.entries(settings)) {
+    if (!names.includes(name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
+    if (type === "colorWheels") {
+      if (value === null || typeof value !== "object" || Object.keys(value).some((key) => key !== "hue" && key !== "amount")) {
+        throw new TypeError(`colorWheels ${name} needs hue and amount`);
+      }
+      effect[name] = {
+        hue: checkedNumber(value.hue ?? 0, 0, 360, `colorWheels ${name} hue`),
+        amount: checkedNumber(value.amount ?? 0, 0, 1, `colorWheels ${name} amount`),
+      };
+    } else {
+      if (!Array.isArray(value) || value.length !== 5) throw new TypeError(`curves ${name} needs five points`);
+      effect[name] = value.map((point) => checkedNumber(point, 0, 1, `curves ${name} points`));
+    }
+  }
+  return effect;
+}
+
+/** One video effect: basicColor, gaussianBlur, sharpen, blackAndWhite, vignette,
+ * colorWheels or curves, with its settings by name (Basic Colour settings default
+ * to 0). Colour Wheels settings are shadows, midtones and highlights, each
+ * `{ hue: 0-360, amount: 0-1 }`; Curves settings are master, red, green and blue,
+ * each five outputs 0-1 at inputs 0, 0.25, 0.5, 0.75 and 1; any left out are
+ * neutral. `enabled: false` bypasses it but keeps its settings. */
 export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   const ranges = VIDEO_EFFECTS[type];
   if (!Object.hasOwn(VIDEO_EFFECTS, type)) throw new TypeError(`unknown video effect ${JSON.stringify(type)}`);
+  if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
+  if (type === "colorWheels" || type === "curves") return wheelsAndCurves(type, settings, enabled);
   for (const name of Object.keys(settings)) {
     if (!Object.hasOwn(ranges, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
   }

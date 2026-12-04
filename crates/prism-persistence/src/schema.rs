@@ -2,7 +2,7 @@
 
 use super::audio::AUDIO_TABLES;
 use super::captions::CAPTION_TABLE;
-use super::effects::CLIP_EFFECT_TABLE;
+use super::effects::{CLIP_EFFECT_PARAMS, CLIP_EFFECT_TABLE};
 use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
 use super::marker_colors::MARKER_COLOR_TABLE;
@@ -131,7 +131,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(CAPTION_TABLE)?;
     connection.execute_batch(CLIP_EFFECT_TABLE)?;
     connection.execute_batch(MARKER_COLOR_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 21;")?;
+    add_effect_params(connection)?;
+    connection.execute_batch("PRAGMA user_version = 22;")?;
     Ok(())
 }
 
@@ -336,6 +337,27 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Marker colours: every existing marker stays amber; the table starts empty.
         connection.execute_batch(MARKER_COLOR_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 21;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 21 {
+        // Colour Wheels and Curves keep their values in a new column; every
+        // existing effect leaves it empty. A table made by the v19 to v20
+        // step of this same upgrade may already have it.
+        add_effect_params(connection)?;
+        connection.execute_batch("PRAGMA user_version = 22;")?;
+    }
+    Ok(())
+}
+
+/// Adds `clip_effect.params` unless the table already has it.
+fn add_effect_params(connection: &Connection) -> Result<(), PersistenceError> {
+    let has_params: bool = connection.query_row(
+        "SELECT COUNT(*) > 0 FROM pragma_table_info('clip_effect') WHERE name = 'params'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_params {
+        connection.execute_batch(CLIP_EFFECT_PARAMS)?;
     }
     Ok(())
 }

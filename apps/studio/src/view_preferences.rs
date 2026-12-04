@@ -76,6 +76,7 @@ impl ViewPreferences {
                 "Scopes",
                 "Shortcuts",
                 "Timecode",
+                "Colour",
             ]
             .contains(&self.inspector_tab.as_str())
             || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
@@ -246,6 +247,7 @@ mod tests {
             "Scopes",
             "Shortcuts",
             "Timecode",
+            "Colour",
         ] {
             for section in ["Clip", "Title", "Source"] {
                 let view = ViewPreferences {

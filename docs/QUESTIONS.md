@@ -729,3 +729,30 @@ resume next.
 - **Can a saved workspace take a preset's name?** Resolved: no, so the menus never show two entries with the same name; a saved name used again (any case) replaces that workspace.
 - **How many?** Resolved: 20, enough for the menu to stay readable.
 - **Open:** exporting and importing workspaces to share them between machines or people.
+
+## Colour panel
+
+Resolved 2026-12-04 under the standing instruction to finish the partly
+done items:
+
+- **Built on effects.** The panel edits two new effects, Colour Wheels and
+  Curves, plus the existing Basic Colour, so grading uses the stack's
+  bypass, order, undo, storage, preview, export and scripting unchanged.
+  Each section edits the clip's first effect of its kind and adds one on
+  first use.
+- **Wheels.** Each wheel is a hue (0 to 360 degrees, red 0, green 120,
+  blue 240) and an amount (0 to 1), compiled to `colorbalance` offsets
+  `amount × cos(hue − channel)`, which sum to zero. `colorbalance`'s
+  preserve-lightness option is not used: in testing it pushed a strong blue
+  setting toward yellow. There is no per-range brightness slider yet.
+- **Curves.** Five fixed points per curve at 0, 25, 50, 75 and 100% input,
+  outputs 0 to 1, so an effect stays a fixed-size value; FFmpeg's `curves`
+  draws a natural cubic spline through them, and the panel draws the same.
+  Free point placement would need a variable-length setting.
+- **One step per gesture.** A drag shows at once and commits on release.
+- **Storage.** Schema v22 adds `clip_effect.params` (space-separated
+  numbers) for kinds with more than five values.
+- **Open: LUTs.** A LUT is a file, not numbers; whether to copy it into the
+  project or reference it in place (and relink it like media) is the next
+  decision.
+- **Open:** per-range brightness on the wheels, and HSL secondaries.

@@ -771,5 +771,6 @@ pub(super) fn exercise(
     super::captions_ui_tests::exercise(ui, runtime, window)?;
     super::text_panel_tests::exercise(ui, runtime)?;
     super::effects_ui_tests::exercise(ui, runtime, window)?;
+    super::effects_ui_tests::colour(ui, runtime, window)?;
     track_names_and_order(ui, runtime)
 }

@@ -1430,3 +1430,38 @@ fn set_clip_effects_round_trips_through_the_engine_snapshot_and_clipboard()
     );
     Ok(())
 }
+
+#[test]
+fn colour_wheels_and_curves_fill_in_neutral_defaults_and_round_trip()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::VideoEffectDto;
+    let straight = serde_json::json!([0.0, 0.25, 0.5, 0.75, 1.0]);
+    for (sent, expected) in [
+        (
+            serde_json::json!({"type": "colorWheels", "shadows": {"hue": 240.0, "amount": 0.25}}),
+            serde_json::json!({"enabled": true, "type": "colorWheels",
+                "shadows": {"hue": 240.0, "amount": 0.25},
+                "midtones": {"hue": 0.0, "amount": 0.0},
+                "highlights": {"hue": 0.0, "amount": 0.0}}),
+        ),
+        (
+            serde_json::json!({"type": "curves", "master": [0.0, 0.125, 0.5, 0.875, 1.0]}),
+            serde_json::json!({"enabled": true, "type": "curves",
+                "master": [0.0, 0.125, 0.5, 0.875, 1.0],
+                "red": straight, "green": straight, "blue": straight}),
+        ),
+    ] {
+        let effect: VideoEffectDto = serde_json::from_value(sent)?;
+        let effect = prism_project::VideoEffect::from(effect);
+        assert!(effect.kind.is_valid());
+        assert_eq!(
+            serde_json::to_value(VideoEffectDto::from(effect))?,
+            expected
+        );
+    }
+    let too_strong: VideoEffectDto = serde_json::from_value(
+        serde_json::json!({"type": "colorWheels", "midtones": {"hue": 10.0, "amount": 1.5}}),
+    )?;
+    assert!(!prism_project::VideoEffect::from(too_strong).kind.is_valid());
+    Ok(())
+}

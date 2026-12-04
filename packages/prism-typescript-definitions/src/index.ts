@@ -93,7 +93,13 @@ export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "sharpen"; readonly amount: number }
   | { readonly type: "blackAndWhite" }
   | { readonly type: "vignette"; readonly amount: number }
+  | { readonly type: "colorWheels"; readonly shadows?: ColorWheel; readonly midtones?: ColorWheel; readonly highlights?: ColorWheel }
+  | { readonly type: "curves"; readonly master?: ToneCurve; readonly red?: ToneCurve; readonly green?: ToneCurve; readonly blue?: ToneCurve }
 );
+/** A colour wheel: `hue` in degrees (red 0, green 120, blue 240) and `amount` 0 to 1. */
+export interface ColorWheel { readonly hue?: number; readonly amount?: number; }
+/** Five outputs, 0 to 1, at inputs 0, 0.25, 0.5, 0.75 and 1. */
+export type ToneCurve = readonly [number, number, number, number, number];
 /** Replaces a video clip's effects, in the order they apply; `[]` removes them. */
 export interface SetClipEffectsOperation { readonly type: "setClipEffects"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly effects: readonly VideoEffect[]; }
 /** Holds a video clip on one source frame, or releases it with `hold: null`. */

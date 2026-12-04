@@ -2,7 +2,9 @@
 //! Export, the paused Program preview and playback all use this compiler,
 //! so they agree.
 
-use prism_project::{VideoEffect, VideoEffectKind};
+use prism_project::{
+    CURVE_INPUTS, ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEffectKind,
+};
 use std::fmt::Write as _;
 
 /// Compiles a clip's enabled effects, in stack order, into filters to append
@@ -47,6 +49,8 @@ pub fn ffmpeg_effect_filters(effects: &[VideoEffect], pixel_scale: f64) -> Strin
                     let _ = write!(chain, ",vignette=angle={angle:.6}");
                 }
             }
+            VideoEffectKind::ColorWheels { wheels } => color_wheels(&mut chain, wheels),
+            VideoEffectKind::Curves { curves } => tone_curves(&mut chain, curves),
         }
     }
     chain
@@ -86,6 +90,46 @@ fn basic_color(
     }
 }
 
+/// `colorbalance` with each wheel's red, green and blue offsets for its
+/// range; nothing when every wheel is neutral. A wheel's three offsets sum
+/// to zero, so overall brightness stays close. The filter's own
+/// preserve-lightness option is not used: it pushes strong settings the
+/// wrong way (toward yellow for a blue push).
+fn color_wheels(chain: &mut String, wheels: [ColorWheel; 3]) {
+    let offsets = wheels.map(ColorWheel::offsets);
+    if offsets.iter().flatten().all(|offset| *offset == 0.0) {
+        return;
+    }
+    let options: Vec<String> = ["s", "m", "h"]
+        .into_iter()
+        .zip(offsets)
+        .map(|(range, [red, green, blue])| {
+            format!("r{range}={red:.6}:g{range}={green:.6}:b{range}={blue:.6}")
+        })
+        .collect();
+    let _ = write!(chain, ",colorbalance={}", options.join(":"));
+}
+
+/// `curves` with every curve that is not straight; nothing when all are.
+/// The points need no quoting: they hold no `:`, `,`, `;` or brackets.
+fn tone_curves(chain: &mut String, curves: [ToneCurve; 4]) {
+    let mut options = Vec::new();
+    for (name, curve) in ["master", "red", "green", "blue"].into_iter().zip(curves) {
+        if curve == IDENTITY_CURVE {
+            continue;
+        }
+        let points: Vec<String> = CURVE_INPUTS
+            .iter()
+            .zip(curve)
+            .map(|(input, output)| format!("{input}/{output:.6}"))
+            .collect();
+        options.push(format!("{name}={}", points.join(" ")));
+    }
+    if !options.is_empty() {
+        let _ = write!(chain, ",curves={}", options.join(":"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ffmpeg_effect_filters;
@@ -94,9 +138,27 @@ mod tests {
     #[test]
     fn effects_compile_in_stack_order_and_skip_neutral_or_bypassed_ones() {
         assert_eq!(ffmpeg_effect_filters(&[], 1.0), "");
+        // Neutral wheels and straight curves add nothing.
+        assert_eq!(
+            ffmpeg_effect_filters(
+                &[
+                    VideoEffect::new(VIDEO_EFFECTS[5]),
+                    VideoEffect::new(VIDEO_EFFECTS[6])
+                ],
+                1.0
+            ),
+            ""
+        );
         let neutral: Vec<VideoEffect> = VIDEO_EFFECTS
             .iter()
-            .filter(|kind| !matches!(kind, VideoEffectKind::BlackAndWhite))
+            .filter(|kind| {
+                !matches!(
+                    kind,
+                    VideoEffectKind::BlackAndWhite
+                        | VideoEffectKind::ColorWheels { .. }
+                        | VideoEffectKind::Curves { .. }
+                )
+            })
             .map(|kind| VideoEffect::new(kind.reset()))
             .collect();
         // Defaults: neutral colour, blur radius 10, sharpen 1, vignette 0.5.
@@ -122,6 +184,40 @@ mod tests {
         assert_eq!(
             ffmpeg_effect_filters(&stack, 0.5),
             ",hue=s=0,gblur=sigma=2.000000,exposure=exposure=0.500000,eq=contrast=1.250000:saturation=0.000000,colortemperature=temperature=3500.000:pl=1,colorchannelmixer=rr=0.875000:bb=0.875000"
+        );
+    }
+
+    #[test]
+    fn wheels_and_curves_compile_to_colorbalance_and_curves() {
+        use prism_project::{ColorWheel, IDENTITY_CURVE};
+        let wheels = VideoEffectKind::ColorWheels {
+            wheels: [
+                ColorWheel {
+                    hue: 240.0,
+                    amount: 0.5,
+                },
+                ColorWheel::NEUTRAL,
+                ColorWheel {
+                    hue: 0.0,
+                    amount: 0.2,
+                },
+            ],
+        };
+        assert_eq!(
+            ffmpeg_effect_filters(&[VideoEffect::new(wheels)], 1.0),
+            ",colorbalance=rs=-0.250000:gs=-0.250000:bs=0.500000:rm=0.000000:gm=0.000000:bm=0.000000:rh=0.200000:gh=-0.100000:bh=-0.100000"
+        );
+        let curves = VideoEffectKind::Curves {
+            curves: [
+                [0.0, 0.2, 0.5, 0.8, 1.0],
+                IDENTITY_CURVE,
+                IDENTITY_CURVE,
+                [0.1, 0.25, 0.5, 0.75, 1.0],
+            ],
+        };
+        assert_eq!(
+            ffmpeg_effect_filters(&[VideoEffect::new(curves)], 1.0),
+            ",curves=master=0/0.000000 0.25/0.200000 0.5/0.500000 0.75/0.800000 1/1.000000:blue=0/0.100000 0.25/0.250000 0.5/0.500000 0.75/0.750000 1/1.000000"
         );
     }
 }

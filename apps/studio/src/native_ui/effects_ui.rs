@@ -8,7 +8,9 @@ use super::{
 };
 use prism_commands::{ClipRef, Command};
 use prism_core::SequenceId;
-use prism_project::{Project, TrackKind, VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
+use prism_project::{
+    CURVE_NAMES, Project, TrackKind, VIDEO_EFFECTS, VideoEffect, VideoEffectKind, WHEEL_NAMES,
+};
 
 /// What each effect does, for the browser.
 fn detail(kind: &VideoEffectKind) -> &'static str {
@@ -18,6 +20,10 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Sharpen { .. } => "Crisps edges and detail",
         VideoEffectKind::BlackAndWhite => "Removes all colour",
         VideoEffectKind::Vignette { .. } => "Darkens the corners",
+        VideoEffectKind::ColorWheels { .. } => {
+            "Colour balance for shadows, midtones and highlights"
+        }
+        VideoEffectKind::Curves { .. } => "Master and red, green, blue tone curves",
     }
 }
 
@@ -40,27 +46,66 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
         .collect()
 }
 
-/// An effect's settings: label, value and allowed range.
-fn settings(kind: &VideoEffectKind) -> Vec<(&'static str, f32, f32, f32)> {
-    match *kind {
-        VideoEffectKind::BasicColor {
-            exposure,
-            contrast,
-            saturation,
-            temperature,
-            tint,
-        } => vec![
-            ("Exposure", exposure, -4.0, 4.0),
-            ("Contrast", contrast, -1.0, 1.0),
-            ("Saturation", saturation, -1.0, 1.0),
-            ("Temperature", temperature, -1.0, 1.0),
-            ("Tint", tint, -1.0, 1.0),
-        ],
-        VideoEffectKind::GaussianBlur { radius } => vec![("Radius", radius, 0.0, 100.0)],
-        VideoEffectKind::Sharpen { amount } => vec![("Amount", amount, 0.0, 3.0)],
+/// An effect's settings' labels and allowed ranges, in `values()` order.
+pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
+    match kind {
+        VideoEffectKind::BasicColor { .. } => [
+            ("Exposure", -4.0, 4.0),
+            ("Contrast", -1.0, 1.0),
+            ("Saturation", -1.0, 1.0),
+            ("Temperature", -1.0, 1.0),
+            ("Tint", -1.0, 1.0),
+        ]
+        .into_iter()
+        .map(|(label, low, high)| (label.to_owned(), low, high))
+        .collect(),
+        VideoEffectKind::GaussianBlur { .. } => vec![("Radius".to_owned(), 0.0, 100.0)],
+        VideoEffectKind::Sharpen { .. } => vec![("Amount".to_owned(), 0.0, 3.0)],
         VideoEffectKind::BlackAndWhite => Vec::new(),
-        VideoEffectKind::Vignette { amount } => vec![("Amount", amount, 0.0, 1.0)],
+        VideoEffectKind::Vignette { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
+        VideoEffectKind::ColorWheels { .. } => WHEEL_NAMES
+            .iter()
+            .flat_map(|name| {
+                [
+                    (format!("{name} hue"), 0.0, 360.0),
+                    (format!("{name} amount"), 0.0, 1.0),
+                ]
+            })
+            .collect(),
+        VideoEffectKind::Curves { .. } => CURVE_NAMES
+            .iter()
+            .flat_map(|name| {
+                [0, 25, 50, 75, 100].map(|input| (format!("{name} {input}%"), 0.0, 1.0))
+            })
+            .collect(),
     }
+}
+
+/// An effect's settings: label, value and allowed range.
+fn settings(kind: &VideoEffectKind) -> Vec<(String, f32, f32, f32)> {
+    ranges(kind)
+        .into_iter()
+        .zip(kind.values())
+        .map(|((label, low, high), value)| (label, value, low, high))
+        .collect()
+}
+
+/// `kind` with each `(setting, value)` changed, if all are in range.
+pub(super) fn with_settings(
+    kind: VideoEffectKind,
+    changes: &[(usize, f32)],
+) -> Result<VideoEffectKind, String> {
+    let ranges = ranges(&kind);
+    let mut values = kind.values();
+    for &(index, value) in changes {
+        let (label, low, high) = ranges.get(index).ok_or("That effect has no such setting")?;
+        if !value.is_finite() || !(*low..=*high).contains(&value) {
+            return Err(format!("{label} must be from {low} to {high}"));
+        }
+        values[index] = value;
+    }
+    kind.with_values(&values)
+        .ok_or_else(|| "That effect has no such setting".to_owned())
 }
 
 /// `kind` with setting `index` changed to `value`, if it is in range.
@@ -69,36 +114,7 @@ fn with_setting(
     index: usize,
     value: f32,
 ) -> Result<VideoEffectKind, String> {
-    let (label, _, low, high) = settings(&kind)
-        .get(index)
-        .copied()
-        .ok_or("That effect has no such setting")?;
-    if !value.is_finite() || !(low..=high).contains(&value) {
-        return Err(format!("{label} must be from {low} to {high}"));
-    }
-    Ok(match kind {
-        VideoEffectKind::BasicColor {
-            exposure,
-            contrast,
-            saturation,
-            temperature,
-            tint,
-        } => {
-            let mut values = [exposure, contrast, saturation, temperature, tint];
-            values[index] = value;
-            VideoEffectKind::BasicColor {
-                exposure: values[0],
-                contrast: values[1],
-                saturation: values[2],
-                temperature: values[3],
-                tint: values[4],
-            }
-        }
-        VideoEffectKind::GaussianBlur { .. } => VideoEffectKind::GaussianBlur { radius: value },
-        VideoEffectKind::Sharpen { .. } => VideoEffectKind::Sharpen { amount: value },
-        VideoEffectKind::BlackAndWhite => VideoEffectKind::BlackAndWhite,
-        VideoEffectKind::Vignette { .. } => VideoEffectKind::Vignette { amount: value },
-    })
+    with_settings(kind, &[(index, value)])
 }
 
 /// Effect Controls rows for a clip's stack.
@@ -121,7 +137,7 @@ pub(super) fn effect_items(effects: &[VideoEffect]) -> Vec<EffectItem> {
         .collect()
 }
 
-fn first_sequence(project: &Project) -> Result<SequenceId, String> {
+pub(super) fn first_sequence(project: &Project) -> Result<SequenceId, String> {
     project
         .sequences
         .keys()
@@ -130,7 +146,7 @@ fn first_sequence(project: &Project) -> Result<SequenceId, String> {
         .ok_or_else(|| "Open a sequence first".to_owned())
 }
 
-fn is_video(project: &Project, sequence_id: SequenceId, clip: ClipRef) -> bool {
+pub(super) fn is_video(project: &Project, sequence_id: SequenceId, clip: ClipRef) -> bool {
     project.sequences.get(&sequence_id).is_some_and(|sequence| {
         sequence
             .tracks
@@ -139,7 +155,7 @@ fn is_video(project: &Project, sequence_id: SequenceId, clip: ClipRef) -> bool {
     })
 }
 
-fn set(sequence_id: SequenceId, clip: ClipRef, effects: Vec<VideoEffect>) -> Command {
+pub(super) fn set(sequence_id: SequenceId, clip: ClipRef, effects: Vec<VideoEffect>) -> Command {
     Command::SetClipEffects {
         sequence_id,
         track_id: clip.track_id,
@@ -301,7 +317,11 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(names("BLUR"), ["Gaussian Blur"]);
-        assert_eq!(names("colour"), ["Basic Colour", "Black & White"]);
+        assert_eq!(
+            names("colour"),
+            ["Basic Colour", "Black & White", "Colour Wheels"]
+        );
+        assert_eq!(names("curve"), ["Curves"]);
         assert!(names("nothing like this").is_empty());
     }
 

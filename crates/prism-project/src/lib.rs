@@ -15,7 +15,10 @@ mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
 pub use captions::Caption;
-pub use effects::{MAX_CLIP_EFFECTS, VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
+pub use effects::{
+    CURVE_INPUTS, CURVE_NAMES, ColorWheel, IDENTITY_CURVE, MAX_CLIP_EFFECTS, ToneCurve,
+    VIDEO_EFFECTS, VideoEffect, VideoEffectKind, WHEEL_NAMES,
+};
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::MarkerColor;
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};

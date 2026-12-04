@@ -49,7 +49,7 @@ pub(super) fn exercise(
     ui.invoke_effect_search("blur".into());
     assert_eq!(ui.get_effect_catalog().row_count(), 1);
     ui.invoke_effect_search("".into());
-    assert_eq!(ui.get_effect_catalog().row_count(), 5);
+    assert_eq!(ui.get_effect_catalog().row_count(), 7);
     run(ui, "effect.apply.1");
     run(ui, "effect.apply.3");
     assert_eq!(
@@ -120,5 +120,81 @@ pub(super) fn exercise(
     assert!(stack(runtime).is_empty());
     ui.set_selected_clip_index(-1);
     ui.set_browser_tab("Media".into());
+    Ok(())
+}
+
+/// The Colour panel edits the clip's Basic Colour, Curves and Colour Wheels
+/// effects, adding each on first use, one undoable step per change.
+pub(super) fn colour(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    ui.set_active_workspace("EDIT".into());
+    ui.set_inspector_open(true);
+    ui.set_inspector_tab("Colour".into());
+    ui.set_selected_clips(String::new().into());
+    ui.set_selected_clip_index(0);
+    ui.invoke_clip_selected(0);
+    assert!(ui.get_colour_clip(), "a video clip is selected");
+    assert_eq!(
+        ui.get_colour_wheels().iter().collect::<Vec<f32>>(),
+        [0.0; 6]
+    );
+
+    run(ui, "colour.set.wheels.0=240,1=0.3");
+    assert_eq!(names(runtime), ["Colour Wheels"], "{}", ui.get_feedback());
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one step");
+    assert_eq!(
+        ui.get_colour_wheels().iter().take(2).collect::<Vec<f32>>(),
+        [240.0, 0.3]
+    );
+    // The same section edits the same effect rather than adding another.
+    run(ui, "colour.set.wheels.5=0.1");
+    run(ui, "colour.set.curves.2=0.6");
+    run(ui, "colour.set.basic.0=0.5");
+    assert_eq!(names(runtime), ["Colour Wheels", "Curves", "Basic Colour"]);
+    assert_eq!(runtime.undo.borrow().len(), depth + 4);
+    assert!(matches!(
+        stack(runtime)[1].kind,
+        VideoEffectKind::Curves { curves } if (curves[0][2] - 0.6).abs() < 1e-6
+    ));
+    // Out of range is refused and changes nothing.
+    run(ui, "colour.set.wheels.1=2");
+    assert_eq!(ui.get_feedback(), "Shadows amount must be from 0 to 1");
+    assert_eq!(runtime.undo.borrow().len(), depth + 4);
+    draw(window, "COLOUR");
+    run(ui, "colour.reset.wheels");
+    assert_eq!(
+        ui.get_colour_wheels().iter().collect::<Vec<f32>>(),
+        [0.0; 6]
+    );
+    assert_eq!(names(runtime).len(), 3, "reset keeps the effect, neutral");
+    // Effect Controls shows the wheels' values as ordinary settings.
+    assert_eq!(
+        ui.get_clip_effects()
+            .row_data(0)
+            .and_then(|row| row.params.row_data(5))
+            .map(|param| param.label.to_string()),
+        Some("Highlights amount".to_owned())
+    );
+
+    ui.set_selected_clip_index(-1);
+    ui.invoke_clip_selected(-1);
+    assert!(!ui.get_colour_clip());
+    run(ui, "colour.set.basic.0=1");
+    assert!(
+        ui.get_feedback().contains("Select"),
+        "{}",
+        ui.get_feedback()
+    );
+
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert!(stack(runtime).is_empty());
+    ui.set_inspector_tab("Properties".into());
     Ok(())
 }

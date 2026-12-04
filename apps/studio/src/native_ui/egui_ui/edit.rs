@@ -74,7 +74,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
     if inspector_open
         && matches!(
             inspector_tab,
-            "Properties" | "Mixer" | "Scopes" | "Timecode" | "Shortcuts"
+            "Properties" | "Mixer" | "Colour" | "Scopes" | "Timecode" | "Shortcuts"
         )
     {
         inspector_tab
@@ -144,6 +144,11 @@ impl Studio {
                 hint: "Track gain, pan, mute, solo and levels",
             },
             Tab {
+                id: "Colour",
+                label: "Colour".into(),
+                hint: "Basic correction, curves and colour wheels for the selected clip",
+            },
+            Tab {
                 id: "Scopes",
                 label: "Scopes".into(),
                 hint: "Program brightness and colour",
@@ -185,6 +190,7 @@ impl Studio {
             "Mixer" => self.mixer(ui, body),
             "Scopes" => self.scopes(ui, body),
             "Timecode" => self.timecode_panel(ui, body),
+            "Colour" => self.colour_panel(ui, body),
             _ => self.shortcuts(ui, body),
         }
     }

@@ -39,7 +39,7 @@ impl SavedWorkspace {
             && self.upper.as_deref().is_none_or(|tab| {
                 matches!(
                     tab,
-                    "Properties" | "Mixer" | "Scopes" | "Timecode" | "Shortcuts"
+                    "Properties" | "Mixer" | "Colour" | "Scopes" | "Timecode" | "Shortcuts"
                 )
             })
             && matches!(self.section.as_str(), "Clip" | "Title" | "Source")
