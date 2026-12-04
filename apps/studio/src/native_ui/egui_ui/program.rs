@@ -133,17 +133,7 @@ impl Studio {
             self.ui.get_sequence_out_ratio(),
         );
         let has_clips = self.ui.get_clip_count() > 0;
-        let loop_button = Rect::from_center_size(times.center(), vec2(48.0, 22.0));
-        if Action::new("Loop")
-            .hint("Loop forward playback between sequence marks or repeat the whole sequence")
-            .quiet()
-            .active(self.ui.get_program_loop())
-            .enabled(has_clips)
-            .show_at(ui, &self.icons, loop_button)
-            .clicked()
-        {
-            self.ui.invoke_command_invoked("playback.loop".into());
-        }
+        self.program_playback_controls(ui, times, has_clips);
         let scrub = ScrubBar {
             position: self.ui.get_playhead_ratio(),
             range_in: marked_in.max(0.0),
@@ -162,6 +152,45 @@ impl Studio {
             has_clips,
             marked_in >= 0.0 || marked_out >= 0.0,
         );
+    }
+
+    fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
+        use crate::native_ui::playback_resolution::PlaybackResolution;
+        let settings = Rect::from_center_size(times.center(), vec2(112.0, 22.0));
+        let loop_button = Rect::from_min_size(settings.min, vec2(48.0, settings.height()));
+        if Action::new("Loop")
+            .hint("Loop forward playback between sequence marks or repeat the whole sequence")
+            .quiet()
+            .active(self.ui.get_program_loop())
+            .enabled(has_clips)
+            .show_at(ui, &self.icons, loop_button)
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("playback.loop".into());
+        }
+        let current = self.ui.get_playback_resolution();
+        let label = PlaybackResolution::CHOICES
+            .into_iter()
+            .find(|(value, _, _)| *value == current)
+            .map_or("Full", |(_, label, _)| label);
+        let rect = Rect::from_min_max(
+            pos2(loop_button.right() + 4.0, settings.top()),
+            settings.max,
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            egui::ComboBox::from_id_salt("program-playback-resolution")
+                .width(rect.width())
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    for (resolution, label, command) in PlaybackResolution::CHOICES {
+                        if ui.selectable_label(resolution == current, label).clicked() {
+                            self.ui.invoke_command_invoked(command.into());
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("Playback resolution");
+        });
     }
 
     fn program_picture(&self, ui: &mut Ui, well: Rect) {

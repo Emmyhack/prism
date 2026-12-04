@@ -68,3 +68,7 @@ Loop in the Program monitor and Playback › Loop Playback repeat forward
 playback between sequence In and Out. A single mark uses the corresponding
 sequence boundary. With no valid marked range, playback repeats the entire
 sequence. When playback wraps, the audio clock and video restart together.
+
+Program playback resolution offers Full, 1/2 and 1/4 in the monitor.
+The lower settings reduce preview decode and compositing dimensions.
+Paused frames, Source playback and exports keep their existing resolution.

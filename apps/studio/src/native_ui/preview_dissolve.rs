@@ -1,6 +1,7 @@
 //! Program preview inside a dissolve: the frame is a blend of the outgoing
 //! and incoming clips by the dissolve's progress, as export renders it.
 
+use super::playback_resolution::PreviewScale;
 use crate::stream_preview::ClipLook;
 use prism_project::{ClipTransform, MediaAsset, Project, Sequence, TrackKind};
 use prism_timeline::RationalTime;
@@ -48,6 +49,7 @@ pub(super) fn dissolve_at(
     mut media_path: impl FnMut(&MediaAsset) -> PathBuf,
     mut length: impl FnMut(&MediaAsset) -> Option<RationalTime>,
     frame: RationalTime,
+    scale: PreviewScale,
 ) -> Option<DissolveFrame> {
     let track = sequence
         .tracks
@@ -111,7 +113,7 @@ pub(super) fn dissolve_at(
         let effects = |clip: &prism_project::Clip| {
             prism_render::ffmpeg_preview_effect_filters(
                 &project.evaluate_clip_effects(clip, clip_local(clip)),
-                1.0,
+                scale.effect_scale(),
                 project.luts(),
             )
         };
@@ -122,8 +124,9 @@ pub(super) fn dissolve_at(
         Some(DissolveFrame {
             outgoing_path: media_path(outgoing_asset),
             outgoing_time,
-            outgoing_transform: project.evaluate_clip_transform(outgoing, clip_local(outgoing)),
-            outgoing_static_transform: outgoing.transform,
+            outgoing_transform: scale
+                .transform(project.evaluate_clip_transform(outgoing, clip_local(outgoing))),
+            outgoing_static_transform: scale.transform(outgoing.transform),
             outgoing_frame_rate: rate(outgoing),
             outgoing_effects: effects(outgoing),
             animated_effects: project.has_effect_keyframes(outgoing.id)
@@ -131,8 +134,9 @@ pub(super) fn dissolve_at(
             blend: PreviewBlend {
                 path: media_path(incoming_asset),
                 time: incoming_time,
-                transform: project.evaluate_clip_transform(incoming, clip_local(incoming)),
-                static_transform: incoming.transform,
+                transform: scale
+                    .transform(project.evaluate_clip_transform(incoming, clip_local(incoming))),
+                static_transform: scale.transform(incoming.transform),
                 weight,
                 frame_rate: rate(incoming),
                 effects: effects(incoming),
@@ -172,6 +176,11 @@ impl super::NativeExportRuntime {
                 &asset.source_path
             })
         };
+        let scale = project
+            .sequence_canvas(sequence.id)
+            .map_or(PreviewScale::FULL, |canvas| {
+                PreviewScale::between(canvas, target.canvas)
+            });
         let Some(dissolve) = dissolve_at(
             project,
             sequence,
@@ -179,6 +188,7 @@ impl super::NativeExportRuntime {
             path_of,
             |asset| self.source_length_cached(&asset.source_path),
             self.frame_duration(),
+            scale,
         ) else {
             return false;
         };
@@ -250,6 +260,7 @@ impl super::NativeExportRuntime {
             path_of,
             |asset| self.source_length_cached(&asset.source_path),
             self.frame_duration(),
+            PreviewScale::FULL,
         );
         if let Some(dissolve) = dissolve {
             self.program_preview.request_program_blend(
@@ -372,12 +383,21 @@ mod tests {
                 RationalTime::new(7, 5)?,
                 path,
                 length,
-                frame
+                frame,
+                super::PreviewScale::FULL,
             )
             .is_none()
         );
-        let middle = dissolve_at(&project, sequence, s(2), path, length, frame)
-            .ok_or("no dissolve at the cut")?;
+        let middle = dissolve_at(
+            &project,
+            sequence,
+            s(2),
+            path,
+            length,
+            frame,
+            super::PreviewScale::FULL,
+        )
+        .ok_or("no dissolve at the cut")?;
         assert_eq!(middle.outgoing_path, PathBuf::from("/media/red.mp4"));
         assert_eq!(middle.blend.path, PathBuf::from("/media/blue.mp4"));
         assert!((middle.blend.weight - 0.5).abs() < 1e-6);
@@ -391,6 +411,7 @@ mod tests {
             path,
             length,
             frame,
+            super::PreviewScale::FULL,
         )
         .ok_or("no dissolve")?;
         assert_eq!(early.blend.time, RationalTime::new(1, 2)?);
@@ -402,7 +423,8 @@ mod tests {
                 RationalTime::new(5, 2)?,
                 path,
                 length,
-                frame
+                frame,
+                super::PreviewScale::FULL,
             )
             .is_none()
         );
@@ -439,6 +461,7 @@ mod tests {
             path,
             length,
             frame,
+            super::PreviewScale::FULL,
         )
         .ok_or("no dissolve")?;
         assert_eq!(early.blend.time, RationalTime::ZERO);
@@ -449,6 +472,7 @@ mod tests {
             path,
             length,
             frame,
+            super::PreviewScale::FULL,
         )
         .ok_or("no dissolve")?;
         assert_eq!(late.blend.time, RationalTime::new(3, 2)?);

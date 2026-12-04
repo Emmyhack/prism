@@ -1,3 +1,4 @@
+use super::playback_resolution::{PlaybackResolution, PreviewScale};
 use super::*;
 use crate::stream_preview::ClipLook;
 
@@ -97,9 +98,12 @@ pub(super) fn program_preview_target(
     project: &Project,
     sequence: &prism_project::Sequence,
     time: RationalTime,
+    resolution: PlaybackResolution,
     mut media_path: impl FnMut(&MediaAsset) -> PathBuf,
 ) -> Option<ProgramPreviewTarget> {
-    let canvas = project.sequence_canvas(sequence.id)?;
+    let original = project.sequence_canvas(sequence.id)?;
+    let canvas = resolution.canvas(original);
+    let scale = PreviewScale::between(original, canvas);
     sequence
         .tracks
         .iter()
@@ -124,8 +128,9 @@ pub(super) fn program_preview_target(
                 },
                 held: hold.is_some(),
                 timeline_time: time,
-                static_transform: clip.transform,
-                evaluated_transform: project.evaluate_clip_transform(clip, local_time),
+                static_transform: scale.transform(clip.transform),
+                evaluated_transform: scale
+                    .transform(project.evaluate_clip_transform(clip, local_time)),
                 // Captions draw as titles in the export's caption style.
                 titles: sequence
                     .titles
@@ -134,20 +139,21 @@ pub(super) fn program_preview_target(
                     .chain(project.captions(sequence.id).iter().map(|caption| {
                         prism_export::caption_title(
                             caption,
-                            usize::try_from(canvas.height).unwrap_or(1080),
+                            usize::try_from(original.height).unwrap_or(1080),
                         )
                     }))
+                    .map(|title| scale.title(title))
                     .collect(),
                 canvas,
                 speed: clip.speed,
                 effects: prism_render::ffmpeg_preview_effect_filters(
                     project.clip_effects(clip.id),
-                    1.0,
+                    scale.effect_scale(),
                     project.luts(),
                 ),
                 evaluated_effects: prism_render::ffmpeg_preview_effect_filters(
                     &project.evaluate_clip_effects(clip, local_time),
-                    1.0,
+                    scale.effect_scale(),
                     project.luts(),
                 ),
             })

@@ -1342,6 +1342,7 @@ mod track_layout;
 mod workspaces;
 use snapping::Drag;
 mod media_drop;
+mod playback_resolution;
 mod preview;
 mod preview_dissolve;
 mod program_loop;

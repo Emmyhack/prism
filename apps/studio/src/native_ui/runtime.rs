@@ -484,6 +484,18 @@ impl NativeExportRuntime {
                 }
                 Ok(())
             }
+            command if command.starts_with("playback.resolution.") => {
+                let (resolution, _, _) = super::playback_resolution::PlaybackResolution::CHOICES
+                    .into_iter()
+                    .find(|(_, _, id)| *id == command)
+                    .ok_or("Unknown Program playback resolution")?;
+                ui.set_playback_resolution(resolution);
+                if self.playing.get() {
+                    self.program_preview.invalidate();
+                    self.seek_time(ui, self.playhead.get());
+                }
+                Ok(())
+            }
             "playback.loop" => {
                 ui.set_program_loop(!ui.get_program_loop());
                 Ok(())
@@ -1291,8 +1303,13 @@ impl NativeExportRuntime {
             ui.set_timeline_offset((ratio - span * 0.15).clamp(0.0, 1.0 - span));
             self.update_ruler(ui);
         }
+        let resolution = if self.playing.get() {
+            ui.get_playback_resolution()
+        } else {
+            super::playback_resolution::PlaybackResolution::Full
+        };
         let target = sequence.and_then(|s| {
-            program_preview_target(project.as_ref()?, s, time, |asset| {
+            program_preview_target(project.as_ref()?, s, time, resolution, |asset| {
                 let proxy_is_available = self.proxy_is_available(asset);
                 PathBuf::from(if self.use_proxy.get() && proxy_is_available {
                     asset.proxy_path.as_deref().unwrap_or(&asset.source_path)

@@ -78,9 +78,13 @@ pub(super) fn exercise(
         let project = project.as_ref().ok_or("no project")?;
         let sequence = project.sequences.values().next().ok_or("no sequence")?;
         let at = |time: RationalTime| {
-            program_preview_target(project, sequence, time, |asset| {
-                std::path::PathBuf::from(&asset.source_path)
-            })
+            program_preview_target(
+                project,
+                sequence,
+                time,
+                super::playback_resolution::PlaybackResolution::Full,
+                |asset| std::path::PathBuf::from(&asset.source_path),
+            )
             .map(|target| {
                 target
                     .titles
