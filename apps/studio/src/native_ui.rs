@@ -1307,6 +1307,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_timeline_offset(0.0);
 }
 
+mod audio_effects_ui;
 mod captions_ui;
 mod clip_markers;
 mod clip_reverse;

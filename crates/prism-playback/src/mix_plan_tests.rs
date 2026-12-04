@@ -414,3 +414,51 @@ fn re_timed_clips_read_their_own_stretched_stream() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn plan_carries_each_clips_enabled_audio_effects_in_order() -> TestResult {
+    use prism_audio::ClipEffect;
+    use prism_project::{AudioEffect, AudioEffectKind};
+    let mut f = fixture()?;
+    let second = f.project.sequences[&f.sequence_id].tracks[1].clips[1].id;
+    f.project.set_clip_audio_effects(
+        second,
+        vec![
+            AudioEffect::new(AudioEffectKind::HighPass { cutoff_hz: 90.0 }),
+            AudioEffect {
+                enabled: false,
+                kind: AudioEffectKind::Compressor {
+                    threshold_db: -20.0,
+                    ratio: 3.0,
+                    makeup_db: 0.0,
+                },
+            },
+            AudioEffect::new(AudioEffectKind::Equalizer {
+                low_db: 2.0,
+                mid_db: 0.0,
+                high_db: -1.0,
+            }),
+        ],
+    );
+    let (plan, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    let effects: Vec<&Vec<ClipEffect>> = plan
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .map(|clip| &clip.effects)
+        .filter(|effects| !effects.is_empty())
+        .collect();
+    assert_eq!(
+        effects,
+        [&vec![
+            ClipEffect::HighPass { cutoff_hz: 90.0 },
+            ClipEffect::Equalizer {
+                low_db: 2.0,
+                mid_db: 0.0,
+                high_db: -1.0,
+            },
+        ]],
+        "the bypassed compressor is left out"
+    );
+    Ok(())
+}

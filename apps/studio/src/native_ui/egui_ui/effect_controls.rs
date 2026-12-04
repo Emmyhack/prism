@@ -283,6 +283,8 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
+        // The clip's audio effects, before its volume and fades.
+        self.effect_stack(ui, enabled);
     }
 
     /// The selected audio clip's waveform, 48 points high.
