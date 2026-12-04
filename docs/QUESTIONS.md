@@ -813,3 +813,18 @@ Resolved 2026-12-04:
   video clip's stack with the copied clip's, LUTs included.
 - **Open:** a presets list in the Effects browser (presets are opened as
   files for now), and presets for audio effects.
+
+## Track stereo width and polarity
+
+Resolved 2026-12-04:
+
+- **Per audio track, before the fader.** Each audio track has a stereo
+  width (0 mono, 1 unchanged, 2 twice the left-right difference, by
+  mid/side) and a polarity invert switch, applied before the track's gain
+  and pan in both playback and export, which share one mix.
+- **Where.** The Audio Track Mixer's FX menu on each strip; scripts use
+  `setTrackEffects`. Saved in storage schema v25; neutral settings are not
+  stored or reported in snapshots.
+- **Each change is one undoable step.**
+- **Open:** these are track settings, not clip effects; audio effects on
+  clips (EQ, compression, noise reduction) are still to come.
