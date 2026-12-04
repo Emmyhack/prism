@@ -500,43 +500,73 @@ impl NativeExportRuntime {
             .and_then(|project| project.sequences.values().next())
             .map(|sequence| (sequence.id, sequence.titles.len() + 1))
             .ok_or_else(|| "No sequence available".to_owned())?;
-        self.commit(
+        self.insert_graphic(
             ui,
-            Command::AddTitle {
-                sequence_id,
-                title: Title {
-                    id: TitleId::new(),
-                    text: format!("Title {title_number}"),
-                    font_family: "Inter".to_owned(),
-                    font_size: 64.0,
-                    font_weight: TitleFontWeight::Bold,
-                    alignment: TitleAlignment::Center,
-                    fill: RgbaColor {
-                        red: 1.0,
-                        green: 1.0,
-                        blue: 1.0,
-                        alpha: 1.0,
-                    },
-                    stroke: None,
-                    background: None,
-                    start: self.playhead.get(),
-                    duration: RationalTime::from_integer(3),
+            sequence_id,
+            Title {
+                id: TitleId::new(),
+                text: format!("Title {title_number}"),
+                font_family: "Inter".to_owned(),
+                font_size: 64.0,
+                font_weight: TitleFontWeight::Bold,
+                alignment: TitleAlignment::Center,
+                fill: RgbaColor {
+                    red: 1.0,
+                    green: 1.0,
+                    blue: 1.0,
+                    alpha: 1.0,
                 },
+                stroke: None,
+                background: None,
+                start: self.playhead.get(),
+                duration: RationalTime::from_integer(3),
             },
             "Add title",
-        )?;
-        let title_count = self
+        )
+    }
+
+    pub(super) fn duplicate_graphic(&self, ui: &PrismStudio) -> Result<(), String> {
+        let index =
+            usize::try_from(ui.get_selected_title_index()).map_err(|_| "Select a title first")?;
+        let (sequence, mut title) = self
             .project
             .borrow()
             .as_ref()
             .and_then(|project| project.sequences.values().next())
-            .map_or(0, |sequence| sequence.titles.len());
-        ui.set_selected_title_index(i32::try_from(title_count.saturating_sub(1)).unwrap_or(-1));
+            .and_then(|sequence| Some((sequence.id, sequence.titles.get(index)?.clone())))
+            .ok_or("Selected title is unavailable")?;
+        title.id = TitleId::new();
+        title.start = self.playhead.get();
+        self.insert_graphic(ui, sequence, title, "Duplicate title")
+    }
+
+    fn insert_graphic(
+        &self,
+        ui: &PrismStudio,
+        sequence_id: SequenceId,
+        title: Title,
+        label: &str,
+    ) -> Result<(), String> {
+        let id = title.id;
+        self.commit(ui, Command::AddTitle { sequence_id, title }, label)?;
+        let index = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.get(&sequence_id))
+            .and_then(|sequence| sequence.titles.iter().position(|title| title.id == id))
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1);
+        self.show_graphic(ui, index);
+        Ok(())
+    }
+
+    pub(super) fn show_graphic(&self, ui: &PrismStudio, index: i32) {
+        ui.set_selected_title_index(index);
         ui.set_inspector_open(true);
         ui.set_inspector_tab("Properties".into());
         ui.set_inspector_section("Title".into());
         self.update_title_inspector(ui);
-        Ok(())
     }
 
     pub(super) fn update_title_inspector(&self, ui: &PrismStudio) {

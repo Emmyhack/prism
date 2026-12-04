@@ -371,6 +371,7 @@ impl NativeExportRuntime {
                 self.clip_marker_command(command, ui)
             }
             "timeline.add_title" => self.add_title(ui),
+            "graphics.duplicate" => self.duplicate_graphic(ui),
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
                 Ok(())

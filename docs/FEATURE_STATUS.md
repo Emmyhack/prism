@@ -53,3 +53,11 @@ Window › Audio Clip Mixer shows the audio clip under the playhead on each
 audio track. The fader and dB field set clip gain at the paused playhead.
 The panel can also add a keyframe at the current value or remove one.
 Each edit is undoable and uses the existing automation in playback and export. Locked tracks remain read-only.
+
+### Graphics
+
+Window › Graphics lists the current sequence's title overlays in timeline
+order. Select a row to seek to the title and edit it in Effect Controls.
+The panel can add, delete, and duplicate a title at the playhead while
+preserving its appearance and duration. The Captions and Graphics workspace
+opens this panel.

@@ -504,7 +504,7 @@ impl Studio {
         }
         entries.push(S);
         // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 15] = [
+        let panels: [(&str, bool, Act); 16] = [
             (
                 "Project",
                 browser.as_str() == "Media",
@@ -545,6 +545,11 @@ impl Studio {
                 Act::Browser("Metadata"),
             ),
             ("Text", browser.as_str() == "Text", Act::Browser("Text")),
+            (
+                "Graphics",
+                browser.as_str() == "Graphics",
+                Act::Browser("Graphics"),
+            ),
             ("Info", browser.as_str() == "Info", Act::Browser("Info")),
             (
                 "History",

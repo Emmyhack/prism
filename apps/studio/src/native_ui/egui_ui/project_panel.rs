@@ -115,7 +115,7 @@ impl Studio {
         } else {
             "Untitled".to_owned()
         };
-        let tabs = [
+        let mut tabs = vec![
             Tab {
                 id: "Media",
                 label: format!("Project: {project}"),
@@ -163,6 +163,13 @@ impl Studio {
             },
         ];
         let current = self.ui.get_browser_tab().to_string();
+        if current == "Graphics" {
+            tabs.push(Tab {
+                id: "Graphics",
+                label: "Graphics".into(),
+                hint: "Sequence title overlays",
+            });
+        }
         let (clicked, body) = panel_group(
             ui,
             rect,
@@ -179,6 +186,7 @@ impl Studio {
             "Media" => self.media_list(&mut panel, body),
             "Markers" => self.markers_list(&mut panel, body),
             "Captions" => self.captions_list(&mut panel, body),
+            "Graphics" => self.graphics_panel(&mut panel, body),
             "Text" => self.text_panel(&mut panel, body),
             "Effects" => self.effects_browser(&mut panel, body),
             "Metadata" => self.metadata_panel(&mut panel, body),

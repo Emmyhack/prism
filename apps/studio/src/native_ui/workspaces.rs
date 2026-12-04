@@ -90,7 +90,7 @@ pub(super) const PRESETS: [Preset; 8] = [
             "Captions and Graphics",
             "Editing",
             Some("Properties"),
-            "Text",
+            "Graphics",
             360.0,
         )
     },
@@ -400,6 +400,7 @@ mod tests {
                     | "Markers"
                     | "Captions"
                     | "Text"
+                    | "Graphics"
                     | "Effects"
                     | "Metadata"
                     | "Info"

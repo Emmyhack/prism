@@ -56,6 +56,7 @@ impl SavedWorkspace {
                     | "Markers"
                     | "Captions"
                     | "Text"
+                    | "Graphics"
                     | "Effects"
                     | "Metadata"
                     | "Info"
