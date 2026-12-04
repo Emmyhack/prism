@@ -43,6 +43,15 @@ pub enum AudioCommand {
         /// Inverts both channels when true.
         invert_polarity: bool,
     },
+    /// Sets or bypasses an audio track's peak limiter.
+    SetTrackLimiter {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// Ceiling from -40 to 0 dBFS, or None to bypass.
+        ceiling_db: Option<f32>,
+    },
     /// Solos or unsolos an audio track.
     SetTrackSolo {
         /// Owning sequence.
@@ -77,7 +86,7 @@ pub enum AudioCommand {
 /// The outcome of an [`AudioCommand`], wrapped by [`Event::AudioChanged`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AudioEvent {
-    /// A track's gain, pan or solo changed; read it with `track_audio`.
+    /// A track's mix controls changed; read them with `track_audio`.
     TrackAudioChanged {
         /// Updated track.
         track_id: TrackId,
@@ -137,6 +146,29 @@ fn set_track_effects(
     Ok(AudioEvent::TrackAudioChanged { track_id })
 }
 
+fn set_track_limiter(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    ceiling_db: Option<f32>,
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    if ceiling_db.is_some_and(|db| !(-40.0..=0.0).contains(&db)) {
+        return Err(CommandError::InvalidAudio(
+            "limiter ceiling must be from -40 to 0 dBFS",
+        ));
+    }
+    let controls = project.track_audio(track_id);
+    project.set_track_audio(
+        track_id,
+        prism_project::TrackAudio {
+            limiter_db: ceiling_db,
+            ..controls
+        },
+    );
+    Ok(AudioEvent::TrackAudioChanged { track_id })
+}
+
 pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Event, CommandError> {
     let event = match command {
         AudioCommand::SetTrackGain {
@@ -177,6 +209,11 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
             stereo_width,
             invert_polarity,
         )?,
+        AudioCommand::SetTrackLimiter {
+            sequence_id,
+            track_id,
+            ceiling_db,
+        } => set_track_limiter(project, sequence_id, track_id, ceiling_db)?,
         AudioCommand::SetTrackSolo {
             sequence_id,
             track_id,

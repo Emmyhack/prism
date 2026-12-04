@@ -613,6 +613,14 @@ export function setTrackPan({ sequenceId, trackId, pan }) {
   return { type: "setTrackPan", sequenceId, trackId, pan };
 }
 
+/** Sets a pre-fader limiter ceiling from -40 to 0 dBFS, or null to bypass. */
+export function setTrackLimiter({ sequenceId, trackId, ceilingDb }) {
+  if (ceilingDb !== null && (!Number.isFinite(ceilingDb) || ceilingDb < -40 || ceilingDb > 0)) {
+    throw new RangeError("ceilingDb must be from -40 to 0, or null");
+  }
+  return { type: "setTrackLimiter", sequenceId, trackId, ceilingDb };
+}
+
 /** Sets stereo width (0 to 2, with 1 neutral) and polarity. */
 export function setTrackEffects({ sequenceId, trackId, stereoWidth, invertPolarity }) {
   if (!Number.isFinite(stereoWidth) || stereoWidth < 0 || stereoWidth > 2) {

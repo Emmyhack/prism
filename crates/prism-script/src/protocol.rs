@@ -1,5 +1,6 @@
 use super::audio_dtos::{
-    ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackPanDto, TrackSoloDto,
+    ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackLimiterDto, TrackPanDto,
+    TrackSoloDto,
 };
 use super::caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionReplaceDto};
 use super::clipboard_dtos::PasteClipsDto;
@@ -501,6 +502,8 @@ pub enum Operation {
     SetTrackSolo(TrackSoloDto),
     /// Set stereo width and polarity on an audio track.
     SetTrackEffects(TrackEffectsDto),
+    /// Set or bypass a track peak limiter.
+    SetTrackLimiter(TrackLimiterDto),
     /// Set an audio clip's fades.
     SetClipFades(ClipFadesDto),
     /// Set a sequence's master gain.
@@ -1271,6 +1274,7 @@ impl Operation {
             Self::SetTrackPan(dto) => dto.into_command(),
             Self::SetTrackSolo(dto) => dto.into_command(),
             Self::SetTrackEffects(dto) => dto.into_command(),
+            Self::SetTrackLimiter(dto) => dto.into_command(),
             Self::SetClipFades(dto) => dto.into_command()?,
             Self::SetMasterGain(dto) => dto.into_command(),
             Self::AddClipMarker(dto) => dto.into_command()?,

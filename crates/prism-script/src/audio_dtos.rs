@@ -53,6 +53,28 @@ impl TrackEffectsDto {
     }
 }
 
+/// The `setTrackLimiter` operation.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackLimiterDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Audio track to update.
+    pub track_id: Uuid,
+    /// Ceiling in dBFS, or null to bypass.
+    pub ceiling_db: Option<f32>,
+}
+
+impl TrackLimiterDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Audio(AudioCommand::SetTrackLimiter {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            track_id: TrackId::from_uuid(self.track_id),
+            ceiling_db: self.ceiling_db,
+        })
+    }
+}
+
 /// The `setTrackSolo` operation.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

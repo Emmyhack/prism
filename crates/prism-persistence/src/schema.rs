@@ -135,7 +135,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(LUT_TABLE)?;
     connection.execute_batch(super::media_log::TABLE)?;
     add_audio_effect_columns(connection)?;
-    connection.execute_batch("PRAGMA user_version = 25;")?;
+    connection.execute_batch("PRAGMA user_version = 26;")?;
     Ok(())
 }
 
@@ -361,9 +361,9 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         connection.execute_batch("PRAGMA user_version = 24;")?;
     }
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    if version == 24 {
+    if matches!(version, 24 | 25) {
         add_audio_effect_columns(connection)?;
-        connection.execute_batch("PRAGMA user_version = 25;")?;
+        connection.execute_batch("PRAGMA user_version = 26;")?;
     }
     Ok(())
 }
@@ -371,6 +371,10 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
 /// Adds track audio effects with neutral values for existing projects.
 fn add_audio_effect_columns(connection: &Connection) -> Result<(), PersistenceError> {
     for (column, ddl) in [
+        (
+            "limiter_db",
+            "ALTER TABLE track_audio ADD COLUMN limiter_db REAL;",
+        ),
         (
             "stereo_width",
             "ALTER TABLE track_audio ADD COLUMN stereo_width REAL NOT NULL DEFAULT 1.0;",

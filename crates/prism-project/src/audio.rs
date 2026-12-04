@@ -26,6 +26,8 @@ pub struct TrackAudio {
     pub stereo_width: f32,
     /// Inverts both channels without exchanging them.
     pub invert_polarity: bool,
+    /// Peak limiter ceiling in dBFS. None bypasses the limiter.
+    pub limiter_db: Option<f32>,
 }
 
 impl Default for TrackAudio {
@@ -36,6 +38,7 @@ impl Default for TrackAudio {
             solo: false,
             stereo_width: 1.0,
             invert_polarity: false,
+            limiter_db: None,
         }
     }
 }
@@ -47,6 +50,7 @@ impl TrackAudio {
         is_valid_gain(self.gain)
             && (-1.0..=1.0).contains(&self.pan)
             && (0.0..=2.0).contains(&self.stereo_width)
+            && self.limiter_db.is_none_or(|db| (-40.0..=0.0).contains(&db))
     }
 }
 
@@ -229,7 +233,9 @@ impl Project {
                 return Err(fail("track audio controls reference a missing track"));
             }
             if !controls.is_valid() {
-                return Err(fail("track gain, pan or stereo width is out of range"));
+                return Err(fail(
+                    "track gain, pan, stereo width or limiter ceiling is out of range",
+                ));
             }
         }
         for (clip_id, fades) in &self.audio.clip_fades {

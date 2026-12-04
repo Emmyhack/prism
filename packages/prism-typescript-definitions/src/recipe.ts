@@ -29,7 +29,7 @@ export interface KeyframeSnapshot {
 }
 export interface TrackSnapshot {
   readonly id: string; readonly kind: "video" | "audio"; readonly locked: boolean; readonly syncLocked: boolean; readonly visible: boolean;
-  readonly muted: boolean; readonly gain: number; readonly pan: number; readonly solo: boolean; readonly stereoWidth?: number; readonly invertPolarity?: boolean; readonly clips: readonly ClipSnapshot[];
+  readonly muted: boolean; readonly gain: number; readonly pan: number; readonly solo: boolean; readonly stereoWidth?: number; readonly invertPolarity?: boolean; readonly limiterDb?: number; readonly clips: readonly ClipSnapshot[];
 }
 export interface SequenceSnapshot {
   readonly id: string; readonly name: string; readonly frameRate: RationalTime; readonly width: number; readonly height: number;

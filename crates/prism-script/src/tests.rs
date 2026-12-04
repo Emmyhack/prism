@@ -175,6 +175,7 @@ fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>>
         serde_json::json!({"type": "setMasterGain", "sequenceId": seq, "gain": 2.0}),
         serde_json::json!({"type": "setTrackEffects", "sequenceId": seq, "trackId": track,
                            "stereoWidth": 1.5, "invertPolarity": true}),
+        serde_json::json!({"type": "setTrackLimiter", "sequenceId": seq, "trackId": track, "ceilingDb": null}),
     ];
     let mut commands = Vec::new();
     for operation in operations {
@@ -217,6 +218,13 @@ fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>>
         matches!(commands[5], AudioCommand::SetTrackEffects { stereo_width, invert_polarity: true, .. }
             if (stereo_width - 1.5).abs() < f32::EPSILON)
     );
+    assert!(matches!(
+        commands[6],
+        AudioCommand::SetTrackLimiter {
+            ceiling_db: None,
+            ..
+        }
+    ));
     Ok(())
 }
 

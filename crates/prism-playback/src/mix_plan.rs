@@ -124,6 +124,7 @@ pub fn build_mix_plan(
             pan: controls.pan,
             stereo_width: controls.stereo_width,
             invert_polarity: controls.invert_polarity,
+            limiter_db: controls.limiter_db,
             clips,
         });
     }

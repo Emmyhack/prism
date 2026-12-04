@@ -33,6 +33,9 @@ pub enum AudioError {
     /// Stereo width must be between mono and twice the normal width.
     #[error("stereo width must be between 0.0 and 2.0")]
     InvalidStereoWidth,
+    /// The peak limiter requires a ceiling between -40 and 0 dBFS.
+    #[error("limiter ceiling must be between -40 and 0 dBFS")]
+    InvalidLimiterCeiling,
     /// Gain must be finite.
     #[error("gain must be finite")]
     InvalidGain,
