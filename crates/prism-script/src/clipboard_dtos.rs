@@ -190,6 +190,8 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 },
                 hold: clip.hold.map(TryInto::try_into).transpose()?,
                 effects: clip.effects.iter().copied().map(Into::into).collect(),
+                // Audio effects are not on the wire yet (audio effects step 5).
+                audio_effects: Vec::new(),
             });
         }
         let links = value

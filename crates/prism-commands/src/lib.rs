@@ -272,6 +272,17 @@ pub enum Command {
         /// Effects in the order they apply.
         effects: Vec<prism_project::VideoEffect>,
     },
+    /// Replaces an audio clip's effect stack; an empty list removes it.
+    SetClipAudioEffects {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Unlocked audio track holding the clip.
+        track_id: TrackId,
+        /// Clip to update.
+        clip_id: ClipId,
+        /// Effects in the order they apply.
+        effects: Vec<prism_project::AudioEffect>,
+    },
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -878,6 +889,12 @@ impl CommandEngine {
                 clip_id,
                 effects,
             } => effects::set_clip_effects(project, sequence_id, track_id, clip_id, effects),
+            Command::SetClipAudioEffects {
+                sequence_id,
+                track_id,
+                clip_id,
+                effects,
+            } => effects::set_clip_audio_effects(project, sequence_id, track_id, clip_id, effects),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,
@@ -1232,6 +1249,8 @@ use operations::{
     set_track_visible, slide_edit, slip_clip, update_title,
 };
 
+#[cfg(test)]
+mod audio_effect_tests;
 #[cfg(test)]
 mod audio_tests;
 #[cfg(test)]

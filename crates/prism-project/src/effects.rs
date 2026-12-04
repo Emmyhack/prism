@@ -392,10 +392,13 @@ impl Project {
         }
     }
 
-    /// Gives `to` the same effects as `from` (a split's other half, a copy).
+    /// Gives `to` the same video and audio effects as `from` (a split's other
+    /// half, a copy).
     pub fn copy_clip_effects(&mut self, from: ClipId, to: ClipId) {
         let effects = self.clip_effects(from).to_vec();
         self.set_clip_effects(to, effects);
+        let audio = self.clip_audio_effects(from).to_vec();
+        self.set_clip_audio_effects(to, audio);
     }
 
     /// Drops effects of clips no longer on any timeline. The command engine
@@ -410,6 +413,7 @@ impl Project {
             .collect();
         self.clip_effects
             .retain(|clip_id, _| live.contains(clip_id));
+        self.retain_live_clip_audio_effects(&live);
         self.retain_matching_effect_keyframes();
         self.retain_used_luts();
     }

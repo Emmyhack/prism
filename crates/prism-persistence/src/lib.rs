@@ -20,6 +20,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 mod audio;
+mod audio_effects;
 mod autosave;
 mod captions;
 mod effect_keyframes;
@@ -41,7 +42,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 27;
+const STORAGE_SCHEMA_VERSION: u32 = 28;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -168,6 +169,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_effects = effects::read_clip_effects(connection)?;
     let marker_colors = marker_colors::read_marker_colors(connection)?;
     let luts = effects::read_luts(connection)?;
+    let clip_audio_effects = audio_effects::read(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -188,6 +190,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         marker_colors,
         luts,
         media_logs: media_log::read(connection)?,
+        clip_audio_effects,
     })
     .map_err(PersistenceError::from)
 }
@@ -264,7 +267,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM clip_effect_keyframe;
+        "DELETE FROM clip_audio_effect;
+         DELETE FROM clip_effect_keyframe;
          DELETE FROM media_log;
          DELETE FROM lut;
          DELETE FROM marker_color;
@@ -365,6 +369,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     marker_colors::write_marker_colors(transaction, project)?;
     effects::write_luts(transaction, project)?;
     effect_keyframes::write(transaction, project)?;
+    audio_effects::write(transaction, project)?;
     media_log::write(transaction, project)?;
     Ok(())
 }
