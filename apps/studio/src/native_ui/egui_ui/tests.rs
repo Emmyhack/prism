@@ -683,6 +683,71 @@ fn program_comparison_holds_the_reference_while_program_changes() -> TestResult 
 }
 
 #[test]
+fn source_comparison_keeps_a_reference_until_the_clip_changes() -> TestResult {
+    let studio = studio()?;
+    let mut project = prism_project::Project::new("Source comparison");
+    for name in ["first.mov", "second.mov"] {
+        let id = prism_core::MediaAssetId::new();
+        project.media.insert(
+            id,
+            prism_project::MediaAsset {
+                id,
+                source_path: name.to_owned(),
+                proxy_path: None,
+                proxy_source_fingerprint: None,
+            },
+        );
+    }
+    *studio.runtime.project.borrow_mut() = Some(project);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(false);
+    studio.ui.set_selected_media_index(0);
+    studio.ui.set_has_source_frame(true);
+    let set_frame = |pixel: [u8; 4]| {
+        studio
+            .ui
+            .set_source_frame(toolkit::rgba_image(&pixel.repeat(16 * 9), 16, 9));
+    };
+    set_frame([0x20, 0xc0, 0x60, 0xff]);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let full = studio
+        .probe
+        .borrow()
+        .source_picture
+        .ok_or("missing Source picture")?;
+    let button = studio
+        .probe
+        .borrow()
+        .source_compare
+        .ok_or("missing Source Compare button")?
+        .center();
+    click(&mut screen, &studio, button.x, button.y - MENU)?;
+    set_frame([0xe0, 0x50, 0x10, 0xff]);
+    let image = settle(&mut screen, &studio, 2)?;
+    let live = studio
+        .probe
+        .borrow()
+        .source_picture
+        .ok_or("missing live Source pane")?;
+    let x_reference = full.center().x * 2.0 - live.center().x;
+    let y = live.center().y - MENU;
+    assert_eq!(
+        pixel(&image, x_reference, y),
+        egui::Color32::from_rgb(0x20, 0xc0, 0x60)
+    );
+    assert_eq!(
+        pixel(&image, live.center().x, y),
+        egui::Color32::from_rgb(0xe0, 0x50, 0x10)
+    );
+
+    studio.ui.set_selected_media_index(1);
+    settle(&mut screen, &studio, 2)?;
+    assert_eq!(studio.probe.borrow().source_picture, Some(full));
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

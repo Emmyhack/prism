@@ -89,3 +89,8 @@ Go to Source In and Go to Source Out move the Source playhead to the first
 and last visible frames of the marked range. Export Source Frame writes a
 PNG from the original media at the Source playhead, independently of the
 timeline and proxy. Existing output files are preserved.
+
+Source Compare holds a frame of the loaded media beside the live Source
+picture. Set Reference captures a new frame from the same clip. Switching
+media or closing the comparison clears the held Source frame. Source and
+Program keep separate references.

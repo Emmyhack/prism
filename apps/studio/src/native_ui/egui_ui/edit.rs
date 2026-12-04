@@ -231,6 +231,7 @@ impl Studio {
         let well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
         let painter = ui.painter().clone();
         painter.rect_filled(well, 0.0, theme::WELL);
+        let well = self.source_comparison(ui, well, times);
         if !(self.ui.get_has_source_frame()
             && self.textures.contain(ui, &self.ui.get_source_frame(), well))
         {
@@ -294,15 +295,21 @@ impl Studio {
         let size = vec2(28.0, 22.0);
         for (offset, label, icon, command, enabled) in [
             (
-                -30.0,
+                -64.0,
                 "Go to Source In",
                 "previous-edit",
                 "source.go_in",
                 ready,
             ),
-            (0.0, "Go to Source Out", "next-edit", "source.go_out", ready),
             (
-                30.0,
+                -34.0,
+                "Go to Source Out",
+                "next-edit",
+                "source.go_out",
+                ready,
+            ),
+            (
+                -4.0,
                 "Export Source Frame",
                 "camera",
                 "source.export_frame",

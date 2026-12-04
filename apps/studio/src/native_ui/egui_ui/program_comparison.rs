@@ -44,35 +44,56 @@ impl Studio {
             Self::set_comparison(ui, false);
             return (well, false);
         };
-        let center = well.center().x;
-        let top = (well.top() + 24.0).min(well.bottom());
-        let left = Rect::from_min_max(pos2(well.left(), top), pos2(center - 3.0, well.bottom()));
-        let right = Rect::from_min_max(pos2(center + 3.0, top), well.max);
-        ui.painter().line_segment(
-            [pos2(center, well.top()), pos2(center, well.bottom())],
-            Stroke::new(1.0, theme::BORDER),
-        );
-        for (pane, name) in [(left, "Reference"), (right, "Program")] {
-            ui.painter().text(
-                pos2(pane.left() + 8.0, well.top() + 12.0),
-                Align2::LEFT_CENTER,
-                name,
-                theme::font(11.0),
-                theme::TEXT_DIM,
-            );
-        }
-        let replace =
-            Rect::from_min_size(pos2(left.right() - 106.0, well.top()), vec2(106.0, 22.0));
-        if Action::new("Set Reference")
-            .quiet()
-            .hint("Hold the current Program frame as the comparison reference")
-            .enabled(self.can_capture_reference())
-            .show_at(ui, &self.icons, replace)
-            .clicked()
-        {
+        let (left, right) = comparison_panes(ui, well, "Program");
+        if self.set_reference_button(
+            ui,
+            left,
+            "Hold the current Program frame as the comparison reference",
+            self.can_capture_reference(),
+        ) {
             self.capture_reference(ui);
         }
         self.textures.contain(ui, &reference, left);
         (right, true)
     }
+
+    pub(super) fn set_reference_button(
+        &self,
+        ui: &mut Ui,
+        pane: Rect,
+        hint: &str,
+        enabled: bool,
+    ) -> bool {
+        let rect = Rect::from_min_size(
+            pos2(pane.right() - 106.0, pane.top() - 24.0),
+            vec2(106.0, 22.0),
+        );
+        Action::new("Set Reference")
+            .quiet()
+            .hint(hint)
+            .enabled(enabled)
+            .show_at(ui, &self.icons, rect)
+            .clicked()
+    }
+}
+
+pub(super) fn comparison_panes(ui: &Ui, well: Rect, live_name: &str) -> (Rect, Rect) {
+    let center = well.center().x;
+    let top = (well.top() + 24.0).min(well.bottom());
+    let left = Rect::from_min_max(pos2(well.left(), top), pos2(center - 3.0, well.bottom()));
+    let right = Rect::from_min_max(pos2(center + 3.0, top), well.max);
+    ui.painter().line_segment(
+        [pos2(center, well.top()), pos2(center, well.bottom())],
+        Stroke::new(1.0, theme::BORDER),
+    );
+    for (pane, name) in [(left, "Reference"), (right, live_name)] {
+        ui.painter().text(
+            pos2(pane.left() + 8.0, well.top() + 12.0),
+            Align2::LEFT_CENTER,
+            name,
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+    }
+    (left, right)
 }
