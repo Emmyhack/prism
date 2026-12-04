@@ -1,0 +1,353 @@
+//! Audio clip effects in the mix (`docs/QUESTIONS.md`, "Audio clip
+//! effects"): a high-pass filter and a three-band equalizer (RBJ biquads) and
+//! a stereo-linked compressor, applied to a clip's source samples before its
+//! gain and fades.
+//!
+//! The mix must stay pure: a sample depends only on its timeline position,
+//! not on how a range is split into blocks. Effects carry state, so each
+//! chain restarts from silence at fixed points every [`SEGMENT_FRAMES`] of
+//! clip time, after [`PREROLL_FRAMES`] of pre-roll read from the source. A
+//! cache continues a chain between back-to-back blocks, which produces the
+//! same samples as starting again, so steady playback and export pay the
+//! pre-roll only once per segment.
+
+use super::mix::{MIX_SAMPLE_RATE, MixClip, MixSource};
+use std::collections::HashMap;
+use std::f32::consts::PI;
+
+/// Clip-local frames between chain restarts (2 s).
+pub const SEGMENT_FRAMES: i64 = 2 * MIX_SAMPLE_RATE as i64;
+/// Source frames run through a restarted chain before its output is used (1 s).
+pub const PREROLL_FRAMES: i64 = MIX_SAMPLE_RATE as i64;
+
+/// One clip effect, with the parameters `prism_project::AudioEffectKind` has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ClipEffect {
+    /// 12 dB per octave high-pass at `cutoff_hz`.
+    HighPass {
+        /// Cutoff in hertz.
+        cutoff_hz: f32,
+    },
+    /// Low shelf at 120 Hz, bell at 1 kHz (Q 1), high shelf at 8 kHz.
+    Equalizer {
+        /// Low shelf gain in dB.
+        low_db: f32,
+        /// Mid bell gain in dB.
+        mid_db: f32,
+        /// High shelf gain in dB.
+        high_db: f32,
+    },
+    /// Stereo-linked peak compressor with a 10 ms attack and 120 ms release.
+    Compressor {
+        /// Threshold in dBFS.
+        threshold_db: f32,
+        /// Ratio, 1 or more.
+        ratio: f32,
+        /// Makeup gain in dB.
+        makeup_db: f32,
+    },
+}
+
+/// A biquad's coefficients, normalised so a0 = 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Coefficients {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+}
+
+#[allow(clippy::cast_precision_loss)]
+const RATE: f32 = MIX_SAMPLE_RATE as f32;
+
+impl Coefficients {
+    fn normalised(b: [f32; 3], a: [f32; 3]) -> Self {
+        Self {
+            b0: b[0] / a[0],
+            b1: b[1] / a[0],
+            b2: b[2] / a[0],
+            a1: a[1] / a[0],
+            a2: a[2] / a[0],
+        }
+    }
+
+    fn high_pass(frequency: f32) -> Self {
+        let w = 2.0 * PI * frequency / RATE;
+        let alpha = w.sin() / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
+        let cos = w.cos();
+        let half = f32::midpoint(1.0, cos);
+        Self::normalised(
+            [half, -(1.0 + cos), half],
+            [1.0 + alpha, -2.0 * cos, 1.0 - alpha],
+        )
+    }
+
+    fn shelf(frequency: f32, gain_db: f32, high: bool) -> Self {
+        let a = 10.0_f32.powf(gain_db / 40.0);
+        let w = 2.0 * PI * frequency / RATE;
+        let (sin, cos) = w.sin_cos();
+        // Shelf slope 1.
+        let alpha = sin / 2.0 * 2.0_f32.sqrt();
+        let root = 2.0 * a.sqrt() * alpha;
+        if high {
+            Self::normalised(
+                [
+                    a * ((a + 1.0) + (a - 1.0) * cos + root),
+                    -2.0 * a * ((a - 1.0) + (a + 1.0) * cos),
+                    a * ((a + 1.0) + (a - 1.0) * cos - root),
+                ],
+                [
+                    (a + 1.0) - (a - 1.0) * cos + root,
+                    2.0 * ((a - 1.0) - (a + 1.0) * cos),
+                    (a + 1.0) - (a - 1.0) * cos - root,
+                ],
+            )
+        } else {
+            Self::normalised(
+                [
+                    a * ((a + 1.0) - (a - 1.0) * cos + root),
+                    2.0 * a * ((a - 1.0) - (a + 1.0) * cos),
+                    a * ((a + 1.0) - (a - 1.0) * cos - root),
+                ],
+                [
+                    (a + 1.0) + (a - 1.0) * cos + root,
+                    -2.0 * ((a - 1.0) + (a + 1.0) * cos),
+                    (a + 1.0) + (a - 1.0) * cos - root,
+                ],
+            )
+        }
+    }
+
+    fn bell(frequency: f32, gain_db: f32, q: f32) -> Self {
+        let a = 10.0_f32.powf(gain_db / 40.0);
+        let w = 2.0 * PI * frequency / RATE;
+        let alpha = w.sin() / (2.0 * q);
+        let cos = w.cos();
+        Self::normalised(
+            [1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a],
+            [1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a],
+        )
+    }
+}
+
+/// A stereo biquad: coefficients and per-channel state (direct form II
+/// transposed).
+#[derive(Clone, Debug, PartialEq)]
+struct Biquad {
+    c: Coefficients,
+    state: [[f32; 2]; 2],
+}
+
+impl Biquad {
+    const fn new(c: Coefficients) -> Self {
+        Self {
+            c,
+            state: [[0.0; 2]; 2],
+        }
+    }
+
+    fn process(&mut self, frame: &mut [f32]) {
+        for (sample, state) in frame.iter_mut().zip(self.state.iter_mut()) {
+            let input = *sample;
+            let output = self.c.b0 * input + state[0];
+            state[0] = self.c.b1 * input - self.c.a1 * output + state[1];
+            state[1] = self.c.b2 * input - self.c.a2 * output;
+            *sample = output;
+        }
+    }
+}
+
+/// One effect's running state.
+#[derive(Clone, Debug, PartialEq)]
+enum Stage {
+    Filters(Vec<Biquad>),
+    Compressor {
+        threshold_db: f32,
+        slope: f32,
+        makeup: f32,
+        envelope: f32,
+    },
+}
+
+const ATTACK: f32 = 0.010;
+const RELEASE: f32 = 0.120;
+
+impl Stage {
+    fn new(effect: ClipEffect) -> Self {
+        match effect {
+            ClipEffect::HighPass { cutoff_hz } => {
+                Self::Filters(vec![Biquad::new(Coefficients::high_pass(cutoff_hz))])
+            }
+            ClipEffect::Equalizer {
+                low_db,
+                mid_db,
+                high_db,
+            } => Self::Filters(
+                [
+                    (low_db, Coefficients::shelf(120.0, low_db, false)),
+                    (mid_db, Coefficients::bell(1000.0, mid_db, 1.0)),
+                    (high_db, Coefficients::shelf(8000.0, high_db, true)),
+                ]
+                .into_iter()
+                .filter(|(gain, _)| *gain != 0.0)
+                .map(|(_, c)| Biquad::new(c))
+                .collect(),
+            ),
+            ClipEffect::Compressor {
+                threshold_db,
+                ratio,
+                makeup_db,
+            } => Self::Compressor {
+                threshold_db,
+                slope: 1.0 - 1.0 / ratio.max(1.0),
+                makeup: 10.0_f32.powf(makeup_db / 20.0),
+                envelope: 0.0,
+            },
+        }
+    }
+
+    fn process(&mut self, frame: &mut [f32]) {
+        match self {
+            Self::Filters(filters) => {
+                for filter in filters {
+                    filter.process(frame);
+                }
+            }
+            Self::Compressor {
+                threshold_db,
+                slope,
+                makeup,
+                envelope,
+            } => {
+                let level = frame
+                    .iter()
+                    .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+                let time = if level > *envelope { ATTACK } else { RELEASE };
+                let coefficient = (-1.0 / (time * RATE)).exp();
+                *envelope = coefficient * *envelope + (1.0 - coefficient) * level;
+                let over = 20.0 * envelope.max(1e-9).log10() - *threshold_db;
+                let gain = if over > 0.0 {
+                    10.0_f32.powf(-over * *slope / 20.0)
+                } else {
+                    1.0
+                } * *makeup;
+                for sample in frame.iter_mut() {
+                    *sample *= gain;
+                }
+            }
+        }
+    }
+}
+
+/// A clip's chain of stages, in order.
+#[derive(Clone, Debug, PartialEq)]
+struct Chain(Vec<Stage>);
+
+impl Chain {
+    fn new(effects: &[ClipEffect]) -> Self {
+        Self(effects.iter().copied().map(Stage::new).collect())
+    }
+
+    fn process(&mut self, samples: &mut [f32]) {
+        for frame in samples.chunks_exact_mut(2) {
+            for stage in &mut self.0 {
+                stage.process(frame);
+            }
+        }
+    }
+}
+
+/// Where a cached chain stopped.
+#[derive(Clone, Debug)]
+struct Cached {
+    effects: Vec<ClipEffect>,
+    segment: i64,
+    next_local: i64,
+    chain: Chain,
+}
+
+/// Chains kept between blocks, keyed by track and clip placement.
+#[derive(Debug, Default)]
+pub struct EffectCache {
+    chains: HashMap<(usize, usize, i64, i64), Cached>,
+    preroll: Vec<f32>,
+}
+
+impl EffectCache {
+    /// Applies `clip`'s effects to `samples`, the clip's source frames from
+    /// clip-local frame `local_start` on.
+    pub(super) fn apply(
+        &mut self,
+        track: usize,
+        clip: &MixClip,
+        source: &mut impl MixSource,
+        local_start: i64,
+        samples: &mut [f32],
+    ) {
+        if clip.effects.is_empty() {
+            return;
+        }
+        let key = (track, clip.source, clip.timeline_start, clip.source_start);
+        let frames = i64::try_from(samples.len() / 2).unwrap_or(i64::MAX);
+        let mut done = 0_i64;
+        while done < frames {
+            let position = local_start + done;
+            let segment = position.div_euclid(SEGMENT_FRAMES);
+            let segment_end = (segment + 1) * SEGMENT_FRAMES;
+            let count = (frames - done).min(segment_end - position);
+            let mut chain = match self.chains.remove(&key) {
+                Some(cached)
+                    if cached.segment == segment
+                        && cached.next_local == position
+                        && cached.effects == clip.effects =>
+                {
+                    cached.chain
+                }
+                _ => self.fresh_chain(clip, source, segment, position),
+            };
+            #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+            let range = (done as usize * 2)..((done + count) as usize * 2);
+            chain.process(&mut samples[range]);
+            done += count;
+            self.chains.insert(
+                key,
+                Cached {
+                    effects: clip.effects.clone(),
+                    segment,
+                    next_local: position + count,
+                    chain,
+                },
+            );
+        }
+    }
+
+    /// A chain restarted for `segment` and run up to clip-local `position`:
+    /// through the pre-roll before the segment, then the segment so far.
+    fn fresh_chain(
+        &mut self,
+        clip: &MixClip,
+        source: &mut impl MixSource,
+        segment: i64,
+        position: i64,
+    ) -> Chain {
+        let mut chain = Chain::new(&clip.effects);
+        let from = (segment * SEGMENT_FRAMES - PREROLL_FRAMES).max(0);
+        // Read in bounded pieces so a late start does not allocate much.
+        let mut at = from;
+        while at < position {
+            let count = (position - at).min(PREROLL_FRAMES);
+            #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+            self.preroll.resize(count as usize * 2, 0.0);
+            self.preroll.fill(0.0);
+            source.read(
+                clip.source,
+                clip.source_start.saturating_add(at),
+                &mut self.preroll,
+            );
+            chain.process(&mut self.preroll);
+            at += count;
+        }
+        chain
+    }
+}

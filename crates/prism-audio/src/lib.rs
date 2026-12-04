@@ -6,8 +6,10 @@
 
 use std::f32::consts::FRAC_PI_4;
 
+mod clip_effects;
 mod mix;
 
+pub use clip_effects::{ClipEffect, PREROLL_FRAMES, SEGMENT_FRAMES};
 pub use mix::{
     BlockLevels, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixLevels, MixPlan, MixReport,
     MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,
@@ -1449,6 +1451,8 @@ impl PeakNormalizer {
     }
 }
 
+#[cfg(test)]
+mod clip_effects_tests;
 #[cfg(test)]
 mod mix_tests;
 #[cfg(test)]
