@@ -124,6 +124,10 @@ thumbnail within the panel to arrange it, or drag it onto the timeline
 to edit. Studio remembers the view and each bin’s arrangement for the
 current session.
 
+Right-click the List View header to choose Compact, Log, or File Columns.
+Log Columns show description, scene, take and notes. File Columns show
+file size, source availability, proxy assignment and source location.
+
 The Project footer’s New Item menu creates a bin, title or caption. Titles
 and captions start at the sequence playhead. You can also create a folder
 from Bins › New Bin. Creating a bin while viewing another bin nests it

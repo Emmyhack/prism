@@ -1035,6 +1035,8 @@ impl NativeExportRuntime {
                     .filter(std::fs::Metadata::is_file);
                 MediaCard {
                     asset_id: Some(asset.id),
+                    source_path: asset.source_path.clone().into(),
+                    proxy_assigned: asset.proxy_path.is_some(),
                     log: prism_project::MediaLog::default(),
                     uses: 0,
                     offline: metadata.is_none(),
@@ -1125,6 +1127,7 @@ impl NativeExportRuntime {
                                 asset.source_path.clone(),
                                 project.media_log(asset.id).cloned().unwrap_or_default(),
                                 project.media_bin(asset.id).unwrap_or_default().to_owned(),
+                                asset.proxy_path.is_some(),
                             ),
                         )
                     })
@@ -1140,30 +1143,21 @@ impl NativeExportRuntime {
                 bin.as_ref().is_none_or(|path| {
                     sources
                         .get(&item.index)
-                        .is_some_and(|(_, _, assigned)| assigned == path)
+                        .is_some_and(|(_, _, assigned, _)| assigned == path)
                 })
             })
             .cloned()
             .map(|mut item| {
                 item.uses = *usage.get(&item.index).unwrap_or(&0);
-                if let Some((path, log, _)) = sources.get(&item.index) {
+                if let Some((path, log, _, proxy_assigned)) = sources.get(&item.index) {
                     item.offline = !Path::new(path).is_file();
                     item.log = log.clone();
+                    item.source_path = path.as_str().into();
+                    item.proxy_assigned = *proxy_assigned;
                 }
                 item
             })
-            .filter(|item| {
-                query.is_empty()
-                    || item.name.to_lowercase().contains(&query)
-                    || [
-                        &item.log.description,
-                        &item.log.scene,
-                        &item.log.take,
-                        &item.log.notes,
-                    ]
-                    .iter()
-                    .any(|value| value.to_lowercase().contains(&query))
-            })
+            .filter(|item| media_matches_query(item, &query))
             .filter(|item| match ui.get_media_filter() {
                 1 => item.uses > 0,
                 2 => item.uses == 0,
@@ -1456,4 +1450,17 @@ pub(super) fn fit_dissolve(
         return Ok((to_time(wanted_frames)?, StartAtCut, true));
     }
     Err("The clips are too short for a dissolve".to_owned())
+}
+
+fn media_matches_query(item: &MediaCard, query: &str) -> bool {
+    query.is_empty()
+        || item.name.to_lowercase().contains(query)
+        || [
+            &item.log.description,
+            &item.log.scene,
+            &item.log.take,
+            &item.log.notes,
+        ]
+        .iter()
+        .any(|value| value.to_lowercase().contains(query))
 }

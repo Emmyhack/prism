@@ -24,7 +24,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32 }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub asset_id: Option<prism_core::MediaAssetId>, pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub uses: i32, pub log: prism_project::MediaLog }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub asset_id: Option<prism_core::MediaAssetId>, pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub source_path: SharedString, pub proxy_assigned: bool, pub uses: i32, pub log: prism_project::MediaLog }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32 }
