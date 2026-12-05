@@ -111,6 +111,7 @@ pub(super) fn exercise(
         Some("Two / lines".to_owned())
     );
     navigate_imported_captions(ui, runtime, window)?;
+    split_imported_caption(ui, runtime)?;
 
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
@@ -197,5 +198,28 @@ fn navigate_imported_captions(
     assert_eq!(ui.get_selected_caption(), 0);
     assert_eq!(ui.get_caption_text(), "One");
     assert_eq!(runtime.playhead.get(), RationalTime::new(1, 10)?);
+    Ok(())
+}
+
+fn split_imported_caption(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let original = captions(runtime);
+    let undo_depth = runtime.undo.borrow().len();
+    runtime.seek_time(ui, RationalTime::new(1, 2)?);
+    assert!(runtime.split_caption_at_playhead(ui, 1).is_err());
+    assert_eq!(runtime.undo.borrow().len(), undo_depth);
+    runtime.seek_time(ui, RationalTime::new(7, 10)?);
+    runtime.split_caption_at_playhead(ui, 1)?;
+    assert_eq!(runtime.undo.borrow().len(), undo_depth + 1);
+    assert_eq!(ui.get_selected_caption(), 2);
+    assert_eq!(ui.get_caption_text(), "Two\nlines");
+    assert_eq!(
+        &captions(runtime)[1..],
+        &[
+            (0.5, 0.2, "Two\nlines".to_owned()),
+            (0.7, 0.2, "Two\nlines".to_owned())
+        ],
+    );
+    runtime.apply_history(ui, false)?;
+    assert_eq!(captions(runtime), original);
     Ok(())
 }

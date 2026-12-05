@@ -114,6 +114,53 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    pub(super) fn split_caption_at_playhead(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+    ) -> Result<(), String> {
+        let sequence_id = self.sequence_id()?;
+        let index = usize::try_from(index).map_err(|_| "Select a caption first")?;
+        let mut left = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.captions(sequence_id).get(index).cloned())
+            .ok_or("Select a caption first")?;
+        let split = self.playhead.get();
+        let end = left.end().map_err(|error| error.to_string())?;
+        if split <= left.start || split >= end {
+            return Err("Place the playhead inside the caption to split it".to_owned());
+        }
+        let id = CaptionId::new();
+        let right = Caption {
+            id,
+            start: split,
+            duration: end.checked_sub(split).map_err(|error| error.to_string())?,
+            text: left.text.clone(),
+        };
+        left.duration = split
+            .checked_sub(left.start)
+            .map_err(|error| error.to_string())?;
+        self.commit_commands(
+            ui,
+            vec![
+                Command::Caption(CaptionCommand::Update {
+                    sequence_id,
+                    caption: left,
+                }),
+                Command::Caption(CaptionCommand::Add {
+                    sequence_id,
+                    caption: right,
+                }),
+            ],
+            "Split caption at playhead",
+        )?;
+        self.restore_caption_selection(ui, sequence_id, id);
+        ui.set_feedback("Split caption at playhead".into());
+        Ok(())
+    }
+
     fn restore_caption_selection(&self, ui: &PrismStudio, sequence_id: SequenceId, id: CaptionId) {
         let project = self.project.borrow();
         if let Some((index, caption)) = project.as_ref().and_then(|project| {

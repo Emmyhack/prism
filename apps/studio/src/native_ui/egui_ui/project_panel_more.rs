@@ -120,6 +120,16 @@ impl Studio {
                     if jump == Some(index) {
                         response.scroll_to_me(Some(egui::Align::Center));
                     }
+                    response.context_menu(|ui| {
+                        if ui.button("Split at Playhead").clicked() {
+                            if let Err(error) =
+                                self.runtime.split_caption_at_playhead(&self.ui, index)
+                            {
+                                self.ui.set_feedback(error.into());
+                            }
+                            ui.close();
+                        }
+                    });
                 }
             });
         if selected >= 0 {

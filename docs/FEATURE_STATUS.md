@@ -193,3 +193,7 @@ and sidecar settings.
 
 Use Previous and Next in the caption editor to select the neighboring
 caption and jump the playhead to its start.
+
+Right-click a caption and choose Split at Playhead to divide it at the
+current time. Both halves start with the original text, and the second
+half is selected for editing. Undo joins the halves back together.
