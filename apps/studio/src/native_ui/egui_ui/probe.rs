@@ -40,6 +40,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]
     pub(in crate::native_ui) sequence_in_handle: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) empty_fade_in_handle: Option<Rect>,
     /// Each timeline clip, by its index in `timeline-clips`.
     pub(in crate::native_ui) clips: Vec<Option<Rect>>,
     /// Each track's header row, by its index in `tracks`.

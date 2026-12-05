@@ -740,7 +740,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         window.draw("MIXER_PLAYING")?;
         Ok(())
     };
-    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
+    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot, &window)?;
     let inspector = (ui.get_inspector_open(), ui.get_inspector_tab());
     ui.set_inspector_open(true);
     ui.set_inspector_tab("Clip Mixer".into());

@@ -531,7 +531,8 @@ impl Studio {
             (false, ratios[0], rect.left(), 1.0),
             (true, ratios[1], rect.right(), -1.0),
         ] {
-            if ratio <= 0.0 {
+            let empty = ratio <= 0.0;
+            if empty && self.ui.get_selected_clip_index() != index {
                 continue;
             }
             let x = (edge + sign * ratio * rect.width())
@@ -542,11 +543,24 @@ impl Studio {
             if !hit.is_positive() {
                 continue;
             }
+            #[cfg(test)]
+            if empty && !out {
+                self.probe.borrow_mut().empty_fade_in_handle = Some(hit);
+            }
             let response = ui
                 .interact(hit, ui.id().with(("fade", index, out)), Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-                .on_hover_text(if out { "Drag Fade Out" } else { "Drag Fade In" });
-            painter.circle_filled(center, 2.5, CLIP_TEXT);
+                .on_hover_text(match (empty, out) {
+                    (true, false) => "Drag right to create Fade In",
+                    (true, true) => "Drag left to create Fade Out",
+                    (false, false) => "Drag Fade In",
+                    (false, true) => "Drag Fade Out",
+                });
+            if empty && !response.hovered() && !response.dragged() {
+                painter.circle_stroke(center, 3.0, Stroke::new(1.0, CLIP_TEXT));
+            } else {
+                painter.circle_filled(center, 2.5, CLIP_TEXT);
+            }
             if let Some(delta) = drag_delta(ui, &response) {
                 let resized = (ratio + sign * delta.x / rect.width())
                     .clamp(0.0, 1.0 - ratios[usize::from(!out)]);

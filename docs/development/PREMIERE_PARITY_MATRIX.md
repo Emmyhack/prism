@@ -70,7 +70,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Motion, opacity, blend modes and compositing | Partial | Engine foundations; complete native keyframed editing plus preview/export equality pending. |
 | Keyframe timeline, interpolation and easing | Partial | Model foundations; full native authoring and evaluated output pending. |
 | Masks, feathering, tracking and rotoscoping | Missing | Author/edit/animate/track with export verification. |
-| Video/audio transitions | Partial | Searchable Transitions category with video Cross Dissolve and audio Fade In and Fade Out with independent removal and draggable fade handles on timeline clips. Overlap crossfades remain open. |
+| Video/audio transitions | Partial | Searchable Transitions category with video Cross Dissolve and audio Fade In and Fade Out with independent removal and timeline handles to create or resize fades. Overlap crossfades remain open. |
 | Lumetri-style color controls, LUTs and curves | Partial | Color engine foundation; complete grading panels and output integration pending. |
 | Color scopes | Partial | Sampled frame histogram/waveform/vectorscope; calibrated full-resolution scopes pending. |
 | Color management, HDR and tone mapping | Partial | Explicit source/working/output transforms and reference-image validation required. |

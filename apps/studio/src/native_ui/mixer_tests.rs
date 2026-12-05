@@ -1,6 +1,7 @@
 //! Mixer checks run inside the offscreen workspace test, which owns the
 //! egui test window.
 
+use super::egui_ui::test_window::TestWindow;
 use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::Command;
@@ -97,6 +98,7 @@ pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
     while_playing: &dyn Fn() -> TestResult,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let playhead = runtime.playhead.get();
@@ -226,6 +228,8 @@ pub(super) fn exercise(
         .ok_or("missing timeline audio clip")?;
     assert!(remaining.fade_ratios[0] <= f32::EPSILON);
     assert!((remaining.fade_ratios[1] - row.fade_ratios[1]).abs() < f32::EPSILON);
+    create_fade_with_pointer(ui, window, index, remaining.fade_ratios[1])?;
+    runtime.apply_history(ui, false)?;
     runtime.apply_history(ui, false)?;
     let restored = ui
         .get_timeline_clips()
@@ -337,5 +341,34 @@ fn exercise_clip_mixer(
     assert!(
         (target(start).ok_or("missing restored clip")?.gain - original.gain).abs() < f32::EPSILON
     );
+    Ok(())
+}
+
+fn create_fade_with_pointer(
+    ui: &PrismStudio,
+    window: &TestWindow,
+    index: usize,
+    fade_out: f32,
+) -> TestResult {
+    ui.set_active_workspace("EDIT".into());
+    ui.set_active_tool("V".into());
+    window.draw("AUDIO_FADE_HANDLE")?;
+    let probe = window.probe();
+    let handle = probe
+        .empty_fade_in_handle
+        .ok_or("missing empty fade handle")?
+        .center();
+    let clip = probe
+        .clips
+        .get(index)
+        .and_then(|rect| *rect)
+        .ok_or("missing clip bounds")?;
+    window.drag(handle, handle + egui::vec2(clip.width() / 4.0, 0.0))?;
+    let row = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing audio clip after drag")?;
+    assert!(row.fade_ratios[0] > 0.0, "drag creates fade in");
+    assert!((row.fade_ratios[1] - fade_out).abs() < f32::EPSILON);
     Ok(())
 }
