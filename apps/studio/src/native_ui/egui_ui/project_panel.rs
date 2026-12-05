@@ -9,6 +9,16 @@ use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
+const MEDIA_VIEW: &str = "project-media-view";
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ProjectMediaView {
+    #[default]
+    List,
+    Icons,
+    Freeform,
+}
+
 const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
 
 /// A list row `height` points tall across the list; selected rows are
@@ -216,15 +226,18 @@ impl Studio {
             &format!("{} of {count} items", cards.row_count()),
             0.0,
         );
-        if ui.data(|data| {
-            data.get_temp::<bool>(egui::Id::new("project-icon-view"))
-                .unwrap_or(false)
-        }) {
+        let view = ui.data(|data| {
+            data.get_temp::<ProjectMediaView>(egui::Id::new(MEDIA_VIEW))
+                .unwrap_or_default()
+        });
+        if view != ProjectMediaView::List {
             let area = Rect::from_min_max(header.min, list.max);
-            self.media_grid(
-                &mut ui.new_child(egui::UiBuilder::new().max_rect(area)),
-                true,
-            );
+            let mut canvas = ui.new_child(egui::UiBuilder::new().max_rect(area));
+            match view {
+                ProjectMediaView::Icons => self.media_grid(&mut canvas, true),
+                ProjectMediaView::Freeform => self.freeform_media(&mut canvas),
+                ProjectMediaView::List => {}
+            }
             self.media_footer(ui, footer);
             return;
         }
@@ -351,16 +364,23 @@ impl Studio {
             self.ui.set_media_filter((filter + 1) % 4);
             self.ui.invoke_filter_changed();
         }
-        let view_id = egui::Id::new("project-icon-view");
-        let icons = ui.data(|data| data.get_temp::<bool>(view_id).unwrap_or(false));
-        if Action::new(if icons { "List View" } else { "Icon View" })
-            .hint("Switch the Project panel between rows and thumbnail cards")
+        let view = ui.data(|data| {
+            data.get_temp::<ProjectMediaView>(egui::Id::new(MEDIA_VIEW))
+                .unwrap_or_default()
+        });
+        let (label, next) = match view {
+            ProjectMediaView::List => ("Icon View", ProjectMediaView::Icons),
+            ProjectMediaView::Icons => ("Freeform", ProjectMediaView::Freeform),
+            ProjectMediaView::Freeform => ("List View", ProjectMediaView::List),
+        };
+        if Action::new(label)
+            .hint("Switch Project panel view")
             .quiet()
             .size(72.0, 26.0)
             .show(&mut bar_ui, &self.icons)
             .clicked()
         {
-            ui.data_mut(|data| data.insert_temp(view_id, !icons));
+            ui.data_mut(|data| data.insert_temp(egui::Id::new(MEDIA_VIEW), next));
         }
     }
 

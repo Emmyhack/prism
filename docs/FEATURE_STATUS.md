@@ -117,9 +117,11 @@ Import Selected. Directory reads run in the background.
 
 ### Project panel views and bins
 
-Switch between List View and Icon View from the Project toolbar. Both views
-use the same search, filters and bin selection, and support dragging media
-onto the timeline. The view choice applies for the current Studio session.
+Switch between List View, Icon View and Freeform from the Project toolbar.
+The views share search, filters and bin selection. In Freeform, drag a
+thumbnail within the panel to arrange it, or drag it onto the timeline
+to edit. Studio remembers the view and each bin’s arrangement for the
+current session.
 
 Choose Bins › New Bin in the Project panel to create a folder. Creating a
 bin while viewing another bin nests it there. Switch between All Media,

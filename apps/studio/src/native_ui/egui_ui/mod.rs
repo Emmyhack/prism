@@ -9,6 +9,7 @@ mod effect_controls;
 mod effect_controls_clip;
 mod effect_controls_more;
 mod export;
+mod freeform;
 mod graphics;
 mod header;
 mod home;

@@ -1034,6 +1034,7 @@ impl NativeExportRuntime {
                     .ok()
                     .filter(std::fs::Metadata::is_file);
                 MediaCard {
+                    asset_id: Some(asset.id),
                     log: prism_project::MediaLog::default(),
                     uses: 0,
                     offline: metadata.is_none(),

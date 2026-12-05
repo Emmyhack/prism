@@ -3,7 +3,7 @@ use super::widgets::text_elided;
 use super::{Studio, theme};
 use crate::native_ui::MediaCard;
 use crate::native_ui::toolkit::Model;
-use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 const ROW: f32 = 168.0;
 
@@ -58,18 +58,25 @@ impl Studio {
                         ),
                         vec2(pitch - 12.0, 156.0),
                     );
-                    self.media_card(ui, rect, &card, project);
+                    let sense = if project {
+                        Sense::click_and_drag()
+                    } else {
+                        Sense::click()
+                    };
+                    let response = ui.interact(rect, ui.id().with(card.index), sense);
+                    self.media_card(ui, rect, &card, &response, project);
                 }
             });
     }
 
-    fn media_card(&self, ui: &mut Ui, rect: Rect, card: &MediaCard, project: bool) {
-        let sense = if project {
-            Sense::click_and_drag()
-        } else {
-            Sense::click()
-        };
-        let response = ui.allocate_rect(rect, sense);
+    pub(super) fn media_card(
+        &self,
+        ui: &mut Ui,
+        rect: Rect,
+        card: &MediaCard,
+        response: &Response,
+        project: bool,
+    ) {
         if project {
             self.probe.borrow_mut().media_rows.push(rect);
         }
@@ -138,9 +145,9 @@ impl Studio {
             if response.clicked() {
                 self.ui.set_focused_panel("lower".into());
             }
-            self.drag_project_media(&response, card);
+            self.drag_project_media(response, card);
         }
-        self.media_menu(&response, card);
+        self.media_menu(response, card);
     }
 
     /// The media right-click menu, as the old `MediaMenu`.
