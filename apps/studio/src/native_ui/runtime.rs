@@ -433,6 +433,8 @@ impl NativeExportRuntime {
                 self.clip_marker_command(command, ui)
             }
             "timeline.add_title" => self.add_title(ui),
+            "graphics.save_template" => self.save_graphic_template(ui),
+            "graphics.open_template" => self.open_graphic_template(ui),
             "graphics.duplicate" => self.duplicate_graphic(ui),
             "graphics.template_name" | "graphics.template_location" => {
                 self.add_graphic_template(ui, command)

@@ -7,13 +7,9 @@
 
 use super::clipboard_dtos::{KeyframeDto, keyframe, time, transform};
 use super::protocol::{ClipTransformDto, RationalTimeDto, TrackKindDto, TransitionAlignmentDto};
-use super::title_dtos::{
-    RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto,
-};
+use super::title_dtos::TitleDto;
 use super::{Serialize, Uuid};
-use prism_project::{
-    Project, RgbaColor, Title, TitleAlignment, TitleFontWeight, TrackKind, TransitionAlignment,
-};
+use prism_project::{Project, TrackKind, TransitionAlignment};
 
 /// The whole project.
 #[derive(Clone, Debug, Serialize)]
@@ -222,41 +218,6 @@ pub struct LinkSnapshotDto {
 /// Current snapshot format version.
 pub const PROJECT_SNAPSHOT_VERSION: u32 = 1;
 
-const fn color(value: RgbaColor) -> RgbaColorDto {
-    RgbaColorDto {
-        red: value.red,
-        green: value.green,
-        blue: value.blue,
-        alpha: value.alpha,
-    }
-}
-
-fn title_dto(title: &Title) -> TitleDto {
-    TitleDto {
-        id: title.id.as_uuid(),
-        text: title.text.clone(),
-        font_family: title.font_family.clone(),
-        font_size: title.font_size,
-        font_weight: match title.font_weight {
-            TitleFontWeight::Regular => TitleFontWeightDto::Regular,
-            TitleFontWeight::Bold => TitleFontWeightDto::Bold,
-        },
-        alignment: match title.alignment {
-            TitleAlignment::Left => TitleAlignmentDto::Left,
-            TitleAlignment::Center => TitleAlignmentDto::Center,
-            TitleAlignment::Right => TitleAlignmentDto::Right,
-        },
-        fill: color(title.fill),
-        stroke: title.stroke.map(|stroke| TitleStrokeDto {
-            color: color(stroke.color),
-            width: stroke.width,
-        }),
-        background: title.background.map(color),
-        start: time(title.start),
-        duration: time(title.duration),
-    }
-}
-
 fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotDto {
     let fades = project.clip_fades(clip.id);
     ClipSnapshotDto {
@@ -352,7 +313,7 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                 comment: project.marker_comment(marker.id).to_owned(),
             })
             .collect(),
-        titles: sequence.titles.iter().map(title_dto).collect(),
+        titles: sequence.titles.iter().map(TitleDto::from).collect(),
         transitions: sequence
             .transitions
             .iter()

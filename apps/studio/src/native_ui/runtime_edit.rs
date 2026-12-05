@@ -578,7 +578,7 @@ impl NativeExportRuntime {
         self.insert_graphic(ui, sequence, title, "Duplicate title")
     }
 
-    fn insert_graphic(
+    pub(super) fn insert_graphic(
         &self,
         ui: &PrismStudio,
         sequence_id: SequenceId,

@@ -1356,6 +1356,7 @@ mod effects_ui;
 mod egui_ui;
 mod frame_export;
 mod frame_hold;
+mod graphic_templates;
 mod launcher;
 mod link_edits;
 mod lut_ui;

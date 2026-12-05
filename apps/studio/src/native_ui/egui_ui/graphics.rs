@@ -28,6 +28,20 @@ impl Studio {
                             ui.close();
                         }
                     }
+                    ui.separator();
+                    for (label, command, enabled) in [
+                        (
+                            "Save Selected Title…",
+                            "graphics.save_template",
+                            has_selection,
+                        ),
+                        ("Open Template…", "graphics.open_template", true),
+                    ] {
+                        if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                            self.ui.invoke_command_invoked(command.into());
+                            ui.close();
+                        }
+                    }
                 });
             });
             for (label, enabled, command) in [

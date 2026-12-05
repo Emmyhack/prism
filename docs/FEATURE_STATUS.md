@@ -210,3 +210,7 @@ background visibility for Program and burned-in exports. The style saves with th
 Choose Name and Role or Location from Graphics › Templates to add an
 editable title at the playhead. The template scales to the sequence canvas
 and uses the same title controls and undo history as other graphics.
+
+In Graphics › Templates, Save Selected Title writes a portable template file.
+Open Template inserts a fresh copy at the playhead with its saved text,
+appearance, and duration.
