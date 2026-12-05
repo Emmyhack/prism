@@ -78,7 +78,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Captions and subtitle editing | Partial | One caption track per sequence: add, edit and delete in the Captions panel, SRT import and export, shown in the Program preview and on the ruler, burned into exports and/or written as a sidecar .srt, and scriptable. No caption styles, multiple tracks or languages, WebVTT or embedded captions, or draggable caption lane. |
 | Transcription and text-based editing | Missing | Language/speaker workflow, transcript corrections and reversible timeline edits. |
 | Audio clip and track mixers | Partial | Audio Track Mixer: one strip per track with gain, pan, mute, solo and post-fader meter, plus master; audible in playback and export. No automation or effect slots; no clip mixer. |
-| Audio meters and loudness normalization | Partial | Peak/RMS/LUFS engine utilities; realtime calibrated panel and export conformance pending. |
+| Audio meters and loudness normalization | Partial | Master stereo sample-peak meters with a dBFS scale, peak hold and per-channel clipping reset. Loudness conformance and multichannel metering remain open. |
 | Audio gain/pan, EQ, dynamics, fades and repair | Partial | DSP primitives do not constitute full native effect workflows. |
 | Audio channel mapping, buses and multichannel delivery | Partial | Routing foundations; native configuration and end-to-end channel validation pending. |
 | Essential Sound-style workflows | Missing | Dialogue/music/SFX tagging, ducking, repair and editable automation. |

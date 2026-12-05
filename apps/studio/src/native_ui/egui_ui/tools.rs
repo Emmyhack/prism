@@ -63,18 +63,7 @@ const TOOLS: [(&str, &str, &str, &str, &str); 10] = [
 ];
 
 /// dB labels beside the meters and where they sit, 0 to 1.
-const SCALE: [(&str, f32); 10] = [
-    ("0", 1.0),
-    ("-6", 0.9),
-    ("-12", 0.8),
-    ("-18", 0.7),
-    ("-24", 0.6),
-    ("-30", 0.5),
-    ("-36", 0.4),
-    ("-42", 0.3),
-    ("-48", 0.2),
-    ("-54", 0.1),
-];
+const SCALE: [i16; 11] = [0, -6, -12, -18, -24, -30, -36, -42, -48, -54, -60];
 
 impl Studio {
     pub(super) fn tools_strip(&self, ui: &mut Ui, rect: Rect) {
@@ -105,20 +94,16 @@ impl Studio {
         }
     }
 
-    /// The mix's left and right levels from -54 to 0 dB; click for the Mixer.
+    /// Master stereo levels in dBFS. Click a clip light to reset its channel.
     pub(super) fn audio_meters(&self, ui: &mut Ui, rect: Rect) {
         let painter = ui.painter().clone();
         painter.rect_filled(rect, 3.0, theme::PANEL);
-        let clipped = self.ui.get_master_clipped();
-        painter.rect_filled(
-            Rect::from_min_size(rect.min + vec2(6.0, 10.0), vec2(16.0, 6.0)),
-            0.0,
-            if clipped {
-                Color32::from_rgb(0xff, 0x6b, 0x5a)
-            } else {
-                theme::SUNKEN
-            },
-        );
+        let response = ui
+            .interact(rect, ui.id().with("audio-meters"), Sense::click())
+            .on_hover_text(
+                "Left and right levels of the mix. Click to open the Audio Track Mixer.",
+            );
+        let clipped = self.ui.master_clipped_channels();
         let height = rect.height() - 44.0;
         let left = Rect::from_min_size(rect.min + vec2(6.0, 20.0), vec2(7.0, height));
         let right = Rect::from_min_size(rect.min + vec2(15.0, 20.0), vec2(7.0, height));
@@ -127,14 +112,14 @@ impl Studio {
             left,
             self.ui.get_master_level_left(),
             self.ui.get_master_hold_left(),
-            clipped,
+            clipped[0],
         );
         vertical_meter(
             &painter,
             right,
             self.ui.get_master_level_right(),
             self.ui.get_master_hold_right(),
-            clipped,
+            clipped[1],
         );
         for (label, x) in [("L", left.center().x), ("R", right.center().x)] {
             painter.text(
@@ -145,12 +130,14 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        for (index, (db, at)) in SCALE.into_iter().enumerate() {
+        self.meter_clip_lights(ui, rect, clipped);
+        for (index, db) in SCALE.into_iter().enumerate() {
             if height > 160.0 || index % 2 == 0 {
+                let at = crate::native_ui::mixer::meter_db_position(f32::from(db));
                 painter.text(
                     pos2(rect.left() + 23.0, left.top() + height * (1.0 - at)),
                     Align2::LEFT_CENTER,
-                    db,
+                    db.to_string(),
                     theme::font(9.0),
                     theme::TEXT_DIM,
                 );
@@ -159,19 +146,44 @@ impl Studio {
         painter.text(
             pos2(rect.center().x, rect.bottom() - 12.0),
             Align2::CENTER_CENTER,
-            "dB",
+            "dBFS",
             theme::font(9.0),
             theme::TEXT_DIM,
         );
-        let response = ui
-            .interact(rect, ui.id().with("audio-meters"), Sense::click())
-            .on_hover_text(
-                "Left and right levels of the mix. Click to open the Audio Track Mixer.",
-            );
         if response.clicked() {
             self.ui.set_active_workspace("EDIT".into());
             self.ui.set_inspector_tab("Mixer".into());
             self.ui.set_inspector_open(true);
+        }
+    }
+
+    fn meter_clip_lights(&self, ui: &Ui, rect: Rect, mut clipped: [bool; 2]) {
+        for (channel, (label, x)) in [("Left", 6.0), ("Right", 15.0)].into_iter().enumerate() {
+            let lamp = Rect::from_min_size(rect.min + vec2(x, 10.0), vec2(7.0, 6.0));
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().master_clip_lamps[channel] = Some(lamp);
+            }
+            let response = ui
+                .interact(
+                    lamp.expand2(vec2(1.0, 4.0)),
+                    ui.id().with(("meter-clip", channel)),
+                    Sense::click(),
+                )
+                .on_hover_text(format!("{label} clipping indicator · Click to reset"));
+            ui.painter().rect_filled(
+                lamp,
+                0.0,
+                if clipped[channel] {
+                    Color32::from_rgb(0xff, 0x6b, 0x5a)
+                } else {
+                    theme::SUNKEN
+                },
+            );
+            if response.clicked() {
+                clipped[channel] = false;
+                self.ui.set_master_clipped_channels(clipped);
+            }
         }
     }
 }
