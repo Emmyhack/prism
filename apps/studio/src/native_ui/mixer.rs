@@ -17,6 +17,13 @@ use prism_project::{MAX_AUDIO_GAIN, Project, TrackKind};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+#[derive(Clone, Copy)]
+pub(super) enum FadeEdit {
+    Apply,
+    Remove,
+    Resize(f32),
+}
+
 fn track_effect_command(
     sequence_id: SequenceId,
     track_id: TrackId,
@@ -415,43 +422,63 @@ impl NativeExportRuntime {
     pub(super) fn change_audio_transition(
         &self,
         ui: &PrismStudio,
+        index: i32,
         fade_out: bool,
-        remove: bool,
+        edit: FadeEdit,
     ) -> Result<(), String> {
-        let (sequence_id, selected) = self
-            .selected_audio_clip(ui)
-            .ok_or("Select an audio clip first")?;
-        let (fade_in, fade_out_duration) = {
+        let (sequence_id, selected, fade_in, fade_out_duration) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
-            let clip = project
+            let sequence = project
                 .sequences
-                .get(&sequence_id)
-                .and_then(|sequence| {
-                    sequence
-                        .tracks
-                        .iter()
-                        .find(|track| track.id == selected.track_id)
-                })
+                .values()
+                .next()
+                .ok_or("Open a sequence first")?;
+            let selected =
+                super::selection::clip_at(project, index).ok_or("Select an audio clip first")?;
+            let clip = sequence
+                .tracks
+                .iter()
+                .find(|track| track.id == selected.track_id && track.kind == TrackKind::Audio)
                 .and_then(|track| track.clips.iter().find(|clip| clip.id == selected.clip_id))
-                .ok_or("Selected clip is no longer available")?;
+                .ok_or("Select an audio clip first")?;
             let duration = clip
                 .timeline_duration()
                 .map_err(|error| error.to_string())?;
             let fades = project.clip_fades(clip.id);
-            let (fade_in, fade_out_duration) = if remove {
-                if fade_out {
-                    (fades.fade_in, prism_timeline::RationalTime::ZERO)
-                } else {
-                    (prism_timeline::RationalTime::ZERO, fades.fade_out)
-                }
+            let opposite = if fade_out {
+                fades.fade_in
             } else {
-                audio_transition_fades(duration, fades, fade_out)?
+                fades.fade_out
+            };
+            let edge_duration = match edit {
+                FadeEdit::Apply => {
+                    let (start, end) = audio_transition_fades(duration, fades, fade_out)?;
+                    if fade_out { end } else { start }
+                }
+                FadeEdit::Remove => prism_timeline::RationalTime::ZERO,
+                FadeEdit::Resize(ratio) => {
+                    if !ratio.is_finite() {
+                        return Err("Invalid audio fade duration".to_owned());
+                    }
+                    let available = duration
+                        .checked_sub(opposite)
+                        .map_err(|error| error.to_string())?;
+                    self.quantize_to_frame(
+                        duration.as_seconds_f64() * f64::from(ratio.clamp(0.0, 1.0)),
+                    )
+                    .min(available)
+                }
+            };
+            let (fade_in, fade_out_duration) = if fade_out {
+                (opposite, edge_duration)
+            } else {
+                (edge_duration, opposite)
             };
             if (fade_in, fade_out_duration) == (fades.fade_in, fades.fade_out) {
                 return Ok(());
             }
-            (fade_in, fade_out_duration)
+            (sequence.id, selected, fade_in, fade_out_duration)
         };
         self.commit(
             ui,
@@ -462,11 +489,13 @@ impl NativeExportRuntime {
                 fade_in,
                 fade_out: fade_out_duration,
             }),
-            match (remove, fade_out) {
-                (false, false) => "Apply audio fade in",
-                (false, true) => "Apply audio fade out",
-                (true, false) => "Remove audio fade in",
-                (true, true) => "Remove audio fade out",
+            match (edit, fade_out) {
+                (FadeEdit::Apply, false) => "Apply audio fade in",
+                (FadeEdit::Apply, true) => "Apply audio fade out",
+                (FadeEdit::Remove, false) => "Remove audio fade in",
+                (FadeEdit::Remove, true) => "Remove audio fade out",
+                (FadeEdit::Resize(_), false) => "Resize audio fade in",
+                (FadeEdit::Resize(_), true) => "Resize audio fade out",
             },
         )
     }

@@ -254,11 +254,19 @@ impl NativeExportRuntime {
             "timeline.audio_fade_in"
             | "timeline.audio_fade_out"
             | "timeline.remove_audio_fade_in"
-            | "timeline.remove_audio_fade_out" => self.change_audio_transition(
-                ui,
-                command.ends_with("_out"),
-                command.starts_with("timeline.remove_"),
-            ),
+            | "timeline.remove_audio_fade_out" => {
+                let edit = if command.starts_with("timeline.remove_") {
+                    super::mixer::FadeEdit::Remove
+                } else {
+                    super::mixer::FadeEdit::Apply
+                };
+                self.change_audio_transition(
+                    ui,
+                    ui.get_selected_clip_index(),
+                    command.ends_with("_out"),
+                    edit,
+                )
+            }
             "timeline.apply_fades" => self.apply_clip_fades(ui),
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")

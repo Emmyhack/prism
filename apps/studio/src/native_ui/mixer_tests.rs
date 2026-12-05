@@ -209,6 +209,16 @@ pub(super) fn exercise(
         .ok_or("missing timeline audio clip")?;
     assert!(row.fade_ratios[0] > 0.0);
     assert!((row.fade_ratios[1] / row.fade_ratios[0] - 2.5).abs() < 1e-5);
+    let clip_index = i32::try_from(index)?;
+    runtime.change_audio_transition(ui, clip_index, true, super::mixer::FadeEdit::Resize(1.0))?;
+    let resized = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing resized audio clip")?;
+    assert!((resized.fade_ratios[0] - row.fade_ratios[0]).abs() < f32::EPSILON);
+    assert!(resized.fade_ratios[1] > row.fade_ratios[1]);
+    runtime.apply_history(ui, false)?;
+    ui.set_selected_clip_index(clip_index);
     runtime.handle("timeline.remove_audio_fade_in", ui)?;
     let remaining = ui
         .get_timeline_clips()
