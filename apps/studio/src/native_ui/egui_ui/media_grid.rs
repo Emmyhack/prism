@@ -5,7 +5,7 @@ use crate::native_ui::MediaCard;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-const ROW: f32 = 168.0;
+pub(super) const DEFAULT_CARD_HEIGHT: f32 = 156.0;
 
 impl Studio {
     /// Selects media `index` and runs `command` on it.
@@ -21,7 +21,10 @@ impl Studio {
     }
 
     /// The grid of media cards, scrolling inside the current rectangle.
-    pub(super) fn media_grid(&self, ui: &mut Ui, project: bool) {
+    pub(super) fn media_grid(&self, ui: &mut Ui, project_height: Option<f32>) {
+        let project = project_height.is_some();
+        let card_height = project_height.unwrap_or(DEFAULT_CARD_HEIGHT);
+        let row_height = card_height + 12.0;
         let cards = self.ui.get_media_cards();
         egui::ScrollArea::vertical()
             .id_salt(("media-grid", project))
@@ -33,10 +36,14 @@ impl Studio {
                     clippy::cast_sign_loss,
                     clippy::cast_precision_loss
                 )]
-                let columns = ((width / 200.0).floor() as usize).max(if project { 1 } else { 2 });
+                let columns = ((width / (card_height + 44.0)).floor() as usize).max(if project {
+                    1
+                } else {
+                    2
+                });
                 let rows = cards.row_count().div_ceil(columns);
                 #[allow(clippy::cast_precision_loss)]
-                let height = (rows as f32 * ROW + 12.0).max(200.0);
+                let height = (rows as f32 * row_height + 12.0).max(200.0);
                 let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
                 if cards.row_count() == 0 {
                     ui.painter().text(
@@ -54,9 +61,9 @@ impl Studio {
                     let rect = Rect::from_min_size(
                         pos2(
                             area.left() + 12.0 + (slot % columns) as f32 * pitch,
-                            area.top() + 12.0 + (slot / columns) as f32 * ROW,
+                            area.top() + 12.0 + (slot / columns) as f32 * row_height,
                         ),
-                        vec2(pitch - 12.0, 156.0),
+                        vec2(pitch - 12.0, card_height),
                     );
                     let sense = if project {
                         Sense::click_and_drag()
@@ -93,7 +100,10 @@ impl Studio {
                 StrokeKind::Inside,
             );
         }
-        let well = Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(rect.width() - 12.0, 110.0));
+        let well = Rect::from_min_size(
+            rect.min + vec2(6.0, 6.0),
+            vec2(rect.width() - 12.0, rect.height() - 46.0),
+        );
         painter.rect_filled(well, 0.0, theme::WELL);
         if !(card.has_frame && self.textures.contain(ui, &card.frame, well)) {
             painter.text(
@@ -107,7 +117,7 @@ impl Studio {
         text_elided(
             painter,
             rect.left() + 8.0,
-            rect.top() + 130.0,
+            rect.bottom() - 26.0,
             &card.name,
             theme::font(12.0),
             theme::TEXT,
@@ -124,7 +134,7 @@ impl Studio {
         text_elided(
             painter,
             rect.left() + 8.0,
-            rect.top() + 146.0,
+            rect.bottom() - 10.0,
             &detail,
             theme::font(10.0),
             colour,

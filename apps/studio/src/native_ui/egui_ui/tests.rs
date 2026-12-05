@@ -887,9 +887,13 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
     studio.ui.set_selected_media_index(-1);
     click(&mut screen, &studio, card.center().x, card.center().y)?;
     assert_eq!(selected.borrow().as_slice(), [0, 0]);
+    click(&mut screen, &studio, 100.0, 455.0)?;
+    settle(&mut screen, &studio, 2)?;
+    assert!((studio.probe.borrow().media_rows[0].height() - 116.0).abs() < 0.01);
     click(&mut screen, &studio, 340.0, 433.0)?;
     settle(&mut screen, &studio, 2)?;
     let card = studio.probe.borrow().media_rows[0];
+    assert!((card.height() - 116.0).abs() < 0.01);
     let from = card.center();
     drag(
         &mut screen,

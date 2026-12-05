@@ -101,6 +101,29 @@ pub(super) fn list_frame(
     (header, list, editor, footer)
 }
 
+fn thumbnail_size(ui: &mut Ui, header: Rect) -> f32 {
+    use super::media_grid::DEFAULT_CARD_HEIGHT;
+
+    let id = egui::Id::new("project-thumbnail-size");
+    let mut selected = ui.data(|data| data.get_temp::<usize>(id)).unwrap_or(1);
+    ui.painter().rect_filled(header, 0.0, theme::RAISED);
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(header.shrink2(vec2(6.0, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            ui.label("Thumbnails");
+            for (index, label) in ["Small", "Medium", "Large"].into_iter().enumerate() {
+                if ui.selectable_label(selected == index, label).clicked() {
+                    selected = index;
+                    ui.data_mut(|data| data.insert_temp(id, selected));
+                }
+            }
+        },
+    );
+    [116.0, DEFAULT_CARD_HEIGHT, 204.0][selected]
+}
+
 fn paint_log_columns(painter: &egui::Painter, rect: Rect, values: [&str; 4]) {
     for ((x, width), value) in [(210.0, 130.0), (350.0, 60.0), (420.0, 45.0), (475.0, 145.0)]
         .into_iter()
@@ -231,11 +254,12 @@ impl Studio {
                 .unwrap_or_default()
         });
         if view != ProjectMediaView::List {
-            let area = Rect::from_min_max(header.min, list.max);
+            let card_height = thumbnail_size(ui, header);
+            let area = list;
             let mut canvas = ui.new_child(egui::UiBuilder::new().max_rect(area));
             match view {
-                ProjectMediaView::Icons => self.media_grid(&mut canvas, true),
-                ProjectMediaView::Freeform => self.freeform_media(&mut canvas),
+                ProjectMediaView::Icons => self.media_grid(&mut canvas, Some(card_height)),
+                ProjectMediaView::Freeform => self.freeform_media(&mut canvas, card_height),
                 ProjectMediaView::List => {}
             }
             self.media_footer(ui, footer);

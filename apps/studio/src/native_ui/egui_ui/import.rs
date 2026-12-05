@@ -167,7 +167,7 @@ impl Studio {
         } else {
             self.media_grid(
                 &mut ui.new_child(egui::UiBuilder::new().max_rect(body)),
-                false,
+                None,
             );
         }
         painter.text(

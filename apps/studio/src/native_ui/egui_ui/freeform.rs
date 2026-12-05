@@ -4,11 +4,11 @@ use super::Studio;
 use crate::native_ui::toolkit::Model;
 use egui::{Rect, ScrollArea, Sense, Ui, Vec2, vec2};
 
-const CARD: Vec2 = vec2(156.0, 156.0);
 const PADDING: f32 = 8.0;
 
 impl Studio {
-    pub(super) fn freeform_media(&self, ui: &mut Ui) {
+    pub(super) fn freeform_media(&self, ui: &mut Ui, card_height: f32) {
+        let card_size = Vec2::splat(card_height);
         let cards = self.ui.get_media_cards();
         let project = self
             .runtime
@@ -24,8 +24,8 @@ impl Studio {
             .auto_shrink(false)
             .show(ui, |ui| {
                 let width = ui.available_width();
-                let max_x = (width - CARD.x - PADDING).max(PADDING);
-                let columns = if width >= 2.0 * CARD.x + 3.0 * PADDING {
+                let max_x = (width - card_size.x - PADDING).max(PADDING);
+                let columns = if width >= 2.0 * card_size.x + 3.0 * PADDING {
                     2
                 } else {
                     1
@@ -38,12 +38,12 @@ impl Studio {
                         layout.with((card.asset_id, card.asset_id.is_none().then_some(card.index)));
                     #[allow(clippy::cast_precision_loss)]
                     let initial = vec2(
-                        PADDING + (slot % columns) as f32 * (CARD.x + PADDING),
-                        PADDING + (slot / columns) as f32 * (CARD.y + PADDING),
+                        PADDING + (slot % columns) as f32 * (card_size.x + PADDING),
+                        PADDING + (slot / columns) as f32 * (card_size.y + PADDING),
                     );
                     let mut offset = ui.data(|data| data.get_temp::<Vec2>(id)).unwrap_or(initial);
                     offset.x = offset.x.clamp(PADDING, max_x);
-                    let rect = Rect::from_min_size(origin + offset, CARD);
+                    let rect = Rect::from_min_size(origin + offset, card_size);
                     let response = ui.interact(rect, id, Sense::click_and_drag());
                     self.media_card(ui, rect, &card, &response, true);
                     let anchor_id = id.with("drag-anchor");
@@ -64,7 +64,7 @@ impl Studio {
                             self.ui.set_dragging_media(-1);
                         }
                     }
-                    height = height.max(offset.y + CARD.y + PADDING);
+                    height = height.max(offset.y + card_size.y + PADDING);
                 }
                 ui.allocate_space(vec2(width, height));
             });
