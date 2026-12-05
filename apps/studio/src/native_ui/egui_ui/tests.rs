@@ -783,6 +783,62 @@ fn program_button_editor_reorders_and_hides_transport_buttons() -> TestResult {
 }
 
 #[test]
+#[ignore = "requires FFprobe and offscreen rendering"]
+fn media_browser_imports_a_selected_file_into_the_project() -> TestResult {
+    let studio = studio()?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let folder =
+        std::env::temp_dir().join(format!("prism-browser-ui-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&folder)?;
+    let source = folder.join("Take.MP4");
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/media/av-ntsc-48k.mp4"),
+        &source,
+    )?;
+    let path = folder.join("Browser.prism");
+    *studio.runtime.project_path.borrow_mut() = Some(path.clone());
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Browser"));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_browser_tab("Media Browser".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let file = loop {
+        settle(&mut screen, &studio, 1)?;
+        if let Some(file) = studio.probe.borrow().media_browser_file {
+            break file.center();
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("Media Browser did not list the fixture".into());
+        }
+    };
+    click(&mut screen, &studio, file.x, file.y - MENU)?;
+    let button = studio
+        .probe
+        .borrow()
+        .media_browser_import
+        .ok_or("missing import button")?
+        .center();
+    click(&mut screen, &studio, button.x, button.y - MENU)?;
+    let project = prism_persistence::load(&path)?;
+    assert_eq!(project.media.len(), 1);
+    let imported = project
+        .media
+        .values()
+        .next()
+        .ok_or("missing imported media")?;
+    assert_eq!(
+        std::path::Path::new(&imported.source_path).canonicalize()?,
+        source.canonicalize()?
+    );
+    drop(studio);
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

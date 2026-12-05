@@ -163,6 +163,13 @@ impl Studio {
             },
         ];
         let current = self.ui.get_browser_tab().to_string();
+        if current == "Media Browser" {
+            tabs.push(Tab {
+                id: "Media Browser",
+                label: "Media Browser".into(),
+                hint: "Browse folders and import media",
+            });
+        }
         if current == "Graphics" {
             tabs.push(Tab {
                 id: "Graphics",
@@ -184,6 +191,7 @@ impl Studio {
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body));
         match current.as_str() {
             "Media" => self.media_list(&mut panel, body),
+            "Media Browser" => self.media_browser(&mut panel, body),
             "Markers" => self.markers_list(&mut panel, body),
             "Captions" => self.captions_list(&mut panel, body),
             "Graphics" => self.graphics_panel(&mut panel, body),

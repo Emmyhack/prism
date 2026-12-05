@@ -15,6 +15,7 @@ mod home;
 mod icons;
 mod import;
 mod keyboard;
+mod media_browser;
 mod media_grid;
 mod menu_bar;
 mod meters;

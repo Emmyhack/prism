@@ -1327,6 +1327,7 @@ mod link_edits;
 mod lut_ui;
 mod marker_colors_ui;
 mod marker_navigation;
+mod media_browser;
 mod metadata;
 mod mix_playback;
 mod mixer;

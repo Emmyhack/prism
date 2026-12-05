@@ -401,6 +401,7 @@ mod tests {
                     | "Captions"
                     | "Text"
                     | "Graphics"
+                    | "Media Browser"
                     | "Effects"
                     | "Metadata"
                     | "Info"

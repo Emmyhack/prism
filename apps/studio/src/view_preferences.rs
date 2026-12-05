@@ -86,8 +86,17 @@ impl ViewPreferences {
             .contains(&self.inspector_tab.as_str())
             || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
             || ![
-                "Media", "Markers", "Captions", "Text", "Graphics", "Effects", "Metadata", "Info",
-                "History", "Jobs",
+                "Media",
+                "Markers",
+                "Captions",
+                "Text",
+                "Graphics",
+                "Media Browser",
+                "Effects",
+                "Metadata",
+                "Info",
+                "History",
+                "Jobs",
             ]
             .contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
@@ -277,8 +286,17 @@ mod tests {
         }
         // Keep in step with the Project group's tabs.
         for tab in [
-            "Media", "Markers", "Captions", "Text", "Graphics", "Effects", "Metadata", "Info",
-            "History", "Jobs",
+            "Media",
+            "Markers",
+            "Captions",
+            "Text",
+            "Graphics",
+            "Media Browser",
+            "Effects",
+            "Metadata",
+            "Info",
+            "History",
+            "Jobs",
         ] {
             ViewPreferences {
                 browser_tab: tab.into(),

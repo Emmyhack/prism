@@ -106,3 +106,11 @@ The Markers panel edits comments on sequence and source clip markers.
 Clearing the field removes the comment. Edits are undoable and saved with
 the project in schema v32. Scripts can set comments and read them in
 marker snapshots.
+
+### Media Browser
+
+Window › Media Browser opens a file-system browser. Open Folder, Up, and
+the path field navigate folders and mounted drives. Filter by filename or
+show media only, and choose List or Grid. Double-click a folder to open
+it, double-click a file to import it, or select several files and choose
+Import Selected. Directory reads run in the background.

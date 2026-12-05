@@ -3,6 +3,7 @@ use super::*;
 pub(super) struct NativeExportRuntime {
     pub(super) project: RefCell<Option<Project>>,
     pub(super) project_path: RefCell<Option<PathBuf>>,
+    pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
     pub(super) worker: RefCell<Option<ExportWorker>>,
     pub(super) queued_export: RefCell<Option<(Project, ExportPreset, prism_export::CaptionExport)>>,
@@ -83,6 +84,7 @@ impl NativeExportRuntime {
         Self {
             project: RefCell::new(project),
             project_path: RefCell::new(project_path),
+            media_browser: RefCell::new(super::media_browser::MediaBrowser::new()),
             controller: RefCell::new(ExportController::new()),
             worker: RefCell::new(None),
             queued_export: RefCell::new(None),
@@ -713,19 +715,21 @@ impl NativeExportRuntime {
     pub(super) fn import_media(&self, ui: &PrismStudio) -> Result<(), String> {
         let Some(paths) = rfd::FileDialog::new()
             .set_title("Import Media")
-            .add_filter(
-                "Video and audio",
-                &["mp4", "mov", "m4v", "mkv", "avi", "webm", "mpeg", "mpg"],
-            )
-            .add_filter(
-                "Audio",
-                &["wav", "aif", "aiff", "mp3", "m4a", "aac", "flac", "ogg"],
-            )
+            .add_filter("Video and audio", super::media_browser::VIDEO_EXTENSIONS)
+            .add_filter("Audio", super::media_browser::AUDIO_EXTENSIONS)
             .pick_files()
         else {
             return Ok(());
         };
-        self.import_paths(ui, &paths, |name| {
+        self.import_selected_paths(ui, &paths)
+    }
+
+    pub(super) fn import_selected_paths(
+        &self,
+        ui: &PrismStudio,
+        paths: &[PathBuf],
+    ) -> Result<(), String> {
+        self.import_paths(ui, paths, |name| {
             rfd::FileDialog::new()
                 .set_title("Save Prism Project")
                 .set_file_name(format!("{name}.prism"))
