@@ -272,8 +272,26 @@ impl NativeExportRuntime {
             | "timeline.slide_left"
             | "timeline.slide_right" => self.precision_edit_frame(ui, command),
             "source.append" => self.append_source(ui),
-            "source.insert" | "source.overwrite" => {
-                self.edit_source(ui, command == "source.overwrite")
+            "source.insert"
+            | "source.overwrite"
+            | "source.insert_video"
+            | "source.overwrite_video"
+            | "source.insert_audio"
+            | "source.overwrite_audio" => {
+                let stream = if command.ends_with("_video") {
+                    Some(TrackKind::Video)
+                } else if command.ends_with("_audio") {
+                    Some(TrackKind::Audio)
+                } else {
+                    None
+                };
+                self.edit_source(
+                    ui,
+                    SourceEditMode {
+                        overwrite: command.starts_with("source.overwrite"),
+                        stream,
+                    },
+                )
             }
             "media.assign_proxy" => self.assign_proxy(ui),
             "media.relink_source" => self.relink_source(ui),

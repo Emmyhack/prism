@@ -363,14 +363,14 @@ impl Studio {
                 28.0,
                 "Insert",
                 "insert",
-                "Insert at the playhead on the targeted tracks · Comma",
+                "Insert at the playhead · Comma. Right-click for video or audio only.",
                 "source.insert",
             ),
             (
                 28.0,
                 "Overwrite",
                 "overwrite",
-                "Overwrite at the playhead on the targeted tracks · Period",
+                "Overwrite at the playhead · Period. Right-click for video or audio only.",
                 "source.overwrite",
             ),
             (
@@ -391,19 +391,29 @@ impl Studio {
             let slot = Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(width, 28.0));
             x += width + 2.0;
             let play = index == 3;
-            if Action::new(label)
+            let button = Action::new(label)
                 .icon_only(icon)
                 .hint(hint)
                 .quiet()
                 .active(play && playing)
                 .enabled(ready)
-                .show_at(ui, &self.icons, slot)
-                .clicked()
-            {
+                .show_at(ui, &self.icons, slot);
+            if button.clicked() {
                 if play {
                     self.ui.set_focused_panel("upper".into());
                 }
                 self.ui.invoke_command_invoked(command.into());
+            }
+            if ready && matches!(command, "source.insert" | "source.overwrite") {
+                button.context_menu(|ui| {
+                    for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
+                        if ui.button(format!("{label} {stream}")).clicked() {
+                            self.ui
+                                .invoke_command_invoked(format!("{command}_{suffix}").into());
+                            ui.close();
+                        }
+                    }
+                });
             }
         }
     }

@@ -149,6 +149,60 @@ fn linked_duplicate_slip_and_range_keep_the_group() -> Result<(), Box<dyn std::e
 }
 
 #[test]
+fn source_edits_can_place_one_stream_without_a_link() -> Result<(), Box<dyn std::error::Error>> {
+    use prism_project::TrackKind;
+
+    let project = linked_project()?;
+    let media = *project.media.keys().next().ok_or("missing media")?;
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("missing sequence")?;
+    for stream in [TrackKind::Video, TrackKind::Audio] {
+        for overwrite in [false, true] {
+            let commands = super::source_edit_commands(
+                &project,
+                media,
+                s(0),
+                s(1),
+                s(5),
+                super::SourceEditMode {
+                    overwrite,
+                    stream: Some(stream),
+                },
+                &[],
+            )?;
+            let placements = match commands.as_slice() {
+                [
+                    Command::OverwriteEdit {
+                        placements,
+                        link_id: None,
+                        ..
+                    },
+                ] if overwrite => placements,
+                [
+                    Command::InsertEdit {
+                        placements,
+                        link_id: None,
+                        ..
+                    },
+                ] if !overwrite => placements,
+                _ => return Err("expected one unlinked edit".into()),
+            };
+            let track = sequence
+                .tracks
+                .iter()
+                .find(|track| track.kind == stream)
+                .ok_or("missing destination")?;
+            assert_eq!(placements.len(), 1);
+            assert_eq!(placements[0].track_id, track.id);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::error::Error>> {
     let mut project = linked_project()?;
     let media_id = *project.media.keys().next().ok_or("missing media")?;
@@ -170,7 +224,7 @@ fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::err
         RationalTime::ZERO,
         s(1),
         s(4),
-        false,
+        false.into(),
         &[],
     )?;
     assert!(matches!(insert.as_slice(), [Command::InsertEdit { .. }]));
@@ -189,7 +243,7 @@ fn source_edits_use_engine_insert_and_overwrite() -> Result<(), Box<dyn std::err
         RationalTime::ZERO,
         RationalTime::new(1, 2)?,
         RationalTime::new(11, 2)?,
-        true,
+        true.into(),
         &[],
     )?;
     assert!(matches!(
