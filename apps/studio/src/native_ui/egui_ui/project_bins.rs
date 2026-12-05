@@ -1,6 +1,8 @@
-use super::Studio;
+use super::{Studio, widgets::Action};
 use egui::{Id, Key, Rect, Ui};
 use prism_core::ProjectId;
+
+const BIN_DIALOG: &str = "project-edit-bin";
 
 #[derive(Clone)]
 struct BinDraft {
@@ -27,6 +29,53 @@ impl BinAction {
 }
 
 impl Studio {
+    pub(super) fn project_new_item(&self, ui: &mut Ui, rect: Rect) {
+        let project = self.runtime.project.borrow();
+        let project_id = project.as_ref().map(|project| project.id);
+        let has_sequence = project
+            .as_ref()
+            .is_some_and(|project| !project.sequences.is_empty());
+        drop(project);
+        let button = Action::new("New Item")
+            .icon_only("new-project")
+            .hint("New Item")
+            .quiet()
+            .enabled(project_id.is_some())
+            .show_at(ui, &self.icons, rect);
+        egui::Popup::menu(&button).show(|ui| {
+            if let Some(project) = project_id
+                && ui.button("New Bin…").clicked()
+            {
+                let parent = self
+                    .runtime
+                    .active_media_bin
+                    .borrow()
+                    .clone()
+                    .filter(|path| !path.is_empty());
+                ui.data_mut(|data| {
+                    data.insert_temp(
+                        Id::new(BIN_DIALOG),
+                        BinDraft {
+                            project,
+                            action: BinAction::Create(parent),
+                            name: String::new(),
+                        },
+                    )
+                });
+                ui.close();
+            }
+            for (label, command) in [("Title", "timeline.add_title"), ("Caption", "caption.add")] {
+                if ui
+                    .add_enabled(has_sequence, egui::Button::new(label))
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+        });
+    }
+
     pub(super) fn project_bins_button(&self, ui: &mut Ui, rect: Rect) {
         let project = self
             .runtime
@@ -34,7 +83,7 @@ impl Studio {
             .borrow()
             .as_ref()
             .map(|project| project.id);
-        let id = Id::new("project-edit-bin");
+        let id = Id::new(BIN_DIALOG);
         let active = self.runtime.active_media_bin.borrow().clone();
         let label = match active.as_deref() {
             Some("") => "Root",

@@ -123,10 +123,11 @@ thumbnail within the panel to arrange it, or drag it onto the timeline
 to edit. Studio remembers the view and each bin’s arrangement for the
 current session.
 
-Choose Bins › New Bin in the Project panel to create a folder. Creating a
-bin while viewing another bin nests it there. Switch between All Media,
-Project Root, and named bins from the same menu. Right-click media and
-choose Move to Bin to organize it.
+The Project footer’s New Item menu creates a bin, title or caption. Titles
+and captions start at the sequence playhead. You can also create a folder
+from Bins › New Bin. Creating a bin while viewing another bin nests it
+there. Use the Bins menu to switch between All Media, Project Root, and
+named bins. Right-click media and choose Move to Bin to organize it.
 
 Rename Bin updates nested folders and media assignments. Remove Bin
 returns media to the parent folder or project root. Bin edits are undoable

@@ -384,7 +384,7 @@ impl Studio {
         }
     }
 
-    /// Find in Timeline and Import at the right of the Media footer.
+    /// Project media and creation controls.
     fn media_footer(&self, ui: &mut Ui, footer: Rect) {
         let bins = Rect::from_min_size(
             pos2(footer.right() - 140.0, footer.top() + 4.0),
@@ -398,6 +398,7 @@ impl Studio {
                 vec2(28.0, 28.0),
             )
         };
+        self.project_new_item(ui, slot(170.0));
         if Action::new("Find in Timeline")
             .icon_only("search")
             .hint(format!("Find in Timeline: cycle this source's {uses} uses"))
