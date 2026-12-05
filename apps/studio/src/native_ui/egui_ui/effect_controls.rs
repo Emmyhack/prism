@@ -127,7 +127,7 @@ impl Studio {
         );
         if reset {
             self.ui
-                .invoke_command_invoked("timeline.reset_transform".into());
+                .invoke_command_invoked("timeline.reset_motion".into());
         }
         if open {
             row(ui, "Position", |ui| {
@@ -207,7 +207,19 @@ impl Studio {
 
     fn opacity_and_crop(&self, ui: &mut Ui, enabled: bool) {
         const APPLY: &str = "timeline.apply_transform";
-        if section(ui, &self.icons, "Opacity", &Open::Local(true), true, None).0 {
+        let (open, reset) = section(
+            ui,
+            &self.icons,
+            "Opacity",
+            &Open::Local(true),
+            true,
+            Some(enabled),
+        );
+        if reset {
+            self.ui
+                .invoke_command_invoked("timeline.reset_opacity".into());
+        }
+        if open {
             row(ui, "Opacity", |ui| {
                 bind!(
                     self,
@@ -219,7 +231,18 @@ impl Studio {
                 );
             });
         }
-        if section(ui, &self.icons, "Crop", &Open::Local(false), true, None).0 {
+        let (open, reset) = section(
+            ui,
+            &self.icons,
+            "Crop",
+            &Open::Local(false),
+            true,
+            Some(enabled),
+        );
+        if reset {
+            self.ui.invoke_command_invoked("timeline.reset_crop".into());
+        }
+        if open {
             row(ui, "Left / Top", |ui| {
                 bind!(
                     self,

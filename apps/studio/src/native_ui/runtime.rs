@@ -271,6 +271,9 @@ impl NativeExportRuntime {
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
             }
+            "timeline.reset_motion" | "timeline.reset_opacity" | "timeline.reset_crop" => {
+                self.reset_transform_section(ui, command)
+            }
             "timeline.set_keyframe" => self.edit_keyframe(ui, false),
             "timeline.delete_keyframe" => self.edit_keyframe(ui, true),
             "timeline.move_left"

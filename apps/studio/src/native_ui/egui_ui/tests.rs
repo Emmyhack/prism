@@ -463,7 +463,7 @@ fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult 
     click(&mut screen, &studio, 695.0, 195.0)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
-        Some("timeline.reset_transform")
+        Some("timeline.reset_motion")
     );
 
     // The Title section tab.

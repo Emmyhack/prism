@@ -176,7 +176,7 @@ impl NativeExportRuntime {
             let commands = {
                 let project = self.project.borrow();
                 let project = project.as_ref().ok_or("Open a project first")?;
-                super::selection::transform_commands(project, &group, transform)?
+                super::selection::transform_commands(project, &group, |_| transform)?
             };
             let label = format!("Change {} clip transforms", commands.len());
             return self.commit_commands(ui, commands, &label);
@@ -216,6 +216,46 @@ impl NativeExportRuntime {
                 "Change clip transform"
             },
         )
+    }
+
+    pub(super) fn reset_transform_section(
+        &self,
+        ui: &PrismStudio,
+        section: &str,
+    ) -> Result<(), String> {
+        let (label, reset): (&str, fn(ClipTransform) -> ClipTransform) = match section {
+            "timeline.reset_motion" => ("Reset Motion", |transform| ClipTransform {
+                opacity: transform.opacity,
+                crop_left: transform.crop_left,
+                crop_top: transform.crop_top,
+                crop_right: transform.crop_right,
+                crop_bottom: transform.crop_bottom,
+                ..ClipTransform::default()
+            }),
+            "timeline.reset_opacity" => ("Reset Opacity", |transform| ClipTransform {
+                opacity: ClipTransform::default().opacity,
+                ..transform
+            }),
+            "timeline.reset_crop" => ("Reset Crop", |transform| ClipTransform {
+                crop_left: 0.0,
+                crop_top: 0.0,
+                crop_right: 0.0,
+                crop_bottom: 0.0,
+                ..transform
+            }),
+            _ => return Err("Unknown transform section".to_owned()),
+        };
+        let commands = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let clips = super::selection::group_or_clip(
+                project,
+                &ui.get_selected_clips(),
+                ui.get_selected_clip_index(),
+            )?;
+            super::selection::transform_commands(project, &clips, reset)?
+        };
+        self.commit_commands(ui, commands, label)
     }
 
     pub(super) fn edit_keyframe(&self, ui: &PrismStudio, delete: bool) -> Result<(), String> {

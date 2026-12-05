@@ -160,3 +160,9 @@ range at frame granularity without moving the playhead.
 The master stereo meters show left and right levels and peak hold on a
 0 to −60 dBFS scale. Each channel has its own clipping light. Click the
 light to reset that channel.
+
+### Effect Controls resets
+
+Motion, Opacity, and Crop each have their own undoable reset in Effect
+Controls. Each resets its base settings and preserves the other sections
+and the clip’s existing keyframes.
