@@ -215,6 +215,13 @@ impl Studio {
         {
             action("sync");
         }
+        if track.source_patched {
+            painter.circle_filled(
+                pos2(row.left() + 62.0, row.top() + 5.0),
+                2.0,
+                theme::ACCENT_TEXT,
+            );
+        }
         response.context_menu(|ui| self.track_menu(ui, index, track));
     }
 
@@ -414,6 +421,18 @@ impl Studio {
             },
             !track.locked,
             "target",
+        );
+        item(
+            ui,
+            if track.source_patched {
+                "Use Automatic Source Routing"
+            } else if track.audio {
+                "Patch Source Audio Here"
+            } else {
+                "Patch Source Video Here"
+            },
+            track.source_patched || !track.locked,
+            "source-patch",
         );
         item(
             ui,

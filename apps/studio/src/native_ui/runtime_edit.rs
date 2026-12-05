@@ -897,17 +897,35 @@ impl NativeExportRuntime {
 
     /// Toggles whether track `index` is a target. Targets are view state, so
     /// this changes neither the project nor its undo history.
-    fn toggle_track_target(&self, ui: &PrismStudio, index: i32) -> Result<(), String> {
+    fn change_track_routing(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        patch: bool,
+    ) -> Result<(), String> {
         let project = self.project.borrow();
         let track = project
             .as_ref()
             .and_then(|project| project.sequences.values().next())
             .and_then(|sequence| sequence.tracks.get(usize::try_from(index).ok()?))
             .ok_or_else(|| "Track unavailable".to_owned())?;
-        if track.locked {
-            return Err("Unlock the track before targeting it".to_owned());
+        if patch {
+            let mut patches = ui.source_patches();
+            let slot = &mut patches[targeting::patch_slot(track.kind)];
+            if *slot == Some(track.id) {
+                *slot = None;
+            } else if track.locked {
+                return Err("Unlock the track before patching it".to_owned());
+            } else {
+                *slot = Some(track.id);
+            }
+            ui.set_source_patches(patches);
+        } else {
+            if track.locked {
+                return Err("Unlock the track before targeting it".to_owned());
+            }
+            ui.set_track_targets(targeting::toggle(&ui.get_track_targets(), track.id).into());
         }
-        ui.set_track_targets(targeting::toggle(&ui.get_track_targets(), track.id).into());
         targeting::refresh(ui, project.as_ref());
         Ok(())
     }
@@ -919,7 +937,8 @@ impl NativeExportRuntime {
         action: &str,
     ) -> Result<(), String> {
         match action {
-            "target" => return self.toggle_track_target(ui, index),
+            "target" => return self.change_track_routing(ui, index, false),
+            "source-patch" => return self.change_track_routing(ui, index, true),
             "delete" => return self.delete_track(ui, index),
             "add-video" => return self.add_track(ui, TrackKind::Video),
             "add-audio" => return self.add_track(ui, TrackKind::Audio),

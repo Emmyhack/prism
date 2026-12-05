@@ -137,3 +137,12 @@ named bins. Right-click media and choose Move to Bin to organize it.
 Rename Bin updates nested folders and media assignments. Remove Bin
 returns media to the parent folder or project root. Bin edits are undoable
 and save in project schema v33.
+
+
+### Timeline source routing
+
+Right-click an unlocked track header and choose Patch Source Video Here
+or Patch Source Audio Here. Insert and Overwrite send that stream to the
+patched track. A dot marks each explicit patch. Use Automatic Source Routing
+on that track restores normal track targeting for the stream. Patches last
+for the Studio session.

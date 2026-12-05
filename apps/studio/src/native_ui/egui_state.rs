@@ -5,7 +5,7 @@
 
 #[allow(unused_imports)]
 use super::toolkit::{Color, Image, ModelRc, PlatformError, SharedString, Window};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak as RcWeak};
 
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
@@ -27,7 +27,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub asset_id: Option<prism_core::MediaAssetId>, pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub source_path: SharedString, pub proxy_assigned: bool, pub uses: i32, pub log: prism_project::MediaLog }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub source_patched: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct LumaScopeColumn { pub low: f32, pub high: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct PanelTabItem { pub id: SharedString, pub label: SharedString, pub hint: SharedString }
 struct Properties {
@@ -134,6 +134,7 @@ struct Properties {
     tracks: RefCell<ModelRc<TrackItem>>,
     video_track_count: RefCell<i32>,
     track_targets: RefCell<SharedString>,
+    source_patches: Cell<[Option<prism_core::TrackId>; 2]>,
     monitor_height: RefCell<f32>,
     compact_mode: RefCell<bool>,
     layout_preset: RefCell<SharedString>,
@@ -423,6 +424,7 @@ impl PrismStudio {
                 tracks: RefCell::new(Default::default()),
                 video_track_count: RefCell::new(Default::default()),
                 track_targets: RefCell::new(Default::default()),
+                source_patches: Cell::new([None; 2]),
                 monitor_height: RefCell::new(330.0_f32),
                 compact_mode: RefCell::new(false),
                 layout_preset: RefCell::new(SharedString::from("Editing")),
@@ -773,6 +775,8 @@ impl PrismStudio {
     pub fn set_tracks(&self, value: ModelRc<TrackItem>) { *self.0.properties.tracks.borrow_mut() = value; }
     pub fn get_video_track_count(&self) -> i32 { self.0.properties.video_track_count.borrow().clone() }
     pub fn set_video_track_count(&self, value: i32) { *self.0.properties.video_track_count.borrow_mut() = value; }
+    pub(super) fn source_patches(&self) -> [Option<prism_core::TrackId>; 2] { self.0.properties.source_patches.get() }
+    pub(super) fn set_source_patches(&self, patches: [Option<prism_core::TrackId>; 2]) { self.0.properties.source_patches.set(patches); }
     pub fn get_track_targets(&self) -> SharedString { self.0.properties.track_targets.borrow().clone() }
     pub fn set_track_targets(&self, value: SharedString) { *self.0.properties.track_targets.borrow_mut() = value; }
     pub fn get_monitor_height(&self) -> f32 { self.0.properties.monitor_height.borrow().clone() }

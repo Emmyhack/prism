@@ -776,8 +776,7 @@ fn append_source_commands(
     Ok(commands)
 }
 
-/// Native source edits go to the first targeted video/audio track of each kind, else
-/// the first track of that kind, until source patching is available. Plan everything before committing a single transaction.
+/// Plan both source streams before committing a single transaction.
 fn source_edit_commands(
     project: &Project,
     media_id: MediaAssetId,
@@ -866,6 +865,9 @@ fn source_edit_destinations(
                 .iter()
                 .find(|track| track.kind == kind && targets.contains(&track.id))
             {
+                if track.locked {
+                    return Err("Unlock the patched source destination before editing".into());
+                }
                 return Ok(track.id);
             }
             if let Some(track) = sequence.tracks.iter().find(|track| track.kind == kind) {
