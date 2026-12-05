@@ -11,6 +11,26 @@ pub(super) struct EffectDrag {
     pub(super) index: i32,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum EffectCategory {
+    #[default]
+    Video,
+    Audio,
+    Transitions,
+}
+
+impl EffectCategory {
+    fn includes(self, index: i32) -> bool {
+        let audio = usize::try_from(index)
+            .is_ok_and(|index| index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET);
+        match self {
+            Self::Video => index >= 0 && !audio,
+            Self::Audio => audio,
+            Self::Transitions => false,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct MediaLogDraft {
     project_id: prism_core::ProjectId,
@@ -188,7 +208,7 @@ impl Studio {
     }
 
     /// The Effects browser: search, then double-click or Apply to add an
-    /// effect to the selected video clips, as the old `EffectsBrowser`.
+    /// effect to selected clips of the matching track kind.
     pub(super) fn effects_browser(&self, ui: &mut Ui, body: Rect) {
         let bar = Rect::from_min_size(body.min, vec2(body.width(), 40.0));
         let title = Rect::from_min_size(pos2(body.left(), bar.bottom()), vec2(body.width(), 22.0));
@@ -212,11 +232,12 @@ impl Studio {
             self.ui.set_selected_effect(-1);
             self.ui.invoke_effect_search(query.as_str().into());
         }
-        if self.effect_category(ui, title) {
+        let category = self.effect_category(ui, title);
+        if category == EffectCategory::Transitions {
             self.video_transitions(ui, list, &query);
             return;
         }
-        self.effect_catalog_rows(ui, list);
+        self.effect_catalog_rows(ui, list, category);
         let painter = ui.painter().clone();
         let selected = self.ui.get_selected_effect();
         painter.hline(
@@ -231,7 +252,7 @@ impl Studio {
         );
         if Action::new("Apply")
             .primary()
-            .enabled(self.ui.get_has_project() && selected >= 0)
+            .enabled(self.ui.get_has_project() && category.includes(selected))
             .show_at(ui, &self.icons, apply)
             .clicked()
         {
@@ -240,30 +261,42 @@ impl Studio {
         }
     }
 
-    fn effect_category(&self, ui: &mut Ui, rect: Rect) -> bool {
-        let id = ui.id().with("effect-transition-category");
-        let mut transitions = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+    fn effect_category(&self, ui: &mut Ui, rect: Rect) -> EffectCategory {
+        let id = ui.id().with("effect-category");
+        let mut category = ui
+            .data(|data| data.get_temp::<EffectCategory>(id))
+            .unwrap_or_default();
         ui.painter().rect_filled(rect, 0.0, theme::RAISED);
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(rect.shrink2(vec2(6.0, 0.0)))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
-                for (label, state) in [("Video Effects", false), ("Video Transitions", true)] {
-                    let tab = ui.selectable_label(state == transitions, label);
+                for (label, kind) in [
+                    ("Video Effects", EffectCategory::Video),
+                    ("Audio Effects", EffectCategory::Audio),
+                    ("Video Transitions", EffectCategory::Transitions),
+                ] {
+                    let tab = ui.selectable_label(kind == category, label);
                     #[cfg(test)]
-                    if state {
-                        self.probe.borrow_mut().video_transitions_tab = Some(tab.rect);
+                    match kind {
+                        EffectCategory::Video => {}
+                        EffectCategory::Audio => {
+                            self.probe.borrow_mut().audio_effects_tab = Some(tab.rect);
+                        }
+                        EffectCategory::Transitions => {
+                            self.probe.borrow_mut().video_transitions_tab = Some(tab.rect);
+                        }
                     }
-                    if tab.clicked() && state != transitions {
+                    if tab.clicked() && kind != category {
                         self.ui.set_selected_effect(-1);
-                        transitions = state;
-                        ui.data_mut(|data| data.insert_temp(id, state));
+                        category = kind;
+                        ui.data_mut(|data| data.insert_temp(id, kind));
                     }
                 }
             },
         );
-        transitions
+        category
     }
 
     fn video_transitions(&self, ui: &mut Ui, list: Rect, query: &str) {
@@ -328,8 +361,12 @@ impl Studio {
         });
     }
 
-    fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect) {
+    fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect, category: EffectCategory) {
         let catalog = self.ui.get_effect_catalog();
+        let mut visible = catalog
+            .iter()
+            .filter(|item| category.includes(item.index))
+            .peekable();
         let selected = self.ui.get_selected_effect();
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
@@ -337,7 +374,7 @@ impl Studio {
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                if catalog.row_count() == 0 {
+                if visible.peek().is_none() {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
                     empty_state(
@@ -347,7 +384,7 @@ impl Studio {
                         "Try another word, or clear the search.",
                     );
                 }
-                for item in catalog.iter() {
+                for item in visible {
                     let (rect, response) =
                         list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
                     response.dnd_set_drag_payload(EffectDrag { index: item.index });

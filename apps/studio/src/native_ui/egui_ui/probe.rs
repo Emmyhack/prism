@@ -29,6 +29,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(super) video_transitions_tab: Option<Rect>,
     #[cfg(test)]
+    pub(super) audio_effects_tab: Option<Rect>,
+    #[cfg(test)]
     pub(super) dissolve_apply: Option<Rect>,
     #[cfg(test)]
     pub(super) master_clip_lamps: [Option<Rect>; 2],

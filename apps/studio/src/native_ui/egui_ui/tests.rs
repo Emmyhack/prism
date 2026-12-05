@@ -942,11 +942,33 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
         commands.borrow().last().map(String::as_str),
         Some("effect.apply.0")
     );
+    apply_audio_effect_from_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.apply.100")
+    );
     apply_dissolve_from_effects_browser(&mut screen, &studio)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
         Some("timeline.toggle_dissolve")
     );
+    Ok(())
+}
+
+fn apply_audio_effect_from_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    let tab = studio
+        .probe
+        .borrow()
+        .audio_effects_tab
+        .ok_or("missing audio effects tab")?
+        .center();
+    click(screen, studio, tab.x, tab.y - MENU)?;
+    assert_eq!(studio.ui.get_selected_effect(), -1);
+    // The audio row occupies the same slot as the earlier video effect.
+    settle(screen, studio, 40)?;
+    click(screen, studio, 150.0, 491.0)?;
+    click(screen, studio, 150.0, 491.0)?;
+    assert_eq!(studio.ui.get_selected_effect(), 100);
     Ok(())
 }
 
