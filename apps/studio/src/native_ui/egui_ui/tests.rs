@@ -421,6 +421,20 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
     assert!(studio.ui.get_inspector_open());
     assert_eq!(studio.ui.get_inspector_tab().as_str(), "Properties");
     assert_eq!(studio.ui.get_focused_panel().as_str(), "upper");
+
+    studio.ui.set_has_project(true);
+    settle(&mut screen, &studio, 2)?;
+    let edits = studio.probe.borrow().timeline_source_edits.clone();
+    assert_eq!(edits.len(), 2);
+    for button in edits {
+        let center = button.center();
+        click(&mut screen, &studio, center.x, center.y - MENU)?;
+    }
+    assert_eq!(
+        &commands.borrow()[1..],
+        ["source.insert", "source.overwrite"]
+    );
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "timeline");
     Ok(())
 }
 
@@ -463,7 +477,7 @@ fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult 
     click(&mut screen, &studio, 695.0, 195.0)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
-        Some("timeline.reset_transform")
+        Some("timeline.reset_motion")
     );
 
     // The Title section tab.
@@ -942,6 +956,52 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
         commands.borrow().last().map(String::as_str),
         Some("effect.apply.0")
     );
+    apply_audio_effect_from_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.apply.100")
+    );
+    apply_dissolve_from_effects_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("timeline.toggle_dissolve")
+    );
+    Ok(())
+}
+
+fn apply_audio_effect_from_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    let tab = studio
+        .probe
+        .borrow()
+        .audio_effects_tab
+        .ok_or("missing audio effects tab")?
+        .center();
+    click(screen, studio, tab.x, tab.y - MENU)?;
+    assert_eq!(studio.ui.get_selected_effect(), -1);
+    // The audio row occupies the same slot as the earlier video effect.
+    settle(screen, studio, 40)?;
+    click(screen, studio, 150.0, 491.0)?;
+    click(screen, studio, 150.0, 491.0)?;
+    assert_eq!(studio.ui.get_selected_effect(), 100);
+    Ok(())
+}
+
+fn apply_dissolve_from_effects_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    studio.ui.set_selected_has_next(true);
+    let tab = studio
+        .probe
+        .borrow()
+        .video_transitions_tab
+        .ok_or("missing transitions tab")?
+        .center();
+    click(screen, studio, tab.x, tab.y - MENU)?;
+    let apply = studio
+        .probe
+        .borrow()
+        .dissolve_apply
+        .ok_or("missing dissolve action")?
+        .center();
+    click(screen, studio, apply.x, apply.y - MENU)?;
     Ok(())
 }
 

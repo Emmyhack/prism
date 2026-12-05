@@ -20,6 +20,7 @@ pub(crate) struct ViewPreferences {
     pub inspector_section: String,
     pub browser_tab: String,
     pub snapping: bool,
+    pub show_work_area: bool,
     pub guides: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
@@ -45,6 +46,7 @@ impl Default for ViewPreferences {
             inspector_section: "Clip".into(),
             browser_tab: "Media".into(),
             snapping: true,
+            show_work_area: true,
             guides: false,
             program_buttons: None,
             media_sort: 0,
@@ -73,6 +75,7 @@ impl ViewPreferences {
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
             || ![
                 "Properties",
+                "Selection Properties",
                 "Mixer",
                 "History",
                 "Jobs",
@@ -182,6 +185,7 @@ mod tests {
             inspector_tab: "Shortcuts".into(),
             scope_mode: 2,
             monitor_scope: true,
+            show_work_area: false,
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,
@@ -198,6 +202,7 @@ mod tests {
         let legacy = ViewPreferences::load(&path)?.ok_or("legacy preferences were not loaded")?;
         assert_eq!(legacy.keyboard_preset, "Premiere");
         assert!(legacy.program_buttons.is_none());
+        assert!(legacy.show_work_area);
         assert!(
             legacy.targeted_tracks.is_empty(),
             "older files have no targets"
@@ -264,6 +269,7 @@ mod tests {
         // Keep in step with the inspector tabs and sections in `native_ui/egui_ui`.
         for tab in [
             "Properties",
+            "Selection Properties",
             "Mixer",
             "History",
             "Jobs",

@@ -1270,6 +1270,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         inspector_section: ui.get_inspector_section().to_string(),
         browser_tab: ui.get_browser_tab().to_string(),
         snapping: ui.get_snap_enabled(),
+        show_work_area: ui.show_work_area(),
         guides: ui.get_show_safe_guides(),
         program_buttons: ui.get_program_buttons(),
         media_sort: ui.get_media_sort(),
@@ -1319,6 +1320,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
         .into(),
     );
     ui.set_snap_enabled(view.snapping);
+    ui.set_show_work_area(view.show_work_area);
     ui.set_show_safe_guides(view.guides);
     ui.set_program_buttons(view.program_buttons.clone());
     ui.set_media_sort(view.media_sort);

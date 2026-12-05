@@ -105,6 +105,30 @@ fn paint_clip_waveform(painter: &egui::Painter, rect: Rect, clip: &TimelineClipI
     }
 }
 
+fn paint_audio_fades(painter: &egui::Painter, rect: Rect, ratios: [f32; 2]) {
+    let top = rect.top() + 15.0;
+    let bottom = rect.bottom() - 2.0;
+    if top >= bottom {
+        return;
+    }
+    for (ratio, edge, direction) in [
+        (ratios[0], rect.left(), 1.0),
+        (ratios[1], rect.right(), -1.0),
+    ] {
+        if ratio <= 0.0 {
+            continue;
+        }
+        let outer = pos2(edge, bottom);
+        let inner = pos2(edge + direction * ratio * rect.width(), top);
+        painter.add(egui::Shape::convex_polygon(
+            vec![outer, pos2(edge, top), inner],
+            Color32::from_black_alpha(75),
+            Stroke::NONE,
+        ));
+        painter.line_segment([outer, inner], Stroke::new(1.5, CLIP_TEXT));
+    }
+}
+
 impl Studio {
     pub(super) fn lanes(&self, ui: &mut Ui, lanes: Rect, view: View, tracks: &[TrackItem]) {
         let painter = ui.painter().with_clip_rect(lanes);
@@ -414,6 +438,7 @@ impl Studio {
         );
         if clip.audio {
             paint_clip_waveform(&painter, rect, clip);
+            paint_audio_fades(&painter, rect, clip.fade_ratios);
         }
         for flag in clip.markers.iter() {
             if flag.range > 0.0 {
@@ -484,7 +509,79 @@ impl Studio {
         if self.ui.get_selected_clip_index() == index && self.ui.get_active_tool() == "V" {
             self.timeline_keyframes(ui, lanes, rect, index, clip);
         }
+        if clip.audio && self.ui.get_active_tool().as_str() == "V" {
+            self.audio_fade_handles(ui, lanes, rect, index, clip.fade_ratios);
+        }
         response.context_menu(|ui| self.clip_menu(ui, index, clip));
+    }
+
+    fn audio_fade_handles(
+        &self,
+        ui: &mut Ui,
+        lanes: Rect,
+        rect: Rect,
+        index: i32,
+        ratios: [f32; 2],
+    ) {
+        if rect.width() < 32.0 {
+            return;
+        }
+        let painter = ui.painter().with_clip_rect(lanes.intersect(rect));
+        for (out, ratio, edge, sign) in [
+            (false, ratios[0], rect.left(), 1.0),
+            (true, ratios[1], rect.right(), -1.0),
+        ] {
+            let empty = ratio <= 0.0;
+            if empty && self.ui.get_selected_clip_index() != index {
+                continue;
+            }
+            let x = (edge + sign * ratio * rect.width())
+                .clamp(rect.left() + HANDLE + 5.0, rect.right() - HANDLE - 5.0);
+            let y = rect.top() + if out { 22.0 } else { 15.0 };
+            let center = pos2(x, y);
+            let hit = Rect::from_center_size(center, vec2(10.0, 7.0)).intersect(lanes);
+            if !hit.is_positive() {
+                continue;
+            }
+            #[cfg(test)]
+            if empty && !out {
+                self.probe.borrow_mut().empty_fade_in_handle = Some(hit);
+            }
+            let response = ui
+                .interact(hit, ui.id().with(("fade", index, out)), Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+                .on_hover_text(match (empty, out) {
+                    (true, false) => "Drag right to create Fade In",
+                    (true, true) => "Drag left to create Fade Out",
+                    (false, false) => "Drag Fade In",
+                    (false, true) => "Drag Fade Out",
+                });
+            if empty && !response.hovered() && !response.dragged() {
+                painter.circle_stroke(center, 3.0, Stroke::new(1.0, CLIP_TEXT));
+            } else {
+                painter.circle_filled(center, 2.5, CLIP_TEXT);
+            }
+            if let Some(delta) = drag_delta(ui, &response) {
+                let resized = (ratio + sign * delta.x / rect.width())
+                    .clamp(0.0, 1.0 - ratios[usize::from(!out)]);
+                painter.circle_filled(
+                    pos2(edge + sign * resized * rect.width(), y),
+                    3.0,
+                    theme::ACCENT_TEXT,
+                );
+                if response.drag_stopped()
+                    && delta.x.abs() > 2.0
+                    && let Err(error) = self.runtime.change_audio_transition(
+                        &self.ui,
+                        index,
+                        out,
+                        crate::native_ui::mixer::FadeEdit::Resize(resized),
+                    )
+                {
+                    self.ui.set_feedback(error.into());
+                }
+            }
+        }
     }
 
     fn paint_clip_label(

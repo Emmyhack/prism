@@ -27,13 +27,27 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) program_image: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]
+    pub(super) video_transitions_tab: Option<Rect>,
+    #[cfg(test)]
+    pub(super) audio_effects_tab: Option<Rect>,
+    #[cfg(test)]
+    pub(super) dissolve_apply: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_text_editor: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_apply: Option<Rect>,
+    #[cfg(test)]
     pub(super) master_clip_lamps: [Option<Rect>; 2],
     #[cfg(test)]
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]
+    pub(super) timeline_source_edits: Vec<Rect>,
+    #[cfg(test)]
     pub(in crate::native_ui) sequence_in_handle: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) empty_fade_in_handle: Option<Rect>,
     /// Each timeline clip, by its index in `timeline-clips`.
     pub(in crate::native_ui) clips: Vec<Option<Rect>>,
     /// Each track's header row, by its index in `tracks`.

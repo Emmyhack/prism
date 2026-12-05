@@ -15,7 +15,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub stereo_width: f32, pub invert_polarity: bool, pub limiter_db: Option<f32>, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
 #[derive(Clone, Copy, Debug, PartialEq)] pub struct TimelineKeyframe { pub ratio: f32, pub keyframe: prism_project::PropertyKeyframe }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub linked: bool, pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub fade_ratios: [f32; 2], pub linked: bool, pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TextItem { pub kind: SharedString, pub text: SharedString, pub timecode: SharedString, pub ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
@@ -150,6 +150,7 @@ struct Properties {
     playback_resolution: RefCell<super::playback_resolution::PlaybackResolution>,
     active_tool: RefCell<SharedString>,
     snap_enabled: RefCell<bool>,
+    show_work_area: Cell<bool>,
     timeline_zoom: RefCell<f32>,
     timeline_offset: RefCell<f32>,
     can_undo: RefCell<bool>,
@@ -440,6 +441,7 @@ impl PrismStudio {
                 playback_resolution: RefCell::new(super::playback_resolution::PlaybackResolution::Full),
                 active_tool: RefCell::new(SharedString::from("V")),
                 snap_enabled: RefCell::new(true),
+                show_work_area: Cell::new(true),
                 timeline_zoom: RefCell::new(1.0_f32),
                 timeline_offset: RefCell::new(0.0_f32),
                 can_undo: RefCell::new(false),
@@ -808,6 +810,8 @@ impl PrismStudio {
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }
     pub fn get_snap_enabled(&self) -> bool { self.0.properties.snap_enabled.borrow().clone() }
+    pub(super) fn show_work_area(&self) -> bool { self.0.properties.show_work_area.get() }
+    pub(super) fn set_show_work_area(&self, value: bool) { self.0.properties.show_work_area.set(value); }
     pub fn set_snap_enabled(&self, value: bool) { *self.0.properties.snap_enabled.borrow_mut() = value; }
     pub fn get_timeline_zoom(&self) -> f32 { self.0.properties.timeline_zoom.borrow().clone() }
     pub fn set_timeline_zoom(&self, value: f32) { *self.0.properties.timeline_zoom.borrow_mut() = value; }

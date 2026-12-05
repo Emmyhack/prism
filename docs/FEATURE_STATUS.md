@@ -148,15 +148,40 @@ on that track restores normal track targeting for the stream. Patches last
 for the Studio session.
 
 Right-click Insert or Overwrite in the Source monitor for a Video Only or
-Audio Only edit. Single-stream edits use the same destination routing.
+Audio Only edit. The Timeline toolbar also offers Insert and Overwrite,
+including their single-stream menus. All use the same destination routing.
 
 ### Timeline work-area handles
 
 Drag the In or Out handle on the Timeline work-area bar to adjust the marked
-range at frame granularity without moving the playhead.
+range at frame granularity without moving the playhead. Right-click the
+Timeline ruler and toggle Show Work Area to hide or show the bar. The
+setting is saved with the project view, and the marks remain active.
 
 ### Audio Meters
 
 The master stereo meters show left and right levels and peak hold on a
 0 to −60 dBFS scale. Each channel has its own clipping light. Click the
 light to reset that channel.
+
+### Effect Controls resets
+
+Motion, Opacity, and Crop each have their own undoable reset in Effect
+Controls. Each resets its base settings and preserves the other sections
+and the clip’s existing keyframes.
+
+In Motion, enable Link X/Y to scale both axes together. Changing the
+displayed horizontal scale applies the same multiplier to both axes.
+
+### Properties panel
+
+Window › Properties shows controls for the current selection. Video clips
+show Motion, Opacity and Crop, audio clips show fades and gain at the
+playhead. Gain edits set a keyframe there. Titles show text and appearance
+controls. Selecting source media shows its metadata.
+The panel can be saved in a workspace.
+
+### Multiline captions
+
+In Captions, Return adds a line break to the selected caption. Apply saves
+the edit. Line breaks appear in Program and are preserved in SRT export.

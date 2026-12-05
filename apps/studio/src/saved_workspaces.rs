@@ -40,6 +40,7 @@ impl SavedWorkspace {
                 matches!(
                     tab,
                     "Properties"
+                        | "Selection Properties"
                         | "Mixer"
                         | "Colour"
                         | "Scopes"

@@ -512,6 +512,16 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert_eq!(transformed.crop_top, 0.05);
     assert_eq!(transformed.crop_right, 0.15);
     assert_eq!(transformed.crop_bottom, 0.1);
+    exercise_transform_section_resets(&ui, &runtime, &path, transformed)?;
+    ui.set_selected_clip_index(0);
+    runtime.update_inspector(&ui);
+    ui.set_clip_transform_scale_x("1.5".into());
+    runtime.handle("timeline.scale_proportionally", &ui)?;
+    assert_eq!(ui.get_clip_transform_scale_x(), "1.5");
+    assert_eq!(ui.get_clip_transform_scale_y(), "1.6");
+    assert_eq!(ui.get_clip_transform_opacity(), "0.65");
+    runtime.apply_history(&ui, false)?;
+
     runtime.apply_history(&ui, false)?;
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);
@@ -740,7 +750,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         window.draw("MIXER_PLAYING")?;
         Ok(())
     };
-    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
+    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot, &window)?;
     let inspector = (ui.get_inspector_open(), ui.get_inspector_tab());
     ui.set_inspector_open(true);
     ui.set_inspector_tab("Clip Mixer".into());
@@ -749,7 +759,13 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_inspector_tab(inspector.1);
     super::familiarity_tests::exercise(&ui, &runtime, &window)?;
     exercise_project_bins(&ui, &runtime, &window, &path)?;
+    ui.set_inspector_open(true);
+    ui.set_inspector_tab("Selection Properties".into());
     runtime.add_title(&ui)?;
+    assert_eq!(ui.get_inspector_tab(), "Selection Properties");
+    assert_eq!(ui.get_inspector_section(), "Title");
+    window.draw("TITLE_PROPERTIES")?;
+    ui.set_inspector_tab("Properties".into());
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);
     ui.set_title_text("Edited in Studio".into());
@@ -1555,5 +1571,60 @@ fn exercise_project_bins(
     ui.set_media_filter(filter);
     ui.set_browser_tab(browser);
     runtime.show_bin(ui, None);
+    Ok(())
+}
+
+fn exercise_transform_section_resets(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    path: &std::path::Path,
+    original: prism_project::ClipTransform,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let stored = || -> Result<_, Box<dyn std::error::Error>> {
+        Ok(prism_persistence::load(path)?
+            .sequences
+            .values()
+            .next()
+            .and_then(|sequence| sequence.tracks[0].clips.first())
+            .ok_or("missing video clip")?
+            .transform)
+    };
+    let defaults = prism_project::ClipTransform::default();
+    for (command, expected) in [
+        (
+            "timeline.reset_motion",
+            prism_project::ClipTransform {
+                opacity: original.opacity,
+                crop_left: original.crop_left,
+                crop_top: original.crop_top,
+                crop_right: original.crop_right,
+                crop_bottom: original.crop_bottom,
+                ..defaults
+            },
+        ),
+        (
+            "timeline.reset_opacity",
+            prism_project::ClipTransform {
+                opacity: defaults.opacity,
+                ..original
+            },
+        ),
+        (
+            "timeline.reset_crop",
+            prism_project::ClipTransform {
+                crop_left: defaults.crop_left,
+                crop_top: defaults.crop_top,
+                crop_right: defaults.crop_right,
+                crop_bottom: defaults.crop_bottom,
+                ..original
+            },
+        ),
+    ] {
+        ui.set_selected_clip_index(0);
+        runtime.handle(command, ui)?;
+        assert_eq!(stored()?, expected, "{command}");
+        runtime.apply_history(ui, false)?;
+        assert_eq!(stored()?, original);
+    }
     Ok(())
 }

@@ -1,6 +1,7 @@
 //! Mixer checks run inside the offscreen workspace test, which owns the
 //! egui test window.
 
+use super::egui_ui::test_window::TestWindow;
 use super::toolkit::Model;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::Command;
@@ -97,6 +98,7 @@ pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
     while_playing: &dyn Fn() -> TestResult,
+    window: &TestWindow,
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let playhead = runtime.playhead.get();
@@ -203,6 +205,39 @@ pub(super) fn exercise(
         .clip_fades(clip_id);
     assert_eq!(fades.fade_in, RationalTime::new(1, 10)?);
     assert_eq!(fades.fade_out, RationalTime::new(1, 4)?);
+    let row = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing timeline audio clip")?;
+    assert!(row.fade_ratios[0] > 0.0);
+    assert!((row.fade_ratios[1] / row.fade_ratios[0] - 2.5).abs() < 1e-5);
+    let clip_index = i32::try_from(index)?;
+    runtime.change_audio_transition(ui, clip_index, true, super::mixer::FadeEdit::Resize(1.0))?;
+    let resized = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing resized audio clip")?;
+    assert!((resized.fade_ratios[0] - row.fade_ratios[0]).abs() < f32::EPSILON);
+    assert!(resized.fade_ratios[1] > row.fade_ratios[1]);
+    runtime.apply_history(ui, false)?;
+    ui.set_selected_clip_index(clip_index);
+    runtime.handle("timeline.remove_audio_fade_in", ui)?;
+    let remaining = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing timeline audio clip")?;
+    assert!(remaining.fade_ratios[0] <= f32::EPSILON);
+    assert!((remaining.fade_ratios[1] - row.fade_ratios[1]).abs() < f32::EPSILON);
+    create_fade_with_pointer(ui, window, index, remaining.fade_ratios[1])?;
+    runtime.apply_history(ui, false)?;
+    runtime.apply_history(ui, false)?;
+    let restored = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing restored audio clip")?;
+    assert!((restored.fade_ratios[0] - row.fade_ratios[0]).abs() < f32::EPSILON);
+    ui.set_selected_clip_index(i32::try_from(index)?);
+
     runtime.update_inspector(ui);
     assert_eq!(ui.get_clip_fade_out(), "1/4");
     super::effects_ui_tests::audio_effects(ui, runtime, clip_id)?;
@@ -298,6 +333,30 @@ fn exercise_clip_mixer(
     let edited = target(start).ok_or("missing edited clip")?;
     assert!(edited.keyed);
     assert!((edited.gain - 0.5).abs() < f32::EPSILON);
+    {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        let selected = prism_commands::ClipRef {
+            clip_id,
+            track_id: project
+                .sequences
+                .values()
+                .next()
+                .and_then(|sequence| {
+                    sequence
+                        .tracks
+                        .iter()
+                        .find(|track| track.clips.iter().any(|clip| clip.id == clip_id))
+                })
+                .ok_or("missing selected clip track")?
+                .id,
+        };
+        let from_properties = super::clip_mixer::selected_target(project, selected, start)
+            .ok_or("missing selected clip gain")?;
+        assert!(from_properties.keyed);
+        assert!((from_properties.gain - edited.gain).abs() < f32::EPSILON);
+        assert!(super::clip_mixer::selected_target(project, selected, end).is_none());
+    }
     runtime.commit(ui, edited.delete_command(), "Remove clip gain keyframe")?;
     assert!(!target(start).ok_or("missing clip after deletion")?.keyed);
     runtime.apply_history(ui, false)?;
@@ -306,5 +365,34 @@ fn exercise_clip_mixer(
     assert!(
         (target(start).ok_or("missing restored clip")?.gain - original.gain).abs() < f32::EPSILON
     );
+    Ok(())
+}
+
+fn create_fade_with_pointer(
+    ui: &PrismStudio,
+    window: &TestWindow,
+    index: usize,
+    fade_out: f32,
+) -> TestResult {
+    ui.set_active_workspace("EDIT".into());
+    ui.set_active_tool("V".into());
+    window.draw("AUDIO_FADE_HANDLE")?;
+    let probe = window.probe();
+    let handle = probe
+        .empty_fade_in_handle
+        .ok_or("missing empty fade handle")?
+        .center();
+    let clip = probe
+        .clips
+        .get(index)
+        .and_then(|rect| *rect)
+        .ok_or("missing clip bounds")?;
+    window.drag(handle, handle + egui::vec2(clip.width() / 4.0, 0.0))?;
+    let row = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing audio clip after drag")?;
+    assert!(row.fade_ratios[0] > 0.0, "drag creates fade in");
+    assert!((row.fade_ratios[1] - fade_out).abs() < f32::EPSILON);
     Ok(())
 }

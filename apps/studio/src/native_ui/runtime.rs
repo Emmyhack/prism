@@ -251,9 +251,29 @@ impl NativeExportRuntime {
             "project.save_as" => self.save_as(ui),
             "edit.undo" | "edit.redo" => self.apply_history(ui, command == "edit.redo"),
             "timeline.apply_timing" => self.apply_timing(ui),
+            "timeline.audio_fade_in"
+            | "timeline.audio_fade_out"
+            | "timeline.remove_audio_fade_in"
+            | "timeline.remove_audio_fade_out" => {
+                let edit = if command.starts_with("timeline.remove_") {
+                    super::mixer::FadeEdit::Remove
+                } else {
+                    super::mixer::FadeEdit::Apply
+                };
+                self.change_audio_transition(
+                    ui,
+                    ui.get_selected_clip_index(),
+                    command.ends_with("_out"),
+                    edit,
+                )
+            }
             "timeline.apply_fades" => self.apply_clip_fades(ui),
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
+            }
+            "timeline.scale_proportionally" => self.scale_proportionally(ui),
+            "timeline.reset_motion" | "timeline.reset_opacity" | "timeline.reset_crop" => {
+                self.reset_transform_section(ui, command)
             }
             "timeline.set_keyframe" => self.edit_keyframe(ui, false),
             "timeline.delete_keyframe" => self.edit_keyframe(ui, true),
@@ -461,6 +481,10 @@ impl NativeExportRuntime {
             "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
+            "timeline.toggle_work_area" => {
+                ui.set_show_work_area(!ui.show_work_area());
+                Ok(())
+            }
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
                 ui.set_feedback(
@@ -937,6 +961,7 @@ impl NativeExportRuntime {
         ui.set_timeline_zoom(1.0);
         ui.set_timeline_offset(0.0);
         ui.set_snap_enabled(true);
+        ui.set_show_work_area(true);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();

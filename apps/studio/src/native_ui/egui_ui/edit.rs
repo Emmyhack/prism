@@ -75,6 +75,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
         && matches!(
             inspector_tab,
             "Properties"
+                | "Selection Properties"
                 | "Mixer"
                 | "Clip Mixer"
                 | "Colour"
@@ -173,6 +174,13 @@ impl Studio {
                 hint: "Clip gain at the playhead",
             });
         }
+        if upper == "Selection Properties" {
+            tabs.push(Tab {
+                id: "Selection Properties",
+                label: "Properties".into(),
+                hint: "Transform, audio, and text controls for the current selection",
+            });
+        }
         if upper == "Reference" {
             tabs.push(Tab {
                 id: "Reference",
@@ -208,6 +216,7 @@ impl Studio {
         match upper.as_str() {
             "Source" => self.source_monitor(ui, body),
             "Properties" => self.effect_controls(ui, body),
+            "Selection Properties" => self.properties_panel(ui, body),
             "Mixer" => self.mixer(ui, body),
             "Clip Mixer" => self.clip_mixer(ui, body),
             "Scopes" => self.scopes(ui, body),
@@ -405,17 +414,21 @@ impl Studio {
                 self.ui.invoke_command_invoked(command.into());
             }
             if ready && matches!(command, "source.insert" | "source.overwrite") {
-                button.context_menu(|ui| {
-                    for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
-                        if ui.button(format!("{label} {stream}")).clicked() {
-                            self.ui
-                                .invoke_command_invoked(format!("{command}_{suffix}").into());
-                            ui.close();
-                        }
-                    }
-                });
+                self.source_edit_menu(&button, label, command);
             }
         }
+    }
+
+    pub(super) fn source_edit_menu(&self, button: &egui::Response, label: &str, command: &str) {
+        button.context_menu(|ui| {
+            for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
+                if ui.button(format!("{label} {stream}")).clicked() {
+                    self.ui
+                        .invoke_command_invoked(format!("{command}_{suffix}").into());
+                    ui.close();
+                }
+            }
+        });
     }
 
     fn program_group(&self, ui: &mut Ui, rect: Rect) {

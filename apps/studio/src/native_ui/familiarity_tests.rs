@@ -558,6 +558,16 @@ fn sequence_in_out_lift_extract(
     );
     // The Timecode panel's labels: In at 0.25 s, Out at 0.5 s, a quarter
     // second marked.
+    let marks = (runtime.sequence_in.get(), runtime.sequence_out.get());
+    runtime.handle("timeline.toggle_work_area", ui)?;
+    draw(window, "WORK_AREA_HIDDEN");
+    assert!(window.probe().sequence_in_handle.is_none());
+    assert_eq!(
+        (runtime.sequence_in.get(), runtime.sequence_out.get()),
+        marks
+    );
+    assert!(!super::capture_view(ui).show_work_area);
+    runtime.handle("timeline.toggle_work_area", ui)?;
     draw(window, "WORK_AREA");
     let probe = window.probe();
     let (_, view) = probe.lanes.ok_or("missing timeline ruler")?;

@@ -563,8 +563,10 @@ impl NativeExportRuntime {
 
     pub(super) fn show_graphic(&self, ui: &PrismStudio, index: i32) {
         ui.set_selected_title_index(index);
+        if !ui.get_inspector_open() || ui.get_inspector_tab().as_str() != "Selection Properties" {
+            ui.set_inspector_tab("Properties".into());
+        }
         ui.set_inspector_open(true);
-        ui.set_inspector_tab("Properties".into());
         ui.set_inspector_section("Title".into());
         self.update_title_inspector(ui);
     }

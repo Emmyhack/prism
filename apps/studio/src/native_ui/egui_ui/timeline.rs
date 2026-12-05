@@ -137,6 +137,32 @@ impl Studio {
         {
             self.ui.invoke_command_invoked("timeline.fit".into());
         }
+        let source_ready = self.ui.get_has_project() && self.ui.get_source_ready();
+        for (x, label, icon, command) in [
+            (78.0, "Insert", "insert", "source.insert"),
+            (102.0, "Overwrite", "overwrite", "source.overwrite"),
+        ] {
+            let button = Action::new(label)
+                .icon_only(icon)
+                .hint(format!(
+                    "{label} marked source at the playhead. Right-click for video or audio only."
+                ))
+                .quiet()
+                .enabled(source_ready)
+                .show_at(ui, &self.icons, slot(x));
+            #[cfg(test)]
+            self.probe
+                .borrow_mut()
+                .timeline_source_edits
+                .push(button.rect);
+            if button.clicked() {
+                self.ui.set_focused_panel("timeline".into());
+                self.ui.invoke_command_invoked(command.into());
+            }
+            if source_ready {
+                self.source_edit_menu(&button, label, command);
+            }
+        }
         for (index, track) in tracks.iter().enumerate() {
             #[allow(clippy::cast_precision_loss)]
             let top = rect.top() + RULER_H + track.display_row as f32 * ROW_H;
@@ -526,7 +552,17 @@ impl Studio {
                 theme::ACCENT_TEXT,
             );
         }
-        self.work_area(ui, &painter, rect, view);
+        if self.ui.show_work_area() {
+            self.work_area(ui, &painter, rect, view);
+        }
+        response.context_menu(|ui| {
+            let mut visible = self.ui.show_work_area();
+            if ui.checkbox(&mut visible, "Show Work Area").changed() {
+                self.ui
+                    .invoke_command_invoked("timeline.toggle_work_area".into());
+                ui.close();
+            }
+        });
         if self.ruler_markers(ui, &painter, rect, view) {
             return;
         }
