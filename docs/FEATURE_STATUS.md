@@ -173,6 +173,7 @@ displayed horizontal scale applies the same multiplier to both axes.
 ### Properties panel
 
 Window › Properties shows controls for the current selection. Video clips
-show Motion, Opacity and Crop, audio clips show fades, and titles show
-text and appearance controls. Selecting source media shows its metadata.
+show Motion, Opacity and Crop, audio clips show fades and gain at the
+playhead. Gain edits set a keyframe there. Titles show text and appearance
+controls. Selecting source media shows its metadata.
 The panel can be saved in a workspace.

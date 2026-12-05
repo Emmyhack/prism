@@ -333,6 +333,30 @@ fn exercise_clip_mixer(
     let edited = target(start).ok_or("missing edited clip")?;
     assert!(edited.keyed);
     assert!((edited.gain - 0.5).abs() < f32::EPSILON);
+    {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        let selected = prism_commands::ClipRef {
+            clip_id,
+            track_id: project
+                .sequences
+                .values()
+                .next()
+                .and_then(|sequence| {
+                    sequence
+                        .tracks
+                        .iter()
+                        .find(|track| track.clips.iter().any(|clip| clip.id == clip_id))
+                })
+                .ok_or("missing selected clip track")?
+                .id,
+        };
+        let from_properties = super::clip_mixer::selected_target(project, selected, start)
+            .ok_or("missing selected clip gain")?;
+        assert!(from_properties.keyed);
+        assert!((from_properties.gain - edited.gain).abs() < f32::EPSILON);
+        assert!(super::clip_mixer::selected_target(project, selected, end).is_none());
+    }
     runtime.commit(ui, edited.delete_command(), "Remove clip gain keyframe")?;
     assert!(!target(start).ok_or("missing clip after deletion")?.keyed);
     runtime.apply_history(ui, false)?;

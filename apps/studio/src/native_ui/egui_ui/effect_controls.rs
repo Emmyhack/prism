@@ -332,6 +332,7 @@ impl Studio {
         const APPLY: &str = "timeline.apply_fades";
         group_label(ui, "Audio");
         if section(ui, &self.icons, "Volume", &Open::Local(true), true, None).0 {
+            self.selected_clip_gain(ui);
             row(ui, "Fade In", |ui| {
                 bind!(self, ui, get_clip_fade_in, set_clip_fade_in, enabled, APPLY);
             });
