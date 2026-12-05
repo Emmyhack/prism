@@ -520,6 +520,19 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     settle(&mut screen, &studio, 2)?;
     click(&mut screen, &studio, 130.0, 96.0)?;
     assert_eq!(studio.ui.get_program_scope_mode(), 1);
+
+    studio.ui.set_master_clipped_channels([true, true]);
+    settle(&mut screen, &studio, 2)?;
+    let lamp =
+        studio.probe.borrow().master_clip_lamps[0].ok_or("missing left clipping indicator")?;
+    click(
+        &mut screen,
+        &studio,
+        lamp.center().x,
+        lamp.center().y - MENU,
+    )?;
+    assert_eq!(studio.ui.master_clipped_channels(), [false, true]);
+    assert_eq!(studio.ui.get_inspector_tab().as_str(), "Scopes");
     Ok(())
 }
 

@@ -27,6 +27,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) program_image: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]
+    pub(super) master_clip_lamps: [Option<Rect>; 2],
+    #[cfg(test)]
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,

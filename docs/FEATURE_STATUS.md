@@ -154,3 +154,9 @@ Audio Only edit. Single-stream edits use the same destination routing.
 
 Drag the In or Out handle on the Timeline work-area bar to adjust the marked
 range at frame granularity without moving the playhead.
+
+### Audio Meters
+
+The master stereo meters show left and right levels and peak hold on a
+0 to −60 dBFS scale. Each channel has its own clipping light. Click the
+light to reset that channel.

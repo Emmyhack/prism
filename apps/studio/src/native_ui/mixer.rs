@@ -69,6 +69,15 @@ fn track_effect_command(
 /// Bottom of the meter scale.
 const METER_FLOOR_DB: f32 = -60.0;
 
+/// Maps a dBFS value to the shared meter scale.
+pub(super) fn meter_db_position(db: f32) -> f32 {
+    ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).clamp(0.0, 1.0)
+}
+
+fn latch_master_clips(previous: [bool; 2], peaks: [f32; 2]) -> [bool; 2] {
+    std::array::from_fn(|channel| previous[channel] || peaks[channel] >= 1.0)
+}
+
 /// Peak holds for each track and the master bus.
 #[derive(Default)]
 pub(super) struct MeterHolds {
@@ -83,8 +92,7 @@ pub(super) fn meter_position(amplitude: f32) -> f32 {
     if amplitude <= 0.0 || !amplitude.is_finite() {
         return 0.0;
     }
-    let db = 20.0 * amplitude.log10();
-    ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).clamp(0.0, 1.0)
+    meter_db_position(20.0 * amplitude.log10())
 }
 
 /// Linear gain as dB text; silence is "−∞ dB".
@@ -303,9 +311,10 @@ impl NativeExportRuntime {
         ui.set_master_level_right(meter_position(right));
         ui.set_master_hold_left(meter_position(left_held));
         ui.set_master_hold_right(meter_position(right_held));
-        if master_held >= 1.0 {
-            ui.set_master_clipped(true);
-        }
+        ui.set_master_clipped_channels(latch_master_clips(
+            ui.master_clipped_channels(),
+            [left, right],
+        ));
     }
 
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
@@ -489,6 +498,17 @@ mod tests {
         );
         assert!(step_or_parse_gain(3.9, "gain-step", "1")? <= 4.0);
         Ok(())
+    }
+
+    #[test]
+    fn master_clipping_latches_each_channel_independently() {
+        use super::latch_master_clips;
+
+        let left = latch_master_clips([false; 2], [1.0, 0.99]);
+        assert_eq!(left, [true, false]);
+        assert_eq!(latch_master_clips(left, [0.0, 0.0]), left);
+        assert_eq!(latch_master_clips(left, [0.5, 1.1]), [true, true]);
+        assert_eq!(latch_master_clips([false, true], [0.5, 0.0]), [false, true]);
     }
 
     #[test]
