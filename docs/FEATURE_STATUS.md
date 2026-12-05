@@ -180,3 +180,8 @@ show Motion, Opacity and Crop, audio clips show fades and gain at the
 playhead. Gain edits set a keyframe there. Titles show text and appearance
 controls. Selecting source media shows its metadata.
 The panel can be saved in a workspace.
+
+### Multiline captions
+
+In Captions, Return adds a line break to the selected caption. Apply saves
+the edit. Line breaks appear in Program and are preserved in SRT export.

@@ -61,7 +61,7 @@ pub(super) fn exercise(
         "{}",
         ui.get_feedback()
     );
-    draw(window, "CAPTIONS");
+    edit_caption_line_break(ui, runtime, window)?;
 
     // A second caption cannot start inside the first.
     ui.invoke_seek(0.1);
@@ -89,7 +89,7 @@ pub(super) fn exercise(
                 target
                     .titles
                     .iter()
-                    .any(|title| title.text == "Hello there")
+                    .any(|title| title.text == "Hello there\nSecond line")
             })
         };
         assert_eq!(at(RationalTime::new(1, 4)?), Some(true));
@@ -106,7 +106,7 @@ pub(super) fn exercise(
     runtime.export_srt_to(ui, sequence_id, &exported)?;
     assert_eq!(
         std::fs::read_to_string(&exported)?,
-        "1\n00:00:00,000 --> 00:00:00,500\nHello there\n\n"
+        "1\n00:00:00,000 --> 00:00:00,500\nHello there\nSecond line\n\n"
     );
     assert!(runtime.export_srt_to(ui, sequence_id, &exported).is_err());
 
@@ -136,5 +136,33 @@ pub(super) fn exercise(
     assert!(captions(runtime).is_empty());
     ui.set_browser_tab("Media".into());
     let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+fn edit_caption_line_break(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
+    // Applying the initial timing edit refreshes the list and clears selection.
+    ui.set_selected_caption(0);
+    draw(window, "CAPTIONS");
+    let probe = window.probe();
+    let editor = probe
+        .caption_text_editor
+        .ok_or("missing caption text editor")?;
+    window.click(egui::pos2(editor.left() + 12.0, editor.top() + 8.0))?;
+    window.key(egui::Key::End, egui::Modifiers::NONE)?;
+    window.key(egui::Key::Enter, egui::Modifiers::NONE)?;
+    window.type_text("Second line")?;
+    assert_eq!(ui.get_caption_text(), "Hello there\nSecond line");
+    assert_eq!(captions(runtime)[0].2, "Hello there");
+    window.click(
+        probe
+            .caption_apply
+            .ok_or("missing caption Apply button")?
+            .center(),
+    )?;
+    assert_eq!(captions(runtime)[0].2, "Hello there\nSecond line");
     Ok(())
 }

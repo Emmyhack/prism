@@ -33,6 +33,10 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(super) dissolve_apply: Option<Rect>,
     #[cfg(test)]
+    pub(in crate::native_ui) caption_text_editor: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_apply: Option<Rect>,
+    #[cfg(test)]
     pub(super) master_clip_lamps: [Option<Rect>; 2],
     #[cfg(test)]
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,

@@ -59,7 +59,7 @@ impl Studio {
         } else {
             format!("{} captions", captions.row_count())
         };
-        let editor = if selected >= 0 { 98.0 } else { 0.0 };
+        let editor = if selected >= 0 { 124.0 } else { 0.0 };
         let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
         column_header(ui, header, "Caption", "In");
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
@@ -139,17 +139,28 @@ impl Studio {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let width = rect.width();
         let mut apply = false;
-        let edit = plain_field(
-            &mut ui,
-            "caption-text",
-            &self.ui.get_caption_text(),
-            width,
-            "Caption text",
-        );
-        if let Some(text) = edit.text {
+        let mut text = self.ui.get_caption_text().to_string();
+        let caption = self.ui.get_selected_caption();
+        let edit = egui::ScrollArea::vertical()
+            .id_salt(("caption-text-scroll", caption))
+            .max_height(52.0)
+            .show(&mut ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut text)
+                        .id_salt(("caption-text", caption))
+                        .desired_width(width)
+                        .desired_rows(2)
+                        .hint_text("Caption text"),
+                )
+            })
+            .inner;
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_text_editor = Some(edit.rect);
+        }
+        if edit.changed() {
             self.ui.set_caption_text(text.into());
         }
-        apply |= edit.accepted;
         ui.horizontal(|ui| {
             let half = (width - 70.0) / 2.0;
             ui.label(
@@ -186,12 +197,15 @@ impl Studio {
             apply |= edit.accepted;
         });
         ui.horizontal(|ui| {
-            if Action::new("Apply")
+            let button = Action::new("Apply")
                 .primary()
                 .height(26.0)
-                .show(ui, &self.icons)
-                .clicked()
+                .show(ui, &self.icons);
+            #[cfg(test)]
             {
+                self.probe.borrow_mut().caption_apply = Some(button.rect);
+            }
+            if button.clicked() {
                 apply = true;
             }
             if Action::new("Delete")
