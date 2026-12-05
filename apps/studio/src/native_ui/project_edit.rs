@@ -166,6 +166,11 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         })
         .collect::<Vec<super::toolkit::SharedString>>();
     ui.set_media_items(super::toolkit::list(media_items));
+    let linked = project
+        .clip_links()
+        .flat_map(|link| link.clips.iter().copied())
+        .collect::<BTreeSet<_>>();
+    let linked = &linked;
     let timeline_items = project
         .sequences
         .values()
@@ -203,6 +208,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                             .and_then(|name| name.to_str())
                             .unwrap_or("Offline Media");
                         TimelineClipItem {
+                            linked: linked.contains(&clip.id),
                             name: name.into(),
                             source_path: project
                                 .media

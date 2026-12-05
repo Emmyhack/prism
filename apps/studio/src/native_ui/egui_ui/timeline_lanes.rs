@@ -437,15 +437,7 @@ impl Studio {
                 theme::color(flag.color),
             );
         }
-        super::widgets::text_elided(
-            &painter,
-            rect.left() + 5.0,
-            rect.top() + 7.5,
-            &clip.name,
-            theme::font(10.0),
-            CLIP_TEXT,
-            rect.width() - 10.0,
-        );
+        self.paint_clip_label(ui, &painter, rect, clip);
         let body = Rect::from_min_max(
             pos2(rect.left() + HANDLE, rect.top()),
             pos2(
@@ -454,6 +446,11 @@ impl Studio {
             ),
         );
         let response = ui.interact(body, ui.id().with(("clip", index)), Sense::click_and_drag());
+        let response = if clip.linked {
+            response.on_hover_text(format!("{} · Linked clip", clip.name))
+        } else {
+            response
+        };
         self.clip_body(ui, &response, body, rect, index, clip);
         self.effect_drop(ui, lanes.intersect(rect), index, clip);
 
@@ -488,6 +485,41 @@ impl Studio {
             self.timeline_keyframes(ui, lanes, rect, index, clip);
         }
         response.context_menu(|ui| self.clip_menu(ui, index, clip));
+    }
+
+    fn paint_clip_label(
+        &self,
+        ui: &Ui,
+        painter: &egui::Painter,
+        rect: Rect,
+        clip: &TimelineClipItem,
+    ) {
+        let mut reserved = 0.0;
+        if clip.linked
+            && rect.width() >= 24.0
+            && let Some(icon) = self.icons.get(ui.ctx(), "link", 12.0)
+        {
+            let badge = Rect::from_min_size(
+                pos2(rect.right() - 16.0, rect.top() + 2.0),
+                vec2(12.0, 12.0),
+            );
+            painter.image(
+                icon.id(),
+                badge,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                CLIP_TEXT,
+            );
+            reserved = 14.0;
+        }
+        super::widgets::text_elided(
+            painter,
+            rect.left() + 5.0,
+            rect.top() + 7.5,
+            &clip.name,
+            theme::font(10.0),
+            CLIP_TEXT,
+            rect.width() - 10.0 - reserved,
+        );
     }
 
     fn timeline_keyframes(
