@@ -776,6 +776,21 @@ fn append_source_commands(
     Ok(commands)
 }
 
+#[derive(Clone, Copy)]
+struct SourceEditMode {
+    overwrite: bool,
+    stream: Option<TrackKind>,
+}
+
+impl From<bool> for SourceEditMode {
+    fn from(overwrite: bool) -> Self {
+        Self {
+            overwrite,
+            stream: None,
+        }
+    }
+}
+
 /// Plan both source streams before committing a single transaction.
 fn source_edit_commands(
     project: &Project,
@@ -783,7 +798,7 @@ fn source_edit_commands(
     source_start: RationalTime,
     source_duration: RationalTime,
     position: RationalTime,
-    overwrite: bool,
+    mode: SourceEditMode,
     targets: &[TrackId],
 ) -> Result<Vec<Command>, String> {
     let sequence = project
@@ -810,6 +825,13 @@ fn source_edit_commands(
     if !video && !audio {
         return Err("Selected source has no classified streams".into());
     }
+    let (video, audio) = match mode.stream {
+        Some(TrackKind::Video) if !video => return Err("The source has no video stream".into()),
+        Some(TrackKind::Audio) if !audio => return Err("The source has no audio stream".into()),
+        Some(TrackKind::Video) => (true, false),
+        Some(TrackKind::Audio) => (false, true),
+        None => (video, audio),
+    };
     let mut commands = Vec::new();
     let destinations = source_edit_destinations(sequence, video, audio, targets, &mut commands)?;
     let placements: Vec<EditPlacement> = destinations
@@ -823,7 +845,7 @@ fn source_edit_commands(
         })
         .collect();
     let link_id = (placements.len() >= 2).then(LinkId::new);
-    commands.push(if overwrite {
+    commands.push(if mode.overwrite {
         Command::OverwriteEdit {
             sequence_id: sequence.id,
             time: position,

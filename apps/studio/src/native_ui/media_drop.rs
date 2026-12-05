@@ -76,7 +76,7 @@ impl NativeExportRuntime {
                 source_start,
                 source_duration,
                 start,
-                true,
+                true.into(),
                 &targets,
             )?;
             (commands, start, source_duration)

@@ -42,6 +42,48 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    /// Drags a sequence boundary without moving the playhead.
+    pub(super) fn drag_sequence_mark(&self, ui: &PrismStudio, out: bool, ratio: f32) {
+        let length = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next()?.duration().ok());
+        let Some(length) = length.filter(|length| length.is_positive() && ratio.is_finite()) else {
+            return;
+        };
+        let frame = self.frame_duration();
+        let time = if ratio >= 1.0 {
+            length
+        } else {
+            self.quantize_to_frame(length.as_seconds_f64() * f64::from(ratio))
+        };
+        let (min, max, mark) = if out {
+            let min = self
+                .sequence_in
+                .get()
+                .unwrap_or(RationalTime::ZERO)
+                .checked_add(frame)
+                .unwrap_or(length)
+                .min(length);
+            (min, length, &self.sequence_out)
+        } else {
+            let max = self
+                .sequence_out
+                .get()
+                .unwrap_or(length)
+                .checked_sub(frame)
+                .unwrap_or(RationalTime::ZERO)
+                .max(RationalTime::ZERO);
+            (RationalTime::ZERO, max, &self.sequence_in)
+        };
+        let time = time.clamp(min, max);
+        if mark.get() != Some(time) {
+            mark.set(Some(time));
+            self.show_sequence_marks(ui);
+        }
+    }
+
     pub(super) fn clear_sequence_marks(&self, ui: &PrismStudio) {
         self.sequence_in.set(None);
         self.sequence_out.set(None);

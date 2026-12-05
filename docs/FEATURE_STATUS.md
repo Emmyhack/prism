@@ -146,3 +146,11 @@ or Patch Source Audio Here. Insert and Overwrite send that stream to the
 patched track. A dot marks each explicit patch. Use Automatic Source Routing
 on that track restores normal track targeting for the stream. Patches last
 for the Studio session.
+
+Right-click Insert or Overwrite in the Source monitor for a Video Only or
+Audio Only edit. Single-stream edits use the same destination routing.
+
+### Timeline work-area handles
+
+Drag the In or Out handle on the Timeline work-area bar to adjust the marked
+range at frame granularity without moving the playhead.

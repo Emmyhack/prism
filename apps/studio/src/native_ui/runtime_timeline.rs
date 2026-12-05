@@ -906,7 +906,7 @@ impl NativeExportRuntime {
         }
     }
 
-    pub(super) fn edit_source(&self, ui: &PrismStudio, overwrite: bool) -> Result<(), String> {
+    pub(super) fn edit_source(&self, ui: &PrismStudio, mode: SourceEditMode) -> Result<(), String> {
         if !ui.get_source_ready() {
             return Err("Select an available source and mark its range first".into());
         }
@@ -930,7 +930,7 @@ impl NativeExportRuntime {
                 self.source_in.get(),
                 duration,
                 position,
-                overwrite,
+                mode,
                 &project
                     .sequences
                     .values()
@@ -948,7 +948,7 @@ impl NativeExportRuntime {
         self.commit_commands(
             ui,
             commands,
-            if overwrite {
+            if mode.overwrite {
                 "Overwrite source range"
             } else {
                 "Insert source range"

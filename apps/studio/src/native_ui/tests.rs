@@ -228,7 +228,7 @@ fn source_insert_splits_shifts_and_preserves_source_offsets()
         RationalTime::new(1, 2)?,
         RationalTime::new(1, 1)?,
         RationalTime::new(1, 1)?,
-        false,
+        false.into(),
         &[],
     )?;
     let result =
@@ -285,7 +285,7 @@ fn source_insert_splits_shifts_and_preserves_source_offsets()
             RationalTime::ZERO,
             RationalTime::new(1, 1)?,
             RationalTime::new(1, 1)?,
-            false,
+            false.into(),
             &[]
         )
         .is_err()
@@ -322,7 +322,7 @@ fn source_overwrite_preserves_tails_and_later_timing() -> Result<(), Box<dyn std
             RationalTime::ZERO,
             RationalTime::new(duration, 1)?,
             RationalTime::new(position, 1)?,
-            true,
+            true.into(),
             &[],
         )?;
         let result = prism_commands::CommandEngine::execute_transaction(

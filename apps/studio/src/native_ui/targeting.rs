@@ -204,7 +204,7 @@ mod tests {
             RationalTime::ZERO,
             s(1),
             s(5),
-            true,
+            true.into(),
             &patched,
         )?;
         let Some(Command::OverwriteEdit { placements, .. }) = commands.last() else {
@@ -235,7 +235,7 @@ mod tests {
                 RationalTime::ZERO,
                 s(1),
                 s(5),
-                true,
+                true.into(),
                 &patched,
             )
             .is_err()
@@ -253,7 +253,7 @@ mod tests {
             RationalTime::ZERO,
             s(1),
             s(5),
-            true,
+            true.into(),
             &[second],
         )?;
         let Some(Command::OverwriteEdit { placements, .. }) = commands.last() else {
