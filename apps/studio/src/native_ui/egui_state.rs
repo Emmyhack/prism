@@ -8,7 +8,7 @@ use super::toolkit::{Color, Image, ModelRc, PlatformError, SharedString, Window}
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak as RcWeak};
 
-#[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub editor_text: SharedString, pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub comment: SharedString, pub duration: SharedString, pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectCatalogItem { pub index: i32, pub name: SharedString, pub detail: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectParam { pub label: SharedString, pub value: SharedString }

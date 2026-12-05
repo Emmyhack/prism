@@ -184,4 +184,5 @@ The panel can be saved in a workspace.
 ### Multiline captions
 
 In Captions, Return adds a line break to the selected caption. Apply saves
-the edit. Line breaks appear in Program and are preserved in SRT export.
+the edit and keeps the caption selected, even if a timing edit moves it
+to a different row. Line breaks appear in Program and are preserved in SRT export.

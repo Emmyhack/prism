@@ -32,6 +32,7 @@ pub(super) fn caption_items(
         .captions(sequence_id)
         .iter()
         .map(|caption| CaptionItem {
+            editor_text: caption.text.as_str().into(),
             text: caption.text.replace('\n', " / ").into(),
             timecode: display_timecode_at_rate(caption.start, frame_rate).into(),
             start: super::timing_text(caption.start),
@@ -100,10 +101,34 @@ impl NativeExportRuntime {
             "caption.export_srt" => return self.export_srt(ui, sequence_id),
             _ => return Err("Unknown caption action".to_owned()),
         };
+        let edited = match &operation {
+            CaptionCommand::Update { caption, .. } => Some(caption.id),
+            _ => None,
+        };
         self.commit(ui, Command::Caption(operation), label)
             .map_err(|error| error.replace("invalid caption: ", ""))?;
+        if let Some(id) = edited {
+            self.restore_caption_selection(ui, sequence_id, id);
+        }
         ui.set_feedback(feedback.into());
         Ok(())
+    }
+
+    fn restore_caption_selection(&self, ui: &PrismStudio, sequence_id: SequenceId, id: CaptionId) {
+        let project = self.project.borrow();
+        if let Some((index, caption)) = project.as_ref().and_then(|project| {
+            project
+                .captions(sequence_id)
+                .iter()
+                .enumerate()
+                .find(|(_, caption)| caption.id == id)
+        }) && let Ok(index) = i32::try_from(index)
+        {
+            ui.set_selected_caption(index);
+            ui.set_caption_text(caption.text.as_str().into());
+            ui.set_caption_start(super::timing_text(caption.start));
+            ui.set_caption_duration(super::timing_text(caption.duration));
+        }
     }
 
     /// A caption at the playhead, 2 s long or up to the next caption.

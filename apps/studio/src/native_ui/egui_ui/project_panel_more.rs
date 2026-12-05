@@ -81,6 +81,8 @@ impl Studio {
                 for (index, caption) in captions.iter().enumerate() {
                     let index = i32::try_from(index).unwrap_or(-1);
                     let (rect, response) = list_row(ui, 28.0, selected == index);
+                    #[cfg(test)]
+                    self.probe.borrow_mut().caption_rows.push(rect);
                     text_elided(
                         ui.painter(),
                         rect.left() + 10.0,
@@ -99,7 +101,7 @@ impl Studio {
                     );
                     if response.clicked() {
                         self.ui.set_selected_caption(index);
-                        self.ui.set_caption_text(caption.text.clone());
+                        self.ui.set_caption_text(caption.editor_text.clone());
                         self.ui.set_caption_start(caption.start.clone());
                         self.ui.set_caption_duration(caption.duration.clone());
                         self.ui.invoke_seek(caption.ratio);

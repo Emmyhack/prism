@@ -128,6 +128,15 @@ pub(super) fn exercise(
             .map(|row| row.text.to_string()),
         Some("Two / lines".to_owned())
     );
+    draw(window, "IMPORTED_CAPTIONS");
+    let row = window
+        .probe()
+        .caption_rows
+        .get(1)
+        .copied()
+        .ok_or("missing imported caption row")?;
+    window.click(row.center())?;
+    assert_eq!(ui.get_caption_text(), "Two\nlines");
 
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
@@ -144,8 +153,7 @@ fn edit_caption_line_break(
     runtime: &NativeExportRuntime,
     window: &TestWindow,
 ) -> TestResult {
-    // Applying the initial timing edit refreshes the list and clears selection.
-    ui.set_selected_caption(0);
+    assert_eq!(ui.get_selected_caption(), 0);
     draw(window, "CAPTIONS");
     let probe = window.probe();
     let editor = probe
@@ -164,5 +172,6 @@ fn edit_caption_line_break(
             .center(),
     )?;
     assert_eq!(captions(runtime)[0].2, "Hello there\nSecond line");
+    assert_eq!(ui.get_selected_caption(), 0);
     Ok(())
 }
