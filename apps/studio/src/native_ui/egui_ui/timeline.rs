@@ -552,7 +552,17 @@ impl Studio {
                 theme::ACCENT_TEXT,
             );
         }
-        self.work_area(ui, &painter, rect, view);
+        if self.ui.show_work_area() {
+            self.work_area(ui, &painter, rect, view);
+        }
+        response.context_menu(|ui| {
+            let mut visible = self.ui.show_work_area();
+            if ui.checkbox(&mut visible, "Show Work Area").changed() {
+                self.ui
+                    .invoke_command_invoked("timeline.toggle_work_area".into());
+                ui.close();
+            }
+        });
         if self.ruler_markers(ui, &painter, rect, view) {
             return;
         }

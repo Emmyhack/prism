@@ -154,7 +154,9 @@ including their single-stream menus. All use the same destination routing.
 ### Timeline work-area handles
 
 Drag the In or Out handle on the Timeline work-area bar to adjust the marked
-range at frame granularity without moving the playhead.
+range at frame granularity without moving the playhead. Right-click the
+Timeline ruler and toggle Show Work Area to hide or show the bar. The
+setting is saved with the project view, and the marks remain active.
 
 ### Audio Meters
 

@@ -481,6 +481,10 @@ impl NativeExportRuntime {
             "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
+            "timeline.toggle_work_area" => {
+                ui.set_show_work_area(!ui.show_work_area());
+                Ok(())
+            }
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
                 ui.set_feedback(
@@ -957,6 +961,7 @@ impl NativeExportRuntime {
         ui.set_timeline_zoom(1.0);
         ui.set_timeline_offset(0.0);
         ui.set_snap_enabled(true);
+        ui.set_show_work_area(true);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();

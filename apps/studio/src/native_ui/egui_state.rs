@@ -150,6 +150,7 @@ struct Properties {
     playback_resolution: RefCell<super::playback_resolution::PlaybackResolution>,
     active_tool: RefCell<SharedString>,
     snap_enabled: RefCell<bool>,
+    show_work_area: Cell<bool>,
     timeline_zoom: RefCell<f32>,
     timeline_offset: RefCell<f32>,
     can_undo: RefCell<bool>,
@@ -440,6 +441,7 @@ impl PrismStudio {
                 playback_resolution: RefCell::new(super::playback_resolution::PlaybackResolution::Full),
                 active_tool: RefCell::new(SharedString::from("V")),
                 snap_enabled: RefCell::new(true),
+                show_work_area: Cell::new(true),
                 timeline_zoom: RefCell::new(1.0_f32),
                 timeline_offset: RefCell::new(0.0_f32),
                 can_undo: RefCell::new(false),
@@ -808,6 +810,8 @@ impl PrismStudio {
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }
     pub fn get_snap_enabled(&self) -> bool { self.0.properties.snap_enabled.borrow().clone() }
+    pub(super) fn show_work_area(&self) -> bool { self.0.properties.show_work_area.get() }
+    pub(super) fn set_show_work_area(&self, value: bool) { self.0.properties.show_work_area.set(value); }
     pub fn set_snap_enabled(&self, value: bool) { *self.0.properties.snap_enabled.borrow_mut() = value; }
     pub fn get_timeline_zoom(&self) -> f32 { self.0.properties.timeline_zoom.borrow().clone() }
     pub fn set_timeline_zoom(&self, value: f32) { *self.0.properties.timeline_zoom.borrow_mut() = value; }
