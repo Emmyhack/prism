@@ -62,20 +62,7 @@ impl Studio {
         let editor = if selected >= 0 { 124.0 } else { 0.0 };
         let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
         column_header(ui, header, "Caption", "In");
-        let slot = Rect::from_min_size(
-            pos2(header.left() + 70.0, header.top()),
-            vec2(126.0, header.height()),
-        );
-        if Action::new("Show in Program")
-            .active(self.ui.show_program_captions())
-            .hint("Toggle caption visibility in the Program monitor")
-            .quiet()
-            .show_at(ui, &self.icons, slot)
-            .clicked()
-        {
-            self.ui
-                .invoke_command_invoked("caption.toggle_program".into());
-        }
+        self.caption_display_controls(ui, header);
         let jump = ui.data_mut(|data| data.remove_temp::<i32>(egui::Id::new("caption-scroll-to")));
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
@@ -148,6 +135,46 @@ impl Studio {
             self.caption_editor(ui, editor_rect.shrink(6.0));
         }
         self.caption_footer(ui, footer, captions.row_count() > 0);
+    }
+
+    fn caption_display_controls(&self, ui: &mut Ui, header: Rect) {
+        use prism_export::CaptionSize;
+
+        let slot = |x, width| {
+            Rect::from_min_size(
+                pos2(header.left() + x, header.top()),
+                vec2(width, header.height()),
+            )
+        };
+        if Action::new("Show in Program")
+            .active(self.ui.show_program_captions())
+            .hint("Toggle caption visibility in the Program monitor")
+            .quiet()
+            .show_at(ui, &self.icons, slot(57.0, 112.0))
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("caption.toggle_program".into());
+        }
+        let button = Action::new("Size")
+            .quiet()
+            .hint("Caption size in Program and burn-in export")
+            .show_at(ui, &self.icons, slot(172.0, 50.0));
+        egui::Popup::menu(&button).show(|ui| {
+            for (size, label, command) in [
+                (CaptionSize::Small, "Small", "caption.size_small"),
+                (CaptionSize::Standard, "Standard", "caption.size_standard"),
+                (CaptionSize::Large, "Large", "caption.size_large"),
+            ] {
+                if ui
+                    .selectable_label(self.ui.caption_size() == size, label)
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+        });
     }
 
     fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {

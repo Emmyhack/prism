@@ -9,6 +9,19 @@ use prism_render::{CpuFrame, render_titles};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+/// Relative caption text size in preview and burn-in.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(u8)]
+pub enum CaptionSize {
+    /// Four percent of the frame height.
+    Small = 0,
+    /// Five percent of the frame height.
+    #[default]
+    Standard = 1,
+    /// Seven percent of the frame height.
+    Large = 2,
+}
+
 /// How an export carries the sequence's captions.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CaptionExport {
@@ -16,6 +29,8 @@ pub struct CaptionExport {
     pub burn_in: bool,
     /// Write the captions as an `.srt` file beside the video.
     pub sidecar: bool,
+    /// Text size for burned-in captions.
+    pub size: CaptionSize,
 }
 
 /// Where the sidecar for `output` goes: the same name with `.srt`.
@@ -53,22 +68,30 @@ pub(super) fn write_sidecar(captions: &[Caption], output: &Path) -> Result<PathB
     Ok(path)
 }
 
-/// Caption text height as a share of the frame height.
-const TEXT_HEIGHT: f32 = 0.05;
-
 /// The title a caption is drawn as: white bold text on a translucent black
 /// box, centred at the bottom of the title-safe area, sized to the frame,
 /// shown for the caption's own time window. Export burns captions in with it
 /// and Studio's Program preview draws them with it, so both match.
 #[must_use]
 pub fn caption_title(caption: &Caption, frame_height: usize) -> Title {
+    caption_title_with_size(caption, frame_height, CaptionSize::Standard)
+}
+
+/// Builds the shared caption overlay at the chosen relative text size.
+#[must_use]
+pub fn caption_title_with_size(caption: &Caption, frame_height: usize, size: CaptionSize) -> Title {
+    let share = match size {
+        CaptionSize::Small => 0.04,
+        CaptionSize::Standard => 0.05,
+        CaptionSize::Large => 0.07,
+    };
     #[allow(clippy::cast_precision_loss)]
     let height = frame_height as f32;
     Title {
         id: TitleId::new(),
         text: caption.text.clone(),
         font_family: "Inter".to_owned(),
-        font_size: (height * TEXT_HEIGHT).max(12.0),
+        font_size: (height * share).max(12.0),
         font_weight: TitleFontWeight::Bold,
         alignment: TitleAlignment::Center,
         fill: RgbaColor {
@@ -94,10 +117,11 @@ pub(super) fn caption_layer(
     caption: &Caption,
     width: usize,
     height: usize,
+    size: CaptionSize,
 ) -> Result<CpuFrame, ExportError> {
     let mut frame =
         CpuFrame::transparent(width, height).map_err(|_| ExportError::InvalidVideoSettings)?;
-    let title = caption_title(caption, height);
+    let title = caption_title_with_size(caption, height, size);
     render_titles(&mut frame, std::slice::from_ref(&title), caption.start)?;
     Ok(frame)
 }
@@ -126,12 +150,16 @@ mod tests {
 
     #[test]
     fn captions_sit_in_the_lower_part_of_the_frame() -> Result<(), Box<dyn std::error::Error>> {
-        let frame = caption_layer(&caption("Hello there"), 320, 180)?;
+        let frame = caption_layer(&caption("Hello there"), 320, 180, CaptionSize::Standard)?;
         let rows = drawn_rows(&frame);
         let first = rows.first().copied().ok_or("nothing drawn")?;
         assert!(first > 180 * 2 / 3, "starts in the lower third: {first}");
-        let two = caption_layer(&caption("Hello\nthere"), 320, 180)?;
+        let two = caption_layer(&caption("Hello\nthere"), 320, 180, CaptionSize::Standard)?;
         assert!(drawn_rows(&two).len() > rows.len(), "two lines are taller");
+        let small = caption_layer(&caption("Hello"), 640, 480, CaptionSize::Small)?;
+        let large = caption_layer(&caption("Hello"), 640, 480, CaptionSize::Large)?;
+        assert!(drawn_rows(&large).len() > drawn_rows(&small).len());
+
         Ok(())
     }
 }

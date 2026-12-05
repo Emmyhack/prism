@@ -462,6 +462,16 @@ impl NativeExportRuntime {
                 self.seek_time(ui, self.playhead.get());
                 Ok(())
             }
+            "caption.size_small" | "caption.size_standard" | "caption.size_large" => {
+                let size = match command {
+                    "caption.size_small" => prism_export::CaptionSize::Small,
+                    "caption.size_large" => prism_export::CaptionSize::Large,
+                    _ => prism_export::CaptionSize::Standard,
+                };
+                ui.set_caption_size(size as u8);
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
@@ -718,6 +728,7 @@ impl NativeExportRuntime {
         let captions = prism_export::CaptionExport {
             burn_in: ui.get_export_burn_captions(),
             sidecar: ui.get_export_caption_sidecar(),
+            size: ui.caption_size(),
         };
         if captions.sidecar && prism_export::sidecar_path(&output).exists() {
             return Err(format!(
@@ -968,6 +979,7 @@ impl NativeExportRuntime {
         ui.set_snap_enabled(true);
         ui.set_show_work_area(true);
         ui.set_show_program_captions(true);
+        ui.set_caption_size(prism_export::CaptionSize::Standard as u8);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();
@@ -1390,7 +1402,7 @@ impl NativeExportRuntime {
                 s,
                 time,
                 resolution,
-                ui.show_program_captions(),
+                ui.show_program_captions().then(|| ui.caption_size()),
                 |asset| {
                     let proxy_is_available = self.proxy_is_available(asset);
                     PathBuf::from(if self.use_proxy.get() && proxy_is_available {

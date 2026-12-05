@@ -201,3 +201,6 @@ half is selected for editing. Undo joins the halves back together.
 Right-click a caption and choose Merge with Next to join two touching
 segments. Different texts are joined with a line break. Identical text
 appears once. Undo restores both segments.
+
+The Captions panel’s Size menu offers Small, Standard, and Large for Program
+and burned-in exports. The selection saves with the project view.

@@ -22,6 +22,7 @@ pub(crate) struct ViewPreferences {
     pub snapping: bool,
     pub show_work_area: bool,
     pub show_program_captions: bool,
+    pub caption_size: u8,
     pub guides: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
@@ -49,6 +50,7 @@ impl Default for ViewPreferences {
             snapping: true,
             show_work_area: true,
             show_program_captions: true,
+            caption_size: prism_export::CaptionSize::Standard as u8,
             guides: false,
             program_buttons: None,
             media_sort: 0,
@@ -74,6 +76,7 @@ fn is_canonical_uuid(text: &str) -> bool {
 impl ViewPreferences {
     pub fn validate(&self) -> Result<(), io::Error> {
         if self.version != 1
+            || self.caption_size > prism_export::CaptionSize::Large as u8
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
             || ![
                 "Properties",
@@ -189,6 +192,7 @@ mod tests {
             monitor_scope: true,
             show_work_area: false,
             show_program_captions: false,
+            caption_size: prism_export::CaptionSize::Large as u8,
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,

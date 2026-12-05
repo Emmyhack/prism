@@ -152,6 +152,7 @@ struct Properties {
     snap_enabled: RefCell<bool>,
     show_work_area: Cell<bool>,
     show_program_captions: Cell<bool>,
+    caption_size: Cell<u8>,
     timeline_zoom: RefCell<f32>,
     timeline_offset: RefCell<f32>,
     can_undo: RefCell<bool>,
@@ -444,6 +445,7 @@ impl PrismStudio {
                 snap_enabled: RefCell::new(true),
                 show_work_area: Cell::new(true),
                 show_program_captions: Cell::new(true),
+                caption_size: Cell::new(prism_export::CaptionSize::Standard as u8),
                 timeline_zoom: RefCell::new(1.0_f32),
                 timeline_offset: RefCell::new(0.0_f32),
                 can_undo: RefCell::new(false),
@@ -812,6 +814,14 @@ impl PrismStudio {
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }
     pub fn get_snap_enabled(&self) -> bool { self.0.properties.snap_enabled.borrow().clone() }
+    pub(super) fn caption_size(&self) -> prism_export::CaptionSize {
+        match self.0.properties.caption_size.get() {
+            0 => prism_export::CaptionSize::Small,
+            2 => prism_export::CaptionSize::Large,
+            _ => prism_export::CaptionSize::Standard,
+        }
+    }
+    pub(super) fn set_caption_size(&self, value: u8) { self.0.properties.caption_size.set(value); }
     pub(super) fn show_program_captions(&self) -> bool { self.0.properties.show_program_captions.get() }
     pub(super) fn set_show_program_captions(&self, value: bool) { self.0.properties.show_program_captions.set(value); }
     pub(super) fn show_work_area(&self) -> bool { self.0.properties.show_work_area.get() }
