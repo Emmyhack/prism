@@ -21,6 +21,7 @@ pub(crate) struct ViewPreferences {
     pub browser_tab: String,
     pub snapping: bool,
     pub show_work_area: bool,
+    pub show_program_captions: bool,
     pub guides: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
@@ -47,6 +48,7 @@ impl Default for ViewPreferences {
             browser_tab: "Media".into(),
             snapping: true,
             show_work_area: true,
+            show_program_captions: true,
             guides: false,
             program_buttons: None,
             media_sort: 0,
@@ -186,6 +188,7 @@ mod tests {
             scope_mode: 2,
             monitor_scope: true,
             show_work_area: false,
+            show_program_captions: false,
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,
@@ -203,6 +206,7 @@ mod tests {
         assert_eq!(legacy.keyboard_preset, "Premiere");
         assert!(legacy.program_buttons.is_none());
         assert!(legacy.show_work_area);
+        assert!(legacy.show_program_captions);
         assert!(
             legacy.targeted_tracks.is_empty(),
             "older files have no targets"

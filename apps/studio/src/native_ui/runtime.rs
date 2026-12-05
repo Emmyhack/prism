@@ -457,6 +457,11 @@ impl NativeExportRuntime {
             "clip.speed_dialog" => self.open_speed_dialog(ui),
             hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
+            "caption.toggle_program" => {
+                ui.set_show_program_captions(!ui.show_program_captions());
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
@@ -962,6 +967,7 @@ impl NativeExportRuntime {
         ui.set_timeline_offset(0.0);
         ui.set_snap_enabled(true);
         ui.set_show_work_area(true);
+        ui.set_show_program_captions(true);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();
@@ -1379,14 +1385,21 @@ impl NativeExportRuntime {
             super::playback_resolution::PlaybackResolution::Full
         };
         let target = sequence.and_then(|s| {
-            program_preview_target(project.as_ref()?, s, time, resolution, |asset| {
-                let proxy_is_available = self.proxy_is_available(asset);
-                PathBuf::from(if self.use_proxy.get() && proxy_is_available {
-                    asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
-                } else {
-                    &asset.source_path
-                })
-            })
+            program_preview_target(
+                project.as_ref()?,
+                s,
+                time,
+                resolution,
+                ui.show_program_captions(),
+                |asset| {
+                    let proxy_is_available = self.proxy_is_available(asset);
+                    PathBuf::from(if self.use_proxy.get() && proxy_is_available {
+                        asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
+                    } else {
+                        &asset.source_path
+                    })
+                },
+            )
         });
         if let Some(target) = target {
             let in_dissolve = self.playing.get()

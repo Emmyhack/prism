@@ -72,28 +72,7 @@ pub(super) fn exercise(
         ui.get_feedback()
     );
 
-    // The Program preview draws the caption while it is on screen.
-    {
-        let project = runtime.project.borrow();
-        let project = project.as_ref().ok_or("no project")?;
-        let sequence = project.sequences.values().next().ok_or("no sequence")?;
-        let at = |time: RationalTime| {
-            program_preview_target(
-                project,
-                sequence,
-                time,
-                super::playback_resolution::PlaybackResolution::Full,
-                |asset| std::path::PathBuf::from(&asset.source_path),
-            )
-            .map(|target| {
-                target
-                    .titles
-                    .iter()
-                    .any(|title| title.text == "Hello there\nSecond line")
-            })
-        };
-        assert_eq!(at(RationalTime::new(1, 4)?), Some(true));
-    }
+    verify_caption_visibility(runtime)?;
 
     // Export to SRT; a second export to the same file is refused.
     let sequence_id = *runtime
@@ -103,12 +82,15 @@ pub(super) fn exercise(
         .and_then(|project| project.sequences.keys().next())
         .ok_or("no sequence")?;
     let exported = folder.join("captions.srt");
+    runtime.handle("caption.toggle_program", ui)?;
+    assert!(!ui.show_program_captions());
     runtime.export_srt_to(ui, sequence_id, &exported)?;
     assert_eq!(
         std::fs::read_to_string(&exported)?,
         "1\n00:00:00,000 --> 00:00:00,500\nHello there\nSecond line\n\n"
     );
     assert!(runtime.export_srt_to(ui, sequence_id, &exported).is_err());
+    runtime.handle("caption.toggle_program", ui)?;
 
     // Importing an SRT file replaces the captions in one step.
     let imported = folder.join("import.srt");
@@ -173,5 +155,30 @@ fn edit_caption_line_break(
     )?;
     assert_eq!(captions(runtime)[0].2, "Hello there\nSecond line");
     assert_eq!(ui.get_selected_caption(), 0);
+    Ok(())
+}
+
+fn verify_caption_visibility(runtime: &NativeExportRuntime) -> TestResult {
+    let project = runtime.project.borrow();
+    let project = project.as_ref().ok_or("no project")?;
+    let sequence = project.sequences.values().next().ok_or("no sequence")?;
+    let at = |time: RationalTime, show_captions| {
+        program_preview_target(
+            project,
+            sequence,
+            time,
+            super::playback_resolution::PlaybackResolution::Full,
+            show_captions,
+            |asset| std::path::PathBuf::from(&asset.source_path),
+        )
+        .map(|target| {
+            target
+                .titles
+                .iter()
+                .any(|title| title.text == "Hello there\nSecond line")
+        })
+    };
+    assert_eq!(at(RationalTime::new(1, 4)?, true), Some(true));
+    assert_eq!(at(RationalTime::new(1, 4)?, false), Some(false));
     Ok(())
 }

@@ -62,6 +62,20 @@ impl Studio {
         let editor = if selected >= 0 { 124.0 } else { 0.0 };
         let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
         column_header(ui, header, "Caption", "In");
+        let slot = Rect::from_min_size(
+            pos2(header.left() + 70.0, header.top()),
+            vec2(126.0, header.height()),
+        );
+        if Action::new("Show in Program")
+            .active(self.ui.show_program_captions())
+            .hint("Toggle caption visibility in the Program monitor")
+            .quiet()
+            .show_at(ui, &self.icons, slot)
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("caption.toggle_program".into());
+        }
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_panel_more-1")
