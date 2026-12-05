@@ -759,7 +759,13 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_inspector_tab(inspector.1);
     super::familiarity_tests::exercise(&ui, &runtime, &window)?;
     exercise_project_bins(&ui, &runtime, &window, &path)?;
+    ui.set_inspector_open(true);
+    ui.set_inspector_tab("Selection Properties".into());
     runtime.add_title(&ui)?;
+    assert_eq!(ui.get_inspector_tab(), "Selection Properties");
+    assert_eq!(ui.get_inspector_section(), "Title");
+    window.draw("TITLE_PROPERTIES")?;
+    ui.set_inspector_tab("Properties".into());
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);
     ui.set_title_text("Edited in Studio".into());

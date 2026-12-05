@@ -73,6 +73,7 @@ impl ViewPreferences {
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
             || ![
                 "Properties",
+                "Selection Properties",
                 "Mixer",
                 "History",
                 "Jobs",
@@ -264,6 +265,7 @@ mod tests {
         // Keep in step with the inspector tabs and sections in `native_ui/egui_ui`.
         for tab in [
             "Properties",
+            "Selection Properties",
             "Mixer",
             "History",
             "Jobs",

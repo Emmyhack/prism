@@ -75,6 +75,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
         && matches!(
             inspector_tab,
             "Properties"
+                | "Selection Properties"
                 | "Mixer"
                 | "Clip Mixer"
                 | "Colour"
@@ -173,6 +174,13 @@ impl Studio {
                 hint: "Clip gain at the playhead",
             });
         }
+        if upper == "Selection Properties" {
+            tabs.push(Tab {
+                id: "Selection Properties",
+                label: "Properties".into(),
+                hint: "Transform, audio, and text controls for the current selection",
+            });
+        }
         if upper == "Reference" {
             tabs.push(Tab {
                 id: "Reference",
@@ -208,6 +216,7 @@ impl Studio {
         match upper.as_str() {
             "Source" => self.source_monitor(ui, body),
             "Properties" => self.effect_controls(ui, body),
+            "Selection Properties" => self.properties_panel(ui, body),
             "Mixer" => self.mixer(ui, body),
             "Clip Mixer" => self.clip_mixer(ui, body),
             "Scopes" => self.scopes(ui, body),

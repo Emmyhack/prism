@@ -30,6 +30,33 @@ impl Studio {
             });
     }
 
+    pub(super) fn properties_panel(&self, ui: &mut Ui, body: Rect) {
+        if self.ui.get_inspector_section().as_str() == "Source" {
+            self.metadata_panel(ui, body);
+            return;
+        }
+        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
+        egui::ScrollArea::vertical()
+            .id_salt("selection-properties")
+            .auto_shrink(false)
+            .show(&mut panel, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                self.inspector_name(ui);
+                let enabled = !self.ui.get_inspector_locked();
+                if self.ui.get_inspector_section().as_str() == "Title" {
+                    self.title_controls(ui);
+                } else if self.ui.get_selected_clip_index() >= 0 {
+                    if self.ui.get_selected_is_audio() {
+                        self.audio_controls(ui, enabled);
+                    } else {
+                        self.video_controls(ui, enabled);
+                    }
+                } else {
+                    ui.label("Select a clip or title to edit its properties.");
+                }
+            });
+    }
+
     fn inspector_sections(&self, ui: &mut Ui) {
         let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
         let current = self.ui.get_inspector_section();
@@ -107,6 +134,7 @@ impl Studio {
         } else {
             self.video_controls(ui, !locked);
         }
+        self.effect_stack(ui, !locked);
         self.clip_timing(ui, !locked);
         self.clip_keyframes(ui, !locked);
         self.clip_edits(ui, !locked);
@@ -185,7 +213,6 @@ impl Studio {
             10.0,
             theme::TEXT_FAINT,
         );
-        self.effect_stack(ui, enabled);
     }
 
     fn scale_controls(&self, ui: &mut Ui, enabled: bool) {
@@ -325,8 +352,6 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        // The clip's audio effects, before its volume and fades.
-        self.effect_stack(ui, enabled);
     }
 
     /// The selected audio clip's waveform, 48 points high.

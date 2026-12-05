@@ -517,7 +517,7 @@ impl Studio {
         }
         entries.push(S);
         // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 17] = [
+        let panels: [(&str, bool, Act); 18] = [
             (
                 "Project",
                 browser.as_str() == "Media",
@@ -527,6 +527,11 @@ impl Studio {
                 "Effect Controls",
                 panel("Properties"),
                 Act::Panel("Properties"),
+            ),
+            (
+                "Properties",
+                panel("Selection Properties"),
+                Act::Panel("Selection Properties"),
             ),
             ("Audio Track Mixer", panel("Mixer"), Act::Panel("Mixer")),
             (

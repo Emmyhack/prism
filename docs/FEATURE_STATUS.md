@@ -169,3 +169,10 @@ and the clip’s existing keyframes.
 
 In Motion, enable Link X/Y to scale both axes together. Changing the
 displayed horizontal scale applies the same multiplier to both axes.
+
+### Properties panel
+
+Window › Properties shows controls for the current selection. Video clips
+show Motion, Opacity and Crop, audio clips show fades, and titles show
+text and appearance controls. Selecting source media shows its metadata.
+The panel can be saved in a workspace.
