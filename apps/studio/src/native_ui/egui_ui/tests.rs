@@ -942,6 +942,30 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
         commands.borrow().last().map(String::as_str),
         Some("effect.apply.0")
     );
+    apply_dissolve_from_effects_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("timeline.toggle_dissolve")
+    );
+    Ok(())
+}
+
+fn apply_dissolve_from_effects_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    studio.ui.set_selected_has_next(true);
+    let tab = studio
+        .probe
+        .borrow()
+        .video_transitions_tab
+        .ok_or("missing transitions tab")?
+        .center();
+    click(screen, studio, tab.x, tab.y - MENU)?;
+    let apply = studio
+        .probe
+        .borrow()
+        .dissolve_apply
+        .ok_or("missing dissolve action")?
+        .center();
+    click(screen, studio, apply.x, apply.y - MENU)?;
     Ok(())
 }
 

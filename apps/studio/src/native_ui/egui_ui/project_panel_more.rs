@@ -203,25 +203,21 @@ impl Studio {
             &mut search,
             &self.icons,
             &mut query,
-            "Search effects",
+            "Search effects and transitions",
             true,
             bar.width() - 12.0,
         );
         if query != self.ui.get_effect_query().as_str() {
             self.ui.set_effect_query(query.clone().into());
             self.ui.set_selected_effect(-1);
-            self.ui.invoke_effect_search(query.into());
+            self.ui.invoke_effect_search(query.as_str().into());
         }
-        let painter = ui.painter().clone();
-        painter.rect_filled(title, 0.0, theme::RAISED);
-        painter.text(
-            pos2(title.left() + 10.0, title.center().y),
-            Align2::LEFT_CENTER,
-            "Video Effects",
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
+        if self.effect_category(ui, title) {
+            self.video_transitions(ui, list, &query);
+            return;
+        }
         self.effect_catalog_rows(ui, list);
+        let painter = ui.painter().clone();
         let selected = self.ui.get_selected_effect();
         painter.hline(
             body.x_range(),
@@ -241,6 +237,64 @@ impl Studio {
         {
             self.ui
                 .invoke_command_invoked(format!("effect.apply.{selected}").into());
+        }
+    }
+
+    fn effect_category(&self, ui: &mut Ui, rect: Rect) -> bool {
+        let id = ui.id().with("effect-transition-category");
+        let mut transitions = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+        ui.painter().rect_filled(rect, 0.0, theme::RAISED);
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(rect.shrink2(vec2(6.0, 0.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                for (label, state) in [("Video Effects", false), ("Video Transitions", true)] {
+                    let tab = ui.selectable_label(state == transitions, label);
+                    #[cfg(test)]
+                    if state {
+                        self.probe.borrow_mut().video_transitions_tab = Some(tab.rect);
+                    }
+                    if tab.clicked() && state != transitions {
+                        self.ui.set_selected_effect(-1);
+                        transitions = state;
+                        ui.data_mut(|data| data.insert_temp(id, state));
+                    }
+                }
+            },
+        );
+        transitions
+    }
+
+    fn video_transitions(&self, ui: &mut Ui, list: Rect, query: &str) {
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
+        if !"cross dissolve".contains(&query.trim().to_lowercase()) {
+            empty_state(
+                &rows,
+                list,
+                "No matching transitions",
+                "Try another search.",
+            );
+            return;
+        }
+        rows.label("Cross Dissolve");
+        let applied = self.ui.get_selected_has_transition();
+        let eligible = self.ui.get_has_project() && self.ui.get_selected_has_next();
+        let apply = Action::new(if applied {
+            "Remove from Cut"
+        } else {
+            "Apply to Cut"
+        })
+        .enabled(eligible)
+        .hint("Select the outgoing video clip at a cut")
+        .show(&mut rows, &self.icons);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().dissolve_apply = Some(apply.rect);
+        }
+        if apply.clicked() {
+            self.ui
+                .invoke_command_invoked("timeline.toggle_dissolve".into());
         }
     }
 
