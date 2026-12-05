@@ -121,10 +121,22 @@ impl Studio {
                         response.scroll_to_me(Some(egui::Align::Center));
                     }
                     response.context_menu(|ui| {
-                        if ui.button("Split at Playhead").clicked() {
-                            if let Err(error) =
-                                self.runtime.split_caption_at_playhead(&self.ui, index)
-                            {
+                        let action = if ui.button("Split at Playhead").clicked() {
+                            Some(self.runtime.split_caption_at_playhead(&self.ui, index))
+                        } else if ui
+                            .add_enabled(
+                                usize::try_from(index + 1)
+                                    .is_ok_and(|next| next < captions.row_count()),
+                                egui::Button::new("Merge with Next"),
+                            )
+                            .clicked()
+                        {
+                            Some(self.runtime.merge_caption_with_next(&self.ui, index))
+                        } else {
+                            None
+                        };
+                        if let Some(result) = action {
+                            if let Err(error) = result {
                                 self.ui.set_feedback(error.into());
                             }
                             ui.close();

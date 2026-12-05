@@ -161,6 +161,52 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    pub(super) fn merge_caption_with_next(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+    ) -> Result<(), String> {
+        let sequence_id = self.sequence_id()?;
+        let index = usize::try_from(index).map_err(|_| "Select a caption first")?;
+        let (mut first, next) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let captions = project.captions(sequence_id);
+            let first = captions.get(index).ok_or("Select a caption first")?;
+            let next = captions.get(index + 1).ok_or("There is no next caption")?;
+            (first.clone(), next.clone())
+        };
+        if first.end().map_err(|error| error.to_string())? != next.start {
+            return Err("The captions must touch before they can be merged".to_owned());
+        }
+        first.duration = first
+            .duration
+            .checked_add(next.duration)
+            .map_err(|error| error.to_string())?;
+        if first.text != next.text {
+            first.text.push('\n');
+            first.text.push_str(&next.text);
+        }
+        let id = first.id;
+        self.commit_commands(
+            ui,
+            vec![
+                Command::Caption(CaptionCommand::Delete {
+                    sequence_id,
+                    caption_id: next.id,
+                }),
+                Command::Caption(CaptionCommand::Update {
+                    sequence_id,
+                    caption: first,
+                }),
+            ],
+            "Merge adjacent captions",
+        )?;
+        self.restore_caption_selection(ui, sequence_id, id);
+        ui.set_feedback("Merged adjacent captions".into());
+        Ok(())
+    }
+
     fn restore_caption_selection(&self, ui: &PrismStudio, sequence_id: SequenceId, id: CaptionId) {
         let project = self.project.borrow();
         if let Some((index, caption)) = project.as_ref().and_then(|project| {

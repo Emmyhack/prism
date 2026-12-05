@@ -204,6 +204,10 @@ fn navigate_imported_captions(
 fn split_imported_caption(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     let original = captions(runtime);
     let undo_depth = runtime.undo.borrow().len();
+    assert!(
+        runtime.merge_caption_with_next(ui, 0).is_err(),
+        "a gap separates the captions"
+    );
     runtime.seek_time(ui, RationalTime::new(1, 2)?);
     assert!(runtime.split_caption_at_playhead(ui, 1).is_err());
     assert_eq!(runtime.undo.borrow().len(), undo_depth);
@@ -219,6 +223,13 @@ fn split_imported_caption(ui: &PrismStudio, runtime: &NativeExportRuntime) -> Te
             (0.7, 0.2, "Two\nlines".to_owned())
         ],
     );
+    let split = captions(runtime);
+    runtime.merge_caption_with_next(ui, 1)?;
+    assert_eq!(captions(runtime), original);
+    assert_eq!(ui.get_selected_caption(), 1);
+    assert_eq!(runtime.undo.borrow().len(), undo_depth + 2);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(captions(runtime), split);
     runtime.apply_history(ui, false)?;
     assert_eq!(captions(runtime), original);
     Ok(())

@@ -197,3 +197,7 @@ caption and jump the playhead to its start.
 Right-click a caption and choose Split at Playhead to divide it at the
 current time. Both halves start with the original text, and the second
 half is selected for editing. Undo joins the halves back together.
+
+Right-click a caption and choose Merge with Next to join two touching
+segments. Different texts are joined with a line break. Identical text
+appears once. Undo restores both segments.
