@@ -166,3 +166,6 @@ light to reset that channel.
 Motion, Opacity, and Crop each have their own undoable reset in Effect
 Controls. Each resets its base settings and preserves the other sections
 and the clip’s existing keyframes.
+
+In Motion, enable Link X/Y to scale both axes together. Changing the
+displayed horizontal scale applies the same multiplier to both axes.

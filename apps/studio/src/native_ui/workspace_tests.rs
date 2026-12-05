@@ -513,6 +513,15 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert_eq!(transformed.crop_right, 0.15);
     assert_eq!(transformed.crop_bottom, 0.1);
     exercise_transform_section_resets(&ui, &runtime, &path, transformed)?;
+    ui.set_selected_clip_index(0);
+    runtime.update_inspector(&ui);
+    ui.set_clip_transform_scale_x("1.5".into());
+    runtime.handle("timeline.scale_proportionally", &ui)?;
+    assert_eq!(ui.get_clip_transform_scale_x(), "1.5");
+    assert_eq!(ui.get_clip_transform_scale_y(), "1.6");
+    assert_eq!(ui.get_clip_transform_opacity(), "0.65");
+    runtime.apply_history(&ui, false)?;
+
     runtime.apply_history(&ui, false)?;
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);

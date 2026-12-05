@@ -148,24 +148,7 @@ impl Studio {
                     APPLY
                 );
             });
-            row(ui, "Scale", |ui| {
-                bind!(
-                    self,
-                    ui,
-                    get_clip_transform_scale_x,
-                    set_clip_transform_scale_x,
-                    enabled,
-                    APPLY
-                );
-                bind!(
-                    self,
-                    ui,
-                    get_clip_transform_scale_y,
-                    set_clip_transform_scale_y,
-                    enabled,
-                    APPLY
-                );
-            });
+            self.scale_controls(ui, enabled);
             row(ui, "Rotation", |ui| {
                 bind!(
                     self,
@@ -203,6 +186,42 @@ impl Studio {
             theme::TEXT_FAINT,
         );
         self.effect_stack(ui, enabled);
+    }
+
+    fn scale_controls(&self, ui: &mut Ui, enabled: bool) {
+        let key = egui::Id::new("motion-proportional-scale");
+        let mut linked = ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false);
+        row(ui, "Scale", |ui| {
+            bind!(
+                self,
+                ui,
+                get_clip_transform_scale_x,
+                set_clip_transform_scale_x,
+                enabled,
+                if linked {
+                    "timeline.scale_proportionally"
+                } else {
+                    "timeline.apply_transform"
+                }
+            );
+            if !linked {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_scale_y,
+                    set_clip_transform_scale_y,
+                    enabled,
+                    "timeline.apply_transform"
+                );
+            }
+            if ui
+                .checkbox(&mut linked, "Link X/Y")
+                .on_hover_text("Scale both axes while preserving their current proportions")
+                .changed()
+            {
+                ui.data_mut(|data| data.insert_temp(key, linked));
+            }
+        });
     }
 
     fn opacity_and_crop(&self, ui: &mut Ui, enabled: bool) {

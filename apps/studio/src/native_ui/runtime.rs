@@ -271,6 +271,7 @@ impl NativeExportRuntime {
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
             }
+            "timeline.scale_proportionally" => self.scale_proportionally(ui),
             "timeline.reset_motion" | "timeline.reset_opacity" | "timeline.reset_crop" => {
                 self.reset_transform_section(ui, command)
             }

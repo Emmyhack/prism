@@ -218,6 +218,44 @@ impl NativeExportRuntime {
         )
     }
 
+    pub(super) fn scale_proportionally(&self, ui: &PrismStudio) -> Result<(), String> {
+        let scale = parse_transform_value(ui.get_clip_transform_scale_x().as_str(), "Scale")?;
+        let commands = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence = project
+                .sequences
+                .values()
+                .next()
+                .ok_or("Open a sequence first")?;
+            let selected = usize::try_from(ui.get_selected_clip_index())
+                .map_err(|_| "Select a video clip first")?;
+            let original = sequence
+                .tracks
+                .iter()
+                .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
+                .nth(selected)
+                .filter(|(track, _)| track.kind == TrackKind::Video)
+                .map(|(_, clip)| clip.transform.scale_x)
+                .ok_or("Select a video clip first")?;
+            let factor = scale / original;
+            if !factor.is_finite() || factor == 0.0 {
+                return Err("Scale must be finite and nonzero".to_owned());
+            }
+            let clips = super::selection::group_or_clip(
+                project,
+                &ui.get_selected_clips(),
+                ui.get_selected_clip_index(),
+            )?;
+            super::selection::transform_commands(project, &clips, |transform| ClipTransform {
+                scale_x: transform.scale_x * factor,
+                scale_y: transform.scale_y * factor,
+                ..transform
+            })?
+        };
+        self.commit_commands(ui, commands, "Scale clips proportionally")
+    }
+
     pub(super) fn reset_transform_section(
         &self,
         ui: &PrismStudio,
