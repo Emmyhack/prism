@@ -190,3 +190,6 @@ to a different row. Line breaks appear in Program and are preserved in SRT expor
 Use Show in Program in the Captions panel to toggle preview visibility.
 The setting is saved with the project view. Export follows its own burn-in
 and sidecar settings.
+
+Use Previous and Next in the caption editor to select the neighboring
+caption and jump the playhead to its start.

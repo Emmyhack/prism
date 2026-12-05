@@ -110,15 +110,7 @@ pub(super) fn exercise(
             .map(|row| row.text.to_string()),
         Some("Two / lines".to_owned())
     );
-    draw(window, "IMPORTED_CAPTIONS");
-    let row = window
-        .probe()
-        .caption_rows
-        .get(1)
-        .copied()
-        .ok_or("missing imported caption row")?;
-    window.click(row.center())?;
-    assert_eq!(ui.get_caption_text(), "Two\nlines");
+    navigate_imported_captions(ui, runtime, window)?;
 
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
@@ -180,5 +172,30 @@ fn verify_caption_visibility(runtime: &NativeExportRuntime) -> TestResult {
     };
     assert_eq!(at(RationalTime::new(1, 4)?, true), Some(true));
     assert_eq!(at(RationalTime::new(1, 4)?, false), Some(false));
+    Ok(())
+}
+
+fn navigate_imported_captions(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
+    draw(window, "IMPORTED_CAPTIONS");
+    let row = window
+        .probe()
+        .caption_rows
+        .get(1)
+        .copied()
+        .ok_or("missing imported caption row")?;
+    window.click(row.center())?;
+    assert_eq!(ui.get_caption_text(), "Two\nlines");
+    let previous = window
+        .probe()
+        .caption_previous
+        .ok_or("missing Previous caption button")?;
+    window.click(previous.center())?;
+    assert_eq!(ui.get_selected_caption(), 0);
+    assert_eq!(ui.get_caption_text(), "One");
+    assert_eq!(runtime.playhead.get(), RationalTime::new(1, 10)?);
     Ok(())
 }

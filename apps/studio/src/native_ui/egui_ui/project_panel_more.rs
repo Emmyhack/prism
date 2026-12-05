@@ -76,6 +76,7 @@ impl Studio {
             self.ui
                 .invoke_command_invoked("caption.toggle_program".into());
         }
+        let jump = ui.data_mut(|data| data.remove_temp::<i32>(egui::Id::new("caption-scroll-to")));
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_panel_more-1")
@@ -114,26 +115,35 @@ impl Studio {
                         theme::TEXT_DIM,
                     );
                     if response.clicked() {
-                        self.ui.set_selected_caption(index);
-                        self.ui.set_caption_text(caption.editor_text.clone());
-                        self.ui.set_caption_start(caption.start.clone());
-                        self.ui.set_caption_duration(caption.duration.clone());
-                        self.ui.invoke_seek(caption.ratio);
+                        self.select_caption_row(index, &caption);
+                    }
+                    if jump == Some(index) {
+                        response.scroll_to_me(Some(egui::Align::Center));
                     }
                 }
             });
         if selected >= 0 {
             self.caption_editor(ui, editor_rect.shrink(6.0));
         }
+        self.caption_footer(ui, footer, captions.row_count() > 0);
+    }
+
+    fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {
+        self.ui.set_selected_caption(index);
+        self.ui.set_caption_text(caption.editor_text.clone());
+        self.ui.set_caption_start(caption.start.clone());
+        self.ui.set_caption_duration(caption.duration.clone());
+        if let Ok(start) = crate::native_ui::parse_timing(caption.start.as_str()) {
+            self.runtime.stop_playback(&self.ui);
+            self.runtime.seek_time(&self.ui, start);
+        }
+    }
+
+    fn caption_footer(&self, ui: &mut Ui, footer: Rect, has_captions: bool) {
         let enabled = self.ui.get_has_project();
         let mut right = footer.right() - 4.0;
         for (width, label, command, on) in [
-            (
-                96.0,
-                "Export SRT…",
-                "caption.export_srt",
-                captions.row_count() > 0,
-            ),
+            (96.0, "Export SRT…", "caption.export_srt", has_captions),
             (96.0, "Import SRT…", "caption.import_srt", enabled),
             (52.0, "Add", "caption.add", enabled),
         ] {
@@ -231,9 +241,37 @@ impl Studio {
             {
                 self.ui.invoke_command_invoked("caption.delete".into());
             }
+            self.caption_navigation(ui);
         });
         if apply {
             self.ui.invoke_command_invoked("caption.apply".into());
+        }
+    }
+
+    fn caption_navigation(&self, ui: &mut Ui) {
+        let selected = self.ui.get_selected_caption();
+        let captions = self.ui.get_captions();
+        for (label, delta) in [("Previous", -1), ("Next", 1)] {
+            let index = selected.saturating_add(delta);
+            let caption = usize::try_from(index)
+                .ok()
+                .and_then(|index| captions.row_data(index));
+            let button = Action::new(label)
+                .quiet()
+                .height(26.0)
+                .enabled(caption.is_some())
+                .hint(format!("{label} caption"))
+                .show(ui, &self.icons);
+            #[cfg(test)]
+            if delta < 0 {
+                self.probe.borrow_mut().caption_previous = Some(button.rect);
+            }
+            if button.clicked()
+                && let Some(caption) = caption
+            {
+                self.select_caption_row(index, &caption);
+                ui.data_mut(|data| data.insert_temp(egui::Id::new("caption-scroll-to"), index));
+            }
         }
     }
 
