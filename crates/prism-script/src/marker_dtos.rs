@@ -156,3 +156,22 @@ impl MarkerDurationChangeDto {
         })
     }
 }
+
+/// The `setMarkerComment` operation for either kind of marker.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkerCommentChangeDto {
+    /// Marker to update.
+    pub marker_id: Uuid,
+    /// New comment. An empty string clears it.
+    pub comment: String,
+}
+
+impl MarkerCommentChangeDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::SetMarkerComment {
+            marker_id: MarkerId::from_uuid(self.marker_id),
+            comment: self.comment,
+        }
+    }
+}

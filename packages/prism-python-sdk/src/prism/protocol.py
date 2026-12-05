@@ -268,6 +268,19 @@ class SetMarkerDuration:
 
 
 @dataclass(frozen=True)
+class SetMarkerComment:
+    """Updates either kind of marker comment. An empty string clears it."""
+
+    marker_id: str
+    comment: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if "\0" in self.comment or len(self.comment.encode("utf-8")) > 4096:
+            raise ValueError("comment must be at most 4096 UTF-8 bytes and contain no NUL")
+        return {"type": "setMarkerComment", "markerId": self.marker_id, "comment": self.comment}
+
+
+@dataclass(frozen=True)
 class DeleteMarker:
     sequence_id: str
     marker_id: str

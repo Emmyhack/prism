@@ -55,7 +55,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool; Clip › Reverse (a cached reversed render, picture and sound); Clip › Frame Hold (add, insert segment, hold first/last/playhead frame); each kept by preview, playback, export and scripting. Time remapping (variable speed within a clip) not built; dissolves touching a held clip are refused at export. |
 | Multiple open sequences, nesting and subsequences | Partial | Project supports sequence records; full native active-sequence/nesting workflow pending. |
 | Multicam synchronization and switching | Missing | Sync methods, angle monitor, live cuts and flattening/export. |
-| Clip/sequence markers | Partial | Sequence markers and editable list; clip markers, duration/colors and complete navigation pending. |
+| Clip and sequence markers | Available | Sequence and source clip marker lists show names and timecodes. Both support comments, duration, colour, and next/previous navigation. |
 | Undo/redo and History | Available | Atomic saved edits, bounded session history; cross-session edit history pending. |
 | Media relinking and offline state | Available | Single-source repair; bulk relink, metadata matching and offline delivery qualification pending. |
 | Proxy generation, assignment and switching | Partial | Background jobs and fingerprint checks; ingest presets and broad camera-format qualification pending. |

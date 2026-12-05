@@ -99,3 +99,10 @@ Program’s Buttons menu opens the Button Editor for the transport. Show,
 hide or move buttons, then Apply to update the transport. Reset restores
 the standard arrangement. Save Layout keeps the arrangement with the
 project's view preferences.
+
+### Marker comments
+
+The Markers panel edits comments on sequence and source clip markers.
+Clearing the field removes the comment. Edits are undoable and saved with
+the project in schema v32. Scripts can set comments and read them in
+marker snapshots.

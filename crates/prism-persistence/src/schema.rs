@@ -138,7 +138,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
     connection.execute_batch(super::marker_colors::MARKER_DURATION_TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 31;")?;
+    connection.execute_batch(super::marker_colors::MARKER_COMMENT_TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 32;")?;
     Ok(())
 }
 
@@ -394,6 +395,11 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     if version == 30 {
         connection.execute_batch(super::marker_colors::MARKER_DURATION_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 31;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 31 {
+        connection.execute_batch(super::marker_colors::MARKER_COMMENT_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 32;")?;
     }
     Ok(())
 }

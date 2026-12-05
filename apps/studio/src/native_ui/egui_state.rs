@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak as RcWeak};
 
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub duration: SharedString, pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub comment: SharedString, pub duration: SharedString, pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectCatalogItem { pub index: i32, pub name: SharedString, pub detail: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectParam { pub label: SharedString, pub value: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
@@ -20,7 +20,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub range: f32, pub color: Color }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub duration: SharedString, pub range: f32, pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub comment: SharedString, pub duration: SharedString, pub range: f32, pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32 }

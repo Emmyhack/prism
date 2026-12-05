@@ -47,6 +47,9 @@ pub enum CommandError {
     /// A marker cannot have a negative duration.
     #[error("marker duration must be non-negative")]
     InvalidMarkerDuration,
+    /// Marker comment exceeds its length limit or contains NUL.
+    #[error("marker comments must be at most 4096 UTF-8 bytes and contain no NUL")]
+    InvalidMarkerComment,
     /// A transition ID was not found.
     #[error("transition not found")]
     TransitionNotFound,

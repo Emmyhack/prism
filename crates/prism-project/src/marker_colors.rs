@@ -65,6 +65,48 @@ impl MarkerColor {
     }
 }
 
+/// Whether a comment fits the marker storage limit. Empty clears the comment.
+#[must_use]
+pub fn is_valid_marker_comment(comment: &str) -> bool {
+    comment.len() <= 4096 && !comment.contains('\0')
+}
+
+impl Project {
+    /// The comment on either kind of marker, empty by default.
+    #[must_use]
+    pub fn marker_comment(&self, id: MarkerId) -> &str {
+        self.marker_comments.get(&id).map_or("", String::as_str)
+    }
+
+    /// Replaces the marker comment. An empty string clears it.
+    pub fn set_marker_comment(&mut self, id: MarkerId, comment: String) {
+        if comment.is_empty() {
+            self.marker_comments.remove(&id);
+        } else {
+            self.marker_comments.insert(id, comment);
+        }
+    }
+
+    /// Nonempty comments for markers that are still present.
+    pub fn marker_comments(&self) -> impl Iterator<Item = (MarkerId, &str)> + '_ {
+        self.marker_comments
+            .iter()
+            .filter(|(id, _)| self.marker_exists(**id))
+            .map(|(&id, text)| (id, text.as_str()))
+    }
+
+    pub(super) fn validate_marker_comments(&self) -> Result<(), crate::ProjectError> {
+        if self
+            .marker_comments
+            .values()
+            .any(|comment| comment.is_empty() || !is_valid_marker_comment(comment))
+        {
+            return Err(crate::ProjectValidationError::InvalidMarkerComment.into());
+        }
+        Ok(())
+    }
+}
+
 impl Project {
     /// Whether a sequence or clip marker with `id` exists.
     #[must_use]

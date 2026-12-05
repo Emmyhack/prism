@@ -66,6 +66,33 @@ impl NativeExportRuntime {
             .map_err(str::to_owned)
     }
 
+    pub(super) fn set_marker_comment(&self, ui: &PrismStudio, value: String) -> Result<(), String> {
+        let marker_id = self.selected_marker_id(ui)?;
+        let unchanged = self
+            .project
+            .borrow()
+            .as_ref()
+            .is_some_and(|project| project.marker_comment(marker_id) == value);
+        if unchanged {
+            return Ok(());
+        }
+        let selected = (
+            ui.get_selected_marker_index(),
+            ui.get_selected_clip_marker_index(),
+        );
+        self.commit(
+            ui,
+            Command::SetMarkerComment {
+                marker_id,
+                comment: value,
+            },
+            "Edit marker comment",
+        )?;
+        ui.set_selected_marker_index(selected.0);
+        ui.set_selected_clip_marker_index(selected.1);
+        Ok(())
+    }
+
     pub(super) fn set_marker_duration(&self, ui: &PrismStudio, value: &str) -> Result<(), String> {
         let marker_id = self.selected_marker_id(ui)?;
         let duration = super::preview::parse_timing(value)?;

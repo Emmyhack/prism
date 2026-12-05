@@ -8,8 +8,8 @@ use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::effect_dtos::ClipEffectsDto;
 use super::hold_dtos::ClipHoldDto;
 use super::marker_dtos::{
-    AddClipMarkerDto, DeleteClipMarkerDto, MarkerColorChangeDto, MarkerDurationChangeDto,
-    RenameClipMarkerDto,
+    AddClipMarkerDto, DeleteClipMarkerDto, MarkerColorChangeDto, MarkerCommentChangeDto,
+    MarkerDurationChangeDto, RenameClipMarkerDto,
 };
 use super::source_dtos::ClipSourceDto;
 use super::title_dtos::TitleDto;
@@ -519,6 +519,8 @@ pub enum Operation {
     SetMarkerColor(MarkerColorChangeDto),
     /// Sets the duration of a sequence or source marker.
     SetMarkerDuration(MarkerDurationChangeDto),
+    /// Adds, replaces or clears a marker comment.
+    SetMarkerComment(MarkerCommentChangeDto),
     /// Hold a video clip on one source frame, or release it.
     SetClipHold(ClipHoldDto),
     /// Replace a video clip's effect stack.
@@ -1301,6 +1303,7 @@ impl Operation {
             Self::RelinkLut(dto) => dto.into_relink(),
             Self::SetMarkerColor(dto) => dto.into_command(),
             Self::SetMarkerDuration(dto) => dto.into_command()?,
+            Self::SetMarkerComment(dto) => dto.into_command(),
             Self::SetClipSource(dto) => dto.into_command()?,
             Self::AddCaption(dto) => dto.into_command(false)?,
             Self::UpdateCaption(dto) => dto.into_command(true)?,

@@ -21,6 +21,7 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) program_button_move_first: Option<Rect>,
     pub(super) source_compare: Option<Rect>,
     pub(super) source_picture: Option<Rect>,
+    pub(in crate::native_ui) marker_comment: Option<Rect>,
     pub(super) program_image: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]

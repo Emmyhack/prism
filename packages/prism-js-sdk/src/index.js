@@ -305,6 +305,15 @@ export function setMarkerDuration({ markerId, duration }) {
   return { type: "setMarkerDuration", markerId, duration: duration.toJSON() };
 }
 
+/** Updates either kind of marker comment. An empty string clears it. */
+export function setMarkerComment({ markerId, comment }) {
+  if (typeof comment !== "string") throw new TypeError("comment must be a string");
+  if (comment.includes("\0") || new TextEncoder().encode(comment).length > 4096) {
+    throw new RangeError("comment must be at most 4096 UTF-8 bytes and contain no NUL");
+  }
+  return { type: "setMarkerComment", markerId, comment };
+}
+
 export function deleteMarker({ sequenceId, markerId }) {
   return { type: "deleteMarker", sequenceId, markerId };
 }

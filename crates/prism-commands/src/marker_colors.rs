@@ -34,6 +34,21 @@ pub(super) fn set_marker_duration(
     Ok(Event::MarkerDurationChanged { id: marker_id })
 }
 
+pub(super) fn set_marker_comment(
+    project: &mut Project,
+    marker_id: MarkerId,
+    comment: String,
+) -> Result<Event, CommandError> {
+    if !project.marker_exists(marker_id) {
+        return Err(CommandError::MarkerNotFound);
+    }
+    if !prism_project::is_valid_marker_comment(&comment) {
+        return Err(CommandError::InvalidMarkerComment);
+    }
+    project.set_marker_comment(marker_id, comment);
+    Ok(Event::MarkerCommentChanged { id: marker_id })
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{Command, CommandEngine, CommandError, Event};

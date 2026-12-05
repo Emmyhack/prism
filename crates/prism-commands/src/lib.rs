@@ -254,6 +254,13 @@ pub enum Command {
         /// The new file.
         source_path: String,
     },
+    /// Adds, replaces or clears a marker's comment.
+    SetMarkerComment {
+        /// Sequence or source marker.
+        marker_id: MarkerId,
+        /// New comment. Empty clears it.
+        comment: String,
+    },
     /// Sets a marker range, or clears the range with zero.
     SetMarkerDuration {
         /// Marker to edit.
@@ -886,6 +893,9 @@ impl CommandEngine {
                 }
                 project.set_media_log(id, log);
                 Ok(Event::MediaLogChanged { id })
+            }
+            Command::SetMarkerComment { marker_id, comment } => {
+                marker_colors::set_marker_comment(project, marker_id, comment)
             }
             Command::SetMarkerDuration {
                 marker_id,
