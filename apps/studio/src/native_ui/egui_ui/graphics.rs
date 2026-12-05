@@ -17,6 +17,19 @@ impl Studio {
             .is_some_and(|index| index < titles.len());
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
         ui.horizontal_wrapped(|ui| {
+            ui.add_enabled_ui(self.ui.get_has_project(), |ui| {
+                ui.menu_button("Templates", |ui| {
+                    for (label, command) in [
+                        ("Name and Role", "graphics.template_name"),
+                        ("Location", "graphics.template_location"),
+                    ] {
+                        if ui.button(label).clicked() {
+                            self.ui.invoke_command_invoked(command.into());
+                            ui.close();
+                        }
+                    }
+                });
+            });
             for (label, enabled, command) in [
                 ("Add Title", self.ui.get_has_project(), "timeline.add_title"),
                 ("Duplicate at Playhead", has_selection, "graphics.duplicate"),

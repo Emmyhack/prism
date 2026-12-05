@@ -1460,9 +1460,23 @@ fn exercise_graphics_panel(
     let browser = ui.get_browser_tab();
     ui.set_browser_tab("Graphics".into());
     window.draw("GRAPHICS")?;
+    runtime.handle("graphics.template_name", ui)?;
+    assert_eq!(ui.get_title_count(), 3);
+    assert_eq!(ui.get_title_text(), "Name\nRole");
+    assert_eq!(ui.get_title_alignment(), "Left");
+    assert!(ui.get_title_background_enabled());
+    runtime.handle("graphics.template_location", ui)?;
+    assert_eq!(ui.get_title_count(), 4);
+    assert_eq!(ui.get_title_text(), "Location");
+    assert_eq!(ui.get_title_alignment(), "Right");
+    runtime.apply_history(ui, false)?;
+    runtime.apply_history(ui, false)?;
+    assert_eq!(ui.get_title_count(), 2);
+
     ui.set_browser_tab(browser);
     runtime.apply_history(ui, false)?;
     assert_eq!(ui.get_title_count(), 1);
+    runtime.show_graphic(ui, 0);
     assert_eq!(ui.get_title_text(), "Edited in Studio");
     runtime.seek_time(ui, before);
     Ok(())

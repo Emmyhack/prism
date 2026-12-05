@@ -204,3 +204,9 @@ appears once. Undo restores both segments.
 
 The Captions panel’s Style menu sets text size, horizontal alignment, and
 background visibility for Program and burned-in exports. The style saves with the project view.
+
+### Graphics templates
+
+Choose Name and Role or Location from Graphics › Templates to add an
+editable title at the playhead. The template scales to the sequence canvas
+and uses the same title controls and undo history as other graphics.

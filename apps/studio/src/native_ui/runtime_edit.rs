@@ -493,36 +493,74 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn add_title(&self, ui: &PrismStudio) -> Result<(), String> {
-        let (sequence_id, title_number) = self
-            .project
-            .borrow()
-            .as_ref()
-            .and_then(|project| project.sequences.values().next())
-            .map(|sequence| (sequence.id, sequence.titles.len() + 1))
-            .ok_or_else(|| "No sequence available".to_owned())?;
-        self.insert_graphic(
-            ui,
-            sequence_id,
-            Title {
-                id: TitleId::new(),
-                text: format!("Title {title_number}"),
-                font_family: "Inter".to_owned(),
-                font_size: 64.0,
-                font_weight: TitleFontWeight::Bold,
-                alignment: TitleAlignment::Center,
-                fill: RgbaColor {
-                    red: 1.0,
-                    green: 1.0,
-                    blue: 1.0,
-                    alpha: 1.0,
-                },
-                stroke: None,
-                background: None,
-                start: self.playhead.get(),
-                duration: RationalTime::from_integer(3),
+        self.add_styled_title(ui, "Add title", |_, _| {})
+    }
+
+    pub(super) fn add_graphic_template(
+        &self,
+        ui: &PrismStudio,
+        command: &str,
+    ) -> Result<(), String> {
+        let (text, alignment, share) = match command {
+            "graphics.template_name" => ("Name\nRole", TitleAlignment::Left, 0.045),
+            "graphics.template_location" => ("Location", TitleAlignment::Right, 0.036),
+            _ => return Err("Unknown graphics template".to_owned()),
+        };
+        self.add_styled_title(ui, "Add title from template", |title, height| {
+            text.clone_into(&mut title.text);
+            title.alignment = alignment;
+            #[allow(clippy::cast_precision_loss)]
+            {
+                title.font_size = (height as f32 * share).max(12.0);
+            }
+            title.background = Some(RgbaColor {
+                red: 0.055,
+                green: 0.075,
+                blue: 0.11,
+                alpha: 0.84,
+            });
+        })
+    }
+
+    fn add_styled_title(
+        &self,
+        ui: &PrismStudio,
+        label: &str,
+        style: impl FnOnce(&mut Title, u32),
+    ) -> Result<(), String> {
+        let (sequence_id, title_number, height) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence = project
+                .sequences
+                .values()
+                .next()
+                .ok_or("No sequence available")?;
+            let height = project
+                .sequence_canvas(sequence.id)
+                .map_or(1080, |canvas| canvas.height);
+            (sequence.id, sequence.titles.len() + 1, height)
+        };
+        let mut title = Title {
+            id: TitleId::new(),
+            text: format!("Title {title_number}"),
+            font_family: "Inter".to_owned(),
+            font_size: 64.0,
+            font_weight: TitleFontWeight::Bold,
+            alignment: TitleAlignment::Center,
+            fill: RgbaColor {
+                red: 1.0,
+                green: 1.0,
+                blue: 1.0,
+                alpha: 1.0,
             },
-            "Add title",
-        )
+            stroke: None,
+            background: None,
+            start: self.playhead.get(),
+            duration: RationalTime::from_integer(3),
+        };
+        style(&mut title, height);
+        self.insert_graphic(ui, sequence_id, title, label)
     }
 
     pub(super) fn duplicate_graphic(&self, ui: &PrismStudio) -> Result<(), String> {

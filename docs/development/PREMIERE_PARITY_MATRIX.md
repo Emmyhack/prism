@@ -74,7 +74,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Lumetri-style color controls, LUTs and curves | Partial | Color engine foundation; complete grading panels and output integration pending. |
 | Color scopes | Partial | Sampled frame histogram/waveform/vectorscope; calibrated full-resolution scopes pending. |
 | Color management, HDR and tone mapping | Partial | Explicit source/working/output transforms and reference-image validation required. |
-| Titles, text, shapes and graphics templates | Partial | T adds a title edited in the inspector (text, font, size, colour, outline, background, timing), rendered identically in preview and export. No Type tool on the monitor, shapes or templates. |
+| Titles, text, shapes and graphics templates | Partial | T adds a title edited in the inspector (text, font, size, colour, outline, background, timing), rendered identically in preview and export. Graphics includes built-in Name and Role and Location templates. Shapes and custom templates remain open. |
 | Captions and subtitle editing | Partial | One caption track per sequence: add, edit and delete in the Captions panel, SRT import and export, shown in the Program preview and on the ruler, burned into exports and/or written as a sidecar .srt, and scriptable. No caption styles, multiple tracks or languages, WebVTT or embedded captions, or draggable caption lane. |
 | Transcription and text-based editing | Missing | Language/speaker workflow, transcript corrections and reversible timeline edits. |
 | Audio clip and track mixers | Partial | Audio Track Mixer: one strip per track with gain, pan, mute, solo and post-fader meter, plus master; audible in playback and export. No automation or effect slots; no clip mixer. |
