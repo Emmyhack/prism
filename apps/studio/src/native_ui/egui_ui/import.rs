@@ -165,7 +165,10 @@ impl Studio {
                 "Browse files to import video or audio. It appears here and is added to the sequence.",
             );
         } else {
-            self.media_grid(&mut ui.new_child(egui::UiBuilder::new().max_rect(body)));
+            self.media_grid(
+                &mut ui.new_child(egui::UiBuilder::new().max_rect(body)),
+                None,
+            );
         }
         painter.text(
             pos2(footer.left() + 12.0, footer.center().y),

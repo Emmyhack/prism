@@ -897,17 +897,35 @@ impl NativeExportRuntime {
 
     /// Toggles whether track `index` is a target. Targets are view state, so
     /// this changes neither the project nor its undo history.
-    fn toggle_track_target(&self, ui: &PrismStudio, index: i32) -> Result<(), String> {
+    fn change_track_routing(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        patch: bool,
+    ) -> Result<(), String> {
         let project = self.project.borrow();
         let track = project
             .as_ref()
             .and_then(|project| project.sequences.values().next())
             .and_then(|sequence| sequence.tracks.get(usize::try_from(index).ok()?))
             .ok_or_else(|| "Track unavailable".to_owned())?;
-        if track.locked {
-            return Err("Unlock the track before targeting it".to_owned());
+        if patch {
+            let mut patches = ui.source_patches();
+            let slot = &mut patches[targeting::patch_slot(track.kind)];
+            if *slot == Some(track.id) {
+                *slot = None;
+            } else if track.locked {
+                return Err("Unlock the track before patching it".to_owned());
+            } else {
+                *slot = Some(track.id);
+            }
+            ui.set_source_patches(patches);
+        } else {
+            if track.locked {
+                return Err("Unlock the track before targeting it".to_owned());
+            }
+            ui.set_track_targets(targeting::toggle(&ui.get_track_targets(), track.id).into());
         }
-        ui.set_track_targets(targeting::toggle(&ui.get_track_targets(), track.id).into());
         targeting::refresh(ui, project.as_ref());
         Ok(())
     }
@@ -919,7 +937,8 @@ impl NativeExportRuntime {
         action: &str,
     ) -> Result<(), String> {
         match action {
-            "target" => return self.toggle_track_target(ui, index),
+            "target" => return self.change_track_routing(ui, index, false),
+            "source-patch" => return self.change_track_routing(ui, index, true),
             "delete" => return self.delete_track(ui, index),
             "add-video" => return self.add_track(ui, TrackKind::Video),
             "add-audio" => return self.add_track(ui, TrackKind::Audio),
@@ -1034,6 +1053,9 @@ impl NativeExportRuntime {
                     .ok()
                     .filter(std::fs::Metadata::is_file);
                 MediaCard {
+                    asset_id: Some(asset.id),
+                    source_path: asset.source_path.clone().into(),
+                    proxy_assigned: asset.proxy_path.is_some(),
                     log: prism_project::MediaLog::default(),
                     uses: 0,
                     offline: metadata.is_none(),
@@ -1078,6 +1100,17 @@ impl NativeExportRuntime {
 
     pub(super) fn filter_cards(&self, ui: &PrismStudio) {
         let query = ui.get_search().to_lowercase();
+        let mut bin = self.active_media_bin.borrow_mut();
+        if bin.as_deref().is_some_and(|path| {
+            !path.is_empty()
+                && !self
+                    .project
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|project| project.media_bins().folders.contains(path))
+        }) {
+            *bin = None;
+        }
         let usage = self
             .project
             .borrow()
@@ -1112,6 +1145,8 @@ impl NativeExportRuntime {
                             (
                                 asset.source_path.clone(),
                                 project.media_log(asset.id).cloned().unwrap_or_default(),
+                                project.media_bin(asset.id).unwrap_or_default().to_owned(),
+                                asset.proxy_path.is_some(),
                             ),
                         )
                     })
@@ -1123,27 +1158,25 @@ impl NativeExportRuntime {
             .cards
             .borrow()
             .iter()
+            .filter(|item| {
+                bin.as_ref().is_none_or(|path| {
+                    sources
+                        .get(&item.index)
+                        .is_some_and(|(_, _, assigned, _)| assigned == path)
+                })
+            })
             .cloned()
             .map(|mut item| {
                 item.uses = *usage.get(&item.index).unwrap_or(&0);
-                if let Some((path, log)) = sources.get(&item.index) {
+                if let Some((path, log, _, proxy_assigned)) = sources.get(&item.index) {
                     item.offline = !Path::new(path).is_file();
                     item.log = log.clone();
+                    item.source_path = path.as_str().into();
+                    item.proxy_assigned = *proxy_assigned;
                 }
                 item
             })
-            .filter(|item| {
-                query.is_empty()
-                    || item.name.to_lowercase().contains(&query)
-                    || [
-                        &item.log.description,
-                        &item.log.scene,
-                        &item.log.take,
-                        &item.log.notes,
-                    ]
-                    .iter()
-                    .any(|value| value.to_lowercase().contains(&query))
-            })
+            .filter(|item| media_matches_query(item, &query))
             .filter(|item| match ui.get_media_filter() {
                 1 => item.uses > 0,
                 2 => item.uses == 0,
@@ -1436,4 +1469,17 @@ pub(super) fn fit_dissolve(
         return Ok((to_time(wanted_frames)?, StartAtCut, true));
     }
     Err("The clips are too short for a dissolve".to_owned())
+}
+
+fn media_matches_query(item: &MediaCard, query: &str) -> bool {
+    query.is_empty()
+        || item.name.to_lowercase().contains(query)
+        || [
+            &item.log.description,
+            &item.log.scene,
+            &item.log.take,
+            &item.log.notes,
+        ]
+        .iter()
+        .any(|value| value.to_lowercase().contains(query))
 }

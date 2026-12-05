@@ -8,7 +8,7 @@
 use super::PrismStudio;
 use super::toolkit::Model;
 use prism_core::TrackId;
-use prism_project::{Project, Sequence};
+use prism_project::{Project, Sequence, TrackKind};
 use std::collections::BTreeSet;
 
 fn key(track_id: TrackId) -> String {
@@ -39,6 +39,32 @@ pub(super) fn targeted_tracks(sequence: &Sequence, text: &str) -> Vec<TrackId> {
         .collect()
 }
 
+/// The video slot precedes the audio slot.
+pub(super) fn patch_slot(kind: TrackKind) -> usize {
+    usize::from(kind == TrackKind::Audio)
+}
+
+/// Explicit source patches override regular track targets of the same kind.
+pub(super) fn source_targets(
+    sequence: &Sequence,
+    targets: &str,
+    patches: [Option<TrackId>; 2],
+) -> Vec<TrackId> {
+    let mut resolved = targeted_tracks(sequence, targets);
+    for patch in patches.into_iter().flatten() {
+        if let Some(track) = sequence.tracks.iter().find(|track| track.id == patch) {
+            resolved.retain(|id| {
+                sequence
+                    .tracks
+                    .iter()
+                    .any(|candidate| candidate.id == *id && candidate.kind != track.kind)
+            });
+            resolved.push(patch);
+        }
+    }
+    resolved
+}
+
 /// The `track-targets` text with `track_id` toggled.
 pub(super) fn toggle(text: &str, track_id: TrackId) -> String {
     let mut targets = parse(text);
@@ -59,8 +85,10 @@ pub(super) fn refresh(ui: &PrismStudio, project: Option<&Project>) {
     for (index, track) in sequence.tracks.iter().enumerate() {
         if let Some(mut row) = rows.row_data(index) {
             let targeted = !track.locked && targets.contains(&key(track.id));
-            if row.targeted != targeted {
+            let patched = ui.source_patches().contains(&Some(track.id));
+            if row.targeted != targeted || row.source_patched != patched {
                 row.targeted = targeted;
+                row.source_patched = patched;
                 rows.set_row_data(index, row);
             }
         }
@@ -74,7 +102,7 @@ pub(super) fn is_targeted(ui: &PrismStudio, track_id: TrackId, locked: bool) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, targeted_tracks, toggle};
+    use super::{parse, source_targets, targeted_tracks, toggle};
     use prism_commands::{Command, CommandEngine, PasteMode};
     use prism_core::TrackId;
     use prism_project::{Project, TrackKind};
@@ -141,6 +169,77 @@ mod tests {
             .next()
             .ok_or("missing sequence")?;
         assert!(targeted_tracks(sequence, &text).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn source_patch_overrides_only_its_stream_kind() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, second) = project()?;
+        let sequence_id = *project.sequences.keys().next().ok_or("missing sequence")?;
+        let sequence = project
+            .sequences
+            .get(&sequence_id)
+            .ok_or("missing sequence")?;
+        let first = sequence
+            .tracks
+            .iter()
+            .find(|track| track.kind == TrackKind::Video && track.id != second)
+            .ok_or("missing video track")?
+            .id;
+        let audio = sequence
+            .tracks
+            .iter()
+            .find(|track| track.kind == TrackKind::Audio)
+            .ok_or("missing audio track")?
+            .id;
+        let targets = toggle(&toggle("", first), audio);
+        let patched = source_targets(sequence, &targets, [Some(second), None]);
+        assert_eq!(patched, [audio, second]);
+        assert!(targeted_tracks(sequence, &targets).contains(&first));
+
+        let media_id = *project.media.keys().next().ok_or("missing media")?;
+        let commands = super::super::source_edit_commands(
+            &project,
+            media_id,
+            RationalTime::ZERO,
+            s(1),
+            s(5),
+            true,
+            &patched,
+        )?;
+        let Some(Command::OverwriteEdit { placements, .. }) = commands.last() else {
+            return Err("expected an overwrite edit".into());
+        };
+        assert_eq!(
+            placements
+                .iter()
+                .map(|placement| placement.track_id)
+                .collect::<Vec<_>>(),
+            [second, audio]
+        );
+
+        let sequence = project
+            .sequences
+            .get_mut(&sequence_id)
+            .ok_or("missing sequence")?;
+        sequence
+            .tracks
+            .iter_mut()
+            .find(|track| track.id == second)
+            .ok_or("missing patch track")?
+            .locked = true;
+        assert!(
+            super::super::source_edit_commands(
+                &project,
+                media_id,
+                RationalTime::ZERO,
+                s(1),
+                s(5),
+                true,
+                &patched,
+            )
+            .is_err()
+        );
         Ok(())
     }
 

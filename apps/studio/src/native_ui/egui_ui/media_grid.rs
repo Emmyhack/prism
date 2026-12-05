@@ -1,15 +1,11 @@
-//! The Project media grid shared by Import (and later the Project panel):
-//! thumbnail cards that select on click and carry the media right-click
-//! menu, laid out as designed(at least two columns, 200 points
-//! each, 168-point rows).
-
+//! Thumbnail cards shared by Import and the Project panel.
 use super::widgets::text_elided;
 use super::{Studio, theme};
 use crate::native_ui::MediaCard;
 use crate::native_ui::toolkit::Model;
-use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-const ROW: f32 = 168.0;
+pub(super) const DEFAULT_CARD_HEIGHT: f32 = 156.0;
 
 impl Studio {
     /// Selects media `index` and runs `command` on it.
@@ -25,10 +21,13 @@ impl Studio {
     }
 
     /// The grid of media cards, scrolling inside the current rectangle.
-    pub(super) fn media_grid(&self, ui: &mut Ui) {
+    pub(super) fn media_grid(&self, ui: &mut Ui, project_height: Option<f32>) {
+        let project = project_height.is_some();
+        let card_height = project_height.unwrap_or(DEFAULT_CARD_HEIGHT);
+        let row_height = card_height + 12.0;
         let cards = self.ui.get_media_cards();
         egui::ScrollArea::vertical()
-            .id_salt("media_grid-1")
+            .id_salt(("media-grid", project))
             .auto_shrink(false)
             .show(ui, |ui| {
                 let width = ui.available_width();
@@ -37,10 +36,14 @@ impl Studio {
                     clippy::cast_sign_loss,
                     clippy::cast_precision_loss
                 )]
-                let columns = ((width / 200.0).floor() as usize).max(2);
+                let columns = ((width / (card_height + 44.0)).floor() as usize).max(if project {
+                    1
+                } else {
+                    2
+                });
                 let rows = cards.row_count().div_ceil(columns);
                 #[allow(clippy::cast_precision_loss)]
-                let height = (rows as f32 * ROW + 12.0).max(200.0);
+                let height = (rows as f32 * row_height + 12.0).max(200.0);
                 let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
                 if cards.row_count() == 0 {
                     ui.painter().text(
@@ -58,17 +61,32 @@ impl Studio {
                     let rect = Rect::from_min_size(
                         pos2(
                             area.left() + 12.0 + (slot % columns) as f32 * pitch,
-                            area.top() + 12.0 + (slot / columns) as f32 * ROW,
+                            area.top() + 12.0 + (slot / columns) as f32 * row_height,
                         ),
-                        vec2(pitch - 12.0, 156.0),
+                        vec2(pitch - 12.0, card_height),
                     );
-                    self.media_card(ui, rect, &card);
+                    let sense = if project {
+                        Sense::click_and_drag()
+                    } else {
+                        Sense::click()
+                    };
+                    let response = ui.interact(rect, ui.id().with(card.index), sense);
+                    self.media_card(ui, rect, &card, &response, project);
                 }
             });
     }
 
-    fn media_card(&self, ui: &mut Ui, rect: Rect, card: &MediaCard) {
-        let response = ui.allocate_rect(rect, Sense::click());
+    pub(super) fn media_card(
+        &self,
+        ui: &mut Ui,
+        rect: Rect,
+        card: &MediaCard,
+        response: &Response,
+        project: bool,
+    ) {
+        if project {
+            self.probe.borrow_mut().media_rows.push(rect);
+        }
         let selected = self.ui.get_selected_media_index() == card.index;
         let painter = ui.painter();
         if selected || response.hovered() {
@@ -82,7 +100,10 @@ impl Studio {
                 StrokeKind::Inside,
             );
         }
-        let well = Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(rect.width() - 12.0, 110.0));
+        let well = Rect::from_min_size(
+            rect.min + vec2(6.0, 6.0),
+            vec2(rect.width() - 12.0, rect.height() - 46.0),
+        );
         painter.rect_filled(well, 0.0, theme::WELL);
         if !(card.has_frame && self.textures.contain(ui, &card.frame, well)) {
             painter.text(
@@ -96,7 +117,7 @@ impl Studio {
         text_elided(
             painter,
             rect.left() + 8.0,
-            rect.top() + 130.0,
+            rect.bottom() - 26.0,
             &card.name,
             theme::font(12.0),
             theme::TEXT,
@@ -113,7 +134,7 @@ impl Studio {
         text_elided(
             painter,
             rect.left() + 8.0,
-            rect.top() + 146.0,
+            rect.bottom() - 10.0,
             &detail,
             theme::font(10.0),
             colour,
@@ -130,7 +151,13 @@ impl Studio {
         if response.clicked() {
             self.media_command(card.index, &card.name, "");
         }
-        self.media_menu(&response, card);
+        if project {
+            if response.clicked() {
+                self.ui.set_focused_panel("lower".into());
+            }
+            self.drag_project_media(response, card);
+        }
+        self.media_menu(response, card);
     }
 
     /// The media right-click menu, as the old `MediaMenu`.
@@ -153,6 +180,7 @@ impl Studio {
             ui.separator();
             item(ui, "Find in Timeline", card.uses > 0, "media.find_timeline");
             item(ui, "Relink Media…", true, "media.relink_source");
+            self.move_to_bin_menu(ui, card.index);
             item(ui, "Generate Proxy", !card.offline, "media.generate_proxy");
             ui.separator();
             item(ui, "Import…", true, "project.import_media");

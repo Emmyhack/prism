@@ -247,6 +247,30 @@ pub enum Command {
         /// Replacement logging fields.
         log: prism_project::MediaLog,
     },
+    /// Creates a Project panel folder at a canonical bin path.
+    CreateMediaBin {
+        /// Folder path with existing ancestors.
+        path: String,
+    },
+    /// Renames an existing bin and rewrites its descendants and assignments.
+    RenameMediaBin {
+        /// Current bin path.
+        path: String,
+        /// New leaf name in the same parent.
+        name: String,
+    },
+    /// Removes a bin subtree and returns its media to the parent.
+    RemoveMediaBin {
+        /// Bin path to remove.
+        path: String,
+    },
+    /// Moves a media asset to a Project panel folder or the project root.
+    SetMediaBin {
+        /// Media to organize.
+        id: MediaAssetId,
+        /// Destination folder path, or none for root.
+        path: Option<String>,
+    },
     /// Points LUT `id` at another file (a moved or replaced LUT).
     RelinkLut {
         /// The LUT.
@@ -887,6 +911,28 @@ impl CommandEngine {
             Command::Caption(command) => captions::apply(project, command),
             Command::AddLut { id, source_path } => luts::add_lut(project, id, source_path),
             Command::RelinkLut { id, source_path } => luts::relink_lut(project, id, source_path),
+            Command::CreateMediaBin { path } => {
+                if project.media_bins().folders.contains(&path) {
+                    return Err(CommandError::DuplicateMediaBin);
+                }
+                project.create_media_bin(path);
+                Ok(Event::MediaBinsChanged)
+            }
+            Command::RenameMediaBin { path, name } => rename_media_bin(project, &path, &name),
+            Command::RemoveMediaBin { path } => {
+                if !project.media_bins().folders.contains(&path) {
+                    return Err(CommandError::MediaBinNotFound);
+                }
+                project.remove_media_bin(&path);
+                Ok(Event::MediaBinsChanged)
+            }
+            Command::SetMediaBin { id, path } => {
+                if !project.media.contains_key(&id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                project.set_media_bin(id, path);
+                Ok(Event::MediaBinsChanged)
+            }
             Command::SetMediaLog { id, log } => {
                 if !project.media.contains_key(&id) {
                     return Err(CommandError::MediaNotFound);
@@ -1217,6 +1263,25 @@ impl CommandEngine {
             ),
         }
     }
+}
+
+fn rename_media_bin(project: &mut Project, path: &str, name: &str) -> Result<Event, CommandError> {
+    if !project.media_bins().folders.contains(path) {
+        return Err(CommandError::MediaBinNotFound);
+    }
+    if name.contains('/') || !prism_project::valid_bin_path(name) {
+        return Err(CommandError::InvalidMediaBinName);
+    }
+    let destination = path
+        .rsplit_once('/')
+        .map_or_else(|| name.to_owned(), |(parent, _)| format!("{parent}/{name}"));
+    if destination != path {
+        if project.media_bins().folders.contains(&destination) {
+            return Err(CommandError::DuplicateMediaBin);
+        }
+        project.rename_media_bin(path, &destination);
+    }
+    Ok(Event::MediaBinsChanged)
 }
 
 mod audio;

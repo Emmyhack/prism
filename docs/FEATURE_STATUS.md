@@ -114,3 +114,35 @@ the path field navigate folders and mounted drives. Filter by filename or
 show media only, and choose List or Grid. Double-click a folder to open
 it, double-click a file to import it, or select several files and choose
 Import Selected. Directory reads run in the background.
+
+### Project panel views and bins
+
+Switch between List View, Icon View and Freeform from the Project toolbar.
+The views share search, filters and bin selection. Icon View and Freeform
+share Small, Medium and Large thumbnail sizes for the session. In Freeform, drag a
+thumbnail within the panel to arrange it, or drag it onto the timeline
+to edit. Studio remembers the view and each bin’s arrangement for the
+current session.
+
+Right-click the List View header to choose Compact, Log, or File Columns.
+Log Columns show description, scene, take and notes. File Columns show
+file size, source availability, proxy assignment and source location.
+
+The Project footer’s New Item menu creates a bin, title or caption. Titles
+and captions start at the sequence playhead. You can also create a folder
+from Bins › New Bin. Creating a bin while viewing another bin nests it
+there. Use the Bins menu to switch between All Media, Project Root, and
+named bins. Right-click media and choose Move to Bin to organize it.
+
+Rename Bin updates nested folders and media assignments. Remove Bin
+returns media to the parent folder or project root. Bin edits are undoable
+and save in project schema v33.
+
+
+### Timeline source routing
+
+Right-click an unlocked track header and choose Patch Source Video Here
+or Patch Source Audio Here. Insert and Overwrite send that stream to the
+patched track. A dot marks each explicit patch. Use Automatic Source Routing
+on that track restores normal track targeting for the stream. Patches last
+for the Studio session.

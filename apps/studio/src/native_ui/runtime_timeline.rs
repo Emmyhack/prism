@@ -935,7 +935,13 @@ impl NativeExportRuntime {
                     .sequences
                     .values()
                     .next()
-                    .map(|sequence| targeting::targeted_tracks(sequence, &ui.get_track_targets()))
+                    .map(|sequence| {
+                        targeting::source_targets(
+                            sequence,
+                            &ui.get_track_targets(),
+                            ui.source_patches(),
+                        )
+                    })
                     .unwrap_or_default(),
             )?
         };

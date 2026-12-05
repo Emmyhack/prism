@@ -21,7 +21,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 |---|---|---|
 | Home, recent projects, new/open/save/save as | Available | Verify moved media, recovery and long sessions on supported systems. |
 | Import/Edit/Export navigation | Available | Familiar workflow shell; does not imply all Premiere panels exist. |
-| Project/media panel | Partial | Thumbnails, filtering/sorting and metadata; hierarchical bins, search bins, labels and configurable metadata columns pending. |
+| Project/media panel | Partial | List, thumbnail grid and session-local Freeform views, filtering, sorting, metadata, and nested bins with rename, removal, and media assignment. Search bins, labels, persistent Freeform layouts, and further metadata column options remain open. |
 | Media Browser | Available | Browse folders, filter by name or media type, choose list or grid, and import selected files. |
 | Device ingest and spanned clips | Missing | Browse camera packages, preserve metadata and validate partial/offline imports. |
 | Source and Program monitors | Partial | Independent Source and Program playback. Source jumps to In and Out and exports original source frames. Program repeats marked ranges or the whole sequence and offers three playback resolutions and Fit or percentage zoom with panning. Both monitors compare live and held reference frames side by side. The Program Button Editor customizes the transport and saves through project view preferences. |
@@ -41,7 +41,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Source In/Out and append | Available | Source-only marks and atomic marked-range append; comma is not append in Premiere preset. |
 | Insert and Overwrite | Partial | Source Insert (,), Overwrite (.) and Append through engine commands, onto targeted tracks, plus drag from Project onto a track; tested offscreen and in the journeys. Sync-lock not built. |
 | Sequence In/Out, Lift and Extract | Available | I/O with Program or Timeline focused, ruler and scrub-bar range, Lift (;) and Extract (') on targeted or all unlocked tracks, each one undoable step. Not yet tried by a person on each platform. |
-| Track targeting and source patching | Partial | Per-track targets saved with the workspace and used by Insert, Overwrite, Lift and Extract; locked tracks are never targets. No separate source-patching controls or sync-lock. |
+| Track targeting and source patching | Partial | Per-track targets saved with the workspace and used by Insert, Overwrite, Lift and Extract; locked tracks are never targets. Track header source patches override Insert and Overwrite destinations per stream for the session. Sync Lock controls ripple participation. |
 | Add Edit | Partial | Selected clip/unique aligned pair; full targeted-track semantics pending. |
 | Add Edit to All Tracks | Available | Ctrl/Cmd+Shift+K splits crossing clips on all unlocked tracks in one saved undo transaction, including muted/hidden tracks. |
 | Clear and Ripple Delete | Partial | Selected clip/unique aligned pair; full selection, sync-lock and gap semantics pending. |

@@ -8,6 +8,7 @@ mod holds;
 mod links;
 mod luts;
 mod marker_colors;
+mod media_bins;
 mod media_log;
 pub use media_log::MediaLog;
 mod multicam;
@@ -26,6 +27,7 @@ pub use effects::{
 };
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};
+pub use media_bins::{MediaBins, valid_bin_path};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 pub use source_markers::SourceMarker;
@@ -177,6 +179,7 @@ pub struct Project {
     marker_comments: BTreeMap<MarkerId, String>,
     luts: BTreeMap<LutId, String>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    media_bins: MediaBins,
     clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
     revision: u64,
 }
@@ -206,6 +209,7 @@ impl Project {
             marker_comments: BTreeMap::new(),
             luts: BTreeMap::new(),
             media_logs: BTreeMap::new(),
+            media_bins: MediaBins::default(),
             clip_audio_effects: BTreeMap::new(),
             revision: 0,
         }
@@ -245,6 +249,7 @@ impl Project {
             marker_comments: state.marker_comments,
             luts: state.luts,
             media_logs: state.media_logs,
+            media_bins: state.media_bins,
             clip_audio_effects: state.clip_audio_effects,
             revision: state.revision,
         };
@@ -510,6 +515,7 @@ impl Project {
             return Err(ProjectValidationError::InvalidMarkerDuration.into());
         }
         self.validate_marker_comments()?;
+        self.validate_media_bins()?;
         self.validate_clip_links()?;
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
@@ -804,6 +810,8 @@ pub struct RestoredProject {
     pub luts: BTreeMap<LutId, String>,
     /// Logging fields keyed by source media.
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    /// Project panel folders and memberships.
+    pub media_bins: MediaBins,
     /// Audio effect stacks keyed by clip, in the order they apply (schema v28).
     pub clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
 }
@@ -1239,6 +1247,9 @@ pub enum ProjectValidationError {
     /// Logging fields refer to absent media.
     #[error("media log refers to unknown source media")]
     OrphanMediaLog,
+    /// A project bin path, ancestor or assignment was invalid.
+    #[error("invalid media bin structure")]
+    InvalidMediaBins,
     /// A clip's effects are orphaned or invalid.
     #[error("invalid clip effects: {reason}")]
     InvalidClipEffects {

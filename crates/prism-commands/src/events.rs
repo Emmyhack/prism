@@ -136,6 +136,8 @@ pub enum Event {
         /// Updated marker.
         id: MarkerId,
     },
+    /// Project panel folders or their media memberships changed.
+    MediaBinsChanged,
     /// A marker comment changed.
     MarkerCommentChanged {
         /// Updated marker.

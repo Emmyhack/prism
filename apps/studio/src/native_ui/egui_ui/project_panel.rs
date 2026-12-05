@@ -9,6 +9,16 @@ use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
+const MEDIA_VIEW: &str = "project-media-view";
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ProjectMediaView {
+    #[default]
+    List,
+    Icons,
+    Freeform,
+}
+
 const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
 
 /// A list row `height` points tall across the list; selected rows are
@@ -91,21 +101,99 @@ pub(super) fn list_frame(
     (header, list, editor, footer)
 }
 
-fn paint_log_columns(painter: &egui::Painter, rect: Rect, values: [&str; 4]) {
-    for ((x, width), value) in [(210.0, 130.0), (350.0, 60.0), (420.0, 45.0), (475.0, 145.0)]
-        .into_iter()
-        .zip(values)
-    {
+fn thumbnail_size(ui: &mut Ui, header: Rect) -> f32 {
+    use super::media_grid::DEFAULT_CARD_HEIGHT;
+
+    let id = egui::Id::new("project-thumbnail-size");
+    let mut selected = ui.data(|data| data.get_temp::<usize>(id)).unwrap_or(1);
+    ui.painter().rect_filled(header, 0.0, theme::RAISED);
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(header.shrink2(vec2(6.0, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            ui.label("Thumbnails");
+            for (index, label) in ["Small", "Medium", "Large"].into_iter().enumerate() {
+                if ui.selectable_label(selected == index, label).clicked() {
+                    selected = index;
+                    ui.data_mut(|data| data.insert_temp(id, selected));
+                }
+            }
+        },
+    );
+    [116.0, DEFAULT_CARD_HEIGHT, 204.0][selected]
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum MediaColumns {
+    #[default]
+    Compact,
+    Logging,
+    File,
+}
+
+impl MediaColumns {
+    const fn layout(self) -> (f32, &'static [(&'static str, f32, f32)]) {
+        match self {
+            Self::Compact => (0.0, &[]),
+            Self::Logging => (
+                690.0,
+                &[
+                    ("Description", 210.0, 130.0),
+                    ("Scene", 350.0, 60.0),
+                    ("Take", 420.0, 45.0),
+                    ("Notes", 475.0, 145.0),
+                ],
+            ),
+            Self::File => (
+                840.0,
+                &[
+                    ("Size", 210.0, 80.0),
+                    ("Availability", 300.0, 90.0),
+                    ("Proxy", 400.0, 80.0),
+                    ("Source location", 490.0, 270.0),
+                ],
+            ),
+        }
+    }
+}
+
+fn paint_media_columns(
+    painter: &egui::Painter,
+    rect: Rect,
+    columns: MediaColumns,
+    values: impl IntoIterator<Item = impl AsRef<str>>,
+) {
+    for ((_, x, width), value) in columns.layout().1.iter().copied().zip(values) {
         text_elided(
             painter,
             rect.left() + x,
             rect.center().y,
-            value.lines().next().unwrap_or_default(),
+            value.as_ref().lines().next().unwrap_or_default(),
             theme::font(11.0),
             theme::TEXT_DIM,
             width,
         );
     }
+}
+
+fn media_columns_id() -> egui::Id {
+    egui::Id::new("project-media-columns")
+}
+
+fn media_columns_menu(response: &Response, current: MediaColumns) {
+    response.context_menu(|ui| {
+        for (label, columns) in [
+            ("Compact Columns", MediaColumns::Compact),
+            ("Log Columns", MediaColumns::Logging),
+            ("File Columns", MediaColumns::File),
+        ] {
+            if ui.selectable_label(current == columns, label).clicked() {
+                ui.data_mut(|data| data.insert_temp(media_columns_id(), columns));
+                ui.close();
+            }
+        }
+    });
 }
 
 impl Studio {
@@ -216,47 +304,33 @@ impl Studio {
             &format!("{} of {count} items", cards.row_count()),
             0.0,
         );
-        let logging_id = ui.id().with("project-log-columns");
-        if ui.data(|data| data.get_temp::<bool>(logging_id).unwrap_or(false)) {
-            let area = Rect::from_min_max(header.min, list.max);
-            self.logging_media_table(ui, area, &cards, logging_id);
+        let view = ui.data(|data| {
+            data.get_temp::<ProjectMediaView>(egui::Id::new(MEDIA_VIEW))
+                .unwrap_or_default()
+        });
+        if view != ProjectMediaView::List {
+            let card_height = thumbnail_size(ui, header);
+            let area = list;
+            let mut canvas = ui.new_child(egui::UiBuilder::new().max_rect(area));
+            match view {
+                ProjectMediaView::Icons => self.media_grid(&mut canvas, Some(card_height)),
+                ProjectMediaView::Freeform => self.freeform_media(&mut canvas, card_height),
+                ProjectMediaView::List => {}
+            }
             self.media_footer(ui, footer);
             return;
         }
-        let sort = self.ui.get_media_sort();
-        let arrow = match sort {
-            1 => "  ▲",
-            2 => "  ▼",
-            _ => "",
-        };
-        ui.painter().rect_filled(header, 0.0, theme::RAISED);
-        ui.painter().text(
-            pos2(header.left() + 30.0, header.center().y),
-            Align2::LEFT_CENTER,
-            format!("Name{arrow}"),
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
-        ui.painter().text(
-            pos2(header.right() - 8.0, header.center().y),
-            Align2::RIGHT_CENTER,
-            "Uses",
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
-        let sort_header = ui
-            .interact(header, ui.id().with("media-sort"), Sense::click())
-            .on_hover_text("Sort by name. Right-click for log columns.");
-        sort_header.context_menu(|ui| {
-            if ui.button("Show Log Columns").clicked() {
-                ui.data_mut(|data| data.insert_temp(logging_id, true));
-                ui.close();
-            }
+        let columns = ui.data(|data| {
+            data.get_temp::<MediaColumns>(media_columns_id())
+                .unwrap_or_default()
         });
-        if sort_header.clicked() {
-            self.ui.set_media_sort((sort + 1) % 3);
-            self.ui.invoke_filter_changed();
+        if columns != MediaColumns::Compact {
+            let area = Rect::from_min_max(header.min, list.max);
+            self.expanded_media_table(ui, area, &cards, columns);
+            self.media_footer(ui, footer);
+            return;
         }
+        self.media_list_header(ui, header);
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_panel-1")
@@ -274,7 +348,7 @@ impl Studio {
                     );
                 }
                 for card in cards.iter() {
-                    self.media_row(ui, &card, false);
+                    self.media_row(ui, &card, MediaColumns::Compact);
                 }
                 if count > 0 && cards.row_count() == 0 {
                     let (rect, _) =
@@ -303,6 +377,38 @@ impl Studio {
     }
 
     /// Search and the media filter above the Media list.
+    fn media_list_header(&self, ui: &Ui, header: Rect) {
+        let sort = self.ui.get_media_sort();
+        let arrow = match sort {
+            1 => "  ▲",
+            2 => "  ▼",
+            _ => "",
+        };
+        ui.painter().rect_filled(header, 0.0, theme::RAISED);
+        ui.painter().text(
+            pos2(header.left() + 30.0, header.center().y),
+            Align2::LEFT_CENTER,
+            format!("Name{arrow}"),
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        ui.painter().text(
+            pos2(header.right() - 8.0, header.center().y),
+            Align2::RIGHT_CENTER,
+            "Uses",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        let sort_header = ui
+            .interact(header, ui.id().with("media-sort"), Sense::click())
+            .on_hover_text("Sort by name. Right-click to choose columns.");
+        media_columns_menu(&sort_header, MediaColumns::Compact);
+        if sort_header.clicked() {
+            self.ui.set_media_sort((sort + 1) % 3);
+            self.ui.invoke_filter_changed();
+        }
+    }
+
     fn media_search_bar(&self, ui: &mut Ui, bar: Rect) {
         let mut search = self.ui.get_search().to_string();
         let mut bar_ui = ui.new_child(
@@ -316,7 +422,7 @@ impl Studio {
             &mut search,
             "Search",
             true,
-            bar.width() - 102.0,
+            bar.width() - 184.0,
         );
         if search != self.ui.get_search().as_str() {
             self.ui.set_search(search.into());
@@ -335,10 +441,33 @@ impl Studio {
             self.ui.set_media_filter((filter + 1) % 4);
             self.ui.invoke_filter_changed();
         }
+        let view = ui.data(|data| {
+            data.get_temp::<ProjectMediaView>(egui::Id::new(MEDIA_VIEW))
+                .unwrap_or_default()
+        });
+        let (label, next) = match view {
+            ProjectMediaView::List => ("Icon View", ProjectMediaView::Icons),
+            ProjectMediaView::Icons => ("Freeform", ProjectMediaView::Freeform),
+            ProjectMediaView::Freeform => ("List View", ProjectMediaView::List),
+        };
+        if Action::new(label)
+            .hint("Switch Project panel view")
+            .quiet()
+            .size(72.0, 26.0)
+            .show(&mut bar_ui, &self.icons)
+            .clicked()
+        {
+            ui.data_mut(|data| data.insert_temp(egui::Id::new(MEDIA_VIEW), next));
+        }
     }
 
-    /// Find in Timeline and Import at the right of the Media footer.
+    /// Project media and creation controls.
     fn media_footer(&self, ui: &mut Ui, footer: Rect) {
+        let bins = Rect::from_min_size(
+            pos2(footer.right() - 140.0, footer.top() + 4.0),
+            vec2(70.0, 24.0),
+        );
+        self.project_bins_button(ui, bins);
         let uses = self.ui.get_selected_media_uses();
         let slot = |x: f32| {
             Rect::from_min_size(
@@ -346,6 +475,7 @@ impl Studio {
                 vec2(28.0, 28.0),
             )
         };
+        self.project_new_item(ui, slot(170.0));
         if Action::new("Find in Timeline")
             .icon_only("search")
             .hint(format!("Find in Timeline: cycle this source's {uses} uses"))
@@ -368,36 +498,33 @@ impl Studio {
         }
     }
 
-    fn logging_media_table(
+    fn expanded_media_table(
         &self,
         ui: &mut Ui,
         area: Rect,
         cards: &crate::native_ui::toolkit::ModelRc<crate::native_ui::MediaCard>,
-        logging_id: egui::Id,
+        columns: MediaColumns,
     ) {
         let mut table = ui.new_child(egui::UiBuilder::new().max_rect(area));
         egui::ScrollArea::both()
-            .id_salt("project-logging")
+            .id_salt("project-expanded-columns")
             .auto_shrink(false)
             .show(&mut table, |ui| {
-                ui.set_min_width(690.0);
+                let (width, headers) = columns.layout();
+                ui.set_min_width(width);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let (header, header_click) = ui.allocate_exact_size(
-                    vec2(ui.available_width().max(690.0), 22.0),
+                    vec2(ui.available_width().max(width), 22.0),
                     Sense::click(),
                 );
                 column_header(ui, header, "Name", "Uses");
-                paint_log_columns(
+                paint_media_columns(
                     ui.painter(),
                     header,
-                    ["Description", "Scene", "Take", "Notes"],
+                    columns,
+                    headers.iter().map(|(label, _, _)| *label),
                 );
-                header_click.context_menu(|ui| {
-                    if ui.button("Hide Log Columns").clicked() {
-                        ui.data_mut(|data| data.insert_temp(logging_id, false));
-                        ui.close();
-                    }
-                });
+                media_columns_menu(&header_click, columns);
                 if header_click.clicked() {
                     self.ui.set_media_sort((self.ui.get_media_sort() + 1) % 3);
                     self.ui.invoke_filter_changed();
@@ -406,12 +533,12 @@ impl Studio {
                     ui.label("No matching media");
                 }
                 for card in cards.iter() {
-                    self.media_row(ui, &card, true);
+                    self.media_row(ui, &card, columns);
                 }
             });
     }
 
-    fn media_row(&self, ui: &mut Ui, card: &crate::native_ui::MediaCard, logging: bool) {
+    fn media_row(&self, ui: &mut Ui, card: &crate::native_ui::MediaCard, columns: MediaColumns) {
         let (rect, response) = list_row_sensing(
             ui,
             28.0,
@@ -446,20 +573,32 @@ impl Studio {
             &card.name,
             theme::font(12.0),
             colour,
-            if logging { 126.0 } else { rect.width() - 122.0 },
+            if columns == MediaColumns::Compact {
+                rect.width() - 122.0
+            } else {
+                126.0
+            },
         );
-        if logging {
-            paint_log_columns(
-                &painter,
-                rect,
-                [
-                    &card.log.description,
-                    &card.log.scene,
-                    &card.log.take,
-                    &card.log.notes,
-                ],
-            );
-        }
+        let detail = match columns {
+            MediaColumns::Compact => [""; 4],
+            MediaColumns::Logging => [
+                card.log.description.as_str(),
+                card.log.scene.as_str(),
+                card.log.take.as_str(),
+                card.log.notes.as_str(),
+            ],
+            MediaColumns::File => [
+                card.file_size.as_str(),
+                if card.offline { "Offline" } else { "Online" },
+                if card.proxy_assigned {
+                    "Assigned"
+                } else {
+                    "None"
+                },
+                card.source_path.as_str(),
+            ],
+        };
+        paint_media_columns(&painter, rect, columns, detail);
         let uses = if card.offline {
             "Offline".to_owned()
         } else {
@@ -480,13 +619,21 @@ impl Studio {
             self.ui.set_focused_panel("lower".into());
             self.media_command(card.index, &card.name, "");
         }
+        self.drag_project_media(&response, card);
+        self.media_menu(&response, card);
+    }
+
+    pub(super) fn drag_project_media(
+        &self,
+        response: &Response,
+        card: &crate::native_ui::MediaCard,
+    ) {
         // Drag onto the timeline: the name follows the pointer and the
         // release point picks the track and time (see `timeline_lanes.rs`).
         if response.drag_started() && !card.offline {
             self.ui.set_dragging_media(card.index);
             self.ui.set_drag_label(card.name.clone());
         }
-        self.media_menu(&response, card);
     }
 
     fn markers_list(&self, ui: &mut Ui, body: Rect) {
