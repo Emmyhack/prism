@@ -39,6 +39,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]
+    pub(super) timeline_source_edits: Vec<Rect>,
+    #[cfg(test)]
     pub(in crate::native_ui) sequence_in_handle: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) empty_fade_in_handle: Option<Rect>,

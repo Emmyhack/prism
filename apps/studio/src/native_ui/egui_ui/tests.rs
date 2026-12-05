@@ -421,6 +421,20 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
     assert!(studio.ui.get_inspector_open());
     assert_eq!(studio.ui.get_inspector_tab().as_str(), "Properties");
     assert_eq!(studio.ui.get_focused_panel().as_str(), "upper");
+
+    studio.ui.set_has_project(true);
+    settle(&mut screen, &studio, 2)?;
+    let edits = studio.probe.borrow().timeline_source_edits.clone();
+    assert_eq!(edits.len(), 2);
+    for button in edits {
+        let center = button.center();
+        click(&mut screen, &studio, center.x, center.y - MENU)?;
+    }
+    assert_eq!(
+        &commands.borrow()[1..],
+        ["source.insert", "source.overwrite"]
+    );
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "timeline");
     Ok(())
 }
 

@@ -414,17 +414,21 @@ impl Studio {
                 self.ui.invoke_command_invoked(command.into());
             }
             if ready && matches!(command, "source.insert" | "source.overwrite") {
-                button.context_menu(|ui| {
-                    for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
-                        if ui.button(format!("{label} {stream}")).clicked() {
-                            self.ui
-                                .invoke_command_invoked(format!("{command}_{suffix}").into());
-                            ui.close();
-                        }
-                    }
-                });
+                self.source_edit_menu(&button, label, command);
             }
         }
+    }
+
+    pub(super) fn source_edit_menu(&self, button: &egui::Response, label: &str, command: &str) {
+        button.context_menu(|ui| {
+            for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
+                if ui.button(format!("{label} {stream}")).clicked() {
+                    self.ui
+                        .invoke_command_invoked(format!("{command}_{suffix}").into());
+                    ui.close();
+                }
+            }
+        });
     }
 
     fn program_group(&self, ui: &mut Ui, rect: Rect) {
