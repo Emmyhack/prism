@@ -47,6 +47,12 @@ pub enum CommandError {
     /// A bin already exists at the requested path.
     #[error("a bin already exists at this path")]
     DuplicateMediaBin,
+    /// The requested bin does not exist.
+    #[error("bin not found")]
+    MediaBinNotFound,
+    /// A bin name is invalid.
+    #[error("enter a bin name without slashes or control characters")]
+    InvalidMediaBinName,
     /// A marker cannot have a negative duration.
     #[error("marker duration must be non-negative")]
     InvalidMarkerDuration,

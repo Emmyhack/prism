@@ -117,8 +117,11 @@ Import Selected. Directory reads run in the background.
 
 ### Project panel bins
 
-Choose Bins › New Bin in the Project panel to create a project folder.
-Creating a bin while viewing another bin nests it there. Switch between
-All Media, Project Root, and named bins from the same menu. Right-click
-media and choose Move to Bin to organize it. Bin edits are undoable and save
-in project schema v33.
+Choose Bins › New Bin in the Project panel to create a folder. Creating a
+bin while viewing another bin nests it there. Switch between All Media,
+Project Root, and named bins from the same menu. Right-click media and
+choose Move to Bin to organize it.
+
+Rename Bin updates nested folders and media assignments. Remove Bin
+returns media to the parent folder or project root. Bin edits are undoable
+and save in project schema v33.

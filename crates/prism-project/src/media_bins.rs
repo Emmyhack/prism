@@ -25,6 +25,11 @@ pub fn valid_bin_path(path: &str) -> bool {
         })
 }
 
+fn bin_suffix<'a>(path: &'a str, root: &str) -> Option<&'a str> {
+    let suffix = path.strip_prefix(root)?;
+    (suffix.is_empty() || suffix.starts_with('/')).then_some(suffix)
+}
+
 impl Project {
     /// Folder and membership records.
     #[must_use]
@@ -50,6 +55,42 @@ impl Project {
         } else {
             self.media_bins.members.remove(&media);
         }
+    }
+
+    /// Renames an entire subtree. Commands validate the destination before calling.
+    pub fn rename_media_bin(&mut self, old: &str, new: &str) {
+        let rewrite = |path: String| match bin_suffix(&path, old) {
+            Some(suffix) => format!("{new}{suffix}"),
+            None => path,
+        };
+        self.media_bins.folders = std::mem::take(&mut self.media_bins.folders)
+            .into_iter()
+            .map(rewrite)
+            .collect();
+        for path in self.media_bins.members.values_mut() {
+            if let Some(suffix) = bin_suffix(path, old) {
+                *path = format!("{new}{suffix}");
+            }
+        }
+    }
+
+    /// Removes a bin subtree and assigns its media to the removed bin's parent.
+    pub fn remove_media_bin(&mut self, root: &str) {
+        let parent = root.rsplit_once('/').map(|(parent, _)| parent);
+        self.media_bins
+            .folders
+            .retain(|path| bin_suffix(path, root).is_none());
+        self.media_bins.members.retain(|_, path| {
+            if bin_suffix(path, root).is_none() {
+                return true;
+            }
+            if let Some(parent) = parent {
+                parent.clone_into(path);
+                true
+            } else {
+                false
+            }
+        });
     }
 
     pub(super) fn validate_media_bins(&self) -> Result<(), ProjectError> {

@@ -1502,11 +1502,11 @@ fn exercise_project_bins(
     runtime.show_bin(ui, None);
     let before = ui.get_media_cards().row_count();
     assert!(before > 0);
-    runtime.new_bin(ui, "Interview")?;
-    runtime.new_bin(ui, "Take 1")?;
+    runtime.new_bin(ui, None, "Interview")?;
+    runtime.new_bin(ui, Some("Interview"), "Take 1")?;
     assert_eq!(runtime.named_bins(), ["Interview", "Interview/Take 1"]);
     assert_eq!(ui.get_media_cards().row_count(), 0);
-    assert!(runtime.new_bin(ui, "bad/slash").is_err());
+    assert!(runtime.new_bin(ui, None, "bad/slash").is_err());
     runtime.move_media_to_bin(ui, 0, Some("Interview/Take 1".to_owned()))?;
     assert_eq!(ui.get_media_cards().row_count(), 1);
     window.draw("PROJECT_BINS")?;
@@ -1518,6 +1518,29 @@ fn exercise_project_bins(
         .ok_or("missing imported media")?;
     assert_eq!(reloaded.media_bin(media), Some("Interview/Take 1"));
     assert!(reloaded.media_bins().folders.contains("Interview"));
+
+    runtime.rename_bin(ui, "Interview", "Sessions")?;
+    assert_eq!(runtime.named_bins(), ["Sessions", "Sessions/Take 1"]);
+    assert_eq!(
+        prism_persistence::load(output)?.media_bin(media),
+        Some("Sessions/Take 1")
+    );
+    runtime.remove_bin(ui, "Sessions/Take 1")?;
+    assert_eq!(
+        prism_persistence::load(output)?.media_bin(media),
+        Some("Sessions")
+    );
+    runtime.remove_bin(ui, "Sessions")?;
+    let reloaded = prism_persistence::load(output)?;
+    assert_eq!(reloaded.media_bin(media), None);
+    assert!(reloaded.media.contains_key(&media));
+    for _ in 0..3 {
+        runtime.apply_history(ui, false)?;
+    }
+    assert_eq!(
+        prism_persistence::load(output)?.media_bin(media),
+        Some("Interview/Take 1")
+    );
 
     runtime.show_bin(ui, Some(String::new()));
     assert_eq!(ui.get_media_cards().row_count(), before - 1);

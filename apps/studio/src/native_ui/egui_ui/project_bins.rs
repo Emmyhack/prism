@@ -3,9 +3,27 @@ use egui::{Id, Key, Rect, Ui};
 use prism_core::ProjectId;
 
 #[derive(Clone)]
-struct NewBin {
+struct BinDraft {
     project: ProjectId,
+    action: BinAction,
     name: String,
+}
+
+#[derive(Clone)]
+enum BinAction {
+    Create(Option<String>),
+    Rename(String),
+    Remove(String),
+}
+
+impl BinAction {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Create(_) => "New Bin",
+            Self::Rename(_) => "Rename Bin",
+            Self::Remove(_) => "Remove Bin",
+        }
+    }
 }
 
 impl Studio {
@@ -16,7 +34,7 @@ impl Studio {
             .borrow()
             .as_ref()
             .map(|project| project.id);
-        let id = Id::new("project-new-bin");
+        let id = Id::new("project-edit-bin");
         let active = self.runtime.active_media_bin.borrow().clone();
         let label = match active.as_deref() {
             Some("") => "Root",
@@ -51,21 +69,8 @@ impl Studio {
                     }
                 }
                 ui.separator();
-                if ui
-                    .add_enabled(project.is_some(), egui::Button::new("New Bin…"))
-                    .clicked()
-                    && let Some(project) = project
-                {
-                    ui.data_mut(|data| {
-                        data.insert_temp(
-                            id,
-                            NewBin {
-                                project,
-                                name: String::new(),
-                            },
-                        );
-                    });
-                    ui.close();
+                if let Some(project) = project {
+                    Self::bin_action_menu(ui, id, project, active.as_deref());
                 }
             })
             .response
@@ -76,42 +81,92 @@ impl Studio {
                     .unwrap_or("Project bins"),
             );
         });
-        if let Some(draft) = ui.data(|data| data.get_temp::<NewBin>(id)) {
+        if let Some(draft) = ui.data(|data| data.get_temp::<BinDraft>(id)) {
             if project == Some(draft.project) {
-                self.new_bin_dialog(ui, id, active.as_deref(), draft);
+                self.bin_dialog(ui, id, draft);
             } else {
-                ui.data_mut(|data| data.remove::<NewBin>(id));
+                ui.data_mut(|data| data.remove::<BinDraft>(id));
             }
         }
     }
 
-    fn new_bin_dialog(&self, ui: &Ui, id: Id, parent: Option<&str>, mut draft: NewBin) {
+    fn bin_action_menu(ui: &mut Ui, id: Id, project: ProjectId, active: Option<&str>) {
+        let active = active.filter(|path| !path.is_empty());
+        let choice = if ui.button("New Bin…").clicked() {
+            Some((BinAction::Create(active.map(str::to_owned)), String::new()))
+        } else if let Some(path) = active {
+            if ui.button("Rename Bin…").clicked() {
+                let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+                Some((BinAction::Rename(path.to_owned()), name))
+            } else if ui.button("Remove Bin…").clicked() {
+                Some((BinAction::Remove(path.to_owned()), String::new()))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some((action, name)) = choice {
+            ui.data_mut(|data| {
+                data.insert_temp(
+                    id,
+                    BinDraft {
+                        project,
+                        action,
+                        name,
+                    },
+                );
+            });
+            ui.close();
+        }
+    }
+
+    fn bin_dialog(&self, ui: &Ui, id: Id, mut draft: BinDraft) {
         let mut open = true;
-        let mut create = false;
+        let mut apply = false;
         let mut cancel = ui.input(|input| input.key_pressed(Key::Escape));
-        egui::Window::new("New Bin")
+        egui::Window::new(draft.action.label())
             .id(id.with("window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ui.ctx(), |ui| {
-                if let Some(path) = parent.filter(|path| !path.is_empty()) {
-                    ui.label(path);
+                if let BinAction::Remove(path) = &draft.action {
+                    let parent = path
+                        .rsplit_once('/')
+                        .map_or("Project Root", |(parent, _)| parent);
+                    ui.label(format!("Remove {path} and its nested bins?"));
+                    ui.label(format!("Their media will move to {parent}."));
+                } else {
+                    if let BinAction::Create(Some(parent)) = &draft.action {
+                        ui.label(parent);
+                    }
+                    let entry = ui
+                        .text_edit_singleline(&mut draft.name)
+                        .on_hover_text("Bin name");
+                    apply = entry.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
                 }
-                let entry = ui
-                    .text_edit_singleline(&mut draft.name)
-                    .on_hover_text("Bin name");
-                create = entry.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
                 ui.horizontal(|ui| {
-                    create |= ui
-                        .add_enabled(!draft.name.trim().is_empty(), egui::Button::new("Create"))
-                        .clicked();
+                    let (enabled, label) = match draft.action {
+                        BinAction::Remove(_) => (true, "Remove"),
+                        BinAction::Create(_) => (!draft.name.trim().is_empty(), "Create"),
+                        BinAction::Rename(_) => (!draft.name.trim().is_empty(), "Rename"),
+                    };
+                    apply |= ui.add_enabled(enabled, egui::Button::new(label)).clicked();
                     cancel |= ui.button("Cancel").clicked();
                 });
             });
-        if create && !cancel {
-            match self.runtime.new_bin(&self.ui, &draft.name) {
+        if apply && !cancel {
+            let result = match &draft.action {
+                BinAction::Create(parent) => {
+                    self.runtime
+                        .new_bin(&self.ui, parent.as_deref(), &draft.name)
+                }
+                BinAction::Rename(path) => self.runtime.rename_bin(&self.ui, path, &draft.name),
+                BinAction::Remove(path) => self.runtime.remove_bin(&self.ui, path),
+            };
+            match result {
                 Ok(()) => open = false,
                 Err(error) => self.ui.set_feedback(error.into()),
             }
@@ -120,7 +175,7 @@ impl Studio {
             if open && !cancel {
                 data.insert_temp(id, draft);
             } else {
-                data.remove::<NewBin>(id);
+                data.remove::<BinDraft>(id);
             }
         });
     }
