@@ -48,6 +48,35 @@ fn run(project: &mut Project, commands: Vec<Command>) -> Result<(), Box<dyn std:
 }
 
 #[test]
+fn timeline_link_badges_follow_unlinking() -> Result<(), Box<dyn std::error::Error>> {
+    use super::toolkit::Model;
+
+    let mut project = linked_project()?;
+    let ui = super::PrismStudio::new()?;
+    let path = std::path::Path::new("linked.prism");
+    super::project_edit::apply_project_summary(&ui, &project, path);
+    assert_eq!(
+        ui.get_timeline_clips()
+            .iter()
+            .map(|clip| clip.linked)
+            .collect::<Vec<_>>(),
+        [true; 4]
+    );
+
+    let unlink = super::link_edits::unlink_commands(&project, "", 1)?;
+    run(&mut project, unlink)?;
+    super::project_edit::apply_project_summary(&ui, &project, path);
+    assert_eq!(
+        ui.get_timeline_clips()
+            .iter()
+            .map(|clip| clip.linked)
+            .collect::<Vec<_>>(),
+        [true, false, true, false]
+    );
+    Ok(())
+}
+
+#[test]
 fn linked_pairs_edit_through_one_group_command() -> Result<(), Box<dyn std::error::Error>> {
     let mut project = linked_project()?;
     assert_eq!(super::aligned_av_companion_index(&project, 1), Some(3));
