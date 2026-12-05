@@ -21,7 +21,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 |---|---|---|
 | Home, recent projects, new/open/save/save as | Available | Verify moved media, recovery and long sessions on supported systems. |
 | Import/Edit/Export navigation | Available | Familiar workflow shell; does not imply all Premiere panels exist. |
-| Project/media panel | Partial | Thumbnails, filtering/sorting and metadata; hierarchical bins, search bins, labels and configurable metadata columns pending. |
+| Project/media panel | Partial | Thumbnails, filtering, sorting, metadata, and nested bins with media assignment. Search bins, labels, Freeform View, and further metadata column options remain open. |
 | Media Browser | Available | Browse folders, filter by name or media type, choose list or grid, and import selected files. |
 | Device ingest and spanned clips | Missing | Browse camera packages, preserve metadata and validate partial/offline imports. |
 | Source and Program monitors | Partial | Independent Source and Program playback. Source jumps to In and Out and exports original source frames. Program repeats marked ranges or the whole sequence and offers three playback resolutions and Fit or percentage zoom with panning. Both monitors compare live and held reference frames side by side. The Program Button Editor customizes the transport and saves through project view preferences. |

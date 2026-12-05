@@ -748,6 +748,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_inspector_open(inspector.0);
     ui.set_inspector_tab(inspector.1);
     super::familiarity_tests::exercise(&ui, &runtime, &window)?;
+    exercise_project_bins(&ui, &runtime, &window, &path)?;
     runtime.add_title(&ui)?;
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);
@@ -1482,5 +1483,54 @@ fn exercise_program_loop(
     runtime.sequence_in.set(old_in);
     runtime.sequence_out.set(old_out);
     runtime.seek_time(ui, before);
+    Ok(())
+}
+
+fn exercise_project_bins(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+    output: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use super::toolkit::Model;
+    let search = ui.get_search();
+    let filter = ui.get_media_filter();
+    let browser = ui.get_browser_tab();
+    ui.set_search("".into());
+    ui.set_media_filter(0);
+    ui.set_browser_tab("Media".into());
+    runtime.show_bin(ui, None);
+    let before = ui.get_media_cards().row_count();
+    assert!(before > 0);
+    runtime.new_bin(ui, "Interview")?;
+    runtime.new_bin(ui, "Take 1")?;
+    assert_eq!(runtime.named_bins(), ["Interview", "Interview/Take 1"]);
+    assert_eq!(ui.get_media_cards().row_count(), 0);
+    assert!(runtime.new_bin(ui, "bad/slash").is_err());
+    runtime.move_media_to_bin(ui, 0, Some("Interview/Take 1".to_owned()))?;
+    assert_eq!(ui.get_media_cards().row_count(), 1);
+    window.draw("PROJECT_BINS")?;
+    let reloaded = prism_persistence::load(output)?;
+    let media = *reloaded
+        .media
+        .keys()
+        .next()
+        .ok_or("missing imported media")?;
+    assert_eq!(reloaded.media_bin(media), Some("Interview/Take 1"));
+    assert!(reloaded.media_bins().folders.contains("Interview"));
+
+    runtime.show_bin(ui, Some(String::new()));
+    assert_eq!(ui.get_media_cards().row_count(), before - 1);
+    runtime.show_bin(ui, Some("Interview/Take 1".to_owned()));
+    runtime.apply_history(ui, false)?;
+    assert_eq!(ui.get_media_cards().row_count(), 0);
+    runtime.apply_history(ui, false)?;
+    assert!(runtime.active_media_bin.borrow().is_none());
+    runtime.apply_history(ui, false)?;
+    assert!(runtime.named_bins().is_empty());
+    ui.set_search(search);
+    ui.set_media_filter(filter);
+    ui.set_browser_tab(browser);
+    runtime.show_bin(ui, None);
     Ok(())
 }

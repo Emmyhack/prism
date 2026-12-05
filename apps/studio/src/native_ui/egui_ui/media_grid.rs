@@ -153,6 +153,7 @@ impl Studio {
             ui.separator();
             item(ui, "Find in Timeline", card.uses > 0, "media.find_timeline");
             item(ui, "Relink Media…", true, "media.relink_source");
+            self.move_to_bin_menu(ui, card.index);
             item(ui, "Generate Proxy", !card.offline, "media.generate_proxy");
             ui.separator();
             item(ui, "Import…", true, "project.import_media");

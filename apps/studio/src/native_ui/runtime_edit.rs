@@ -1078,6 +1078,17 @@ impl NativeExportRuntime {
 
     pub(super) fn filter_cards(&self, ui: &PrismStudio) {
         let query = ui.get_search().to_lowercase();
+        let mut bin = self.active_media_bin.borrow_mut();
+        if bin.as_deref().is_some_and(|path| {
+            !path.is_empty()
+                && !self
+                    .project
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|project| project.media_bins().folders.contains(path))
+        }) {
+            *bin = None;
+        }
         let usage = self
             .project
             .borrow()
@@ -1112,6 +1123,7 @@ impl NativeExportRuntime {
                             (
                                 asset.source_path.clone(),
                                 project.media_log(asset.id).cloned().unwrap_or_default(),
+                                project.media_bin(asset.id).unwrap_or_default().to_owned(),
                             ),
                         )
                     })
@@ -1123,10 +1135,17 @@ impl NativeExportRuntime {
             .cards
             .borrow()
             .iter()
+            .filter(|item| {
+                bin.as_ref().is_none_or(|path| {
+                    sources
+                        .get(&item.index)
+                        .is_some_and(|(_, _, assigned)| assigned == path)
+                })
+            })
             .cloned()
             .map(|mut item| {
                 item.uses = *usage.get(&item.index).unwrap_or(&0);
-                if let Some((path, log)) = sources.get(&item.index) {
+                if let Some((path, log, _)) = sources.get(&item.index) {
                     item.offline = !Path::new(path).is_file();
                     item.log = log.clone();
                 }

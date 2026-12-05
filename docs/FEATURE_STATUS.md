@@ -114,3 +114,11 @@ the path field navigate folders and mounted drives. Filter by filename or
 show media only, and choose List or Grid. Double-click a folder to open
 it, double-click a file to import it, or select several files and choose
 Import Selected. Directory reads run in the background.
+
+### Project panel bins
+
+Choose Bins › New Bin in the Project panel to create a project folder.
+Creating a bin while viewing another bin nests it there. Switch between
+All Media, Project Root, and named bins from the same menu. Right-click
+media and choose Move to Bin to organize it. Bin edits are undoable and save
+in project schema v33.

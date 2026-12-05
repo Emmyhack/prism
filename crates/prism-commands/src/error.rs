@@ -44,6 +44,9 @@ pub enum CommandError {
     /// A marker ID was not found.
     #[error("marker not found")]
     MarkerNotFound,
+    /// A bin already exists at the requested path.
+    #[error("a bin already exists at this path")]
+    DuplicateMediaBin,
     /// A marker cannot have a negative duration.
     #[error("marker duration must be non-negative")]
     InvalidMarkerDuration,

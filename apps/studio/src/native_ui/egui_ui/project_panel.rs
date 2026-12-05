@@ -339,6 +339,11 @@ impl Studio {
 
     /// Find in Timeline and Import at the right of the Media footer.
     fn media_footer(&self, ui: &mut Ui, footer: Rect) {
+        let bins = Rect::from_min_size(
+            pos2(footer.right() - 140.0, footer.top() + 4.0),
+            vec2(70.0, 24.0),
+        );
+        self.project_bins_button(ui, bins);
         let uses = self.ui.get_selected_media_uses();
         let slot = |x: f32| {
             Rect::from_min_size(

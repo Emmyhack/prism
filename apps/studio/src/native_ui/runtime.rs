@@ -3,6 +3,7 @@ use super::*;
 pub(super) struct NativeExportRuntime {
     pub(super) project: RefCell<Option<Project>>,
     pub(super) project_path: RefCell<Option<PathBuf>>,
+    pub(super) active_media_bin: RefCell<Option<String>>,
     pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
     pub(super) worker: RefCell<Option<ExportWorker>>,
@@ -84,6 +85,7 @@ impl NativeExportRuntime {
         Self {
             project: RefCell::new(project),
             project_path: RefCell::new(project_path),
+            active_media_bin: RefCell::new(None),
             media_browser: RefCell::new(super::media_browser::MediaBrowser::new()),
             controller: RefCell::new(ExportController::new()),
             worker: RefCell::new(None),
@@ -898,6 +900,7 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
+        self.active_media_bin.borrow_mut().take();
         self.stop_playback(ui);
         self.stop_source_playback(ui);
         self.reverse_playback.set(None);

@@ -1351,6 +1351,7 @@ mod preview_dissolve;
 mod program_loop;
 pub(crate) mod program_toolbar;
 mod project;
+mod project_bins;
 mod project_edit;
 mod recent;
 mod recovery;

@@ -247,6 +247,18 @@ pub enum Command {
         /// Replacement logging fields.
         log: prism_project::MediaLog,
     },
+    /// Creates a Project panel folder at a canonical bin path.
+    CreateMediaBin {
+        /// Folder path with existing ancestors.
+        path: String,
+    },
+    /// Moves a media asset to a Project panel folder or the project root.
+    SetMediaBin {
+        /// Media to organize.
+        id: MediaAssetId,
+        /// Destination folder path, or none for root.
+        path: Option<String>,
+    },
     /// Points LUT `id` at another file (a moved or replaced LUT).
     RelinkLut {
         /// The LUT.
@@ -887,6 +899,20 @@ impl CommandEngine {
             Command::Caption(command) => captions::apply(project, command),
             Command::AddLut { id, source_path } => luts::add_lut(project, id, source_path),
             Command::RelinkLut { id, source_path } => luts::relink_lut(project, id, source_path),
+            Command::CreateMediaBin { path } => {
+                if project.media_bins().folders.contains(&path) {
+                    return Err(CommandError::DuplicateMediaBin);
+                }
+                project.create_media_bin(path);
+                Ok(Event::MediaBinsChanged)
+            }
+            Command::SetMediaBin { id, path } => {
+                if !project.media.contains_key(&id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                project.set_media_bin(id, path);
+                Ok(Event::MediaBinsChanged)
+            }
             Command::SetMediaLog { id, log } => {
                 if !project.media.contains_key(&id) {
                     return Err(CommandError::MediaNotFound);
