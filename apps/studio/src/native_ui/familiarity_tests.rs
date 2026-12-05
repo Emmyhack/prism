@@ -530,7 +530,11 @@ fn ripple_edit_tool(
 
 /// Sequence In/Out with the Timeline focused, then Extract (closes the gap)
 /// and Lift (leaves it), from the keyboard.
-fn sequence_in_out_lift_extract(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+fn sequence_in_out_lift_extract(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let length = |runtime: &NativeExportRuntime| {
         runtime
@@ -554,6 +558,24 @@ fn sequence_in_out_lift_extract(ui: &PrismStudio, runtime: &NativeExportRuntime)
     );
     // The Timecode panel's labels: In at 0.25 s, Out at 0.5 s, a quarter
     // second marked.
+    draw(window, "WORK_AREA");
+    let probe = window.probe();
+    let (_, view) = probe.lanes.ok_or("missing timeline ruler")?;
+    let handle = probe
+        .sequence_in_handle
+        .ok_or("missing work-area In handle")?
+        .center();
+    let original = runtime.sequence_in.get();
+    let position = runtime.playhead.get();
+    let mark = ui.get_sequence_in_ratio();
+    drag(window, handle, egui::pos2(view.x(mark / 2.0), handle.y))?;
+    assert!(
+        runtime.sequence_in.get() < original,
+        "drag moves sequence In"
+    );
+    assert_eq!(runtime.playhead.get(), position);
+    runtime.sequence_in.set(original);
+    runtime.show_sequence_marks(ui);
     let quarter = runtime.display_timecode(prism_timeline::RationalTime::new(1, 4)?);
     assert_eq!(ui.get_sequence_in_label().as_str(), quarter);
     assert_eq!(
@@ -757,7 +779,7 @@ pub(super) fn exercise(
     move_clip_between_tracks(ui, runtime, window)?;
     drag_media_to_timeline(ui, runtime, window)?;
     ripple_edit_tool(ui, runtime, window)?;
-    sequence_in_out_lift_extract(ui, runtime)?;
+    sequence_in_out_lift_extract(ui, runtime, window)?;
     jkl_shuttle(ui, runtime)?;
     track_select_forward(ui, runtime, window)?;
     hand_tool(ui, runtime, window)?;

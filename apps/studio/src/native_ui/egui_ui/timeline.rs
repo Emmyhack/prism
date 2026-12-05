@@ -508,27 +508,6 @@ impl Studio {
                 );
             }
         }
-        let (marked_in, marked_out) = (
-            self.ui.get_sequence_in_ratio(),
-            self.ui.get_sequence_out_ratio(),
-        );
-        if marked_in >= 0.0 || marked_out >= 0.0 {
-            let from = view.x(marked_in.max(0.0));
-            let to = view.x(if marked_out >= 0.0 { marked_out } else { 1.0 });
-            let range =
-                Rect::from_min_max(pos2(from, rect.bottom() - 10.0), pos2(to, rect.bottom()));
-            painter.rect_filled(
-                range,
-                0.0,
-                Color32::from_rgba_unmultiplied(0xc6, 0xbd, 0xff, 0x40),
-            );
-            painter.rect_stroke(
-                range,
-                0.0,
-                Stroke::new(1.0, theme::ACCENT_TEXT),
-                StrokeKind::Inside,
-            );
-        }
         for tick in 0..=20_u8 {
             let x = rect.left() + f32::from(tick) * (width - 1.0) / 20.0;
             let height = if tick % 4 == 0 { 12.0 } else { 6.0 };
@@ -547,6 +526,7 @@ impl Studio {
                 theme::ACCENT_TEXT,
             );
         }
+        self.work_area(ui, &painter, rect, view);
         if self.ruler_markers(ui, &painter, rect, view) {
             return;
         }
@@ -561,6 +541,68 @@ impl Studio {
                 view.ratio(pos.x)
             };
             self.ui.invoke_seek(ratio);
+        }
+    }
+
+    fn work_area(&self, ui: &mut Ui, painter: &egui::Painter, rect: Rect, view: View) {
+        let (marked_in, marked_out) = (
+            self.ui.get_sequence_in_ratio(),
+            self.ui.get_sequence_out_ratio(),
+        );
+        if marked_in < 0.0 && marked_out < 0.0 {
+            return;
+        }
+        let from = view.x(marked_in.max(0.0));
+        let to = view.x(if marked_out >= 0.0 { marked_out } else { 1.0 });
+        let range = Rect::from_min_max(pos2(from, rect.bottom() - 10.0), pos2(to, rect.bottom()));
+        painter.rect_filled(
+            range,
+            0.0,
+            Color32::from_rgba_unmultiplied(0xc6, 0xbd, 0xff, 0x40),
+        );
+        painter.rect_stroke(
+            range,
+            0.0,
+            Stroke::new(1.0, theme::ACCENT_TEXT),
+            StrokeKind::Inside,
+        );
+        for (out, ratio, label) in [(false, marked_in, "In"), (true, marked_out, "Out")] {
+            if ratio < 0.0 {
+                continue;
+            }
+            let x = view.x(ratio);
+            let handle = Rect::from_min_size(pos2(x - 5.0, rect.bottom() - 12.0), vec2(10.0, 12.0))
+                .intersect(rect);
+            if !handle.is_positive() {
+                continue;
+            }
+            #[cfg(test)]
+            if !out {
+                self.probe.borrow_mut().sequence_in_handle = Some(handle);
+            }
+            let response = ui
+                .interact(handle, ui.id().with(("work-area", out)), Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+                .on_hover_text(format!("Drag sequence {label}"));
+            let grip = Rect::from_center_size(pos2(x, handle.center().y), vec2(3.0, 10.0));
+            painter.rect_filled(
+                grip,
+                1.0,
+                if response.hovered() || response.dragged() {
+                    theme::TEXT_STRONG
+                } else {
+                    theme::ACCENT_TEXT
+                },
+            );
+            if (response.dragged() || response.drag_stopped())
+                && let Some(pointer) = response.interact_pointer_pos()
+            {
+                self.runtime.drag_sequence_mark(
+                    &self.ui,
+                    out,
+                    view.ratio(pointer.x.clamp(rect.left(), rect.right())),
+                );
+            }
         }
     }
 

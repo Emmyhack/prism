@@ -30,6 +30,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
+    #[cfg(test)]
+    pub(in crate::native_ui) sequence_in_handle: Option<Rect>,
     /// Each timeline clip, by its index in `timeline-clips`.
     pub(in crate::native_ui) clips: Vec<Option<Rect>>,
     /// Each track's header row, by its index in `tracks`.

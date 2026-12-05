@@ -149,3 +149,8 @@ for the Studio session.
 
 Right-click Insert or Overwrite in the Source monitor for a Video Only or
 Audio Only edit. Single-stream edits use the same destination routing.
+
+### Timeline work-area handles
+
+Drag the In or Out handle on the Timeline work-area bar to adjust the marked
+range at frame granularity without moving the playhead.
