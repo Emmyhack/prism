@@ -115,7 +115,11 @@ show media only, and choose List or Grid. Double-click a folder to open
 it, double-click a file to import it, or select several files and choose
 Import Selected. Directory reads run in the background.
 
-### Project panel bins
+### Project panel views and bins
+
+Switch between List View and Icon View from the Project toolbar. Both views
+use the same search, filters and bin selection, and support dragging media
+onto the timeline. The view choice applies for the current Studio session.
 
 Choose Bins › New Bin in the Project panel to create a folder. Creating a
 bin while viewing another bin nests it there. Switch between All Media,

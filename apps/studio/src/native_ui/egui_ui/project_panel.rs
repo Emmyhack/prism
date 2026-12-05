@@ -216,6 +216,18 @@ impl Studio {
             &format!("{} of {count} items", cards.row_count()),
             0.0,
         );
+        if ui.data(|data| {
+            data.get_temp::<bool>(egui::Id::new("project-icon-view"))
+                .unwrap_or(false)
+        }) {
+            let area = Rect::from_min_max(header.min, list.max);
+            self.media_grid(
+                &mut ui.new_child(egui::UiBuilder::new().max_rect(area)),
+                true,
+            );
+            self.media_footer(ui, footer);
+            return;
+        }
         let logging_id = ui.id().with("project-log-columns");
         if ui.data(|data| data.get_temp::<bool>(logging_id).unwrap_or(false)) {
             let area = Rect::from_min_max(header.min, list.max);
@@ -223,40 +235,7 @@ impl Studio {
             self.media_footer(ui, footer);
             return;
         }
-        let sort = self.ui.get_media_sort();
-        let arrow = match sort {
-            1 => "  ▲",
-            2 => "  ▼",
-            _ => "",
-        };
-        ui.painter().rect_filled(header, 0.0, theme::RAISED);
-        ui.painter().text(
-            pos2(header.left() + 30.0, header.center().y),
-            Align2::LEFT_CENTER,
-            format!("Name{arrow}"),
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
-        ui.painter().text(
-            pos2(header.right() - 8.0, header.center().y),
-            Align2::RIGHT_CENTER,
-            "Uses",
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
-        let sort_header = ui
-            .interact(header, ui.id().with("media-sort"), Sense::click())
-            .on_hover_text("Sort by name. Right-click for log columns.");
-        sort_header.context_menu(|ui| {
-            if ui.button("Show Log Columns").clicked() {
-                ui.data_mut(|data| data.insert_temp(logging_id, true));
-                ui.close();
-            }
-        });
-        if sort_header.clicked() {
-            self.ui.set_media_sort((sort + 1) % 3);
-            self.ui.invoke_filter_changed();
-        }
+        self.media_list_header(ui, header, logging_id);
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_panel-1")
@@ -303,6 +282,43 @@ impl Studio {
     }
 
     /// Search and the media filter above the Media list.
+    fn media_list_header(&self, ui: &Ui, header: Rect, logging_id: egui::Id) {
+        let sort = self.ui.get_media_sort();
+        let arrow = match sort {
+            1 => "  ▲",
+            2 => "  ▼",
+            _ => "",
+        };
+        ui.painter().rect_filled(header, 0.0, theme::RAISED);
+        ui.painter().text(
+            pos2(header.left() + 30.0, header.center().y),
+            Align2::LEFT_CENTER,
+            format!("Name{arrow}"),
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        ui.painter().text(
+            pos2(header.right() - 8.0, header.center().y),
+            Align2::RIGHT_CENTER,
+            "Uses",
+            theme::font(11.0),
+            theme::TEXT_DIM,
+        );
+        let sort_header = ui
+            .interact(header, ui.id().with("media-sort"), Sense::click())
+            .on_hover_text("Sort by name. Right-click for log columns.");
+        sort_header.context_menu(|ui| {
+            if ui.button("Show Log Columns").clicked() {
+                ui.data_mut(|data| data.insert_temp(logging_id, true));
+                ui.close();
+            }
+        });
+        if sort_header.clicked() {
+            self.ui.set_media_sort((sort + 1) % 3);
+            self.ui.invoke_filter_changed();
+        }
+    }
+
     fn media_search_bar(&self, ui: &mut Ui, bar: Rect) {
         let mut search = self.ui.get_search().to_string();
         let mut bar_ui = ui.new_child(
@@ -316,7 +332,7 @@ impl Studio {
             &mut search,
             "Search",
             true,
-            bar.width() - 102.0,
+            bar.width() - 184.0,
         );
         if search != self.ui.get_search().as_str() {
             self.ui.set_search(search.into());
@@ -334,6 +350,17 @@ impl Studio {
         {
             self.ui.set_media_filter((filter + 1) % 4);
             self.ui.invoke_filter_changed();
+        }
+        let view_id = egui::Id::new("project-icon-view");
+        let icons = ui.data(|data| data.get_temp::<bool>(view_id).unwrap_or(false));
+        if Action::new(if icons { "List View" } else { "Icon View" })
+            .hint("Switch the Project panel between rows and thumbnail cards")
+            .quiet()
+            .size(72.0, 26.0)
+            .show(&mut bar_ui, &self.icons)
+            .clicked()
+        {
+            ui.data_mut(|data| data.insert_temp(view_id, !icons));
         }
     }
 
@@ -485,13 +512,21 @@ impl Studio {
             self.ui.set_focused_panel("lower".into());
             self.media_command(card.index, &card.name, "");
         }
+        self.drag_project_media(&response, card);
+        self.media_menu(&response, card);
+    }
+
+    pub(super) fn drag_project_media(
+        &self,
+        response: &Response,
+        card: &crate::native_ui::MediaCard,
+    ) {
         // Drag onto the timeline: the name follows the pointer and the
         // release point picks the track and time (see `timeline_lanes.rs`).
         if response.drag_started() && !card.offline {
             self.ui.set_dragging_media(card.index);
             self.ui.set_drag_label(card.name.clone());
         }
-        self.media_menu(&response, card);
     }
 
     fn markers_list(&self, ui: &mut Ui, body: Rect) {

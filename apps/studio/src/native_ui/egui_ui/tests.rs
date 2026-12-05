@@ -879,6 +879,18 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
     assert_eq!(selected.borrow().as_slice(), [0]);
     assert_eq!(studio.ui.get_focused_panel().as_str(), "lower");
 
+    // The project toolbar switches between rows and thumbnail cards.
+    click(&mut screen, &studio, 340.0, 433.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let card = studio.probe.borrow().media_rows[0];
+    assert!(card.height() > 100.0);
+    studio.ui.set_selected_media_index(-1);
+    click(&mut screen, &studio, card.center().x, card.center().y)?;
+    assert_eq!(selected.borrow().as_slice(), [0, 0]);
+    click(&mut screen, &studio, 340.0, 433.0)?;
+    settle(&mut screen, &studio, 2)?;
+    assert!((studio.probe.borrow().media_rows[0].height() - 28.0).abs() < 0.01);
+
     click(&mut screen, &studio, 160.0, 394.0)?;
     assert_eq!(studio.ui.get_browser_tab().as_str(), "Markers");
     click(&mut screen, &studio, 150.0, 445.0)?;
