@@ -234,7 +234,7 @@ impl Studio {
         }
         let category = self.effect_category(ui, title);
         if category == EffectCategory::Transitions {
-            self.video_transitions(ui, list, &query);
+            self.transition_catalog(ui, list, &query);
             return;
         }
         self.effect_catalog_rows(ui, list, category);
@@ -275,7 +275,7 @@ impl Studio {
                 for (label, kind) in [
                     ("Video Effects", EffectCategory::Video),
                     ("Audio Effects", EffectCategory::Audio),
-                    ("Video Transitions", EffectCategory::Transitions),
+                    ("Transitions", EffectCategory::Transitions),
                 ] {
                     let tab = ui.selectable_label(kind == category, label);
                     #[cfg(test)]
@@ -299,9 +299,13 @@ impl Studio {
         category
     }
 
-    fn video_transitions(&self, ui: &mut Ui, list: Rect, query: &str) {
+    fn transition_catalog(&self, ui: &mut Ui, list: Rect, query: &str) {
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
-        if !"cross dissolve".contains(&query.trim().to_lowercase()) {
+        let query = query.trim().to_lowercase();
+        let video = "video cross dissolve".contains(&query);
+        let fade_in = "audio fade in".contains(&query);
+        let fade_out = "audio fade out".contains(&query);
+        if !(video || fade_in || fade_out) {
             empty_state(
                 &rows,
                 list,
@@ -310,6 +314,34 @@ impl Studio {
             );
             return;
         }
+        egui::ScrollArea::vertical()
+            .id_salt("transitions")
+            .show(&mut rows, |ui| {
+                if video {
+                    ui.label("Video Transitions");
+                    self.cross_dissolve(ui);
+                }
+                if fade_in || fade_out {
+                    ui.label("Audio Transitions");
+                    for (visible, label, command) in [
+                        (fade_in, "Fade In", "timeline.audio_fade_in"),
+                        (fade_out, "Fade Out", "timeline.audio_fade_out"),
+                    ] {
+                        if visible
+                            && Action::new(label)
+                                .enabled(self.ui.get_selected_is_audio())
+                                .hint("Apply a half-second fade, shortened to fit the clip")
+                                .show(ui, &self.icons)
+                                .clicked()
+                        {
+                            self.ui.invoke_command_invoked(command.into());
+                        }
+                    }
+                }
+            });
+    }
+
+    fn cross_dissolve(&self, rows: &mut Ui) {
         rows.label("Cross Dissolve");
         let applied = self.ui.get_selected_has_transition();
         let eligible = self.ui.get_has_project() && self.ui.get_selected_has_next();
@@ -320,7 +352,7 @@ impl Studio {
         })
         .enabled(eligible)
         .hint("Select the outgoing video clip at a cut")
-        .show(&mut rows, &self.icons);
+        .show(rows, &self.icons);
         #[cfg(test)]
         {
             self.probe.borrow_mut().dissolve_apply = Some(apply.rect);

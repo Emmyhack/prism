@@ -411,6 +411,52 @@ impl NativeExportRuntime {
         ui.set_clip_fade_out(timing_text(fades.fade_out));
     }
 
+    /// Applies one transition edge while preserving the opposite fade.
+    pub(super) fn apply_audio_transition(
+        &self,
+        ui: &PrismStudio,
+        fade_out: bool,
+    ) -> Result<(), String> {
+        let (sequence_id, selected) = self
+            .selected_audio_clip(ui)
+            .ok_or("Select an audio clip first")?;
+        let (fade_in, fade_out_duration) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let clip = project
+                .sequences
+                .get(&sequence_id)
+                .and_then(|sequence| {
+                    sequence
+                        .tracks
+                        .iter()
+                        .find(|track| track.id == selected.track_id)
+                })
+                .and_then(|track| track.clips.iter().find(|clip| clip.id == selected.clip_id))
+                .ok_or("Selected clip is no longer available")?;
+            let duration = clip
+                .timeline_duration()
+                .map_err(|error| error.to_string())?;
+            let fades = project.clip_fades(clip.id);
+            audio_transition_fades(duration, fades, fade_out)?
+        };
+        self.commit(
+            ui,
+            Command::Audio(AudioCommand::SetClipFades {
+                sequence_id,
+                track_id: selected.track_id,
+                clip_id: selected.clip_id,
+                fade_in,
+                fade_out: fade_out_duration,
+            }),
+            if fade_out {
+                "Apply audio fade out"
+            } else {
+                "Apply audio fade in"
+            },
+        )
+    }
+
     /// Applies the inspector's fade fields to the selected audio clip.
     pub(super) fn apply_clip_fades(&self, ui: &PrismStudio) -> Result<(), String> {
         let fade_in = parse_timing(&ui.get_clip_fade_in())?;
@@ -439,6 +485,31 @@ impl NativeExportRuntime {
         };
         self.commit(ui, command, "Clip fades")
     }
+}
+
+fn audio_transition_fades(
+    duration: prism_timeline::RationalTime,
+    fades: prism_project::ClipFades,
+    fade_out: bool,
+) -> Result<(prism_timeline::RationalTime, prism_timeline::RationalTime), String> {
+    let opposite = if fade_out {
+        fades.fade_in
+    } else {
+        fades.fade_out
+    };
+    let available = duration
+        .checked_sub(opposite)
+        .map_err(|error| error.to_string())?;
+    if !available.is_positive() {
+        return Err("Shorten the opposite fade to make room for this transition".to_owned());
+    }
+    let half_second = prism_timeline::RationalTime::new(1, 2).map_err(|error| error.to_string())?;
+    let fade = available.min(half_second);
+    Ok(if fade_out {
+        (opposite, fade)
+    } else {
+        (fade, opposite)
+    })
 }
 
 fn step_or_parse_gain(current: f32, action: &str, value: &str) -> Result<f32, String> {
@@ -497,6 +568,27 @@ mod tests {
             0.0_f32.to_bits()
         );
         assert!(step_or_parse_gain(3.9, "gain-step", "1")? <= 4.0);
+        Ok(())
+    }
+
+    #[test]
+    fn audio_transition_respects_short_clips_and_the_other_edge() -> Result<(), String> {
+        use prism_project::ClipFades;
+        use prism_timeline::RationalTime;
+        let time = |numerator| RationalTime::new(numerator, 4).map_err(|error| error.to_string());
+        let fades = ClipFades {
+            fade_in: time(3)?,
+            fade_out: RationalTime::ZERO,
+        };
+        assert_eq!(
+            super::audio_transition_fades(time(4)?, fades, true)?,
+            (time(3)?, time(1)?)
+        );
+        assert_eq!(
+            super::audio_transition_fades(time(4)?, fades, false)?,
+            (time(2)?, RationalTime::ZERO)
+        );
+        assert!(super::audio_transition_fades(time(3)?, fades, true).is_err());
         Ok(())
     }
 

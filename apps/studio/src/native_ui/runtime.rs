@@ -251,6 +251,9 @@ impl NativeExportRuntime {
             "project.save_as" => self.save_as(ui),
             "edit.undo" | "edit.redo" => self.apply_history(ui, command == "edit.redo"),
             "timeline.apply_timing" => self.apply_timing(ui),
+            "timeline.audio_fade_in" | "timeline.audio_fade_out" => {
+                self.apply_audio_transition(ui, command == "timeline.audio_fade_out")
+            }
             "timeline.apply_fades" => self.apply_clip_fades(ui),
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
