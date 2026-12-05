@@ -679,6 +679,8 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert!(runtime.mix_playback.borrow().is_none(), "pause stops audio");
     assert_eq!(runtime.playhead.get(), paused_position);
 
+    exercise_program_loop(&ui, &runtime)?;
+
     // A clock that never starts stops playback after five seconds.
     let detached = {
         let project = runtime.project.borrow();
@@ -803,6 +805,13 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.source_out.set(RationalTime::new(1, 2)?);
     ui.set_source_ready(true);
     ui.set_selected_media_index(0);
+    runtime.handle("source.go_in", &ui)?;
+    assert_eq!(runtime.source_position.get(), RationalTime::new(1, 4)?);
+    runtime.handle("source.go_out", &ui)?;
+    assert_eq!(
+        runtime.source_position.get(),
+        RationalTime::new(1, 2)?.checked_sub(runtime.frame_duration())?,
+    );
     runtime.seek_source(&ui, 0.4);
     assert_eq!(runtime.playhead.get(), sequence_position);
     runtime.append_source(&ui)?;
@@ -1438,6 +1447,40 @@ fn exercise_graphics_panel(
     runtime.apply_history(ui, false)?;
     assert_eq!(ui.get_title_count(), 1);
     assert_eq!(ui.get_title_text(), "Edited in Studio");
+    runtime.seek_time(ui, before);
+    Ok(())
+}
+
+fn exercise_program_loop(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let before = runtime.playhead.get();
+    let start = RationalTime::new(1, 4)?;
+    let end = RationalTime::new(3, 4)?;
+    let old_in = runtime.sequence_in.replace(Some(start));
+    let old_out = runtime.sequence_out.replace(Some(end));
+    runtime.seek_time(ui, RationalTime::ZERO);
+
+    runtime.handle("playback.loop", ui)?;
+    assert!(ui.get_program_loop());
+    runtime.handle("playback.play_pause", ui)?;
+    assert_eq!(runtime.playhead.get(), start);
+    assert_eq!(runtime.playback_origin.get(), start);
+    let generation = runtime.program_preview.generation.get();
+    runtime.advance_program_playback(ui, end);
+    assert!(ui.get_playing());
+    assert_eq!(runtime.playhead.get(), start);
+    assert_eq!(runtime.playback_origin.get(), start);
+    assert!(runtime.mix_playback.borrow().is_some());
+    assert!(runtime.program_preview.generation.get() > generation);
+
+    runtime.handle("playback.loop", ui)?;
+    runtime.advance_program_playback(ui, end);
+    assert_eq!(runtime.playhead.get(), end);
+    runtime.stop_playback(ui);
+    runtime.sequence_in.set(old_in);
+    runtime.sequence_out.set(old_out);
     runtime.seek_time(ui, before);
     Ok(())
 }

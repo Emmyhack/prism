@@ -567,6 +567,278 @@ fn the_program_monitor_shows_the_frame_and_its_transport_works() -> TestResult {
 }
 
 #[test]
+fn program_zoom_can_pan_and_return_to_fit() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_sequence_width(1920);
+    studio.ui.set_sequence_height(1080);
+    studio.ui.set_has_program_frame(true);
+    studio.ui.set_program_frame(toolkit::rgba_image(
+        &[0x20, 0xc0, 0x60, 0xff].repeat(16 * 9),
+        16,
+        9,
+    ));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let fit = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing fitted image")?;
+    let select = |screen: &mut Offscreen, percent| -> TestResult {
+        let menu = studio
+            .probe
+            .borrow()
+            .program_zoom
+            .ok_or("missing zoom menu")?
+            .center();
+        click(screen, &studio, menu.x, menu.y - MENU)?;
+        let choice = studio
+            .probe
+            .borrow()
+            .program_zoom_choices
+            .iter()
+            .find(|(value, _)| *value == percent)
+            .ok_or("missing zoom choice")?
+            .1
+            .center();
+        click(screen, &studio, choice.x, choice.y - MENU)?;
+        Ok(())
+    };
+    select(&mut screen, 200)?;
+    let zoomed = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing zoomed image")?;
+    assert!((zoomed.width() - 1920.0).abs() < 0.01);
+    let center = fit.center();
+    drag(
+        &mut screen,
+        &studio,
+        (center.x, center.y - MENU),
+        (center.x + 90.0, center.y - MENU),
+    )?;
+    let panned = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing panned image")?;
+    assert!(panned.center().x > zoomed.center().x + 60.0);
+    select(&mut screen, 0)?;
+    assert_eq!(studio.probe.borrow().program_image, Some(fit));
+    Ok(())
+}
+
+#[test]
+fn program_comparison_holds_the_reference_while_program_changes() -> TestResult {
+    let studio = studio()?;
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Comparison"));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_sequence_width(1920);
+    studio.ui.set_sequence_height(1080);
+    studio.ui.set_has_program_frame(true);
+    let set_frame = |rgba: [u8; 4]| {
+        studio
+            .ui
+            .set_program_frame(toolkit::rgba_image(&rgba.repeat(16 * 9), 16, 9));
+    };
+    set_frame([0x20, 0xc0, 0x60, 0xff]);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let full = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing Program image")?;
+    let button = studio
+        .probe
+        .borrow()
+        .program_compare
+        .ok_or("missing Compare button")?
+        .center();
+    click(&mut screen, &studio, button.x, button.y - MENU)?;
+    set_frame([0xe0, 0x50, 0x10, 0xff]);
+    let image = settle(&mut screen, &studio, 2)?;
+    let live = studio
+        .probe
+        .borrow()
+        .program_image
+        .ok_or("missing live pane")?;
+    let x_reference = full.center().x * 2.0 - live.center().x;
+    let y = live.center().y - MENU;
+    assert_eq!(
+        pixel(&image, x_reference, y),
+        egui::Color32::from_rgb(0x20, 0xc0, 0x60)
+    );
+    assert_eq!(
+        pixel(&image, live.center().x, y),
+        egui::Color32::from_rgb(0xe0, 0x50, 0x10)
+    );
+
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Other project"));
+    settle(&mut screen, &studio, 2)?;
+    assert_eq!(studio.probe.borrow().program_image, Some(full));
+    Ok(())
+}
+
+#[test]
+fn source_comparison_keeps_a_reference_until_the_clip_changes() -> TestResult {
+    let studio = studio()?;
+    let mut project = prism_project::Project::new("Source comparison");
+    for name in ["first.mov", "second.mov"] {
+        let id = prism_core::MediaAssetId::new();
+        project.media.insert(
+            id,
+            prism_project::MediaAsset {
+                id,
+                source_path: name.to_owned(),
+                proxy_path: None,
+                proxy_source_fingerprint: None,
+            },
+        );
+    }
+    *studio.runtime.project.borrow_mut() = Some(project);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(false);
+    studio.ui.set_selected_media_index(0);
+    studio.ui.set_has_source_frame(true);
+    let set_frame = |pixel: [u8; 4]| {
+        studio
+            .ui
+            .set_source_frame(toolkit::rgba_image(&pixel.repeat(16 * 9), 16, 9));
+    };
+    set_frame([0x20, 0xc0, 0x60, 0xff]);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let full = studio
+        .probe
+        .borrow()
+        .source_picture
+        .ok_or("missing Source picture")?;
+    let button = studio
+        .probe
+        .borrow()
+        .source_compare
+        .ok_or("missing Source Compare button")?
+        .center();
+    click(&mut screen, &studio, button.x, button.y - MENU)?;
+    set_frame([0xe0, 0x50, 0x10, 0xff]);
+    let image = settle(&mut screen, &studio, 2)?;
+    let live = studio
+        .probe
+        .borrow()
+        .source_picture
+        .ok_or("missing live Source pane")?;
+    let x_reference = full.center().x * 2.0 - live.center().x;
+    let y = live.center().y - MENU;
+    assert_eq!(
+        pixel(&image, x_reference, y),
+        egui::Color32::from_rgb(0x20, 0xc0, 0x60)
+    );
+    assert_eq!(
+        pixel(&image, live.center().x, y),
+        egui::Color32::from_rgb(0xe0, 0x50, 0x10)
+    );
+
+    studio.ui.set_selected_media_index(1);
+    settle(&mut screen, &studio, 2)?;
+    assert_eq!(studio.probe.borrow().source_picture, Some(full));
+    Ok(())
+}
+
+#[test]
+fn program_button_editor_reorders_and_hides_transport_buttons() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let point = |rect: Option<egui::Rect>| {
+        rect.map(|rect| rect.center())
+            .ok_or("missing button editor control")
+    };
+    let open = point(studio.probe.borrow().program_button_editor)?;
+    click(&mut screen, &studio, open.x, open.y - MENU)?;
+    let down = point(studio.probe.borrow().program_button_move_first)?;
+    click(&mut screen, &studio, down.x, down.y - MENU)?;
+    let hide = point(studio.probe.borrow().program_button_hide_first)?;
+    click(&mut screen, &studio, hide.x, hide.y - MENU)?;
+    assert!(
+        studio.ui.get_program_buttons().is_none(),
+        "draft stays separate until applied"
+    );
+    let apply = point(studio.probe.borrow().program_button_apply)?;
+    click(&mut screen, &studio, apply.x, apply.y - MENU)?;
+    let saved = studio
+        .ui
+        .get_program_buttons()
+        .ok_or("custom layout missing")?;
+    assert_eq!(
+        saved.first().map(String::as_str),
+        Some("timeline.add_marker")
+    );
+    assert!(!saved.iter().any(|button| button == "sequence.mark_in"));
+    assert!(crate::native_ui::program_toolbar::valid_layout(&saved));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires FFprobe and offscreen rendering"]
+fn media_browser_imports_a_selected_file_into_the_project() -> TestResult {
+    let studio = studio()?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let folder =
+        std::env::temp_dir().join(format!("prism-browser-ui-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&folder)?;
+    let source = folder.join("Take.MP4");
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/media/av-ntsc-48k.mp4"),
+        &source,
+    )?;
+    let path = folder.join("Browser.prism");
+    *studio.runtime.project_path.borrow_mut() = Some(path.clone());
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Browser"));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_browser_tab("Media Browser".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let file = loop {
+        settle(&mut screen, &studio, 1)?;
+        if let Some(file) = studio.probe.borrow().media_browser_file {
+            break file.center();
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("Media Browser did not list the fixture".into());
+        }
+    };
+    click(&mut screen, &studio, file.x, file.y - MENU)?;
+    let button = studio
+        .probe
+        .borrow()
+        .media_browser_import
+        .ok_or("missing import button")?
+        .center();
+    click(&mut screen, &studio, button.x, button.y - MENU)?;
+    let project = prism_persistence::load(&path)?;
+    assert_eq!(project.media.len(), 1);
+    let imported = project
+        .media
+        .values()
+        .next()
+        .ok_or("missing imported media")?;
+    assert_eq!(
+        std::path::Path::new(&imported.source_path).canonicalize()?,
+        source.canonicalize()?
+    );
+    drop(studio);
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

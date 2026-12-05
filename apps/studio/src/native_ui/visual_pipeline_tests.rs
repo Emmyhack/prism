@@ -82,9 +82,13 @@ fn program_preview_target_evaluates_protocol_keyframes() -> Result<(), Box<dyn s
         .ok_or("missing sequence")?;
     let clip = &sequence.tracks[0].clips[0];
     let playhead = RationalTime::new(7, 30)?;
-    let target = program_preview_target(&project, sequence, playhead, |asset| {
-        PathBuf::from(&asset.source_path)
-    })
+    let target = program_preview_target(
+        &project,
+        sequence,
+        playhead,
+        super::playback_resolution::PlaybackResolution::Full,
+        |asset| PathBuf::from(&asset.source_path),
+    )
     .ok_or("no program target under the playhead")?;
     let expected = project.evaluate_clip_property(clip, AnimatedProperty::Opacity, playhead);
     assert!(
@@ -147,9 +151,13 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
         CANVAS_HEIGHT,
     )?;
 
-    let target = program_preview_target(&project, sequence, playhead, |asset| {
-        PathBuf::from(&asset.source_path)
-    })
+    let target = program_preview_target(
+        &project,
+        sequence,
+        playhead,
+        super::playback_resolution::PlaybackResolution::Full,
+        |asset| PathBuf::from(&asset.source_path),
+    )
     .ok_or("no program target under the playhead")?;
     let worker = PreviewWorker::new();
     worker.request_program(
@@ -217,9 +225,13 @@ fn a_held_clip_targets_its_held_frame_for_preview_and_playback()
     project.set_clip_hold(clip_id, Some(RationalTime::new(1, 10)?));
     let sequence = &project.sequences[&sequence_id];
     for playhead in [RationalTime::new(1, 30)?, RationalTime::new(7, 30)?] {
-        let target = program_preview_target(&project, sequence, playhead, |asset| {
-            PathBuf::from(&asset.source_path)
-        })
+        let target = program_preview_target(
+            &project,
+            sequence,
+            playhead,
+            super::playback_resolution::PlaybackResolution::Full,
+            |asset| PathBuf::from(&asset.source_path),
+        )
         .ok_or("no program target under the playhead")?;
         assert!(target.held, "playback shows a still frame");
         assert_eq!(target.source_time, RationalTime::new(1, 10)?);
@@ -304,9 +316,13 @@ fn clip_effects_show_in_paused_preview_and_playback_as_in_export()
         CANVAS_WIDTH,
         CANVAS_HEIGHT,
     )?;
-    let target = program_preview_target(&project, sequence, playhead, |asset| {
-        PathBuf::from(&asset.source_path)
-    })
+    let target = program_preview_target(
+        &project,
+        sequence,
+        playhead,
+        super::playback_resolution::PlaybackResolution::Full,
+        |asset| PathBuf::from(&asset.source_path),
+    )
     .ok_or("no program target under the playhead")?;
     assert!(target.effects.contains("hue=s=0"), "{}", target.effects);
 
@@ -347,5 +363,59 @@ fn clip_effects_show_in_paused_preview_and_playback_as_in_export()
     assert!(colourfulness(&exported.rgba) < 4.0, "export is grey");
     assert!(colourfulness(&paused.rgba) < 4.0, "paused preview is grey");
     assert!(colourfulness(&played.rgba) < 4.0, "playback is grey");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+fn program_playback_decodes_at_each_selected_resolution() -> Result<(), Box<dyn std::error::Error>>
+{
+    use super::playback_resolution::PlaybackResolution;
+    let project = build_through_protocol(&fixture())?;
+    let sequence = project
+        .sequences
+        .values()
+        .next()
+        .ok_or("missing sequence")?;
+    let playhead = RationalTime::new(7, 30)?;
+    let worker = PreviewWorker::new();
+    for (resolution, divisor) in [
+        (PlaybackResolution::Full, 1),
+        (PlaybackResolution::Half, 2),
+        (PlaybackResolution::Quarter, 4),
+    ] {
+        let target = program_preview_target(&project, sequence, playhead, resolution, |asset| {
+            PathBuf::from(&asset.source_path)
+        })
+        .ok_or("missing playback target")?;
+        #[allow(clippy::cast_precision_loss)]
+        let factor = 1.0 / divisor as f32;
+        assert!((target.titles[0].font_size - 24.0 * factor).abs() < f32::EPSILON);
+        assert!((target.static_transform.position_x - 24.0 * factor).abs() < f32::EPSILON);
+        let look = target.static_look();
+        worker.request_playback(
+            target.path,
+            target.source_time,
+            project
+                .sequence_frame_rate(sequence.id)
+                .ok_or("missing frame rate")?,
+            look,
+            target.timeline_time,
+            target.titles,
+            target.canvas,
+        );
+        let frame = next_frame(&worker)?;
+        assert_eq!(
+            (frame.width, frame.height),
+            (CANVAS_WIDTH / divisor, CANVAS_HEIGHT / divisor),
+        );
+    }
+    assert_eq!(
+        project
+            .sequence_canvas(sequence.id)
+            .ok_or("missing canvas")?
+            .height,
+        CANVAS_HEIGHT
+    );
     Ok(())
 }

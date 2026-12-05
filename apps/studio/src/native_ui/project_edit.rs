@@ -317,6 +317,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .markers
                 .iter()
                 .map(|marker| TimelineMarkerItem {
+                    comment: project.marker_comment(marker.id).into(),
                     duration: super::preview::timing_text(project.marker_duration(marker.id)),
                     range: super::clip_markers::marker_range(
                         project.marker_duration(marker.id),

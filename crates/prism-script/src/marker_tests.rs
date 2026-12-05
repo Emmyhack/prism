@@ -29,7 +29,9 @@ fn set_marker_color_colours_both_kinds_and_snapshots_report_it()
             {"type": "setMarkerColor", "markerId": marker, "color": "green"},
             {"type": "setMarkerColor", "markerId": clip_marker, "color": "cyan"},
             {"type": "setMarkerDuration", "markerId": marker, "duration": time(2)},
-            {"type": "setMarkerDuration", "markerId": clip_marker, "duration": time(3)}
+            {"type": "setMarkerDuration", "markerId": clip_marker, "duration": time(3)},
+            {"type": "setMarkerComment", "markerId": marker, "comment": "Start here"},
+            {"type": "setMarkerComment", "markerId": clip_marker, "comment": "Use this take"}
         ]
     }))?;
     let transaction = request.into_transaction()?;
@@ -41,6 +43,15 @@ fn set_marker_color_colours_both_kinds_and_snapshots_report_it()
 
     assert_eq!(snapshot["sequences"][0]["markers"][0]["duration"], time(2));
     assert_eq!(snapshot["media"][0]["markers"][0]["duration"], time(3));
+
+    assert_eq!(
+        snapshot["sequences"][0]["markers"][0]["comment"],
+        "Start here"
+    );
+    assert_eq!(
+        snapshot["media"][0]["markers"][0]["comment"],
+        "Use this take"
+    );
 
     // Unknown colour names are refused when the request is read.
     let bad = serde_json::from_value::<TransactionRequest>(serde_json::json!({

@@ -1,8 +1,7 @@
-//! Export Frame: the sequence frame at the playhead as a PNG, rendered in
-//! the background with the same compositing as video export.
+//! Export Frame: Source and Program PNGs rendered in the background.
 
 use super::{NativeExportRuntime, PrismStudio, media_tool};
-use prism_export::BasicMp4Exporter;
+use prism_export::{BasicMp4Exporter, ExportError};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -27,12 +26,6 @@ impl NativeExportRuntime {
 
     /// Exports the frame at the playhead to `path` in the background.
     pub(super) fn export_frame_to(&self, ui: &PrismStudio, path: &Path) -> Result<(), String> {
-        if self.frame_export.borrow().is_some() {
-            return Err("A frame is already exporting".to_owned());
-        }
-        if path.exists() {
-            return Err("Choose a new file name; Prism does not replace existing files".to_owned());
-        }
         let project = self
             .project
             .borrow()
@@ -43,11 +36,65 @@ impl NativeExportRuntime {
             .keys()
             .next()
             .ok_or("Import media to create a sequence first")?;
-        let (time, rate, output) = (self.playhead.get(), self.frame_rate(), path.to_path_buf());
+        let (time, rate) = (self.playhead.get(), self.frame_rate());
+        self.enqueue_frame_export(ui, path, move |exporter, output| {
+            exporter.export_sequence_frame(&project, sequence_id, time, rate, output)
+        })
+    }
+
+    pub(super) fn export_source_frame(&self, ui: &PrismStudio) -> Result<(), String> {
+        let name = format!(
+            "{} {}.png",
+            ui.get_selected_media(),
+            ui.get_source_timecode().replace(':', "-"),
+        );
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Export Source Frame")
+            .set_file_name(name)
+            .add_filter("PNG image", &["png"])
+            .save_file()
+        else {
+            return Ok(());
+        };
+        self.export_source_frame_to(ui, &path)
+    }
+
+    pub(super) fn export_source_frame_to(
+        &self,
+        ui: &PrismStudio,
+        path: &Path,
+    ) -> Result<(), String> {
+        let id = self.selected_media_id(ui)?;
+        let source = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.media.get(&id))
+            .map(|asset| PathBuf::from(&asset.source_path))
+            .ok_or("Selected source is unavailable")?;
+        let time = self.source_position.get();
+        self.enqueue_frame_export(ui, path, move |exporter, output| {
+            exporter.export_source_frame(&source, time, output)
+        })
+    }
+
+    fn enqueue_frame_export(
+        &self,
+        ui: &PrismStudio,
+        path: &Path,
+        export: impl FnOnce(&BasicMp4Exporter, &Path) -> Result<(), ExportError> + Send + 'static,
+    ) -> Result<(), String> {
+        if self.frame_export.borrow().is_some() {
+            return Err("A frame is already exporting".to_owned());
+        }
+        if path.exists() {
+            return Err("Choose a new file name; Prism does not replace existing files".to_owned());
+        }
+        let output = path.to_path_buf();
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = BasicMp4Exporter::new(media_tool("ffmpeg"), media_tool("ffprobe"))
-                .export_sequence_frame(&project, sequence_id, time, rate, &output)
+            let exporter = BasicMp4Exporter::new(media_tool("ffmpeg"), media_tool("ffprobe"));
+            let result = export(&exporter, &output)
                 .map(|()| output)
                 .map_err(|error| error.to_string());
             let _ = sender.send(result);

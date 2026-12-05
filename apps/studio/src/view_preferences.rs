@@ -21,6 +21,8 @@ pub(crate) struct ViewPreferences {
     pub browser_tab: String,
     pub snapping: bool,
     pub guides: bool,
+    /// Ordered Program transport commands. None follows the default layout.
+    pub program_buttons: Option<Vec<String>>,
     pub media_sort: i32,
     pub media_filter: i32,
     pub scope_mode: i32,
@@ -44,6 +46,7 @@ impl Default for ViewPreferences {
             browser_tab: "Media".into(),
             snapping: true,
             guides: false,
+            program_buttons: None,
             media_sort: 0,
             media_filter: 0,
             scope_mode: 0,
@@ -83,8 +86,17 @@ impl ViewPreferences {
             .contains(&self.inspector_tab.as_str())
             || !["Clip", "Title", "Source"].contains(&self.inspector_section.as_str())
             || ![
-                "Media", "Markers", "Captions", "Text", "Graphics", "Effects", "Metadata", "Info",
-                "History", "Jobs",
+                "Media",
+                "Markers",
+                "Captions",
+                "Text",
+                "Graphics",
+                "Media Browser",
+                "Effects",
+                "Metadata",
+                "Info",
+                "History",
+                "Jobs",
             ]
             .contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
@@ -95,6 +107,10 @@ impl ViewPreferences {
             || self.workspace.trim().is_empty()
             || self.workspace.chars().count() > 40
             || !["Premiere", "Prism"].contains(&self.keyboard_preset.as_str())
+            || self
+                .program_buttons
+                .as_deref()
+                .is_some_and(|layout| !crate::native_ui::program_toolbar::valid_layout(layout))
             || self.targeted_tracks.len() > 256
             || !self.targeted_tracks.iter().all(|id| is_canonical_uuid(id))
         {
@@ -170,6 +186,10 @@ mod tests {
             inspector_open: false,
             media_sort: 2,
             targeted_tracks: vec!["67e55044-10b1-426f-9247-bb680e5fe0c8".into()],
+            program_buttons: Some(vec![
+                "playback.play_pause".into(),
+                "program.export_frame".into(),
+            ]),
             ..Default::default()
         };
         settings.save(&path)?;
@@ -177,6 +197,7 @@ mod tests {
         fs::write(&path, br#"{"layout":"Editing"}"#)?;
         let legacy = ViewPreferences::load(&path)?.ok_or("legacy preferences were not loaded")?;
         assert_eq!(legacy.keyboard_preset, "Premiere");
+        assert!(legacy.program_buttons.is_none());
         assert!(
             legacy.targeted_tracks.is_empty(),
             "older files have no targets"
@@ -265,8 +286,17 @@ mod tests {
         }
         // Keep in step with the Project group's tabs.
         for tab in [
-            "Media", "Markers", "Captions", "Text", "Graphics", "Effects", "Metadata", "Info",
-            "History", "Jobs",
+            "Media",
+            "Markers",
+            "Captions",
+            "Text",
+            "Graphics",
+            "Media Browser",
+            "Effects",
+            "Metadata",
+            "Info",
+            "History",
+            "Jobs",
         ] {
             ViewPreferences {
                 browser_tab: tab.into(),

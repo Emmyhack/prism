@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -32,6 +32,7 @@ export type MarkerColor = "amber" | "red" | "rose" | "violet" | "blue" | "cyan" 
 export interface AddLutOperation { readonly type: "addLut"; readonly id: string; readonly sourcePath: string; }
 /** Points a listed LUT at another file. */
 export interface RelinkLutOperation { readonly type: "relinkLut"; readonly id: string; readonly sourcePath: string; }
+export interface SetMarkerCommentOperation { readonly type: "setMarkerComment"; readonly markerId: string; readonly comment: string; }
 export interface SetMarkerDurationOperation { readonly type: "setMarkerDuration"; readonly markerId: string; readonly duration: RationalTime; }
 export interface SetMarkerColorOperation { readonly type: "setMarkerColor"; readonly markerId: string; readonly color: MarkerColor; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
@@ -239,6 +240,12 @@ export function deleteClipMarker(markerId: string): DeleteClipMarkerOperation { 
 /** Colours a sequence or clip marker. */
 export function addLut(id: string, sourcePath: string): AddLutOperation { return { type: "addLut", id, sourcePath }; }
 export function relinkLut(id: string, sourcePath: string): RelinkLutOperation { return { type: "relinkLut", id, sourcePath }; }
+export function setMarkerComment(markerId: string, comment: string): SetMarkerCommentOperation {
+  if (comment.includes("\0") || new TextEncoder().encode(comment).length > 4096) {
+    throw new RangeError("comment must be at most 4096 UTF-8 bytes and contain no NUL");
+  }
+  return { type: "setMarkerComment", markerId, comment };
+}
 export function setMarkerDuration(markerId: string, duration: RationalTime): SetMarkerDurationOperation {
   if (duration.value < 0) throw new RangeError("duration must be non-negative");
   return { type: "setMarkerDuration", markerId, duration };

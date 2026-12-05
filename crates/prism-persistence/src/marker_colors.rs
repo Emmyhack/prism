@@ -89,3 +89,38 @@ pub(super) fn read_marker_durations(
     })
     .collect()
 }
+
+pub(super) const MARKER_COMMENT_TABLE: &str = "CREATE TABLE IF NOT EXISTS marker_comment (
+     marker_id TEXT PRIMARY KEY,
+     comment TEXT NOT NULL
+ );";
+
+pub(super) fn write_marker_comments(
+    transaction: &Transaction<'_>,
+    project: &Project,
+) -> Result<(), PersistenceError> {
+    let mut insert =
+        transaction.prepare("INSERT INTO marker_comment(marker_id, comment) VALUES(?1, ?2)")?;
+    for (id, comment) in project.marker_comments() {
+        insert.execute(params![id.as_uuid().to_string(), comment])?;
+    }
+    Ok(())
+}
+
+pub(super) fn read_marker_comments(
+    connection: &Connection,
+) -> Result<BTreeMap<MarkerId, String>, PersistenceError> {
+    let mut statement = connection.prepare("SELECT marker_id, comment FROM marker_comment")?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut comments = BTreeMap::new();
+    for row in rows {
+        let (id, comment) = row?;
+        comments.insert(
+            MarkerId::from_uuid(parse_uuid("marker_comment.marker_id", &id)?),
+            comment,
+        );
+    }
+    Ok(comments)
+}

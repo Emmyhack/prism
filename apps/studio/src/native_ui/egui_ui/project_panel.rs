@@ -163,6 +163,13 @@ impl Studio {
             },
         ];
         let current = self.ui.get_browser_tab().to_string();
+        if current == "Media Browser" {
+            tabs.push(Tab {
+                id: "Media Browser",
+                label: "Media Browser".into(),
+                hint: "Browse folders and import media",
+            });
+        }
         if current == "Graphics" {
             tabs.push(Tab {
                 id: "Graphics",
@@ -184,6 +191,7 @@ impl Studio {
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body));
         match current.as_str() {
             "Media" => self.media_list(&mut panel, body),
+            "Media Browser" => self.media_browser(&mut panel, body),
             "Markers" => self.markers_list(&mut panel, body),
             "Captions" => self.captions_list(&mut panel, body),
             "Graphics" => self.graphics_panel(&mut panel, body),
@@ -574,7 +582,7 @@ impl Studio {
                 row.min - vec2(0.0, duration_height),
                 vec2(row.width(), duration_height),
             );
-            self.marker_duration_row(ui, duration_row, selected);
+            self.marker_details_row(ui, duration_row, selected);
         }
         self.add_marker_button(ui, footer);
     }
@@ -651,27 +659,44 @@ impl Studio {
         }
     }
 
-    fn marker_duration_row(&self, ui: &mut Ui, row: Rect, selected: i32) {
+    fn marker_details_row(&self, ui: &mut Ui, row: Rect, selected: i32) {
         let value = if let Ok(index) = usize::try_from(selected) {
             self.ui
                 .get_timeline_markers()
                 .row_data(index)
-                .map(|marker| marker.duration)
+                .map(|marker| (marker.duration, marker.comment))
         } else {
             usize::try_from(self.ui.get_selected_clip_marker_index())
                 .ok()
                 .and_then(|index| self.ui.get_clip_markers().row_data(index))
-                .map(|marker| marker.duration)
+                .map(|marker| (marker.duration, marker.comment))
         };
-        let Some(value) = value else { return };
+        let Some((duration, comment)) = value else {
+            return;
+        };
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink(4.0)));
         edit.horizontal(|ui| {
             ui.label("Duration (s)")
                 .on_hover_text("Zero makes a point marker");
-            let edit = super::property_list::value_field(ui, "marker-duration", &value, true);
+            let edit = super::property_list::value_field(ui, "marker-duration", &duration, true);
             if edit.accepted
                 && let Some(value) = edit.text
                 && let Err(error) = self.runtime.set_marker_duration(&self.ui, &value)
+            {
+                self.ui.set_feedback(error.into());
+            }
+            ui.label("Comment");
+            let width = ui.available_width().max(44.0);
+            let id = format!(
+                "marker-comment-{selected}-{}",
+                self.ui.get_selected_clip_marker_index()
+            );
+            self.probe.borrow_mut().marker_comment =
+                Some(Rect::from_min_size(ui.cursor().min, vec2(width, 24.0)));
+            let note = super::property_list::plain_field(ui, &id, &comment, width, "Add a comment");
+            if note.accepted
+                && let Some(text) = note.text
+                && let Err(error) = self.runtime.set_marker_comment(&self.ui, text)
             {
                 self.ui.set_feedback(error.into());
             }

@@ -61,3 +61,56 @@ order. Select a row to seek to the title and edit it in Effect Controls.
 The panel can add, delete, and duplicate a title at the playhead while
 preserving its appearance and duration. The Captions and Graphics workspace
 opens this panel.
+
+### Program loop playback
+
+Loop in the Program monitor and Playback › Loop Playback repeat forward
+playback between sequence In and Out. A single mark uses the corresponding
+sequence boundary. With no valid marked range, playback repeats the entire
+sequence. When playback wraps, the audio clock and video restart together.
+
+Program playback resolution offers Full, 1/2 and 1/4 in the monitor.
+The lower settings reduce preview decode and compositing dimensions.
+Paused frames, Source playback and exports keep their existing resolution.
+
+The Program zoom menu offers Fit, 25%, 50%, 100% and 200%. Percentage
+levels use sequence pixels and display scaling, independent of playback
+resolution. Drag to pan an enlarged image. Safe margins follow the
+displayed picture and stay clipped to the monitor.
+
+Program's Compare button opens a side-by-side view using the held Reference
+Monitor frame. If no reference is held, Compare captures the displayed
+Program frame. Set Reference replaces the held frame. Both panes fit their
+pictures, and the reference stays fixed while Program plays or scrubs.
+
+### Source monitor frame commands
+
+Go to Source In and Go to Source Out move the Source playhead to the first
+and last visible frames of the marked range. Export Source Frame writes a
+PNG from the original media at the Source playhead, independently of the
+timeline and proxy. Existing output files are preserved.
+
+Source Compare holds a frame of the loaded media beside the live Source
+picture. Set Reference captures a new frame from the same clip. Switching
+media or closing the comparison clears the held Source frame. Source and
+Program keep separate references.
+
+Program’s Buttons menu opens the Button Editor for the transport. Show,
+hide or move buttons, then Apply to update the transport. Reset restores
+the standard arrangement. Save Layout keeps the arrangement with the
+project's view preferences.
+
+### Marker comments
+
+The Markers panel edits comments on sequence and source clip markers.
+Clearing the field removes the comment. Edits are undoable and saved with
+the project in schema v32. Scripts can set comments and read them in
+marker snapshots.
+
+### Media Browser
+
+Window › Media Browser opens a file-system browser. Open Folder, Up, and
+the path field navigate folders and mounted drives. Filter by filename or
+show media only, and choose List or Grid. Double-click a folder to open
+it, double-click a file to import it, or select several files and choose
+Import Selected. Directory reads run in the background.

@@ -15,6 +15,7 @@ mod home;
 mod icons;
 mod import;
 mod keyboard;
+mod media_browser;
 mod media_grid;
 mod menu_bar;
 mod meters;
@@ -25,10 +26,14 @@ mod overlays;
 mod panels;
 pub(super) mod probe;
 mod program;
+mod program_button_editor;
+mod program_comparison;
+mod program_view;
 mod project_panel;
 mod project_panel_more;
 mod property_list;
 mod reference;
+mod source_comparison;
 #[cfg(test)]
 pub(super) mod test_window;
 #[cfg(test)]

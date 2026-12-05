@@ -10,6 +10,24 @@ use egui::Rect;
 pub(in crate::native_ui) struct LayoutProbe {
     /// The Program monitor group.
     pub(in crate::native_ui) program: Option<Rect>,
+    pub(super) program_compare: Option<Rect>,
+    pub(super) media_browser_file: Option<Rect>,
+    pub(super) media_browser_import: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_editor: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_apply: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_hide_first: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_button_move_first: Option<Rect>,
+    pub(super) source_compare: Option<Rect>,
+    pub(super) source_picture: Option<Rect>,
+    pub(in crate::native_ui) marker_comment: Option<Rect>,
+    pub(super) program_image: Option<Rect>,
+    pub(super) program_zoom: Option<Rect>,
+    #[cfg(test)]
+    pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     /// Each timeline clip, by its index in `timeline-clips`.

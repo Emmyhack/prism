@@ -3,6 +3,7 @@ use super::*;
 pub(super) struct NativeExportRuntime {
     pub(super) project: RefCell<Option<Project>>,
     pub(super) project_path: RefCell<Option<PathBuf>>,
+    pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
     pub(super) worker: RefCell<Option<ExportWorker>>,
     pub(super) queued_export: RefCell<Option<(Project, ExportPreset, prism_export::CaptionExport)>>,
@@ -83,6 +84,7 @@ impl NativeExportRuntime {
         Self {
             project: RefCell::new(project),
             project_path: RefCell::new(project_path),
+            media_browser: RefCell::new(super::media_browser::MediaBrowser::new()),
             controller: RefCell::new(ExportController::new()),
             worker: RefCell::new(None),
             queued_export: RefCell::new(None),
@@ -305,6 +307,26 @@ impl NativeExportRuntime {
                 self.match_frame(ui)
             }
             "source.match_frame" => self.match_frame(ui),
+            "source.export_frame" => self.export_source_frame(ui),
+            "source.go_in" | "source.go_out" => {
+                if !ui.get_source_ready() {
+                    return Err("Select an available source first".to_owned());
+                }
+                let time = if command == "source.go_in" {
+                    self.source_in.get()
+                } else {
+                    // Source Out is stored as the exclusive end of the marked range.
+                    self.source_out
+                        .get()
+                        .checked_sub(self.frame_duration())
+                        .unwrap_or(RationalTime::ZERO)
+                        .max(self.source_in.get())
+                };
+                self.stop_source_playback(ui);
+                self.seek_source_time(ui, time);
+                ui.set_focused_panel("upper".into());
+                Ok(())
+            }
             "source.clear_marks" => {
                 if !ui.get_source_ready() {
                     return Err("Select an available source first".to_owned());
@@ -475,21 +497,29 @@ impl NativeExportRuntime {
                 ui.set_playing(playing);
                 if playing {
                     self.stop_source_playback(ui);
-                    self.playback_origin.set(self.playhead.get());
-                    self.playback_started.set(Some(Instant::now()));
-                    if let Err(error) = self.start_audio_playback(ui) {
-                        self.stop_playback(ui);
-                        ui.set_feedback(error.into());
-                    }
-                    ui.set_playback_buffering(
-                        self.playing.get() && self.mix_playback.borrow().is_some(),
-                    );
+                    self.start_program_playback(ui);
                 } else {
                     let retain_picture = ui.get_has_program_frame();
                     self.stop_playback(ui);
                     self.seek_time(ui, self.playhead.get());
                     ui.set_has_program_frame(retain_picture);
                 }
+                Ok(())
+            }
+            command if command.starts_with("playback.resolution.") => {
+                let (resolution, _, _) = super::playback_resolution::PlaybackResolution::CHOICES
+                    .into_iter()
+                    .find(|(_, _, id)| *id == command)
+                    .ok_or("Unknown Program playback resolution")?;
+                ui.set_playback_resolution(resolution);
+                if self.playing.get() {
+                    self.program_preview.invalidate();
+                    self.seek_time(ui, self.playhead.get());
+                }
+                Ok(())
+            }
+            "playback.loop" => {
+                ui.set_program_loop(!ui.get_program_loop());
                 Ok(())
             }
             "timeline.fit" => {
@@ -685,19 +715,21 @@ impl NativeExportRuntime {
     pub(super) fn import_media(&self, ui: &PrismStudio) -> Result<(), String> {
         let Some(paths) = rfd::FileDialog::new()
             .set_title("Import Media")
-            .add_filter(
-                "Video and audio",
-                &["mp4", "mov", "m4v", "mkv", "avi", "webm", "mpeg", "mpg"],
-            )
-            .add_filter(
-                "Audio",
-                &["wav", "aif", "aiff", "mp3", "m4a", "aac", "flac", "ogg"],
-            )
+            .add_filter("Video and audio", super::media_browser::VIDEO_EXTENSIONS)
+            .add_filter("Audio", super::media_browser::AUDIO_EXTENSIONS)
             .pick_files()
         else {
             return Ok(());
         };
-        self.import_paths(ui, &paths, |name| {
+        self.import_selected_paths(ui, &paths)
+    }
+
+    pub(super) fn import_selected_paths(
+        &self,
+        ui: &PrismStudio,
+        paths: &[PathBuf],
+    ) -> Result<(), String> {
+        self.import_paths(ui, paths, |name| {
             rfd::FileDialog::new()
                 .set_title("Save Prism Project")
                 .set_file_name(format!("{name}.prism"))
@@ -1295,8 +1327,13 @@ impl NativeExportRuntime {
             ui.set_timeline_offset((ratio - span * 0.15).clamp(0.0, 1.0 - span));
             self.update_ruler(ui);
         }
+        let resolution = if self.playing.get() {
+            ui.get_playback_resolution()
+        } else {
+            super::playback_resolution::PlaybackResolution::Full
+        };
         let target = sequence.and_then(|s| {
-            program_preview_target(project.as_ref()?, s, time, |asset| {
+            program_preview_target(project.as_ref()?, s, time, resolution, |asset| {
                 let proxy_is_available = self.proxy_is_available(asset);
                 PathBuf::from(if self.use_proxy.get() && proxy_is_available {
                     asset.proxy_path.as_deref().unwrap_or(&asset.source_path)

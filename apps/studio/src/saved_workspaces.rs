@@ -57,6 +57,7 @@ impl SavedWorkspace {
                     | "Captions"
                     | "Text"
                     | "Graphics"
+                    | "Media Browser"
                     | "Effects"
                     | "Metadata"
                     | "Info"

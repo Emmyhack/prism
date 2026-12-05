@@ -98,6 +98,7 @@ pub(super) fn clip_marker_items(
     occurrences(project)
         .into_iter()
         .map(|(id, label, at)| ClipMarkerItem {
+            comment: project.marker_comment(id).into(),
             duration: super::preview::timing_text(project.marker_duration(id)),
             label: label.into(),
             color: marker_rgb(project.marker_color(id)),

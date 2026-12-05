@@ -54,7 +54,9 @@ impl Project {
 
     /// Removes a source marker, returning it.
     pub fn remove_source_marker(&mut self, id: MarkerId) -> Option<SourceMarker> {
-        self.source_markers.remove(&id)
+        let removed = self.source_markers.remove(&id)?;
+        self.set_marker_comment(id, String::new());
+        Some(removed)
     }
 
     pub(super) fn validate_source_markers(&self) -> Result<(), ProjectError> {

@@ -221,6 +221,11 @@ a point marker. Snapshots include `duration` for range markers, and the
 TypeScript reframe helper preserves it. Use `SetMarkerDuration` in Python
 and `setMarkerDuration` in JavaScript and TypeScript.
 
+Use `setMarkerComment` with `markerId` and `comment` to update either kind
+of marker. An empty string clears it. Comments accept up to 4096 UTF-8 bytes
+and exclude NUL. Snapshots include nonempty comments, and reframe preserves
+them on copied sequence markers. The Python builder is `SetMarkerComment`.
+
 Timed text overlays are exposed through `addTitle`, `updateTitle`, and
 `deleteTitle`. A title carries its stable ID, text, font family, positive pixel
 size, `regular` or `bold` weight, horizontal alignment, normalized RGBA fill,

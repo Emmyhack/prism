@@ -22,8 +22,9 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Home, recent projects, new/open/save/save as | Available | Verify moved media, recovery and long sessions on supported systems. |
 | Import/Edit/Export navigation | Available | Familiar workflow shell; does not imply all Premiere panels exist. |
 | Project/media panel | Partial | Thumbnails, filtering/sorting and metadata; hierarchical bins, search bins, labels and configurable metadata columns pending. |
-| Media Browser, device ingest and spanned clips | Missing | Browse camera packages, preserve metadata and validate partial/offline imports. |
-| Source and Program monitors | Partial | Independent source scrub and Program playback; source transport, complete overlay/button editors and monitor context commands pending. |
+| Media Browser | Available | Browse folders, filter by name or media type, choose list or grid, and import selected files. |
+| Device ingest and spanned clips | Missing | Browse camera packages, preserve metadata and validate partial/offline imports. |
+| Source and Program monitors | Partial | Independent Source and Program playback. Source jumps to In and Out and exports original source frames. Program repeats marked ranges or the whole sequence and offers three playback resolutions and Fit or percentage zoom with panning. Both monitors compare live and held reference frames side by side. The Program Button Editor customizes the transport and saves through project view preferences. |
 | Arbitrary panel docking, floating windows and monitor layouts | Missing | Persist tabs, splits, floating geometry and recover inaccessible windows. |
 | Panel maximize and panel focus shortcuts | Missing | Focus-specific command routing and accessible navigation required. |
 | Editing/Assembly saved layouts | Available | Fixed layouts and panel sizing; not arbitrary workspace parity. |
@@ -55,7 +56,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool; Clip › Reverse (a cached reversed render, picture and sound); Clip › Frame Hold (add, insert segment, hold first/last/playhead frame); each kept by preview, playback, export and scripting. Time remapping (variable speed within a clip) not built; dissolves touching a held clip are refused at export. |
 | Multiple open sequences, nesting and subsequences | Partial | Project supports sequence records; full native active-sequence/nesting workflow pending. |
 | Multicam synchronization and switching | Missing | Sync methods, angle monitor, live cuts and flattening/export. |
-| Clip/sequence markers | Partial | Sequence markers and editable list; clip markers, duration/colors and complete navigation pending. |
+| Clip and sequence markers | Available | Sequence and source clip marker lists show names and timecodes. Both support comments, duration, colour, and next/previous navigation. |
 | Undo/redo and History | Available | Atomic saved edits, bounded session history; cross-session edit history pending. |
 | Media relinking and offline state | Available | Single-source repair; bulk relink, metadata matching and offline delivery qualification pending. |
 | Proxy generation, assignment and switching | Partial | Background jobs and fingerprint checks; ingest presets and broad camera-format qualification pending. |

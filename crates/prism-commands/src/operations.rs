@@ -277,6 +277,7 @@ pub(super) fn delete_marker(
         .position(|marker| marker.id == marker_id)
         .ok_or(CommandError::MarkerNotFound)?;
     sequence.markers.remove(index);
+    project.set_marker_comment(marker_id, String::new());
     Ok(Event::MarkerDeleted {
         sequence_id,
         id: marker_id,

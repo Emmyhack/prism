@@ -25,7 +25,7 @@ pub use effects::{
     VIDEO_EFFECTS, VideoEffect, VideoEffectKind, WHEEL_NAMES,
 };
 pub use links::{ClipLink, ClipLinkViolation};
-pub use marker_colors::MarkerColor;
+pub use marker_colors::{MarkerColor, is_valid_marker_comment};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 pub use source_markers::SourceMarker;
@@ -174,6 +174,7 @@ pub struct Project {
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
     marker_durations: BTreeMap<MarkerId, RationalTime>,
+    marker_comments: BTreeMap<MarkerId, String>,
     luts: BTreeMap<LutId, String>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
     clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
@@ -202,6 +203,7 @@ impl Project {
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
             marker_durations: BTreeMap::new(),
+            marker_comments: BTreeMap::new(),
             luts: BTreeMap::new(),
             media_logs: BTreeMap::new(),
             clip_audio_effects: BTreeMap::new(),
@@ -240,6 +242,7 @@ impl Project {
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
             marker_durations: state.marker_durations,
+            marker_comments: state.marker_comments,
             luts: state.luts,
             media_logs: state.media_logs,
             clip_audio_effects: state.clip_audio_effects,
@@ -506,6 +509,7 @@ impl Project {
         {
             return Err(ProjectValidationError::InvalidMarkerDuration.into());
         }
+        self.validate_marker_comments()?;
         self.validate_clip_links()?;
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
@@ -794,6 +798,8 @@ pub struct RestoredProject {
     pub marker_colors: BTreeMap<MarkerId, MarkerColor>,
     /// Positive durations of sequence and source markers.
     pub marker_durations: BTreeMap<MarkerId, RationalTime>,
+    /// Nonempty marker comments (schema v32).
+    pub marker_comments: BTreeMap<MarkerId, String>,
     /// LUT files used by LUT effects, keyed by identifier (schema v23).
     pub luts: BTreeMap<LutId, String>,
     /// Logging fields keyed by source media.
@@ -1242,6 +1248,9 @@ pub enum ProjectValidationError {
     /// A stored marker duration was not positive.
     #[error("stored marker durations must be positive")]
     InvalidMarkerDuration,
+    /// Stored marker comments must be nonempty, at most 4096 bytes and contain no NUL.
+    #[error("invalid stored marker comment")]
+    InvalidMarkerComment,
     /// A clip (source) marker is orphaned or invalid.
     #[error("invalid clip marker: {reason}")]
     InvalidSourceMarker {

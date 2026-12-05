@@ -64,6 +64,9 @@ pub struct ClipMarkerSnapshotDto {
     /// Range duration, omitted for point markers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<RationalTimeDto>,
+    /// Comment, omitted when empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
 }
 
 /// One sequence.
@@ -185,6 +188,9 @@ pub struct MarkerSnapshotDto {
     /// Range duration, omitted for point markers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<RationalTimeDto>,
+    /// Comment, omitted when empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
 }
 
 /// One dissolve between adjacent video clips.
@@ -343,6 +349,7 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                 label: marker.label.clone(),
                 color: project.marker_color(marker.id).into(),
                 duration: marker_duration(project, marker.id),
+                comment: project.marker_comment(marker.id).to_owned(),
             })
             .collect(),
         titles: sequence.titles.iter().map(title_dto).collect(),
@@ -399,6 +406,7 @@ impl From<&Project> for ProjectSnapshotDto {
                             label: marker.label.clone(),
                             color: project.marker_color(marker.id).into(),
                             duration: marker_duration(project, marker.id),
+                            comment: project.marker_comment(marker.id).to_owned(),
                         })
                         .collect(),
                 })

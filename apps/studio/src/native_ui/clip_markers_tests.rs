@@ -124,6 +124,47 @@ fn colours(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     Ok(())
 }
 
+fn comments(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    ui.set_selected_marker_index(-1);
+    ui.set_selected_clip_marker_index(0);
+    let tab = ui.get_browser_tab();
+    ui.set_browser_tab("Markers".into());
+    window.draw("MARKER_COMMENT")?;
+    let field = window
+        .probe()
+        .marker_comment
+        .ok_or("missing marker comment field")?;
+    window.click(field.center())?;
+    window.type_text("Source note")?;
+    window.key(egui::Key::Enter, egui::Modifiers::NONE)?;
+    ui.set_browser_tab(tab);
+    assert_eq!(
+        ui.get_clip_markers()
+            .row_data(0)
+            .map(|row| row.comment.to_string()),
+        Some("Source note".to_owned())
+    );
+    runtime.apply_history(ui, false)?;
+
+    ui.set_selected_clip_marker_index(-1);
+    ui.set_selected_marker_index(0);
+    runtime.set_marker_comment(ui, "Sequence note".to_owned())?;
+    let comment = || {
+        ui.get_timeline_markers()
+            .row_data(0)
+            .map(|row| row.comment.to_string())
+    };
+    assert_eq!(comment().as_deref(), Some("Sequence note"));
+    assert!(runtime.set_marker_comment(ui, "é".repeat(2049)).is_err());
+    runtime.set_marker_comment(ui, String::new())?;
+    assert_eq!(comment().as_deref(), Some(""));
+    runtime.apply_history(ui, false)?;
+    assert_eq!(comment().as_deref(), Some("Sequence note"));
+    runtime.apply_history(ui, false)?;
+    ui.set_selected_marker_index(-1);
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -181,6 +222,7 @@ pub(super) fn exercise(
     assert_eq!(ui.get_source_marker_ratios().row_count(), 2);
     ui.set_inspector_open(inspector);
 
+    comments(ui, runtime, window)?;
     colours(ui, runtime)?;
 
     // Rename and delete from the Markers panel; undo restores.

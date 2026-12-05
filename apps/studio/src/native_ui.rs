@@ -1247,6 +1247,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         browser_tab: ui.get_browser_tab().to_string(),
         snapping: ui.get_snap_enabled(),
         guides: ui.get_show_safe_guides(),
+        program_buttons: ui.get_program_buttons(),
         media_sort: ui.get_media_sort(),
         media_filter: ui.get_media_filter(),
         scope_mode: ui.get_program_scope_mode(),
@@ -1295,6 +1296,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     );
     ui.set_snap_enabled(view.snapping);
     ui.set_show_safe_guides(view.guides);
+    ui.set_program_buttons(view.program_buttons.clone());
     ui.set_media_sort(view.media_sort);
     ui.set_media_filter(view.media_filter);
     ui.set_program_scope_mode(view.scope_mode);
@@ -1325,6 +1327,7 @@ mod link_edits;
 mod lut_ui;
 mod marker_colors_ui;
 mod marker_navigation;
+mod media_browser;
 mod metadata;
 mod mix_playback;
 mod mixer;
@@ -1342,8 +1345,11 @@ mod track_layout;
 mod workspaces;
 use snapping::Drag;
 mod media_drop;
+mod playback_resolution;
 mod preview;
 mod preview_dissolve;
+mod program_loop;
+pub(crate) mod program_toolbar;
 mod project;
 mod project_edit;
 mod recent;
