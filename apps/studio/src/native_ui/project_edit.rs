@@ -207,7 +207,20 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                             .and_then(|asset| Path::new(&asset.source_path).file_name())
                             .and_then(|name| name.to_str())
                             .unwrap_or("Offline Media");
+                        let duration = clip
+                            .timeline_duration()
+                            .unwrap_or(clip.source_duration)
+                            .as_seconds_f64();
+                        let fades = project.clip_fades(clip.id);
+                        let fade_ratios = [fades.fade_in, fades.fade_out].map(|fade| {
+                            if duration > 0.0 {
+                                (fade.as_seconds_f64() / duration).clamp(0.0, 1.0) as f32
+                            } else {
+                                0.0
+                            }
+                        });
                         TimelineClipItem {
+                            fade_ratios,
                             linked: linked.contains(&clip.id),
                             name: name.into(),
                             source_path: project
@@ -217,11 +230,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                                 .into(),
                             start_ratio: (clip.timeline_start.as_seconds_f64() / total_seconds)
                                 as f32,
-                            width_ratio: (clip
-                                .timeline_duration()
-                                .unwrap_or(clip.source_duration)
-                                .as_seconds_f64()
-                                / total_seconds) as f32,
+                            width_ratio: (duration / total_seconds) as f32,
                             row: i32::try_from(row).unwrap_or(3),
                             audio: track.kind == TrackKind::Audio,
                             waveform_start_ratio: source_ends

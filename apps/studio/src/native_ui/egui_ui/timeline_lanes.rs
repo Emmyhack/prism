@@ -105,6 +105,30 @@ fn paint_clip_waveform(painter: &egui::Painter, rect: Rect, clip: &TimelineClipI
     }
 }
 
+fn paint_audio_fades(painter: &egui::Painter, rect: Rect, ratios: [f32; 2]) {
+    let top = rect.top() + 15.0;
+    let bottom = rect.bottom() - 2.0;
+    if top >= bottom {
+        return;
+    }
+    for (ratio, edge, direction) in [
+        (ratios[0], rect.left(), 1.0),
+        (ratios[1], rect.right(), -1.0),
+    ] {
+        if ratio <= 0.0 {
+            continue;
+        }
+        let outer = pos2(edge, bottom);
+        let inner = pos2(edge + direction * ratio * rect.width(), top);
+        painter.add(egui::Shape::convex_polygon(
+            vec![outer, pos2(edge, top), inner],
+            Color32::from_black_alpha(75),
+            Stroke::NONE,
+        ));
+        painter.line_segment([outer, inner], Stroke::new(1.5, CLIP_TEXT));
+    }
+}
+
 impl Studio {
     pub(super) fn lanes(&self, ui: &mut Ui, lanes: Rect, view: View, tracks: &[TrackItem]) {
         let painter = ui.painter().with_clip_rect(lanes);
@@ -414,6 +438,7 @@ impl Studio {
         );
         if clip.audio {
             paint_clip_waveform(&painter, rect, clip);
+            paint_audio_fades(&painter, rect, clip.fade_ratios);
         }
         for flag in clip.markers.iter() {
             if flag.range > 0.0 {

@@ -203,6 +203,13 @@ pub(super) fn exercise(
         .clip_fades(clip_id);
     assert_eq!(fades.fade_in, RationalTime::new(1, 10)?);
     assert_eq!(fades.fade_out, RationalTime::new(1, 4)?);
+    let row = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing timeline audio clip")?;
+    assert!(row.fade_ratios[0] > 0.0);
+    assert!((row.fade_ratios[1] / row.fade_ratios[0] - 2.5).abs() < 1e-5);
+
     runtime.update_inspector(ui);
     assert_eq!(ui.get_clip_fade_out(), "1/4");
     super::effects_ui_tests::audio_effects(ui, runtime, clip_id)?;
