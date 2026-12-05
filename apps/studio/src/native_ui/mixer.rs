@@ -411,11 +411,12 @@ impl NativeExportRuntime {
         ui.set_clip_fade_out(timing_text(fades.fade_out));
     }
 
-    /// Applies one transition edge while preserving the opposite fade.
-    pub(super) fn apply_audio_transition(
+    /// Updates one transition edge while preserving the opposite fade.
+    pub(super) fn change_audio_transition(
         &self,
         ui: &PrismStudio,
         fade_out: bool,
+        remove: bool,
     ) -> Result<(), String> {
         let (sequence_id, selected) = self
             .selected_audio_clip(ui)
@@ -438,7 +439,19 @@ impl NativeExportRuntime {
                 .timeline_duration()
                 .map_err(|error| error.to_string())?;
             let fades = project.clip_fades(clip.id);
-            audio_transition_fades(duration, fades, fade_out)?
+            let (fade_in, fade_out_duration) = if remove {
+                if fade_out {
+                    (fades.fade_in, prism_timeline::RationalTime::ZERO)
+                } else {
+                    (prism_timeline::RationalTime::ZERO, fades.fade_out)
+                }
+            } else {
+                audio_transition_fades(duration, fades, fade_out)?
+            };
+            if (fade_in, fade_out_duration) == (fades.fade_in, fades.fade_out) {
+                return Ok(());
+            }
+            (fade_in, fade_out_duration)
         };
         self.commit(
             ui,
@@ -449,10 +462,11 @@ impl NativeExportRuntime {
                 fade_in,
                 fade_out: fade_out_duration,
             }),
-            if fade_out {
-                "Apply audio fade out"
-            } else {
-                "Apply audio fade in"
+            match (remove, fade_out) {
+                (false, false) => "Apply audio fade in",
+                (false, true) => "Apply audio fade out",
+                (true, false) => "Remove audio fade in",
+                (true, true) => "Remove audio fade out",
             },
         )
     }

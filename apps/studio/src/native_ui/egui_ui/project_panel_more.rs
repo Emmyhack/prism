@@ -323,22 +323,44 @@ impl Studio {
                 }
                 if fade_in || fade_out {
                     ui.label("Audio Transitions");
-                    for (visible, label, command) in [
-                        (fade_in, "Fade In", "timeline.audio_fade_in"),
-                        (fade_out, "Fade Out", "timeline.audio_fade_out"),
-                    ] {
-                        if visible
-                            && Action::new(label)
-                                .enabled(self.ui.get_selected_is_audio())
-                                .hint("Apply a half-second fade, shortened to fit the clip")
-                                .show(ui, &self.icons)
-                                .clicked()
-                        {
-                            self.ui.invoke_command_invoked(command.into());
-                        }
+                    if fade_in {
+                        self.audio_fade_row(ui, false);
+                    }
+                    if fade_out {
+                        self.audio_fade_row(ui, true);
                     }
                 }
             });
+    }
+
+    fn audio_fade_row(&self, ui: &mut Ui, out: bool) {
+        let label = if out { "Fade Out" } else { "Fade In" };
+        let suffix = if out { "out" } else { "in" };
+        let selected = self.ui.get_selected_is_audio();
+        let has_fade = usize::try_from(self.ui.get_selected_clip_index())
+            .ok()
+            .and_then(|index| self.ui.get_timeline_clips().row_data(index))
+            .is_some_and(|clip| clip.audio && clip.fade_ratios[usize::from(out)] > 0.0);
+        ui.horizontal(|ui| {
+            if Action::new(label)
+                .enabled(selected)
+                .hint("Apply a half-second fade, shortened to fit the clip")
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked(format!("timeline.audio_fade_{suffix}").into());
+            }
+            if Action::new("Remove")
+                .enabled(selected && has_fade)
+                .hint(format!("Remove {label}"))
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked(format!("timeline.remove_audio_fade_{suffix}").into());
+            }
+        });
     }
 
     fn cross_dissolve(&self, rows: &mut Ui) {

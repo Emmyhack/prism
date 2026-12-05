@@ -209,6 +209,20 @@ pub(super) fn exercise(
         .ok_or("missing timeline audio clip")?;
     assert!(row.fade_ratios[0] > 0.0);
     assert!((row.fade_ratios[1] / row.fade_ratios[0] - 2.5).abs() < 1e-5);
+    runtime.handle("timeline.remove_audio_fade_in", ui)?;
+    let remaining = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing timeline audio clip")?;
+    assert!(remaining.fade_ratios[0] <= f32::EPSILON);
+    assert!((remaining.fade_ratios[1] - row.fade_ratios[1]).abs() < f32::EPSILON);
+    runtime.apply_history(ui, false)?;
+    let restored = ui
+        .get_timeline_clips()
+        .row_data(index)
+        .ok_or("missing restored audio clip")?;
+    assert!((restored.fade_ratios[0] - row.fade_ratios[0]).abs() < f32::EPSILON);
+    ui.set_selected_clip_index(i32::try_from(index)?);
 
     runtime.update_inspector(ui);
     assert_eq!(ui.get_clip_fade_out(), "1/4");
