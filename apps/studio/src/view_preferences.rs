@@ -24,6 +24,7 @@ pub(crate) struct ViewPreferences {
     pub show_program_captions: bool,
     pub caption_size: u8,
     pub caption_background: bool,
+    pub caption_alignment: u8,
     pub guides: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
@@ -53,6 +54,7 @@ impl Default for ViewPreferences {
             show_program_captions: true,
             caption_size: prism_export::CaptionSize::Standard as u8,
             caption_background: true,
+            caption_alignment: 1,
             guides: false,
             program_buttons: None,
             media_sort: 0,
@@ -78,6 +80,7 @@ fn is_canonical_uuid(text: &str) -> bool {
 impl ViewPreferences {
     pub fn validate(&self) -> Result<(), io::Error> {
         if self.version != 1
+            || self.caption_alignment > 2
             || self.caption_size > prism_export::CaptionSize::Large as u8
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
             || ![
@@ -196,6 +199,7 @@ mod tests {
             show_program_captions: false,
             caption_size: prism_export::CaptionSize::Large as u8,
             caption_background: false,
+            caption_alignment: 2,
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,
@@ -215,6 +219,7 @@ mod tests {
         assert!(legacy.show_work_area);
         assert!(legacy.show_program_captions);
         assert!(legacy.caption_background);
+        assert_eq!(legacy.caption_alignment, 1);
         assert!(
             legacy.targeted_tracks.is_empty(),
             "older files have no targets"

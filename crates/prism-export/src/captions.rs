@@ -29,6 +29,8 @@ pub struct CaptionStyle {
     pub size: CaptionSize,
     /// Draw the translucent black background behind the text.
     pub background: bool,
+    /// Horizontal placement within the title-safe area.
+    pub alignment: TitleAlignment,
 }
 
 impl Default for CaptionStyle {
@@ -36,6 +38,7 @@ impl Default for CaptionStyle {
         Self {
             size: CaptionSize::Standard,
             background: true,
+            alignment: TitleAlignment::Center,
         }
     }
 }
@@ -128,7 +131,7 @@ pub fn caption_title_with_style(
         font_family: "Inter".to_owned(),
         font_size: (height * share).max(12.0),
         font_weight: TitleFontWeight::Bold,
-        alignment: TitleAlignment::Center,
+        alignment: style.alignment,
         fill: RgbaColor {
             red: 1.0,
             green: 1.0,
@@ -228,6 +231,34 @@ mod tests {
         };
         assert!(visible_pixels(&no_background) < visible_pixels(&frame));
 
+        Ok(())
+    }
+    #[test]
+    fn caption_alignment_moves_the_drawn_text_horizontally() -> Result<(), ExportError> {
+        let caption = caption("Alignment");
+        let left_edge = |alignment| -> Result<usize, ExportError> {
+            let frame = caption_layer(
+                &caption,
+                320,
+                180,
+                CaptionStyle {
+                    alignment,
+                    ..CaptionStyle::default()
+                },
+            )?;
+            frame
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(_, pixel)| pixel.alpha > 0.0)
+                .map(|(index, _)| index % frame.width)
+                .min()
+                .ok_or(ExportError::InvalidVideoSettings)
+        };
+        let left = left_edge(TitleAlignment::Left)?;
+        let center = left_edge(TitleAlignment::Center)?;
+        let right = left_edge(TitleAlignment::Right)?;
+        assert!(left < center && center < right);
         Ok(())
     }
 }

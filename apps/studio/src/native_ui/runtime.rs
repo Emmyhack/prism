@@ -477,6 +477,15 @@ impl NativeExportRuntime {
                 self.seek_time(ui, self.playhead.get());
                 Ok(())
             }
+            "caption.align_left" | "caption.align_center" | "caption.align_right" => {
+                ui.set_caption_alignment(match command {
+                    "caption.align_left" => 0,
+                    "caption.align_right" => 2,
+                    _ => 1,
+                });
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
@@ -986,6 +995,7 @@ impl NativeExportRuntime {
         ui.set_show_program_captions(true);
         ui.set_caption_size(prism_export::CaptionSize::Standard as u8);
         ui.set_caption_background(true);
+        ui.set_caption_alignment(1);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();

@@ -180,6 +180,20 @@ impl Studio {
                     ui.close();
                 }
             }
+            ui.separator();
+            for (alignment, label, command) in [
+                (0, "Align Left", "caption.align_left"),
+                (1, "Align Center", "caption.align_center"),
+                (2, "Align Right", "caption.align_right"),
+            ] {
+                if ui
+                    .selectable_label(self.ui.caption_alignment() == alignment, label)
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
         });
     }
 
