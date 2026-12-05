@@ -1465,10 +1465,12 @@ fn exercise_graphics_panel(
     assert_eq!(ui.get_title_text(), "Name\nRole");
     assert_eq!(ui.get_title_alignment(), "Left");
     assert!(ui.get_title_background_enabled());
+    edit_multiline_title(ui, runtime, window)?;
     runtime.handle("graphics.template_location", ui)?;
     assert_eq!(ui.get_title_count(), 4);
     assert_eq!(ui.get_title_text(), "Location");
     assert_eq!(ui.get_title_alignment(), "Right");
+    runtime.apply_history(ui, false)?;
     runtime.apply_history(ui, false)?;
     runtime.apply_history(ui, false)?;
     assert_eq!(ui.get_title_count(), 2);
@@ -1479,6 +1481,39 @@ fn exercise_graphics_panel(
     runtime.show_graphic(ui, 0);
     assert_eq!(ui.get_title_text(), "Edited in Studio");
     runtime.seek_time(ui, before);
+    Ok(())
+}
+
+fn edit_multiline_title(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use egui::{Key, Modifiers};
+
+    window.draw("MULTILINE_TITLE")?;
+    let field = window
+        .probe()
+        .title_text_editor
+        .ok_or("missing title text editor")?;
+    window.click(field.center())?;
+    window.key(Key::A, Modifiers::COMMAND)?;
+    window.type_text("Name")?;
+    window.key(Key::Enter, Modifiers::NONE)?;
+    window.type_text("Team")?;
+    assert_eq!(ui.get_title_text(), "Name\nTeam");
+    runtime.apply_title(ui)?;
+    assert!(
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .is_some_and(|sequence| sequence
+                .titles
+                .iter()
+                .any(|title| title.text == "Name\nTeam"))
+    );
     Ok(())
 }
 

@@ -214,3 +214,6 @@ and uses the same title controls and undo history as other graphics.
 In Graphics › Templates, Save Selected Title writes a portable template file.
 Open Template inserts a fresh copy at the playhead with its saved text,
 appearance, and duration.
+
+Press Return in a title’s Source Text field to insert a line break. Apply
+saves all lines together.

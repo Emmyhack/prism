@@ -1,7 +1,7 @@
 //! Effect Controls' Title and Source sections.
 
 use super::panels::ScrubBar;
-use super::property_list::{Open, bind, buttons, note, plain_field, row, section};
+use super::property_list::{Open, bind, buttons, note, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
@@ -44,13 +44,7 @@ impl Studio {
             return;
         }
         if section(ui, &self.icons, "Text", &Open::Local(true), true, None).0 {
-            row(ui, "Source Text", |ui| {
-                let width = ui.available_width();
-                let edit = plain_field(ui, "title-text", &self.ui.get_title_text(), width, "");
-                if let Some(text) = edit.text {
-                    self.ui.set_title_text(text.into());
-                }
-            });
+            self.title_text_editor(ui, selected);
             row(ui, "Font", |ui| {
                 bind!(
                     self,
@@ -80,6 +74,26 @@ impl Studio {
             );
         }
         self.title_appearance(ui);
+    }
+
+    fn title_text_editor(&self, ui: &mut Ui, index: i32) {
+        let mut text = self.ui.get_title_text().to_string();
+        let label = ui.label("Source Text");
+        let edit = ui
+            .add(
+                egui::TextEdit::multiline(&mut text)
+                    .id_salt(("title-text", index))
+                    .desired_width(ui.available_width())
+                    .desired_rows(2),
+            )
+            .labelled_by(label.id);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().title_text_editor = Some(edit.rect);
+        }
+        if edit.changed() {
+            self.ui.set_title_text(text.into());
+        }
     }
 
     /// Appearance and Time, then Apply and Delete.
