@@ -560,7 +560,7 @@ impl BasicMp4Exporter {
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
         let title_layers =
-            TitleLayerFiles::render(&plan, request, guard.path(), cancellation, captions.size)?;
+            TitleLayerFiles::render(&plan, request, guard.path(), cancellation, captions.style)?;
         let mix_audio = MixAudioFile::render(
             (&self.ffmpeg, &self.ffprobe),
             project,
@@ -643,7 +643,7 @@ impl BasicMp4Exporter {
             &request,
             guard.path(),
             None,
-            super::CaptionSize::Standard,
+            super::CaptionStyle::default(),
         )?;
         let mut arguments = build_arguments(
             project,
@@ -816,7 +816,7 @@ impl TitleLayerFiles {
         request: &SequenceMp4ExportRequest,
         temporary_output: &Path,
         cancellation: Option<&ExportCancellation>,
-        caption_size: super::CaptionSize,
+        caption_style: super::CaptionStyle,
     ) -> Result<Self, ExportError> {
         let width =
             usize::try_from(request.width).map_err(|_| ExportError::InvalidVideoSettings)?;
@@ -841,7 +841,7 @@ impl TitleLayerFiles {
             let path = temporary_output.with_extension(format!("caption-{index}.pam"));
             write_pam(
                 &path,
-                &super::captions::caption_layer(caption, width, height, caption_size)?,
+                &super::captions::caption_layer(caption, width, height, caption_style)?,
             )?;
             paths.push(path);
         }

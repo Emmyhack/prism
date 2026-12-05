@@ -87,7 +87,7 @@ fn program_preview_target_evaluates_protocol_keyframes() -> Result<(), Box<dyn s
         sequence,
         playhead,
         super::playback_resolution::PlaybackResolution::Full,
-        Some(prism_export::CaptionSize::Standard),
+        Some(prism_export::CaptionStyle::default()),
         |asset| PathBuf::from(&asset.source_path),
     )
     .ok_or("no program target under the playhead")?;
@@ -157,7 +157,7 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
         sequence,
         playhead,
         super::playback_resolution::PlaybackResolution::Full,
-        Some(prism_export::CaptionSize::Standard),
+        Some(prism_export::CaptionStyle::default()),
         |asset| PathBuf::from(&asset.source_path),
     )
     .ok_or("no program target under the playhead")?;
@@ -232,7 +232,7 @@ fn a_held_clip_targets_its_held_frame_for_preview_and_playback()
             sequence,
             playhead,
             super::playback_resolution::PlaybackResolution::Full,
-            Some(prism_export::CaptionSize::Standard),
+            Some(prism_export::CaptionStyle::default()),
             |asset| PathBuf::from(&asset.source_path),
         )
         .ok_or("no program target under the playhead")?;
@@ -324,7 +324,7 @@ fn clip_effects_show_in_paused_preview_and_playback_as_in_export()
         sequence,
         playhead,
         super::playback_resolution::PlaybackResolution::Full,
-        Some(prism_export::CaptionSize::Standard),
+        Some(prism_export::CaptionStyle::default()),
         |asset| PathBuf::from(&asset.source_path),
     )
     .ok_or("no program target under the playhead")?;
@@ -393,7 +393,7 @@ fn program_playback_decodes_at_each_selected_resolution() -> Result<(), Box<dyn 
             sequence,
             playhead,
             resolution,
-            Some(prism_export::CaptionSize::Standard),
+            Some(prism_export::CaptionStyle::default()),
             |asset| PathBuf::from(&asset.source_path),
         )
         .ok_or("missing playback target")?;

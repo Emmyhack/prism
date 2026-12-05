@@ -462,6 +462,11 @@ impl NativeExportRuntime {
                 self.seek_time(ui, self.playhead.get());
                 Ok(())
             }
+            "caption.toggle_background" => {
+                ui.set_caption_background(!ui.caption_style().background);
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             "caption.size_small" | "caption.size_standard" | "caption.size_large" => {
                 let size = match command {
                     "caption.size_small" => prism_export::CaptionSize::Small,
@@ -728,7 +733,7 @@ impl NativeExportRuntime {
         let captions = prism_export::CaptionExport {
             burn_in: ui.get_export_burn_captions(),
             sidecar: ui.get_export_caption_sidecar(),
-            size: ui.caption_size(),
+            style: ui.caption_style(),
         };
         if captions.sidecar && prism_export::sidecar_path(&output).exists() {
             return Err(format!(
@@ -980,6 +985,7 @@ impl NativeExportRuntime {
         ui.set_show_work_area(true);
         ui.set_show_program_captions(true);
         ui.set_caption_size(prism_export::CaptionSize::Standard as u8);
+        ui.set_caption_background(true);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();
@@ -1402,7 +1408,7 @@ impl NativeExportRuntime {
                 s,
                 time,
                 resolution,
-                ui.show_program_captions().then(|| ui.caption_size()),
+                ui.show_program_captions().then(|| ui.caption_style()),
                 |asset| {
                     let proxy_is_available = self.proxy_is_available(asset);
                     PathBuf::from(if self.use_proxy.get() && proxy_is_available {

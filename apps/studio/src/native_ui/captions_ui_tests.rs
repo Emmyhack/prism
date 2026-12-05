@@ -155,13 +155,13 @@ fn verify_caption_visibility(runtime: &NativeExportRuntime) -> TestResult {
     let project = runtime.project.borrow();
     let project = project.as_ref().ok_or("no project")?;
     let sequence = project.sequences.values().next().ok_or("no sequence")?;
-    let at = |size| {
+    let at = |style| {
         program_preview_target(
             project,
             sequence,
             RationalTime::new(1, 4).ok()?,
             super::playback_resolution::PlaybackResolution::Full,
-            size,
+            style,
             |asset| std::path::PathBuf::from(&asset.source_path),
         )?
         .titles
@@ -170,8 +170,16 @@ fn verify_caption_visibility(runtime: &NativeExportRuntime) -> TestResult {
         .map(|title| title.font_size)
     };
     assert!(at(None).is_none());
-    let small = at(Some(prism_export::CaptionSize::Small)).ok_or("missing small caption")?;
-    let large = at(Some(prism_export::CaptionSize::Large)).ok_or("missing large caption")?;
+    let small = at(Some(prism_export::CaptionStyle {
+        size: prism_export::CaptionSize::Small,
+        ..Default::default()
+    }))
+    .ok_or("missing small caption")?;
+    let large = at(Some(prism_export::CaptionStyle {
+        size: prism_export::CaptionSize::Large,
+        ..Default::default()
+    }))
+    .ok_or("missing large caption")?;
     assert!(large >= small);
     Ok(())
 }

@@ -1273,6 +1273,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         show_work_area: ui.show_work_area(),
         show_program_captions: ui.show_program_captions(),
         caption_size: ui.caption_size() as u8,
+        caption_background: ui.caption_style().background,
         guides: ui.get_show_safe_guides(),
         program_buttons: ui.get_program_buttons(),
         media_sort: ui.get_media_sort(),
@@ -1325,6 +1326,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_show_work_area(view.show_work_area);
     ui.set_show_program_captions(view.show_program_captions);
     ui.set_caption_size(view.caption_size);
+    ui.set_caption_background(view.caption_background);
     ui.set_show_safe_guides(view.guides);
     ui.set_program_buttons(view.program_buttons.clone());
     ui.set_media_sort(view.media_sort);

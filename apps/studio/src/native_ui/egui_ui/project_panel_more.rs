@@ -156,11 +156,17 @@ impl Studio {
             self.ui
                 .invoke_command_invoked("caption.toggle_program".into());
         }
-        let button = Action::new("Size")
+        let button = Action::new("Style")
             .quiet()
-            .hint("Caption size in Program and burn-in export")
+            .hint("Caption style in Program and burn-in export")
             .show_at(ui, &self.icons, slot(172.0, 50.0));
         egui::Popup::menu(&button).show(|ui| {
+            let mut background = self.ui.caption_style().background;
+            if ui.checkbox(&mut background, "Text background").changed() {
+                self.ui
+                    .invoke_command_invoked("caption.toggle_background".into());
+            }
+            ui.separator();
             for (size, label, command) in [
                 (CaptionSize::Small, "Small", "caption.size_small"),
                 (CaptionSize::Standard, "Standard", "caption.size_standard"),

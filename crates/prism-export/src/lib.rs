@@ -15,7 +15,8 @@ pub use mix_export::render_sequence_audio;
 mod sequence_export;
 
 pub use captions::{
-    CaptionExport, CaptionSize, caption_title, caption_title_with_size, sidecar_path,
+    CaptionExport, CaptionSize, CaptionStyle, caption_title, caption_title_with_size,
+    caption_title_with_style, sidecar_path,
 };
 pub use codec::{
     AudioCodec, CodecCapabilities, CodecPolicyError, ContainerFormat, ExportCodecPolicy,
