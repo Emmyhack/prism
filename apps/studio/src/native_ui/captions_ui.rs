@@ -304,6 +304,8 @@ impl NativeExportRuntime {
             }),
             "Import captions",
         )?;
+        ui.set_selected_text(-1);
+        ui.set_text_edit("".into());
         ui.set_feedback(
             if replaced == 0 {
                 format!("Imported {count} captions")

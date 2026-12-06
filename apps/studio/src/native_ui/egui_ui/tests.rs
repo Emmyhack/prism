@@ -1219,6 +1219,7 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);
     studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_has_project(true);
     studio.ui.set_browser_tab("Text".into());
     let item = |kind: &str, text: &str, timecode: &str| crate::native_ui::TextItem {
         kind: kind.into(),
@@ -1266,6 +1267,21 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
         apply.center().y - MENU,
     )?;
     assert_eq!(commands.borrow().as_slice(), ["text.select", "text.apply"]);
+    let import = studio
+        .probe
+        .borrow()
+        .text_import
+        .ok_or("missing Import Transcript")?;
+    click(
+        &mut screen,
+        &studio,
+        import.center().x,
+        import.center().y - MENU,
+    )?;
+    assert_eq!(
+        commands.borrow().as_slice(),
+        ["text.select", "text.apply", "caption.import_captions"]
+    );
     Ok(())
 }
 

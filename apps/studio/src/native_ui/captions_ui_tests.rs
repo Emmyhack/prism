@@ -98,7 +98,11 @@ pub(super) fn exercise(
         "WEBVTT\n\n00:00.100 --> 00:00.400\n<v Ada>Transcript\nSecond line\n",
     )?;
     let before = runtime.undo.borrow().len();
+    ui.set_selected_text(0);
+    ui.set_text_edit("Stale caption draft".into());
     runtime.import_captions_from(ui, sequence_id, &transcript)?;
+    assert_eq!(ui.get_selected_text(), -1);
+    assert!(ui.get_text_edit().is_empty());
     assert_eq!(runtime.undo.borrow().len(), before + 1);
     assert_eq!(captions(runtime)[0].2, "Ada: Transcript\nSecond line");
     runtime.apply_history(ui, false)?;

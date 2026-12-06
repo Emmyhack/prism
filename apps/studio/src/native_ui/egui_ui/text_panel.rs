@@ -65,6 +65,10 @@ impl Studio {
                 self.ui.invoke_command_invoked("text.apply".into());
             }
         }
+        self.text_footer(ui, footer);
+    }
+
+    fn text_footer(&self, ui: &mut Ui, footer: Rect) {
         let items = self.ui.get_text_items();
         let titles = items
             .iter()
@@ -72,7 +76,7 @@ impl Studio {
             .count();
         let painter = ui.painter();
         painter.hline(
-            body.x_range(),
+            footer.x_range(),
             footer.top() - 0.5,
             Stroke::new(1.0, theme::DIVIDER),
         );
@@ -83,6 +87,22 @@ impl Studio {
             theme::font(11.0),
             theme::TEXT_DIM,
         );
+        let bounds = Rect::from_center_size(
+            pos2(footer.right() - 72.0, footer.center().y),
+            vec2(136.0, 26.0),
+        );
+        let import = Action::new("Import Transcript…")
+            .enabled(self.ui.get_has_project())
+            .hint("Import a timed WebVTT or SRT file and replace the sequence captions")
+            .show_at(ui, &self.icons, bounds);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().text_import = Some(import.rect);
+        }
+        if import.clicked() {
+            self.ui
+                .invoke_command_invoked("caption.import_captions".into());
+        }
     }
 
     /// Find, Replace with and Replace All.
