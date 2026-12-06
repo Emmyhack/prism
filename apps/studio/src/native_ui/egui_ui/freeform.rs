@@ -1,7 +1,8 @@
-//! Session-local thumbnail arrangements for each project's bins.
+//! Thumbnail arrangements for each project's bins.
 
 use super::Studio;
 use crate::native_ui::toolkit::Model;
+use crate::view_preferences::ProjectPanelLayout;
 use egui::{Rect, ScrollArea, Sense, Ui, Vec2, vec2};
 
 const PADDING: f32 = 8.0;
@@ -17,6 +18,7 @@ impl Studio {
             .as_ref()
             .map(|project| project.id);
         let bin = self.runtime.active_media_bin.borrow().clone();
+        let bin = ProjectPanelLayout::freeform_bin(bin.as_deref());
         let layout = ui.id().with(("freeform", project, bin));
         let min_height = ui.available_height();
         ScrollArea::vertical()
@@ -41,7 +43,17 @@ impl Studio {
                         PADDING + (slot % columns) as f32 * (card_size.x + PADDING),
                         PADDING + (slot / columns) as f32 * (card_size.y + PADDING),
                     );
-                    let mut offset = ui.data(|data| data.get_temp::<Vec2>(id)).unwrap_or(initial);
+                    let asset = card.asset_id.map(|asset| asset.as_uuid().to_string());
+                    let saved = asset.as_ref().and_then(|asset| {
+                        self.runtime
+                            .project_panel
+                            .borrow()
+                            .freeform
+                            .get(bin)?
+                            .get(asset)
+                            .copied()
+                    });
+                    let mut offset = saved.map_or(initial, |[x, y]| vec2(x, y));
                     offset.x = offset.x.clamp(PADDING, max_x);
                     let rect = Rect::from_min_size(origin + offset, card_size);
                     let response = ui.interact(rect, id, Sense::click_and_drag());
@@ -60,7 +72,15 @@ impl Studio {
                         {
                             let next = offset + (pointer - start);
                             offset = vec2(next.x.clamp(PADDING, max_x), next.y.max(PADDING));
-                            ui.data_mut(|data| data.insert_temp(id, offset));
+                            if let Some(asset) = asset {
+                                self.runtime
+                                    .project_panel
+                                    .borrow_mut()
+                                    .freeform
+                                    .entry(bin.to_owned())
+                                    .or_default()
+                                    .insert(asset, [offset.x, offset.y]);
+                            }
                             self.ui.set_dragging_media(-1);
                         }
                     }

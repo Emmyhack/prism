@@ -1194,10 +1194,38 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_media_filter(2);
     ui.set_program_scope_mode(2);
     ui.set_show_monitor_scope(true);
+    let media_id = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.media.keys().next())
+        .ok_or("missing media for Freeform layout")?
+        .as_uuid()
+        .to_string();
+    {
+        let mut layout = runtime.project_panel.borrow_mut();
+        layout.view = crate::view_preferences::ProjectMediaView::Freeform;
+        layout
+            .freeform
+            .entry("/".into())
+            .or_default()
+            .insert(media_id.clone(), [24.0, 80.0]);
+        layout
+            .freeform
+            .entry(String::new())
+            .or_default()
+            .insert(media_id, [8.0, 16.0]);
+    }
+    let project_panel = runtime.project_panel.borrow().clone();
     runtime.save_view(&ui)?;
     runtime.handle("view.reset", &ui)?;
+    assert_eq!(
+        *runtime.project_panel.borrow(),
+        crate::view_preferences::ProjectPanelLayout::default()
+    );
     assert_eq!(ui.get_layout_preset(), "Editing");
     runtime.restore_view(&ui);
+    assert_eq!(*runtime.project_panel.borrow(), project_panel);
     assert_eq!(ui.get_layout_preset(), "Assembly");
     assert_eq!(ui.get_inspector_section(), "Source");
     assert_eq!(ui.get_media_sort(), 2);

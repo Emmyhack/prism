@@ -1,8 +1,10 @@
 use super::*;
+use crate::view_preferences::ProjectPanelLayout;
 
 pub(super) struct NativeExportRuntime {
     pub(super) project: RefCell<Option<Project>>,
     pub(super) project_path: RefCell<Option<PathBuf>>,
+    pub(super) project_panel: RefCell<ProjectPanelLayout>,
     pub(super) active_media_bin: RefCell<Option<String>>,
     pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
@@ -85,6 +87,7 @@ impl NativeExportRuntime {
         Self {
             project: RefCell::new(project),
             project_path: RefCell::new(project_path),
+            project_panel: RefCell::new(ProjectPanelLayout::default()),
             active_media_bin: RefCell::new(None),
             media_browser: RefCell::new(super::media_browser::MediaBrowser::new()),
             controller: RefCell::new(ExportController::new()),
@@ -232,6 +235,7 @@ impl NativeExportRuntime {
             }
             "view.save_layout" => self.save_view(ui),
             "view.reset" => {
+                self.project_panel.replace(ProjectPanelLayout::default());
                 apply_view(ui, &ViewPreferences::default());
                 ui.set_workspace_status("Default view · not saved".into());
                 self.filter_cards(ui);
@@ -900,7 +904,7 @@ impl NativeExportRuntime {
             .ok_or_else(|| "Open a project first".to_owned())?;
         // Existing projects must never be replaced by Save As.
         prism_persistence::save_backup(&project, destination).map_err(|error| error.to_string())?;
-        let view = capture_view(ui);
+        let view = self.capture_project_view(ui);
         let undo = self.undo.borrow_mut().drain(..).collect::<Vec<_>>();
         let redo = self.redo.borrow_mut().drain(..).collect::<Vec<_>>();
         self.set_project_path(ui, destination.to_path_buf());
@@ -916,7 +920,7 @@ impl NativeExportRuntime {
         *self.undo.borrow_mut() = undo;
         *self.redo.borrow_mut() = redo;
         self.update_history(ui);
-        apply_view(ui, &view);
+        self.apply_project_view(ui, view);
         targeting::refresh(ui, self.project.borrow().as_ref());
         self.filter_cards(ui);
         self.update_ruler(ui);
@@ -978,6 +982,7 @@ impl NativeExportRuntime {
 
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
         self.active_media_bin.borrow_mut().take();
+        self.project_panel.replace(ProjectPanelLayout::default());
         self.stop_playback(ui);
         self.stop_source_playback(ui);
         self.reverse_playback.set(None);
@@ -1040,6 +1045,18 @@ impl NativeExportRuntime {
         self.seek_time(ui, RationalTime::ZERO);
     }
 
+    fn capture_project_view(&self, ui: &PrismStudio) -> ViewPreferences {
+        ViewPreferences {
+            project_panel: self.project_panel.borrow().clone(),
+            ..capture_view(ui)
+        }
+    }
+
+    fn apply_project_view(&self, ui: &PrismStudio, view: ViewPreferences) {
+        apply_view(ui, &view);
+        self.project_panel.replace(view.project_panel);
+    }
+
     pub(super) fn save_view(&self, ui: &PrismStudio) -> Result<(), String> {
         let path = self
             .project_path
@@ -1047,7 +1064,7 @@ impl NativeExportRuntime {
             .as_ref()
             .map(|path| path.with_extension("workspace.json"))
             .ok_or_else(|| "Save a project before saving its workspace".to_owned())?;
-        capture_view(ui)
+        self.capture_project_view(ui)
             .save(&path)
             .map_err(|error| error.to_string())?;
         ui.set_workspace_status("Saved for this project".into());
@@ -1081,7 +1098,7 @@ impl NativeExportRuntime {
                 ViewPreferences::default()
             }
         };
-        apply_view(ui, &view);
+        self.apply_project_view(ui, view);
         targeting::refresh(ui, self.project.borrow().as_ref());
         self.filter_cards(ui);
         self.update_ruler(ui);

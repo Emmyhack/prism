@@ -7,17 +7,8 @@ use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
+use crate::view_preferences::ProjectMediaView;
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
-
-const MEDIA_VIEW: &str = "project-media-view";
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum ProjectMediaView {
-    #[default]
-    List,
-    Icons,
-    Freeform,
-}
 
 const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
 
@@ -304,10 +295,7 @@ impl Studio {
             &format!("{} of {count} items", cards.row_count()),
             0.0,
         );
-        let view = ui.data(|data| {
-            data.get_temp::<ProjectMediaView>(egui::Id::new(MEDIA_VIEW))
-                .unwrap_or_default()
-        });
+        let view = self.runtime.project_panel.borrow().view;
         if view != ProjectMediaView::List {
             let card_height = thumbnail_size(ui, header);
             let area = list;
@@ -441,10 +429,7 @@ impl Studio {
             self.ui.set_media_filter((filter + 1) % 4);
             self.ui.invoke_filter_changed();
         }
-        let view = ui.data(|data| {
-            data.get_temp::<ProjectMediaView>(egui::Id::new(MEDIA_VIEW))
-                .unwrap_or_default()
-        });
+        let view = self.runtime.project_panel.borrow().view;
         let (label, next) = match view {
             ProjectMediaView::List => ("Icon View", ProjectMediaView::Icons),
             ProjectMediaView::Icons => ("Freeform", ProjectMediaView::Freeform),
@@ -457,7 +442,7 @@ impl Studio {
             .show(&mut bar_ui, &self.icons)
             .clicked()
         {
-            ui.data_mut(|data| data.insert_temp(egui::Id::new(MEDIA_VIEW), next));
+            self.runtime.project_panel.borrow_mut().view = next;
         }
     }
 

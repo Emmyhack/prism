@@ -2,11 +2,49 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs,
     io::{self, Write},
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+const MAX_WORKSPACE_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ProjectMediaView {
+    #[default]
+    List,
+    Icons,
+    Freeform,
+}
+
+/// Per-project view mode and card offsets, indexed by bin and stable asset ID.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct ProjectPanelLayout {
+    pub view: ProjectMediaView,
+    pub freeform: BTreeMap<String, BTreeMap<String, [f32; 2]>>,
+}
+
+impl ProjectPanelLayout {
+    pub fn freeform_bin(bin: Option<&str>) -> &str {
+        // A slash on its own cannot name a bin. The empty key is Project Root.
+        bin.unwrap_or("/")
+    }
+
+    fn valid(&self) -> bool {
+        self.freeform.values().all(|cards| {
+            cards.iter().all(|(asset, offset)| {
+                is_canonical_uuid(asset)
+                    && offset
+                        .iter()
+                        .all(|value| value.is_finite() && *value >= 0.0)
+            })
+        })
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -28,6 +66,7 @@ pub(crate) struct ViewPreferences {
     pub guides: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
+    pub project_panel: ProjectPanelLayout,
     pub media_sort: i32,
     pub media_filter: i32,
     pub scope_mode: i32,
@@ -57,6 +96,7 @@ impl Default for ViewPreferences {
             caption_alignment: 1,
             guides: false,
             program_buttons: None,
+            project_panel: ProjectPanelLayout::default(),
             media_sort: 0,
             media_filter: 0,
             scope_mode: 0,
@@ -114,6 +154,7 @@ impl ViewPreferences {
             .contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
+            || !self.project_panel.valid()
             || !(0..=2).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
             || !(0..=3).contains(&self.scope_mode)
@@ -141,7 +182,7 @@ impl ViewPreferences {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        if metadata.len() > 65_536 {
+        if metadata.len() > MAX_WORKSPACE_BYTES as u64 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "Saved workspace is too large",
@@ -156,6 +197,12 @@ impl ViewPreferences {
     pub fn save(&self, path: &Path) -> Result<(), io::Error> {
         self.validate()?;
         let bytes = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
+        if bytes.len() > MAX_WORKSPACE_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Saved workspace is too large",
+            ));
+        }
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
