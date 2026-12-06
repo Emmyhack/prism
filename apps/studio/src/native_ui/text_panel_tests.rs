@@ -37,11 +37,11 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     assert_eq!(ui.get_selected_caption(), 0);
 
     // Edit it.
-    ui.set_text_edit("Welcome to the show".into());
+    ui.set_text_edit("Welcome to\nthe show".into());
     ui.invoke_command_invoked("text.apply".into());
     assert_eq!(
         texts(ui)[1].1,
-        "Welcome to the show",
+        "Welcome to\nthe show",
         "{}",
         ui.get_feedback()
     );

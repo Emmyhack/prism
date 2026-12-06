@@ -3,7 +3,6 @@
 //! selected line.
 
 use super::project_panel::list_row;
-use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
@@ -18,7 +17,7 @@ impl Studio {
     pub(super) fn text_panel(&self, ui: &mut Ui, body: Rect) {
         let search = Rect::from_min_size(body.min, vec2(body.width(), 70.0));
         let selected = self.ui.get_selected_text();
-        let editor = if selected >= 0 { 36.0 } else { 0.0 };
+        let editor = if selected >= 0 { 64.0 } else { 0.0 };
         let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
         let edit = Rect::from_min_max(
             pos2(body.left(), footer.top() - 1.0 - editor),
@@ -31,30 +30,38 @@ impl Studio {
         self.text_search(ui, search);
         self.text_lines(ui, list);
         if selected >= 0 {
-            let mut row = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(edit.shrink(4.0))
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            let bounds = edit.shrink(4.0);
+            let button = Rect::from_center_size(
+                pos2(bounds.right() - 35.0, bounds.center().y),
+                vec2(70.0, 26.0),
             );
-            row.spacing_mut().item_spacing.x = 4.0;
-            let width = row.available_width() - 74.0;
-            let edit = plain_field(
-                &mut row,
-                "text-edit",
-                &self.ui.get_text_edit(),
-                width,
-                "Text",
-            );
-            if let Some(text) = edit.text {
+            let field = Rect::from_min_max(bounds.min, pos2(button.left() - 4.0, bounds.bottom()));
+            let mut row = ui.new_child(egui::UiBuilder::new().max_rect(field));
+            let mut text = self.ui.get_text_edit().to_string();
+            let editor = egui::ScrollArea::vertical()
+                .id_salt("text-edit-scroll")
+                .max_height(56.0)
+                .show(&mut row, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut text)
+                            .id_salt(("text-edit", selected))
+                            .hint_text("Text")
+                            .desired_width(ui.available_width())
+                            .desired_rows(2),
+                    )
+                })
+                .inner;
+            if editor.changed() {
                 self.ui.set_text_edit(text.into());
             }
-            if edit.accepted
-                || Action::new("Apply")
-                    .primary()
-                    .size(70.0, 26.0)
-                    .show(&mut row, &self.icons)
-                    .clicked()
+            let apply = Action::new("Apply")
+                .primary()
+                .show_at(ui, &self.icons, button);
+            #[cfg(test)]
             {
+                self.probe.borrow_mut().text_editor = Some((editor.rect, apply.rect));
+            }
+            if apply.clicked() {
                 self.ui.invoke_command_invoked("text.apply".into());
             }
         }
@@ -170,11 +177,12 @@ impl Studio {
                         theme::bold(9.0),
                         theme::TEXT_STRONG,
                     );
+                    let summary = item.text.replace('\n', " / ");
                     text_elided(
                         painter,
                         rect.left() + 38.0,
                         rect.center().y,
-                        &item.text,
+                        &summary,
                         theme::font(12.0),
                         theme::TEXT,
                         rect.width() - 150.0,

@@ -37,6 +37,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(in crate::native_ui) title_text_editor: Option<Rect>,
     #[cfg(test)]
+    pub(in crate::native_ui) text_editor: Option<(Rect, Rect)>,
+    #[cfg(test)]
     pub(in crate::native_ui) caption_apply: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,

@@ -62,7 +62,7 @@ pub(super) fn text_items(
                 "Caption"
             }
             .into(),
-            text: text.replace('\n', " / ").into(),
+            text: text.into(),
             timecode: display_timecode_at_rate(start, frame_rate).into(),
             #[allow(clippy::cast_possible_truncation)]
             ratio: if total > 0.0 {

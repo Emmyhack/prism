@@ -1237,6 +1237,35 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
     click(&mut screen, &studio, 150.0, 409.0 + 70.0 + 30.0 + 15.0)?;
     assert_eq!(studio.ui.get_selected_text(), 1);
     assert_eq!(commands.borrow().as_slice(), ["text.select"]);
+    settle(&mut screen, &studio, 2)?;
+    let (editor, apply) = studio
+        .probe
+        .borrow()
+        .text_editor
+        .ok_or("missing Text editor")?;
+    click(
+        &mut screen,
+        &studio,
+        editor.left() + 8.0,
+        editor.top() + 8.0 - MENU,
+    )?;
+    screen.frame(
+        vec![
+            egui::Event::Text("First".into()),
+            key(egui::Key::Enter),
+            egui::Event::Text("Second".into()),
+        ],
+        |ui| studio.draw(ui),
+    )?;
+    assert_eq!(studio.ui.get_text_edit().as_str(), "First\nSecond");
+    assert_eq!(commands.borrow().as_slice(), ["text.select"]);
+    click(
+        &mut screen,
+        &studio,
+        apply.center().x,
+        apply.center().y - MENU,
+    )?;
+    assert_eq!(commands.borrow().as_slice(), ["text.select", "text.apply"]);
     Ok(())
 }
 
