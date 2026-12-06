@@ -57,6 +57,26 @@ impl Studio {
             });
     }
 
+    pub(super) fn selected_clip_gain(&self, ui: &mut Ui) {
+        let target = self.runtime.project.borrow().as_ref().and_then(|project| {
+            let selected =
+                crate::native_ui::selection::clip_at(project, self.ui.get_selected_clip_index())?;
+            crate::native_ui::clip_mixer::selected_target(
+                project,
+                selected,
+                self.runtime.playhead.get(),
+            )
+        });
+        super::property_list::row(ui, "Gain", |ui| {
+            if let Some(clip) = target {
+                self.clip_gain_control(ui, &clip);
+                self.clip_gain_keyframe(ui, &clip);
+            } else {
+                ui.label("Move the playhead inside the clip.");
+            }
+        });
+    }
+
     fn clip_gain_control(&self, ui: &mut Ui, clip: &ClipGainTarget) {
         let gain = gain_db_text(clip.gain);
         if clip.locked || self.ui.get_playing() {

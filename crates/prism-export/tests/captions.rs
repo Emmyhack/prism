@@ -124,6 +124,7 @@ fn captions_burn_in_while_on_screen_and_write_a_sidecar() -> TestResult {
     let both = CaptionExport {
         burn_in: true,
         sidecar: true,
+        ..CaptionExport::default()
     };
     let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
     exporter.export_sequence_with_captions(&project, sequence_id, &request, both, None, |_| {})?;

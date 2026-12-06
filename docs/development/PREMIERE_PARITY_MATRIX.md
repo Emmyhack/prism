@@ -21,10 +21,10 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 |---|---|---|
 | Home, recent projects, new/open/save/save as | Available | Verify moved media, recovery and long sessions on supported systems. |
 | Import/Edit/Export navigation | Available | Familiar workflow shell; does not imply all Premiere panels exist. |
-| Project/media panel | Partial | List, thumbnail grid and session-local Freeform views, filtering, sorting, metadata, and nested bins with rename, removal, and media assignment. Search bins, labels, persistent Freeform layouts, and further metadata column options remain open. |
+| Project/media panel | Partial | List, thumbnail grid and Freeform views, filtering, sorting, metadata, and nested bins with rename, removal, and media assignment. The bin picker and Move to Bin menu search folder paths. Save Layout preserves the Project view, thumbnail size, list metadata columns, and each bin’s Freeform card positions, including when a bin is renamed or that rename is undone. Labels and further metadata column options remain open. |
 | Media Browser | Available | Browse folders, filter by name or media type, choose list or grid, and import selected files. |
 | Device ingest and spanned clips | Missing | Browse camera packages, preserve metadata and validate partial/offline imports. |
-| Source and Program monitors | Partial | Independent Source and Program playback. Source jumps to In and Out and exports original source frames. Program repeats marked ranges or the whole sequence and offers three playback resolutions and Fit or percentage zoom with panning. Both monitors compare live and held reference frames side by side. The Program Button Editor customizes the transport and saves through project view preferences. |
+| Source and Program monitors | Partial | Independent Source and Program playback. Source jumps to In and Out, steps through frames with its transport or focused arrow keys, and exports original source frames. Program repeats marked ranges or the whole sequence and offers three playback resolutions and Fit or percentage zoom with panning. Both monitors compare live and held reference frames side by side. The Program Button Editor customizes the transport and saves through project view preferences. |
 | Arbitrary panel docking, floating windows and monitor layouts | Missing | Persist tabs, splits, floating geometry and recover inaccessible windows. |
 | Panel maximize and panel focus shortcuts | Missing | Focus-specific command routing and accessible navigation required. |
 | Editing/Assembly saved layouts | Available | Fixed layouts and panel sizing; not arbitrary workspace parity. |
@@ -42,7 +42,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Insert and Overwrite | Partial | Source Insert (,), Overwrite (.) and Append through engine commands, onto targeted tracks, plus drag from Project onto a track; tested offscreen and in the journeys. Sync-lock not built. |
 | Sequence In/Out, Lift and Extract | Available | I/O with Program or Timeline focused, ruler and scrub-bar range, Lift (;) and Extract (') on targeted or all unlocked tracks, each one undoable step. Not yet tried by a person on each platform. |
 | Track targeting and source patching | Partial | Per-track targets saved with the workspace and used by Insert, Overwrite, Lift and Extract; locked tracks are never targets. Track header source patches override Insert and Overwrite destinations per stream for the session. Sync Lock controls ripple participation. |
-| Add Edit | Partial | Selected clip/unique aligned pair; full targeted-track semantics pending. |
+| Add Edit | Available | Ctrl/Cmd+K cuts every crossing clip on unlocked targeted tracks as one edit, including straddling linked partners. With no targets, it uses the selected clip or uniquely aligned pair. |
 | Add Edit to All Tracks | Available | Ctrl/Cmd+Shift+K splits crossing clips on all unlocked tracks in one saved undo transaction, including muted/hidden tracks. |
 | Clear and Ripple Delete | Partial | Selected clip/unique aligned pair; full selection, sync-lock and gap semantics pending. |
 | Persistent Link/Unlink and grouping | Partial | Imported and appended A/V pairs are saved as link groups and edit together; Clip › Link and Unlink (Ctrl/Cmd+L) create and dissolve groups. Timeline clips display a link badge. Grouping clips on the same track remains open. |
@@ -51,7 +51,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | J/K/L shuttle, reverse and variable speed | Partial | J plays backward (picture only), K stops, L plays forward, Space toggles; faster shuttle speeds not built and Studio says so. |
 | Frame and edit navigation | Partial | Native frame/edit/start/end commands; targeted-track and full modifier semantics pending. |
 | Program Match Frame | Available | F chooses visible video beneath playhead, resolves source offset and rejects gaps. |
-| Reverse Match Frame, match across sequences | Missing | Locate all occurrences with clear sequence/instance choice. |
+| Reverse Match Frame, match across sequences | Partial | Reverse Match Frame cycles through matching occurrences of the current Source time in the active sequence. Matching across sequences remains open. |
 | Precision trim and trim monitor | Partial | Frame-based trim/slip/slide/roll controls; dedicated two-up trim playback/looping pending. |
 | Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool; Clip › Reverse (a cached reversed render, picture and sound); Clip › Frame Hold (add, insert segment, hold first/last/playhead frame); each kept by preview, playback, export and scripting. Time remapping (variable speed within a clip) not built; dissolves touching a held clip are refused at export. |
 | Multiple open sequences, nesting and subsequences | Partial | Project supports sequence records; full native active-sequence/nesting workflow pending. |
@@ -66,17 +66,17 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Mixed codecs, VFR, interlace, image sequences and stills | Partial | FFmpeg inspection/decoding foundation; explicit supported-format matrix and edge-case qualification required. |
 | Sequence frame rates and timecode | Partial | Rational time and sequence-rate work; DF/NDF, mixed-rate conversion and UI/export agreement need coverage. |
 | GPU acceleration and full-resolution rendering | Partial | Engine foundations are not a qualified end-to-end accelerated pipeline. |
-| Effects browser and Effect Controls | Partial | Five video effects (Basic Colour, Gaussian Blur, Sharpen, Black & White, Vignette): searchable browser, apply to selected clips, per-clip stack with bypass, reorder, reset, remove and range-checked settings; saved in projects and rendered identically in preview, playback and export. No drag-to-apply, keyframed effect settings, presets, audio effects or third-party effects. |
+| Effects browser and Effect Controls | Partial | Video Effects and Audio Effects categories with search terms matching names, descriptions, and categories in any order, drag-to-apply, a searchable Presets category with drag-to-apply for built-in Contrast Monochrome and Dialogue Cleanup plus portable effect files, and editable clip stacks. Third-party effects remain open. |
 | Motion, opacity, blend modes and compositing | Partial | Engine foundations; complete native keyframed editing plus preview/export equality pending. |
 | Keyframe timeline, interpolation and easing | Partial | Model foundations; full native authoring and evaluated output pending. |
 | Masks, feathering, tracking and rotoscoping | Missing | Author/edit/animate/track with export verification. |
-| Video/audio transitions | Partial | Dissolve model/UI; export blocks unsupported transitions instead of silently dropping them. |
+| Video/audio transitions | Partial | Searchable Transitions category with video Cross Dissolve and audio Fade In and Fade Out with independent removal and timeline handles to create or resize fades. Overlap crossfades remain open. |
 | Lumetri-style color controls, LUTs and curves | Partial | Color engine foundation; complete grading panels and output integration pending. |
 | Color scopes | Partial | Sampled frame histogram/waveform/vectorscope; calibrated full-resolution scopes pending. |
 | Color management, HDR and tone mapping | Partial | Explicit source/working/output transforms and reference-image validation required. |
-| Titles, text, shapes and graphics templates | Partial | T adds a title edited in the inspector (text, font, size, colour, outline, background, timing), rendered identically in preview and export. No Type tool on the monitor, shapes or templates. |
+| Titles, text, shapes and graphics templates | Partial | T adds a title edited in the inspector (text, font, size, colour, outline, background, timing), rendered identically in preview and export. Graphics includes built-in Name and Role and Location templates. Titles can be saved and reopened as portable templates. Shapes remain open. |
 | Captions and subtitle editing | Partial | One caption track per sequence: add, edit and delete in the Captions panel, SRT import and export, shown in the Program preview and on the ruler, burned into exports and/or written as a sidecar .srt, and scriptable. No caption styles, multiple tracks or languages, WebVTT or embedded captions, or draggable caption lane. |
-| Transcription and text-based editing | Missing | Language/speaker workflow, transcript corrections and reversible timeline edits. |
+| Transcription and text-based editing | Partial | The Text panel imports timed WebVTT and SRT transcripts as editable captions in one undoable step. Speaker annotations become text prefixes. Mark Range sets sequence In and Out from the selected text so existing range edits can use its timing. Automatic transcription and transcript-driven timeline edits remain open. |
 | Audio clip and track mixers | Partial | Audio Track Mixer: one strip per track with gain, pan, mute, solo and post-fader meter, plus master; audible in playback and export. No automation or effect slots; no clip mixer. |
 | Audio meters and loudness normalization | Partial | Master stereo sample-peak meters with a dBFS scale, peak hold and per-channel clipping reset. Loudness conformance and multichannel metering remain open. |
 | Audio gain/pan, EQ, dynamics, fades and repair | Partial | DSP primitives do not constitute full native effect workflows. |

@@ -8,14 +8,14 @@ use super::toolkit::{Color, Image, ModelRc, PlatformError, SharedString, Window}
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak as RcWeak};
 
-#[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct CaptionItem { pub editor_text: SharedString, pub text: SharedString, pub timecode: SharedString, pub start: SharedString, pub duration: SharedString, pub ratio: f32, pub width_ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ClipMarkerItem { pub comment: SharedString, pub duration: SharedString, pub label: SharedString, pub timecode: SharedString, pub ratio: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectCatalogItem { pub index: i32, pub name: SharedString, pub detail: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectParam { pub label: SharedString, pub value: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub stereo_width: f32, pub invert_polarity: bool, pub limiter_db: Option<f32>, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
 #[derive(Clone, Copy, Debug, PartialEq)] pub struct TimelineKeyframe { pub ratio: f32, pub keyframe: prism_project::PropertyKeyframe }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub linked: bool, pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub fade_ratios: [f32; 2], pub linked: bool, pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TextItem { pub kind: SharedString, pub text: SharedString, pub timecode: SharedString, pub ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
@@ -150,6 +150,11 @@ struct Properties {
     playback_resolution: RefCell<super::playback_resolution::PlaybackResolution>,
     active_tool: RefCell<SharedString>,
     snap_enabled: RefCell<bool>,
+    show_work_area: Cell<bool>,
+    show_program_captions: Cell<bool>,
+    caption_size: Cell<u8>,
+    caption_background: Cell<bool>,
+    caption_alignment: Cell<u8>,
     timeline_zoom: RefCell<f32>,
     timeline_offset: RefCell<f32>,
     can_undo: RefCell<bool>,
@@ -440,6 +445,11 @@ impl PrismStudio {
                 playback_resolution: RefCell::new(super::playback_resolution::PlaybackResolution::Full),
                 active_tool: RefCell::new(SharedString::from("V")),
                 snap_enabled: RefCell::new(true),
+                show_work_area: Cell::new(true),
+                show_program_captions: Cell::new(true),
+                caption_size: Cell::new(prism_export::CaptionSize::Standard as u8),
+                caption_background: Cell::new(true),
+                caption_alignment: Cell::new(1),
                 timeline_zoom: RefCell::new(1.0_f32),
                 timeline_offset: RefCell::new(0.0_f32),
                 can_undo: RefCell::new(false),
@@ -808,6 +818,29 @@ impl PrismStudio {
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }
     pub fn get_snap_enabled(&self) -> bool { self.0.properties.snap_enabled.borrow().clone() }
+    pub(super) fn caption_style(&self) -> prism_export::CaptionStyle {
+        let alignment = match self.caption_alignment() {
+            0 => prism_project::TitleAlignment::Left,
+            2 => prism_project::TitleAlignment::Right,
+            _ => prism_project::TitleAlignment::Center,
+        };
+        prism_export::CaptionStyle { size: self.caption_size(), background: self.0.properties.caption_background.get(), alignment }
+    }
+    pub(super) fn caption_alignment(&self) -> u8 { self.0.properties.caption_alignment.get() }
+    pub(super) fn set_caption_alignment(&self, value: u8) { self.0.properties.caption_alignment.set(value); }
+    pub(super) fn set_caption_background(&self, value: bool) { self.0.properties.caption_background.set(value); }
+    pub(super) fn caption_size(&self) -> prism_export::CaptionSize {
+        match self.0.properties.caption_size.get() {
+            0 => prism_export::CaptionSize::Small,
+            2 => prism_export::CaptionSize::Large,
+            _ => prism_export::CaptionSize::Standard,
+        }
+    }
+    pub(super) fn set_caption_size(&self, value: u8) { self.0.properties.caption_size.set(value); }
+    pub(super) fn show_program_captions(&self) -> bool { self.0.properties.show_program_captions.get() }
+    pub(super) fn set_show_program_captions(&self, value: bool) { self.0.properties.show_program_captions.set(value); }
+    pub(super) fn show_work_area(&self) -> bool { self.0.properties.show_work_area.get() }
+    pub(super) fn set_show_work_area(&self, value: bool) { self.0.properties.show_work_area.set(value); }
     pub fn set_snap_enabled(&self, value: bool) { *self.0.properties.snap_enabled.borrow_mut() = value; }
     pub fn get_timeline_zoom(&self) -> f32 { self.0.properties.timeline_zoom.borrow().clone() }
     pub fn set_timeline_zoom(&self, value: f32) { *self.0.properties.timeline_zoom.borrow_mut() = value; }

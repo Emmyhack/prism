@@ -4,11 +4,53 @@ use super::project_panel::{column_header, list_frame, list_row, list_row_sensing
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::native_ui::effect_presets::{BUILT_IN_PRESETS, BuiltInPreset};
+use crate::native_ui::effects_ui::effect_search_matches;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 
-pub(super) struct EffectDrag {
-    pub(super) index: i32,
+pub(super) enum EffectDrag {
+    Effect(i32),
+    Preset(&'static BuiltInPreset),
+}
+
+impl EffectDrag {
+    pub(super) fn is_audio(&self) -> bool {
+        match self {
+            Self::Effect(index) => usize::try_from(*index).is_ok_and(|index| {
+                index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET
+            }),
+            Self::Preset(preset) => preset.is_audio(),
+        }
+    }
+
+    pub(super) fn drop_command(&self, target: i32) -> String {
+        match self {
+            Self::Effect(index) => format!("effect.drop.{target}.{index}"),
+            Self::Preset(preset) => format!("effect.preset.drop.{target}.{}", preset.id),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum EffectCategory {
+    #[default]
+    Video,
+    Audio,
+    Transitions,
+    Presets,
+}
+
+impl EffectCategory {
+    fn includes(self, index: i32) -> bool {
+        let audio = usize::try_from(index)
+            .is_ok_and(|index| index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET);
+        match self {
+            Self::Video => index >= 0 && !audio,
+            Self::Audio => audio,
+            Self::Transitions | Self::Presets => false,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -39,9 +81,11 @@ impl Studio {
         } else {
             format!("{} captions", captions.row_count())
         };
-        let editor = if selected >= 0 { 98.0 } else { 0.0 };
+        let editor = if selected >= 0 { 124.0 } else { 0.0 };
         let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
         column_header(ui, header, "Caption", "In");
+        self.caption_display_controls(ui, header);
+        let jump = ui.data_mut(|data| data.remove_temp::<i32>(egui::Id::new("caption-scroll-to")));
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_panel_more-1")
@@ -61,6 +105,8 @@ impl Studio {
                 for (index, caption) in captions.iter().enumerate() {
                     let index = i32::try_from(index).unwrap_or(-1);
                     let (rect, response) = list_row(ui, 28.0, selected == index);
+                    #[cfg(test)]
+                    self.probe.borrow_mut().caption_rows.push(rect);
                     text_elided(
                         ui.painter(),
                         rect.left() + 10.0,
@@ -78,27 +124,118 @@ impl Studio {
                         theme::TEXT_DIM,
                     );
                     if response.clicked() {
-                        self.ui.set_selected_caption(index);
-                        self.ui.set_caption_text(caption.text.clone());
-                        self.ui.set_caption_start(caption.start.clone());
-                        self.ui.set_caption_duration(caption.duration.clone());
-                        self.ui.invoke_seek(caption.ratio);
+                        self.select_caption_row(index, &caption);
                     }
+                    if jump == Some(index) {
+                        response.scroll_to_me(Some(egui::Align::Center));
+                    }
+                    response.context_menu(|ui| {
+                        let action = if ui.button("Split at Playhead").clicked() {
+                            Some(self.runtime.split_caption_at_playhead(&self.ui, index))
+                        } else if ui
+                            .add_enabled(
+                                usize::try_from(index + 1)
+                                    .is_ok_and(|next| next < captions.row_count()),
+                                egui::Button::new("Merge with Next"),
+                            )
+                            .clicked()
+                        {
+                            Some(self.runtime.merge_caption_with_next(&self.ui, index))
+                        } else {
+                            None
+                        };
+                        if let Some(result) = action {
+                            if let Err(error) = result {
+                                self.ui.set_feedback(error.into());
+                            }
+                            ui.close();
+                        }
+                    });
                 }
             });
         if selected >= 0 {
             self.caption_editor(ui, editor_rect.shrink(6.0));
         }
+        self.caption_footer(ui, footer, captions.row_count() > 0);
+    }
+
+    fn caption_display_controls(&self, ui: &mut Ui, header: Rect) {
+        use prism_export::CaptionSize;
+
+        let slot = |x, width| {
+            Rect::from_min_size(
+                pos2(header.left() + x, header.top()),
+                vec2(width, header.height()),
+            )
+        };
+        if Action::new("Show in Program")
+            .active(self.ui.show_program_captions())
+            .hint("Toggle caption visibility in the Program monitor")
+            .quiet()
+            .show_at(ui, &self.icons, slot(57.0, 112.0))
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("caption.toggle_program".into());
+        }
+        let button = Action::new("Style")
+            .quiet()
+            .hint("Caption style in Program and burn-in export")
+            .show_at(ui, &self.icons, slot(172.0, 50.0));
+        egui::Popup::menu(&button).show(|ui| {
+            let mut background = self.ui.caption_style().background;
+            if ui.checkbox(&mut background, "Text background").changed() {
+                self.ui
+                    .invoke_command_invoked("caption.toggle_background".into());
+            }
+            ui.separator();
+            for (size, label, command) in [
+                (CaptionSize::Small, "Small", "caption.size_small"),
+                (CaptionSize::Standard, "Standard", "caption.size_standard"),
+                (CaptionSize::Large, "Large", "caption.size_large"),
+            ] {
+                if ui
+                    .selectable_label(self.ui.caption_size() == size, label)
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+            ui.separator();
+            for (alignment, label, command) in [
+                (0, "Align Left", "caption.align_left"),
+                (1, "Align Center", "caption.align_center"),
+                (2, "Align Right", "caption.align_right"),
+            ] {
+                if ui
+                    .selectable_label(self.ui.caption_alignment() == alignment, label)
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {
+        self.ui.set_selected_caption(index);
+        self.ui.set_caption_text(caption.editor_text.clone());
+        self.ui.set_caption_start(caption.start.clone());
+        self.ui.set_caption_duration(caption.duration.clone());
+        if let Ok(start) = crate::native_ui::parse_timing(caption.start.as_str()) {
+            self.runtime.stop_playback(&self.ui);
+            self.runtime.seek_time(&self.ui, start);
+        }
+    }
+
+    fn caption_footer(&self, ui: &mut Ui, footer: Rect, has_captions: bool) {
         let enabled = self.ui.get_has_project();
         let mut right = footer.right() - 4.0;
         for (width, label, command, on) in [
-            (
-                96.0,
-                "Export SRT…",
-                "caption.export_srt",
-                captions.row_count() > 0,
-            ),
-            (96.0, "Import SRT…", "caption.import_srt", enabled),
+            (96.0, "Export SRT…", "caption.export_srt", has_captions),
+            (96.0, "Import…", "caption.import_captions", enabled),
             (52.0, "Add", "caption.add", enabled),
         ] {
             right -= width;
@@ -119,17 +256,28 @@ impl Studio {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let width = rect.width();
         let mut apply = false;
-        let edit = plain_field(
-            &mut ui,
-            "caption-text",
-            &self.ui.get_caption_text(),
-            width,
-            "Caption text",
-        );
-        if let Some(text) = edit.text {
+        let mut text = self.ui.get_caption_text().to_string();
+        let caption = self.ui.get_selected_caption();
+        let edit = egui::ScrollArea::vertical()
+            .id_salt(("caption-text-scroll", caption))
+            .max_height(52.0)
+            .show(&mut ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut text)
+                        .id_salt(("caption-text", caption))
+                        .desired_width(width)
+                        .desired_rows(2)
+                        .hint_text("Caption text"),
+                )
+            })
+            .inner;
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_text_editor = Some(edit.rect);
+        }
+        if edit.changed() {
             self.ui.set_caption_text(text.into());
         }
-        apply |= edit.accepted;
         ui.horizontal(|ui| {
             let half = (width - 70.0) / 2.0;
             ui.label(
@@ -166,12 +314,15 @@ impl Studio {
             apply |= edit.accepted;
         });
         ui.horizontal(|ui| {
-            if Action::new("Apply")
+            let button = Action::new("Apply")
                 .primary()
                 .height(26.0)
-                .show(ui, &self.icons)
-                .clicked()
+                .show(ui, &self.icons);
+            #[cfg(test)]
             {
+                self.probe.borrow_mut().caption_apply = Some(button.rect);
+            }
+            if button.clicked() {
                 apply = true;
             }
             if Action::new("Delete")
@@ -181,14 +332,42 @@ impl Studio {
             {
                 self.ui.invoke_command_invoked("caption.delete".into());
             }
+            self.caption_navigation(ui);
         });
         if apply {
             self.ui.invoke_command_invoked("caption.apply".into());
         }
     }
 
+    fn caption_navigation(&self, ui: &mut Ui) {
+        let selected = self.ui.get_selected_caption();
+        let captions = self.ui.get_captions();
+        for (label, delta) in [("Previous", -1), ("Next", 1)] {
+            let index = selected.saturating_add(delta);
+            let caption = usize::try_from(index)
+                .ok()
+                .and_then(|index| captions.row_data(index));
+            let button = Action::new(label)
+                .quiet()
+                .height(26.0)
+                .enabled(caption.is_some())
+                .hint(format!("{label} caption"))
+                .show(ui, &self.icons);
+            #[cfg(test)]
+            if delta < 0 {
+                self.probe.borrow_mut().caption_previous = Some(button.rect);
+            }
+            if button.clicked()
+                && let Some(caption) = caption
+            {
+                self.select_caption_row(index, &caption);
+                ui.data_mut(|data| data.insert_temp(egui::Id::new("caption-scroll-to"), index));
+            }
+        }
+    }
+
     /// The Effects browser: search, then double-click or Apply to add an
-    /// effect to the selected video clips, as the old `EffectsBrowser`.
+    /// effect to selected clips of the matching track kind.
     pub(super) fn effects_browser(&self, ui: &mut Ui, body: Rect) {
         let bar = Rect::from_min_size(body.min, vec2(body.width(), 40.0));
         let title = Rect::from_min_size(pos2(body.left(), bar.bottom()), vec2(body.width(), 22.0));
@@ -197,45 +376,49 @@ impl Studio {
             pos2(body.left(), title.bottom()),
             pos2(body.right(), footer.top() - 1.0),
         );
+        let category = self.effect_category(ui, title);
         let mut query = self.ui.get_effect_query().to_string();
         let mut search = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink(6.0)));
         field(
             &mut search,
             &self.icons,
             &mut query,
-            "Search effects",
+            if category == EffectCategory::Presets {
+                "Search presets"
+            } else {
+                "Search effects and transitions"
+            },
             true,
             bar.width() - 12.0,
         );
         if query != self.ui.get_effect_query().as_str() {
             self.ui.set_effect_query(query.clone().into());
             self.ui.set_selected_effect(-1);
-            self.ui.invoke_effect_search(query.into());
+            self.ui.invoke_effect_search(query.as_str().into());
         }
+        if category == EffectCategory::Presets {
+            self.effect_preset_buttons(ui, list, &query);
+            return;
+        }
+        if category == EffectCategory::Transitions {
+            self.transition_catalog(ui, list, &query);
+            return;
+        }
+        self.effect_catalog_rows(ui, list, category);
         let painter = ui.painter().clone();
-        painter.rect_filled(title, 0.0, theme::RAISED);
-        painter.text(
-            pos2(title.left() + 10.0, title.center().y),
-            Align2::LEFT_CENTER,
-            "Video Effects",
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
-        self.effect_catalog_rows(ui, list);
         let selected = self.ui.get_selected_effect();
         painter.hline(
             body.x_range(),
             footer.top() - 0.5,
             Stroke::new(1.0, theme::DIVIDER),
         );
-        self.effect_preset_buttons(ui, footer);
         let apply = Rect::from_min_size(
             pos2(footer.right() - 66.0, footer.top() + 2.0),
             vec2(64.0, 28.0),
         );
         if Action::new("Apply")
             .primary()
-            .enabled(self.ui.get_has_project() && selected >= 0)
+            .enabled(self.ui.get_has_project() && category.includes(selected))
             .show_at(ui, &self.icons, apply)
             .clicked()
         {
@@ -244,38 +427,186 @@ impl Studio {
         }
     }
 
-    fn effect_preset_buttons(&self, ui: &mut Ui, footer: Rect) {
-        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
-            footer.min + vec2(6.0, 2.0),
-            footer.max - vec2(68.0, 0.0),
-        )));
-        let width = (row.available_width() - row.spacing().item_spacing.x) / 2.0;
-        row.horizontal(|ui| {
-            if Action::new("Save Preset…")
-                .size(width, 28.0)
-                .quiet()
-                .hint("Save the selected clip’s effect stack to a preset file")
-                .enabled(self.ui.get_clip_effects().row_count() > 0)
+    fn effect_category(&self, ui: &mut Ui, rect: Rect) -> EffectCategory {
+        let id = ui.id().with("effect-category");
+        let mut category = ui
+            .data(|data| data.get_temp::<EffectCategory>(id))
+            .unwrap_or_default();
+        ui.painter().rect_filled(rect, 0.0, theme::RAISED);
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(rect.shrink2(vec2(6.0, 0.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                let compact = rect.width() < 310.0;
+                for (label, short, kind) in [
+                    ("Video Effects", "Video", EffectCategory::Video),
+                    ("Audio Effects", "Audio", EffectCategory::Audio),
+                    ("Transitions", "Transitions", EffectCategory::Transitions),
+                    ("Presets", "Presets", EffectCategory::Presets),
+                ] {
+                    let tab = ui
+                        .selectable_label(kind == category, if compact { short } else { label })
+                        .on_hover_text(label);
+                    #[cfg(test)]
+                    match kind {
+                        EffectCategory::Video => {}
+                        EffectCategory::Audio => {
+                            self.probe.borrow_mut().audio_effects_tab = Some(tab.rect);
+                        }
+                        EffectCategory::Transitions => {
+                            self.probe.borrow_mut().video_transitions_tab = Some(tab.rect);
+                        }
+                        EffectCategory::Presets => {
+                            self.probe.borrow_mut().effect_presets_tab = Some(tab.rect);
+                        }
+                    }
+                    if tab.clicked() && kind != category {
+                        self.ui.set_selected_effect(-1);
+                        category = kind;
+                        ui.data_mut(|data| data.insert_temp(id, kind));
+                    }
+                }
+            },
+        );
+        category
+    }
+
+    fn transition_catalog(&self, ui: &mut Ui, list: Rect, query: &str) {
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
+        let video = effect_search_matches(query, "Video Transitions", "Cross Dissolve", "");
+        let fade_in = effect_search_matches(query, "Audio Transitions", "Fade In", "");
+        let fade_out = effect_search_matches(query, "Audio Transitions", "Fade Out", "");
+        if !(video || fade_in || fade_out) {
+            empty_state(
+                &rows,
+                list,
+                "No matching transitions",
+                "Try another search.",
+            );
+            return;
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("transitions")
+            .show(&mut rows, |ui| {
+                if video {
+                    ui.label("Video Transitions");
+                    self.cross_dissolve(ui);
+                }
+                if fade_in || fade_out {
+                    ui.label("Audio Transitions");
+                    if fade_in {
+                        self.audio_fade_row(ui, false);
+                    }
+                    if fade_out {
+                        self.audio_fade_row(ui, true);
+                    }
+                }
+            });
+    }
+
+    fn audio_fade_row(&self, ui: &mut Ui, out: bool) {
+        let label = if out { "Fade Out" } else { "Fade In" };
+        let suffix = if out { "out" } else { "in" };
+        let selected = self.ui.get_selected_is_audio();
+        let has_fade = usize::try_from(self.ui.get_selected_clip_index())
+            .ok()
+            .and_then(|index| self.ui.get_timeline_clips().row_data(index))
+            .is_some_and(|clip| clip.audio && clip.fade_ratios[usize::from(out)] > 0.0);
+        ui.horizontal(|ui| {
+            if Action::new(label)
+                .enabled(selected)
+                .hint("Apply a half-second fade, shortened to fit the clip")
                 .show(ui, &self.icons)
                 .clicked()
             {
-                self.ui.invoke_command_invoked("effect.preset.save".into());
+                self.ui
+                    .invoke_command_invoked(format!("timeline.audio_fade_{suffix}").into());
             }
-            if Action::new("Apply Preset…")
-                .size(width, 28.0)
-                .quiet()
-                .hint("Add effects from a preset file to the selected clips of the matching kind")
-                .enabled(self.ui.get_has_project())
+            if Action::new("Remove")
+                .enabled(selected && has_fade)
+                .hint(format!("Remove {label}"))
                 .show(ui, &self.icons)
                 .clicked()
             {
-                self.ui.invoke_command_invoked("effect.preset.open".into());
+                self.ui
+                    .invoke_command_invoked(format!("timeline.remove_audio_fade_{suffix}").into());
             }
         });
     }
 
-    fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect) {
+    fn cross_dissolve(&self, rows: &mut Ui) {
+        rows.label("Cross Dissolve");
+        let applied = self.ui.get_selected_has_transition();
+        let eligible = self.ui.get_has_project() && self.ui.get_selected_has_next();
+        let apply = Action::new(if applied {
+            "Remove from Cut"
+        } else {
+            "Apply to Cut"
+        })
+        .enabled(eligible)
+        .hint("Select the outgoing video clip at a cut")
+        .show(rows, &self.icons);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().dissolve_apply = Some(apply.rect);
+        }
+        if apply.clicked() {
+            self.ui
+                .invoke_command_invoked("timeline.toggle_dissolve".into());
+        }
+    }
+
+    fn effect_preset_buttons(&self, ui: &mut Ui, list: Rect, query: &str) {
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
+        for preset in BUILT_IN_PRESETS {
+            if !effect_search_matches(query, "Presets", preset.name, preset.detail) {
+                continue;
+            }
+            let row = rows
+                .add(egui::Button::new(preset.name).sense(Sense::click_and_drag()))
+                .on_hover_text(format!(
+                    "{}. Click to apply or drag onto a matching clip.",
+                    preset.detail
+                ));
+            row.dnd_set_drag_payload(EffectDrag::Preset(preset));
+            #[cfg(test)]
+            if !preset.is_audio() {
+                self.probe.borrow_mut().video_preset_row = Some(row.rect);
+            }
+            if row.clicked() {
+                self.ui
+                    .invoke_command_invoked(format!("effect.preset.builtin.{}", preset.id).into());
+            }
+        }
+        rows.separator();
+        let apply = Action::new("Apply Preset…")
+            .primary()
+            .hint("Add effects from a preset file to the selected clips of the matching kind")
+            .enabled(self.ui.get_has_project())
+            .show(&mut rows, &self.icons);
+        if apply.clicked() {
+            self.ui.invoke_command_invoked("effect.preset.open".into());
+        }
+        let save = Action::new("Save Preset…")
+            .hint("Save the selected clip’s effect stack to a preset file")
+            .enabled(self.ui.get_clip_effects().row_count() > 0)
+            .show(&mut rows, &self.icons);
+        if save.clicked() {
+            self.ui.invoke_command_invoked("effect.preset.save".into());
+        }
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().effect_preset_apply = Some(apply.rect);
+        }
+    }
+
+    fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect, category: EffectCategory) {
         let catalog = self.ui.get_effect_catalog();
+        let mut visible = catalog
+            .iter()
+            .filter(|item| category.includes(item.index))
+            .peekable();
         let selected = self.ui.get_selected_effect();
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
@@ -283,7 +614,7 @@ impl Studio {
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                if catalog.row_count() == 0 {
+                if visible.peek().is_none() {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
                     empty_state(
@@ -293,10 +624,10 @@ impl Studio {
                         "Try another word, or clear the search.",
                     );
                 }
-                for item in catalog.iter() {
+                for item in visible {
                     let (rect, response) =
                         list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
-                    response.dnd_set_drag_payload(EffectDrag { index: item.index });
+                    response.dnd_set_drag_payload(EffectDrag::Effect(item.index));
                     let painter = ui.painter();
                     painter.text(
                         rect.min + vec2(10.0, 4.0),

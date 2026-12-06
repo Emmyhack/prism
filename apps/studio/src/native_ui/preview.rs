@@ -99,6 +99,7 @@ pub(super) fn program_preview_target(
     sequence: &prism_project::Sequence,
     time: RationalTime,
     resolution: PlaybackResolution,
+    caption_style: Option<prism_export::CaptionStyle>,
     mut media_path: impl FnMut(&MediaAsset) -> PathBuf,
 ) -> Option<ProgramPreviewTarget> {
     let original = project.sequence_canvas(sequence.id)?;
@@ -136,11 +137,14 @@ pub(super) fn program_preview_target(
                     .titles
                     .iter()
                     .cloned()
-                    .chain(project.captions(sequence.id).iter().map(|caption| {
-                        prism_export::caption_title(
-                            caption,
-                            usize::try_from(original.height).unwrap_or(1080),
-                        )
+                    .chain(caption_style.into_iter().flat_map(|style| {
+                        project.captions(sequence.id).iter().map(move |caption| {
+                            prism_export::caption_title_with_style(
+                                caption,
+                                usize::try_from(original.height).unwrap_or(1080),
+                                style,
+                            )
+                        })
                     }))
                     .map(|title| scale.title(title))
                     .collect(),

@@ -226,8 +226,8 @@ impl Studio {
             keyed(
                 "Add Edit",
                 "Ctrl/⌘ K",
-                self.ui.get_selected_clip_index() >= 0,
-                C("timeline.split"),
+                self.ui.get_selected_clip_index() >= 0 || !self.ui.get_track_targets().is_empty(),
+                C("timeline.add_edit"),
             ),
             item("Lift", marked, C("sequence.lift")),
             item("Extract", marked, C("sequence.extract")),
@@ -400,6 +400,11 @@ impl Studio {
             item("Play Forward", clips, C("playback.forward")),
             item(source, self.ui.get_source_ready(), C("source.play_pause")),
             item(
+                "Reverse Match Frame",
+                self.ui.get_source_ready(),
+                C("source.reverse_match_frame"),
+            ),
+            item(
                 "Export Source Frame",
                 self.ui.get_has_source_frame(),
                 C("source.export_frame"),
@@ -517,7 +522,7 @@ impl Studio {
         }
         entries.push(S);
         // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 17] = [
+        let panels: [(&str, bool, Act); 18] = [
             (
                 "Project",
                 browser.as_str() == "Media",
@@ -527,6 +532,11 @@ impl Studio {
                 "Effect Controls",
                 panel("Properties"),
                 Act::Panel("Properties"),
+            ),
+            (
+                "Properties",
+                panel("Selection Properties"),
+                Act::Panel("Selection Properties"),
             ),
             ("Audio Track Mixer", panel("Mixer"), Act::Panel("Mixer")),
             (

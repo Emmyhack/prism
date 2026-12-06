@@ -63,10 +63,17 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             sequence,
         ),
         (
+            "timeline.add_edit",
+            "Add Edit",
+            "Cut crossing clips on targeted tracks, or the selected clip",
+            "Ctrl/⌘ K",
+            clip || !ui.get_track_targets().is_empty(),
+        ),
+        (
             "timeline.split",
             "Split selected clip",
             "Cut the selected clip at the playhead",
-            "Ctrl/⌘ K",
+            "",
             clip,
         ),
         (

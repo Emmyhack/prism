@@ -55,7 +55,11 @@ fn parse_time(text: &str) -> Option<RationalTime> {
     }
     // "5" after the comma is 500 ms, "05" is 50 ms.
     let millis = number(&format!("{millis:0<3}"))?;
-    let total = ((hours * 60 + minutes) * 60 + seconds)
+    let total = hours
+        .checked_mul(60)?
+        .checked_add(minutes)?
+        .checked_mul(60)?
+        .checked_add(seconds)?
         .checked_mul(1_000)?
         .checked_add(millis)?;
     RationalTime::new(total, 1_000).ok()
@@ -68,6 +72,54 @@ fn parse_time(text: &str) -> Option<RationalTime> {
 /// Returns [`SrtError`] naming the line of the first malformed cue, or of a
 /// cue that overlaps the one before it.
 pub fn read_srt(text: &str) -> Result<Vec<Caption>, SrtError> {
+    read_cues(text, false)
+}
+
+/// Reads a `WebVTT` transcript into plain-text captions with exact cue times.
+///
+/// # Errors
+///
+/// Returns a line-numbered error for malformed or overlapping cues or an
+/// invalid header.
+pub fn read_webvtt(text: &str) -> Result<Vec<Caption>, SrtError> {
+    read_cues(text, true)
+}
+
+fn cue_time(text: &str, webvtt: bool) -> Option<RationalTime> {
+    let text = text.trim();
+    if webvtt && text.split(':').count() == 2 {
+        parse_time(&format!("00:{text}"))
+    } else {
+        parse_time(text)
+    }
+}
+
+fn webvtt_text(mut text: &str) -> String {
+    let mut plain = String::new();
+    while let Some((before, tag)) = text.split_once('<') {
+        plain.push_str(before);
+        let Some((tag, after)) = tag.split_once('>') else {
+            plain.push('<');
+            text = tag;
+            break;
+        };
+        if let Some(speaker) = tag.strip_prefix("v ") {
+            plain.push_str(speaker.trim());
+            plain.push_str(": ");
+        }
+        text = after;
+    }
+    plain.push_str(text);
+    plain
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&lrm;", "\u{200e}")
+        .replace("&rlm;", "\u{200f}")
+        .replace("&amp;", "&")
+}
+
+fn read_cues(text: &str, webvtt: bool) -> Result<Vec<Caption>, SrtError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines: Vec<&str> = text
         .lines()
@@ -75,9 +127,31 @@ pub fn read_srt(text: &str) -> Result<Vec<Caption>, SrtError> {
         .collect();
     let mut captions: Vec<(usize, Caption)> = Vec::new();
     let mut index = 0;
+    if webvtt {
+        if !lines.first().is_some_and(|line| {
+            line.strip_prefix("WEBVTT")
+                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with([' ', '\t']))
+        }) {
+            return Err(error(1, "expected a WEBVTT header"));
+        }
+        index = lines
+            .iter()
+            .position(|line| line.trim().is_empty())
+            .unwrap_or(lines.len());
+    }
     while index < lines.len() {
         if lines[index].trim().is_empty() {
             index += 1;
+            continue;
+        }
+        if webvtt
+            && (matches!(lines[index].trim_end(), "NOTE" | "STYLE" | "REGION")
+                || lines[index].starts_with("NOTE ")
+                || lines[index].starts_with("NOTE\t"))
+        {
+            while index < lines.len() && !lines[index].trim().is_empty() {
+                index += 1;
+            }
             continue;
         }
         let start_line = index + 1;
@@ -99,10 +173,10 @@ pub fn read_srt(text: &str) -> Result<Vec<Caption>, SrtError> {
             .split_once("-->")
             .ok_or_else(|| error(timing_line, "expected -->"))?;
         let to = rest.split_whitespace().next().unwrap_or("");
-        let start = parse_time(from)
+        let start = cue_time(from, webvtt)
             .ok_or_else(|| error(timing_line, format!("bad start time {:?}", from.trim())))?;
-        let end =
-            parse_time(to).ok_or_else(|| error(timing_line, format!("bad end time {to:?}")))?;
+        let end = cue_time(to, webvtt)
+            .ok_or_else(|| error(timing_line, format!("bad end time {to:?}")))?;
         let duration = end
             .checked_sub(start)
             .ok()
@@ -114,7 +188,9 @@ pub fn read_srt(text: &str) -> Result<Vec<Caption>, SrtError> {
             text_lines.push(lines[index].trim());
             index += 1;
         }
-        if text_lines.is_empty() {
+        let text = text_lines.join("\n");
+        let text = if webvtt { webvtt_text(&text) } else { text };
+        if text.trim().is_empty() {
             return Err(error(timing_line, "the cue has no text"));
         }
         captions.push((
@@ -123,7 +199,7 @@ pub fn read_srt(text: &str) -> Result<Vec<Caption>, SrtError> {
                 id: CaptionId::new(),
                 start,
                 duration,
-                text: text_lines.join("\n"),
+                text,
             },
         ));
     }
@@ -262,5 +338,27 @@ mod tests {
             text: "Third".to_owned(),
         };
         assert!(write_srt(&[caption]).starts_with("1\n00:00:00,333 --> 00:00:01,333\n"));
+    }
+}
+
+#[cfg(test)]
+mod webvtt_tests {
+    use super::read_webvtt;
+    use prism_timeline::RationalTime;
+
+    #[test]
+    fn reads_a_timed_transcript_and_rejects_overlapping_cues()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let source = "\u{feff}WEBVTT Transcript\r\n\r\nNOTE ignored\r\n\r\nfirst\r\n00:01.250 --> 00:02.500 align:start\r\n<v Ada>Hello &amp; welcome\r\n<i>Everyone</i>\r\n";
+        let captions = read_webvtt(source)?;
+        assert_eq!(captions.len(), 1);
+        assert_eq!(captions[0].start, RationalTime::new(5, 4)?);
+        assert_eq!(captions[0].duration, RationalTime::new(5, 4)?);
+        assert_eq!(captions[0].text, "Ada: Hello & welcome\nEveryone");
+
+        let overlap = format!("{source}\r\n00:02.000 --> 00:03.000\r\nOverlap");
+        assert!(read_webvtt(&overlap).is_err());
+        assert!(read_webvtt("00:02.000 --> 00:03.000\nMissing header").is_err());
+        Ok(())
     }
 }

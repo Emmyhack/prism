@@ -2,11 +2,69 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs,
     io::{self, Write},
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+const MAX_WORKSPACE_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ProjectMediaView {
+    #[default]
+    List,
+    Icons,
+    Freeform,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ThumbnailSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum MediaColumns {
+    #[default]
+    Compact,
+    Logging,
+    File,
+}
+
+/// Per-project view mode, display settings and card offsets keyed by bin and asset ID.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct ProjectPanelLayout {
+    pub view: ProjectMediaView,
+    pub thumbnail_size: ThumbnailSize,
+    pub media_columns: MediaColumns,
+    pub freeform: BTreeMap<String, BTreeMap<String, [f32; 2]>>,
+}
+
+impl ProjectPanelLayout {
+    pub fn freeform_bin(bin: Option<&str>) -> &str {
+        // A slash on its own cannot name a bin. The empty key is Project Root.
+        bin.unwrap_or("/")
+    }
+
+    fn valid(&self) -> bool {
+        self.freeform.values().all(|cards| {
+            cards.iter().all(|(asset, offset)| {
+                is_canonical_uuid(asset)
+                    && offset
+                        .iter()
+                        .all(|value| value.is_finite() && *value >= 0.0)
+            })
+        })
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -20,9 +78,15 @@ pub(crate) struct ViewPreferences {
     pub inspector_section: String,
     pub browser_tab: String,
     pub snapping: bool,
+    pub show_work_area: bool,
+    pub show_program_captions: bool,
+    pub caption_size: u8,
+    pub caption_background: bool,
+    pub caption_alignment: u8,
     pub guides: bool,
     /// Ordered Program transport commands. None follows the default layout.
     pub program_buttons: Option<Vec<String>>,
+    pub project_panel: ProjectPanelLayout,
     pub media_sort: i32,
     pub media_filter: i32,
     pub scope_mode: i32,
@@ -45,8 +109,14 @@ impl Default for ViewPreferences {
             inspector_section: "Clip".into(),
             browser_tab: "Media".into(),
             snapping: true,
+            show_work_area: true,
+            show_program_captions: true,
+            caption_size: prism_export::CaptionSize::Standard as u8,
+            caption_background: true,
+            caption_alignment: 1,
             guides: false,
             program_buttons: None,
+            project_panel: ProjectPanelLayout::default(),
             media_sort: 0,
             media_filter: 0,
             scope_mode: 0,
@@ -70,9 +140,12 @@ fn is_canonical_uuid(text: &str) -> bool {
 impl ViewPreferences {
     pub fn validate(&self) -> Result<(), io::Error> {
         if self.version != 1
+            || self.caption_alignment > 2
+            || self.caption_size > prism_export::CaptionSize::Large as u8
             || !["Editing", "Assembly"].contains(&self.layout.as_str())
             || ![
                 "Properties",
+                "Selection Properties",
                 "Mixer",
                 "History",
                 "Jobs",
@@ -101,6 +174,7 @@ impl ViewPreferences {
             .contains(&self.browser_tab.as_str())
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
+            || !self.project_panel.valid()
             || !(0..=2).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
             || !(0..=3).contains(&self.scope_mode)
@@ -128,7 +202,7 @@ impl ViewPreferences {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        if metadata.len() > 65_536 {
+        if metadata.len() > MAX_WORKSPACE_BYTES as u64 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "Saved workspace is too large",
@@ -143,6 +217,12 @@ impl ViewPreferences {
     pub fn save(&self, path: &Path) -> Result<(), io::Error> {
         self.validate()?;
         let bytes = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
+        if bytes.len() > MAX_WORKSPACE_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Saved workspace is too large",
+            ));
+        }
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
@@ -182,6 +262,11 @@ mod tests {
             inspector_tab: "Shortcuts".into(),
             scope_mode: 2,
             monitor_scope: true,
+            show_work_area: false,
+            show_program_captions: false,
+            caption_size: prism_export::CaptionSize::Large as u8,
+            caption_background: false,
+            caption_alignment: 2,
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,
@@ -198,10 +283,16 @@ mod tests {
         let legacy = ViewPreferences::load(&path)?.ok_or("legacy preferences were not loaded")?;
         assert_eq!(legacy.keyboard_preset, "Premiere");
         assert!(legacy.program_buttons.is_none());
+        assert!(legacy.show_work_area);
+        assert!(legacy.show_program_captions);
+        assert!(legacy.caption_background);
+        assert_eq!(legacy.caption_alignment, 1);
         assert!(
             legacy.targeted_tracks.is_empty(),
             "older files have no targets"
         );
+        assert_eq!(legacy.project_panel.thumbnail_size, ThumbnailSize::Medium);
+        assert_eq!(legacy.project_panel.media_columns, MediaColumns::Compact);
         assert_eq!(legacy.scope_mode, 0);
         assert!(!legacy.monitor_scope);
         assert!(
@@ -264,6 +355,7 @@ mod tests {
         // Keep in step with the inspector tabs and sections in `native_ui/egui_ui`.
         for tab in [
             "Properties",
+            "Selection Properties",
             "Mixer",
             "History",
             "Jobs",

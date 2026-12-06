@@ -100,7 +100,7 @@ impl Studio {
             Key::N => "project.new",
             Key::O => "project.open",
             Key::I => "project.import_media",
-            Key::K if self.ui.get_active_workspace().as_str() == "EDIT" => "timeline.split",
+            Key::K if self.ui.get_active_workspace().as_str() == "EDIT" => "timeline.add_edit",
             _ => return false,
         };
         self.ui.invoke_command_invoked(command.into());

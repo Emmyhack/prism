@@ -62,7 +62,7 @@ pub(super) fn text_items(
                 "Caption"
             }
             .into(),
-            text: text.replace('\n', " / ").into(),
+            text: text.into(),
             timecode: display_timecode_at_rate(start, frame_rate).into(),
             #[allow(clippy::cast_possible_truncation)]
             ratio: if total > 0.0 {
@@ -115,6 +115,7 @@ impl NativeExportRuntime {
     pub(super) fn text_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
         match command {
             "text.select" => self.select_text_line(ui),
+            "text.mark_range" => self.mark_text_range(ui),
             "text.apply" => self.apply_text_line(ui),
             "text.replace_all" => self.replace_all_text(ui),
             _ => Err("Unknown text action".to_owned()),
@@ -149,6 +150,41 @@ impl NativeExportRuntime {
             TextLine::Caption(index) => ui.set_selected_caption(i32::try_from(index).unwrap_or(-1)),
         }
         ui.set_text_edit(text.into());
+        Ok(())
+    }
+
+    /// Marks the visible part of the selected cue for sequence playback and edits.
+    fn mark_text_range(&self, ui: &PrismStudio) -> Result<(), String> {
+        let (line, start, _) = self.selected_text_line(ui)?;
+        let end = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence = project
+                .sequences
+                .values()
+                .next()
+                .ok_or("No sequence available")?;
+            let duration = match line {
+                TextLine::Title(index) => sequence.titles.get(index).map(|title| title.duration),
+                TextLine::Caption(index) => project
+                    .captions(sequence.id)
+                    .get(index)
+                    .map(|cue| cue.duration),
+            }
+            .ok_or("That line is no longer there")?;
+            let length = sequence.duration().map_err(|error| error.to_string())?;
+            start
+                .checked_add(duration)
+                .map_err(|error| error.to_string())?
+                .min(length)
+        };
+        if end <= start {
+            return Err("That line falls outside the sequence".to_owned());
+        }
+        self.sequence_in.set(Some(start));
+        self.sequence_out.set(Some(end));
+        self.show_sequence_marks(ui);
+        ui.set_feedback("Marked the selected text range".into());
         Ok(())
     }
 

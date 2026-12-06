@@ -53,8 +53,31 @@ impl NativeExportRuntime {
             },
             "Rename project bin",
         )?;
+        self.rename_freeform_bin(path, &destination);
+        if let Some(record) = self.undo.borrow_mut().last_mut() {
+            record.bin_rename = Some((destination.clone(), path.to_owned()));
+        }
         self.show_bin(ui, Some(destination));
         Ok(())
+    }
+
+    /// Moves the saved arrangement for a bin and all of its descendants.
+    pub(super) fn rename_freeform_bin(&self, old: &str, new: &str) {
+        let mut layout = self.project_panel.borrow_mut();
+        let prefix = format!("{old}/");
+        let mut moved = Vec::new();
+        layout.freeform.retain(|path, positions| {
+            let destination = if path == old {
+                new.to_owned()
+            } else if let Some(child) = path.strip_prefix(&prefix) {
+                format!("{new}/{child}")
+            } else {
+                return true;
+            };
+            moved.push((destination, std::mem::take(positions)));
+            false
+        });
+        layout.freeform.extend(moved);
     }
 
     pub(super) fn remove_bin(&self, ui: &PrismStudio, path: &str) -> Result<(), String> {

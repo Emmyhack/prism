@@ -1,5 +1,6 @@
 use super::{Studio, widgets::Action};
-use egui::{Id, Key, Rect, Ui};
+use egui::containers::menu::{MenuButton, MenuConfig, SubMenuButton};
+use egui::{Id, Key, PopupCloseBehavior, Rect, Ui};
 use prism_core::ProjectId;
 
 const BIN_DIALOG: &str = "project-edit-bin";
@@ -26,6 +27,54 @@ impl BinAction {
             Self::Remove(_) => "Remove Bin",
         }
     }
+}
+
+fn searchable_menu() -> MenuConfig {
+    MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+}
+
+/// Keeps each popup's search independent and scoped to the open project.
+fn bin_search(ui: &mut Ui, project: Option<ProjectId>) -> String {
+    let id = ui.id().with(("bin-search", project));
+    let mut search = ui
+        .data(|data| data.get_temp::<String>(id))
+        .unwrap_or_default();
+    let input = ui.add(
+        egui::TextEdit::singleline(&mut search)
+            .id_salt(id)
+            .hint_text("Search bins")
+            .desired_width(180.0),
+    );
+    if input.changed() {
+        ui.data_mut(|data| data.insert_temp(id, search.clone()));
+    }
+    search
+}
+
+fn matching_bins(bins: &[String], search: &str) -> Vec<String> {
+    let search = search.trim().to_lowercase();
+    let terms: Vec<_> = search.split_whitespace().collect();
+    bins.iter()
+        .filter(|path| {
+            let path = path.to_lowercase();
+            terms.iter().all(|term| path.contains(term))
+        })
+        .cloned()
+        .collect()
+}
+
+fn bin_results(ui: &mut Ui, bins: &[String], mut row: impl FnMut(&mut Ui, &str)) {
+    egui::ScrollArea::vertical()
+        .max_height(240.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for path in bins {
+                row(ui, path);
+            }
+            if bins.is_empty() {
+                ui.weak("No matching bins");
+            }
+        });
 }
 
 impl Studio {
@@ -96,39 +145,45 @@ impl Studio {
             } else {
                 label.to_owned()
             };
-            ui.menu_button(label, |ui| {
-                if ui.selectable_label(active.is_none(), "All Media").clicked() {
-                    self.runtime.show_bin(&self.ui, None);
-                    ui.close();
-                }
-                if ui
-                    .selectable_label(active.as_deref() == Some(""), "Project Root")
-                    .clicked()
-                {
-                    self.runtime.show_bin(&self.ui, Some(String::new()));
-                    ui.close();
-                }
-                for folder in self.runtime.named_bins() {
-                    if ui
-                        .selectable_label(active.as_ref() == Some(&folder), &folder)
-                        .clicked()
-                    {
-                        self.runtime.show_bin(&self.ui, Some(folder));
+            MenuButton::new(label)
+                .config(searchable_menu())
+                .ui(ui, |ui| {
+                    if ui.selectable_label(active.is_none(), "All Media").clicked() {
+                        self.runtime.show_bin(&self.ui, None);
                         ui.close();
                     }
-                }
-                ui.separator();
-                if let Some(project) = project {
-                    Self::bin_action_menu(ui, id, project, active.as_deref());
-                }
-            })
-            .response
-            .on_hover_text(
-                active
-                    .as_deref()
-                    .filter(|name| !name.is_empty())
-                    .unwrap_or("Project bins"),
-            );
+                    if ui
+                        .selectable_label(active.as_deref() == Some(""), "Project Root")
+                        .clicked()
+                    {
+                        self.runtime.show_bin(&self.ui, Some(String::new()));
+                        ui.close();
+                    }
+                    let bins = self.runtime.named_bins();
+                    if !bins.is_empty() {
+                        let search = bin_search(ui, project);
+                        bin_results(ui, &matching_bins(&bins, &search), |ui, folder| {
+                            if ui
+                                .selectable_label(active.as_deref() == Some(folder), folder)
+                                .clicked()
+                            {
+                                self.runtime.show_bin(&self.ui, Some(folder.to_owned()));
+                                ui.close();
+                            }
+                        });
+                    }
+                    ui.separator();
+                    if let Some(project) = project {
+                        Self::bin_action_menu(ui, id, project, active.as_deref());
+                    }
+                })
+                .0
+                .on_hover_text(
+                    active
+                        .as_deref()
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or("Project bins"),
+                );
         });
         if let Some(draft) = ui.data(|data| data.get_temp::<BinDraft>(id)) {
             if project == Some(draft.project) {
@@ -234,17 +289,44 @@ impl Studio {
         if bins.is_empty() {
             return;
         }
-        ui.menu_button("Move to Bin", |ui| {
-            for (label, path) in std::iter::once(("Project Root".to_owned(), None))
-                .chain(bins.into_iter().map(|path| (path.clone(), Some(path))))
-            {
-                if ui.button(label).clicked() {
-                    if let Err(error) = self.runtime.move_media_to_bin(&self.ui, index, path) {
-                        self.ui.set_feedback(error.into());
+        let project = self
+            .runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.id);
+        SubMenuButton::new("Move to Bin")
+            .config(searchable_menu())
+            .ui(ui, |ui| {
+                let move_here = |ui: &mut Ui, label: &str, path| {
+                    if ui.button(label).clicked() {
+                        if let Err(error) = self.runtime.move_media_to_bin(&self.ui, index, path) {
+                            self.ui.set_feedback(error.into());
+                        }
+                        ui.close();
                     }
-                    ui.close();
-                }
-            }
-        });
+                };
+                move_here(ui, "Project Root", None);
+                let search = bin_search(ui, project);
+                bin_results(ui, &matching_bins(&bins, &search), |ui, path| {
+                    move_here(ui, path, Some(path.to_owned()));
+                });
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matching_bins;
+
+    #[test]
+    fn bin_search_matches_terms_across_the_path_and_keeps_order() {
+        let bins = ["Day 1", "Day 1/Audio", "Day 2/Audio", "Day 2/Video"].map(str::to_owned);
+        assert_eq!(
+            matching_bins(&bins, "audio DAY"),
+            ["Day 1/Audio", "Day 2/Audio"]
+        );
+        assert_eq!(matching_bins(&bins, "  "), bins);
+        assert!(matching_bins(&bins, "Audio Video").is_empty());
     }
 }

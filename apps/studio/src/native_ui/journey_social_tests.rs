@@ -115,7 +115,7 @@ pub(super) fn vertical_short(ui: &PrismStudio) -> TestResult {
         .as_ref()
         .and_then(|project| project.sequences.keys().next())
         .ok_or("no sequence")?;
-    runtime.import_srt_from(ui, sequence_id, &srt_path)?;
+    runtime.import_captions_from(ui, sequence_id, &srt_path)?;
     assert_eq!(ui.get_captions().row_count(), 2, "{}", ui.get_feedback());
     ui.set_export_burn_captions(true);
     ui.set_export_caption_sidecar(true);

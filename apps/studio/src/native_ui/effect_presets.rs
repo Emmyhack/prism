@@ -5,7 +5,8 @@ use super::effects_ui::first_sequence;
 use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_core::LutId;
 use prism_project::{
-    AudioEffect, MAX_CLIP_AUDIO_EFFECTS, MAX_CLIP_EFFECTS, Project, VideoEffect, VideoEffectKind,
+    AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS, MAX_CLIP_EFFECTS, Project, VideoEffect,
+    VideoEffectKind,
 };
 use prism_script::{AudioEffectDto, LutDto, VideoEffectDto};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,55 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 const MAX_PRESET_BYTES: u64 = 256 * 1024;
+
+enum PresetStack {
+    Video(&'static [VideoEffectKind]),
+    Audio(&'static [AudioEffectKind]),
+}
+
+pub(super) struct BuiltInPreset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub detail: &'static str,
+    stack: PresetStack,
+}
+
+impl BuiltInPreset {
+    pub(super) fn is_audio(&self) -> bool {
+        matches!(self.stack, PresetStack::Audio(_))
+    }
+}
+
+pub(super) const BUILT_IN_PRESETS: &[BuiltInPreset] = &[
+    BuiltInPreset {
+        id: "contrast_mono",
+        name: "Contrast Monochrome",
+        detail: "Video · Black & White, then a moderate contrast boost",
+        stack: PresetStack::Video(&[
+            VideoEffectKind::BlackAndWhite,
+            VideoEffectKind::BasicColor {
+                exposure: 0.0,
+                contrast: 0.2,
+                saturation: 0.0,
+                temperature: 0.0,
+                tint: 0.0,
+            },
+        ]),
+    },
+    BuiltInPreset {
+        id: "dialogue_cleanup",
+        name: "Dialogue Cleanup",
+        detail: "Audio · 80 Hz high-pass filter followed by light compression",
+        stack: PresetStack::Audio(&[
+            AudioEffectKind::HighPass { cutoff_hz: 80.0 },
+            AudioEffectKind::Compressor {
+                threshold_db: -18.0,
+                ratio: 2.0,
+                makeup_db: 0.0,
+            },
+        ]),
+    },
+];
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -142,6 +192,28 @@ impl EffectPreset {
 }
 
 impl NativeExportRuntime {
+    pub(super) fn apply_builtin_effect_preset(
+        &self,
+        ui: &PrismStudio,
+        id: &str,
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
+        let preset = BUILT_IN_PRESETS
+            .iter()
+            .find(|preset| preset.id == id)
+            .ok_or("Unknown effect preset")?;
+        match preset.stack {
+            PresetStack::Video(stack) => {
+                let effects: Vec<_> = stack.iter().copied().map(VideoEffect::new).collect();
+                self.apply_video_stack(ui, preset.name, &effects, &BTreeMap::new(), drop_target)
+            }
+            PresetStack::Audio(stack) => {
+                let effects: Vec<_> = stack.iter().copied().map(AudioEffect::new).collect();
+                self.apply_audio_stack(ui, preset.name, &effects, drop_target)
+            }
+        }
+    }
+
     pub(super) fn save_effect_preset(&self, ui: &PrismStudio) -> Result<(), String> {
         let preset = {
             let project = self.project.borrow();

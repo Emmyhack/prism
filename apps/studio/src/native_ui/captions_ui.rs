@@ -32,6 +32,7 @@ pub(super) fn caption_items(
         .captions(sequence_id)
         .iter()
         .map(|caption| CaptionItem {
+            editor_text: caption.text.as_str().into(),
             text: caption.text.replace('\n', " / ").into(),
             timecode: display_timecode_at_rate(caption.start, frame_rate).into(),
             start: super::timing_text(caption.start),
@@ -96,14 +97,131 @@ impl NativeExportRuntime {
                 "Delete caption",
                 "Caption deleted",
             ),
-            "caption.import_srt" => return self.import_srt(ui, sequence_id),
+            "caption.import_captions" => return self.import_captions(ui, sequence_id),
             "caption.export_srt" => return self.export_srt(ui, sequence_id),
             _ => return Err("Unknown caption action".to_owned()),
         };
+        let edited = match &operation {
+            CaptionCommand::Update { caption, .. } => Some(caption.id),
+            _ => None,
+        };
         self.commit(ui, Command::Caption(operation), label)
             .map_err(|error| error.replace("invalid caption: ", ""))?;
+        if let Some(id) = edited {
+            self.restore_caption_selection(ui, sequence_id, id);
+        }
         ui.set_feedback(feedback.into());
         Ok(())
+    }
+
+    pub(super) fn split_caption_at_playhead(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+    ) -> Result<(), String> {
+        let sequence_id = self.sequence_id()?;
+        let index = usize::try_from(index).map_err(|_| "Select a caption first")?;
+        let mut left = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.captions(sequence_id).get(index).cloned())
+            .ok_or("Select a caption first")?;
+        let split = self.playhead.get();
+        let end = left.end().map_err(|error| error.to_string())?;
+        if split <= left.start || split >= end {
+            return Err("Place the playhead inside the caption to split it".to_owned());
+        }
+        let id = CaptionId::new();
+        let right = Caption {
+            id,
+            start: split,
+            duration: end.checked_sub(split).map_err(|error| error.to_string())?,
+            text: left.text.clone(),
+        };
+        left.duration = split
+            .checked_sub(left.start)
+            .map_err(|error| error.to_string())?;
+        self.commit_commands(
+            ui,
+            vec![
+                Command::Caption(CaptionCommand::Update {
+                    sequence_id,
+                    caption: left,
+                }),
+                Command::Caption(CaptionCommand::Add {
+                    sequence_id,
+                    caption: right,
+                }),
+            ],
+            "Split caption at playhead",
+        )?;
+        self.restore_caption_selection(ui, sequence_id, id);
+        ui.set_feedback("Split caption at playhead".into());
+        Ok(())
+    }
+
+    pub(super) fn merge_caption_with_next(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+    ) -> Result<(), String> {
+        let sequence_id = self.sequence_id()?;
+        let index = usize::try_from(index).map_err(|_| "Select a caption first")?;
+        let (mut first, next) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let captions = project.captions(sequence_id);
+            let first = captions.get(index).ok_or("Select a caption first")?;
+            let next = captions.get(index + 1).ok_or("There is no next caption")?;
+            (first.clone(), next.clone())
+        };
+        if first.end().map_err(|error| error.to_string())? != next.start {
+            return Err("The captions must touch before they can be merged".to_owned());
+        }
+        first.duration = first
+            .duration
+            .checked_add(next.duration)
+            .map_err(|error| error.to_string())?;
+        if first.text != next.text {
+            first.text.push('\n');
+            first.text.push_str(&next.text);
+        }
+        let id = first.id;
+        self.commit_commands(
+            ui,
+            vec![
+                Command::Caption(CaptionCommand::Delete {
+                    sequence_id,
+                    caption_id: next.id,
+                }),
+                Command::Caption(CaptionCommand::Update {
+                    sequence_id,
+                    caption: first,
+                }),
+            ],
+            "Merge adjacent captions",
+        )?;
+        self.restore_caption_selection(ui, sequence_id, id);
+        ui.set_feedback("Merged adjacent captions".into());
+        Ok(())
+    }
+
+    fn restore_caption_selection(&self, ui: &PrismStudio, sequence_id: SequenceId, id: CaptionId) {
+        let project = self.project.borrow();
+        if let Some((index, caption)) = project.as_ref().and_then(|project| {
+            project
+                .captions(sequence_id)
+                .iter()
+                .enumerate()
+                .find(|(_, caption)| caption.id == id)
+        }) && let Ok(index) = i32::try_from(index)
+        {
+            ui.set_selected_caption(index);
+            ui.set_caption_text(caption.text.as_str().into());
+            ui.set_caption_start(super::timing_text(caption.start));
+            ui.set_caption_duration(super::timing_text(caption.duration));
+        }
     }
 
     /// A caption at the playhead, 2 s long or up to the next caption.
@@ -138,20 +256,20 @@ impl NativeExportRuntime {
         })
     }
 
-    /// Replaces the sequence's captions with an SRT file's, in one step.
-    fn import_srt(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
+    /// Replaces the sequence's captions with the cues from a timed caption file, in one step.
+    fn import_captions(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Import Captions")
-            .add_filter("SubRip captions", &["srt"])
+            .add_filter("Timed captions or transcript", &["srt", "vtt"])
             .pick_file()
         else {
             return Ok(());
         };
-        self.import_srt_from(ui, sequence_id, &path)
+        self.import_captions_from(ui, sequence_id, &path)
     }
 
     /// Imports `path`; the file dialog is separate so tests can call this.
-    pub(super) fn import_srt_from(
+    pub(super) fn import_captions_from(
         &self,
         ui: &PrismStudio,
         sequence_id: SequenceId,
@@ -159,8 +277,18 @@ impl NativeExportRuntime {
     ) -> Result<(), String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-        let captions = read_srt(&text)
-            .map_err(|error| format!("{} is not valid SRT: {error}", path.display()))?;
+        let webvtt = path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("vtt"));
+        let captions = if webvtt {
+            prism_project::read_webvtt(&text)
+        } else {
+            read_srt(&text)
+        }
+        .map_err(|error| format!("Could not import {}: {error}", path.display()))?;
+        if captions.is_empty() {
+            return Err(format!("{} has no captions to import", path.display()));
+        }
         let (count, replaced) = (
             captions.len(),
             self.project
@@ -176,6 +304,8 @@ impl NativeExportRuntime {
             }),
             "Import captions",
         )?;
+        ui.set_selected_text(-1);
+        ui.set_text_edit("".into());
         ui.set_feedback(
             if replaced == 0 {
                 format!("Imported {count} captions")

@@ -505,6 +505,14 @@ fn program_clip_index(project: &Project, position: RationalTime) -> Option<i32> 
 }
 
 fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<Command>, String> {
+    split_crossing_commands(project, position, None)
+}
+
+fn split_crossing_commands(
+    project: &Project,
+    position: RationalTime,
+    targets: Option<&str>,
+) -> Result<Vec<Command>, String> {
     let sequence = project
         .sequences
         .values()
@@ -514,7 +522,10 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
     // A linked split also splits its straddling partners, so each group is
     // split once, through its first straddling member.
     let mut covered = BTreeSet::new();
-    for track in sequence.tracks.iter().filter(|track| !track.locked) {
+    let targeted = targets.map(|text| targeting::targeted_tracks(sequence, text));
+    for track in sequence.tracks.iter().filter(|track| {
+        !track.locked && targeted.as_ref().is_none_or(|ids| ids.contains(&track.id))
+    }) {
         for clip in &track.clips {
             let end = clip.timeline_end().map_err(|e| e.to_string())?;
             if position > clip.timeline_start && position < end && covered.insert(clip.id) {
@@ -528,7 +539,12 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
         }
     }
     if commands.is_empty() {
-        return Err("No unlocked clip crosses the playhead".into());
+        return Err(if targets.is_some() {
+            "No unlocked targeted clip crosses the playhead"
+        } else {
+            "No unlocked clip crosses the playhead"
+        }
+        .into());
     }
     Ok(commands)
 }
@@ -1270,6 +1286,11 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         inspector_section: ui.get_inspector_section().to_string(),
         browser_tab: ui.get_browser_tab().to_string(),
         snapping: ui.get_snap_enabled(),
+        show_work_area: ui.show_work_area(),
+        show_program_captions: ui.show_program_captions(),
+        caption_size: ui.caption_size() as u8,
+        caption_background: ui.caption_style().background,
+        caption_alignment: ui.caption_alignment(),
         guides: ui.get_show_safe_guides(),
         program_buttons: ui.get_program_buttons(),
         media_sort: ui.get_media_sort(),
@@ -1319,6 +1340,11 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
         .into(),
     );
     ui.set_snap_enabled(view.snapping);
+    ui.set_show_work_area(view.show_work_area);
+    ui.set_show_program_captions(view.show_program_captions);
+    ui.set_caption_size(view.caption_size);
+    ui.set_caption_background(view.caption_background);
+    ui.set_caption_alignment(view.caption_alignment);
     ui.set_show_safe_guides(view.guides);
     ui.set_program_buttons(view.program_buttons.clone());
     ui.set_media_sort(view.media_sort);
@@ -1346,6 +1372,7 @@ mod effects_ui;
 mod egui_ui;
 mod frame_export;
 mod frame_hold;
+mod graphic_templates;
 mod launcher;
 mod link_edits;
 mod lut_ui;
@@ -1386,6 +1413,7 @@ mod sequence_marks;
 mod sequence_settings;
 mod shuttle;
 mod source_bounds;
+mod source_match;
 mod source_playback;
 mod timeline_keyframes;
 mod track_edit;

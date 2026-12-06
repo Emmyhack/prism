@@ -286,7 +286,7 @@ pub(super) fn move_group(
 pub(super) fn transform_commands(
     project: &Project,
     refs: &[ClipRef],
-    transform: prism_project::ClipTransform,
+    transform: impl Fn(prism_project::ClipTransform) -> prism_project::ClipTransform,
 ) -> Result<Vec<Command>, String> {
     let sequence = project
         .sequences
@@ -295,16 +295,20 @@ pub(super) fn transform_commands(
         .ok_or("Open a sequence first")?;
     let commands: Vec<Command> = refs
         .iter()
-        .filter(|clip| {
-            sequence.tracks.iter().any(|track| {
-                track.id == clip.track_id && track.kind == prism_project::TrackKind::Video
+        .filter_map(|reference| {
+            let track = sequence.tracks.iter().find(|track| {
+                track.id == reference.track_id && track.kind == prism_project::TrackKind::Video
+            })?;
+            let clip = track
+                .clips
+                .iter()
+                .find(|clip| clip.id == reference.clip_id)?;
+            Some(Command::SetClipTransform {
+                sequence_id: sequence.id,
+                track_id: track.id,
+                clip_id: clip.id,
+                transform: transform(clip.transform),
             })
-        })
-        .map(|clip| Command::SetClipTransform {
-            sequence_id: sequence.id,
-            track_id: clip.track_id,
-            clip_id: clip.clip_id,
-            transform,
         })
         .collect();
     if commands.is_empty() {
@@ -425,7 +429,7 @@ mod tests {
             scale_y: 0.5,
             ..prism_project::ClipTransform::default()
         };
-        let commands = super::transform_commands(&project, &refs, transform)?;
+        let commands = super::transform_commands(&project, &refs, |_| transform)?;
         assert_eq!(commands.len(), 2, "the audio clip is skipped");
         CommandEngine::execute_transaction(&mut project, "Transform selection", commands)?;
         let sequence = project
@@ -440,7 +444,7 @@ mod tests {
                 .all(|clip| clip.transform == transform)
         );
         let audio_only = group(&project, &text(&project, &[2, 3]), 2).ok_or("missing group")?;
-        assert!(super::transform_commands(&project, &audio_only, transform).is_err());
+        assert!(super::transform_commands(&project, &audio_only, |_| transform).is_err());
         Ok(())
     }
 

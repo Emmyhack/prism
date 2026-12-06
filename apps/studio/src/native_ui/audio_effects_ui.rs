@@ -30,9 +30,12 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
         .iter()
         .enumerate()
         .filter(|(_, kind)| {
-            query.is_empty()
-                || kind.name().to_lowercase().contains(query)
-                || detail(kind).to_lowercase().contains(query)
+            super::effects_ui::effect_search_matches(
+                query,
+                "Audio Effects",
+                kind.name(),
+                detail(kind),
+            )
         })
         .map(|(index, kind)| EffectCatalogItem {
             index: i32::try_from(AUDIO_CATALOG_OFFSET + index).unwrap_or(-1),

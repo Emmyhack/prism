@@ -75,6 +75,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
         && matches!(
             inspector_tab,
             "Properties"
+                | "Selection Properties"
                 | "Mixer"
                 | "Clip Mixer"
                 | "Colour"
@@ -173,6 +174,13 @@ impl Studio {
                 hint: "Clip gain at the playhead",
             });
         }
+        if upper == "Selection Properties" {
+            tabs.push(Tab {
+                id: "Selection Properties",
+                label: "Properties".into(),
+                hint: "Transform, audio, and text controls for the current selection",
+            });
+        }
         if upper == "Reference" {
             tabs.push(Tab {
                 id: "Reference",
@@ -208,6 +216,7 @@ impl Studio {
         match upper.as_str() {
             "Source" => self.source_monitor(ui, body),
             "Properties" => self.effect_controls(ui, body),
+            "Selection Properties" => self.properties_panel(ui, body),
             "Mixer" => self.mixer(ui, body),
             "Clip Mixer" => self.clip_mixer(ui, body),
             "Scopes" => self.scopes(ui, body),
@@ -247,12 +256,23 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        if ui
-            .interact(well, ui.id().with("source-well"), Sense::click())
-            .clicked()
-        {
+        let source = ui.interact(well, ui.id().with("source-well"), Sense::click());
+        if source.clicked() {
             self.ui.set_focused_panel("upper".into());
         }
+        source.context_menu(|ui| {
+            if ui
+                .add_enabled(
+                    self.ui.get_source_ready(),
+                    egui::Button::new("Reverse Match Frame"),
+                )
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked("source.reverse_match_frame".into());
+                ui.close();
+            }
+        });
         painter.text(
             pos2(times.left() + 10.0, times.center().y),
             Align2::LEFT_CENTER,
@@ -332,7 +352,7 @@ impl Studio {
 
     fn source_transport(&self, ui: &mut Ui, rect: Rect, ready: bool) {
         let playing = self.ui.get_source_playing();
-        let buttons: [(f32, &str, &'static str, &str, &str); 7] = [
+        let buttons: [(f32, &str, &'static str, &str, &str); 9] = [
             (28.0, "Mark In", "mark-in", "Mark In · I", "source.mark_in"),
             (
                 28.0,
@@ -349,6 +369,13 @@ impl Studio {
                 "source.clear_marks",
             ),
             (
+                28.0,
+                "Step Source Back",
+                "previous-frame",
+                "Step Source Back · Left Arrow",
+                "source.step_backward",
+            ),
+            (
                 32.0,
                 if playing {
                     "Stop Source"
@@ -358,6 +385,13 @@ impl Studio {
                 if playing { "stop" } else { "play" },
                 "Play/Stop the source with sound · Space while the Source monitor has focus",
                 "source.play_pause",
+            ),
+            (
+                28.0,
+                "Step Source Forward",
+                "next-frame",
+                "Step Source Forward · Right Arrow",
+                "source.step_forward",
             ),
             (
                 28.0,
@@ -381,16 +415,16 @@ impl Studio {
                 "source.append",
             ),
         ];
-        // Three marks, a gap, play, a gap, then the three edits; centred.
-        let total: f32 = buttons.iter().map(|button| button.0).sum::<f32>() + 2.0 * 6.0 + 20.0;
+        // Separate the marks, playback, and edit controls with two gaps.
+        let total: f32 = buttons.iter().map(|button| button.0).sum::<f32>() + 2.0 * 8.0 + 20.0;
         let mut x = rect.center().x - total / 2.0;
         for (index, (width, label, icon, hint, command)) in buttons.into_iter().enumerate() {
-            if index == 3 || index == 4 {
+            if index == 3 || index == 6 {
                 x += 10.0;
             }
             let slot = Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(width, 28.0));
             x += width + 2.0;
-            let play = index == 3;
+            let play = command == "source.play_pause";
             let button = Action::new(label)
                 .icon_only(icon)
                 .hint(hint)
@@ -405,17 +439,21 @@ impl Studio {
                 self.ui.invoke_command_invoked(command.into());
             }
             if ready && matches!(command, "source.insert" | "source.overwrite") {
-                button.context_menu(|ui| {
-                    for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
-                        if ui.button(format!("{label} {stream}")).clicked() {
-                            self.ui
-                                .invoke_command_invoked(format!("{command}_{suffix}").into());
-                            ui.close();
-                        }
-                    }
-                });
+                self.source_edit_menu(&button, label, command);
             }
         }
+    }
+
+    pub(super) fn source_edit_menu(&self, button: &egui::Response, label: &str, command: &str) {
+        button.context_menu(|ui| {
+            for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
+                if ui.button(format!("{label} {stream}")).clicked() {
+                    self.ui
+                        .invoke_command_invoked(format!("{command}_{suffix}").into());
+                    ui.close();
+                }
+            }
+        });
     }
 
     fn program_group(&self, ui: &mut Ui, rect: Rect) {

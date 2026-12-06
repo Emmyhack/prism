@@ -1,4 +1,5 @@
 // Runtime editing methods.
+use super::runtime::StudioUndo;
 use super::*;
 
 impl NativeExportRuntime {
@@ -280,7 +281,7 @@ impl NativeExportRuntime {
             self.queue_autosave(ui, project);
         }
         let mut undo = self.undo.borrow_mut();
-        undo.push(outcome.undo);
+        undo.push(outcome.undo.into());
         if undo.len() > 50 {
             undo.remove(0);
         }
@@ -493,36 +494,74 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn add_title(&self, ui: &PrismStudio) -> Result<(), String> {
-        let (sequence_id, title_number) = self
-            .project
-            .borrow()
-            .as_ref()
-            .and_then(|project| project.sequences.values().next())
-            .map(|sequence| (sequence.id, sequence.titles.len() + 1))
-            .ok_or_else(|| "No sequence available".to_owned())?;
-        self.insert_graphic(
-            ui,
-            sequence_id,
-            Title {
-                id: TitleId::new(),
-                text: format!("Title {title_number}"),
-                font_family: "Inter".to_owned(),
-                font_size: 64.0,
-                font_weight: TitleFontWeight::Bold,
-                alignment: TitleAlignment::Center,
-                fill: RgbaColor {
-                    red: 1.0,
-                    green: 1.0,
-                    blue: 1.0,
-                    alpha: 1.0,
-                },
-                stroke: None,
-                background: None,
-                start: self.playhead.get(),
-                duration: RationalTime::from_integer(3),
+        self.add_styled_title(ui, "Add title", |_, _| {})
+    }
+
+    pub(super) fn add_graphic_template(
+        &self,
+        ui: &PrismStudio,
+        command: &str,
+    ) -> Result<(), String> {
+        let (text, alignment, share) = match command {
+            "graphics.template_name" => ("Name\nRole", TitleAlignment::Left, 0.045),
+            "graphics.template_location" => ("Location", TitleAlignment::Right, 0.036),
+            _ => return Err("Unknown graphics template".to_owned()),
+        };
+        self.add_styled_title(ui, "Add title from template", |title, height| {
+            text.clone_into(&mut title.text);
+            title.alignment = alignment;
+            #[allow(clippy::cast_precision_loss)]
+            {
+                title.font_size = (height as f32 * share).max(12.0);
+            }
+            title.background = Some(RgbaColor {
+                red: 0.055,
+                green: 0.075,
+                blue: 0.11,
+                alpha: 0.84,
+            });
+        })
+    }
+
+    fn add_styled_title(
+        &self,
+        ui: &PrismStudio,
+        label: &str,
+        style: impl FnOnce(&mut Title, u32),
+    ) -> Result<(), String> {
+        let (sequence_id, title_number, height) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence = project
+                .sequences
+                .values()
+                .next()
+                .ok_or("No sequence available")?;
+            let height = project
+                .sequence_canvas(sequence.id)
+                .map_or(1080, |canvas| canvas.height);
+            (sequence.id, sequence.titles.len() + 1, height)
+        };
+        let mut title = Title {
+            id: TitleId::new(),
+            text: format!("Title {title_number}"),
+            font_family: "Inter".to_owned(),
+            font_size: 64.0,
+            font_weight: TitleFontWeight::Bold,
+            alignment: TitleAlignment::Center,
+            fill: RgbaColor {
+                red: 1.0,
+                green: 1.0,
+                blue: 1.0,
+                alpha: 1.0,
             },
-            "Add title",
-        )
+            stroke: None,
+            background: None,
+            start: self.playhead.get(),
+            duration: RationalTime::from_integer(3),
+        };
+        style(&mut title, height);
+        self.insert_graphic(ui, sequence_id, title, label)
     }
 
     pub(super) fn duplicate_graphic(&self, ui: &PrismStudio) -> Result<(), String> {
@@ -540,7 +579,7 @@ impl NativeExportRuntime {
         self.insert_graphic(ui, sequence, title, "Duplicate title")
     }
 
-    fn insert_graphic(
+    pub(super) fn insert_graphic(
         &self,
         ui: &PrismStudio,
         sequence_id: SequenceId,
@@ -563,8 +602,10 @@ impl NativeExportRuntime {
 
     pub(super) fn show_graphic(&self, ui: &PrismStudio, index: i32) {
         ui.set_selected_title_index(index);
+        if !ui.get_inspector_open() || ui.get_inspector_tab().as_str() != "Selection Properties" {
+            ui.set_inspector_tab("Properties".into());
+        }
         ui.set_inspector_open(true);
-        ui.set_inspector_tab("Properties".into());
         ui.set_inspector_section("Title".into());
         self.update_title_inspector(ui);
     }
@@ -1352,11 +1393,11 @@ impl NativeExportRuntime {
         let items = undo
             .iter()
             .map(|record| HistoryItem {
-                label: record.label().into(),
+                label: record.project.label().into(),
                 applied: true,
             })
             .chain(redo.iter().rev().map(|record| HistoryItem {
-                label: record.label().into(),
+                label: record.project.label().into(),
                 applied: false,
             }))
             .collect::<Vec<_>>();
@@ -1383,15 +1424,28 @@ impl NativeExportRuntime {
             .borrow_mut()
             .pop()
             .ok_or_else(|| "No edit available".to_owned())?;
-        let label = record.label().to_owned();
-        let inverse = record.apply(&mut updated).map_err(|e| e.to_string())?;
+        let StudioUndo {
+            project,
+            bin_rename,
+        } = record;
+        let label = project.label().to_owned();
+        let inverse = project.apply(&mut updated).map_err(|e| e.to_string())?;
         if let Err(error) = prism_persistence::save_atomic(&updated, &path) {
             // Restore the history entry if disk persistence failed.
             let restored = inverse.apply(&mut updated).map_err(|e| e.to_string())?;
-            from.borrow_mut().push(restored);
+            from.borrow_mut().push(StudioUndo {
+                project: restored,
+                bin_rename,
+            });
             return Err(error.to_string());
         }
-        to.borrow_mut().push(inverse);
+        if let Some((old, new)) = &bin_rename {
+            self.rename_freeform_bin(old, new);
+        }
+        to.borrow_mut().push(StudioUndo {
+            project: inverse,
+            bin_rename: bin_rename.map(|(old, new)| (new, old)),
+        });
         if self.playing.get() {
             self.refresh_playback_mix(ui, &updated);
         }

@@ -35,13 +35,37 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
         prism_timeline::RationalTime::new(1, 2)?
     );
     assert_eq!(ui.get_selected_caption(), 0);
+    let expected_out = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        let sequence = project
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?;
+        project.captions(sequence.id)[0]
+            .end()?
+            .min(sequence.duration()?)
+    };
+    let old_marks = (runtime.sequence_in.get(), runtime.sequence_out.get());
+    let before = runtime.undo.borrow().len();
+    runtime.text_command("text.mark_range", ui)?;
+    assert_eq!(
+        runtime.sequence_in.get(),
+        Some(prism_timeline::RationalTime::new(1, 2)?)
+    );
+    assert_eq!(runtime.sequence_out.get(), Some(expected_out));
+    assert_eq!(runtime.undo.borrow().len(), before);
+    runtime.sequence_in.set(old_marks.0);
+    runtime.sequence_out.set(old_marks.1);
+    runtime.show_sequence_marks(ui);
 
     // Edit it.
-    ui.set_text_edit("Welcome to the show".into());
+    ui.set_text_edit("Welcome to\nthe show".into());
     ui.invoke_command_invoked("text.apply".into());
     assert_eq!(
         texts(ui)[1].1,
-        "Welcome to the show",
+        "Welcome to\nthe show",
         "{}",
         ui.get_feedback()
     );

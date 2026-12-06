@@ -28,16 +28,23 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
     }
 }
 
-/// The browser's effects whose name or description contains `query`.
+/// Whether every search term appears in the category, name, or description.
+pub(super) fn effect_search_matches(query: &str, category: &str, name: &str, detail: &str) -> bool {
+    let mut terms = query.split_whitespace().peekable();
+    if terms.peek().is_none() {
+        return true;
+    }
+    let searchable = format!("{category} {name} {detail}").to_lowercase();
+    terms.all(|term| searchable.contains(&term.to_lowercase()))
+}
+
+/// Effects matching the browser search.
 pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
-    let query = query.trim().to_lowercase();
     let mut items: Vec<EffectCatalogItem> = VIDEO_EFFECTS
         .iter()
         .enumerate()
         .filter(|(_, kind)| {
-            query.is_empty()
-                || kind.name().to_lowercase().contains(&query)
-                || detail(kind).to_lowercase().contains(&query)
+            effect_search_matches(query, "Video Effects", kind.name(), detail(kind))
         })
         .map(|(index, kind)| EffectCatalogItem {
             index: i32::try_from(index).unwrap_or(-1),
@@ -45,7 +52,7 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
             detail: detail(kind).into(),
         })
         .collect();
-    items.extend(super::audio_effects_ui::catalog_items(&query));
+    items.extend(super::audio_effects_ui::catalog_items(query));
     items
 }
 
@@ -278,6 +285,14 @@ impl NativeExportRuntime {
             "effect.preset.open" => return self.open_effect_preset(ui),
             _ => {}
         }
+        if let Some(id) = command.strip_prefix("effect.preset.builtin.") {
+            return self.apply_builtin_effect_preset(ui, id, None);
+        }
+        if let Some(drop) = command.strip_prefix("effect.preset.drop.") {
+            let (target, id) = drop.split_once('.').ok_or("Unknown preset drop target")?;
+            let target = target.parse().map_err(|_| "Unknown preset drop target")?;
+            return self.apply_builtin_effect_preset(ui, id, Some(target));
+        }
         let (action, index) = command
             .strip_prefix("effect.")
             .and_then(|rest| rest.rsplit_once('.'))
@@ -471,7 +486,7 @@ impl NativeExportRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::{catalog_items, settings, with_setting};
+    use super::{catalog_items, effect_search_matches, settings, with_setting};
     use prism_project::{VIDEO_EFFECTS, VideoEffectKind};
 
     #[test]
@@ -492,6 +507,20 @@ mod tests {
             ["Basic Colour", "Black & White", "Colour Wheels"]
         );
         assert_eq!(names("curve"), ["Curves"]);
+        assert_eq!(names("picture BLUR video"), ["Gaussian Blur"]);
+        assert_eq!(names("compressor AUDIO"), ["Compressor"]);
+        assert!(effect_search_matches(
+            "out audio fade",
+            "Audio Transitions",
+            "Fade Out",
+            ""
+        ));
+        assert!(!effect_search_matches(
+            "out video fade",
+            "Audio Transitions",
+            "Fade Out",
+            ""
+        ));
         assert!(names("nothing like this").is_empty());
     }
 

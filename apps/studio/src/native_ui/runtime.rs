@@ -1,8 +1,25 @@
 use super::*;
+use crate::view_preferences::ProjectPanelLayout;
+
+pub(super) struct StudioUndo {
+    pub(super) project: UndoRecord,
+    /// Path change to apply to the workspace when this record is used.
+    pub(super) bin_rename: Option<(String, String)>,
+}
+
+impl From<UndoRecord> for StudioUndo {
+    fn from(project: UndoRecord) -> Self {
+        Self {
+            project,
+            bin_rename: None,
+        }
+    }
+}
 
 pub(super) struct NativeExportRuntime {
     pub(super) project: RefCell<Option<Project>>,
     pub(super) project_path: RefCell<Option<PathBuf>>,
+    pub(super) project_panel: RefCell<ProjectPanelLayout>,
     pub(super) active_media_bin: RefCell<Option<String>>,
     pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
@@ -21,8 +38,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) source_duration: Cell<RationalTime>,
     pub(super) source_in: Cell<RationalTime>,
     pub(super) source_out: Cell<RationalTime>,
-    pub(super) undo: RefCell<Vec<UndoRecord>>,
-    pub(super) redo: RefCell<Vec<UndoRecord>>,
+    pub(super) undo: RefCell<Vec<StudioUndo>>,
+    pub(super) redo: RefCell<Vec<StudioUndo>>,
     pub(super) thumbnail_preview: PreviewWorker,
     pub(super) thumbnail_queue: RefCell<VecDeque<(usize, PathBuf)>>,
     pub(super) thumbnail_current: Cell<Option<usize>>,
@@ -85,6 +102,7 @@ impl NativeExportRuntime {
         Self {
             project: RefCell::new(project),
             project_path: RefCell::new(project_path),
+            project_panel: RefCell::new(ProjectPanelLayout::default()),
             active_media_bin: RefCell::new(None),
             media_browser: RefCell::new(super::media_browser::MediaBrowser::new()),
             controller: RefCell::new(ExportController::new()),
@@ -232,6 +250,7 @@ impl NativeExportRuntime {
             }
             "view.save_layout" => self.save_view(ui),
             "view.reset" => {
+                self.project_panel.replace(ProjectPanelLayout::default());
                 apply_view(ui, &ViewPreferences::default());
                 ui.set_workspace_status("Default view · not saved".into());
                 self.filter_cards(ui);
@@ -251,9 +270,29 @@ impl NativeExportRuntime {
             "project.save_as" => self.save_as(ui),
             "edit.undo" | "edit.redo" => self.apply_history(ui, command == "edit.redo"),
             "timeline.apply_timing" => self.apply_timing(ui),
+            "timeline.audio_fade_in"
+            | "timeline.audio_fade_out"
+            | "timeline.remove_audio_fade_in"
+            | "timeline.remove_audio_fade_out" => {
+                let edit = if command.starts_with("timeline.remove_") {
+                    super::mixer::FadeEdit::Remove
+                } else {
+                    super::mixer::FadeEdit::Apply
+                };
+                self.change_audio_transition(
+                    ui,
+                    ui.get_selected_clip_index(),
+                    command.ends_with("_out"),
+                    edit,
+                )
+            }
             "timeline.apply_fades" => self.apply_clip_fades(ui),
             "timeline.apply_transform" | "timeline.reset_transform" => {
                 self.apply_transform(ui, command == "timeline.reset_transform")
+            }
+            "timeline.scale_proportionally" => self.scale_proportionally(ui),
+            "timeline.reset_motion" | "timeline.reset_opacity" | "timeline.reset_crop" => {
+                self.reset_transform_section(ui, command)
             }
             "timeline.set_keyframe" => self.edit_keyframe(ui, false),
             "timeline.delete_keyframe" => self.edit_keyframe(ui, true),
@@ -327,7 +366,11 @@ impl NativeExportRuntime {
                 self.match_frame(ui)
             }
             "source.match_frame" => self.match_frame(ui),
+            "source.reverse_match_frame" => self.reverse_match_frame(ui),
             "source.export_frame" => self.export_source_frame(ui),
+            "source.step_backward" | "source.step_forward" => {
+                self.step_source(ui, command == "source.step_forward")
+            }
             "source.go_in" | "source.go_out" => {
                 if !ui.get_source_ready() {
                     return Err("Select an available source first".to_owned());
@@ -380,15 +423,30 @@ impl NativeExportRuntime {
                 self.update_source_labels(ui);
                 Ok(())
             }
-            "timeline.split_all" => {
-                let commands = split_all_commands(
-                    self.project
-                        .borrow()
-                        .as_ref()
-                        .ok_or("Open a project first")?,
-                    self.playhead.get(),
-                )?;
-                self.commit_commands(ui, commands, "Add edit to all unlocked tracks")?;
+            "timeline.add_edit" if ui.get_track_targets().is_empty() => {
+                self.edit_clip_or_aligned("timeline.split", ui)
+            }
+            "timeline.add_edit" | "timeline.split_all" => {
+                let targets = ui.get_track_targets();
+                let commands = {
+                    let project = self.project.borrow();
+                    let project = project.as_ref().ok_or("Open a project first")?;
+                    if command == "timeline.add_edit" {
+                        split_crossing_commands(
+                            project,
+                            self.playhead.get(),
+                            Some(targets.as_str()),
+                        )?
+                    } else {
+                        split_all_commands(project, self.playhead.get())?
+                    }
+                };
+                let label = if command == "timeline.add_edit" {
+                    "Add edit to targeted tracks"
+                } else {
+                    "Add edit to all unlocked tracks"
+                };
+                self.commit_commands(ui, commands, label)?;
                 ui.set_selected_clip_index(-1);
                 self.update_inspector(ui);
                 Ok(())
@@ -413,7 +471,12 @@ impl NativeExportRuntime {
                 self.clip_marker_command(command, ui)
             }
             "timeline.add_title" => self.add_title(ui),
+            "graphics.save_template" => self.save_graphic_template(ui),
+            "graphics.open_template" => self.open_graphic_template(ui),
             "graphics.duplicate" => self.duplicate_graphic(ui),
+            "graphics.template_name" | "graphics.template_location" => {
+                self.add_graphic_template(ui, command)
+            }
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
                 Ok(())
@@ -437,6 +500,35 @@ impl NativeExportRuntime {
             "clip.speed_dialog" => self.open_speed_dialog(ui),
             hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
+            "caption.toggle_program" => {
+                ui.set_show_program_captions(!ui.show_program_captions());
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
+            "caption.toggle_background" => {
+                ui.set_caption_background(!ui.caption_style().background);
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
+            "caption.size_small" | "caption.size_standard" | "caption.size_large" => {
+                let size = match command {
+                    "caption.size_small" => prism_export::CaptionSize::Small,
+                    "caption.size_large" => prism_export::CaptionSize::Large,
+                    _ => prism_export::CaptionSize::Standard,
+                };
+                ui.set_caption_size(size as u8);
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
+            "caption.align_left" | "caption.align_center" | "caption.align_right" => {
+                ui.set_caption_alignment(match command {
+                    "caption.align_left" => 0,
+                    "caption.align_right" => 2,
+                    _ => 1,
+                });
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
@@ -461,6 +553,10 @@ impl NativeExportRuntime {
             "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
+            "timeline.toggle_work_area" => {
+                ui.set_show_work_area(!ui.show_work_area());
+                Ok(())
+            }
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
                 ui.set_feedback(
@@ -689,6 +785,7 @@ impl NativeExportRuntime {
         let captions = prism_export::CaptionExport {
             burn_in: ui.get_export_burn_captions(),
             sidecar: ui.get_export_caption_sidecar(),
+            style: ui.caption_style(),
         };
         if captions.sidecar && prism_export::sidecar_path(&output).exists() {
             return Err(format!(
@@ -792,7 +889,9 @@ impl NativeExportRuntime {
         *self.project.borrow_mut() = Some(project);
         self.set_project_path(ui, project_path);
         self.reset_view(ui);
-        self.undo.borrow_mut().extend(import_history);
+        self.undo
+            .borrow_mut()
+            .extend(import_history.into_iter().map(StudioUndo::from));
         self.update_history(ui);
         Ok(())
     }
@@ -841,7 +940,7 @@ impl NativeExportRuntime {
             .ok_or_else(|| "Open a project first".to_owned())?;
         // Existing projects must never be replaced by Save As.
         prism_persistence::save_backup(&project, destination).map_err(|error| error.to_string())?;
-        let view = capture_view(ui);
+        let view = self.capture_project_view(ui);
         let undo = self.undo.borrow_mut().drain(..).collect::<Vec<_>>();
         let redo = self.redo.borrow_mut().drain(..).collect::<Vec<_>>();
         self.set_project_path(ui, destination.to_path_buf());
@@ -857,7 +956,7 @@ impl NativeExportRuntime {
         *self.undo.borrow_mut() = undo;
         *self.redo.borrow_mut() = redo;
         self.update_history(ui);
-        apply_view(ui, &view);
+        self.apply_project_view(ui, view);
         targeting::refresh(ui, self.project.borrow().as_ref());
         self.filter_cards(ui);
         self.update_ruler(ui);
@@ -919,6 +1018,7 @@ impl NativeExportRuntime {
 
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
         self.active_media_bin.borrow_mut().take();
+        self.project_panel.replace(ProjectPanelLayout::default());
         self.stop_playback(ui);
         self.stop_source_playback(ui);
         self.reverse_playback.set(None);
@@ -937,6 +1037,11 @@ impl NativeExportRuntime {
         ui.set_timeline_zoom(1.0);
         ui.set_timeline_offset(0.0);
         ui.set_snap_enabled(true);
+        ui.set_show_work_area(true);
+        ui.set_show_program_captions(true);
+        ui.set_caption_size(prism_export::CaptionSize::Standard as u8);
+        ui.set_caption_background(true);
+        ui.set_caption_alignment(1);
         self.refresh_recovery(ui);
         self.reset_autosave_scheduler(ui);
         self.cache_eviction.borrow_mut().take();
@@ -976,6 +1081,18 @@ impl NativeExportRuntime {
         self.seek_time(ui, RationalTime::ZERO);
     }
 
+    fn capture_project_view(&self, ui: &PrismStudio) -> ViewPreferences {
+        ViewPreferences {
+            project_panel: self.project_panel.borrow().clone(),
+            ..capture_view(ui)
+        }
+    }
+
+    fn apply_project_view(&self, ui: &PrismStudio, view: ViewPreferences) {
+        apply_view(ui, &view);
+        self.project_panel.replace(view.project_panel);
+    }
+
     pub(super) fn save_view(&self, ui: &PrismStudio) -> Result<(), String> {
         let path = self
             .project_path
@@ -983,7 +1100,7 @@ impl NativeExportRuntime {
             .as_ref()
             .map(|path| path.with_extension("workspace.json"))
             .ok_or_else(|| "Save a project before saving its workspace".to_owned())?;
-        capture_view(ui)
+        self.capture_project_view(ui)
             .save(&path)
             .map_err(|error| error.to_string())?;
         ui.set_workspace_status("Saved for this project".into());
@@ -1017,7 +1134,7 @@ impl NativeExportRuntime {
                 ViewPreferences::default()
             }
         };
-        apply_view(ui, &view);
+        self.apply_project_view(ui, view);
         targeting::refresh(ui, self.project.borrow().as_ref());
         self.filter_cards(ui);
         self.update_ruler(ui);
@@ -1354,14 +1471,21 @@ impl NativeExportRuntime {
             super::playback_resolution::PlaybackResolution::Full
         };
         let target = sequence.and_then(|s| {
-            program_preview_target(project.as_ref()?, s, time, resolution, |asset| {
-                let proxy_is_available = self.proxy_is_available(asset);
-                PathBuf::from(if self.use_proxy.get() && proxy_is_available {
-                    asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
-                } else {
-                    &asset.source_path
-                })
-            })
+            program_preview_target(
+                project.as_ref()?,
+                s,
+                time,
+                resolution,
+                ui.show_program_captions().then(|| ui.caption_style()),
+                |asset| {
+                    let proxy_is_available = self.proxy_is_available(asset);
+                    PathBuf::from(if self.use_proxy.get() && proxy_is_available {
+                        asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
+                    } else {
+                        &asset.source_path
+                    })
+                },
+            )
         });
         if let Some(target) = target {
             let in_dissolve = self.playing.get()

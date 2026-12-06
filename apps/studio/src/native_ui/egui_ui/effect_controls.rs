@@ -30,6 +30,33 @@ impl Studio {
             });
     }
 
+    pub(super) fn properties_panel(&self, ui: &mut Ui, body: Rect) {
+        if self.ui.get_inspector_section().as_str() == "Source" {
+            self.metadata_panel(ui, body);
+            return;
+        }
+        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
+        egui::ScrollArea::vertical()
+            .id_salt("selection-properties")
+            .auto_shrink(false)
+            .show(&mut panel, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                self.inspector_name(ui);
+                let enabled = !self.ui.get_inspector_locked();
+                if self.ui.get_inspector_section().as_str() == "Title" {
+                    self.title_controls(ui);
+                } else if self.ui.get_selected_clip_index() >= 0 {
+                    if self.ui.get_selected_is_audio() {
+                        self.audio_controls(ui, enabled);
+                    } else {
+                        self.video_controls(ui, enabled);
+                    }
+                } else {
+                    ui.label("Select a clip or title to edit its properties.");
+                }
+            });
+    }
+
     fn inspector_sections(&self, ui: &mut Ui) {
         let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
         let current = self.ui.get_inspector_section();
@@ -107,6 +134,7 @@ impl Studio {
         } else {
             self.video_controls(ui, !locked);
         }
+        self.effect_stack(ui, !locked);
         self.clip_timing(ui, !locked);
         self.clip_keyframes(ui, !locked);
         self.clip_edits(ui, !locked);
@@ -127,7 +155,7 @@ impl Studio {
         );
         if reset {
             self.ui
-                .invoke_command_invoked("timeline.reset_transform".into());
+                .invoke_command_invoked("timeline.reset_motion".into());
         }
         if open {
             row(ui, "Position", |ui| {
@@ -148,24 +176,7 @@ impl Studio {
                     APPLY
                 );
             });
-            row(ui, "Scale", |ui| {
-                bind!(
-                    self,
-                    ui,
-                    get_clip_transform_scale_x,
-                    set_clip_transform_scale_x,
-                    enabled,
-                    APPLY
-                );
-                bind!(
-                    self,
-                    ui,
-                    get_clip_transform_scale_y,
-                    set_clip_transform_scale_y,
-                    enabled,
-                    APPLY
-                );
-            });
+            self.scale_controls(ui, enabled);
             row(ui, "Rotation", |ui| {
                 bind!(
                     self,
@@ -202,12 +213,59 @@ impl Studio {
             10.0,
             theme::TEXT_FAINT,
         );
-        self.effect_stack(ui, enabled);
+    }
+
+    fn scale_controls(&self, ui: &mut Ui, enabled: bool) {
+        let key = egui::Id::new("motion-proportional-scale");
+        let mut linked = ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false);
+        row(ui, "Scale", |ui| {
+            bind!(
+                self,
+                ui,
+                get_clip_transform_scale_x,
+                set_clip_transform_scale_x,
+                enabled,
+                if linked {
+                    "timeline.scale_proportionally"
+                } else {
+                    "timeline.apply_transform"
+                }
+            );
+            if !linked {
+                bind!(
+                    self,
+                    ui,
+                    get_clip_transform_scale_y,
+                    set_clip_transform_scale_y,
+                    enabled,
+                    "timeline.apply_transform"
+                );
+            }
+            if ui
+                .checkbox(&mut linked, "Link X/Y")
+                .on_hover_text("Scale both axes while preserving their current proportions")
+                .changed()
+            {
+                ui.data_mut(|data| data.insert_temp(key, linked));
+            }
+        });
     }
 
     fn opacity_and_crop(&self, ui: &mut Ui, enabled: bool) {
         const APPLY: &str = "timeline.apply_transform";
-        if section(ui, &self.icons, "Opacity", &Open::Local(true), true, None).0 {
+        let (open, reset) = section(
+            ui,
+            &self.icons,
+            "Opacity",
+            &Open::Local(true),
+            true,
+            Some(enabled),
+        );
+        if reset {
+            self.ui
+                .invoke_command_invoked("timeline.reset_opacity".into());
+        }
+        if open {
             row(ui, "Opacity", |ui| {
                 bind!(
                     self,
@@ -219,7 +277,18 @@ impl Studio {
                 );
             });
         }
-        if section(ui, &self.icons, "Crop", &Open::Local(false), true, None).0 {
+        let (open, reset) = section(
+            ui,
+            &self.icons,
+            "Crop",
+            &Open::Local(false),
+            true,
+            Some(enabled),
+        );
+        if reset {
+            self.ui.invoke_command_invoked("timeline.reset_crop".into());
+        }
+        if open {
             row(ui, "Left / Top", |ui| {
                 bind!(
                     self,
@@ -263,6 +332,7 @@ impl Studio {
         const APPLY: &str = "timeline.apply_fades";
         group_label(ui, "Audio");
         if section(ui, &self.icons, "Volume", &Open::Local(true), true, None).0 {
+            self.selected_clip_gain(ui);
             row(ui, "Fade In", |ui| {
                 bind!(self, ui, get_clip_fade_in, set_clip_fade_in, enabled, APPLY);
             });
@@ -283,8 +353,6 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        // The clip's audio effects, before its volume and fades.
-        self.effect_stack(ui, enabled);
     }
 
     /// The selected audio clip's waveform, 48 points high.

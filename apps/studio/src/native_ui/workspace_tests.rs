@@ -512,6 +512,16 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert_eq!(transformed.crop_top, 0.05);
     assert_eq!(transformed.crop_right, 0.15);
     assert_eq!(transformed.crop_bottom, 0.1);
+    exercise_transform_section_resets(&ui, &runtime, &path, transformed)?;
+    ui.set_selected_clip_index(0);
+    runtime.update_inspector(&ui);
+    ui.set_clip_transform_scale_x("1.5".into());
+    runtime.handle("timeline.scale_proportionally", &ui)?;
+    assert_eq!(ui.get_clip_transform_scale_x(), "1.5");
+    assert_eq!(ui.get_clip_transform_scale_y(), "1.6");
+    assert_eq!(ui.get_clip_transform_opacity(), "0.65");
+    runtime.apply_history(&ui, false)?;
+
     runtime.apply_history(&ui, false)?;
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);
@@ -740,7 +750,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         window.draw("MIXER_PLAYING")?;
         Ok(())
     };
-    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot)?;
+    super::mixer_tests::exercise(&ui, &runtime, &mixer_snapshot, &window)?;
     let inspector = (ui.get_inspector_open(), ui.get_inspector_tab());
     ui.set_inspector_open(true);
     ui.set_inspector_tab("Clip Mixer".into());
@@ -749,7 +759,13 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_inspector_tab(inspector.1);
     super::familiarity_tests::exercise(&ui, &runtime, &window)?;
     exercise_project_bins(&ui, &runtime, &window, &path)?;
+    ui.set_inspector_open(true);
+    ui.set_inspector_tab("Selection Properties".into());
     runtime.add_title(&ui)?;
+    assert_eq!(ui.get_inspector_tab(), "Selection Properties");
+    assert_eq!(ui.get_inspector_section(), "Title");
+    window.draw("TITLE_PROPERTIES")?;
+    ui.set_inspector_tab("Properties".into());
     assert_eq!(ui.get_inspector_section(), "Title");
     assert_eq!(ui.get_selected_title_index(), 0);
     ui.set_title_text("Edited in Studio".into());
@@ -813,6 +829,24 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         runtime.source_position.get(),
         RationalTime::new(1, 2)?.checked_sub(runtime.frame_duration())?,
     );
+    let inspector_open = ui.get_inspector_open();
+    ui.set_inspector_open(false);
+    let source_position = runtime.source_position.get();
+    assert!(ui.invoke_edit_shortcut("Right".into(), false, false, false));
+    assert_eq!(
+        runtime.source_position.get(),
+        source_position.checked_add(runtime.frame_duration())?
+    );
+    assert!(ui.invoke_edit_shortcut("Left".into(), false, false, false));
+    assert_eq!(runtime.source_position.get(), source_position);
+    runtime.seek_source_time(&ui, RationalTime::ZERO);
+    runtime.handle("source.step_backward", &ui)?;
+    assert_eq!(runtime.source_position.get(), RationalTime::ZERO);
+    runtime.seek_source(&ui, 1.0);
+    let last_source_frame = runtime.source_position.get();
+    runtime.handle("source.step_forward", &ui)?;
+    assert_eq!(runtime.source_position.get(), last_source_frame);
+    ui.set_inspector_open(inspector_open);
     runtime.seek_source(&ui, 0.4);
     assert_eq!(runtime.playhead.get(), sequence_position);
     runtime.append_source(&ui)?;
@@ -1142,6 +1176,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.source_out.set(RationalTime::ZERO);
     runtime.update_source_labels(&ui);
     assert_eq!(ui.get_source_out_ratio(), 0.0);
+    exercise_reverse_match(&ui, &runtime)?;
     // Media lookup follows source IDs and does not create an editing transaction.
     let lookup_revision = runtime.project.borrow().as_ref().map(Project::revision);
     ui.set_selected_media_index(0);
@@ -1178,10 +1213,40 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_media_filter(2);
     ui.set_program_scope_mode(2);
     ui.set_show_monitor_scope(true);
+    let media_id = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.media.keys().next())
+        .ok_or("missing media for Freeform layout")?
+        .as_uuid()
+        .to_string();
+    {
+        let mut layout = runtime.project_panel.borrow_mut();
+        layout.view = crate::view_preferences::ProjectMediaView::Freeform;
+        layout.thumbnail_size = crate::view_preferences::ThumbnailSize::Large;
+        layout.media_columns = crate::view_preferences::MediaColumns::File;
+        layout
+            .freeform
+            .entry("/".into())
+            .or_default()
+            .insert(media_id.clone(), [24.0, 80.0]);
+        layout
+            .freeform
+            .entry(String::new())
+            .or_default()
+            .insert(media_id, [8.0, 16.0]);
+    }
+    let project_panel = runtime.project_panel.borrow().clone();
     runtime.save_view(&ui)?;
     runtime.handle("view.reset", &ui)?;
+    assert_eq!(
+        *runtime.project_panel.borrow(),
+        crate::view_preferences::ProjectPanelLayout::default()
+    );
     assert_eq!(ui.get_layout_preset(), "Editing");
     runtime.restore_view(&ui);
+    assert_eq!(*runtime.project_panel.borrow(), project_panel);
     assert_eq!(ui.get_layout_preset(), "Assembly");
     assert_eq!(ui.get_inspector_section(), "Source");
     assert_eq!(ui.get_media_sort(), 2);
@@ -1444,11 +1509,60 @@ fn exercise_graphics_panel(
     let browser = ui.get_browser_tab();
     ui.set_browser_tab("Graphics".into());
     window.draw("GRAPHICS")?;
+    runtime.handle("graphics.template_name", ui)?;
+    assert_eq!(ui.get_title_count(), 3);
+    assert_eq!(ui.get_title_text(), "Name\nRole");
+    assert_eq!(ui.get_title_alignment(), "Left");
+    assert!(ui.get_title_background_enabled());
+    edit_multiline_title(ui, runtime, window)?;
+    runtime.handle("graphics.template_location", ui)?;
+    assert_eq!(ui.get_title_count(), 4);
+    assert_eq!(ui.get_title_text(), "Location");
+    assert_eq!(ui.get_title_alignment(), "Right");
+    runtime.apply_history(ui, false)?;
+    runtime.apply_history(ui, false)?;
+    runtime.apply_history(ui, false)?;
+    assert_eq!(ui.get_title_count(), 2);
+
     ui.set_browser_tab(browser);
     runtime.apply_history(ui, false)?;
     assert_eq!(ui.get_title_count(), 1);
+    runtime.show_graphic(ui, 0);
     assert_eq!(ui.get_title_text(), "Edited in Studio");
     runtime.seek_time(ui, before);
+    Ok(())
+}
+
+fn edit_multiline_title(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use egui::{Key, Modifiers};
+
+    window.draw("MULTILINE_TITLE")?;
+    let field = window
+        .probe()
+        .title_text_editor
+        .ok_or("missing title text editor")?;
+    window.click(field.center())?;
+    window.key(Key::A, Modifiers::COMMAND)?;
+    window.type_text("Name")?;
+    window.key(Key::Enter, Modifiers::NONE)?;
+    window.type_text("Team")?;
+    assert_eq!(ui.get_title_text(), "Name\nTeam");
+    runtime.apply_title(ui)?;
+    assert!(
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequences.values().next())
+            .is_some_and(|sequence| sequence
+                .titles
+                .iter()
+                .any(|title| title.text == "Name\nTeam"))
+    );
     Ok(())
 }
 
@@ -1486,6 +1600,53 @@ fn exercise_program_loop(
     Ok(())
 }
 
+fn exercise_reverse_match(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let (media, source, timeline) = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        let sequence = project
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?;
+        let clip = sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .find(|clip| project.clip_hold(clip.id).is_none())
+            .ok_or("missing unheld clip")?;
+        let media = project
+            .media
+            .keys()
+            .position(|id| *id == clip.media_id)
+            .ok_or("missing source")?;
+        (
+            i32::try_from(media)?,
+            clip.source_start,
+            clip.timeline_start,
+        )
+    };
+    ui.set_selected_media_index(media);
+    ui.set_selected_clip_index(-1);
+    ui.set_source_ready(true);
+    runtime.source_position.set(source);
+    let depth = runtime.undo.borrow().len();
+    runtime.handle("source.reverse_match_frame", ui)?;
+    assert_eq!(runtime.playhead.get(), timeline);
+    assert!(ui.get_selected_clip_index() >= 0);
+    assert_eq!(runtime.source_position.get(), source);
+    assert_eq!(runtime.undo.borrow().len(), depth);
+    runtime
+        .source_position
+        .set(prism_timeline::RationalTime::from_integer(1_000_000));
+    assert!(runtime.handle("source.reverse_match_frame", ui).is_err());
+    assert_eq!(runtime.playhead.get(), timeline);
+    Ok(())
+}
+
 fn exercise_project_bins(
     ui: &super::PrismStudio,
     runtime: &super::NativeExportRuntime,
@@ -1519,7 +1680,30 @@ fn exercise_project_bins(
     assert_eq!(reloaded.media_bin(media), Some("Interview/Take 1"));
     assert!(reloaded.media_bins().folders.contains("Interview"));
 
+    let media_key = media.as_uuid().to_string();
+    runtime
+        .project_panel
+        .borrow_mut()
+        .freeform
+        .entry("Interview/Take 1".into())
+        .or_default()
+        .insert(media_key.clone(), [32.0, 48.0]);
+    let position = |path: &str| {
+        runtime
+            .project_panel
+            .borrow()
+            .freeform
+            .get(path)
+            .and_then(|bin| bin.get(&media_key))
+            .copied()
+    };
     runtime.rename_bin(ui, "Interview", "Sessions")?;
+    assert_eq!(position("Sessions/Take 1"), Some([32.0, 48.0]));
+    assert_eq!(position("Interview/Take 1"), None);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(position("Interview/Take 1"), Some([32.0, 48.0]));
+    runtime.apply_history(ui, true)?;
+    assert_eq!(position("Sessions/Take 1"), Some([32.0, 48.0]));
     assert_eq!(runtime.named_bins(), ["Sessions", "Sessions/Take 1"]);
     assert_eq!(
         prism_persistence::load(output)?.media_bin(media),
@@ -1555,5 +1739,60 @@ fn exercise_project_bins(
     ui.set_media_filter(filter);
     ui.set_browser_tab(browser);
     runtime.show_bin(ui, None);
+    Ok(())
+}
+
+fn exercise_transform_section_resets(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    path: &std::path::Path,
+    original: prism_project::ClipTransform,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let stored = || -> Result<_, Box<dyn std::error::Error>> {
+        Ok(prism_persistence::load(path)?
+            .sequences
+            .values()
+            .next()
+            .and_then(|sequence| sequence.tracks[0].clips.first())
+            .ok_or("missing video clip")?
+            .transform)
+    };
+    let defaults = prism_project::ClipTransform::default();
+    for (command, expected) in [
+        (
+            "timeline.reset_motion",
+            prism_project::ClipTransform {
+                opacity: original.opacity,
+                crop_left: original.crop_left,
+                crop_top: original.crop_top,
+                crop_right: original.crop_right,
+                crop_bottom: original.crop_bottom,
+                ..defaults
+            },
+        ),
+        (
+            "timeline.reset_opacity",
+            prism_project::ClipTransform {
+                opacity: defaults.opacity,
+                ..original
+            },
+        ),
+        (
+            "timeline.reset_crop",
+            prism_project::ClipTransform {
+                crop_left: defaults.crop_left,
+                crop_top: defaults.crop_top,
+                crop_right: defaults.crop_right,
+                crop_bottom: defaults.crop_bottom,
+                ..original
+            },
+        ),
+    ] {
+        ui.set_selected_clip_index(0);
+        runtime.handle(command, ui)?;
+        assert_eq!(stored()?, expected, "{command}");
+        runtime.apply_history(ui, false)?;
+        assert_eq!(stored()?, original);
+    }
     Ok(())
 }

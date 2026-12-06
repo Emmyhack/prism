@@ -400,8 +400,13 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
     assert_eq!(pixel(&image, 720.0, 200.0), theme::GUTTER);
     assert_eq!(pixel(&image, 360.0, 200.0), theme::WELL);
 
-    click(&mut screen, &studio, 258.0, 356.0)?;
+    click(&mut screen, &studio, 228.0, 356.0)?;
     assert_eq!(commands.borrow().as_slice(), ["source.mark_in"]);
+    click(&mut screen, &studio, 388.0, 356.0)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("source.step_forward")
+    );
     click(&mut screen, &studio, 360.75, 331.0)?;
     assert!(
         seeks
@@ -421,6 +426,20 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
     assert!(studio.ui.get_inspector_open());
     assert_eq!(studio.ui.get_inspector_tab().as_str(), "Properties");
     assert_eq!(studio.ui.get_focused_panel().as_str(), "upper");
+
+    studio.ui.set_has_project(true);
+    settle(&mut screen, &studio, 2)?;
+    let edits = studio.probe.borrow().timeline_source_edits.clone();
+    assert_eq!(edits.len(), 2);
+    for button in edits {
+        let center = button.center();
+        click(&mut screen, &studio, center.x, center.y - MENU)?;
+    }
+    assert_eq!(
+        &commands.borrow()[2..],
+        ["source.insert", "source.overwrite"]
+    );
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "timeline");
     Ok(())
 }
 
@@ -463,7 +482,7 @@ fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult 
     click(&mut screen, &studio, 695.0, 195.0)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
-        Some("timeline.reset_transform")
+        Some("timeline.reset_motion")
     );
 
     // The Title section tab.
@@ -942,6 +961,75 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
         commands.borrow().last().map(String::as_str),
         Some("effect.apply.0")
     );
+    apply_audio_effect_from_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.apply.100")
+    );
+    apply_dissolve_from_effects_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("timeline.toggle_dissolve")
+    );
+    apply_preset_from_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.preset.open")
+    );
+    Ok(())
+}
+
+fn apply_preset_from_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    let presets = studio
+        .probe
+        .borrow()
+        .effect_presets_tab
+        .ok_or("missing Presets tab")?
+        .center();
+    click(screen, studio, presets.x, presets.y - MENU)?;
+    let apply = studio
+        .probe
+        .borrow()
+        .effect_preset_apply
+        .ok_or("missing Apply Preset")?
+        .center();
+    click(screen, studio, apply.x, apply.y - MENU)?;
+    Ok(())
+}
+
+fn apply_audio_effect_from_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    let tab = studio
+        .probe
+        .borrow()
+        .audio_effects_tab
+        .ok_or("missing audio effects tab")?
+        .center();
+    click(screen, studio, tab.x, tab.y - MENU)?;
+    assert_eq!(studio.ui.get_selected_effect(), -1);
+    // The audio row occupies the same slot as the earlier video effect.
+    settle(screen, studio, 40)?;
+    click(screen, studio, 150.0, 491.0)?;
+    click(screen, studio, 150.0, 491.0)?;
+    assert_eq!(studio.ui.get_selected_effect(), 100);
+    Ok(())
+}
+
+fn apply_dissolve_from_effects_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    studio.ui.set_selected_has_next(true);
+    let tab = studio
+        .probe
+        .borrow()
+        .video_transitions_tab
+        .ok_or("missing transitions tab")?
+        .center();
+    click(screen, studio, tab.x, tab.y - MENU)?;
+    let apply = studio
+        .probe
+        .borrow()
+        .dissolve_apply
+        .ok_or("missing dissolve action")?
+        .center();
+    click(screen, studio, apply.x, apply.y - MENU)?;
     Ok(())
 }
 
@@ -1082,6 +1170,27 @@ fn the_timeline_selects_moves_and_drops_with_real_pointer_gestures() -> TestResu
     settle(&mut screen, &studio, 2)?;
     drag(&mut screen, &studio, (150.0, 491.0), (800.0, 475.0))?;
     assert_eq!(commands.borrow().as_slice(), ["effect.drop.0.0"]);
+    let tab = studio
+        .probe
+        .borrow()
+        .effect_presets_tab
+        .ok_or("missing Presets tab")?
+        .center();
+    click(&mut screen, &studio, tab.x, tab.y - MENU)?;
+    let preset = studio
+        .probe
+        .borrow()
+        .video_preset_row
+        .ok_or("missing video preset")?
+        .center();
+    let from = (preset.x, preset.y - MENU);
+    drag(&mut screen, &studio, from, (800.0, 514.0))?;
+    assert_eq!(commands.borrow().as_slice(), ["effect.drop.0.0"]);
+    drag(&mut screen, &studio, from, (800.0, 475.0))?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.preset.drop.0.contrast_mono")
+    );
     Ok(())
 }
 
@@ -1159,6 +1268,7 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);
     studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_has_project(true);
     studio.ui.set_browser_tab("Text".into());
     let item = |kind: &str, text: &str, timecode: &str| crate::native_ui::TextItem {
         kind: kind.into(),
@@ -1177,6 +1287,65 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
     click(&mut screen, &studio, 150.0, 409.0 + 70.0 + 30.0 + 15.0)?;
     assert_eq!(studio.ui.get_selected_text(), 1);
     assert_eq!(commands.borrow().as_slice(), ["text.select"]);
+    settle(&mut screen, &studio, 2)?;
+    let (editor, apply) = studio
+        .probe
+        .borrow()
+        .text_editor
+        .ok_or("missing Text editor")?;
+    click(
+        &mut screen,
+        &studio,
+        editor.left() + 8.0,
+        editor.top() + 8.0 - MENU,
+    )?;
+    screen.frame(
+        vec![
+            egui::Event::Text("First".into()),
+            key(egui::Key::Enter),
+            egui::Event::Text("Second".into()),
+        ],
+        |ui| studio.draw(ui),
+    )?;
+    assert_eq!(studio.ui.get_text_edit().as_str(), "First\nSecond");
+    assert_eq!(commands.borrow().as_slice(), ["text.select"]);
+    click(
+        &mut screen,
+        &studio,
+        apply.center().x,
+        apply.center().y - MENU,
+    )?;
+    assert_eq!(commands.borrow().as_slice(), ["text.select", "text.apply"]);
+    let import = studio
+        .probe
+        .borrow()
+        .text_import
+        .ok_or("missing Import Transcript")?;
+    click(
+        &mut screen,
+        &studio,
+        import.center().x,
+        import.center().y - MENU,
+    )?;
+    assert_eq!(
+        commands.borrow().as_slice(),
+        ["text.select", "text.apply", "caption.import_captions"]
+    );
+    let mark = studio
+        .probe
+        .borrow()
+        .text_mark_range
+        .ok_or("missing Mark Range")?;
+    click(
+        &mut screen,
+        &studio,
+        mark.center().x,
+        mark.center().y - MENU,
+    )?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("text.mark_range")
+    );
     Ok(())
 }
 
