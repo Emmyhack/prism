@@ -1282,6 +1282,21 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
         commands.borrow().as_slice(),
         ["text.select", "text.apply", "caption.import_captions"]
     );
+    let mark = studio
+        .probe
+        .borrow()
+        .text_mark_range
+        .ok_or("missing Mark Range")?;
+    click(
+        &mut screen,
+        &studio,
+        mark.center().x,
+        mark.center().y - MENU,
+    )?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("text.mark_range")
+    );
     Ok(())
 }
 

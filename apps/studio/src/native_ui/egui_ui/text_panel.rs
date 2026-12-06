@@ -69,24 +69,26 @@ impl Studio {
     }
 
     fn text_footer(&self, ui: &mut Ui, footer: Rect) {
-        let items = self.ui.get_text_items();
-        let titles = items
-            .iter()
-            .filter(|item| item.kind.as_str() == "Title")
-            .count();
         let painter = ui.painter();
         painter.hline(
             footer.x_range(),
             footer.top() - 0.5,
             Stroke::new(1.0, theme::DIVIDER),
         );
-        painter.text(
-            pos2(footer.left() + 8.0, footer.center().y),
-            Align2::LEFT_CENTER,
-            format!("{titles} titles · {} captions", items.row_count() - titles),
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
+        if footer.width() >= 360.0 {
+            let items = self.ui.get_text_items();
+            let titles = items
+                .iter()
+                .filter(|item| item.kind.as_str() == "Title")
+                .count();
+            painter.text(
+                pos2(footer.left() + 8.0, footer.center().y),
+                Align2::LEFT_CENTER,
+                format!("{titles} titles · {} captions", items.row_count() - titles),
+                theme::font(11.0),
+                theme::TEXT_DIM,
+            );
+        }
         let bounds = Rect::from_center_size(
             pos2(footer.right() - 72.0, footer.center().y),
             vec2(136.0, 26.0),
@@ -98,6 +100,21 @@ impl Studio {
         #[cfg(test)]
         {
             self.probe.borrow_mut().text_import = Some(import.rect);
+        }
+        let mark_bounds = Rect::from_min_size(
+            pos2(bounds.left() - 98.0, bounds.top()),
+            vec2(94.0, bounds.height()),
+        );
+        let mark = Action::new("Mark Range")
+            .enabled(self.ui.get_selected_text() >= 0)
+            .hint("Set sequence In and Out to the selected caption or title")
+            .show_at(ui, &self.icons, mark_bounds);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().text_mark_range = Some(mark.rect);
+        }
+        if mark.clicked() {
+            self.ui.invoke_command_invoked("text.mark_range".into());
         }
         if import.clicked() {
             self.ui
