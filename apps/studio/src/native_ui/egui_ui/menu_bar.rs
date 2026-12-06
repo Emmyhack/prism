@@ -400,6 +400,11 @@ impl Studio {
             item("Play Forward", clips, C("playback.forward")),
             item(source, self.ui.get_source_ready(), C("source.play_pause")),
             item(
+                "Reverse Match Frame",
+                self.ui.get_source_ready(),
+                C("source.reverse_match_frame"),
+            ),
+            item(
                 "Export Source Frame",
                 self.ui.get_has_source_frame(),
                 C("source.export_frame"),

@@ -366,6 +366,7 @@ impl NativeExportRuntime {
                 self.match_frame(ui)
             }
             "source.match_frame" => self.match_frame(ui),
+            "source.reverse_match_frame" => self.reverse_match_frame(ui),
             "source.export_frame" => self.export_source_frame(ui),
             "source.step_backward" | "source.step_forward" => {
                 self.step_source(ui, command == "source.step_forward")

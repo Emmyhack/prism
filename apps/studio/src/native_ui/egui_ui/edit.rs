@@ -256,12 +256,23 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        if ui
-            .interact(well, ui.id().with("source-well"), Sense::click())
-            .clicked()
-        {
+        let source = ui.interact(well, ui.id().with("source-well"), Sense::click());
+        if source.clicked() {
             self.ui.set_focused_panel("upper".into());
         }
+        source.context_menu(|ui| {
+            if ui
+                .add_enabled(
+                    self.ui.get_source_ready(),
+                    egui::Button::new("Reverse Match Frame"),
+                )
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked("source.reverse_match_frame".into());
+                ui.close();
+            }
+        });
         painter.text(
             pos2(times.left() + 10.0, times.center().y),
             Align2::LEFT_CENTER,

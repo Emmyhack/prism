@@ -1176,6 +1176,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     runtime.source_out.set(RationalTime::ZERO);
     runtime.update_source_labels(&ui);
     assert_eq!(ui.get_source_out_ratio(), 0.0);
+    exercise_reverse_match(&ui, &runtime)?;
     // Media lookup follows source IDs and does not create an editing transaction.
     let lookup_revision = runtime.project.borrow().as_ref().map(Project::revision);
     ui.set_selected_media_index(0);
@@ -1596,6 +1597,53 @@ fn exercise_program_loop(
     runtime.sequence_in.set(old_in);
     runtime.sequence_out.set(old_out);
     runtime.seek_time(ui, before);
+    Ok(())
+}
+
+fn exercise_reverse_match(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let (media, source, timeline) = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        let sequence = project
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?;
+        let clip = sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .find(|clip| project.clip_hold(clip.id).is_none())
+            .ok_or("missing unheld clip")?;
+        let media = project
+            .media
+            .keys()
+            .position(|id| *id == clip.media_id)
+            .ok_or("missing source")?;
+        (
+            i32::try_from(media)?,
+            clip.source_start,
+            clip.timeline_start,
+        )
+    };
+    ui.set_selected_media_index(media);
+    ui.set_selected_clip_index(-1);
+    ui.set_source_ready(true);
+    runtime.source_position.set(source);
+    let depth = runtime.undo.borrow().len();
+    runtime.handle("source.reverse_match_frame", ui)?;
+    assert_eq!(runtime.playhead.get(), timeline);
+    assert!(ui.get_selected_clip_index() >= 0);
+    assert_eq!(runtime.source_position.get(), source);
+    assert_eq!(runtime.undo.borrow().len(), depth);
+    runtime
+        .source_position
+        .set(prism_timeline::RationalTime::from_integer(1_000_000));
+    assert!(runtime.handle("source.reverse_match_frame", ui).is_err());
+    assert_eq!(runtime.playhead.get(), timeline);
     Ok(())
 }
 

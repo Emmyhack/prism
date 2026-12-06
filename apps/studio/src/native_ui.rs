@@ -1397,6 +1397,7 @@ mod sequence_marks;
 mod sequence_settings;
 mod shuttle;
 mod source_bounds;
+mod source_match;
 mod source_playback;
 mod timeline_keyframes;
 mod track_edit;

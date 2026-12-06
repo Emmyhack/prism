@@ -51,7 +51,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | J/K/L shuttle, reverse and variable speed | Partial | J plays backward (picture only), K stops, L plays forward, Space toggles; faster shuttle speeds not built and Studio says so. |
 | Frame and edit navigation | Partial | Native frame/edit/start/end commands; targeted-track and full modifier semantics pending. |
 | Program Match Frame | Available | F chooses visible video beneath playhead, resolves source offset and rejects gaps. |
-| Reverse Match Frame, match across sequences | Missing | Locate all occurrences with clear sequence/instance choice. |
+| Reverse Match Frame, match across sequences | Partial | Reverse Match Frame cycles through matching occurrences of the current Source time in the active sequence. Matching across sequences remains open. |
 | Precision trim and trim monitor | Partial | Frame-based trim/slip/slide/roll controls; dedicated two-up trim playback/looping pending. |
 | Speed/duration, reverse, frame hold and time remapping | Partial | Clip speed 10–1000% via Clip › Speed/Duration (with ripple) and the Rate Stretch tool; Clip › Reverse (a cached reversed render, picture and sound); Clip › Frame Hold (add, insert segment, hold first/last/playhead frame); each kept by preview, playback, export and scripting. Time remapping (variable speed within a clip) not built; dissolves touching a held clip are refused at export. |
 | Multiple open sequences, nesting and subsequences | Partial | Project supports sequence records; full native active-sequence/nesting workflow pending. |
