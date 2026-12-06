@@ -92,6 +92,18 @@ pub(super) fn exercise(
     assert!(runtime.export_srt_to(ui, sequence_id, &exported).is_err());
     runtime.handle("caption.toggle_program", ui)?;
 
+    let transcript = folder.join("transcript.vtt");
+    std::fs::write(
+        &transcript,
+        "WEBVTT\n\n00:00.100 --> 00:00.400\n<v Ada>Transcript\nSecond line\n",
+    )?;
+    let before = runtime.undo.borrow().len();
+    runtime.import_captions_from(ui, sequence_id, &transcript)?;
+    assert_eq!(runtime.undo.borrow().len(), before + 1);
+    assert_eq!(captions(runtime)[0].2, "Ada: Transcript\nSecond line");
+    runtime.apply_history(ui, false)?;
+    assert_eq!(captions(runtime)[0].2, "Hello there\nSecond line");
+
     // Importing an SRT file replaces the captions in one step.
     let imported = folder.join("import.srt");
     std::fs::write(
@@ -99,7 +111,7 @@ pub(super) fn exercise(
         "1\n00:00:00,100 --> 00:00:00,400\nOne\n\n2\n00:00:00,500 --> 00:00:00,900\nTwo\nlines\n",
     )?;
     let before = runtime.undo.borrow().len();
-    runtime.import_srt_from(ui, sequence_id, &imported)?;
+    runtime.import_captions_from(ui, sequence_id, &imported)?;
     assert_eq!(ui.get_feedback(), "Imported 2 captions, replacing 1");
     assert_eq!(runtime.undo.borrow().len(), before + 1);
     let texts: Vec<String> = captions(runtime).into_iter().map(|c| c.2).collect();

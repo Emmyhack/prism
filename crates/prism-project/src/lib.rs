@@ -31,7 +31,7 @@ pub use media_bins::{MediaBins, valid_bin_path};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 pub use source_markers::SourceMarker;
-pub use srt::{SrtError, read_srt, write_srt};
+pub use srt::{SrtError, read_srt, read_webvtt, write_srt};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{

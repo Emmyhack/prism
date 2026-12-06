@@ -97,7 +97,7 @@ impl NativeExportRuntime {
                 "Delete caption",
                 "Caption deleted",
             ),
-            "caption.import_srt" => return self.import_srt(ui, sequence_id),
+            "caption.import_captions" => return self.import_captions(ui, sequence_id),
             "caption.export_srt" => return self.export_srt(ui, sequence_id),
             _ => return Err("Unknown caption action".to_owned()),
         };
@@ -256,20 +256,20 @@ impl NativeExportRuntime {
         })
     }
 
-    /// Replaces the sequence's captions with an SRT file's, in one step.
-    fn import_srt(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
+    /// Replaces the sequence's captions with the cues from a timed caption file, in one step.
+    fn import_captions(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Import Captions")
-            .add_filter("SubRip captions", &["srt"])
+            .add_filter("Timed captions or transcript", &["srt", "vtt"])
             .pick_file()
         else {
             return Ok(());
         };
-        self.import_srt_from(ui, sequence_id, &path)
+        self.import_captions_from(ui, sequence_id, &path)
     }
 
     /// Imports `path`; the file dialog is separate so tests can call this.
-    pub(super) fn import_srt_from(
+    pub(super) fn import_captions_from(
         &self,
         ui: &PrismStudio,
         sequence_id: SequenceId,
@@ -277,8 +277,18 @@ impl NativeExportRuntime {
     ) -> Result<(), String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-        let captions = read_srt(&text)
-            .map_err(|error| format!("{} is not valid SRT: {error}", path.display()))?;
+        let webvtt = path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("vtt"));
+        let captions = if webvtt {
+            prism_project::read_webvtt(&text)
+        } else {
+            read_srt(&text)
+        }
+        .map_err(|error| format!("Could not import {}: {error}", path.display()))?;
+        if captions.is_empty() {
+            return Err(format!("{} has no captions to import", path.display()));
+        }
         let (count, replaced) = (
             captions.len(),
             self.project

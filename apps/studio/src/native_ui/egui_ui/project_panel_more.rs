@@ -213,7 +213,7 @@ impl Studio {
         let mut right = footer.right() - 4.0;
         for (width, label, command, on) in [
             (96.0, "Export SRT…", "caption.export_srt", has_captions),
-            (96.0, "Import SRT…", "caption.import_srt", enabled),
+            (96.0, "Import…", "caption.import_captions", enabled),
             (52.0, "Add", "caption.add", enabled),
         ] {
             right -= width;
