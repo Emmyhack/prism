@@ -18,6 +18,7 @@ enum EffectCategory {
     Video,
     Audio,
     Transitions,
+    Presets,
 }
 
 impl EffectCategory {
@@ -27,7 +28,7 @@ impl EffectCategory {
         match self {
             Self::Video => index >= 0 && !audio,
             Self::Audio => audio,
-            Self::Transitions => false,
+            Self::Transitions | Self::Presets => false,
         }
     }
 }
@@ -355,6 +356,11 @@ impl Studio {
             pos2(body.left(), title.bottom()),
             pos2(body.right(), footer.top() - 1.0),
         );
+        let category = self.effect_category(ui, title);
+        if category == EffectCategory::Presets {
+            self.effect_preset_buttons(ui, list);
+            return;
+        }
         let mut query = self.ui.get_effect_query().to_string();
         let mut search = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink(6.0)));
         field(
@@ -370,7 +376,6 @@ impl Studio {
             self.ui.set_selected_effect(-1);
             self.ui.invoke_effect_search(query.as_str().into());
         }
-        let category = self.effect_category(ui, title);
         if category == EffectCategory::Transitions {
             self.transition_catalog(ui, list, &query);
             return;
@@ -383,7 +388,6 @@ impl Studio {
             footer.top() - 0.5,
             Stroke::new(1.0, theme::DIVIDER),
         );
-        self.effect_preset_buttons(ui, footer);
         let apply = Rect::from_min_size(
             pos2(footer.right() - 66.0, footer.top() + 2.0),
             vec2(64.0, 28.0),
@@ -410,12 +414,16 @@ impl Studio {
                 .max_rect(rect.shrink2(vec2(6.0, 0.0)))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
-                for (label, kind) in [
-                    ("Video Effects", EffectCategory::Video),
-                    ("Audio Effects", EffectCategory::Audio),
-                    ("Transitions", EffectCategory::Transitions),
+                let compact = rect.width() < 310.0;
+                for (label, short, kind) in [
+                    ("Video Effects", "Video", EffectCategory::Video),
+                    ("Audio Effects", "Audio", EffectCategory::Audio),
+                    ("Transitions", "Transitions", EffectCategory::Transitions),
+                    ("Presets", "Presets", EffectCategory::Presets),
                 ] {
-                    let tab = ui.selectable_label(kind == category, label);
+                    let tab = ui
+                        .selectable_label(kind == category, if compact { short } else { label })
+                        .on_hover_text(label);
                     #[cfg(test)]
                     match kind {
                         EffectCategory::Video => {}
@@ -424,6 +432,9 @@ impl Studio {
                         }
                         EffectCategory::Transitions => {
                             self.probe.borrow_mut().video_transitions_tab = Some(tab.rect);
+                        }
+                        EffectCategory::Presets => {
+                            self.probe.borrow_mut().effect_presets_tab = Some(tab.rect);
                         }
                     }
                     if tab.clicked() && kind != category {
@@ -522,34 +533,27 @@ impl Studio {
         }
     }
 
-    fn effect_preset_buttons(&self, ui: &mut Ui, footer: Rect) {
-        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
-            footer.min + vec2(6.0, 2.0),
-            footer.max - vec2(68.0, 0.0),
-        )));
-        let width = (row.available_width() - row.spacing().item_spacing.x) / 2.0;
-        row.horizontal(|ui| {
-            if Action::new("Save Preset…")
-                .size(width, 28.0)
-                .quiet()
-                .hint("Save the selected clip’s effect stack to a preset file")
-                .enabled(self.ui.get_clip_effects().row_count() > 0)
-                .show(ui, &self.icons)
-                .clicked()
-            {
-                self.ui.invoke_command_invoked("effect.preset.save".into());
-            }
-            if Action::new("Apply Preset…")
-                .size(width, 28.0)
-                .quiet()
-                .hint("Add effects from a preset file to the selected clips of the matching kind")
-                .enabled(self.ui.get_has_project())
-                .show(ui, &self.icons)
-                .clicked()
-            {
-                self.ui.invoke_command_invoked("effect.preset.open".into());
-            }
-        });
+    fn effect_preset_buttons(&self, ui: &mut Ui, list: Rect) {
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
+        let apply = Action::new("Apply Preset…")
+            .primary()
+            .hint("Add effects from a preset file to the selected clips of the matching kind")
+            .enabled(self.ui.get_has_project())
+            .show(&mut rows, &self.icons);
+        if apply.clicked() {
+            self.ui.invoke_command_invoked("effect.preset.open".into());
+        }
+        let save = Action::new("Save Preset…")
+            .hint("Save the selected clip’s effect stack to a preset file")
+            .enabled(self.ui.get_clip_effects().row_count() > 0)
+            .show(&mut rows, &self.icons);
+        if save.clicked() {
+            self.ui.invoke_command_invoked("effect.preset.save".into());
+        }
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().effect_preset_apply = Some(apply.rect);
+        }
     }
 
     fn effect_catalog_rows(&self, ui: &mut Ui, list: Rect, category: EffectCategory) {

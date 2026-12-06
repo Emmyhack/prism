@@ -33,6 +33,10 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(super) dissolve_apply: Option<Rect>,
     #[cfg(test)]
+    pub(super) effect_presets_tab: Option<Rect>,
+    #[cfg(test)]
+    pub(super) effect_preset_apply: Option<Rect>,
+    #[cfg(test)]
     pub(in crate::native_ui) caption_text_editor: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) title_text_editor: Option<Rect>,

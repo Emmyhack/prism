@@ -971,6 +971,29 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
         commands.borrow().last().map(String::as_str),
         Some("timeline.toggle_dissolve")
     );
+    apply_preset_from_browser(&mut screen, &studio)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.preset.open")
+    );
+    Ok(())
+}
+
+fn apply_preset_from_browser(screen: &mut Offscreen, studio: &Studio) -> TestResult {
+    let presets = studio
+        .probe
+        .borrow()
+        .effect_presets_tab
+        .ok_or("missing Presets tab")?
+        .center();
+    click(screen, studio, presets.x, presets.y - MENU)?;
+    let apply = studio
+        .probe
+        .borrow()
+        .effect_preset_apply
+        .ok_or("missing Apply Preset")?
+        .center();
+    click(screen, studio, apply.x, apply.y - MENU)?;
     Ok(())
 }
 
