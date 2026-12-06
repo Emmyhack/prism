@@ -1,4 +1,5 @@
 // Runtime editing methods.
+use super::runtime::StudioUndo;
 use super::*;
 
 impl NativeExportRuntime {
@@ -280,7 +281,7 @@ impl NativeExportRuntime {
             self.queue_autosave(ui, project);
         }
         let mut undo = self.undo.borrow_mut();
-        undo.push(outcome.undo);
+        undo.push(outcome.undo.into());
         if undo.len() > 50 {
             undo.remove(0);
         }
@@ -1392,11 +1393,11 @@ impl NativeExportRuntime {
         let items = undo
             .iter()
             .map(|record| HistoryItem {
-                label: record.label().into(),
+                label: record.project.label().into(),
                 applied: true,
             })
             .chain(redo.iter().rev().map(|record| HistoryItem {
-                label: record.label().into(),
+                label: record.project.label().into(),
                 applied: false,
             }))
             .collect::<Vec<_>>();
@@ -1423,15 +1424,28 @@ impl NativeExportRuntime {
             .borrow_mut()
             .pop()
             .ok_or_else(|| "No edit available".to_owned())?;
-        let label = record.label().to_owned();
-        let inverse = record.apply(&mut updated).map_err(|e| e.to_string())?;
+        let StudioUndo {
+            project,
+            bin_rename,
+        } = record;
+        let label = project.label().to_owned();
+        let inverse = project.apply(&mut updated).map_err(|e| e.to_string())?;
         if let Err(error) = prism_persistence::save_atomic(&updated, &path) {
             // Restore the history entry if disk persistence failed.
             let restored = inverse.apply(&mut updated).map_err(|e| e.to_string())?;
-            from.borrow_mut().push(restored);
+            from.borrow_mut().push(StudioUndo {
+                project: restored,
+                bin_rename,
+            });
             return Err(error.to_string());
         }
-        to.borrow_mut().push(inverse);
+        if let Some((old, new)) = &bin_rename {
+            self.rename_freeform_bin(old, new);
+        }
+        to.borrow_mut().push(StudioUndo {
+            project: inverse,
+            bin_rename: bin_rename.map(|(old, new)| (new, old)),
+        });
         if self.playing.get() {
             self.refresh_playback_mix(ui, &updated);
         }

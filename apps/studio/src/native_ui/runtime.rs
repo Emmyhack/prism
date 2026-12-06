@@ -1,6 +1,21 @@
 use super::*;
 use crate::view_preferences::ProjectPanelLayout;
 
+pub(super) struct StudioUndo {
+    pub(super) project: UndoRecord,
+    /// Path change to apply to the workspace when this record is used.
+    pub(super) bin_rename: Option<(String, String)>,
+}
+
+impl From<UndoRecord> for StudioUndo {
+    fn from(project: UndoRecord) -> Self {
+        Self {
+            project,
+            bin_rename: None,
+        }
+    }
+}
+
 pub(super) struct NativeExportRuntime {
     pub(super) project: RefCell<Option<Project>>,
     pub(super) project_path: RefCell<Option<PathBuf>>,
@@ -23,8 +38,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) source_duration: Cell<RationalTime>,
     pub(super) source_in: Cell<RationalTime>,
     pub(super) source_out: Cell<RationalTime>,
-    pub(super) undo: RefCell<Vec<UndoRecord>>,
-    pub(super) redo: RefCell<Vec<UndoRecord>>,
+    pub(super) undo: RefCell<Vec<StudioUndo>>,
+    pub(super) redo: RefCell<Vec<StudioUndo>>,
     pub(super) thumbnail_preview: PreviewWorker,
     pub(super) thumbnail_queue: RefCell<VecDeque<(usize, PathBuf)>>,
     pub(super) thumbnail_current: Cell<Option<usize>>,
@@ -855,7 +870,9 @@ impl NativeExportRuntime {
         *self.project.borrow_mut() = Some(project);
         self.set_project_path(ui, project_path);
         self.reset_view(ui);
-        self.undo.borrow_mut().extend(import_history);
+        self.undo
+            .borrow_mut()
+            .extend(import_history.into_iter().map(StudioUndo::from));
         self.update_history(ui);
         Ok(())
     }

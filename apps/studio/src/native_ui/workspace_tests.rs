@@ -1612,7 +1612,30 @@ fn exercise_project_bins(
     assert_eq!(reloaded.media_bin(media), Some("Interview/Take 1"));
     assert!(reloaded.media_bins().folders.contains("Interview"));
 
+    let media_key = media.as_uuid().to_string();
+    runtime
+        .project_panel
+        .borrow_mut()
+        .freeform
+        .entry("Interview/Take 1".into())
+        .or_default()
+        .insert(media_key.clone(), [32.0, 48.0]);
+    let position = |path: &str| {
+        runtime
+            .project_panel
+            .borrow()
+            .freeform
+            .get(path)
+            .and_then(|bin| bin.get(&media_key))
+            .copied()
+    };
     runtime.rename_bin(ui, "Interview", "Sessions")?;
+    assert_eq!(position("Sessions/Take 1"), Some([32.0, 48.0]));
+    assert_eq!(position("Interview/Take 1"), None);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(position("Interview/Take 1"), Some([32.0, 48.0]));
+    runtime.apply_history(ui, true)?;
+    assert_eq!(position("Sessions/Take 1"), Some([32.0, 48.0]));
     assert_eq!(runtime.named_bins(), ["Sessions", "Sessions/Take 1"]);
     assert_eq!(
         prism_persistence::load(output)?.media_bin(media),
