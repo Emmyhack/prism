@@ -4,6 +4,7 @@ use super::project_panel::{column_header, list_frame, list_row, list_row_sensing
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::native_ui::effects_ui::effect_search_matches;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -438,10 +439,9 @@ impl Studio {
 
     fn transition_catalog(&self, ui: &mut Ui, list: Rect, query: &str) {
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
-        let query = query.trim().to_lowercase();
-        let video = "video cross dissolve".contains(&query);
-        let fade_in = "audio fade in".contains(&query);
-        let fade_out = "audio fade out".contains(&query);
+        let video = effect_search_matches(query, "Video Transitions", "Cross Dissolve", "");
+        let fade_in = effect_search_matches(query, "Audio Transitions", "Fade In", "");
+        let fade_out = effect_search_matches(query, "Audio Transitions", "Fade Out", "");
         if !(video || fade_in || fade_out) {
             empty_state(
                 &rows,
