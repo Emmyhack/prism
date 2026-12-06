@@ -4,6 +4,7 @@ use super::project_panel::{column_header, list_frame, list_row, list_row_sensing
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::native_ui::effect_presets::BUILT_IN_PRESETS;
 use crate::native_ui::effects_ui::effect_search_matches;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -357,17 +358,17 @@ impl Studio {
             pos2(body.right(), footer.top() - 1.0),
         );
         let category = self.effect_category(ui, title);
-        if category == EffectCategory::Presets {
-            self.effect_preset_buttons(ui, list);
-            return;
-        }
         let mut query = self.ui.get_effect_query().to_string();
         let mut search = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink(6.0)));
         field(
             &mut search,
             &self.icons,
             &mut query,
-            "Search effects and transitions",
+            if category == EffectCategory::Presets {
+                "Search presets"
+            } else {
+                "Search effects and transitions"
+            },
             true,
             bar.width() - 12.0,
         );
@@ -375,6 +376,10 @@ impl Studio {
             self.ui.set_effect_query(query.clone().into());
             self.ui.set_selected_effect(-1);
             self.ui.invoke_effect_search(query.as_str().into());
+        }
+        if category == EffectCategory::Presets {
+            self.effect_preset_buttons(ui, list, &query);
+            return;
         }
         if category == EffectCategory::Transitions {
             self.transition_catalog(ui, list, &query);
@@ -533,8 +538,21 @@ impl Studio {
         }
     }
 
-    fn effect_preset_buttons(&self, ui: &mut Ui, list: Rect) {
+    fn effect_preset_buttons(&self, ui: &mut Ui, list: Rect, query: &str) {
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
+        for preset in BUILT_IN_PRESETS {
+            if effect_search_matches(query, "Presets", preset.name, preset.detail)
+                && Action::new(preset.name)
+                    .hint(preset.detail)
+                    .enabled(self.ui.get_selected_clip_index() >= 0)
+                    .show(&mut rows, &self.icons)
+                    .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked(format!("effect.preset.builtin.{}", preset.id).into());
+            }
+        }
+        rows.separator();
         let apply = Action::new("Apply Preset…")
             .primary()
             .hint("Add effects from a preset file to the selected clips of the matching kind")

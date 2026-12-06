@@ -285,6 +285,9 @@ impl NativeExportRuntime {
             "effect.preset.open" => return self.open_effect_preset(ui),
             _ => {}
         }
+        if let Some(id) = command.strip_prefix("effect.preset.builtin.") {
+            return self.apply_builtin_effect_preset(ui, id);
+        }
         let (action, index) = command
             .strip_prefix("effect.")
             .and_then(|rest| rest.rsplit_once('.'))

@@ -105,6 +105,15 @@ pub(super) fn exercise(
 
     effect_keyframes(ui, runtime);
 
+    let before_preset = runtime.undo.borrow().len();
+    let before_stack = stack(runtime);
+    ui.set_selected_clip_index(0);
+    runtime.handle("effect.preset.builtin.contrast_mono", ui)?;
+    assert_eq!(runtime.undo.borrow().len(), before_preset + 1);
+    assert!(names(runtime).ends_with(&["Black & White", "Basic Colour"]));
+    runtime.apply_history(ui, false)?;
+    assert_eq!(stack(runtime), before_stack);
+
     // With no clip selected, nothing is applied (audio clips are refused by
     // the engine; see prism-commands effect tests).
     ui.set_selected_clip_index(-1);
@@ -360,8 +369,7 @@ pub(super) fn audio_effects(
         "{}",
         ui.get_feedback()
     );
-    run(ui, "effect.apply.100");
-    run(ui, "effect.apply.102");
+    runtime.handle("effect.preset.builtin.dialogue_cleanup", ui)?;
     assert_eq!(stack(runtime).len(), 2, "{}", ui.get_feedback());
     assert_eq!(
         ui.get_clip_effects()
@@ -404,7 +412,7 @@ pub(super) fn audio_effects(
     run(ui, "effect.remove.1");
     assert!(keys().is_empty());
     assert_eq!(stack(runtime).len(), 1);
-    assert_eq!(runtime.undo.borrow().len(), depth + 7);
+    assert_eq!(runtime.undo.borrow().len(), depth + 6);
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
     }
