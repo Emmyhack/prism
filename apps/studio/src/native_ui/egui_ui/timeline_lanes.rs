@@ -694,16 +694,12 @@ Drag to move",
     }
 
     fn effect_drop(&self, ui: &mut Ui, rect: Rect, index: i32, clip: &TimelineClipItem) {
-        // Audio effects (catalog indexes from 100) go on audio clips, video
-        // effects on video clips.
         let Some(effect) =
             egui::DragAndDrop::payload::<super::project_panel_more::EffectDrag>(ui.ctx())
         else {
             return;
         };
-        let audio_effect = usize::try_from(effect.index)
-            .is_ok_and(|index| index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET);
-        if clip.audio != audio_effect {
+        if clip.audio != effect.is_audio() {
             return;
         }
         let response = ui.interact(rect, ui.id().with(("effect-drop", index)), Sense::hover());
@@ -722,7 +718,7 @@ Drag to move",
             response.dnd_release_payload::<super::project_panel_more::EffectDrag>()
         {
             self.ui
-                .invoke_command_invoked(format!("effect.drop.{index}.{}", effect.index).into());
+                .invoke_command_invoked(effect.drop_command(index).into());
         }
     }
 

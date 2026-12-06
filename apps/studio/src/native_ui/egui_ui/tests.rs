@@ -1170,6 +1170,27 @@ fn the_timeline_selects_moves_and_drops_with_real_pointer_gestures() -> TestResu
     settle(&mut screen, &studio, 2)?;
     drag(&mut screen, &studio, (150.0, 491.0), (800.0, 475.0))?;
     assert_eq!(commands.borrow().as_slice(), ["effect.drop.0.0"]);
+    let tab = studio
+        .probe
+        .borrow()
+        .effect_presets_tab
+        .ok_or("missing Presets tab")?
+        .center();
+    click(&mut screen, &studio, tab.x, tab.y - MENU)?;
+    let preset = studio
+        .probe
+        .borrow()
+        .video_preset_row
+        .ok_or("missing video preset")?
+        .center();
+    let from = (preset.x, preset.y - MENU);
+    drag(&mut screen, &studio, from, (800.0, 514.0))?;
+    assert_eq!(commands.borrow().as_slice(), ["effect.drop.0.0"]);
+    drag(&mut screen, &studio, from, (800.0, 475.0))?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("effect.preset.drop.0.contrast_mono")
+    );
     Ok(())
 }
 

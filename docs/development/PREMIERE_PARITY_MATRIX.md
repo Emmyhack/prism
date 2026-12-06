@@ -66,7 +66,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Mixed codecs, VFR, interlace, image sequences and stills | Partial | FFmpeg inspection/decoding foundation; explicit supported-format matrix and edge-case qualification required. |
 | Sequence frame rates and timecode | Partial | Rational time and sequence-rate work; DF/NDF, mixed-rate conversion and UI/export agreement need coverage. |
 | GPU acceleration and full-resolution rendering | Partial | Engine foundations are not a qualified end-to-end accelerated pipeline. |
-| Effects browser and Effect Controls | Partial | Video Effects and Audio Effects categories with search terms matching names, descriptions, and categories in any order, drag-to-apply, a searchable Presets category with built-in Contrast Monochrome and Dialogue Cleanup plus portable effect files, and editable clip stacks. Third-party effects remain open. |
+| Effects browser and Effect Controls | Partial | Video Effects and Audio Effects categories with search terms matching names, descriptions, and categories in any order, drag-to-apply, a searchable Presets category with drag-to-apply for built-in Contrast Monochrome and Dialogue Cleanup plus portable effect files, and editable clip stacks. Third-party effects remain open. |
 | Motion, opacity, blend modes and compositing | Partial | Engine foundations; complete native keyframed editing plus preview/export equality pending. |
 | Keyframe timeline, interpolation and easing | Partial | Model foundations; full native authoring and evaluated output pending. |
 | Masks, feathering, tracking and rotoscoping | Missing | Author/edit/animate/track with export verification. |

@@ -29,6 +29,12 @@ pub(super) struct BuiltInPreset {
     stack: PresetStack,
 }
 
+impl BuiltInPreset {
+    pub(super) fn is_audio(&self) -> bool {
+        matches!(self.stack, PresetStack::Audio(_))
+    }
+}
+
 pub(super) const BUILT_IN_PRESETS: &[BuiltInPreset] = &[
     BuiltInPreset {
         id: "contrast_mono",
@@ -190,6 +196,7 @@ impl NativeExportRuntime {
         &self,
         ui: &PrismStudio,
         id: &str,
+        drop_target: Option<i32>,
     ) -> Result<(), String> {
         let preset = BUILT_IN_PRESETS
             .iter()
@@ -198,11 +205,11 @@ impl NativeExportRuntime {
         match preset.stack {
             PresetStack::Video(stack) => {
                 let effects: Vec<_> = stack.iter().copied().map(VideoEffect::new).collect();
-                self.apply_video_stack(ui, preset.name, &effects, &BTreeMap::new(), None)
+                self.apply_video_stack(ui, preset.name, &effects, &BTreeMap::new(), drop_target)
             }
             PresetStack::Audio(stack) => {
                 let effects: Vec<_> = stack.iter().copied().map(AudioEffect::new).collect();
-                self.apply_audio_stack(ui, preset.name, &effects, None)
+                self.apply_audio_stack(ui, preset.name, &effects, drop_target)
             }
         }
     }

@@ -286,7 +286,12 @@ impl NativeExportRuntime {
             _ => {}
         }
         if let Some(id) = command.strip_prefix("effect.preset.builtin.") {
-            return self.apply_builtin_effect_preset(ui, id);
+            return self.apply_builtin_effect_preset(ui, id, None);
+        }
+        if let Some(drop) = command.strip_prefix("effect.preset.drop.") {
+            let (target, id) = drop.split_once('.').ok_or("Unknown preset drop target")?;
+            let target = target.parse().map_err(|_| "Unknown preset drop target")?;
+            return self.apply_builtin_effect_preset(ui, id, Some(target));
         }
         let (action, index) = command
             .strip_prefix("effect.")

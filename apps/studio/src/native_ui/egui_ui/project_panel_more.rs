@@ -4,13 +4,32 @@ use super::project_panel::{column_header, list_frame, list_row, list_row_sensing
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
-use crate::native_ui::effect_presets::BUILT_IN_PRESETS;
+use crate::native_ui::effect_presets::{BUILT_IN_PRESETS, BuiltInPreset};
 use crate::native_ui::effects_ui::effect_search_matches;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 
-pub(super) struct EffectDrag {
-    pub(super) index: i32,
+pub(super) enum EffectDrag {
+    Effect(i32),
+    Preset(&'static BuiltInPreset),
+}
+
+impl EffectDrag {
+    pub(super) fn is_audio(&self) -> bool {
+        match self {
+            Self::Effect(index) => usize::try_from(*index).is_ok_and(|index| {
+                index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET
+            }),
+            Self::Preset(preset) => preset.is_audio(),
+        }
+    }
+
+    pub(super) fn drop_command(&self, target: i32) -> String {
+        match self {
+            Self::Effect(index) => format!("effect.drop.{target}.{index}"),
+            Self::Preset(preset) => format!("effect.preset.drop.{target}.{}", preset.id),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -541,13 +560,21 @@ impl Studio {
     fn effect_preset_buttons(&self, ui: &mut Ui, list: Rect, query: &str) {
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
         for preset in BUILT_IN_PRESETS {
-            if effect_search_matches(query, "Presets", preset.name, preset.detail)
-                && Action::new(preset.name)
-                    .hint(preset.detail)
-                    .enabled(self.ui.get_selected_clip_index() >= 0)
-                    .show(&mut rows, &self.icons)
-                    .clicked()
-            {
+            if !effect_search_matches(query, "Presets", preset.name, preset.detail) {
+                continue;
+            }
+            let row = rows
+                .add(egui::Button::new(preset.name).sense(Sense::click_and_drag()))
+                .on_hover_text(format!(
+                    "{}. Click to apply or drag onto a matching clip.",
+                    preset.detail
+                ));
+            row.dnd_set_drag_payload(EffectDrag::Preset(preset));
+            #[cfg(test)]
+            if !preset.is_audio() {
+                self.probe.borrow_mut().video_preset_row = Some(row.rect);
+            }
+            if row.clicked() {
                 self.ui
                     .invoke_command_invoked(format!("effect.preset.builtin.{}", preset.id).into());
             }
@@ -600,7 +627,7 @@ impl Studio {
                 for item in visible {
                     let (rect, response) =
                         list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
-                    response.dnd_set_drag_payload(EffectDrag { index: item.index });
+                    response.dnd_set_drag_payload(EffectDrag::Effect(item.index));
                     let painter = ui.painter();
                     painter.text(
                         rect.min + vec2(10.0, 4.0),

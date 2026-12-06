@@ -107,8 +107,8 @@ pub(super) fn exercise(
 
     let before_preset = runtime.undo.borrow().len();
     let before_stack = stack(runtime);
-    ui.set_selected_clip_index(0);
-    runtime.handle("effect.preset.builtin.contrast_mono", ui)?;
+    ui.set_selected_clip_index(-1);
+    runtime.handle("effect.preset.drop.0.contrast_mono", ui)?;
     assert_eq!(runtime.undo.borrow().len(), before_preset + 1);
     assert!(names(runtime).ends_with(&["Black & White", "Basic Colour"]));
     runtime.apply_history(ui, false)?;
