@@ -226,8 +226,8 @@ impl Studio {
             keyed(
                 "Add Edit",
                 "Ctrl/⌘ K",
-                self.ui.get_selected_clip_index() >= 0,
-                C("timeline.split"),
+                self.ui.get_selected_clip_index() >= 0 || !self.ui.get_track_targets().is_empty(),
+                C("timeline.add_edit"),
             ),
             item("Lift", marked, C("sequence.lift")),
             item("Extract", marked, C("sequence.extract")),

@@ -160,8 +160,8 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             true,
             false,
             "Add edit",
-            C("timeline.split"),
-            "Current selected clip / uniquely aligned A/V pair",
+            C("timeline.add_edit"),
+            "Cut at the playhead on targeted tracks or the selected clip",
         ),
         binding(
             "k",

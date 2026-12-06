@@ -505,6 +505,14 @@ fn program_clip_index(project: &Project, position: RationalTime) -> Option<i32> 
 }
 
 fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<Command>, String> {
+    split_crossing_commands(project, position, None)
+}
+
+fn split_crossing_commands(
+    project: &Project,
+    position: RationalTime,
+    targets: Option<&str>,
+) -> Result<Vec<Command>, String> {
     let sequence = project
         .sequences
         .values()
@@ -514,7 +522,10 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
     // A linked split also splits its straddling partners, so each group is
     // split once, through its first straddling member.
     let mut covered = BTreeSet::new();
-    for track in sequence.tracks.iter().filter(|track| !track.locked) {
+    let targeted = targets.map(|text| targeting::targeted_tracks(sequence, text));
+    for track in sequence.tracks.iter().filter(|track| {
+        !track.locked && targeted.as_ref().is_none_or(|ids| ids.contains(&track.id))
+    }) {
         for clip in &track.clips {
             let end = clip.timeline_end().map_err(|e| e.to_string())?;
             if position > clip.timeline_start && position < end && covered.insert(clip.id) {
@@ -528,7 +539,12 @@ fn split_all_commands(project: &Project, position: RationalTime) -> Result<Vec<C
         }
     }
     if commands.is_empty() {
-        return Err("No unlocked clip crosses the playhead".into());
+        return Err(if targets.is_some() {
+            "No unlocked targeted clip crosses the playhead"
+        } else {
+            "No unlocked clip crosses the playhead"
+        }
+        .into());
     }
     Ok(commands)
 }

@@ -423,15 +423,30 @@ impl NativeExportRuntime {
                 self.update_source_labels(ui);
                 Ok(())
             }
-            "timeline.split_all" => {
-                let commands = split_all_commands(
-                    self.project
-                        .borrow()
-                        .as_ref()
-                        .ok_or("Open a project first")?,
-                    self.playhead.get(),
-                )?;
-                self.commit_commands(ui, commands, "Add edit to all unlocked tracks")?;
+            "timeline.add_edit" if ui.get_track_targets().is_empty() => {
+                self.edit_clip_or_aligned("timeline.split", ui)
+            }
+            "timeline.add_edit" | "timeline.split_all" => {
+                let targets = ui.get_track_targets();
+                let commands = {
+                    let project = self.project.borrow();
+                    let project = project.as_ref().ok_or("Open a project first")?;
+                    if command == "timeline.add_edit" {
+                        split_crossing_commands(
+                            project,
+                            self.playhead.get(),
+                            Some(targets.as_str()),
+                        )?
+                    } else {
+                        split_all_commands(project, self.playhead.get())?
+                    }
+                };
+                let label = if command == "timeline.add_edit" {
+                    "Add edit to targeted tracks"
+                } else {
+                    "Add edit to all unlocked tracks"
+                };
+                self.commit_commands(ui, commands, label)?;
                 ui.set_selected_clip_index(-1);
                 self.update_inspector(ui);
                 Ok(())

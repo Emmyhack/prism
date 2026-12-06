@@ -42,7 +42,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Insert and Overwrite | Partial | Source Insert (,), Overwrite (.) and Append through engine commands, onto targeted tracks, plus drag from Project onto a track; tested offscreen and in the journeys. Sync-lock not built. |
 | Sequence In/Out, Lift and Extract | Available | I/O with Program or Timeline focused, ruler and scrub-bar range, Lift (;) and Extract (') on targeted or all unlocked tracks, each one undoable step. Not yet tried by a person on each platform. |
 | Track targeting and source patching | Partial | Per-track targets saved with the workspace and used by Insert, Overwrite, Lift and Extract; locked tracks are never targets. Track header source patches override Insert and Overwrite destinations per stream for the session. Sync Lock controls ripple participation. |
-| Add Edit | Partial | Selected clip/unique aligned pair; full targeted-track semantics pending. |
+| Add Edit | Available | Ctrl/Cmd+K cuts every crossing clip on unlocked targeted tracks as one edit, including straddling linked partners. With no targets, it uses the selected clip or uniquely aligned pair. |
 | Add Edit to All Tracks | Available | Ctrl/Cmd+Shift+K splits crossing clips on all unlocked tracks in one saved undo transaction, including muted/hidden tracks. |
 | Clear and Ripple Delete | Partial | Selected clip/unique aligned pair; full selection, sync-lock and gap semantics pending. |
 | Persistent Link/Unlink and grouping | Partial | Imported and appended A/V pairs are saved as link groups and edit together; Clip › Link and Unlink (Ctrl/Cmd+L) create and dissolve groups. Timeline clips display a link badge. Grouping clips on the same track remains open. |

@@ -112,7 +112,69 @@ mod tests {
         RationalTime::from_integer(seconds)
     }
 
-    /// An unlinked A/V pair at 0-3 s, a linked pair appended at 3-6 s
+    #[test]
+    fn add_edit_cuts_only_targeted_crossings_and_preserves_linked_pairs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, empty) = project()?;
+        let sequence = project
+            .sequences
+            .values()
+            .next()
+            .ok_or("missing sequence")?;
+        let video_track = sequence
+            .tracks
+            .iter()
+            .find(|track| track.kind == TrackKind::Video && track.id != empty)
+            .ok_or("missing video")?;
+        let video = video_track.id;
+        let first_clip = video_track.clips.first().ok_or("missing imported clip")?.id;
+        let audio = sequence
+            .tracks
+            .iter()
+            .find(|track| track.kind == TrackKind::Audio)
+            .ok_or("missing audio")?
+            .id;
+        let first_link = project
+            .link_of_clip(first_clip)
+            .ok_or("missing imported link")?
+            .id;
+        project.remove_clip_link(first_link);
+        let targets = video.as_uuid().to_string();
+        let split = |project: &Project, at| {
+            super::super::split_crossing_commands(project, s(at), Some(&targets))
+        };
+        assert!(
+            super::super::split_crossing_commands(
+                &project,
+                s(1),
+                Some(&empty.as_uuid().to_string())
+            )
+            .is_err()
+        );
+        assert!(split(&project, 0).is_err());
+        let commands = split(&project, 1)?;
+        let undo =
+            CommandEngine::execute_transaction(&mut project, "Targeted Add Edit", commands)?.undo;
+        let count = |project: &Project, id| {
+            project
+                .sequences
+                .values()
+                .next()
+                .and_then(|sequence| sequence.tracks.iter().find(|track| track.id == id))
+                .map(|track| track.clips.len())
+        };
+        assert_eq!(count(&project, video), Some(3));
+        assert_eq!(count(&project, audio), Some(2));
+        undo.apply(&mut project)?;
+        let commands = split(&project, 4)?;
+        assert_eq!(commands.len(), 1);
+        CommandEngine::execute_transaction(&mut project, "Linked Add Edit", commands)?;
+        assert_eq!(count(&project, video), Some(3));
+        assert_eq!(count(&project, audio), Some(3));
+        Ok(())
+    }
+
+    /// Linked A/V pairs at 0-3 s and 3-6 s
     /// (selection index 1), then an empty second video track at the bottom.
     fn project() -> Result<(Project, TrackId), Box<dyn std::error::Error>> {
         let mut project = Project::new("Targets");
