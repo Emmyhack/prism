@@ -53,7 +53,10 @@ impl Studio {
                             .get(asset)
                             .copied()
                     });
-                    let mut offset = saved.map_or(initial, |[x, y]| vec2(x, y));
+                    let mut offset = match asset {
+                        Some(_) => saved.map_or(initial, |[x, y]| vec2(x, y)),
+                        None => ui.data(|data| data.get_temp::<Vec2>(id)).unwrap_or(initial),
+                    };
                     offset.x = offset.x.clamp(PADDING, max_x);
                     let rect = Rect::from_min_size(origin + offset, card_size);
                     let response = ui.interact(rect, id, Sense::click_and_drag());
@@ -80,6 +83,8 @@ impl Studio {
                                     .entry(bin.to_owned())
                                     .or_default()
                                     .insert(asset, [offset.x, offset.y]);
+                            } else {
+                                ui.data_mut(|data| data.insert_temp(id, offset));
                             }
                             self.ui.set_dragging_media(-1);
                         }
