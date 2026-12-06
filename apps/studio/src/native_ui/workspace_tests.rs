@@ -1205,6 +1205,8 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     {
         let mut layout = runtime.project_panel.borrow_mut();
         layout.view = crate::view_preferences::ProjectMediaView::Freeform;
+        layout.thumbnail_size = crate::view_preferences::ThumbnailSize::Large;
+        layout.media_columns = crate::view_preferences::MediaColumns::File;
         layout
             .freeform
             .entry("/".into())

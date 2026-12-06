@@ -20,11 +20,31 @@ pub(crate) enum ProjectMediaView {
     Freeform,
 }
 
-/// Per-project view mode and card offsets, indexed by bin and stable asset ID.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ThumbnailSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum MediaColumns {
+    #[default]
+    Compact,
+    Logging,
+    File,
+}
+
+/// Per-project view mode, display settings and card offsets keyed by bin and asset ID.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct ProjectPanelLayout {
     pub view: ProjectMediaView,
+    pub thumbnail_size: ThumbnailSize,
+    pub media_columns: MediaColumns,
     pub freeform: BTreeMap<String, BTreeMap<String, [f32; 2]>>,
 }
 
@@ -271,6 +291,8 @@ mod tests {
             legacy.targeted_tracks.is_empty(),
             "older files have no targets"
         );
+        assert_eq!(legacy.project_panel.thumbnail_size, ThumbnailSize::Medium);
+        assert_eq!(legacy.project_panel.media_columns, MediaColumns::Compact);
         assert_eq!(legacy.scope_mode, 0);
         assert!(!legacy.monitor_scope);
         assert!(

@@ -7,7 +7,7 @@ use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
-use crate::view_preferences::ProjectMediaView;
+use crate::view_preferences::{MediaColumns, ProjectMediaView, ThumbnailSize};
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
 const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
@@ -92,11 +92,14 @@ pub(super) fn list_frame(
     (header, list, editor, footer)
 }
 
-fn thumbnail_size(ui: &mut Ui, header: Rect) -> f32 {
+fn thumbnail_size(ui: &mut Ui, header: Rect, selected: &mut ThumbnailSize) -> f32 {
     use super::media_grid::DEFAULT_CARD_HEIGHT;
 
-    let id = egui::Id::new("project-thumbnail-size");
-    let mut selected = ui.data(|data| data.get_temp::<usize>(id)).unwrap_or(1);
+    let sizes = [
+        (ThumbnailSize::Small, "Small"),
+        (ThumbnailSize::Medium, "Medium"),
+        (ThumbnailSize::Large, "Large"),
+    ];
     ui.painter().rect_filled(header, 0.0, theme::RAISED);
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -104,23 +107,18 @@ fn thumbnail_size(ui: &mut Ui, header: Rect) -> f32 {
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
             ui.label("Thumbnails");
-            for (index, label) in ["Small", "Medium", "Large"].into_iter().enumerate() {
-                if ui.selectable_label(selected == index, label).clicked() {
-                    selected = index;
-                    ui.data_mut(|data| data.insert_temp(id, selected));
+            for (size, label) in sizes {
+                if ui.selectable_label(*selected == size, label).clicked() {
+                    *selected = size;
                 }
             }
         },
     );
-    [116.0, DEFAULT_CARD_HEIGHT, 204.0][selected]
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum MediaColumns {
-    #[default]
-    Compact,
-    Logging,
-    File,
+    match selected {
+        ThumbnailSize::Small => 116.0,
+        ThumbnailSize::Medium => DEFAULT_CARD_HEIGHT,
+        ThumbnailSize::Large => 204.0,
+    }
 }
 
 impl MediaColumns {
@@ -168,19 +166,15 @@ fn paint_media_columns(
     }
 }
 
-fn media_columns_id() -> egui::Id {
-    egui::Id::new("project-media-columns")
-}
-
-fn media_columns_menu(response: &Response, current: MediaColumns) {
+fn media_columns_menu(response: &Response, current: &mut MediaColumns) {
     response.context_menu(|ui| {
         for (label, columns) in [
             ("Compact Columns", MediaColumns::Compact),
             ("Log Columns", MediaColumns::Logging),
             ("File Columns", MediaColumns::File),
         ] {
-            if ui.selectable_label(current == columns, label).clicked() {
-                ui.data_mut(|data| data.insert_temp(media_columns_id(), columns));
+            if ui.selectable_label(*current == columns, label).clicked() {
+                *current = columns;
                 ui.close();
             }
         }
@@ -297,7 +291,11 @@ impl Studio {
         );
         let view = self.runtime.project_panel.borrow().view;
         if view != ProjectMediaView::List {
-            let card_height = thumbnail_size(ui, header);
+            let card_height = thumbnail_size(
+                ui,
+                header,
+                &mut self.runtime.project_panel.borrow_mut().thumbnail_size,
+            );
             let area = list;
             let mut canvas = ui.new_child(egui::UiBuilder::new().max_rect(area));
             match view {
@@ -308,10 +306,7 @@ impl Studio {
             self.media_footer(ui, footer);
             return;
         }
-        let columns = ui.data(|data| {
-            data.get_temp::<MediaColumns>(media_columns_id())
-                .unwrap_or_default()
-        });
+        let columns = self.runtime.project_panel.borrow().media_columns;
         if columns != MediaColumns::Compact {
             let area = Rect::from_min_max(header.min, list.max);
             self.expanded_media_table(ui, area, &cards, columns);
@@ -390,7 +385,10 @@ impl Studio {
         let sort_header = ui
             .interact(header, ui.id().with("media-sort"), Sense::click())
             .on_hover_text("Sort by name. Right-click to choose columns.");
-        media_columns_menu(&sort_header, MediaColumns::Compact);
+        media_columns_menu(
+            &sort_header,
+            &mut self.runtime.project_panel.borrow_mut().media_columns,
+        );
         if sort_header.clicked() {
             self.ui.set_media_sort((sort + 1) % 3);
             self.ui.invoke_filter_changed();
@@ -509,7 +507,10 @@ impl Studio {
                     columns,
                     headers.iter().map(|(label, _, _)| *label),
                 );
-                media_columns_menu(&header_click, columns);
+                media_columns_menu(
+                    &header_click,
+                    &mut self.runtime.project_panel.borrow_mut().media_columns,
+                );
                 if header_click.clicked() {
                     self.ui.set_media_sort((self.ui.get_media_sort() + 1) % 3);
                     self.ui.invoke_filter_changed();
