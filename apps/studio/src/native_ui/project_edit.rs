@@ -472,15 +472,13 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
                 ui.set_active_tool(tool.into());
             }
             crate::edit_shortcuts::Target::Command(command) => {
-                // Space plays the Source monitor when it has focus and is in front.
-                let sequence_focus =
-                    matches!(ui.get_focused_panel().as_str(), "program" | "timeline");
+                let panel = ui.get_focused_panel();
+                let source_focus = panel == "upper" && !ui.get_inspector_open();
+                let sequence_focus = matches!(panel.as_str(), "program" | "timeline");
                 let command = match command {
-                    "playback.play_pause"
-                        if ui.get_focused_panel() == "upper" && !ui.get_inspector_open() =>
-                    {
-                        "source.play_pause"
-                    }
+                    "playback.play_pause" if source_focus => "source.play_pause",
+                    "playback.step_backward" if source_focus => "source.step_backward",
+                    "playback.step_forward" if source_focus => "source.step_forward",
                     // I and O mark the sequence when Program or the Timeline has focus.
                     "source.mark_in" if sequence_focus => "sequence.mark_in",
                     "source.mark_out" if sequence_focus => "sequence.mark_out",

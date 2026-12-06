@@ -951,13 +951,33 @@ impl NativeExportRuntime {
         let time = self.quantize_to_frame(
             self.source_duration.get().as_seconds_f64() * f64::from(ratio.clamp(0.0, 1.0)),
         );
-        let last_frame = self
-            .source_duration
+        self.seek_source_time(ui, time.min(self.source_last_frame()));
+    }
+
+    fn source_last_frame(&self) -> RationalTime {
+        self.source_duration
             .get()
             .checked_sub(self.frame_duration())
             .unwrap_or(RationalTime::ZERO)
-            .max(RationalTime::ZERO);
-        self.seek_source_time(ui, time.min(last_frame));
+            .max(RationalTime::ZERO)
+    }
+
+    pub(super) fn step_source(&self, ui: &PrismStudio, forward: bool) -> Result<(), String> {
+        if !ui.get_source_ready() {
+            return Err("Select an available source first".to_owned());
+        }
+        self.stop_source_playback(ui);
+        let position = self.source_position.get();
+        let frame = self.frame_duration();
+        let next = if forward {
+            position.checked_add(frame)
+        } else {
+            position.checked_sub(frame)
+        }
+        .map_err(|error| error.to_string())?;
+        self.seek_source_time(ui, next.clamp(RationalTime::ZERO, self.source_last_frame()));
+        ui.set_focused_panel("upper".into());
+        Ok(())
     }
 
     pub(super) fn seek_source_time(&self, ui: &PrismStudio, time: RationalTime) {

@@ -829,6 +829,24 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         runtime.source_position.get(),
         RationalTime::new(1, 2)?.checked_sub(runtime.frame_duration())?,
     );
+    let inspector_open = ui.get_inspector_open();
+    ui.set_inspector_open(false);
+    let source_position = runtime.source_position.get();
+    assert!(ui.invoke_edit_shortcut("Right".into(), false, false, false));
+    assert_eq!(
+        runtime.source_position.get(),
+        source_position.checked_add(runtime.frame_duration())?
+    );
+    assert!(ui.invoke_edit_shortcut("Left".into(), false, false, false));
+    assert_eq!(runtime.source_position.get(), source_position);
+    runtime.seek_source_time(&ui, RationalTime::ZERO);
+    runtime.handle("source.step_backward", &ui)?;
+    assert_eq!(runtime.source_position.get(), RationalTime::ZERO);
+    runtime.seek_source(&ui, 1.0);
+    let last_source_frame = runtime.source_position.get();
+    runtime.handle("source.step_forward", &ui)?;
+    assert_eq!(runtime.source_position.get(), last_source_frame);
+    ui.set_inspector_open(inspector_open);
     runtime.seek_source(&ui, 0.4);
     assert_eq!(runtime.playhead.get(), sequence_position);
     runtime.append_source(&ui)?;

@@ -400,8 +400,13 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
     assert_eq!(pixel(&image, 720.0, 200.0), theme::GUTTER);
     assert_eq!(pixel(&image, 360.0, 200.0), theme::WELL);
 
-    click(&mut screen, &studio, 258.0, 356.0)?;
+    click(&mut screen, &studio, 228.0, 356.0)?;
     assert_eq!(commands.borrow().as_slice(), ["source.mark_in"]);
+    click(&mut screen, &studio, 388.0, 356.0)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("source.step_forward")
+    );
     click(&mut screen, &studio, 360.75, 331.0)?;
     assert!(
         seeks
@@ -431,7 +436,7 @@ fn edit_lays_out_the_panels_and_the_source_monitor_responds() -> TestResult {
         click(&mut screen, &studio, center.x, center.y - MENU)?;
     }
     assert_eq!(
-        &commands.borrow()[1..],
+        &commands.borrow()[2..],
         ["source.insert", "source.overwrite"]
     );
     assert_eq!(studio.ui.get_focused_panel().as_str(), "timeline");
