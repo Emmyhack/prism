@@ -901,3 +901,57 @@ follow-ups; recorded before the mix changes so they can be reviewed:
   (4) scripting; (5) keyframes on audio effect settings.
 - **Open:** noise reduction, de-essing and reverb; presets for audio
   effects.
+
+## Panel parity batch (PRs #254 to #260)
+
+Recorded 2026-12-08 after review. These PRs were merged without decision
+records; the decisions below are read from the code and
+`docs/FEATURE_STATUS.md`, so they describe what was built rather than
+options weighed beforehand.
+
+- **Storage.** Schema v29 lets the effect keyframe table hold audio effect
+  parameters; v30 adds per-range brightness to colour wheels (older
+  six-value rows read as neutral brightness); v31 marker durations; v32
+  marker comments; v33 Project bins and their members. Each is a separate,
+  additive migration.
+- **Audio effect keyframes.** The mix samples parameter curves every
+  millisecond on a fixed clip-local grid and evaluates the same curves over
+  the pre-roll on seeks, so the mix stays pure (approved contract item 3).
+- **Bins.** Bins are project data (saved, undoable, nestable); Rename and
+  Remove carry nested bins and members; removing a bin returns its media to
+  the parent. Media belongs to at most one bin.
+- **Project views.** List, Icon and Freeform share search, filters and the
+  current bin. Thumbnail size, List View columns and Freeform positions are
+  view preferences, not project data: Save Layout keeps them.
+- **Source routing.** Patching a source stream to a track and Video Only or
+  Audio Only edits are Studio session state, not saved, and act on top of
+  track targeting; Use Automatic Source Routing returns to targeting.
+- **Program monitor.** Loop repeats In to Out (one mark uses the sequence
+  boundary on the other side; no marks loops the whole sequence) and
+  restarts audio and video together. Playback resolution (Full, 1/2, 1/4)
+  only affects continuous Program playback; paused frames, Source and
+  export keep full resolution. Zoom is independent of playback resolution.
+- **Reference and Compare.** The held reference frame lives for the Studio
+  session and is not saved; Source and Program keep separate references.
+- **Audio Clip Mixer.** Clip gain is set as a gain keyframe at the paused
+  playhead, reusing the existing automation rather than adding a separate
+  static clip gain.
+- **Properties panel.** A context panel that reuses Effect Controls'
+  sections for the selection (clip, audio clip, title or source media);
+  audio gain edits there also set a keyframe at the playhead.
+- **Captions.** Captions may hold line breaks, kept in SRT export; Split at
+  Playhead and Merge with Next are single undoable steps; caption size,
+  alignment and background are view settings that apply to preview and
+  burn-in alike.
+- **Transcripts.** Text panel transcript import reads timed WebVTT or SRT
+  into editable captions. There is no speech recognition: producing a
+  transcript from audio is still open, waiting on the choice between a
+  local model and a cloud service.
+- **Graphics templates.** Built-in Name and Role and Location templates
+  scale to the sequence canvas; saved templates are versioned files of at
+  most 256 KB holding one title's text, appearance and duration.
+- **Effects browser.** Categories (Video Effects, Audio Effects, Video
+  Transitions, Audio Transitions for fades, Presets) with search across names and
+  categories; built-in presets can be applied or dragged onto clips.
+- **Open:** source patches and the held reference frames are not saved
+  with the project; whether they should be is a question for the user.
