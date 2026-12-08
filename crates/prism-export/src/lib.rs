@@ -162,8 +162,7 @@ impl ExportPreset {
     /// Returns exact dimensions, frame rate, and target bitrate for this preset.
     #[must_use]
     pub fn settings(self) -> (u32, u32, RationalTime, u32) {
-        let frame_rate = RationalTime::new(30_000, 1_001)
-            .unwrap_or_else(|_| unreachable!("built-in preset frame rate is valid"));
+        let frame_rate = RationalTime::NTSC_FRAME_RATE;
         match self {
             Self::Youtube1080p => (1920, 1080, frame_rate, 8_000),
             Self::Youtube4k => (3840, 2160, frame_rate, 35_000),
