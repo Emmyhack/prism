@@ -53,6 +53,12 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// Anti-flicker: a slight vertical-only blur that calms thin horizontal
+    /// lines that shimmer.
+    AntiFlicker {
+        /// Strength, 0 (none) to 1 (a vertical blur of sigma 1 pixel).
+        amount: f32,
+    },
     /// Colour Match: each channel scaled and offset (`out = gain × in +
     /// offset`), set by matching a clip's colour statistics to a reference.
     ColourMatch {
@@ -161,7 +167,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 12] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 13] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -204,6 +210,7 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 12] = [
         gain: [1.0; 3],
         offset: [0.0; 3],
     },
+    VideoEffectKind::AntiFlicker { amount: 0.5 },
 ];
 
 /// The colour HSL Secondary selects, as hue, saturation and lightness.
@@ -291,6 +298,7 @@ impl VideoEffectKind {
             Self::HueSaturation { .. } => "Hue/Saturation",
             Self::HslSecondary { .. } => "HSL Secondary",
             Self::ColourMatch { .. } => "Colour Match",
+            Self::AntiFlicker { .. } => "Anti-flicker",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -331,7 +339,7 @@ impl VideoEffectKind {
             Self::Sharpen { amount } => within(amount, 0.0, 3.0),
             Self::BlackAndWhite => true,
             Self::Lut { intensity, .. } => within(intensity, 0.0, 1.0),
-            Self::Vignette { amount } => within(amount, 0.0, 1.0),
+            Self::Vignette { amount } | Self::AntiFlicker { amount } => within(amount, 0.0, 1.0),
             Self::Tone {
                 highlights,
                 shadows,
@@ -397,7 +405,9 @@ impl VideoEffectKind {
                 tint,
             } => vec![exposure, contrast, saturation, temperature, tint],
             Self::GaussianBlur { radius } => vec![radius],
-            Self::Sharpen { amount } | Self::Vignette { amount } => vec![amount],
+            Self::Sharpen { amount } | Self::Vignette { amount } | Self::AntiFlicker { amount } => {
+                vec![amount]
+            }
             Self::BlackAndWhite => Vec::new(),
             Self::Lut { intensity, .. } => vec![intensity],
             Self::Tone {
@@ -462,6 +472,7 @@ impl VideoEffectKind {
             Self::GaussianBlur { .. } => Self::GaussianBlur { radius: values[0] },
             Self::Sharpen { .. } => Self::Sharpen { amount: values[0] },
             Self::Vignette { .. } => Self::Vignette { amount: values[0] },
+            Self::AntiFlicker { .. } => Self::AntiFlicker { amount: values[0] },
             Self::BlackAndWhite => *self,
             Self::Lut { lut, .. } => Self::Lut {
                 lut,

@@ -295,6 +295,7 @@ class ProtocolTests(unittest.TestCase):
             VideoEffect("hueSaturation", {"reds": {"saturation": -1}}).as_dict(),
             {"type": "hueSaturation", "enabled": True, "reds": {"hue": 0.0, "saturation": -1.0, "luminance": 0.0}},
         )
+        self.assertEqual(VideoEffect("antiFlicker", {"amount": 0.5}).as_dict(), {"type": "antiFlicker", "enabled": True, "amount": 0.5})
         self.assertEqual(VideoEffect("colourMatch", {"gain": (2, 1, 1)}).as_dict(), {"type": "colourMatch", "enabled": True, "gain": [2.0, 1.0, 1.0]})
         for bad in (VideoEffect("colourMatch", {"gain": (9, 1, 1)}), VideoEffect("colourMatch", {"offset": (0, 0)})):
             with self.assertRaises(ValueError):

@@ -18,6 +18,7 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "sharpen": {"amount": (0.0, 3.0)},
     "blackAndWhite": {},
     "vignette": {"amount": (0.0, 1.0)},
+    "antiFlicker": {"amount": (0.0, 1.0)},
     "tone": {"highlights": (-1.0, 1.0), "shadows": (-1.0, 1.0), "whites": (-1.0, 1.0), "blacks": (-1.0, 1.0)},
     "shapedVignette": {"amount": (0.0, 1.0), "midpoint": (0.0, 1.0), "roundness": (0.0, 1.0), "feather": (0.0, 1.0)},
     "hslSecondary": {

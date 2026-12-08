@@ -156,6 +156,13 @@ fn compile_effects<'a>(
         .filter(|(_, effect)| effect.enabled)
     {
         match effect.kind {
+            VideoEffectKind::AntiFlicker { amount } => {
+                // Vertical only: a near-zero horizontal sigma.
+                let sigma = f64::from(amount) * pixel_scale;
+                if sigma > 0.0 {
+                    let _ = write!(chain, ",gblur=sigma=0.01:sigmaV={sigma:.6}");
+                }
+            }
             VideoEffectKind::ColourMatch { gain, offset } => colour_match(&mut chain, gain, offset),
             VideoEffectKind::HslSecondary {
                 key,
@@ -734,5 +741,21 @@ mod tests {
             compile([1.5, 1.0, 0.5], [0.1, 0.0, -0.05]),
             ",lutrgb=r=clipval*1.500000+0.100000*maxval:g=clipval*1.000000+0.000000*maxval:b=clipval*0.500000-0.050000*maxval"
         );
+    }
+
+    #[test]
+    fn anti_flicker_blurs_vertically_and_scales_with_the_preview() {
+        use prism_project::VideoEffectKind;
+        let compile = |amount, scale| {
+            ffmpeg_effect_filters(
+                &[VideoEffect::new(VideoEffectKind::AntiFlicker { amount })],
+                scale,
+                &BTreeMap::new(),
+                "fx",
+            )
+        };
+        assert_eq!(compile(0.0, 1.0), "");
+        assert_eq!(compile(0.5, 1.0), ",gblur=sigma=0.01:sigmaV=0.500000");
+        assert_eq!(compile(0.5, 0.5), ",gblur=sigma=0.01:sigmaV=0.250000");
     }
 }

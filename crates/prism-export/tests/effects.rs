@@ -1078,3 +1078,92 @@ fn colour_match_gain_and_offset_reach_export() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn anti_flicker_softens_alternating_rows_in_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-flicker-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("lines.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=black:s=320x180:r=30:d=1,geq=lum='255*mod(Y\\,2)':cb=128:cr=128")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv444p", "-qp", "0"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    for (index, id) in ids.iter().enumerate() {
+        let effects = if index == 1 {
+            vec![VideoEffect::new(VideoEffectKind::AntiFlicker {
+                amount: 1.0,
+            })]
+        } else {
+            Vec::new()
+        };
+        project.set_clip_effects(*id, effects);
+    }
+    project.validate()?;
+    let output = folder.join("flicker.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 8_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    // Mean absolute difference between vertically adjacent pixels.
+    let row_contrast = |seconds: f64| -> TestResult<f64> {
+        let frame = Command::new(&ffmpeg)
+            .args(["-v", "error", "-ss", &format!("{seconds}"), "-i"])
+            .arg(&output)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                "crop=160:90:80:45,format=gray",
+                "-f",
+                "rawvideo",
+                "-",
+            ])
+            .output()?
+            .stdout;
+        if frame.len() != 160 * 90 {
+            return Err(format!("no frame at {seconds}s").into());
+        }
+        let total: f64 = frame
+            .chunks_exact(160)
+            .zip(frame.chunks_exact(160).skip(1))
+            .flat_map(|(above, below)| above.iter().zip(below))
+            .map(|(a, b)| (f64::from(*a) - f64::from(*b)).abs())
+            .sum();
+        Ok(total / (160.0 * 89.0))
+    };
+    let (plain, softened) = (row_contrast(0.5)?, row_contrast(1.5)?);
+    assert!(
+        softened < plain * 0.75,
+        "rows soften: {plain} -> {softened}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

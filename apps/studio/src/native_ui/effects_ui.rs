@@ -27,6 +27,7 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::HueSaturation { .. } => "Hue, saturation and luminance by colour",
         VideoEffectKind::HslSecondary { .. } => "Corrects only colours near a key colour",
         VideoEffectKind::ColourMatch { .. } => "Matches a clip's colour to a reference frame",
+        VideoEffectKind::AntiFlicker { .. } => "Softens thin horizontal lines that shimmer",
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
         }
@@ -81,6 +82,7 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
         VideoEffectKind::BlackAndWhite => Vec::new(),
         VideoEffectKind::Lut { .. } => vec![("Intensity".to_owned(), 0.0, 1.0)],
         VideoEffectKind::Vignette { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
+        VideoEffectKind::AntiFlicker { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
         VideoEffectKind::Tone { .. } => ["Highlights", "Shadows", "Whites", "Blacks"]
             .into_iter()
             .map(|label| (label.to_owned(), -1.0, 1.0))
