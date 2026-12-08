@@ -126,6 +126,29 @@ fn project(media: &Path) -> TestResult<(Project, SequenceId)> {
     Ok((project, sequence_id))
 }
 
+/// A stack holding LUT `lut` at full intensity.
+fn whole_lut(lut: prism_core::LutId) -> Vec<VideoEffect> {
+    vec![VideoEffect::new(VideoEffectKind::Lut {
+        lut,
+        intensity: 1.0,
+    })]
+}
+
+/// Writes a 2-point 3D `.cube` LUT that inverts every channel.
+fn write_inverting_cube(path: &Path) -> TestResult {
+    use std::fmt::Write as _;
+    let mut text = String::from("LUT_3D_SIZE 2\n");
+    for blue in 0..2 {
+        for green in 0..2 {
+            for red in 0..2 {
+                writeln!(text, "{} {} {}", 1 - red, 1 - green, 1 - blue)?;
+            }
+        }
+    }
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
 fn effects_change_exported_pixels_and_bypassed_ones_do_not() -> TestResult {
@@ -329,33 +352,15 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
         .collect();
     let lut = prism_core::LutId::new();
     project.set_lut_path(lut, cube.to_string_lossy().into_owned());
-    project.set_clip_effects(
-        ids[1],
-        vec![VideoEffect::new(VideoEffectKind::Lut {
-            lut,
-            intensity: 1.0,
-        })],
-    );
+    project.set_clip_effects(ids[1], whole_lut(lut));
     let mesh_id = prism_core::LutId::new();
     project.set_lut_path(mesh_id, mesh.to_string_lossy().into_owned());
-    project.set_clip_effects(
-        ids[2],
-        vec![VideoEffect::new(VideoEffectKind::Lut {
-            lut: mesh_id,
-            intensity: 1.0,
-        })],
-    );
+    project.set_clip_effects(ids[2], whole_lut(mesh_id));
     let one_d = looks.join("invert-1d.cube");
     std::fs::write(&one_d, "LUT_1D_SIZE 2\n1 1 1\n0 0 0\n")?;
     let one_d_id = prism_core::LutId::new();
     project.set_lut_path(one_d_id, one_d.to_string_lossy().into_owned());
-    project.set_clip_effects(
-        ids[3],
-        vec![VideoEffect::new(VideoEffectKind::Lut {
-            lut: one_d_id,
-            intensity: 1.0,
-        })],
-    );
+    project.set_clip_effects(ids[3], whole_lut(one_d_id));
     project.validate()?;
     let output = folder.join("lut.mp4");
     let request = SequenceMp4ExportRequest {
@@ -781,15 +786,7 @@ fn a_lut_at_half_intensity_lands_halfway_in_export() -> TestResult {
         return Err("could not generate the source".into());
     }
     let cube = folder.join("invert.cube");
-    let mut text = String::from("LUT_3D_SIZE 2\n");
-    for blue in 0..2 {
-        for green in 0..2 {
-            for red in 0..2 {
-                text.push_str(&format!("{} {} {}\n", 1 - red, 1 - green, 1 - blue));
-            }
-        }
-    }
-    std::fs::write(&cube, text)?;
+    write_inverting_cube(&cube)?;
     let (mut project, sequence_id) = project(&media)?;
     let ids: Vec<ClipId> = project
         .sequences
@@ -828,7 +825,7 @@ fn a_lut_at_half_intensity_lands_halfway_in_export() -> TestResult {
     let (plain, half, full) = (level(0.5)?, level(1.5)?, level(2.5)?);
     assert!(full > plain + 100.0, "the LUT inverts: {full} vs {plain}");
     assert!(
-        (half - (plain + full) / 2.0).abs() < 8.0,
+        (half - f64::midpoint(plain, full)).abs() < 8.0,
         "half intensity lands halfway: {plain} {half} {full}"
     );
     let _ = std::fs::remove_dir_all(&folder);
