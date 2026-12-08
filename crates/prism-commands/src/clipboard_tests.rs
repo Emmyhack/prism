@@ -392,7 +392,10 @@ fn paste_restores_a_lut_after_the_source_effect_is_removed()
     let mut fixture = fixture()?;
     let lut = prism_core::LutId::new();
     let path = "/looks/film.cube";
-    let effect = VideoEffect::new(VideoEffectKind::Lut { lut });
+    let effect = VideoEffect::new(VideoEffectKind::Lut {
+        lut,
+        intensity: 1.0,
+    });
     let (sequence_id, track_id, clip_id) = (
         fixture.sequence_id,
         fixture.tracks[VIDEO],

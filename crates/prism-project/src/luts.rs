@@ -31,7 +31,7 @@ impl Project {
             .values()
             .flatten()
             .filter_map(|effect| match effect.kind {
-                VideoEffectKind::Lut { lut } => Some(lut),
+                VideoEffectKind::Lut { lut, .. } => Some(lut),
                 _ => None,
             })
             .collect()

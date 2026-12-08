@@ -145,10 +145,12 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   if (type === "colorWheels" || type === "curves") return wheelsAndCurves(type, settings, enabled);
   if (type === "lut") {
     const keys = Object.keys(settings);
-    if (keys.length !== 1 || keys[0] !== "lutId" || typeof settings.lutId !== "string" || settings.lutId === "") {
-      throw new TypeError("lut needs only lutId, the id given to addLut");
+    if (!keys.every((key) => key === "lutId" || key === "intensity") || typeof settings.lutId !== "string" || settings.lutId === "") {
+      throw new TypeError("lut needs lutId (the id given to addLut) and optionally intensity");
     }
-    return { type, enabled, lutId: settings.lutId };
+    const effect = { type, enabled, lutId: settings.lutId };
+    if (Object.hasOwn(settings, "intensity")) effect.intensity = checkedNumber(settings.intensity, 0, 1, "lut intensity");
+    return effect;
   }
   for (const name of Object.keys(settings)) {
     if (!Object.hasOwn(ranges, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);

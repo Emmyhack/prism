@@ -265,6 +265,8 @@ struct Properties {
     clip_effects: RefCell<ModelRc<EffectItem>>,
     colour_lut: RefCell<SharedString>,
     colour_lut_missing: RefCell<bool>,
+    colour_lut_index: RefCell<i32>,
+    colour_lut_intensity: RefCell<f32>,
     colour_clip: RefCell<bool>,
     colour_basic: RefCell<ModelRc<f32>>,
     colour_tone: RefCell<ModelRc<f32>>,
@@ -562,6 +564,8 @@ impl PrismStudio {
                 clip_effects: RefCell::new(Default::default()),
                 colour_lut: RefCell::new(Default::default()),
                 colour_lut_missing: RefCell::new(false),
+                colour_lut_index: RefCell::new(-1),
+                colour_lut_intensity: RefCell::new(1.0),
                 colour_clip: RefCell::new(false),
                 colour_basic: RefCell::new(Default::default()),
                 colour_tone: RefCell::new(Default::default()),
@@ -1076,6 +1080,10 @@ impl PrismStudio {
     pub fn set_colour_wheels(&self, value: ModelRc<f32>) { *self.0.properties.colour_wheels.borrow_mut() = value; }
     pub fn get_colour_lut(&self) -> SharedString { self.0.properties.colour_lut.borrow().clone() }
     pub fn set_colour_lut(&self, value: SharedString) { *self.0.properties.colour_lut.borrow_mut() = value; }
+    pub fn get_colour_lut_index(&self) -> i32 { *self.0.properties.colour_lut_index.borrow() }
+    pub fn set_colour_lut_index(&self, value: i32) { *self.0.properties.colour_lut_index.borrow_mut() = value; }
+    pub fn get_colour_lut_intensity(&self) -> f32 { *self.0.properties.colour_lut_intensity.borrow() }
+    pub fn set_colour_lut_intensity(&self, value: f32) { *self.0.properties.colour_lut_intensity.borrow_mut() = value; }
     pub fn get_colour_lut_missing(&self) -> bool { self.0.properties.colour_lut_missing.borrow().clone() }
     pub fn set_colour_lut_missing(&self, value: bool) { *self.0.properties.colour_lut_missing.borrow_mut() = value; }
     pub fn set_clip_effects(&self, value: ModelRc<EffectItem>) { *self.0.properties.clip_effects.borrow_mut() = value; }

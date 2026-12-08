@@ -156,7 +156,7 @@ pub fn copy_clips(
         .iter()
         .flat_map(|clip| &clip.effects)
         .filter_map(|effect| {
-            if let prism_project::VideoEffectKind::Lut { lut } = effect.kind {
+            if let prism_project::VideoEffectKind::Lut { lut, .. } = effect.kind {
                 return project.lut_path(lut).map(|path| (lut, path.to_owned()));
             }
             None

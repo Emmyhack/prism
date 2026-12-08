@@ -97,6 +97,9 @@ pub enum VideoEffectKindDto {
     Lut {
         /// The LUT's ID.
         lut_id: Uuid,
+        /// How much of the look applies, 0 to 1; defaults to 1.
+        #[serde(default = "full")]
+        intensity: f32,
     },
     /// Tone curves: five outputs (0 to 1) at inputs 0, 0.25, 0.5, 0.75 and
     /// 1; each curve defaults to straight.
@@ -159,6 +162,10 @@ impl From<ColorWheel> for ColorWheelDto {
 
 const fn identity() -> ToneCurve {
     IDENTITY_CURVE
+}
+
+const fn full() -> f32 {
+    1.0
 }
 
 const fn half() -> f32 {
@@ -238,8 +245,9 @@ impl From<VideoEffectDto> for VideoEffect {
             } => VideoEffectKind::Curves {
                 curves: [master, red, green, blue],
             },
-            VideoEffectKindDto::Lut { lut_id } => VideoEffectKind::Lut {
+            VideoEffectKindDto::Lut { lut_id, intensity } => VideoEffectKind::Lut {
                 lut: LutId::from_uuid(lut_id),
+                intensity,
             },
         };
         Self {
@@ -306,8 +314,9 @@ impl From<VideoEffect> for VideoEffectDto {
                 green,
                 blue,
             },
-            VideoEffectKind::Lut { lut } => VideoEffectKindDto::Lut {
+            VideoEffectKind::Lut { lut, intensity } => VideoEffectKindDto::Lut {
                 lut_id: lut.as_uuid(),
+                intensity,
             },
         };
         Self {

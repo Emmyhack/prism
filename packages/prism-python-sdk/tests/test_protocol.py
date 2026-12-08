@@ -313,6 +313,9 @@ class ProtocolTests(unittest.TestCase):
             {"type": "curves", "enabled": True, "master": [0.0, 0.2, 0.5, 0.8, 1.0]},
         )
         self.assertEqual(VideoEffect("lut", {"lutId": "l1"}).as_dict(), {"type": "lut", "enabled": True, "lutId": "l1"})
+        self.assertEqual(VideoEffect("lut", {"lutId": "l1", "intensity": 0.5}).as_dict()["intensity"], 0.5)
+        with self.assertRaises(ValueError):
+            VideoEffect("lut", {"lutId": "l1", "intensity": 2}).as_dict()
         self.assertEqual(AddLut("l1", "/looks/film.cube").as_dict(), {"type": "addLut", "id": "l1", "sourcePath": "/looks/film.cube"})
         self.assertEqual(RelinkLut("l1", "/moved.cube").as_dict()["type"], "relinkLut")
         for bad in (VideoEffect("lut"), VideoEffect("lut", {"lutId": "l1", "amount": 1}), AddLut("l1", " ")):

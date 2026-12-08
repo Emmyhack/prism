@@ -36,7 +36,7 @@ fn first_lut(effects: &[VideoEffect]) -> Option<(usize, LutId)> {
         .iter()
         .enumerate()
         .find_map(|(index, effect)| match effect.kind {
-            VideoEffectKind::Lut { lut } => Some((index, lut)),
+            VideoEffectKind::Lut { lut, .. } => Some((index, lut)),
             _ => None,
         })
 }
@@ -46,6 +46,20 @@ pub(super) fn show_lut(ui: &PrismStudio, effects: &[VideoEffect], luts: &BTreeMa
     let path = first_lut(effects).and_then(|(_, lut)| luts.get(&lut));
     ui.set_colour_lut(path.map(|path| file_name(path)).unwrap_or_default().into());
     ui.set_colour_lut_missing(path.is_some_and(|path| !Path::new(path).is_file()));
+    // The first LUT effect's stack position and intensity, for the panel's
+    // Intensity slider (-1 when the clip has no LUT).
+    let (index, intensity) = effects
+        .iter()
+        .enumerate()
+        .find_map(|(index, effect)| match effect.kind {
+            VideoEffectKind::Lut { intensity, .. } => Some((index, intensity)),
+            _ => None,
+        })
+        .map_or((-1, 1.0), |(index, intensity)| {
+            (i32::try_from(index).unwrap_or(-1), intensity)
+        });
+    ui.set_colour_lut_index(index);
+    ui.set_colour_lut_intensity(intensity);
 }
 
 /// Checks the file format, readability, and size before attaching a LUT.
@@ -121,7 +135,10 @@ impl NativeExportRuntime {
                 .map(|(id, _)| *id);
             let lut = existing.unwrap_or_else(LutId::new);
             let mut effects = project.clip_effects(clip.clip_id).to_vec();
-            let effect = VideoEffect::new(VideoEffectKind::Lut { lut });
+            let effect = VideoEffect::new(VideoEffectKind::Lut {
+                lut,
+                intensity: 1.0,
+            });
             match first_lut(&effects) {
                 Some((index, _)) => effects[index].kind = effect.kind,
                 None => effects.push(effect),

@@ -82,6 +82,8 @@ pub enum VideoEffectKind {
     Lut {
         /// Which of the project's LUTs.
         lut: prism_core::LutId,
+        /// How much of the LUT's look applies, 0 (none) to 1 (all).
+        intensity: f32,
     },
 }
 
@@ -216,7 +218,8 @@ impl VideoEffectKind {
             }
             Self::GaussianBlur { radius } => within(radius, 0.0, 100.0),
             Self::Sharpen { amount } => within(amount, 0.0, 3.0),
-            Self::BlackAndWhite | Self::Lut { .. } => true,
+            Self::BlackAndWhite => true,
+            Self::Lut { intensity, .. } => within(intensity, 0.0, 1.0),
             Self::Vignette { amount } => within(amount, 0.0, 1.0),
             Self::Tone {
                 highlights,
@@ -260,7 +263,8 @@ impl VideoEffectKind {
             } => vec![exposure, contrast, saturation, temperature, tint],
             Self::GaussianBlur { radius } => vec![radius],
             Self::Sharpen { amount } | Self::Vignette { amount } => vec![amount],
-            Self::BlackAndWhite | Self::Lut { .. } => Vec::new(),
+            Self::BlackAndWhite => Vec::new(),
+            Self::Lut { intensity, .. } => vec![intensity],
             Self::Tone {
                 highlights,
                 shadows,
@@ -300,7 +304,11 @@ impl VideoEffectKind {
             Self::GaussianBlur { .. } => Self::GaussianBlur { radius: values[0] },
             Self::Sharpen { .. } => Self::Sharpen { amount: values[0] },
             Self::Vignette { .. } => Self::Vignette { amount: values[0] },
-            Self::BlackAndWhite | Self::Lut { .. } => *self,
+            Self::BlackAndWhite => *self,
+            Self::Lut { lut, .. } => Self::Lut {
+                lut,
+                intensity: values[0],
+            },
             Self::Tone { .. } => Self::Tone {
                 highlights: values[0],
                 shadows: values[1],

@@ -1489,7 +1489,7 @@ fn colour_wheels_and_curves_fill_in_neutral_defaults_and_round_trip()
         serde_json::from_value(serde_json::json!({"type": "lut", "lutId": lut}))?;
     assert_eq!(
         serde_json::to_value(effect)?,
-        serde_json::json!({"enabled": true, "type": "lut", "lutId": lut})
+        serde_json::json!({"enabled": true, "type": "lut", "lutId": lut, "intensity": 1.0})
     );
     let too_strong: VideoEffectDto = serde_json::from_value(
         serde_json::json!({"type": "colorWheels", "midtones": {"hue": 10.0, "amount": 1.5}}),
