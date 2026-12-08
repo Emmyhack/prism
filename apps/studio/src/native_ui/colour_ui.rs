@@ -8,7 +8,7 @@ use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 
 /// The panel's sections: command name, the effect it edits.
-const SECTIONS: [(&str, usize); 3] = [("basic", 0), ("curves", 6), ("wheels", 5)];
+const SECTIONS: [(&str, usize); 4] = [("basic", 0), ("tone", 7), ("curves", 6), ("wheels", 5)];
 
 /// The effect kind section `name` edits.
 fn section_kind(name: &str) -> Option<VideoEffectKind> {
@@ -47,6 +47,7 @@ pub(super) fn show_effects(
     };
     ui.set_colour_clip(clip.is_some());
     ui.set_colour_basic(values("basic"));
+    ui.set_colour_tone(values("tone"));
     ui.set_colour_curves(values("curves"));
     ui.set_colour_wheels(values("wheels"));
 }
@@ -119,13 +120,14 @@ impl NativeExportRuntime {
 }
 
 /// Basic Correction's sliders: label, low and high.
-pub(super) fn basic_sliders() -> Vec<(String, f32, f32)> {
-    section_kind("basic").map_or_else(Vec::new, |kind| ranges(&kind))
+/// The sliders of section `section`: label, low and high.
+pub(super) fn sliders(section: &str) -> Vec<(String, f32, f32)> {
+    section_kind(section).map_or_else(Vec::new, |kind| ranges(&kind))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{basic_sliders, parse_changes, section_kind};
+    use super::{parse_changes, section_kind, sliders};
 
     #[test]
     fn sections_edit_the_matching_effects_and_changes_parse() {
@@ -141,8 +143,10 @@ mod tests {
             section_kind("wheels").map(|kind| kind.name()),
             Some("Colour Wheels")
         );
-        assert_eq!(basic_sliders().len(), 5);
-        assert_eq!(basic_sliders()[0], ("Exposure".to_owned(), -4.0, 4.0));
+        assert_eq!(sliders("basic").len(), 5);
+        assert_eq!(section_kind("tone").map(|kind| kind.name()), Some("Tone"));
+        assert_eq!(sliders("tone").len(), 4);
+        assert_eq!(sliders("basic")[0], ("Exposure".to_owned(), -4.0, 4.0));
         assert_eq!(parse_changes("0=0.5,3=-1"), Ok(vec![(0, 0.5), (3, -1.0)]));
         assert!(parse_changes("0=").is_err());
         assert!(parse_changes("x=1").is_err());

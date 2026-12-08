@@ -92,6 +92,7 @@ const VIDEO_EFFECTS = {
   sharpen: { amount: [0, 3] },
   blackAndWhite: {},
   vignette: { amount: [0, 1] },
+  tone: { highlights: [-1, 1], shadows: [-1, 1], whites: [-1, 1], blacks: [-1, 1] },
   colorWheels: {},
   curves: {},
   lut: {},
@@ -155,7 +156,7 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   const effect = { type, enabled };
   for (const [name, [low, high]] of Object.entries(ranges)) {
     if (!Object.hasOwn(settings, name)) {
-      if (type === "basicColor") continue;
+      if (type === "basicColor" || type === "tone") continue;
       throw new TypeError(`${type} needs ${name}`);
     }
     const value = settings[name];

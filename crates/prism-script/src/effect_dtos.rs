@@ -14,6 +14,21 @@ use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEff
     rename_all_fields = "camelCase"
 )]
 pub enum VideoEffectKindDto {
+    /// Highlights, shadows, whites and blacks (-1 to 1); each defaults to 0.
+    Tone {
+        /// Highlights.
+        #[serde(default)]
+        highlights: f32,
+        /// Shadows.
+        #[serde(default)]
+        shadows: f32,
+        /// White point.
+        #[serde(default)]
+        whites: f32,
+        /// Black point.
+        #[serde(default)]
+        blacks: f32,
+    },
     /// Exposure (stops, -4 to 4); contrast, saturation, temperature and tint
     /// (-1 to 1). Each defaults to 0.
     BasicColor {
@@ -150,6 +165,17 @@ pub struct VideoEffectDto {
 impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
+            VideoEffectKindDto::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            } => VideoEffectKind::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            },
             VideoEffectKindDto::BasicColor {
                 exposure,
                 contrast,
@@ -196,6 +222,17 @@ impl From<VideoEffectDto> for VideoEffect {
 impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
+            VideoEffectKind::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            } => VideoEffectKindDto::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            },
             VideoEffectKind::BasicColor {
                 exposure,
                 contrast,

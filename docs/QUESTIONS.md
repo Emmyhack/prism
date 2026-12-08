@@ -955,3 +955,24 @@ options weighed beforehand.
   categories; built-in presets can be applied or dragged onto clips.
 - **Open:** source patches and the held reference frames are not saved
   with the project; whether they should be is a question for the user.
+
+## Colour panel: Tone
+
+Resolved 2026-12-08 under the standing instruction to finish the colour
+items on the panel list:
+
+- **A separate effect.** Tone (highlights, shadows, whites, blacks, each -1
+  to 1) is its own effect rather than more Basic Colour settings, so Basic
+  Colour's stored layout and existing projects are unchanged and Tone can be
+  bypassed or reordered on its own. It has four values, so it uses the
+  existing parameter columns and needs no schema change.
+- **How it is built.** Whites and blacks set `colorlevels` black and white
+  points (negative blacks crush by raising the input black point, positive
+  ones lift the output black point; positive whites brighten by lowering
+  the input white point, negative ones dim the output white point).
+  Shadows and highlights move the 25% and 75% points of a master `curves`.
+  A full setting moves a point by 15% of full scale. This is a fixed
+  mapping, not an adaptive tone-mapping filter.
+- **In the Colour panel** Tone sits under Basic Correction with the same
+  sliders: a drag commits on release as one undoable step, double-click
+  resets one, Reset makes the section neutral.
