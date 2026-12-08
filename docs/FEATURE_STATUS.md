@@ -119,10 +119,11 @@ Import Selected. Directory reads run in the background.
 
 Switch between List View, Icon View and Freeform from the Project toolbar.
 The views share search, filters and bin selection. Icon View and Freeform
-share Small, Medium and Large thumbnail sizes for the session. In Freeform, drag a
+share Small, Medium and Large thumbnail sizes. In Freeform, drag a
 thumbnail within the panel to arrange it, or drag it onto the timeline
-to edit. Studio remembers the view and each bin’s arrangement for the
-current session.
+to edit. The thumbnail size, the List View columns and each bin’s Freeform
+arrangement are part of the project’s view: Save Layout stores them and
+they come back when the project opens.
 
 Right-click the List View header to choose Compact, Log, or File Columns.
 Log Columns show description, scene, take and notes. File Columns show
