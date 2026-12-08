@@ -8,7 +8,13 @@ use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 
 /// The panel's sections: command name, the effect it edits.
-const SECTIONS: [(&str, usize); 4] = [("basic", 0), ("tone", 7), ("curves", 6), ("wheels", 5)];
+const SECTIONS: [(&str, usize); 5] = [
+    ("basic", 0),
+    ("tone", 7),
+    ("curves", 6),
+    ("wheels", 5),
+    ("vignette", 8),
+];
 
 /// The effect kind section `name` edits.
 fn section_kind(name: &str) -> Option<VideoEffectKind> {
@@ -48,6 +54,7 @@ pub(super) fn show_effects(
     ui.set_colour_clip(clip.is_some());
     ui.set_colour_basic(values("basic"));
     ui.set_colour_tone(values("tone"));
+    ui.set_colour_vignette(values("vignette"));
     ui.set_colour_curves(values("curves"));
     ui.set_colour_wheels(values("wheels"));
 }
@@ -120,6 +127,12 @@ impl NativeExportRuntime {
 }
 
 /// Basic Correction's sliders: label, low and high.
+/// Each slider's neutral value in section `section` (what double-click
+/// restores).
+pub(super) fn slider_defaults(section: &str) -> Vec<f32> {
+    section_kind(section).map_or_else(Vec::new, |kind| kind.values())
+}
+
 /// The sliders of section `section`: label, low and high.
 pub(super) fn sliders(section: &str) -> Vec<(String, f32, f32)> {
     section_kind(section).map_or_else(Vec::new, |kind| ranges(&kind))
@@ -146,6 +159,16 @@ mod tests {
         assert_eq!(sliders("basic").len(), 5);
         assert_eq!(section_kind("tone").map(|kind| kind.name()), Some("Tone"));
         assert_eq!(sliders("tone").len(), 4);
+        assert_eq!(
+            section_kind("vignette").map(|kind| kind.name()),
+            Some("Vignette")
+        );
+        assert_eq!(
+            super::slider_defaults("vignette"),
+            [0.5; 4],
+            "double-click restores 0.5"
+        );
+        assert_eq!(super::slider_defaults("tone"), [0.0; 4]);
         assert_eq!(sliders("basic")[0], ("Exposure".to_owned(), -4.0, 4.0));
         assert_eq!(parse_changes("0=0.5,3=-1"), Ok(vec![(0, 0.5), (3, -1.0)]));
         assert!(parse_changes("0=").is_err());

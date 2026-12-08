@@ -291,6 +291,9 @@ class ProtocolTests(unittest.TestCase):
         )
         self.assertEqual(SetClipEffects("s", "t", "c", ()).as_dict()["effects"], [])
         self.assertEqual(VideoEffect("tone", {"shadows": 0.5}).as_dict(), {"type": "tone", "enabled": True, "shadows": 0.5})
+        self.assertEqual(VideoEffect("shapedVignette", {"feather": 0.2}).as_dict(), {"type": "shapedVignette", "enabled": True, "feather": 0.2})
+        with self.assertRaises(ValueError):
+            VideoEffect("shapedVignette", {"amount": 2}).as_dict()
         with self.assertRaises(ValueError):
             VideoEffect("tone", {"whites": 2}).as_dict()
         self.assertEqual(

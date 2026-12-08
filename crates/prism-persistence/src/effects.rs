@@ -75,6 +75,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Curves { .. } => "curves",
         VideoEffectKind::Lut { .. } => "lut",
         VideoEffectKind::Tone { .. } => "tone",
+        VideoEffectKind::ShapedVignette { .. } => "shaped_vignette",
     }
 }
 

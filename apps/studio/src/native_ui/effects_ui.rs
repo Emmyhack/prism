@@ -19,7 +19,10 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::GaussianBlur { .. } => "Softens the picture",
         VideoEffectKind::Sharpen { .. } => "Crisps edges and detail",
         VideoEffectKind::BlackAndWhite => "Removes all colour",
-        VideoEffectKind::Vignette { .. } => "Darkens the corners",
+        VideoEffectKind::Vignette { .. } => "Darkens the corners like a lens",
+        VideoEffectKind::ShapedVignette { .. } => {
+            "Darkens the edges: amount, midpoint, roundness, feather"
+        }
         VideoEffectKind::Tone { .. } => "Highlights, shadows, whites and blacks",
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
@@ -77,6 +80,10 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
         VideoEffectKind::Tone { .. } => ["Highlights", "Shadows", "Whites", "Blacks"]
             .into_iter()
             .map(|label| (label.to_owned(), -1.0, 1.0))
+            .collect(),
+        VideoEffectKind::ShapedVignette { .. } => ["Amount", "Midpoint", "Roundness", "Feather"]
+            .into_iter()
+            .map(|label| (label.to_owned(), 0.0, 1.0))
             .collect(),
         VideoEffectKind::ColorWheels { .. } => WHEEL_NAMES
             .iter()

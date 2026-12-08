@@ -268,6 +268,7 @@ struct Properties {
     colour_clip: RefCell<bool>,
     colour_basic: RefCell<ModelRc<f32>>,
     colour_tone: RefCell<ModelRc<f32>>,
+    colour_vignette: RefCell<ModelRc<f32>>,
     colour_curves: RefCell<ModelRc<f32>>,
     colour_wheels: RefCell<ModelRc<f32>>,
     effect_query: RefCell<SharedString>,
@@ -564,6 +565,7 @@ impl PrismStudio {
                 colour_clip: RefCell::new(false),
                 colour_basic: RefCell::new(Default::default()),
                 colour_tone: RefCell::new(Default::default()),
+                colour_vignette: RefCell::new(Default::default()),
                 colour_curves: RefCell::new(Default::default()),
                 colour_wheels: RefCell::new(Default::default()),
                 effect_query: RefCell::new(Default::default()),
@@ -1062,6 +1064,8 @@ impl PrismStudio {
     pub fn get_clip_effects(&self) -> ModelRc<EffectItem> { self.0.properties.clip_effects.borrow().clone() }
     pub fn get_colour_clip(&self) -> bool { self.0.properties.colour_clip.borrow().clone() }
     pub fn set_colour_clip(&self, value: bool) { *self.0.properties.colour_clip.borrow_mut() = value; }
+    pub fn get_colour_vignette(&self) -> ModelRc<f32> { self.0.properties.colour_vignette.borrow().clone() }
+    pub fn set_colour_vignette(&self, value: ModelRc<f32>) { *self.0.properties.colour_vignette.borrow_mut() = value; }
     pub fn get_colour_tone(&self) -> ModelRc<f32> { self.0.properties.colour_tone.borrow().clone() }
     pub fn set_colour_tone(&self, value: ModelRc<f32>) { *self.0.properties.colour_tone.borrow_mut() = value; }
     pub fn get_colour_basic(&self) -> ModelRc<f32> { self.0.properties.colour_basic.borrow().clone() }

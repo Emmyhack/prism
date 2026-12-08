@@ -53,6 +53,19 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// A vignette with full control: darkens towards the edges by `amount`,
+    /// starting at `midpoint` of the way out, over a `feather`-wide edge, in a
+    /// shape between the frame's (roundness 0) and a circle (1).
+    ShapedVignette {
+        /// How dark the edge gets, 0 (none) to 1 (black).
+        amount: f32,
+        /// Where darkening starts, 0 (centre) to 1 (edge).
+        midpoint: f32,
+        /// 0 follows the frame's shape; 1 is a circle.
+        roundness: f32,
+        /// How gradual the edge is, 0 (hard) to 1 (soft).
+        feather: f32,
+    },
     /// Tone: highlights and shadows move the 75% and 25% points of the
     /// tone curve; whites and blacks move the white and black points.
     Tone {
@@ -121,7 +134,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 8] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 9] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -145,6 +158,12 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 8] = [
         whites: 0.0,
         blacks: 0.0,
     },
+    VideoEffectKind::ShapedVignette {
+        amount: 0.5,
+        midpoint: 0.5,
+        roundness: 0.5,
+        feather: 0.5,
+    },
 ];
 
 impl VideoEffectKind {
@@ -156,7 +175,9 @@ impl VideoEffectKind {
             Self::GaussianBlur { .. } => "Gaussian Blur",
             Self::Sharpen { .. } => "Sharpen",
             Self::BlackAndWhite => "Black & White",
-            Self::Vignette { .. } => "Vignette",
+            // The original lens-falloff vignette; "Vignette" has full control.
+            Self::Vignette { .. } => "Lens Vignette",
+            Self::ShapedVignette { .. } => "Vignette",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -205,6 +226,14 @@ impl VideoEffectKind {
             } => [highlights, shadows, whites, blacks]
                 .into_iter()
                 .all(|value| within(value, -1.0, 1.0)),
+            Self::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            } => [amount, midpoint, roundness, feather]
+                .into_iter()
+                .all(|value| within(value, 0.0, 1.0)),
             Self::ColorWheels { wheels } => wheels.iter().all(|wheel| {
                 within(wheel.hue, 0.0, 360.0)
                     && within(wheel.amount, 0.0, 1.0)
@@ -238,6 +267,12 @@ impl VideoEffectKind {
                 whites,
                 blacks,
             } => vec![highlights, shadows, whites, blacks],
+            Self::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            } => vec![amount, midpoint, roundness, feather],
             Self::ColorWheels { wheels } => wheels
                 .iter()
                 .flat_map(|wheel| [wheel.hue, wheel.amount])
@@ -271,6 +306,12 @@ impl VideoEffectKind {
                 shadows: values[1],
                 whites: values[2],
                 blacks: values[3],
+            },
+            Self::ShapedVignette { .. } => Self::ShapedVignette {
+                amount: values[0],
+                midpoint: values[1],
+                roundness: values[2],
+                feather: values[3],
             },
             Self::ColorWheels { .. } => Self::ColorWheels {
                 wheels: [0, 1, 2].map(|wheel| ColorWheel {

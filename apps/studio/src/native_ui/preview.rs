@@ -154,11 +154,13 @@ pub(super) fn program_preview_target(
                     project.clip_effects(clip.id),
                     scale.effect_scale(),
                     project.luts(),
+                    "fx",
                 ),
                 evaluated_effects: prism_render::ffmpeg_preview_effect_filters(
                     &project.evaluate_clip_effects(clip, local_time),
                     scale.effect_scale(),
                     project.luts(),
+                    "fx",
                 ),
             })
         })
