@@ -6,6 +6,7 @@ use crate::view_preferences::ProjectPanelLayout;
 
 impl NativeExportRuntime {
     pub(super) fn reset_view(&self, ui: &PrismStudio) {
+        self.program_title_draft.borrow_mut().take();
         self.active_media_bin.borrow_mut().take();
         self.project_panel.replace(ProjectPanelLayout::default());
         self.stop_playback(ui);

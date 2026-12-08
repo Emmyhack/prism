@@ -219,3 +219,8 @@ appearance, and duration.
 
 Press Return in a title’s Source Text field to insert a line break. Apply
 saves all lines together.
+
+When a selected title is visible at the paused playhead, Edit Title in
+Program opens a multiline editor over the monitor. The paused preview
+renders the draft as you type. Apply saves one undoable text edit; Cancel
+or Escape discards the draft. The title's style and timing are unchanged.
