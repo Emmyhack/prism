@@ -156,6 +156,17 @@ fn compile_effects<'a>(
         .filter(|(_, effect)| effect.enabled)
     {
         match effect.kind {
+            VideoEffectKind::HslSecondary {
+                key,
+                hue,
+                saturation,
+                brightness,
+            } => hsl_secondary(
+                &mut chain,
+                &format!("{scope}_k{position}"),
+                key,
+                [hue, saturation, brightness],
+            ),
             VideoEffectKind::HueSaturation { ranges } => hue_saturation(&mut chain, ranges),
             VideoEffectKind::ShapedVignette {
                 amount,
@@ -330,6 +341,34 @@ fn shaped_vignette(
          [{labels}m][{labels}r]scale=rw:rh[{labels}s];\
          [{labels}a][{labels}s]blend=all_mode=multiply",
         filter_path(&mask)
+    );
+}
+
+/// HSL Secondary as a graph branch: one copy of the picture is corrected
+/// (`hue` shift and saturation, `eq` brightness); `colorkey` makes the key
+/// colour transparent in the other copy, which is laid over the corrected
+/// one, so the correction shows only where the key matched. Nothing is
+/// added when the correction is neutral.
+fn hsl_secondary(
+    chain: &mut String,
+    labels: &str,
+    key: prism_project::SecondaryKey,
+    [hue, saturation, brightness]: [f32; 3],
+) {
+    if hue == 0.0 && saturation == 0.0 && brightness == 0.0 {
+        return;
+    }
+    let [red, green, blue] = key.rgb();
+    let _ = write!(
+        chain,
+        ",format=gbrp,split[{labels}a][{labels}b];\
+         [{labels}b]hue=h={hue:.6}:s={:.6},eq=brightness={:.6}[{labels}c];\
+         [{labels}a]format=rgba,colorkey=color=0x{red:02x}{green:02x}{blue:02x}:similarity={:.6}:blend={:.6}[{labels}k];\
+         [{labels}c][{labels}k]overlay=format=auto",
+        1.0 + saturation,
+        0.25 * brightness,
+        key.range,
+        key.softness,
     );
 }
 
@@ -628,5 +667,34 @@ mod tests {
             ),
             ",huesaturation=colors=r:hue=0.000000:saturation=-1.000000:intensity=0.000000,huesaturation=colors=b:hue=30.000000:saturation=0.000000:intensity=0.250000"
         );
+    }
+
+    #[test]
+    fn hsl_secondary_corrects_under_a_keyed_copy() {
+        use prism_project::{SecondaryKey, VideoEffectKind};
+        let effect = |hue| {
+            VideoEffect::new(VideoEffectKind::HslSecondary {
+                key: SecondaryKey::DEFAULT,
+                hue,
+                saturation: 0.0,
+                brightness: 0.0,
+            })
+        };
+        assert_eq!(
+            ffmpeg_effect_filters(&[effect(0.0)], 1.0, &BTreeMap::new(), "fx"),
+            ""
+        );
+        assert_eq!(
+            ffmpeg_effect_filters(&[effect(120.0)], 1.0, &BTreeMap::new(), "v0_2"),
+            ",format=gbrp,split[v0_2_k0a][v0_2_k0b];[v0_2_k0b]hue=h=120.000000:s=1.000000,eq=brightness=0.000000[v0_2_k0c];[v0_2_k0a]format=rgba,colorkey=color=0xcc3333:similarity=0.200000:blend=0.100000[v0_2_k0k];[v0_2_k0c][v0_2_k0k]overlay=format=auto"
+        );
+        assert_eq!(SecondaryKey::DEFAULT.rgb(), [204, 51, 51]);
+        let blue = SecondaryKey {
+            hue: 240.0,
+            saturation: 1.0,
+            lightness: 0.5,
+            ..SecondaryKey::DEFAULT
+        };
+        assert_eq!(blue.rgb(), [0, 0, 255]);
     }
 }

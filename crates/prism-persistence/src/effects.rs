@@ -77,6 +77,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Tone { .. } => "tone",
         VideoEffectKind::ShapedVignette { .. } => "shaped_vignette",
         VideoEffectKind::HueSaturation { .. } => "hue_saturation",
+        VideoEffectKind::HslSecondary { .. } => "hsl_secondary",
     }
 }
 
@@ -133,6 +134,7 @@ const fn uses_params(kind: &VideoEffectKind) -> bool {
         VideoEffectKind::ColorWheels { .. }
             | VideoEffectKind::Curves { .. }
             | VideoEffectKind::HueSaturation { .. }
+            | VideoEffectKind::HslSecondary { .. }
     )
 }
 

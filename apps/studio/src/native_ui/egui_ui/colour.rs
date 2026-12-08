@@ -108,7 +108,7 @@ impl Studio {
                 ui.label(
                     egui::RichText::new(
                         "Adjustments are LUT, Basic Colour, Tone, Curves, Colour Wheels, \
-                         Hue/Saturation and Vignette effects on the clip; turn them off or reorder them in Effect \
+                         Hue/Saturation, HSL Secondary and Vignette effects on the clip; turn them off or reorder them in Effect \
                          Controls.",
                     )
                     .font(theme::font(10.0))
@@ -120,6 +120,7 @@ impl Studio {
                 self.curves_section(ui);
                 self.wheels_section(ui);
                 self.hue_saturation_section(ui);
+                self.secondary_section(ui);
                 self.vignette_section(ui);
             });
     }
@@ -257,6 +258,35 @@ impl Studio {
     fn basic_section(&self, ui: &mut Ui) {
         let stored: Vec<f32> = self.ui.get_colour_basic().iter().collect();
         self.slider_section(ui, "Basic Correction", "basic", &stored);
+    }
+
+    /// HSL Secondary: a key colour, its range and softness, and the
+    /// correction for colours near it. The key colour is shown as a swatch.
+    fn secondary_section(&self, ui: &mut Ui) {
+        let stored: Vec<f32> = self.ui.get_colour_secondary().iter().collect();
+        self.slider_section(ui, "HSL Secondary", "secondary", &stored);
+        let values = pending(ui, "secondary").unwrap_or(stored);
+        if let [hue, saturation, lightness, ..] = values[..] {
+            let [red, green, blue] = prism_project::SecondaryKey {
+                hue,
+                saturation,
+                lightness,
+                ..prism_project::SecondaryKey::DEFAULT
+            }
+            .rgb();
+            let (swatch, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+            let chip = Rect::from_min_size(swatch.min, vec2(36.0, 18.0));
+            ui.painter()
+                .rect_filled(chip, 3.0, Color32::from_rgb(red, green, blue));
+            ui.painter().text(
+                pos2(chip.right() + 8.0, chip.center().y),
+                Align2::LEFT_CENTER,
+                "Key colour",
+                theme::font(11.0),
+                theme::TEXT_DIM,
+            );
+        }
     }
 
     /// Vignette: amount, midpoint, roundness and feather.

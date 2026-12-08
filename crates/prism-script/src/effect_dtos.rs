@@ -14,6 +14,35 @@ use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEff
     rename_all_fields = "camelCase"
 )]
 pub enum VideoEffectKindDto {
+    /// A correction for colours near a key colour. The key defaults to a mid
+    /// red (hue 0, saturation 0.6, lightness 0.5, range 0.2, softness 0.1);
+    /// the correction defaults to none.
+    HslSecondary {
+        /// Key hue, 0 to 360.
+        #[serde(default)]
+        key_hue: f32,
+        /// Key saturation, 0 to 1.
+        #[serde(default = "key_saturation")]
+        key_saturation: f32,
+        /// Key lightness, 0 to 1.
+        #[serde(default = "half")]
+        key_lightness: f32,
+        /// How far from the key a colour still counts, 0.01 to 1.
+        #[serde(default = "key_range")]
+        range: f32,
+        /// How gradual the selection's edge is, 0 to 1.
+        #[serde(default = "key_softness")]
+        softness: f32,
+        /// Hue shift, -180 to 180.
+        #[serde(default)]
+        hue: f32,
+        /// Saturation change, -1 to 1.
+        #[serde(default)]
+        saturation: f32,
+        /// Brightness change, -1 to 1.
+        #[serde(default)]
+        brightness: f32,
+    },
     /// Hue, saturation and luminance per colour range; each range defaults
     /// to no change.
     HueSaturation {
@@ -222,6 +251,18 @@ impl From<prism_project::HueRange> for HueRangeDto {
     }
 }
 
+const fn key_saturation() -> f32 {
+    prism_project::SecondaryKey::DEFAULT.saturation
+}
+
+const fn key_range() -> f32 {
+    prism_project::SecondaryKey::DEFAULT.range
+}
+
+const fn key_softness() -> f32 {
+    prism_project::SecondaryKey::DEFAULT.softness
+}
+
 const fn full() -> f32 {
     1.0
 }
@@ -249,6 +290,27 @@ pub struct VideoEffectDto {
 impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
+            VideoEffectKindDto::HslSecondary {
+                key_hue,
+                key_saturation,
+                key_lightness,
+                range,
+                softness,
+                hue,
+                saturation,
+                brightness,
+            } => VideoEffectKind::HslSecondary {
+                key: prism_project::SecondaryKey {
+                    hue: key_hue,
+                    saturation: key_saturation,
+                    lightness: key_lightness,
+                    range,
+                    softness,
+                },
+                hue,
+                saturation,
+                brightness,
+            },
             VideoEffectKindDto::HueSaturation {
                 reds,
                 yellows,
@@ -328,6 +390,21 @@ impl From<VideoEffectDto> for VideoEffect {
 impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
+            VideoEffectKind::HslSecondary {
+                key,
+                hue,
+                saturation,
+                brightness,
+            } => VideoEffectKindDto::HslSecondary {
+                key_hue: key.hue,
+                key_saturation: key.saturation,
+                key_lightness: key.lightness,
+                range: key.range,
+                softness: key.softness,
+                hue,
+                saturation,
+                brightness,
+            },
             VideoEffectKind::HueSaturation {
                 ranges: [reds, yellows, greens, cyans, blues, magentas],
             } => VideoEffectKindDto::HueSaturation {

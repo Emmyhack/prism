@@ -1051,3 +1051,26 @@ items:
 - **In the Colour panel** the section shows one graph at a time (Hue,
   Saturation, Luminance) with six points over a hue strip; a drag commits
   on release, double-click puts a point back to 0, Reset clears all three.
+
+## Colour panel: HSL Secondary
+
+Resolved 2026-12-08 under the standing instruction to finish the colour
+items:
+
+- **Key by colour distance.** The key is a colour given as hue,
+  saturation and lightness (converted to RGB), selected with FFmpeg's
+  `colorkey`: `range` is its similarity (an RGB distance where 1 spans
+  black to white) and `softness` its blend. So the selection is "colours
+  near this one", not separate hue, saturation and luminance ranges.
+  Defaults are range 0.2 and softness 0.1: the first try at 0.3 and 0.2
+  also caught some of a saturated blue against a red key in testing.
+- **How it is applied.** One copy of the picture is corrected (`hue`
+  shift and saturation, `eq` brightness at a quarter of the setting);
+  `colorkey` makes the key colour transparent in the other copy, which is
+  laid over the corrected one, so the correction shows only where the key
+  matched. A neutral correction adds nothing.
+- **In the Colour panel** it is a slider section with a swatch of the key
+  colour; double-click restores each slider's default.
+- **Open:** picking the key colour from the Program monitor (an
+  eyedropper), a matte view of the selection, and corrections beyond hue,
+  saturation and brightness (temperature, tint, contrast, sharpening).

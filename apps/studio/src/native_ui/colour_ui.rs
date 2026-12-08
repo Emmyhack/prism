@@ -8,13 +8,14 @@ use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 
 /// The panel's sections: command name, the effect it edits.
-const SECTIONS: [(&str, usize); 6] = [
+const SECTIONS: [(&str, usize); 7] = [
     ("basic", 0),
     ("tone", 7),
     ("curves", 6),
     ("wheels", 5),
     ("vignette", 8),
     ("huesat", 9),
+    ("secondary", 10),
 ];
 
 /// The effect kind section `name` edits.
@@ -57,6 +58,7 @@ pub(super) fn show_effects(
     ui.set_colour_tone(values("tone"));
     ui.set_colour_vignette(values("vignette"));
     ui.set_colour_huesat(values("huesat"));
+    ui.set_colour_secondary(values("secondary"));
     ui.set_colour_curves(values("curves"));
     ui.set_colour_wheels(values("wheels"));
 }
@@ -176,6 +178,11 @@ mod tests {
             Some("Hue/Saturation")
         );
         assert_eq!(super::slider_defaults("huesat"), [0.0; 18]);
+        assert_eq!(
+            section_kind("secondary").map(|kind| kind.name()),
+            Some("HSL Secondary")
+        );
+        assert_eq!(sliders("secondary").len(), 8);
         assert_eq!(sliders("basic")[0], ("Exposure".to_owned(), -4.0, 4.0));
         assert_eq!(parse_changes("0=0.5,3=-1"), Ok(vec![(0, 0.5), (3, -1.0)]));
         assert!(parse_changes("0=").is_err());
