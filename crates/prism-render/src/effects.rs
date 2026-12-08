@@ -483,6 +483,7 @@ mod tests {
                         | VideoEffectKind::ColorWheels { .. }
                         | VideoEffectKind::Curves { .. }
                         | VideoEffectKind::ShapedVignette { .. }
+                        | VideoEffectKind::AntiFlicker { .. }
                 )
             })
             .map(|kind| VideoEffect::new(kind.reset()))
