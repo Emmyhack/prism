@@ -80,9 +80,12 @@ class VideoEffect:
             raise ValueError(f"unknown video effect {self.type!r}")
         if self.type == "lut":
             lut_id = self.settings.get("lutId")
-            if set(self.settings) != {"lutId"} or not isinstance(lut_id, str) or not lut_id:
-                raise ValueError("lut needs only 'lutId', the id given to AddLut")
-            return {"type": "lut", "enabled": self.enabled, "lutId": lut_id}
+            if not set(self.settings) <= {"lutId", "intensity"} or not isinstance(lut_id, str) or not lut_id:
+                raise ValueError("lut needs 'lutId' (the id given to AddLut) and optionally 'intensity'")
+            effect = {"type": "lut", "enabled": self.enabled, "lutId": lut_id}
+            if "intensity" in self.settings:
+                effect["intensity"] = _number(self.settings["intensity"], 0.0, 1.0, "lut intensity")
+            return effect
         if self.type in ("colorWheels", "curves"):
             return {"type": self.type, "enabled": self.enabled, **_wheels_and_curves(self.type, self.settings)}
         unknown = sorted(set(self.settings) - set(ranges))

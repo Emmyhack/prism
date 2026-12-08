@@ -75,7 +75,8 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
         .collect(),
         VideoEffectKind::GaussianBlur { .. } => vec![("Radius".to_owned(), 0.0, 100.0)],
         VideoEffectKind::Sharpen { .. } => vec![("Amount".to_owned(), 0.0, 3.0)],
-        VideoEffectKind::BlackAndWhite | VideoEffectKind::Lut { .. } => Vec::new(),
+        VideoEffectKind::BlackAndWhite => Vec::new(),
+        VideoEffectKind::Lut { .. } => vec![("Intensity".to_owned(), 0.0, 1.0)],
         VideoEffectKind::Vignette { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
         VideoEffectKind::Tone { .. } => ["Highlights", "Shadows", "Whites", "Blacks"]
             .into_iter()
@@ -154,7 +155,7 @@ pub(super) fn effect_items(
         .iter()
         .map(|effect| EffectItem {
             name: match effect.kind {
-                VideoEffectKind::Lut { lut } => super::lut_ui::lut_title(luts.get(&lut)),
+                VideoEffectKind::Lut { lut, .. } => super::lut_ui::lut_title(luts.get(&lut)),
                 _ => effect.kind.name().to_owned(),
             }
             .into(),
@@ -271,7 +272,7 @@ pub(super) fn restore_effect_luts<'a>(
     let missing: std::collections::BTreeSet<_> = effects
         .into_iter()
         .filter_map(|effect| match effect.kind {
-            VideoEffectKind::Lut { lut } if project.lut_path(lut).is_none() => Some(lut),
+            VideoEffectKind::Lut { lut, .. } if project.lut_path(lut).is_none() => Some(lut),
             _ => None,
         })
         .collect();

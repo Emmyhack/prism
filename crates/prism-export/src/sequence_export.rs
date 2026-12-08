@@ -1061,7 +1061,7 @@ fn validate_lut_sources(plan: &SequenceExportPlan) -> Result<(), ExportError> {
         })
         .flatten();
     for effect in effects.filter(|effect| effect.enabled) {
-        if let prism_project::VideoEffectKind::Lut { lut } = effect.kind
+        if let prism_project::VideoEffectKind::Lut { lut, .. } = effect.kind
             && let Some(path) = plan.luts.get(&lut)
             && !Path::new(path).is_file()
         {

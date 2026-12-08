@@ -293,6 +293,8 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("colorWheels", { shadows: { hue: 400 } }), RangeError);
   assert.throws(() => videoEffect("curves", { master: [0, 1] }), TypeError);
   assert.deepEqual(videoEffect("lut", { lutId: "l1" }), { type: "lut", enabled: true, lutId: "l1" });
+  assert.equal(videoEffect("lut", { lutId: "l1", intensity: 0.5 }).intensity, 0.5);
+  assert.throws(() => videoEffect("lut", { lutId: "l1", intensity: 2 }), RangeError);
   assert.throws(() => videoEffect("lut", {}), TypeError);
   assert.deepEqual(addLut({ id: "l1", sourcePath: "/looks/film.cube" }), { type: "addLut", id: "l1", sourcePath: "/looks/film.cube" });
   assert.equal(relinkLut({ id: "l1", sourcePath: "/moved.cube" }).type, "relinkLut");

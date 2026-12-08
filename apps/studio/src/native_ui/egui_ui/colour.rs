@@ -215,6 +215,42 @@ impl Studio {
             "Apply a .cube or .3dl LUT file to the clip",
             "colour.lut.choose",
         );
+        self.lut_intensity(ui);
+    }
+
+    /// The clip's LUT intensity, 0 to 1, when it has a LUT: a drag shows at
+    /// once and is committed on release as one undoable step.
+    fn lut_intensity(&self, ui: &mut Ui) {
+        let index = self.ui.get_colour_lut_index();
+        if index < 0 {
+            return;
+        }
+        let key = "lut-intensity";
+        let stored = self.ui.get_colour_lut_intensity();
+        let mut value = pending(ui, key)
+            .and_then(|values| values.first().copied())
+            .unwrap_or(stored);
+        let response = ui
+            .horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Intensity")
+                        .font(theme::font(11.0))
+                        .color(theme::TEXT),
+                );
+                ui.add(egui::Slider::new(&mut value, 0.0..=1.0).fixed_decimals(2))
+            })
+            .inner
+            .on_hover_text("How much of the LUT's look applies: 0 none, 1 all.");
+        if response.changed() {
+            set_pending(ui, key, Some(vec![value]));
+        }
+        if response.drag_stopped() || (response.changed() && !response.dragged()) {
+            set_pending(ui, key, None);
+            if (value - stored).abs() > 1e-5 {
+                self.ui
+                    .invoke_effect_edit(index, 0, format!("{value:.4}").into());
+            }
+        }
     }
 
     fn basic_section(&self, ui: &mut Ui) {

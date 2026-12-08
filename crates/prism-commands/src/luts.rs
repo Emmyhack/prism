@@ -95,7 +95,10 @@ mod tests {
                     id: lut,
                     source_path: "/looks/film.cube".to_owned(),
                 },
-                effects(vec![VideoEffect::new(VideoEffectKind::Lut { lut })]),
+                effects(vec![VideoEffect::new(VideoEffectKind::Lut {
+                    lut,
+                    intensity: 1.0,
+                })]),
             ],
         )?;
         assert_eq!(project.lut_path(lut), Some("/looks/film.cube"));
@@ -108,7 +111,10 @@ mod tests {
         )?;
         assert_eq!(project.lut_path(lut), Some("/moved/film.cube"));
         // An effect may not use a LUT the project does not list.
-        let unknown = VideoEffect::new(VideoEffectKind::Lut { lut: LutId::new() });
+        let unknown = VideoEffect::new(VideoEffectKind::Lut {
+            lut: LutId::new(),
+            intensity: 1.0,
+        });
         assert!(CommandEngine::execute(&mut project, effects(vec![unknown])).is_err());
         assert!(matches!(
             CommandEngine::execute(

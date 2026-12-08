@@ -242,6 +242,23 @@ fn lut(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     assert_eq!(ui.get_colour_lut().as_str(), "film.cube");
     assert!(!ui.get_colour_lut_missing());
     assert_eq!(runtime.undo.borrow().len(), depth + 1, "one step");
+    // The panel's Intensity slider edits the LUT effect's one setting.
+    let index = ui.get_colour_lut_index();
+    assert!(index >= 0, "the panel knows where the LUT is");
+    assert!((ui.get_colour_lut_intensity() - 1.0).abs() < f32::EPSILON);
+    ui.invoke_effect_edit(index, 0, "0.5".into());
+    assert!(
+        (ui.get_colour_lut_intensity() - 0.5).abs() < f32::EPSILON,
+        "{}",
+        ui.get_feedback()
+    );
+    ui.invoke_effect_edit(index, 0, "3".into());
+    assert_eq!(ui.get_feedback(), "Intensity must be from 0 to 1");
+    run(ui, "edit.undo");
+    // Undo clears the selection; select the clip again.
+    ui.set_selected_clip_index(0);
+    ui.invoke_clip_selected(0);
+    assert!((ui.get_colour_lut_intensity() - 1.0).abs() < f32::EPSILON);
     assert_eq!(
         ui.get_clip_effects()
             .iter()

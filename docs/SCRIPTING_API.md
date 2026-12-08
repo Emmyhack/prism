@@ -185,7 +185,7 @@ with `hue` 0 to 360 degrees from red through green at 120 and blue at 240,
 and `amount` 0 to 1; each defaults to neutral) and `curves` (`master`,
 `red`, `green`, `blue`, each five outputs 0 to 1 at inputs 0, 0.25, 0.5,
 0.75 and 1; each defaults to straight) and `lut` (`lutId`, a LUT listed
-with `addLut`). `addLut` (`id`, `sourcePath`, a `.cube` or `.3dl` file)
+with `addLut`, and `intensity` 0 to 1, default 1). `addLut` (`id`, `sourcePath`, a `.cube` or `.3dl` file)
 lists a LUT and `relinkLut` (`id`, `sourcePath`) points it at another file;
 a LUT no effect uses is dropped when the transaction commits, so add it in
 the same transaction as the `setClipEffects` that uses it. Snapshots list

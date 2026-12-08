@@ -473,7 +473,10 @@ fn check_lut_round_trip(
     use prism_project::{VideoEffect, VideoEffectKind};
     let lut = prism_core::LutId::new();
     let mut with_lut = effects.to_vec();
-    with_lut.push(VideoEffect::new(VideoEffectKind::Lut { lut }));
+    with_lut.push(VideoEffect::new(VideoEffectKind::Lut {
+        lut,
+        intensity: 0.4,
+    }));
     project.set_lut_path(lut, "/looks/film.cube".to_owned());
     project.set_clip_effects(clip_id, with_lut.clone());
     project.validate()?;
@@ -481,6 +484,17 @@ fn check_lut_round_trip(
     let loaded = load_from_connection(connection)?;
     assert_eq!(loaded.clip_effects(clip_id), with_lut.as_slice());
     assert_eq!(loaded.lut_path(lut), Some("/looks/film.cube"));
+    // A row saved before intensity existed holds only the LUT's ID: it reads
+    // as the whole LUT.
+    connection.execute(
+        "UPDATE clip_effect SET params = ?1 WHERE kind = 'lut'",
+        [lut.as_uuid().to_string()],
+    )?;
+    let legacy = load_from_connection(connection)?;
+    assert!(matches!(
+        legacy.clip_effects(clip_id).last().map(|effect| effect.kind),
+        Some(VideoEffectKind::Lut { intensity, .. }) if (intensity - 1.0).abs() < f32::EPSILON
+    ));
     // Recreate the v22 layout: no LUT table.
     project.set_clip_effects(clip_id, effects.to_vec());
     save_to_connection(connection, project)?;

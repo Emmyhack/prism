@@ -64,6 +64,28 @@ fn lut_filter(chain: &mut String, path: &str) {
     );
 }
 
+/// A LUT at `intensity`: none at 0, the LUT alone at 1 (as before
+/// intensity existed), and in between a graph branch that blends the LUT's
+/// result over the untouched picture with that opacity. `labels` prefixes
+/// the branch's link names.
+fn lut_with_intensity(chain: &mut String, path: &str, intensity: f32, labels: &str) {
+    if intensity <= 0.0 {
+        return;
+    }
+    if intensity >= 1.0 {
+        lut_filter(chain, path);
+        return;
+    }
+    let mut lut = String::new();
+    lut_filter(&mut lut, path);
+    let _ = write!(
+        chain,
+        ",format=gbrp,split[{labels}a][{labels}b];[{labels}b]{}[{labels}l];\
+         [{labels}l][{labels}a]blend=all_mode=normal:all_opacity={intensity:.6}",
+        lut.trim_start_matches(',')
+    );
+}
+
 /// `path` escaped for a filter option inside a filter graph: first as an
 /// option value (`\`, `'`, `:`), then as graph text (`\`, `'`, `[`, `]`,
 /// `,`, `;`).
@@ -184,9 +206,14 @@ fn compile_effects<'a>(
             }
             VideoEffectKind::ColorWheels { wheels } => color_wheels(&mut chain, wheels),
             VideoEffectKind::Curves { curves } => tone_curves(&mut chain, curves),
-            VideoEffectKind::Lut { lut } => {
+            VideoEffectKind::Lut { lut, intensity } => {
                 if let Some(path) = lut_path(lut) {
-                    lut_filter(&mut chain, path);
+                    lut_with_intensity(
+                        &mut chain,
+                        path,
+                        intensity,
+                        &format!("{scope}_l{position}"),
+                    );
                 }
             }
         }
@@ -445,7 +472,10 @@ mod tests {
     #[test]
     fn a_lut_compiles_with_its_path_escaped_and_an_unlisted_one_adds_nothing() {
         let lut = prism_core::LutId::new();
-        let effect = [VideoEffect::new(VideoEffectKind::Lut { lut })];
+        let effect = [VideoEffect::new(VideoEffectKind::Lut {
+            lut,
+            intensity: 1.0,
+        })];
         assert_eq!(
             ffmpeg_effect_filters(&effect, 1.0, &BTreeMap::new(), "fx"),
             ""
@@ -526,5 +556,30 @@ mod tests {
         // Commas in the mask expression are escaped for the graph.
         assert!(chain.contains("cos(PI*clip("), "{chain}");
         assert!(chain.contains("\\,0\\,1"), "{chain}");
+    }
+
+    #[test]
+    fn lut_intensity_is_none_whole_or_a_blended_branch() {
+        use prism_project::VideoEffectKind;
+        let lut = prism_core::LutId::new();
+        let luts = BTreeMap::from([(lut, "/looks/film.3dl".to_owned())]);
+        let at = |intensity| {
+            ffmpeg_effect_filters(
+                &[VideoEffect::new(VideoEffectKind::Lut { lut, intensity })],
+                1.0,
+                &luts,
+                "v1_0",
+            )
+        };
+        assert_eq!(at(0.0), "");
+        assert_eq!(
+            at(1.0),
+            ",lut3d=file=/looks/film.3dl:interp=tetrahedral",
+            "as before intensity"
+        );
+        assert_eq!(
+            at(0.25),
+            ",format=gbrp,split[v1_0_l0a][v1_0_l0b];[v1_0_l0b]lut3d=file=/looks/film.3dl:interp=tetrahedral[v1_0_l0l];[v1_0_l0l][v1_0_l0a]blend=all_mode=normal:all_opacity=0.250000"
+        );
     }
 }

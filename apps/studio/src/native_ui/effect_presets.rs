@@ -87,7 +87,7 @@ fn referenced_luts(effects: &[VideoEffect]) -> BTreeSet<LutId> {
     effects
         .iter()
         .filter_map(|effect| match effect.kind {
-            VideoEffectKind::Lut { lut } => Some(lut),
+            VideoEffectKind::Lut { lut, .. } => Some(lut),
             _ => None,
         })
         .collect()
@@ -282,7 +282,10 @@ mod tests {
                     enabled: false,
                     kind: VideoEffectKind::GaussianBlur { radius: 7.5 },
                 },
-                VideoEffect::new(VideoEffectKind::Lut { lut }),
+                VideoEffect::new(VideoEffectKind::Lut {
+                    lut,
+                    intensity: 1.0,
+                }),
             ],
             audio_effects: Vec::new(),
             luts: BTreeMap::from([(lut, "/looks/film.cube".to_owned())]),

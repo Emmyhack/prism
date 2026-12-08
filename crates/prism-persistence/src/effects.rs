@@ -83,8 +83,21 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
 /// five kinds, `params` for the rest.
 fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, PersistenceError> {
     if name == "lut" {
-        let lut = LutId::from_uuid(parse_uuid("clip_effect.params", params)?);
-        return Ok(VideoEffectKind::Lut { lut });
+        // `params` is the LUT's ID, then its intensity; rows saved before
+        // intensity existed have only the ID and apply the whole LUT.
+        let mut parts = params.split_whitespace();
+        let lut = LutId::from_uuid(parse_uuid(
+            "clip_effect.params",
+            parts.next().unwrap_or_default(),
+        )?);
+        let intensity = match parts.next() {
+            Some(value) => value.parse().map_err(|_| PersistenceError::InvalidEnum {
+                field: "clip_effect.params",
+                value: params.to_owned(),
+            })?,
+            None => 1.0,
+        };
+        return Ok(VideoEffectKind::Lut { lut, intensity });
     }
     let template = VIDEO_EFFECTS
         .iter()
@@ -127,8 +140,8 @@ pub(super) fn write_clip_effects(
     for (clip_id, effects) in project.all_clip_effects() {
         for (position, effect) in effects.iter().enumerate() {
             let all = effect.kind.values();
-            let (values, params) = if let VideoEffectKind::Lut { lut } = effect.kind {
-                ([0.0; 5], lut.as_uuid().to_string())
+            let (values, params) = if let VideoEffectKind::Lut { lut, intensity } = effect.kind {
+                ([0.0; 5], format!("{} {intensity}", lut.as_uuid()))
             } else if uses_params(&effect.kind) {
                 let params: Vec<String> = all.iter().map(f32::to_string).collect();
                 ([0.0; 5], params.join(" "))

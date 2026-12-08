@@ -775,7 +775,15 @@ files in place and relink them like media):
   shows the clip without the LUT.
 - **One per clip from the panel.** Choosing a LUT replaces the clip's
   first LUT effect; scripts may stack more.
-- **Open:** LUT intensity (a blend with the ungraded picture).
+- **LUT intensity.** Resolved 2026-12-08: the LUT effect has one
+  setting, intensity (0 to 1, default 1). Below 1 the picture is split,
+  one branch takes the LUT, and `blend` mixes it back over the other at
+  that opacity; at 1 the filter is exactly the earlier one, so existing
+  projects render unchanged. Intensity is stored after the LUT's ID in the
+  effect's `params` (rows with only the ID read as 1), so no schema change
+  was needed. Being an ordinary setting, it appears in Effect Controls and
+  can be keyframed; the Colour panel shows it as a slider under the LUT
+  row.
 
 ## Media logs and dragging effects
 

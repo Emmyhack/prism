@@ -394,7 +394,10 @@ mod tests {
         let lut = prism_core::LutId::new();
         let effects = vec![VideoEffect {
             enabled: false,
-            kind: VideoEffectKind::Lut { lut },
+            kind: VideoEffectKind::Lut {
+                lut,
+                intensity: 1.0,
+            },
         }];
         let assign = |clip, effects| super::super::effects_ui::set(sequence, clip, effects);
         run(

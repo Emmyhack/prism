@@ -329,12 +329,21 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
         .collect();
     let lut = prism_core::LutId::new();
     project.set_lut_path(lut, cube.to_string_lossy().into_owned());
-    project.set_clip_effects(ids[1], vec![VideoEffect::new(VideoEffectKind::Lut { lut })]);
+    project.set_clip_effects(
+        ids[1],
+        vec![VideoEffect::new(VideoEffectKind::Lut {
+            lut,
+            intensity: 1.0,
+        })],
+    );
     let mesh_id = prism_core::LutId::new();
     project.set_lut_path(mesh_id, mesh.to_string_lossy().into_owned());
     project.set_clip_effects(
         ids[2],
-        vec![VideoEffect::new(VideoEffectKind::Lut { lut: mesh_id })],
+        vec![VideoEffect::new(VideoEffectKind::Lut {
+            lut: mesh_id,
+            intensity: 1.0,
+        })],
     );
     let one_d = looks.join("invert-1d.cube");
     std::fs::write(&one_d, "LUT_1D_SIZE 2\n1 1 1\n0 0 0\n")?;
@@ -342,7 +351,10 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
     project.set_lut_path(one_d_id, one_d.to_string_lossy().into_owned());
     project.set_clip_effects(
         ids[3],
-        vec![VideoEffect::new(VideoEffectKind::Lut { lut: one_d_id })],
+        vec![VideoEffect::new(VideoEffectKind::Lut {
+            lut: one_d_id,
+            intensity: 1.0,
+        })],
     );
     project.validate()?;
     let output = folder.join("lut.mp4");
@@ -382,7 +394,10 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
         ids[1],
         vec![VideoEffect {
             enabled: false,
-            kind: VideoEffectKind::Lut { lut },
+            kind: VideoEffectKind::Lut {
+                lut,
+                intensity: 1.0,
+            },
         }],
     );
     exporter.export_sequence_with_control(&project, sequence_id, &second, None, |_| {})?;
@@ -744,6 +759,77 @@ fn the_shaped_vignette_darkens_corners_and_survives_per_frame_segments() -> Test
     assert!(
         late < early - 20.0,
         "keyframed amount grows: {early} then {late}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_lut_at_half_intensity_lands_halfway_in_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-lut-half-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("grey.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=0x404040:s=320x180:r=30:d=1")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let cube = folder.join("invert.cube");
+    let mut text = String::from("LUT_3D_SIZE 2\n");
+    for blue in 0..2 {
+        for green in 0..2 {
+            for red in 0..2 {
+                text.push_str(&format!("{} {} {}\n", 1 - red, 1 - green, 1 - blue));
+            }
+        }
+    }
+    std::fs::write(&cube, text)?;
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    let lut = prism_core::LutId::new();
+    project.set_lut_path(lut, cube.to_string_lossy().into_owned());
+    let at = |intensity| vec![VideoEffect::new(VideoEffectKind::Lut { lut, intensity })];
+    project.set_clip_effects(ids[0], Vec::new());
+    project.set_clip_effects(ids[1], at(0.5));
+    project.set_clip_effects(ids[2], at(1.0));
+    project.set_clip_effects(ids[3], Vec::new());
+    project.validate()?;
+    let output = folder.join("half.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let level = |seconds| -> TestResult<f64> { Ok(mean_rgb(&ffmpeg, &output, seconds)?[1]) };
+    let (plain, half, full) = (level(0.5)?, level(1.5)?, level(2.5)?);
+    assert!(full > plain + 100.0, "the LUT inverts: {full} vs {plain}");
+    assert!(
+        (half - (plain + full) / 2.0).abs() < 8.0,
+        "half intensity lands halfway: {plain} {half} {full}"
     );
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
