@@ -286,6 +286,7 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("hueSaturation", { pinks: {} }), TypeError);
   assert.deepEqual(videoEffect("hslSecondary", { keyHue: 240, hue: 30 }), { type: "hslSecondary", enabled: true, keyHue: 240, hue: 30 });
   assert.throws(() => videoEffect("hslSecondary", { range: 0 }), RangeError);
+  assert.deepEqual(videoEffect("antiFlicker", { amount: 0.5 }), { type: "antiFlicker", enabled: true, amount: 0.5 });
   assert.deepEqual(videoEffect("colourMatch", { gain: [2, 1, 1] }), { type: "colourMatch", enabled: true, gain: [2, 1, 1] });
   assert.throws(() => videoEffect("colourMatch", { gain: [9, 1, 1] }), RangeError);
   assert.throws(() => videoEffect("colourMatch", { offset: [0, 0] }), TypeError);

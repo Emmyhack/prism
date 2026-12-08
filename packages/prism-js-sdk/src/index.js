@@ -92,6 +92,7 @@ const VIDEO_EFFECTS = {
   sharpen: { amount: [0, 3] },
   blackAndWhite: {},
   vignette: { amount: [0, 1] },
+  antiFlicker: { amount: [0, 1] },
   tone: { highlights: [-1, 1], shadows: [-1, 1], whites: [-1, 1], blacks: [-1, 1] },
   shapedVignette: { amount: [0, 1], midpoint: [0, 1], roundness: [0, 1], feather: [0, 1] },
   hslSecondary: { keyHue: [0, 360], keySaturation: [0, 1], keyLightness: [0, 1], range: [0.01, 1], softness: [0, 1], hue: [-180, 180], saturation: [-1, 1], brightness: [-1, 1] },

@@ -14,6 +14,11 @@ use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEff
     rename_all_fields = "camelCase"
 )]
 pub enum VideoEffectKindDto {
+    /// Vertical-only softening, 0 to 1.
+    AntiFlicker {
+        /// Strength.
+        amount: f32,
+    },
     /// Per-channel `out = gain × in + offset`: `gain` three values 0.25 to 4
     /// (default 1), `offset` three values -1 to 1 (default 0).
     ColourMatch {
@@ -304,6 +309,7 @@ pub struct VideoEffectDto {
 impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
+            VideoEffectKindDto::AntiFlicker { amount } => VideoEffectKind::AntiFlicker { amount },
             VideoEffectKindDto::ColourMatch { gain, offset } => {
                 VideoEffectKind::ColourMatch { gain, offset }
             }
@@ -407,6 +413,7 @@ impl From<VideoEffectDto> for VideoEffect {
 impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
+            VideoEffectKind::AntiFlicker { amount } => VideoEffectKindDto::AntiFlicker { amount },
             VideoEffectKind::ColourMatch { gain, offset } => {
                 VideoEffectKindDto::ColourMatch { gain, offset }
             }

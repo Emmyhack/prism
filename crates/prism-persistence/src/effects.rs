@@ -79,6 +79,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::HueSaturation { .. } => "hue_saturation",
         VideoEffectKind::HslSecondary { .. } => "hsl_secondary",
         VideoEffectKind::ColourMatch { .. } => "colour_match",
+        VideoEffectKind::AntiFlicker { .. } => "anti_flicker",
     }
 }
 
