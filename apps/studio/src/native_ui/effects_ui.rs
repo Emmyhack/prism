@@ -24,6 +24,7 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
             "Darkens the edges: amount, midpoint, roundness, feather"
         }
         VideoEffectKind::Tone { .. } => "Highlights, shadows, whites and blacks",
+        VideoEffectKind::HueSaturation { .. } => "Hue, saturation and luminance by colour",
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
         }
@@ -86,6 +87,18 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             .into_iter()
             .map(|label| (label.to_owned(), 0.0, 1.0))
             .collect(),
+        VideoEffectKind::HueSaturation { .. } => [
+            ("hue", -180.0, 180.0),
+            ("saturation", -1.0, 1.0),
+            ("luminance", -1.0, 1.0),
+        ]
+        .into_iter()
+        .flat_map(|(setting, low, high)| {
+            prism_project::HUE_RANGES
+                .iter()
+                .map(move |range| (format!("{range} {setting}"), low, high))
+        })
+        .collect(),
         VideoEffectKind::ColorWheels { .. } => WHEEL_NAMES
             .iter()
             .flat_map(|name| {
@@ -517,7 +530,12 @@ mod tests {
         assert_eq!(names("BLUR"), ["Gaussian Blur"]);
         assert_eq!(
             names("colour"),
-            ["Basic Colour", "Black & White", "Colour Wheels"]
+            [
+                "Basic Colour",
+                "Black & White",
+                "Colour Wheels",
+                "Hue/Saturation"
+            ]
         );
         assert_eq!(names("curve"), ["Curves"]);
         assert_eq!(names("picture BLUR video"), ["Gaussian Blur"]);

@@ -53,6 +53,12 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// Hue, saturation and luminance changes for six colour ranges (reds,
+    /// yellows, greens, cyans, blues and magentas, in that order).
+    HueSaturation {
+        /// One change per colour range.
+        ranges: [HueRange; 6],
+    },
     /// A vignette with full control: darkens towards the edges by `amount`,
     /// starting at `midpoint` of the way out, over a `feather`-wide edge, in a
     /// shape between the frame's (roundness 0) and a circle (1).
@@ -136,7 +142,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 9] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 10] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -166,7 +172,33 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 9] = [
         roundness: 0.5,
         feather: 0.5,
     },
+    VideoEffectKind::HueSaturation {
+        ranges: [HueRange::NEUTRAL; 6],
+    },
 ];
+
+/// The colour ranges of [`VideoEffectKind::HueSaturation`], in order.
+pub const HUE_RANGES: [&str; 6] = ["Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas"];
+
+/// One colour range's change in [`VideoEffectKind::HueSaturation`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HueRange {
+    /// Hue shift in degrees, -180 to 180.
+    pub hue: f32,
+    /// Saturation change, -1 (grey) to 1.
+    pub saturation: f32,
+    /// Luminance change, -1 (darker) to 1 (brighter).
+    pub luminance: f32,
+}
+
+impl HueRange {
+    /// No change.
+    pub const NEUTRAL: Self = Self {
+        hue: 0.0,
+        saturation: 0.0,
+        luminance: 0.0,
+    };
+}
 
 impl VideoEffectKind {
     /// The effect's display name.
@@ -180,6 +212,7 @@ impl VideoEffectKind {
             // The original lens-falloff vignette; "Vignette" has full control.
             Self::Vignette { .. } => "Lens Vignette",
             Self::ShapedVignette { .. } => "Vignette",
+            Self::HueSaturation { .. } => "Hue/Saturation",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -237,6 +270,11 @@ impl VideoEffectKind {
             } => [amount, midpoint, roundness, feather]
                 .into_iter()
                 .all(|value| within(value, 0.0, 1.0)),
+            Self::HueSaturation { ranges } => ranges.iter().all(|range| {
+                within(range.hue, -180.0, 180.0)
+                    && within(range.saturation, -1.0, 1.0)
+                    && within(range.luminance, -1.0, 1.0)
+            }),
             Self::ColorWheels { wheels } => wheels.iter().all(|wheel| {
                 within(wheel.hue, 0.0, 360.0)
                     && within(wheel.amount, 0.0, 1.0)
@@ -277,6 +315,13 @@ impl VideoEffectKind {
                 roundness,
                 feather,
             } => vec![amount, midpoint, roundness, feather],
+            // All six hues, then all six saturations, then all six luminances.
+            Self::HueSaturation { ranges } => ranges
+                .iter()
+                .map(|range| range.hue)
+                .chain(ranges.iter().map(|range| range.saturation))
+                .chain(ranges.iter().map(|range| range.luminance))
+                .collect(),
             Self::ColorWheels { wheels } => wheels
                 .iter()
                 .flat_map(|wheel| [wheel.hue, wheel.amount])
@@ -320,6 +365,13 @@ impl VideoEffectKind {
                 midpoint: values[1],
                 roundness: values[2],
                 feather: values[3],
+            },
+            Self::HueSaturation { .. } => Self::HueSaturation {
+                ranges: [0, 1, 2, 3, 4, 5].map(|range| HueRange {
+                    hue: values[range],
+                    saturation: values[6 + range],
+                    luminance: values[12 + range],
+                }),
             },
             Self::ColorWheels { .. } => Self::ColorWheels {
                 wheels: [0, 1, 2].map(|wheel| ColorWheel {

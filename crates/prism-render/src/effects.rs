@@ -156,6 +156,7 @@ fn compile_effects<'a>(
         .filter(|(_, effect)| effect.enabled)
     {
         match effect.kind {
+            VideoEffectKind::HueSaturation { ranges } => hue_saturation(&mut chain, ranges),
             VideoEffectKind::ShapedVignette {
                 amount,
                 midpoint,
@@ -330,6 +331,22 @@ fn shaped_vignette(
          [{labels}a][{labels}s]blend=all_mode=multiply",
         filter_path(&mask)
     );
+}
+
+/// One `huesaturation` per colour range that changes anything (reds,
+/// yellows, greens, cyans, blues, magentas); the filter's own falloff
+/// decides how far a range reaches into its neighbours.
+fn hue_saturation(chain: &mut String, ranges: [prism_project::HueRange; 6]) {
+    for (letter, range) in ["r", "y", "g", "c", "b", "m"].into_iter().zip(ranges) {
+        if range == prism_project::HueRange::NEUTRAL {
+            continue;
+        }
+        let _ = write!(
+            chain,
+            ",huesaturation=colors={letter}:hue={:.6}:saturation={:.6}:intensity={:.6}",
+            range.hue, range.saturation, range.luminance
+        );
+    }
 }
 
 /// How far a full Tone setting moves a black, white, shadow or highlight
@@ -580,6 +597,36 @@ mod tests {
         assert_eq!(
             at(0.25),
             ",format=gbrp,split[v1_0_l0a][v1_0_l0b];[v1_0_l0b]lut3d=file=/looks/film.3dl:interp=tetrahedral[v1_0_l0l];[v1_0_l0l][v1_0_l0a]blend=all_mode=normal:all_opacity=0.250000"
+        );
+    }
+
+    #[test]
+    fn hue_saturation_adjusts_only_the_changed_ranges() {
+        use prism_project::{HueRange, VideoEffectKind};
+        let mut ranges = [HueRange::NEUTRAL; 6];
+        assert_eq!(
+            ffmpeg_effect_filters(
+                &[VideoEffect::new(VideoEffectKind::HueSaturation { ranges })],
+                1.0,
+                &BTreeMap::new(),
+                "fx"
+            ),
+            ""
+        );
+        ranges[0].saturation = -1.0;
+        ranges[4] = HueRange {
+            hue: 30.0,
+            saturation: 0.0,
+            luminance: 0.25,
+        };
+        assert_eq!(
+            ffmpeg_effect_filters(
+                &[VideoEffect::new(VideoEffectKind::HueSaturation { ranges })],
+                1.0,
+                &BTreeMap::new(),
+                "fx"
+            ),
+            ",huesaturation=colors=r:hue=0.000000:saturation=-1.000000:intensity=0.000000,huesaturation=colors=b:hue=30.000000:saturation=0.000000:intensity=0.250000"
         );
     }
 }

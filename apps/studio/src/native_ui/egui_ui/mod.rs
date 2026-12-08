@@ -4,6 +4,7 @@
 
 mod clip_mixer;
 mod colour;
+mod colour_hue;
 mod edit;
 mod effect_controls;
 mod effect_controls_clip;

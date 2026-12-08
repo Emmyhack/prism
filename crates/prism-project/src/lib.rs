@@ -22,8 +22,8 @@ pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_ga
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use captions::Caption;
 pub use effects::{
-    CURVE_INPUTS, CURVE_NAMES, ColorWheel, IDENTITY_CURVE, MAX_CLIP_EFFECTS, ToneCurve,
-    VIDEO_EFFECTS, VideoEffect, VideoEffectKind, WHEEL_NAMES,
+    CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
+    ToneCurve, VIDEO_EFFECTS, VideoEffect, VideoEffectKind, WHEEL_NAMES,
 };
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};
