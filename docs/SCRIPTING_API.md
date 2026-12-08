@@ -178,6 +178,8 @@ bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
 `gaussianBlur` (`radius` 0 to 100 sequence-frame pixels), `sharpen`
 (`amount` 0 to 3), `blackAndWhite`, `vignette` (`amount` 0 to 1),
 `tone` (`highlights`, `shadows`, `whites`, `blacks`, each -1 to 1, default 0),
+`colourMatch` (`gain`, three values 0.25 to 4, default 1; `offset`, three
+values -1 to 1, default 0; per-channel `out = gain × in + offset`),
 `hslSecondary` (`keyHue` 0 to 360, `keySaturation` and `keyLightness` 0 to 1,
 `range` 0.01 to 1 and `softness` 0 to 1 for the key, then `hue` -180 to 180,
 `saturation` and `brightness` -1 to 1 for the correction; the key defaults

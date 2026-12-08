@@ -99,6 +99,7 @@ const VIDEO_EFFECTS = {
   curves: {},
   lut: {},
   hueSaturation: {},
+  colourMatch: {},
 };
 
 /** Colour Wheels' wheels and Curves' curves; any left out are neutral. */
@@ -165,6 +166,19 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
   if (type === "colorWheels" || type === "curves") return wheelsAndCurves(type, settings, enabled);
   if (type === "hueSaturation") return hueRanges(settings, enabled);
+  if (type === "colourMatch") {
+    const effect = { type, enabled };
+    for (const name of Object.keys(settings)) {
+      if (name !== "gain" && name !== "offset") throw new TypeError(`colourMatch has no setting ${JSON.stringify(name)}`);
+    }
+    for (const [name, low, high] of [["gain", 0.25, 4], ["offset", -1, 1]]) {
+      if (!Object.hasOwn(settings, name)) continue;
+      const value = settings[name];
+      if (!Array.isArray(value) || value.length !== 3) throw new TypeError(`colourMatch ${name} needs red, green and blue values`);
+      effect[name] = value.map((part) => checkedNumber(part, low, high, `colourMatch ${name}`));
+    }
+    return effect;
+  }
   if (type === "lut") {
     const keys = Object.keys(settings);
     if (!keys.every((key) => key === "lutId" || key === "intensity") || typeof settings.lutId !== "string" || settings.lutId === "") {

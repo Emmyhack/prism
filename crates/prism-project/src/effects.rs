@@ -53,6 +53,14 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// Colour Match: each channel scaled and offset (`out = gain × in +
+    /// offset`), set by matching a clip's colour statistics to a reference.
+    ColourMatch {
+        /// Red, green and blue gains, 0.25 to 4.
+        gain: [f32; 3],
+        /// Red, green and blue offsets, -1 to 1.
+        offset: [f32; 3],
+    },
     /// HSL Secondary: a correction applied only to colours near a key colour.
     HslSecondary {
         /// The key colour and how far from it a colour still counts.
@@ -153,7 +161,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 11] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 12] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -191,6 +199,10 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 11] = [
         hue: 0.0,
         saturation: 0.0,
         brightness: 0.0,
+    },
+    VideoEffectKind::ColourMatch {
+        gain: [1.0; 3],
+        offset: [0.0; 3],
     },
 ];
 
@@ -278,6 +290,7 @@ impl VideoEffectKind {
             Self::ShapedVignette { .. } => "Vignette",
             Self::HueSaturation { .. } => "Hue/Saturation",
             Self::HslSecondary { .. } => "HSL Secondary",
+            Self::ColourMatch { .. } => "Colour Match",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -335,6 +348,10 @@ impl VideoEffectKind {
             } => [amount, midpoint, roundness, feather]
                 .into_iter()
                 .all(|value| within(value, 0.0, 1.0)),
+            Self::ColourMatch { gain, offset } => {
+                gain.iter().all(|value| within(*value, 0.25, 4.0))
+                    && offset.iter().all(|value| within(*value, -1.0, 1.0))
+            }
             Self::HslSecondary {
                 key,
                 hue,
@@ -395,6 +412,7 @@ impl VideoEffectKind {
                 roundness,
                 feather,
             } => vec![amount, midpoint, roundness, feather],
+            Self::ColourMatch { gain, offset } => gain.iter().chain(&offset).copied().collect(),
             Self::HslSecondary {
                 key,
                 hue,
@@ -460,6 +478,10 @@ impl VideoEffectKind {
                 midpoint: values[1],
                 roundness: values[2],
                 feather: values[3],
+            },
+            Self::ColourMatch { .. } => Self::ColourMatch {
+                gain: [values[0], values[1], values[2]],
+                offset: [values[3], values[4], values[5]],
             },
             Self::HslSecondary { .. } => Self::HslSecondary {
                 key: SecondaryKey {

@@ -26,6 +26,7 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Tone { .. } => "Highlights, shadows, whites and blacks",
         VideoEffectKind::HueSaturation { .. } => "Hue, saturation and luminance by colour",
         VideoEffectKind::HslSecondary { .. } => "Corrects only colours near a key colour",
+        VideoEffectKind::ColourMatch { .. } => "Matches a clip's colour to a reference frame",
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
         }
@@ -88,6 +89,17 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             .into_iter()
             .map(|label| (label.to_owned(), 0.0, 1.0))
             .collect(),
+        VideoEffectKind::ColourMatch { .. } => [
+            ("Red gain", 0.25, 4.0),
+            ("Green gain", 0.25, 4.0),
+            ("Blue gain", 0.25, 4.0),
+            ("Red offset", -1.0, 1.0),
+            ("Green offset", -1.0, 1.0),
+            ("Blue offset", -1.0, 1.0),
+        ]
+        .into_iter()
+        .map(|(label, low, high)| (label.to_owned(), low, high))
+        .collect(),
         VideoEffectKind::HslSecondary { .. } => [
             ("Key hue", 0.0, 360.0),
             ("Key saturation", 0.0, 1.0),
@@ -549,7 +561,8 @@ mod tests {
                 "Black & White",
                 "Colour Wheels",
                 "Hue/Saturation",
-                "HSL Secondary"
+                "HSL Secondary",
+                "Colour Match"
             ]
         );
         assert_eq!(names("curve"), ["Curves"]);

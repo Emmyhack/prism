@@ -99,6 +99,7 @@ export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "sharpen"; readonly amount: number }
   | { readonly type: "blackAndWhite" }
   | { readonly type: "vignette"; readonly amount: number }
+  | { readonly type: "colourMatch"; readonly gain?: readonly [number, number, number]; readonly offset?: readonly [number, number, number] }
   | { readonly type: "hslSecondary"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly hue?: number; readonly saturation?: number; readonly brightness?: number }
   | { readonly type: "hueSaturation"; readonly reds?: HueRange; readonly yellows?: HueRange; readonly greens?: HueRange; readonly cyans?: HueRange; readonly blues?: HueRange; readonly magentas?: HueRange }
   | { readonly type: "shapedVignette"; readonly amount?: number; readonly midpoint?: number; readonly roundness?: number; readonly feather?: number }

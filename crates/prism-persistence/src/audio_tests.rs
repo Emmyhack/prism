@@ -416,6 +416,10 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
             ],
         }),
         hue_saturation_effect(),
+        VideoEffect::new(VideoEffectKind::ColourMatch {
+            gain: [1.25, 0.5, 2.0],
+            offset: [0.125, -0.25, 0.0],
+        }),
         VideoEffect::new(VideoEffectKind::Curves {
             curves: [
                 [0.0, 0.2, 0.5, 0.8, 1.0],

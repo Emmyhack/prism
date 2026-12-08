@@ -8,7 +8,7 @@ use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 
 /// The panel's sections: command name, the effect it edits.
-const SECTIONS: [(&str, usize); 7] = [
+const SECTIONS: [(&str, usize); 8] = [
     ("basic", 0),
     ("tone", 7),
     ("curves", 6),
@@ -16,6 +16,7 @@ const SECTIONS: [(&str, usize); 7] = [
     ("vignette", 8),
     ("huesat", 9),
     ("secondary", 10),
+    ("match", 11),
 ];
 
 /// The effect kind section `name` edits.
@@ -59,6 +60,7 @@ pub(super) fn show_effects(
     ui.set_colour_vignette(values("vignette"));
     ui.set_colour_huesat(values("huesat"));
     ui.set_colour_secondary(values("secondary"));
+    ui.set_colour_match(values("match"));
     ui.set_colour_curves(values("curves"));
     ui.set_colour_wheels(values("wheels"));
 }
@@ -142,6 +144,60 @@ pub(super) fn sliders(section: &str) -> Vec<(String, f32, f32)> {
     section_kind(section).map_or_else(Vec::new, |kind| ranges(&kind))
 }
 
+/// Mean and standard deviation of red, green and blue (0 to 1) over
+/// `pixels`; `None` for an empty frame.
+fn channel_stats(pixels: &[egui::Color32]) -> Option<[(f32, f32); 3]> {
+    if pixels.is_empty() {
+        return None;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let count = pixels.len() as f64;
+    let mut stats = [(0.0_f32, 0.0_f32); 3];
+    for (channel, slot) in stats.iter_mut().enumerate() {
+        let value = |pixel: &egui::Color32| f64::from(pixel.to_array()[channel]) / 255.0;
+        let mean = pixels.iter().map(value).sum::<f64>() / count;
+        let variance = pixels
+            .iter()
+            .map(|pixel| (value(pixel) - mean).powi(2))
+            .sum::<f64>()
+            / count;
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            *slot = (mean as f32, variance.sqrt() as f32);
+        }
+    }
+    Some(stats)
+}
+
+/// The gain and offset per channel that give `current` the reference's
+/// mean and spread (a per-channel version of Reinhard's colour transfer).
+/// `current` was measured with `applied` (the clip's present match) in
+/// effect, so that is undone first and matching twice does not compound.
+/// Gains stay within 0.25 to 4 and offsets within -1 to 1.
+pub(super) fn match_parameters(
+    reference: &[egui::Color32],
+    current: &[egui::Color32],
+    applied: ([f32; 3], [f32; 3]),
+) -> Option<([f32; 3], [f32; 3])> {
+    let (reference, current) = (channel_stats(reference)?, channel_stats(current)?);
+    let mut gain = [1.0; 3];
+    let mut offset = [0.0; 3];
+    for channel in 0..3 {
+        let (applied_gain, applied_offset) = (applied.0[channel], applied.1[channel]);
+        // Statistics of the clip before its present match.
+        let before_mean = (current[channel].0 - applied_offset) / applied_gain;
+        let before_spread = current[channel].1 / applied_gain;
+        let new_gain = if before_spread > 1e-3 {
+            (reference[channel].1 / before_spread).clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+        gain[channel] = new_gain;
+        offset[channel] = (reference[channel].0 - new_gain * before_mean).clamp(-1.0, 1.0);
+    }
+    Some((gain, offset))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{parse_changes, section_kind, sliders};
@@ -183,9 +239,62 @@ mod tests {
             Some("HSL Secondary")
         );
         assert_eq!(sliders("secondary").len(), 8);
+        assert_eq!(
+            super::slider_defaults("match"),
+            [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+        );
         assert_eq!(sliders("basic")[0], ("Exposure".to_owned(), -4.0, 4.0));
         assert_eq!(parse_changes("0=0.5,3=-1"), Ok(vec![(0, 0.5), (3, -1.0)]));
         assert!(parse_changes("0=").is_err());
         assert!(parse_changes("x=1").is_err());
+    }
+
+    #[test]
+    fn matching_gives_the_current_frame_the_references_mean_and_spread() {
+        use egui::Color32;
+        // A dark, flat frame and a brighter, more contrasting reference.
+        let current: Vec<Color32> = [40_u8, 60, 80, 60]
+            .iter()
+            .map(|value| Color32::from_rgb(*value, *value / 2, 100))
+            .collect();
+        let reference: Vec<Color32> = [100_u8, 180, 140, 140]
+            .iter()
+            .map(|value| Color32::from_rgb(*value, *value, 100))
+            .collect();
+        let identity = ([1.0; 3], [0.0; 3]);
+        let Some((gain, offset)) = super::match_parameters(&reference, &current, identity) else {
+            panic!("frames have pixels");
+        };
+        // Applying the match to the current frame reproduces the reference's
+        // red statistics.
+        let red: Vec<f32> = [40.0_f32, 60.0, 80.0, 60.0]
+            .iter()
+            .map(|value| value / 255.0 * gain[0] + offset[0])
+            .collect();
+        let mean = red.iter().sum::<f32>() / 4.0;
+        assert!((mean - 140.0 / 255.0).abs() < 1e-3, "{mean}");
+        // A flat channel (blue is 100 everywhere) keeps gain 1.
+        assert!((gain[2] - 1.0).abs() < f32::EPSILON);
+        // Matching again from the already-matched frame changes nothing.
+        let matched: Vec<Color32> = current
+            .iter()
+            .map(|pixel| {
+                let [r, g, b, _] = pixel.to_array();
+                let apply = |value: u8, channel: usize| {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let out = ((f32::from(value) / 255.0 * gain[channel] + offset[channel])
+                        .clamp(0.0, 1.0)
+                        * 255.0)
+                        .round() as u8;
+                    out
+                };
+                Color32::from_rgb(apply(r, 0), apply(g, 1), apply(b, 2))
+            })
+            .collect();
+        let Some((again, _)) = super::match_parameters(&reference, &matched, (gain, offset)) else {
+            panic!("frames have pixels");
+        };
+        assert!((again[0] - gain[0]).abs() < 0.02, "{again:?} vs {gain:?}");
+        assert!(super::match_parameters(&[], &current, identity).is_none());
     }
 }

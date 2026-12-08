@@ -120,6 +120,7 @@ impl Studio {
                 self.wheels_section(ui);
                 self.hue_saturation_section(ui);
                 self.secondary_section(ui);
+                self.match_section(ui);
                 self.vignette_section(ui);
             });
     }
@@ -285,6 +286,59 @@ impl Studio {
                 theme::font(11.0),
                 theme::TEXT_DIM,
             );
+        }
+    }
+
+    /// Colour Match: matches the clip's colour statistics to the held
+    /// reference frame (Program's Compare or the Reference Monitor).
+    fn match_section(&self, ui: &mut Ui) {
+        self.section_heading(ui, "Colour Match", "match");
+        let stored: Vec<f32> = self.ui.get_colour_match().iter().collect();
+        let reference = self.reference_frame(ui);
+        let program = self.ui.get_program_frame();
+        let ready = reference.is_some() && self.ui.get_has_program_frame();
+        ui.label(
+            egui::RichText::new(if ready {
+                "Matches the clip at the playhead to the held reference frame."
+            } else {
+                "Hold a reference frame first (Program › Compare or the Reference Monitor)."
+            })
+            .font(theme::font(10.0))
+            .color(theme::TEXT_DIM),
+        );
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+        let slot = Rect::from_min_size(row.min, vec2(160.0, 28.0));
+        let clicked = Action::new("Match to Reference")
+            .enabled(ready)
+            .hint("Set this clip's Colour Match from the reference frame")
+            .show_at(ui, &self.icons, slot)
+            .clicked();
+        if !clicked {
+            return;
+        }
+        let (Some(reference), Some(current)) = (
+            reference.as_ref().and_then(|image| image.pixels()),
+            program.pixels(),
+        ) else {
+            return;
+        };
+        let applied = match stored[..] {
+            [r, g, b, red, green, blue] => ([r, g, b], [red, green, blue]),
+            _ => ([1.0; 3], [0.0; 3]),
+        };
+        if let Some((gain, offset)) = crate::native_ui::colour_ui::match_parameters(
+            &reference.pixels,
+            &current.pixels,
+            applied,
+        ) {
+            let changes: Vec<String> = gain
+                .iter()
+                .chain(&offset)
+                .enumerate()
+                .map(|(index, value)| format!("{index}={value:.4}"))
+                .collect();
+            self.ui
+                .invoke_command_invoked(format!("colour.set.match.{}", changes.join(",")).into());
         }
     }
 

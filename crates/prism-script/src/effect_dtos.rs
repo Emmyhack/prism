@@ -14,6 +14,16 @@ use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEff
     rename_all_fields = "camelCase"
 )]
 pub enum VideoEffectKindDto {
+    /// Per-channel `out = gain × in + offset`: `gain` three values 0.25 to 4
+    /// (default 1), `offset` three values -1 to 1 (default 0).
+    ColourMatch {
+        /// Red, green and blue gains.
+        #[serde(default = "unit_gain")]
+        gain: [f32; 3],
+        /// Red, green and blue offsets.
+        #[serde(default)]
+        offset: [f32; 3],
+    },
     /// A correction for colours near a key colour. The key defaults to a mid
     /// red (hue 0, saturation 0.6, lightness 0.5, range 0.2, softness 0.1);
     /// the correction defaults to none.
@@ -251,6 +261,10 @@ impl From<prism_project::HueRange> for HueRangeDto {
     }
 }
 
+const fn unit_gain() -> [f32; 3] {
+    [1.0; 3]
+}
+
 const fn key_saturation() -> f32 {
     prism_project::SecondaryKey::DEFAULT.saturation
 }
@@ -290,6 +304,9 @@ pub struct VideoEffectDto {
 impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
+            VideoEffectKindDto::ColourMatch { gain, offset } => {
+                VideoEffectKind::ColourMatch { gain, offset }
+            }
             VideoEffectKindDto::HslSecondary {
                 key_hue,
                 key_saturation,
@@ -390,6 +407,9 @@ impl From<VideoEffectDto> for VideoEffect {
 impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
+            VideoEffectKind::ColourMatch { gain, offset } => {
+                VideoEffectKindDto::ColourMatch { gain, offset }
+            }
             VideoEffectKind::HslSecondary {
                 key,
                 hue,

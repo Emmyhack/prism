@@ -295,6 +295,10 @@ class ProtocolTests(unittest.TestCase):
             VideoEffect("hueSaturation", {"reds": {"saturation": -1}}).as_dict(),
             {"type": "hueSaturation", "enabled": True, "reds": {"hue": 0.0, "saturation": -1.0, "luminance": 0.0}},
         )
+        self.assertEqual(VideoEffect("colourMatch", {"gain": (2, 1, 1)}).as_dict(), {"type": "colourMatch", "enabled": True, "gain": [2.0, 1.0, 1.0]})
+        for bad in (VideoEffect("colourMatch", {"gain": (9, 1, 1)}), VideoEffect("colourMatch", {"offset": (0, 0)})):
+            with self.assertRaises(ValueError):
+                bad.as_dict()
         self.assertEqual(VideoEffect("hslSecondary", {"keyHue": 240, "hue": 30}).as_dict(), {"type": "hslSecondary", "enabled": True, "keyHue": 240.0, "hue": 30.0})
         with self.assertRaises(ValueError):
             VideoEffect("hslSecondary", {"range": 0}).as_dict()

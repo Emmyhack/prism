@@ -1003,3 +1003,78 @@ fn hsl_secondary_shifts_only_the_keyed_colour_in_export() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn colour_match_gain_and_offset_reach_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-match-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("grey.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=0x404040:s=320x180:r=30:d=1")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv444p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    for (index, id) in ids.iter().enumerate() {
+        let effects = if index == 1 {
+            // Red doubled, green unchanged, blue offset down by a quarter.
+            vec![VideoEffect::new(VideoEffectKind::ColourMatch {
+                gain: [2.0, 1.0, 1.0],
+                offset: [0.0, 0.0, -0.2],
+            })]
+        } else {
+            Vec::new()
+        };
+        project.set_clip_effects(*id, effects);
+    }
+    project.validate()?;
+    let output = folder.join("match.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let (plain, matched) = (
+        mean_rgb(&ffmpeg, &output, 0.5)?,
+        mean_rgb(&ffmpeg, &output, 1.5)?,
+    );
+    assert!(
+        (matched[0] - plain[0] * 2.0).abs() < 8.0,
+        "red doubles: {plain:?} -> {matched:?}"
+    );
+    assert!(
+        (matched[1] - plain[1]).abs() < 6.0,
+        "green stays: {plain:?} -> {matched:?}"
+    );
+    assert!(
+        matched[2] < plain[2] - 30.0,
+        "blue drops: {plain:?} -> {matched:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
