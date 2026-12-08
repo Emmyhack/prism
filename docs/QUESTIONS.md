@@ -955,3 +955,20 @@ options weighed beforehand.
   categories; built-in presets can be applied or dragged onto clips.
 - **Open:** source patches and the held reference frames are not saved
   with the project; whether they should be is a question for the user.
+
+## Metadata panel: camera details
+
+Resolved 2026-12-08 under the standing instruction to finish the panel
+list:
+
+- **Container tags only.** Camera details come from the container's tags,
+  as ffprobe reports them: make, model, software, creation time, location
+  and encoder, preferring QuickTime keys (`com.apple.quicktime.*`), then
+  generic ones (`make`, `model`, `location`), then Android ones. Per-frame
+  or EXIF-in-stream metadata (lens, ISO, shutter) is not read.
+- **Shown as written, tidied.** Values are trimmed and capped at 200
+  characters; QuickTime's repeated creation time shows once; ISO 6709
+  locations show as latitude, longitude (and altitude). Absent details get
+  no row, and the Camera section appears only when at least one exists.
+- **Not stored.** Like the rest of the panel, this is read from the file
+  each session and cached by path, not saved in the project.

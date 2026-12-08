@@ -125,6 +125,24 @@ pub(super) fn metadata_rows(
             StreamKind::Other { .. } => {}
         }
     }
+    let camera = &metadata.camera;
+    let details = [
+        ("Make", &camera.make),
+        ("Model", &camera.model),
+        ("Software", &camera.software),
+        ("Recorded", &camera.recorded),
+        // "Location" is the file's folder in the File section.
+        ("Recorded at", &camera.location),
+        ("Written by", &camera.encoder),
+    ];
+    if details.iter().any(|(_, value)| value.is_some()) {
+        rows.push(heading("Camera"));
+        for (label, value) in details {
+            if let Some(value) = value {
+                rows.push(row(label, value.clone()));
+            }
+        }
+    }
     rows
 }
 
@@ -251,6 +269,12 @@ mod tests {
                     }),
                 },
             ],
+            camera: prism_media::CameraMetadata {
+                make: Some("Apple".to_owned()),
+                model: Some("iPhone 15 Pro".to_owned()),
+                recorded: Some("2026-11-30T10:20:30.000000Z".to_owned()),
+                ..prism_media::CameraMetadata::default()
+            },
         };
         let rows = metadata_rows("/footage/interview.mp4", Some(2_048), Some(&Ok(metadata)));
         let find = |label: &str| {
@@ -264,10 +288,16 @@ mod tests {
         assert_eq!(find("Channels").as_deref(), Some("2 (stereo)"));
         assert_eq!(find("Start timecode").as_deref(), Some("01:00:00:00"));
         assert_eq!(find("Sample rate").as_deref(), Some("48000 Hz"));
+        assert_eq!(find("Model").as_deref(), Some("iPhone 15 Pro"));
+        assert_eq!(
+            find("Recorded").as_deref(),
+            Some("2026-11-30T10:20:30.000000Z")
+        );
+        assert_eq!(find("Software"), None, "absent details get no row");
         assert_eq!(
             rows.iter().filter(|row| row.heading).count(),
-            3,
-            "File, Video, Audio"
+            4,
+            "File, Video, Audio, Camera"
         );
         let reading = metadata_rows("/footage/interview.mp4", None, None);
         assert_eq!(
