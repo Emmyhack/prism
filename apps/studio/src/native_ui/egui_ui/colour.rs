@@ -107,8 +107,9 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(
                     egui::RichText::new(
-                        "Adjustments are LUT, Basic Colour, Tone, Curves and Colour Wheels effects \
-                         on the clip; turn them off or reorder them in Effect Controls.",
+                        "Adjustments are LUT, Basic Colour, Tone, Curves, Colour Wheels and \
+                         Vignette effects on the clip; turn them off or reorder them in Effect \
+                         Controls.",
                     )
                     .font(theme::font(10.0))
                     .color(theme::TEXT_DIM),
@@ -118,6 +119,7 @@ impl Studio {
                 self.tone_section(ui);
                 self.curves_section(ui);
                 self.wheels_section(ui);
+                self.vignette_section(ui);
             });
     }
 
@@ -220,6 +222,12 @@ impl Studio {
         self.slider_section(ui, "Basic Correction", "basic", &stored);
     }
 
+    /// Vignette: amount, midpoint, roundness and feather.
+    fn vignette_section(&self, ui: &mut Ui) {
+        let stored: Vec<f32> = self.ui.get_colour_vignette().iter().collect();
+        self.slider_section(ui, "Vignette", "vignette", &stored);
+    }
+
     /// Tone: highlights, shadows, whites and blacks.
     fn tone_section(&self, ui: &mut Ui) {
         let stored: Vec<f32> = self.ui.get_colour_tone().iter().collect();
@@ -231,6 +239,7 @@ impl Studio {
     fn slider_section(&self, ui: &mut Ui, title: &str, key: &str, stored: &[f32]) {
         self.section_heading(ui, title, key);
         let mut values = pending(ui, key).unwrap_or_else(|| stored.to_vec());
+        let defaults = crate::native_ui::colour_ui::slider_defaults(key);
         for (index, (label, low, high)) in (0..).zip(crate::native_ui::colour_ui::sliders(key)) {
             let Some(mut value) = values.get(index).copied() else {
                 break;
@@ -243,7 +252,7 @@ impl Studio {
             );
             let along = |v: f32| track.left() + (v - low) / (high - low) * track.width();
             if response.double_clicked() {
-                value = 0.0;
+                value = defaults.get(index).copied().unwrap_or(0.0);
                 values[index] = value;
                 set_pending(ui, key, Some(values.clone()));
             } else if let Some(pointer) = response

@@ -91,13 +91,19 @@ fn filter_path(path: &str) -> String {
 /// `pixel_scale` is the output height over the sequence frame height, so a
 /// blur keeps its look in a smaller preview (1 for export). `luts` are the
 /// project's LUT files; a LUT effect whose file is not listed adds nothing.
+/// `scope` names the graph links a branching effect (the shaped vignette)
+/// needs; it must be unique among the chains in one filter graph and
+/// contain only letters, digits and `_`.
 #[must_use]
 pub fn ffmpeg_effect_filters(
     effects: &[VideoEffect],
     pixel_scale: f64,
     luts: &BTreeMap<LutId, String>,
+    scope: &str,
 ) -> String {
-    compile_effects(effects, pixel_scale, |id| luts.get(&id).map(String::as_str))
+    compile_effects(effects, pixel_scale, scope, |id| {
+        luts.get(&id).map(String::as_str)
+    })
 }
 
 /// Compiles preview effects, bypassing LUTs whose files are offline.
@@ -106,8 +112,9 @@ pub fn ffmpeg_preview_effect_filters(
     effects: &[VideoEffect],
     pixel_scale: f64,
     luts: &BTreeMap<LutId, String>,
+    scope: &str,
 ) -> String {
-    compile_effects(effects, pixel_scale, |id| {
+    compile_effects(effects, pixel_scale, scope, |id| {
         luts.get(&id)
             .map(String::as_str)
             .filter(|path| std::path::Path::new(path).is_file())
@@ -117,11 +124,26 @@ pub fn ffmpeg_preview_effect_filters(
 fn compile_effects<'a>(
     effects: &[VideoEffect],
     pixel_scale: f64,
+    scope: &str,
     lut_path: impl Fn(LutId) -> Option<&'a str>,
 ) -> String {
     let mut chain = String::new();
-    for effect in effects.iter().filter(|effect| effect.enabled) {
+    for (position, effect) in effects
+        .iter()
+        .enumerate()
+        .filter(|(_, effect)| effect.enabled)
+    {
         match effect.kind {
+            VideoEffectKind::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            } => shaped_vignette(
+                &mut chain,
+                &format!("{scope}_v{position}"),
+                [amount, midpoint, roundness, feather],
+            ),
             VideoEffectKind::Tone {
                 highlights,
                 shadows,
@@ -246,6 +268,43 @@ fn tone_curves(chain: &mut String, curves: [ToneCurve; 4]) {
     }
 }
 
+/// The shaped vignette as a graph branch: a small brightness mask is drawn
+/// with `geq` at 160 pixels wide (keeping the frame's aspect), scaled to the
+/// frame, and multiplied in. Drawing the mask small keeps it fast (`geq` at
+/// full size is far too slow for playback). `labels` prefixes the branch's
+/// link names. Nothing is added when `amount` is 0.
+fn shaped_vignette(
+    chain: &mut String,
+    labels: &str,
+    [amount, midpoint, roundness, feather]: [f32; 4],
+) {
+    if amount <= 0.0 {
+        return;
+    }
+    // Distance from the centre, 0 at the centre: in units of the frame's
+    // half-width and half-height (an ellipse) blended towards units of the
+    // half-diagonal (a circle) by roundness.
+    let axis = |position: &str, size: &str| {
+        format!(
+            "({position}-{size}/2)/({size}/2)*{ellipse:.6}+({position}-{size}/2)/(hypot(W,H)/2)*{roundness:.6}",
+            ellipse = 1.0 - roundness,
+        )
+    };
+    let distance = format!("hypot({},{})", axis("X", "W"), axis("Y", "H"));
+    let width = feather.max(0.01);
+    let mask = format!(
+        "255*(1-{amount:.6}*(0.5-0.5*cos(PI*clip(({distance}-{midpoint:.6})/{width:.6},0,1))))"
+    );
+    let _ = write!(
+        chain,
+        ",format=gbrp,split=3[{labels}a][{labels}b][{labels}r];\
+         [{labels}b]scale=160:-2,format=gray,geq=lum={},format=gbrp[{labels}m];\
+         [{labels}m][{labels}r]scale=rw:rh[{labels}s];\
+         [{labels}a][{labels}s]blend=all_mode=multiply",
+        filter_path(&mask)
+    );
+}
+
 /// How far a full Tone setting moves a black, white, shadow or highlight
 /// point, as a fraction of full scale.
 const TONE_RANGE: f32 = 0.15;
@@ -294,7 +353,7 @@ mod tests {
 
     #[test]
     fn effects_compile_in_stack_order_and_skip_neutral_or_bypassed_ones() {
-        assert_eq!(ffmpeg_effect_filters(&[], 1.0, &BTreeMap::new()), "");
+        assert_eq!(ffmpeg_effect_filters(&[], 1.0, &BTreeMap::new(), "fx"), "");
         // Neutral wheels and straight curves add nothing.
         assert_eq!(
             ffmpeg_effect_filters(
@@ -304,6 +363,7 @@ mod tests {
                 ],
                 1.0,
                 &BTreeMap::new(),
+                "fx"
             ),
             ""
         );
@@ -315,13 +375,14 @@ mod tests {
                     VideoEffectKind::BlackAndWhite
                         | VideoEffectKind::ColorWheels { .. }
                         | VideoEffectKind::Curves { .. }
+                        | VideoEffectKind::ShapedVignette { .. }
                 )
             })
             .map(|kind| VideoEffect::new(kind.reset()))
             .collect();
         // Defaults: neutral colour, blur radius 10, sharpen 1, vignette 0.5.
         assert_eq!(
-            ffmpeg_effect_filters(&neutral, 1.0, &BTreeMap::new()),
+            ffmpeg_effect_filters(&neutral, 1.0, &BTreeMap::new(), "fx"),
             ",gblur=sigma=5.000000,unsharp=5:5:1.000000:5:5:0,vignette=angle=0.785398"
         );
         let stack = [
@@ -340,7 +401,7 @@ mod tests {
             }),
         ];
         assert_eq!(
-            ffmpeg_effect_filters(&stack, 0.5, &BTreeMap::new()),
+            ffmpeg_effect_filters(&stack, 0.5, &BTreeMap::new(), "fx"),
             ",hue=s=0,gblur=sigma=2.000000,exposure=exposure=0.500000,eq=contrast=1.250000:saturation=0.000000,colortemperature=temperature=3500.000:pl=1,colorchannelmixer=rr=0.875000:bb=0.875000"
         );
     }
@@ -364,7 +425,7 @@ mod tests {
             ],
         };
         assert_eq!(
-            ffmpeg_effect_filters(&[VideoEffect::new(wheels)], 1.0, &BTreeMap::new()),
+            ffmpeg_effect_filters(&[VideoEffect::new(wheels)], 1.0, &BTreeMap::new(), "fx"),
             ",colorbalance=rs=-0.250000:gs=-0.250000:bs=0.500000:rm=0.000000:gm=0.000000:bm=0.000000:rh=0.200000:gh=-0.100000:bh=-0.100000"
         );
         let curves = VideoEffectKind::Curves {
@@ -376,7 +437,7 @@ mod tests {
             ],
         };
         assert_eq!(
-            ffmpeg_effect_filters(&[VideoEffect::new(curves)], 1.0, &BTreeMap::new()),
+            ffmpeg_effect_filters(&[VideoEffect::new(curves)], 1.0, &BTreeMap::new(), "fx"),
             ",curves=master=0/0.000000 0.25/0.200000 0.5/0.500000 0.75/0.800000 1/1.000000:blue=0/0.100000 0.25/0.250000 0.5/0.500000 0.75/0.750000 1/1.000000"
         );
     }
@@ -385,13 +446,16 @@ mod tests {
     fn a_lut_compiles_with_its_path_escaped_and_an_unlisted_one_adds_nothing() {
         let lut = prism_core::LutId::new();
         let effect = [VideoEffect::new(VideoEffectKind::Lut { lut })];
-        assert_eq!(ffmpeg_effect_filters(&effect, 1.0, &BTreeMap::new()), "");
+        assert_eq!(
+            ffmpeg_effect_filters(&effect, 1.0, &BTreeMap::new(), "fx"),
+            ""
+        );
         let luts = BTreeMap::from([(lut, "/looks/it's [odd], a;b:c.cube".to_owned())]);
         assert_eq!(
-            ffmpeg_effect_filters(&effect, 1.0, &luts),
+            ffmpeg_effect_filters(&effect, 1.0, &luts, "fx"),
             r",lut3d=file=/looks/it\\\'s \[odd\]\, a\;b\\:c.cube:interp=tetrahedral"
         );
-        assert_eq!(ffmpeg_preview_effect_filters(&effect, 1.0, &luts), "");
+        assert_eq!(ffmpeg_preview_effect_filters(&effect, 1.0, &luts, "fx"), "");
         assert_eq!(filter_path("plain/path.cube"), "plain/path.cube");
     }
 
@@ -408,6 +472,7 @@ mod tests {
                 })],
                 1.0,
                 &BTreeMap::new(),
+                "fx",
             )
         };
         assert_eq!(compile(0.0, 0.0, 0.0, 0.0), "", "neutral adds nothing");
@@ -419,5 +484,47 @@ mod tests {
             compile(-0.5, 1.0, -1.0, 1.0),
             ",colorlevels=romin=0.150000:gomin=0.150000:bomin=0.150000:romax=0.850000:gomax=0.850000:bomax=0.850000,curves=master=0/0 0.25/0.400000 0.75/0.675000 1/1"
         );
+    }
+
+    #[test]
+    fn the_shaped_vignette_is_a_scoped_branch_with_a_small_mask() {
+        use prism_project::VideoEffectKind;
+        let vignette = |amount| {
+            VideoEffect::new(VideoEffectKind::ShapedVignette {
+                amount,
+                midpoint: 0.5,
+                roundness: 1.0,
+                feather: 0.3,
+            })
+        };
+        assert_eq!(
+            ffmpeg_effect_filters(&[vignette(0.0)], 1.0, &BTreeMap::new(), "v0_1"),
+            ""
+        );
+        let chain = ffmpeg_effect_filters(
+            &[vignette(0.8), vignette(0.4)],
+            1.0,
+            &BTreeMap::new(),
+            "v0_1",
+        );
+        assert!(
+            chain.starts_with(",format=gbrp,split=3[v0_1_v0a][v0_1_v0b][v0_1_v0r];"),
+            "{chain}"
+        );
+        assert!(
+            chain.contains("[v0_1_v0b]scale=160:-2,format=gray,geq=lum="),
+            "{chain}"
+        );
+        assert!(
+            chain.contains("[v0_1_v0a][v0_1_v0s]blend=all_mode=multiply"),
+            "{chain}"
+        );
+        assert!(
+            chain.contains("split=3[v0_1_v1a]"),
+            "the second gets its own links: {chain}"
+        );
+        // Commas in the mask expression are escaped for the graph.
+        assert!(chain.contains("cos(PI*clip("), "{chain}");
+        assert!(chain.contains("\\,0\\,1"), "{chain}");
     }
 }

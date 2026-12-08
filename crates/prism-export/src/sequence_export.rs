@@ -1071,6 +1071,15 @@ fn validate_lut_sources(plan: &SequenceExportPlan) -> Result<(), ExportError> {
     Ok(())
 }
 
+/// The scope animated dissolve sides compile with, replaced per run.
+const RUN_SCOPE: &str = "fxscope";
+
+/// `effects` (compiled with [`RUN_SCOPE`]) with its link names moved to
+/// `scope`, so two runs with equal effects do not share links.
+fn scoped(effects: &str, scope: &str) -> String {
+    effects.replace(&format!("[{RUN_SCOPE}_"), &format!("[{scope}_"))
+}
+
 /// Renders contiguous runs of identical effects on a dissolve side, then
 /// puts the processed frames back on the export grid before crossfading.
 fn animated_dissolve_side(
@@ -1094,7 +1103,9 @@ fn animated_dissolve_side(
             .checked_add(elapsed)?
             .checked_sub(clip.timeline_start)?;
         let effects = project.evaluate_clip_effects(clip, local);
-        let filters = ffmpeg_effect_filters(&effects, 1.0, project.luts());
+        // A placeholder scope, so equal effects compare equal; each run gets
+        // its own link names when it is written (see `scoped`).
+        let filters = ffmpeg_effect_filters(&effects, 1.0, project.luts(), RUN_SCOPE);
         if let Some((_, end, previous)) = runs.last_mut()
             && *previous == filters
         {
@@ -1124,6 +1135,7 @@ fn animated_dissolve_side(
             output,
             "[{input}]trim=start_frame={from}:end_frame={to},setpts=PTS-STARTPTS[{trimmed}];"
         );
+        let effects = scoped(effects, &format!("{label}_{run}"));
         output.push_str(
             &ffmpeg_clip_transform_filter(
                 &trimmed,
@@ -1131,7 +1143,7 @@ fn animated_dissolve_side(
                 request.width,
                 request.height,
                 transform,
-                effects,
+                &effects,
             )
             .map_err(|_| ExportError::InvalidVideoSettings)?,
         );
@@ -1186,7 +1198,7 @@ fn build_filter(
                     effects,
                     ..
                 } => {
-                    let effects = ffmpeg_effect_filters(effects, 1.0, &plan.luts);
+                    let effects = ffmpeg_effect_filters(effects, 1.0, &plan.luts, &label);
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
                     // A held frame: keep the first frame and repeat it for
@@ -1241,8 +1253,18 @@ fn build_filter(
                     incoming_effects,
                     ..
                 } => {
-                    let out_fx = ffmpeg_effect_filters(outgoing_effects, 1.0, &plan.luts);
-                    let in_fx = ffmpeg_effect_filters(incoming_effects, 1.0, &plan.luts);
+                    let out_fx = ffmpeg_effect_filters(
+                        outgoing_effects,
+                        1.0,
+                        &plan.luts,
+                        &format!("{label}o"),
+                    );
+                    let in_fx = ffmpeg_effect_filters(
+                        incoming_effects,
+                        1.0,
+                        &plan.luts,
+                        &format!("{label}i"),
+                    );
                     let outgoing = video_inputs[track_index][segment_index][0];
                     let incoming = video_inputs[track_index][segment_index][1];
                     let out_pts = super::retime::reset_pts(*outgoing_speed);

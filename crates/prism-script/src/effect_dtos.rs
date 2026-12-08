@@ -14,6 +14,21 @@ use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEff
     rename_all_fields = "camelCase"
 )]
 pub enum VideoEffectKindDto {
+    /// A vignette with full control; each setting 0 to 1, default 0.5.
+    ShapedVignette {
+        /// How dark the edge gets.
+        #[serde(default = "half")]
+        amount: f32,
+        /// Where darkening starts, 0 (centre) to 1 (edge).
+        #[serde(default = "half")]
+        midpoint: f32,
+        /// 0 follows the frame's shape; 1 is a circle.
+        #[serde(default = "half")]
+        roundness: f32,
+        /// How gradual the edge is.
+        #[serde(default = "half")]
+        feather: f32,
+    },
     /// Highlights, shadows, whites and blacks (-1 to 1); each defaults to 0.
     Tone {
         /// Highlights.
@@ -146,6 +161,10 @@ const fn identity() -> ToneCurve {
     IDENTITY_CURVE
 }
 
+const fn half() -> f32 {
+    0.5
+}
+
 const fn enabled() -> bool {
     true
 }
@@ -165,6 +184,17 @@ pub struct VideoEffectDto {
 impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
+            VideoEffectKindDto::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            } => VideoEffectKind::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            },
             VideoEffectKindDto::Tone {
                 highlights,
                 shadows,
@@ -222,6 +252,17 @@ impl From<VideoEffectDto> for VideoEffect {
 impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
+            VideoEffectKind::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            } => VideoEffectKindDto::ShapedVignette {
+                amount,
+                midpoint,
+                roundness,
+                feather,
+            },
             VideoEffectKind::Tone {
                 highlights,
                 shadows,

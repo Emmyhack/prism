@@ -993,3 +993,29 @@ list:
   no row, and the Camera section appears only when at least one exists.
 - **Not stored.** Like the rest of the panel, this is read from the file
   each session and cached by path, not saved in the project.
+
+## Colour panel: Vignette
+
+Resolved 2026-12-08 under the standing instruction to finish the colour
+items:
+
+- **A new effect beside the old one.** Projects already use the existing
+  Vignette, built on FFmpeg's lens `vignette` filter; changing its formula
+  would change how they look. The full control is a new effect,
+  `ShapedVignette` (amount, midpoint, roundness, feather, each 0 to 1,
+  default 0.5), named Vignette; the old one is now shown as Lens Vignette,
+  with its stored name unchanged, so existing projects are untouched.
+- **How it is drawn.** Darkening is `amount × smoothstep` from `midpoint`
+  out over a `feather`-wide edge (at least 0.01), on a distance blended
+  from the frame's ellipse (roundness 0) to a circle (1). The mask is drawn
+  with `geq` at 160 pixels wide in the frame's aspect, scaled to the frame
+  and multiplied in. `geq` at full size was measured at about 2.5 frames a
+  second at 1080p, far too slow for playback; the small mask runs 3 s of
+  1080p in about 0.6 s, close to the lens filter's 0.5 s.
+- **Graph links.** The mask needs a branch in the filter graph, so the
+  effect compiler now takes a scope that names the branch's links; export
+  passes each segment's label (and per run on animated dissolve sides),
+  preview passes `fx`, `fxo` and `fxi`. `scale=rw:rh` sizes the mask
+  (`scale2ref` is deprecated in FFmpeg 9).
+- **Amount only darkens.** Lightening edges (a negative amount) is not
+  offered.

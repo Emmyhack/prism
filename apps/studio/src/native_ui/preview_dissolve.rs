@@ -110,11 +110,13 @@ pub(super) fn dissolve_at(
                 .max(RationalTime::ZERO)
                 .min(clip.timeline_duration().unwrap_or(clip.source_duration))
         };
-        let effects = |clip: &prism_project::Clip| {
+        // Each side gets its own link scope, in case both share one graph.
+        let effects = |clip: &prism_project::Clip, scope: &str| {
             prism_render::ffmpeg_preview_effect_filters(
                 &project.evaluate_clip_effects(clip, clip_local(clip)),
                 scale.effect_scale(),
                 project.luts(),
+                scope,
             )
         };
         #[allow(clippy::cast_possible_truncation)]
@@ -128,7 +130,7 @@ pub(super) fn dissolve_at(
                 .transform(project.evaluate_clip_transform(outgoing, clip_local(outgoing))),
             outgoing_static_transform: scale.transform(outgoing.transform),
             outgoing_frame_rate: rate(outgoing),
-            outgoing_effects: effects(outgoing),
+            outgoing_effects: effects(outgoing, "fxo"),
             animated_effects: project.has_effect_keyframes(outgoing.id)
                 || project.has_effect_keyframes(incoming.id),
             blend: PreviewBlend {
@@ -139,7 +141,7 @@ pub(super) fn dissolve_at(
                 static_transform: scale.transform(incoming.transform),
                 weight,
                 frame_rate: rate(incoming),
-                effects: effects(incoming),
+                effects: effects(incoming, "fxi"),
             },
         })
     })

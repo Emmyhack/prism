@@ -210,3 +210,28 @@ fn plans_keyframed_visual_properties_at_frame_boundaries() -> Result<(), Box<dyn
     ));
     Ok(())
 }
+
+#[test]
+fn each_dissolve_run_gets_its_own_vignette_links() {
+    use prism_project::{VideoEffect, VideoEffectKind};
+    let effects = [VideoEffect::new(VideoEffectKind::ShapedVignette {
+        amount: 0.5,
+        midpoint: 0.5,
+        roundness: 0.5,
+        feather: 0.5,
+    })];
+    let compiled = prism_render::ffmpeg_effect_filters(
+        &effects,
+        1.0,
+        &std::collections::BTreeMap::new(),
+        super::RUN_SCOPE,
+    );
+    let first = super::scoped(&compiled, "v0_3o_0");
+    let second = super::scoped(&compiled, "v0_3o_2");
+    assert!(first.contains("[v0_3o_0_v0a]") && !first.contains(super::RUN_SCOPE));
+    assert!(second.contains("[v0_3o_2_v0a]"));
+    assert_ne!(
+        first, second,
+        "two runs with the same effects get different links"
+    );
+}
