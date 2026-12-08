@@ -1408,7 +1408,10 @@ mod recent;
 mod recovery;
 mod runtime;
 mod runtime_edit;
+mod runtime_source;
 mod runtime_timeline;
+mod runtime_titles;
+mod runtime_view;
 mod sequence_marks;
 mod sequence_settings;
 mod shuttle;
@@ -1474,4 +1477,8 @@ mod text_panel_tests;
 #[cfg(test)]
 mod visual_pipeline_tests;
 #[cfg(test)]
+mod workspace_exercises;
+#[cfg(test)]
 mod workspace_tests;
+#[cfg(test)]
+mod workspace_unit_tests;
