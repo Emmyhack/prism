@@ -361,6 +361,28 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
     Ok(())
 }
 
+/// A Hue/Saturation effect with two changed ranges.
+fn hue_saturation_effect() -> VideoEffect {
+    VideoEffect::new(VideoEffectKind::HueSaturation {
+        ranges: [
+            prism_project::HueRange {
+                hue: -20.5,
+                saturation: -0.75,
+                luminance: 0.125,
+            },
+            prism_project::HueRange::NEUTRAL,
+            prism_project::HueRange::NEUTRAL,
+            prism_project::HueRange::NEUTRAL,
+            prism_project::HueRange {
+                hue: 45.0,
+                saturation: 0.5,
+                luminance: -0.25,
+            },
+            prism_project::HueRange::NEUTRAL,
+        ],
+    })
+}
+
 #[test]
 fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
     let effects = vec![
@@ -393,24 +415,7 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
                 },
             ],
         }),
-        VideoEffect::new(VideoEffectKind::HueSaturation {
-            ranges: [
-                prism_project::HueRange {
-                    hue: -20.5,
-                    saturation: -0.75,
-                    luminance: 0.125,
-                },
-                prism_project::HueRange::NEUTRAL,
-                prism_project::HueRange::NEUTRAL,
-                prism_project::HueRange::NEUTRAL,
-                prism_project::HueRange {
-                    hue: 45.0,
-                    saturation: 0.5,
-                    luminance: -0.25,
-                },
-                prism_project::HueRange::NEUTRAL,
-            ],
-        }),
+        hue_saturation_effect(),
         VideoEffect::new(VideoEffectKind::Curves {
             curves: [
                 [0.0, 0.2, 0.5, 0.8, 1.0],

@@ -107,9 +107,8 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(
                     egui::RichText::new(
-                        "Adjustments are LUT, Basic Colour, Tone, Curves, Colour Wheels, \
-                         Hue/Saturation, HSL Secondary and Vignette effects on the clip; turn them off or reorder them in Effect \
-                         Controls.",
+                        "Each section is an effect on the clip; turn them off or reorder them in \
+                         Effect Controls.",
                     )
                     .font(theme::font(10.0))
                     .color(theme::TEXT_DIM),
