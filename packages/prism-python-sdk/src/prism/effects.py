@@ -1,0 +1,208 @@
+"""Video and audio clip effects, colour wheels and curves, and LUTs for the
+Prism protocol (re-exported by `prism.protocol` and `prism`)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+from typing import Any
+
+
+# Each video effect's settings and their ranges (`docs/QUESTIONS.md`, "Video effects").
+_VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
+    "basicColor": {
+        "exposure": (-4.0, 4.0), "contrast": (-1.0, 1.0), "saturation": (-1.0, 1.0),
+        "temperature": (-1.0, 1.0), "tint": (-1.0, 1.0),
+    },
+    "gaussianBlur": {"radius": (0.0, 100.0)},
+    "sharpen": {"amount": (0.0, 3.0)},
+    "blackAndWhite": {},
+    "vignette": {"amount": (0.0, 1.0)},
+    "colorWheels": {},
+    "curves": {},
+    "lut": {},
+}
+
+# Colour Wheels' wheels and Curves' curves; any left out are neutral.
+COLOR_WHEELS = ("shadows", "midtones", "highlights")
+CURVES = ("master", "red", "green", "blue")
+
+
+def _number(value: Any, low: float, high: float, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+            or not low <= value <= high:
+        raise ValueError(f"{what} must be from {low:g} to {high:g}")
+    return float(value)
+
+
+def _wheels_and_curves(kind: str, settings: dict[str, Any]) -> dict[str, Any]:
+    names = COLOR_WHEELS if kind == "colorWheels" else CURVES
+    unknown = sorted(set(settings) - set(names))
+    if unknown:
+        raise ValueError(f"{kind} has no setting {unknown[0]!r}")
+    values: dict[str, Any] = {}
+    for name, value in settings.items():
+        if kind == "colorWheels":
+            if not isinstance(value, dict) or set(value) - {"hue", "amount", "lightness"}:
+                raise ValueError(f"colorWheels {name} accepts hue, amount and lightness")
+            values[name] = {
+                "hue": _number(value.get("hue", 0.0), 0.0, 360.0, f"colorWheels {name} hue"),
+                "amount": _number(value.get("amount", 0.0), 0.0, 1.0, f"colorWheels {name} amount"),
+            }
+            if "lightness" in value:
+                values[name]["lightness"] = _number(value["lightness"], -1.0, 1.0, f"colorWheels {name} lightness")
+        else:
+            if not isinstance(value, (list, tuple)) or len(value) != 5:
+                raise ValueError(f"curves {name} needs five points")
+            values[name] = [_number(point, 0.0, 1.0, f"curves {name} points") for point in value]
+    return values
+
+
+@dataclass(frozen=True)
+class VideoEffect:
+    """One video effect: `type` is basicColor, gaussianBlur, sharpen, blackAndWhite,
+    vignette, colorWheels or curves, with its settings by name (Basic Colour
+    settings default to 0). Colour Wheels settings are `shadows`, `midtones` and
+    `highlights`, each `{"hue": 0-360, "amount": 0-1}`; Curves settings are
+    `master`, `red`, `green` and `blue`, each five outputs 0-1 at inputs 0, 0.25,
+    0.5, 0.75 and 1. Wheels and curves left out are neutral. `enabled=False`
+    bypasses it but keeps its settings."""
+
+    type: str
+    settings: dict[str, Any] = field(default_factory=dict)
+    enabled: bool = True
+
+    def as_dict(self) -> dict[str, Any]:
+        ranges = _VIDEO_EFFECTS.get(self.type)
+        if ranges is None:
+            raise ValueError(f"unknown video effect {self.type!r}")
+        if self.type == "lut":
+            lut_id = self.settings.get("lutId")
+            if set(self.settings) != {"lutId"} or not isinstance(lut_id, str) or not lut_id:
+                raise ValueError("lut needs only 'lutId', the id given to AddLut")
+            return {"type": "lut", "enabled": self.enabled, "lutId": lut_id}
+        if self.type in ("colorWheels", "curves"):
+            return {"type": self.type, "enabled": self.enabled, **_wheels_and_curves(self.type, self.settings)}
+        unknown = sorted(set(self.settings) - set(ranges))
+        if unknown:
+            raise ValueError(f"{self.type} has no setting {unknown[0]!r}")
+        values: dict[str, float] = {}
+        for name, (low, high) in ranges.items():
+            if name not in self.settings:
+                if self.type == "basicColor":
+                    continue
+                raise ValueError(f"{self.type} needs {name!r}")
+            value = self.settings[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                    or not low <= value <= high:
+                raise ValueError(f"{self.type} {name} must be from {low:g} to {high:g}")
+            values[name] = float(value)
+        return {"type": self.type, "enabled": self.enabled, **values}
+
+
+@dataclass(frozen=True)
+class AddLut:
+    """Lists a LUT file (`.cube` or `.3dl`) under `id` for `lut` effects. A LUT no
+    effect uses is dropped when the transaction commits, so add it in the same
+    transaction as the SetClipEffects that uses it."""
+
+    id: str
+    source_path: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.source_path.strip():
+            raise ValueError("source_path is required")
+        return {"type": "addLut", "id": self.id, "sourcePath": self.source_path}
+
+
+@dataclass(frozen=True)
+class RelinkLut:
+    """Points a listed LUT at another file; every clip using it follows."""
+
+    id: str
+    source_path: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.source_path.strip():
+            raise ValueError("source_path is required")
+        return {"type": "relinkLut", "id": self.id, "sourcePath": self.source_path}
+
+
+# Each audio effect's settings, ranges and defaults (`docs/QUESTIONS.md`,
+# "Audio clip effects"); a setting without a default is required.
+_AUDIO_EFFECTS: dict[str, dict[str, tuple[float, float, float | None]]] = {
+    "highPass": {"cutoffHz": (20.0, 1000.0, None)},
+    "equalizer": {"lowDb": (-15.0, 15.0, 0.0), "midDb": (-15.0, 15.0, 0.0), "highDb": (-15.0, 15.0, 0.0)},
+    "compressor": {"thresholdDb": (-60.0, 0.0, None), "ratio": (1.0, 20.0, None), "makeupDb": (0.0, 24.0, 0.0)},
+}
+
+
+@dataclass(frozen=True)
+class AudioEffect:
+    """One audio clip effect: `type` is highPass (cutoffHz 20-1000), equalizer
+    (lowDb, midDb, highDb, each -15 to 15, default 0) or compressor
+    (thresholdDb -60 to 0, ratio 1-20, makeupDb 0-24, default 0).
+    `enabled=False` bypasses it but keeps its settings."""
+
+    type: str
+    settings: dict[str, float] = field(default_factory=dict)
+    enabled: bool = True
+
+    def as_dict(self) -> dict[str, Any]:
+        ranges = _AUDIO_EFFECTS.get(self.type)
+        if ranges is None:
+            raise ValueError(f"unknown audio effect {self.type!r}")
+        unknown = sorted(set(self.settings) - set(ranges))
+        if unknown:
+            raise ValueError(f"{self.type} has no setting {unknown[0]!r}")
+        values: dict[str, float] = {}
+        for name, (low, high, default) in ranges.items():
+            if name not in self.settings:
+                if default is None:
+                    raise ValueError(f"{self.type} needs {name!r}")
+                values[name] = default
+                continue
+            values[name] = _number(self.settings[name], low, high, f"{self.type} {name}")
+        return {"type": self.type, "enabled": self.enabled, **values}
+
+
+@dataclass(frozen=True)
+class SetClipAudioEffects:
+    """Replaces an audio clip's effects, in the order they apply; `()` removes them."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    effects: tuple[AudioEffect, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        if len(self.effects) > 8:
+            raise ValueError("a clip can carry at most 8 audio effects")
+        return {
+            "type": "setClipAudioEffects",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "effects": [effect.as_dict() for effect in self.effects],
+        }
+
+
+@dataclass(frozen=True)
+class SetClipEffects:
+    """Replaces a video clip's effects, in the order they apply; `()` removes them."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    effects: tuple[VideoEffect, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        if len(self.effects) > 16:
+            raise ValueError("a clip can carry at most 16 effects")
+        return {
+            "type": "setClipEffects",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "effects": [effect.as_dict() for effect in self.effects],
+        }
