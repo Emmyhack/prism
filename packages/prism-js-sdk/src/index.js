@@ -270,6 +270,15 @@ export function setClipHold({ sequenceId, trackId, clipId, hold }) {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold: hold === null ? null : hold.toJSON() };
 }
 
+/** How a video clip can combine with the tracks beneath it. */
+export const BLEND_MODES = Object.freeze(["normal", "multiply", "screen", "add", "overlay"]);
+
+/** Sets how a video clip combines with the tracks beneath it. */
+export function setClipBlendMode({ sequenceId, trackId, clipId, mode = "normal" }) {
+  if (!BLEND_MODES.includes(mode)) throw new TypeError(`mode must be one of ${BLEND_MODES.join(", ")}`);
+  return { type: "setClipBlendMode", sequenceId, trackId, clipId, mode };
+}
+
 export function setClipSpeed({ sequenceId, trackId, clipId, speed }) {
   if (!(speed instanceof RationalTime)) throw new TypeError("speed must be RationalTime");
   return { type: "setClipSpeed", sequenceId, trackId, clipId, speed: speed.toJSON() };

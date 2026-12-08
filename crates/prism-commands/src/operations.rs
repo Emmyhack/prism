@@ -477,6 +477,28 @@ pub(super) fn set_clip_hold(
     Ok(Event::ClipHoldChanged { id: clip_id, hold })
 }
 
+/// Sets a video clip's blend mode.
+pub(super) fn set_clip_blend_mode(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    mode: prism_project::ClipBlendMode,
+) -> Result<Event, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    if track.kind != TrackKind::Video {
+        return Err(CommandError::InvalidClipEffects(
+            "blend modes apply to video clips",
+        ));
+    }
+    if !track.clips.iter().any(|clip| clip.id == clip_id) {
+        return Err(CommandError::ClipNotFound);
+    }
+    project.set_clip_blend_mode(clip_id, mode);
+    Ok(Event::ClipBlendModeChanged { id: clip_id, mode })
+}
+
 /// Sync-lock is a track setting, so it may change on a locked track too.
 pub(super) fn set_track_sync_lock(
     project: &mut Project,

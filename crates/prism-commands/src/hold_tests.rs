@@ -5,23 +5,23 @@ use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_project::{Project, TrackKind};
 use prism_timeline::RationalTime;
 
-type TestResult = Result<(), Box<dyn std::error::Error>>;
+pub(super) type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn s(seconds: i64) -> RationalTime {
+pub(super) fn s(seconds: i64) -> RationalTime {
     RationalTime::from_integer(seconds)
 }
 
-struct Fixture {
-    project: Project,
-    sequence_id: SequenceId,
-    video: TrackId,
-    audio: TrackId,
-    clip: ClipId,
-    sound: ClipId,
+pub(super) struct Fixture {
+    pub(super) project: Project,
+    pub(super) sequence_id: SequenceId,
+    pub(super) video: TrackId,
+    pub(super) audio: TrackId,
+    pub(super) clip: ClipId,
+    pub(super) sound: ClipId,
 }
 
 /// A 4 s video clip and a 4 s audio clip, both at 0 s.
-fn fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
+pub(super) fn fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
     let mut project = Project::new("Holds");
     let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
     let (video, audio, clip, sound) =

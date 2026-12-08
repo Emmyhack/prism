@@ -953,6 +953,32 @@ class SetClipHold:
         }
 
 
+BLEND_MODES = ("normal", "multiply", "screen", "add", "overlay")
+
+
+@dataclass(frozen=True)
+class SetClipBlendMode:
+    """Sets how a video clip combines with the tracks beneath it."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    mode: str = "normal"
+
+    def __post_init__(self) -> None:
+        if self.mode not in BLEND_MODES:
+            raise ValueError(f"mode must be one of {', '.join(BLEND_MODES)}")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipBlendMode",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "mode": self.mode,
+        }
+
+
 @dataclass(frozen=True)
 class SetClipSource:
     """Points a clip at other media and a new source start, keeping everything else."""

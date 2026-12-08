@@ -55,6 +55,10 @@ pub(super) fn show_effects(
         )
     };
     ui.set_colour_clip(clip.is_some());
+    let blend = clip.map_or(prism_project::ClipBlendMode::Normal, |(project, id)| {
+        project.clip_blend_mode(id)
+    });
+    ui.set_clip_blend_mode(blend.name().into());
     ui.set_colour_basic(values("basic"));
     ui.set_colour_tone(values("tone"));
     ui.set_colour_vignette(values("vignette"));

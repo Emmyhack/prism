@@ -2,6 +2,7 @@
 
 mod audio;
 mod audio_effects;
+mod blend_modes;
 mod captions;
 mod effects;
 mod holds;
@@ -20,6 +21,7 @@ mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
+pub use blend_modes::ClipBlendMode;
 pub use captions::Caption;
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
@@ -172,6 +174,7 @@ pub struct Project {
     sync_off_tracks: BTreeSet<TrackId>,
     source_markers: BTreeMap<MarkerId, SourceMarker>,
     clip_holds: BTreeMap<ClipId, RationalTime>,
+    clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
@@ -202,6 +205,7 @@ impl Project {
             sync_off_tracks: BTreeSet::new(),
             source_markers: BTreeMap::new(),
             clip_holds: BTreeMap::new(),
+            clip_blend_modes: BTreeMap::new(),
             captions: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
@@ -242,6 +246,7 @@ impl Project {
             sync_off_tracks: state.sync_off_tracks,
             source_markers: state.source_markers,
             clip_holds: state.clip_holds,
+            clip_blend_modes: state.clip_blend_modes,
             captions: state.captions,
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
@@ -520,6 +525,7 @@ impl Project {
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
         self.validate_clip_holds()?;
+        self.validate_clip_blend_modes()?;
         self.validate_clip_effects()?;
         self.validate_luts()?;
         self.validate_clip_audio_effects()?;
@@ -796,6 +802,8 @@ pub struct RestoredProject {
     pub source_markers: BTreeMap<MarkerId, SourceMarker>,
     /// Held source frames keyed by video clip.
     pub clip_holds: BTreeMap<ClipId, RationalTime>,
+    /// Blend modes other than Normal, keyed by video clip (schema v34).
+    pub clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     /// Captions keyed by sequence, in time order.
     pub captions: BTreeMap<SequenceId, Vec<Caption>>,
     /// Video effect stacks keyed by clip, in the order they apply.
