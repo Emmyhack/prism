@@ -548,7 +548,8 @@ mod tests {
                 "Basic Colour",
                 "Black & White",
                 "Colour Wheels",
-                "Hue/Saturation"
+                "Hue/Saturation",
+                "HSL Secondary"
             ]
         );
         assert_eq!(names("curve"), ["Curves"]);
