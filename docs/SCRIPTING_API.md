@@ -178,6 +178,9 @@ bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
 `gaussianBlur` (`radius` 0 to 100 sequence-frame pixels), `sharpen`
 (`amount` 0 to 3), `blackAndWhite`, `vignette` (`amount` 0 to 1),
 `tone` (`highlights`, `shadows`, `whites`, `blacks`, each -1 to 1, default 0),
+`hueSaturation` (`reds`, `yellows`, `greens`, `cyans`, `blues`, `magentas`,
+each `{hue, saturation, luminance}` with hue -180 to 180 and the others -1
+to 1, each default 0; Python and JavaScript export `HUE_RANGES`),
 `shapedVignette` (`amount`, `midpoint`, `roundness`, `feather`, each 0 to 1,
 default 0.5; shown as Vignette, while `vignette` is shown as Lens Vignette),
 `colorWheels` (`shadows`, `midtones`, `highlights`, each `{hue, amount}`

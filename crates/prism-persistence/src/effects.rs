@@ -76,6 +76,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Lut { .. } => "lut",
         VideoEffectKind::Tone { .. } => "tone",
         VideoEffectKind::ShapedVignette { .. } => "shaped_vignette",
+        VideoEffectKind::HueSaturation { .. } => "hue_saturation",
     }
 }
 
@@ -129,7 +130,9 @@ fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, 
 const fn uses_params(kind: &VideoEffectKind) -> bool {
     matches!(
         kind,
-        VideoEffectKind::ColorWheels { .. } | VideoEffectKind::Curves { .. }
+        VideoEffectKind::ColorWheels { .. }
+            | VideoEffectKind::Curves { .. }
+            | VideoEffectKind::HueSaturation { .. }
     )
 }
 

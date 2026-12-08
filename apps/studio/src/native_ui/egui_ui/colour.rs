@@ -19,16 +19,16 @@ const CHANNELS: [(&str, Color32); 4] = [
 
 const WHEELS: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 
-fn memory_id(key: &str) -> egui::Id {
+pub(super) fn memory_id(key: &str) -> egui::Id {
     egui::Id::new(("prism-colour", key))
 }
 
 /// Values being dragged in section `key`, not yet committed.
-fn pending(ui: &Ui, key: &str) -> Option<Vec<f32>> {
+pub(super) fn pending(ui: &Ui, key: &str) -> Option<Vec<f32>> {
     ui.data(|data| data.get_temp::<Vec<f32>>(memory_id(key)))
 }
 
-fn set_pending(ui: &Ui, key: &str, values: Option<Vec<f32>>) {
+pub(super) fn set_pending(ui: &Ui, key: &str, values: Option<Vec<f32>>) {
     ui.data_mut(|data| match values {
         Some(values) => {
             data.insert_temp(memory_id(key), values);
@@ -107,8 +107,8 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(
                     egui::RichText::new(
-                        "Adjustments are LUT, Basic Colour, Tone, Curves, Colour Wheels and \
-                         Vignette effects on the clip; turn them off or reorder them in Effect \
+                        "Adjustments are LUT, Basic Colour, Tone, Curves, Colour Wheels, \
+                         Hue/Saturation and Vignette effects on the clip; turn them off or reorder them in Effect \
                          Controls.",
                     )
                     .font(theme::font(10.0))
@@ -119,12 +119,13 @@ impl Studio {
                 self.tone_section(ui);
                 self.curves_section(ui);
                 self.wheels_section(ui);
+                self.hue_saturation_section(ui);
                 self.vignette_section(ui);
             });
     }
 
     /// A section heading with a Reset button.
-    fn section_heading(&self, ui: &mut Ui, title: &str, section: &str) {
+    pub(super) fn section_heading(&self, ui: &mut Ui, title: &str, section: &str) {
         ui.add_space(6.0);
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
         ui.painter().text(
@@ -147,7 +148,7 @@ impl Studio {
     }
 
     /// Commits section `key`'s dragged values when the gesture ends.
-    fn finish(&self, ui: &Ui, response: &Response, key: &str, stored: &[f32]) {
+    pub(super) fn finish(&self, ui: &Ui, response: &Response, key: &str, stored: &[f32]) {
         if !(response.drag_stopped() || response.clicked()) {
             return;
         }

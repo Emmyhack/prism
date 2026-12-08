@@ -282,6 +282,9 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("glow"), TypeError);
   assert.deepEqual(videoEffect("tone", { shadows: 0.5 }), { type: "tone", enabled: true, shadows: 0.5 });
   assert.throws(() => videoEffect("tone", { whites: 2 }), RangeError);
+  assert.deepEqual(videoEffect("hueSaturation", { reds: { saturation: -1 } }), { type: "hueSaturation", enabled: true, reds: { hue: 0, saturation: -1, luminance: 0 } });
+  assert.throws(() => videoEffect("hueSaturation", { pinks: {} }), TypeError);
+  assert.throws(() => videoEffect("hueSaturation", { reds: { hue: 200 } }), RangeError);
   assert.deepEqual(videoEffect("shapedVignette", { feather: 0.2 }), { type: "shapedVignette", enabled: true, feather: 0.2 });
   assert.throws(() => videoEffect("shapedVignette", { amount: 2 }), RangeError);
   assert.deepEqual(setClipAudioEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [audioEffect("highPass", { cutoffHz: 90 }), audioEffect("equalizer", { lowDb: 3 }, { enabled: false })] }).effects, [{ type: "highPass", enabled: true, cutoffHz: 90 }, { type: "equalizer", enabled: false, lowDb: 3, midDb: 0, highDb: 0 }]);

@@ -834,3 +834,103 @@ fn a_lut_at_half_intensity_lands_halfway_in_export() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+/// The average red, green and blue (0 to 255) of a 40×40 patch at `x`, 70
+/// of the frame at `seconds`.
+fn patch_rgb(ffmpeg: &Path, file: &Path, seconds: f64, x: u32) -> TestResult<[f64; 3]> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-ss", &format!("{seconds}"), "-i"])
+        .arg(file)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            &format!("crop=40:40:{x}:70,format=rgb24"),
+        ])
+        .args(["-f", "rawvideo", "-"])
+        .output()?;
+    if output.stdout.len() != 40 * 40 * 3 {
+        return Err(format!("no frame at {seconds}s").into());
+    }
+    let mut sums = [0.0; 3];
+    for pixel in output.stdout.chunks_exact(3) {
+        for (sum, value) in sums.iter_mut().zip(pixel) {
+            *sum += f64::from(*value);
+        }
+    }
+    Ok(sums.map(|sum| sum / 1600.0))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn hue_saturation_desaturates_reds_and_leaves_blues_in_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-huesat-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("red-blue.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-filter_complex"])
+        .arg("color=c=0xc03030:s=160x180:r=30:d=1[a];color=c=0x3030c0:s=160x180:r=30:d=1[b];[a][b]hstack")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv444p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    let mut ranges = [prism_project::HueRange::NEUTRAL; 6];
+    ranges[0].saturation = -1.0;
+    for (index, id) in ids.iter().enumerate() {
+        let effects = if index == 1 {
+            vec![VideoEffect::new(VideoEffectKind::HueSaturation { ranges })]
+        } else {
+            Vec::new()
+        };
+        project.set_clip_effects(*id, effects);
+    }
+    project.validate()?;
+    let output = folder.join("huesat.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let spread = |rgb: [f64; 3]| rgb[0].max(rgb[2]) - rgb[1];
+    let (red_before, red_after) = (
+        patch_rgb(&ffmpeg, &output, 0.5, 60)?,
+        patch_rgb(&ffmpeg, &output, 1.5, 60)?,
+    );
+    let (blue_before, blue_after) = (
+        patch_rgb(&ffmpeg, &output, 0.5, 220)?,
+        patch_rgb(&ffmpeg, &output, 1.5, 220)?,
+    );
+    assert!(
+        spread(red_after) < spread(red_before) - 40.0,
+        "reds lose saturation: {red_before:?} -> {red_after:?}"
+    );
+    assert!(
+        (spread(blue_after) - spread(blue_before)).abs() < 8.0,
+        "blues stay: {blue_before:?} -> {blue_after:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

@@ -23,6 +23,7 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "colorWheels": {},
     "curves": {},
     "lut": {},
+    "hueSaturation": {},
 }
 
 # Colour Wheels' wheels and Curves' curves; any left out are neutral.
@@ -35,6 +36,26 @@ def _number(value: Any, low: float, high: float, what: str) -> float:
             or not low <= value <= high:
         raise ValueError(f"{what} must be from {low:g} to {high:g}")
     return float(value)
+
+
+# Hue/Saturation's colour ranges; any left out are unchanged.
+HUE_RANGES = ("reds", "yellows", "greens", "cyans", "blues", "magentas")
+
+
+def _hue_ranges(settings: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(settings) - set(HUE_RANGES))
+    if unknown:
+        raise ValueError(f"hueSaturation has no setting {unknown[0]!r}")
+    values: dict[str, Any] = {}
+    for name, value in settings.items():
+        if not isinstance(value, dict) or set(value) - {"hue", "saturation", "luminance"}:
+            raise ValueError(f"hueSaturation {name} accepts hue, saturation and luminance")
+        values[name] = {
+            "hue": _number(value.get("hue", 0.0), -180.0, 180.0, f"hueSaturation {name} hue"),
+            "saturation": _number(value.get("saturation", 0.0), -1.0, 1.0, f"hueSaturation {name} saturation"),
+            "luminance": _number(value.get("luminance", 0.0), -1.0, 1.0, f"hueSaturation {name} luminance"),
+        }
+    return values
 
 
 def _wheels_and_curves(kind: str, settings: dict[str, Any]) -> dict[str, Any]:
@@ -86,6 +107,8 @@ class VideoEffect:
             if "intensity" in self.settings:
                 effect["intensity"] = _number(self.settings["intensity"], 0.0, 1.0, "lut intensity")
             return effect
+        if self.type == "hueSaturation":
+            return {"type": self.type, "enabled": self.enabled, **_hue_ranges(self.settings)}
         if self.type in ("colorWheels", "curves"):
             return {"type": self.type, "enabled": self.enabled, **_wheels_and_curves(self.type, self.settings)}
         unknown = sorted(set(self.settings) - set(ranges))

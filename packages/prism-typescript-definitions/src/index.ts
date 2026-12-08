@@ -99,12 +99,15 @@ export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "sharpen"; readonly amount: number }
   | { readonly type: "blackAndWhite" }
   | { readonly type: "vignette"; readonly amount: number }
+  | { readonly type: "hueSaturation"; readonly reds?: HueRange; readonly yellows?: HueRange; readonly greens?: HueRange; readonly cyans?: HueRange; readonly blues?: HueRange; readonly magentas?: HueRange }
   | { readonly type: "shapedVignette"; readonly amount?: number; readonly midpoint?: number; readonly roundness?: number; readonly feather?: number }
   | { readonly type: "tone"; readonly highlights?: number; readonly shadows?: number; readonly whites?: number; readonly blacks?: number }
   | { readonly type: "colorWheels"; readonly shadows?: ColorWheel; readonly midtones?: ColorWheel; readonly highlights?: ColorWheel }
   | { readonly type: "curves"; readonly master?: ToneCurve; readonly red?: ToneCurve; readonly green?: ToneCurve; readonly blue?: ToneCurve }
   | { readonly type: "lut"; readonly lutId: string; readonly intensity?: number }
 );
+/** One colour range's change in hueSaturation: hue -180 to 180, saturation and luminance -1 to 1. */
+export interface HueRange { readonly hue?: number; readonly saturation?: number; readonly luminance?: number; }
 /** A colour wheel: `hue` in degrees (red 0, green 120, blue 240) and `amount` 0 to 1. */
 export interface ColorWheel { readonly hue?: number; readonly amount?: number; readonly lightness?: number; }
 /** Five outputs, 0 to 1, at inputs 0, 0.25, 0.5, 0.75 and 1. */

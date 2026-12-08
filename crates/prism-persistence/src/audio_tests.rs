@@ -393,6 +393,24 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
                 },
             ],
         }),
+        VideoEffect::new(VideoEffectKind::HueSaturation {
+            ranges: [
+                prism_project::HueRange {
+                    hue: -20.5,
+                    saturation: -0.75,
+                    luminance: 0.125,
+                },
+                prism_project::HueRange::NEUTRAL,
+                prism_project::HueRange::NEUTRAL,
+                prism_project::HueRange::NEUTRAL,
+                prism_project::HueRange {
+                    hue: 45.0,
+                    saturation: 0.5,
+                    luminance: -0.25,
+                },
+                prism_project::HueRange::NEUTRAL,
+            ],
+        }),
         VideoEffect::new(VideoEffectKind::Curves {
             curves: [
                 [0.0, 0.2, 0.5, 0.8, 1.0],

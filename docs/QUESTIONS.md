@@ -1027,3 +1027,27 @@ items:
   (`scale2ref` is deprecated in FFmpeg 9).
 - **Amount only darkens.** Lightening edges (a negative amount) is not
   offered.
+
+## Colour panel: Hue/Saturation
+
+Resolved 2026-12-08 under the standing instruction to finish the colour
+items:
+
+- **Six colour ranges, not free curves.** The panel list asks for
+  hue/saturation curves. FFmpeg has no curve-shaped hue filter, but its
+  `huesaturation` adjusts hue, saturation and intensity for each of six
+  ranges (reds, yellows, greens, cyans, blues, magentas), so the effect
+  holds one hue shift (-180 to 180 degrees), saturation change and
+  luminance change (-1 to 1) per range: Hue vs Hue, Hue vs Saturation and
+  Hue vs Luminance sampled at six hues. Between them the filter's own
+  falloff decides how far a range reaches; finer points along the hue
+  circle are not possible with this filter. Luma vs Saturation and
+  Saturation vs Saturation curves are not built.
+- **At the filter's default strength.** A full -1 saturation pulls a
+  range a long way towards grey but not all the way (a saturated red goes
+  from (192, 48, 48) to about (137, 74, 74)).
+- **Storage.** Eighteen values in the effect's `params` (all hues, then
+  saturations, then luminances); no schema change.
+- **In the Colour panel** the section shows one graph at a time (Hue,
+  Saturation, Luminance) with six points over a hue strip; a drag commits
+  on release, double-click puts a point back to 0, Reset clears all three.

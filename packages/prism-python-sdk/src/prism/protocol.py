@@ -8,7 +8,7 @@ import math
 from typing import Any
 
 from .effects import (  # noqa: F401  (re-exported)
-    COLOR_WHEELS, CURVES, AddLut, AudioEffect, RelinkLut, SetClipAudioEffects, SetClipEffects, VideoEffect,
+    COLOR_WHEELS, CURVES, HUE_RANGES, AddLut, AudioEffect, RelinkLut, SetClipAudioEffects, SetClipEffects, VideoEffect,
 )
 
 API_VERSION = "1"

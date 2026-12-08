@@ -14,6 +14,28 @@ use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEff
     rename_all_fields = "camelCase"
 )]
 pub enum VideoEffectKindDto {
+    /// Hue, saturation and luminance per colour range; each range defaults
+    /// to no change.
+    HueSaturation {
+        /// Reds.
+        #[serde(default)]
+        reds: HueRangeDto,
+        /// Yellows.
+        #[serde(default)]
+        yellows: HueRangeDto,
+        /// Greens.
+        #[serde(default)]
+        greens: HueRangeDto,
+        /// Cyans.
+        #[serde(default)]
+        cyans: HueRangeDto,
+        /// Blues.
+        #[serde(default)]
+        blues: HueRangeDto,
+        /// Magentas.
+        #[serde(default)]
+        magentas: HueRangeDto,
+    },
     /// A vignette with full control; each setting 0 to 1, default 0.5.
     ShapedVignette {
         /// How dark the edge gets.
@@ -164,6 +186,42 @@ const fn identity() -> ToneCurve {
     IDENTITY_CURVE
 }
 
+/// One colour range's change: `hue` -180 to 180 degrees, `saturation` and
+/// `luminance` -1 to 1; each defaults to 0.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HueRangeDto {
+    /// Hue shift in degrees.
+    #[serde(default)]
+    pub hue: f32,
+    /// Saturation change.
+    #[serde(default)]
+    pub saturation: f32,
+    /// Luminance change.
+    #[serde(default)]
+    pub luminance: f32,
+}
+
+impl From<HueRangeDto> for prism_project::HueRange {
+    fn from(value: HueRangeDto) -> Self {
+        Self {
+            hue: value.hue,
+            saturation: value.saturation,
+            luminance: value.luminance,
+        }
+    }
+}
+
+impl From<prism_project::HueRange> for HueRangeDto {
+    fn from(value: prism_project::HueRange) -> Self {
+        Self {
+            hue: value.hue,
+            saturation: value.saturation,
+            luminance: value.luminance,
+        }
+    }
+}
+
 const fn full() -> f32 {
     1.0
 }
@@ -191,6 +249,16 @@ pub struct VideoEffectDto {
 impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
+            VideoEffectKindDto::HueSaturation {
+                reds,
+                yellows,
+                greens,
+                cyans,
+                blues,
+                magentas,
+            } => VideoEffectKind::HueSaturation {
+                ranges: [reds, yellows, greens, cyans, blues, magentas].map(Into::into),
+            },
             VideoEffectKindDto::ShapedVignette {
                 amount,
                 midpoint,
@@ -260,6 +328,16 @@ impl From<VideoEffectDto> for VideoEffect {
 impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
+            VideoEffectKind::HueSaturation {
+                ranges: [reds, yellows, greens, cyans, blues, magentas],
+            } => VideoEffectKindDto::HueSaturation {
+                reds: reds.into(),
+                yellows: yellows.into(),
+                greens: greens.into(),
+                cyans: cyans.into(),
+                blues: blues.into(),
+                magentas: magentas.into(),
+            },
             VideoEffectKind::ShapedVignette {
                 amount,
                 midpoint,

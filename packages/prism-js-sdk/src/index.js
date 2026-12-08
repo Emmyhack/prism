@@ -97,6 +97,7 @@ const VIDEO_EFFECTS = {
   colorWheels: {},
   curves: {},
   lut: {},
+  hueSaturation: {},
 };
 
 /** Colour Wheels' wheels and Curves' curves; any left out are neutral. */
@@ -108,6 +109,25 @@ function checkedNumber(value, low, high, what) {
     throw new RangeError(`${what} must be from ${low} to ${high}`);
   }
   return value;
+}
+
+/** Hue/Saturation's colour ranges; any left out are unchanged. */
+export const HUE_RANGES = Object.freeze(["reds", "yellows", "greens", "cyans", "blues", "magentas"]);
+
+function hueRanges(settings, enabled) {
+  const effect = { type: "hueSaturation", enabled };
+  for (const [name, value] of Object.entries(settings)) {
+    if (!HUE_RANGES.includes(name)) throw new TypeError(`hueSaturation has no setting ${JSON.stringify(name)}`);
+    if (value === null || typeof value !== "object" || Object.keys(value).some((key) => !["hue", "saturation", "luminance"].includes(key))) {
+      throw new TypeError(`hueSaturation ${name} accepts hue, saturation and luminance`);
+    }
+    effect[name] = {
+      hue: checkedNumber(value.hue ?? 0, -180, 180, `hueSaturation ${name} hue`),
+      saturation: checkedNumber(value.saturation ?? 0, -1, 1, `hueSaturation ${name} saturation`),
+      luminance: checkedNumber(value.luminance ?? 0, -1, 1, `hueSaturation ${name} luminance`),
+    };
+  }
+  return effect;
 }
 
 function wheelsAndCurves(type, settings, enabled) {
@@ -143,6 +163,7 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   if (!Object.hasOwn(VIDEO_EFFECTS, type)) throw new TypeError(`unknown video effect ${JSON.stringify(type)}`);
   if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
   if (type === "colorWheels" || type === "curves") return wheelsAndCurves(type, settings, enabled);
+  if (type === "hueSaturation") return hueRanges(settings, enabled);
   if (type === "lut") {
     const keys = Object.keys(settings);
     if (!keys.every((key) => key === "lutId" || key === "intensity") || typeof settings.lutId !== "string" || settings.lutId === "") {
