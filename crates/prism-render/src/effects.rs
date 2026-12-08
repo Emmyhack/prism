@@ -156,6 +156,7 @@ fn compile_effects<'a>(
         .filter(|(_, effect)| effect.enabled)
     {
         match effect.kind {
+            VideoEffectKind::ColourMatch { gain, offset } => colour_match(&mut chain, gain, offset),
             VideoEffectKind::HslSecondary {
                 key,
                 hue,
@@ -342,6 +343,22 @@ fn shaped_vignette(
          [{labels}a][{labels}s]blend=all_mode=multiply",
         filter_path(&mask)
     );
+}
+
+/// Colour Match: `out = gain × in + offset` per channel with `lutrgb`
+/// (offsets are fractions of full scale); nothing when neutral.
+fn colour_match(chain: &mut String, gain: [f32; 3], offset: [f32; 3]) {
+    let neutral = gain.iter().all(|value| (value - 1.0).abs() < 1e-6)
+        && offset.iter().all(|value| value.abs() < 1e-6);
+    if neutral {
+        return;
+    }
+    let channels: Vec<String> = ["r", "g", "b"]
+        .into_iter()
+        .zip(gain.into_iter().zip(offset))
+        .map(|(channel, (gain, offset))| format!("{channel}=clipval*{gain:.6}{offset:+.6}*maxval"))
+        .collect();
+    let _ = write!(chain, ",lutrgb={}", channels.join(":"));
 }
 
 /// HSL Secondary as a graph branch: one copy of the picture is corrected
@@ -696,5 +713,26 @@ mod tests {
             ..SecondaryKey::DEFAULT
         };
         assert_eq!(blue.rgb(), [0, 0, 255]);
+    }
+
+    #[test]
+    fn colour_match_scales_and_offsets_each_channel() {
+        use prism_project::VideoEffectKind;
+        let compile = |gain, offset| {
+            ffmpeg_effect_filters(
+                &[VideoEffect::new(VideoEffectKind::ColourMatch {
+                    gain,
+                    offset,
+                })],
+                1.0,
+                &BTreeMap::new(),
+                "fx",
+            )
+        };
+        assert_eq!(compile([1.0; 3], [0.0; 3]), "");
+        assert_eq!(
+            compile([1.5, 1.0, 0.5], [0.1, 0.0, -0.05]),
+            ",lutrgb=r=clipval*1.500000+0.100000*maxval:g=clipval*1.000000+0.000000*maxval:b=clipval*0.500000-0.050000*maxval"
+        );
     }
 }

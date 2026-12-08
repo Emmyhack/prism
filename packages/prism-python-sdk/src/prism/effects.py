@@ -28,6 +28,7 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "curves": {},
     "lut": {},
     "hueSaturation": {},
+    "colourMatch": {},
 }
 
 # Colour Wheels' wheels and Curves' curves; any left out are neutral.
@@ -110,6 +111,18 @@ class VideoEffect:
             effect = {"type": "lut", "enabled": self.enabled, "lutId": lut_id}
             if "intensity" in self.settings:
                 effect["intensity"] = _number(self.settings["intensity"], 0.0, 1.0, "lut intensity")
+            return effect
+        if self.type == "colourMatch":
+            unknown = sorted(set(self.settings) - {"gain", "offset"})
+            if unknown:
+                raise ValueError(f"colourMatch has no setting {unknown[0]!r}")
+            effect: dict[str, Any] = {"type": "colourMatch", "enabled": self.enabled}
+            for name, low, high in (("gain", 0.25, 4.0), ("offset", -1.0, 1.0)):
+                if name in self.settings:
+                    value = self.settings[name]
+                    if not isinstance(value, (list, tuple)) or len(value) != 3:
+                        raise ValueError(f"colourMatch {name} needs red, green and blue values")
+                    effect[name] = [_number(part, low, high, f"colourMatch {name}") for part in value]
             return effect
         if self.type == "hueSaturation":
             return {"type": self.type, "enabled": self.enabled, **_hue_ranges(self.settings)}

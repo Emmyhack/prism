@@ -1074,3 +1074,26 @@ items:
 - **Open:** picking the key colour from the Program monitor (an
   eyedropper), a matte view of the selection, and corrections beyond hue,
   saturation and brightness (temperature, tint, contrast, sharpening).
+
+## Colour panel: Colour Match
+
+Resolved 2026-12-08 under the standing instruction to finish the colour
+items:
+
+- **Statistics, not a learned look.** Match to Reference compares the
+  held reference frame with the Program frame at the playhead and sets,
+  per channel, a gain and offset so the clip takes the reference's mean
+  and standard deviation (Reinhard-style colour transfer done in RGB
+  rather than a perceptual colour space). It matches overall colour and
+  contrast; it does not match faces or skin tones specifically.
+- **Repeatable.** The Program frame already includes the clip's present
+  match, so it is undone on the measured statistics before the new match
+  is worked out: matching twice gives the same settings, not a doubled
+  correction (unit-tested). The Program frame does include the clip's
+  other effects, so a match is made on top of them.
+- **An ordinary effect.** The result is a Colour Match effect (gains 0.25
+  to 4, offsets -1 to 1, in `params`; `lutrgb` in preview and export), so
+  it can be bypassed, edited, reordered or keyframed like any other.
+- **Open:** matching in a perceptual colour space, matching only a
+  region (such as a face), and matching from a frame of another clip
+  without holding it first.
