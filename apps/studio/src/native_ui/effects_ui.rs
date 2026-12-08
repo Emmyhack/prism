@@ -530,7 +530,7 @@ mod tests {
         assert_eq!(names("BLUR"), ["Gaussian Blur"]);
         assert_eq!(
             names("colour"),
-            ["Basic Colour", "Black & White", "Colour Wheels"]
+            ["Basic Colour", "Black & White", "Colour Wheels", "Hue/Saturation"]
         );
         assert_eq!(names("curve"), ["Curves"]);
         assert_eq!(names("picture BLUR video"), ["Gaussian Blur"]);
