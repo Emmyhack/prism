@@ -81,8 +81,9 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
         VideoEffectKind::Sharpen { .. } => vec![("Amount".to_owned(), 0.0, 3.0)],
         VideoEffectKind::BlackAndWhite => Vec::new(),
         VideoEffectKind::Lut { .. } => vec![("Intensity".to_owned(), 0.0, 1.0)],
-        VideoEffectKind::Vignette { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
-        VideoEffectKind::AntiFlicker { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
+        VideoEffectKind::Vignette { .. } | VideoEffectKind::AntiFlicker { .. } => {
+            vec![("Amount".to_owned(), 0.0, 1.0)]
+        }
         VideoEffectKind::Tone { .. } => ["Highlights", "Shadows", "Whites", "Blacks"]
             .into_iter()
             .map(|label| (label.to_owned(), -1.0, 1.0))
