@@ -178,6 +178,10 @@ bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
 `gaussianBlur` (`radius` 0 to 100 sequence-frame pixels), `sharpen`
 (`amount` 0 to 3), `blackAndWhite`, `vignette` (`amount` 0 to 1),
 `tone` (`highlights`, `shadows`, `whites`, `blacks`, each -1 to 1, default 0),
+`hslSecondary` (`keyHue` 0 to 360, `keySaturation` and `keyLightness` 0 to 1,
+`range` 0.01 to 1 and `softness` 0 to 1 for the key, then `hue` -180 to 180,
+`saturation` and `brightness` -1 to 1 for the correction; the key defaults
+to a mid red with range 0.2 and softness 0.1, the correction to none),
 `hueSaturation` (`reds`, `yellows`, `greens`, `cyans`, `blues`, `magentas`,
 each `{hue, saturation, luminance}` with hue -180 to 180 and the others -1
 to 1, each default 0; Python and JavaScript export `HUE_RANGES`),

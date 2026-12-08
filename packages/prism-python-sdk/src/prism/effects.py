@@ -20,6 +20,10 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "vignette": {"amount": (0.0, 1.0)},
     "tone": {"highlights": (-1.0, 1.0), "shadows": (-1.0, 1.0), "whites": (-1.0, 1.0), "blacks": (-1.0, 1.0)},
     "shapedVignette": {"amount": (0.0, 1.0), "midpoint": (0.0, 1.0), "roundness": (0.0, 1.0), "feather": (0.0, 1.0)},
+    "hslSecondary": {
+        "keyHue": (0.0, 360.0), "keySaturation": (0.0, 1.0), "keyLightness": (0.0, 1.0), "range": (0.01, 1.0),
+        "softness": (0.0, 1.0), "hue": (-180.0, 180.0), "saturation": (-1.0, 1.0), "brightness": (-1.0, 1.0),
+    },
     "colorWheels": {},
     "curves": {},
     "lut": {},
@@ -117,7 +121,7 @@ class VideoEffect:
         values: dict[str, float] = {}
         for name, (low, high) in ranges.items():
             if name not in self.settings:
-                if self.type in ("basicColor", "tone", "shapedVignette"):
+                if self.type in ("basicColor", "tone", "shapedVignette", "hslSecondary"):
                     continue
                 raise ValueError(f"{self.type} needs {name!r}")
             value = self.settings[name]

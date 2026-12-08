@@ -284,6 +284,8 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("tone", { whites: 2 }), RangeError);
   assert.deepEqual(videoEffect("hueSaturation", { reds: { saturation: -1 } }), { type: "hueSaturation", enabled: true, reds: { hue: 0, saturation: -1, luminance: 0 } });
   assert.throws(() => videoEffect("hueSaturation", { pinks: {} }), TypeError);
+  assert.deepEqual(videoEffect("hslSecondary", { keyHue: 240, hue: 30 }), { type: "hslSecondary", enabled: true, keyHue: 240, hue: 30 });
+  assert.throws(() => videoEffect("hslSecondary", { range: 0 }), RangeError);
   assert.throws(() => videoEffect("hueSaturation", { reds: { hue: 200 } }), RangeError);
   assert.deepEqual(videoEffect("shapedVignette", { feather: 0.2 }), { type: "shapedVignette", enabled: true, feather: 0.2 });
   assert.throws(() => videoEffect("shapedVignette", { amount: 2 }), RangeError);

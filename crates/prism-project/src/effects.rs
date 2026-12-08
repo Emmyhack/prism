@@ -53,6 +53,17 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// HSL Secondary: a correction applied only to colours near a key colour.
+    HslSecondary {
+        /// The key colour and how far from it a colour still counts.
+        key: SecondaryKey,
+        /// Hue shift in degrees, -180 to 180.
+        hue: f32,
+        /// Saturation change, -1 (grey) to 1 (twice as saturated).
+        saturation: f32,
+        /// Brightness change, -1 to 1.
+        brightness: f32,
+    },
     /// Hue, saturation and luminance changes for six colour ranges (reds,
     /// yellows, greens, cyans, blues and magentas, in that order).
     HueSaturation {
@@ -142,7 +153,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 10] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 11] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -175,7 +186,60 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 10] = [
     VideoEffectKind::HueSaturation {
         ranges: [HueRange::NEUTRAL; 6],
     },
+    VideoEffectKind::HslSecondary {
+        key: SecondaryKey::DEFAULT,
+        hue: 0.0,
+        saturation: 0.0,
+        brightness: 0.0,
+    },
 ];
+
+/// The colour HSL Secondary selects, as hue, saturation and lightness.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SecondaryKey {
+    /// Key hue in degrees, 0 to 360.
+    pub hue: f32,
+    /// Key saturation, 0 to 1.
+    pub saturation: f32,
+    /// Key lightness, 0 to 1.
+    pub lightness: f32,
+    /// How far from the key a colour still counts, 0.01 to 1, as a distance
+    /// in RGB (`colorkey`'s similarity): 1 spans black to white.
+    pub range: f32,
+    /// How gradual the selection's edge is, 0 (hard) to 1.
+    pub softness: f32,
+}
+
+impl SecondaryKey {
+    /// A mid red with a moderate range.
+    pub const DEFAULT: Self = Self {
+        hue: 0.0,
+        saturation: 0.6,
+        lightness: 0.5,
+        range: 0.2,
+        softness: 0.1,
+    };
+
+    /// The key colour as 8-bit red, green and blue.
+    #[must_use]
+    pub fn rgb(self) -> [u8; 3] {
+        // HSL to RGB.
+        let chroma = (1.0 - (2.0 * self.lightness - 1.0).abs()) * self.saturation;
+        let sector = (self.hue.rem_euclid(360.0)) / 60.0;
+        let second = chroma * (1.0 - (sector.rem_euclid(2.0) - 1.0).abs());
+        let (red, green, blue) = match sector {
+            sector if sector < 1.0 => (chroma, second, 0.0),
+            sector if sector < 2.0 => (second, chroma, 0.0),
+            sector if sector < 3.0 => (0.0, chroma, second),
+            sector if sector < 4.0 => (0.0, second, chroma),
+            sector if sector < 5.0 => (second, 0.0, chroma),
+            _ => (chroma, 0.0, second),
+        };
+        let lift = self.lightness - chroma / 2.0;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        [red, green, blue].map(|channel| ((channel + lift).clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+}
 
 /// The colour ranges of [`VideoEffectKind::HueSaturation`], in order.
 pub const HUE_RANGES: [&str; 6] = ["Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas"];
@@ -213,6 +277,7 @@ impl VideoEffectKind {
             Self::Vignette { .. } => "Lens Vignette",
             Self::ShapedVignette { .. } => "Vignette",
             Self::HueSaturation { .. } => "Hue/Saturation",
+            Self::HslSecondary { .. } => "HSL Secondary",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -270,6 +335,21 @@ impl VideoEffectKind {
             } => [amount, midpoint, roundness, feather]
                 .into_iter()
                 .all(|value| within(value, 0.0, 1.0)),
+            Self::HslSecondary {
+                key,
+                hue,
+                saturation,
+                brightness,
+            } => {
+                within(key.hue, 0.0, 360.0)
+                    && within(key.saturation, 0.0, 1.0)
+                    && within(key.lightness, 0.0, 1.0)
+                    && within(key.range, 0.01, 1.0)
+                    && within(key.softness, 0.0, 1.0)
+                    && within(hue, -180.0, 180.0)
+                    && within(saturation, -1.0, 1.0)
+                    && within(brightness, -1.0, 1.0)
+            }
             Self::HueSaturation { ranges } => ranges.iter().all(|range| {
                 within(range.hue, -180.0, 180.0)
                     && within(range.saturation, -1.0, 1.0)
@@ -315,6 +395,21 @@ impl VideoEffectKind {
                 roundness,
                 feather,
             } => vec![amount, midpoint, roundness, feather],
+            Self::HslSecondary {
+                key,
+                hue,
+                saturation,
+                brightness,
+            } => vec![
+                key.hue,
+                key.saturation,
+                key.lightness,
+                key.range,
+                key.softness,
+                hue,
+                saturation,
+                brightness,
+            ],
             // All six hues, then all six saturations, then all six luminances.
             Self::HueSaturation { ranges } => ranges
                 .iter()
@@ -365,6 +460,18 @@ impl VideoEffectKind {
                 midpoint: values[1],
                 roundness: values[2],
                 feather: values[3],
+            },
+            Self::HslSecondary { .. } => Self::HslSecondary {
+                key: SecondaryKey {
+                    hue: values[0],
+                    saturation: values[1],
+                    lightness: values[2],
+                    range: values[3],
+                    softness: values[4],
+                },
+                hue: values[5],
+                saturation: values[6],
+                brightness: values[7],
             },
             Self::HueSaturation { .. } => Self::HueSaturation {
                 ranges: [0, 1, 2, 3, 4, 5].map(|range| HueRange {
