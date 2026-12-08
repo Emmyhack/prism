@@ -20,6 +20,7 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Sharpen { .. } => "Crisps edges and detail",
         VideoEffectKind::BlackAndWhite => "Removes all colour",
         VideoEffectKind::Vignette { .. } => "Darkens the corners",
+        VideoEffectKind::Tone { .. } => "Highlights, shadows, whites and blacks",
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
         }
@@ -73,6 +74,10 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
         VideoEffectKind::Sharpen { .. } => vec![("Amount".to_owned(), 0.0, 3.0)],
         VideoEffectKind::BlackAndWhite | VideoEffectKind::Lut { .. } => Vec::new(),
         VideoEffectKind::Vignette { .. } => vec![("Amount".to_owned(), 0.0, 1.0)],
+        VideoEffectKind::Tone { .. } => ["Highlights", "Shadows", "Whites", "Blacks"]
+            .into_iter()
+            .map(|label| (label.to_owned(), -1.0, 1.0))
+            .collect(),
         VideoEffectKind::ColorWheels { .. } => WHEEL_NAMES
             .iter()
             .flat_map(|name| {

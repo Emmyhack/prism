@@ -53,6 +53,18 @@ pub enum VideoEffectKind {
         /// Master, red, green and blue in that order.
         curves: [ToneCurve; 4],
     },
+    /// Tone: highlights and shadows move the 75% and 25% points of the
+    /// tone curve; whites and blacks move the white and black points.
+    Tone {
+        /// Highlights, -1 (darker) to 1 (brighter).
+        highlights: f32,
+        /// Shadows, -1 (darker) to 1 (brighter).
+        shadows: f32,
+        /// White point, -1 (dimmer) to 1 (brighter, clipping sooner).
+        whites: f32,
+        /// Black point, -1 (crushed) to 1 (lifted).
+        blacks: f32,
+    },
     /// A 3D look-up table from a file the project lists (`Project::luts`).
     Lut {
         /// Which of the project's LUTs.
@@ -109,7 +121,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 7] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 8] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -127,6 +139,12 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 7] = [
     VideoEffectKind::Curves {
         curves: [IDENTITY_CURVE; 4],
     },
+    VideoEffectKind::Tone {
+        highlights: 0.0,
+        shadows: 0.0,
+        whites: 0.0,
+        blacks: 0.0,
+    },
 ];
 
 impl VideoEffectKind {
@@ -141,6 +159,7 @@ impl VideoEffectKind {
             Self::Vignette { .. } => "Vignette",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
+            Self::Tone { .. } => "Tone",
             Self::Lut { .. } => "LUT",
         }
     }
@@ -178,6 +197,14 @@ impl VideoEffectKind {
             Self::Sharpen { amount } => within(amount, 0.0, 3.0),
             Self::BlackAndWhite | Self::Lut { .. } => true,
             Self::Vignette { amount } => within(amount, 0.0, 1.0),
+            Self::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            } => [highlights, shadows, whites, blacks]
+                .into_iter()
+                .all(|value| within(value, -1.0, 1.0)),
             Self::ColorWheels { wheels } => wheels.iter().all(|wheel| {
                 within(wheel.hue, 0.0, 360.0)
                     && within(wheel.amount, 0.0, 1.0)
@@ -205,6 +232,12 @@ impl VideoEffectKind {
             Self::GaussianBlur { radius } => vec![radius],
             Self::Sharpen { amount } | Self::Vignette { amount } => vec![amount],
             Self::BlackAndWhite | Self::Lut { .. } => Vec::new(),
+            Self::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            } => vec![highlights, shadows, whites, blacks],
             Self::ColorWheels { wheels } => wheels
                 .iter()
                 .flat_map(|wheel| [wheel.hue, wheel.amount])
@@ -233,6 +266,12 @@ impl VideoEffectKind {
             Self::Sharpen { .. } => Self::Sharpen { amount: values[0] },
             Self::Vignette { .. } => Self::Vignette { amount: values[0] },
             Self::BlackAndWhite | Self::Lut { .. } => *self,
+            Self::Tone { .. } => Self::Tone {
+                highlights: values[0],
+                shadows: values[1],
+                whites: values[2],
+                blacks: values[3],
+            },
             Self::ColorWheels { .. } => Self::ColorWheels {
                 wheels: [0, 1, 2].map(|wheel| ColorWheel {
                     hue: values[wheel * 2],

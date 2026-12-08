@@ -122,6 +122,12 @@ fn compile_effects<'a>(
     let mut chain = String::new();
     for effect in effects.iter().filter(|effect| effect.enabled) {
         match effect.kind {
+            VideoEffectKind::Tone {
+                highlights,
+                shadows,
+                whites,
+                blacks,
+            } => tone(&mut chain, highlights, shadows, whites, blacks),
             VideoEffectKind::BasicColor {
                 exposure,
                 contrast,
@@ -240,6 +246,46 @@ fn tone_curves(chain: &mut String, curves: [ToneCurve; 4]) {
     }
 }
 
+/// How far a full Tone setting moves a black, white, shadow or highlight
+/// point, as a fraction of full scale.
+const TONE_RANGE: f32 = 0.15;
+
+/// Tone: whites and blacks set `colorlevels` black and white points
+/// (negative blacks crush by raising the input black point, positive ones
+/// lift the output black point; positive whites brighten by lowering the
+/// input white point, negative ones dim the output white point), then
+/// shadows and highlights move the 25% and 75% points of a master curve.
+fn tone(chain: &mut String, highlights: f32, shadows: f32, whites: f32, blacks: f32) {
+    let mut levels = Vec::new();
+    if blacks < 0.0 {
+        levels.push(("imin", -TONE_RANGE * blacks));
+    } else if blacks > 0.0 {
+        levels.push(("omin", TONE_RANGE * blacks));
+    }
+    if whites > 0.0 {
+        levels.push(("imax", 1.0 - TONE_RANGE * whites));
+    } else if whites < 0.0 {
+        levels.push(("omax", 1.0 + TONE_RANGE * whites));
+    }
+    if !levels.is_empty() {
+        let options: Vec<String> = levels
+            .iter()
+            .flat_map(|(point, value)| {
+                ["r", "g", "b"].map(|channel| format!("{channel}{point}={value:.6}"))
+            })
+            .collect();
+        let _ = write!(chain, ",colorlevels={}", options.join(":"));
+    }
+    if shadows != 0.0 || highlights != 0.0 {
+        let _ = write!(
+            chain,
+            ",curves=master=0/0 0.25/{:.6} 0.75/{:.6} 1/1",
+            0.25 + TONE_RANGE * shadows,
+            0.75 + TONE_RANGE * highlights
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ffmpeg_effect_filters, ffmpeg_preview_effect_filters, filter_path};
@@ -347,5 +393,31 @@ mod tests {
         );
         assert_eq!(ffmpeg_preview_effect_filters(&effect, 1.0, &luts), "");
         assert_eq!(filter_path("plain/path.cube"), "plain/path.cube");
+    }
+
+    #[test]
+    fn tone_moves_black_and_white_points_and_the_shadow_and_highlight_points() {
+        use prism_project::VideoEffectKind;
+        let compile = |highlights, shadows, whites, blacks| {
+            ffmpeg_effect_filters(
+                &[VideoEffect::new(VideoEffectKind::Tone {
+                    highlights,
+                    shadows,
+                    whites,
+                    blacks,
+                })],
+                1.0,
+                &BTreeMap::new(),
+            )
+        };
+        assert_eq!(compile(0.0, 0.0, 0.0, 0.0), "", "neutral adds nothing");
+        assert_eq!(
+            compile(0.0, 0.0, 1.0, -1.0),
+            ",colorlevels=rimin=0.150000:gimin=0.150000:bimin=0.150000:rimax=0.850000:gimax=0.850000:bimax=0.850000"
+        );
+        assert_eq!(
+            compile(-0.5, 1.0, -1.0, 1.0),
+            ",colorlevels=romin=0.150000:gomin=0.150000:bomin=0.150000:romax=0.850000:gomax=0.850000:bomax=0.850000,curves=master=0/0 0.25/0.400000 0.75/0.675000 1/1"
+        );
     }
 }

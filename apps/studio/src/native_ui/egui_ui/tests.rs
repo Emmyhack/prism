@@ -1384,6 +1384,7 @@ fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
     studio.ui.set_monitor_height(1100.0);
     studio.ui.set_colour_clip(true);
     studio.ui.set_colour_basic(toolkit::list(vec![0.0_f32; 5]));
+    studio.ui.set_colour_tone(toolkit::list(vec![0.0_f32; 4]));
     studio
         .ui
         .set_colour_curves(toolkit::list(prism_project::IDENTITY_CURVE.repeat(4)));
@@ -1403,14 +1404,14 @@ fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
             .collect()
     };
     // Shadows: from the centre toward blue (240 degrees), 40% of the radius.
-    drag(&mut screen, &studio, (90.0, 784.0), (75.0, 810.0))?;
+    drag(&mut screen, &studio, (90.0, 940.0), (75.0, 966.0))?;
     let last = commands.borrow().last().cloned().unwrap_or_default();
     let wheel = values(&last, "colour.set.wheels.");
     assert_eq!(wheel.len(), 2, "{last}");
     assert!((wheel[0].1 - 240.0).abs() < 2.0, "{last}");
     assert!((wheel[1].1 - 0.4).abs() < 0.03, "{last}");
     // The Master curve's middle point, dragged up a fifth of the graph.
-    drag(&mut screen, &studio, (135.0, 547.0), (135.0, 499.0))?;
+    drag(&mut screen, &studio, (135.0, 703.0), (135.0, 655.0))?;
     let last = commands.borrow().last().cloned().unwrap_or_default();
     let curve = values(&last, "colour.set.curves.");
     assert_eq!(curve.len(), 1, "{last}");
@@ -1422,9 +1423,16 @@ fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
     let exposure = values(&last, "colour.set.basic.");
     assert_eq!(exposure.len(), 1, "{last}");
     assert!((exposure[0].1 - 2.0).abs() < 0.03, "{last}");
-    assert_eq!(commands.borrow().len(), 3, "one command per gesture");
+    // Tone's Shadows slider: three quarters along is +0.5.
+    click(&mut screen, &studio, 517.0, 437.0)?;
+    let last = commands.borrow().last().cloned().unwrap_or_default();
+    let shadows = values(&last, "colour.set.tone.");
+    assert_eq!(shadows.len(), 1, "{last}");
+    assert_eq!(shadows[0].0, 1, "{last}");
+    assert!((shadows[0].1 - 0.5).abs() < 0.03, "{last}");
+    assert_eq!(commands.borrow().len(), 4, "one command per gesture");
     // Reset is one click.
-    click(&mut screen, &studio, 678.0, 691.0)?;
+    click(&mut screen, &studio, 678.0, 847.0)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
         Some("colour.reset.wheels")

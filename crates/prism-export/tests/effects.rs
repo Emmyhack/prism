@@ -582,3 +582,72 @@ fn check_animated_dissolve(
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn tone_lifts_shadows_and_crushes_blacks_in_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-tone-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("dark.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=0x404040:s=320x180:r=30:d=1")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    let ids: Vec<ClipId> = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    let tone = |shadows, blacks| {
+        vec![VideoEffect::new(VideoEffectKind::Tone {
+            highlights: 0.0,
+            shadows,
+            whites: 0.0,
+            blacks,
+        })]
+    };
+    project.set_clip_effects(ids[0], Vec::new());
+    project.set_clip_effects(ids[1], tone(1.0, 0.0));
+    project.set_clip_effects(ids[2], tone(0.0, -1.0));
+    project.set_clip_effects(ids[3], Vec::new());
+    project.validate()?;
+    let output = folder.join("tone.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 2_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
+        &project,
+        sequence_id,
+        &request,
+        None,
+        |_| {},
+    )?;
+    let level = |seconds| -> TestResult<f64> { Ok(mean_rgb(&ffmpeg, &output, seconds)?[1]) };
+    let (plain, lifted, crushed) = (level(0.5)?, level(1.5)?, level(2.5)?);
+    assert!(
+        lifted > plain + 15.0,
+        "shadows +1 lifts dark grey: {lifted} vs {plain}"
+    );
+    assert!(
+        crushed < plain - 15.0,
+        "blacks -1 crushes it: {crushed} vs {plain}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

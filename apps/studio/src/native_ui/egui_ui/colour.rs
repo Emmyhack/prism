@@ -107,14 +107,15 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(
                     egui::RichText::new(
-                        "Adjustments are LUT, Basic Colour, Curves and Colour Wheels effects on \
-                         the clip; turn them off or reorder them in Effect Controls.",
+                        "Adjustments are LUT, Basic Colour, Tone, Curves and Colour Wheels effects \
+                         on the clip; turn them off or reorder them in Effect Controls.",
                     )
                     .font(theme::font(10.0))
                     .color(theme::TEXT_DIM),
                 );
                 self.lut_section(ui);
                 self.basic_section(ui);
+                self.tone_section(ui);
                 self.curves_section(ui);
                 self.wheels_section(ui);
             });
@@ -215,10 +216,22 @@ impl Studio {
     }
 
     fn basic_section(&self, ui: &mut Ui) {
-        self.section_heading(ui, "Basic Correction", "basic");
         let stored: Vec<f32> = self.ui.get_colour_basic().iter().collect();
-        let mut values = pending(ui, "basic").unwrap_or_else(|| stored.clone());
-        for (index, (label, low, high)) in (0..).zip(crate::native_ui::colour_ui::basic_sliders()) {
+        self.slider_section(ui, "Basic Correction", "basic", &stored);
+    }
+
+    /// Tone: highlights, shadows, whites and blacks.
+    fn tone_section(&self, ui: &mut Ui) {
+        let stored: Vec<f32> = self.ui.get_colour_tone().iter().collect();
+        self.slider_section(ui, "Tone", "tone", &stored);
+    }
+
+    /// A heading, then one slider per setting of section `key`, each from its
+    /// low to high with 0 neutral; a drag commits on release.
+    fn slider_section(&self, ui: &mut Ui, title: &str, key: &str, stored: &[f32]) {
+        self.section_heading(ui, title, key);
+        let mut values = pending(ui, key).unwrap_or_else(|| stored.to_vec());
+        for (index, (label, low, high)) in (0..).zip(crate::native_ui::colour_ui::sliders(key)) {
             let Some(mut value) = values.get(index).copied() else {
                 break;
             };
@@ -232,7 +245,7 @@ impl Studio {
             if response.double_clicked() {
                 value = 0.0;
                 values[index] = value;
-                set_pending(ui, "basic", Some(values.clone()));
+                set_pending(ui, key, Some(values.clone()));
             } else if let Some(pointer) = response
                 .interact_pointer_pos()
                 .filter(|_| response.is_pointer_button_down_on() || response.clicked())
@@ -240,7 +253,7 @@ impl Studio {
                 let fraction = ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0);
                 value = ((low + fraction * (high - low)) * 100.0).round() / 100.0;
                 values[index] = value;
-                set_pending(ui, "basic", Some(values.clone()));
+                set_pending(ui, key, Some(values.clone()));
             }
             let painter = ui.painter();
             painter.text(
@@ -271,7 +284,7 @@ impl Studio {
             let response = response.on_hover_text(format!(
                 "{label}: {low} to {high}. Drag to change; double-click to reset."
             ));
-            self.finish(ui, &response, "basic", &stored);
+            self.finish(ui, &response, key, stored);
         }
     }
 

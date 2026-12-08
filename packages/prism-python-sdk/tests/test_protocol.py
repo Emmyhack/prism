@@ -290,6 +290,9 @@ class ProtocolTests(unittest.TestCase):
             ]},
         )
         self.assertEqual(SetClipEffects("s", "t", "c", ()).as_dict()["effects"], [])
+        self.assertEqual(VideoEffect("tone", {"shadows": 0.5}).as_dict(), {"type": "tone", "enabled": True, "shadows": 0.5})
+        with self.assertRaises(ValueError):
+            VideoEffect("tone", {"whites": 2}).as_dict()
         self.assertEqual(
             SetClipAudioEffects("s", "t", "c", (AudioEffect("highPass", {"cutoffHz": 90}), AudioEffect("equalizer", {"lowDb": 3}, enabled=False))).as_dict()["effects"],
             [{"type": "highPass", "enabled": True, "cutoffHz": 90.0},
