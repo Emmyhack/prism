@@ -251,6 +251,28 @@ impl Studio {
         });
     }
 
+    /// How the clip combines with the tracks beneath it.
+    fn blend_mode(&self, ui: &mut Ui, enabled: bool) {
+        let current = self.ui.get_clip_blend_mode();
+        let shown = prism_project::ClipBlendMode::from_name(current.as_str()).unwrap_or_default();
+        ui.add_enabled_ui(enabled, |ui| {
+            egui::ComboBox::from_id_salt("clip-blend-mode")
+                .selected_text(shown.label())
+                .width(ui.available_width().min(160.0))
+                .show_ui(ui, |ui| {
+                    for mode in prism_project::ClipBlendMode::ALL {
+                        if ui.selectable_label(mode == shown, mode.label()).clicked() {
+                            self.ui.invoke_command_invoked(
+                                format!("clip.blend.{}", mode.name()).into(),
+                            );
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("How the clip combines with the tracks beneath it");
+        });
+    }
+
     fn opacity_and_crop(&self, ui: &mut Ui, enabled: bool) {
         const APPLY: &str = "timeline.apply_transform";
         let (open, reset) = section(
@@ -276,6 +298,7 @@ impl Studio {
                     APPLY
                 );
             });
+            row(ui, "Blend Mode", |ui| self.blend_mode(ui, enabled));
         }
         let (open, reset) = section(
             ui,

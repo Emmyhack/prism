@@ -441,6 +441,7 @@ impl TransactionDebugger {
 
 mod audio_dtos;
 mod audio_effect_dtos;
+mod blend_dtos;
 mod caption_dtos;
 mod clipboard_dtos;
 mod edit_dtos;
@@ -458,6 +459,7 @@ pub use audio_dtos::{
     TrackSoloDto,
 };
 pub use audio_effect_dtos::{AudioEffectDto, AudioEffectKindDto, ClipAudioEffectsDto};
+pub use blend_dtos::{BlendModeDto, ClipBlendModeDto};
 pub use caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionDto, CaptionReplaceDto};
 pub use clipboard_dtos::{
     ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,
@@ -486,6 +488,8 @@ pub use title_dtos::{
     RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto,
 };
 
+#[cfg(test)]
+mod clip_look_tests;
 #[cfg(test)]
 mod marker_tests;
 #[cfg(test)]

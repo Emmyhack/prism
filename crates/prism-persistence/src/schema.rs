@@ -140,7 +140,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::marker_colors::MARKER_DURATION_TABLE)?;
     connection.execute_batch(super::marker_colors::MARKER_COMMENT_TABLE)?;
     connection.execute_batch(super::media_bins::TABLES)?;
-    connection.execute_batch("PRAGMA user_version = 33;")?;
+    connection.execute_batch(super::blend_modes::TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 34;")?;
     Ok(())
 }
 
@@ -406,6 +407,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     if version == 32 {
         connection.execute_batch(super::media_bins::TABLES)?;
         connection.execute_batch("PRAGMA user_version = 33;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 33 {
+        // Blend modes: every existing clip stays Normal; the table starts empty.
+        connection.execute_batch(super::blend_modes::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 34;")?;
     }
     Ok(())
 }

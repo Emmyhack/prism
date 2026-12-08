@@ -206,6 +206,18 @@ pub enum Command {
         /// Held source time, or `None` to play normally.
         hold: Option<RationalTime>,
     },
+    /// Sets how a video clip combines with the tracks beneath it. Normal
+    /// covers them; the others mix (see `docs/QUESTIONS.md`, "Blend modes").
+    SetClipBlendMode {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning video track.
+        track_id: TrackId,
+        /// Clip to update.
+        clip_id: ClipId,
+        /// New blend mode.
+        mode: prism_project::ClipBlendMode,
+    },
     /// Changes whether a track stays in sync when an edit on another track
     /// shifts later material.
     SetTrackSyncLock {
@@ -882,6 +894,12 @@ impl CommandEngine {
                 clip_id,
                 hold,
             } => set_clip_hold(project, sequence_id, track_id, clip_id, hold),
+            Command::SetClipBlendMode {
+                sequence_id,
+                track_id,
+                clip_id,
+                mode,
+            } => set_clip_blend_mode(project, sequence_id, track_id, clip_id, mode),
             Command::SetClipSource {
                 sequence_id,
                 track_id,
@@ -1329,8 +1347,8 @@ use links::{delete_linked, link_clips, move_linked, trim_linked, unlink_clips};
 use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
     delete_clip_keyframe, delete_marker, delete_title, delete_transition, import_media,
-    insert_clip, relink_media, reorder_track, roll_edit, set_clip_hold, set_clip_keyframe,
-    set_clip_source, set_clip_transform, set_media_proxy, set_sequence_canvas,
+    insert_clip, relink_media, reorder_track, roll_edit, set_clip_blend_mode, set_clip_hold,
+    set_clip_keyframe, set_clip_source, set_clip_transform, set_media_proxy, set_sequence_canvas,
     set_sequence_frame_rate, set_track_locked, set_track_muted, set_track_sync_lock,
     set_track_visible, slide_edit, slip_clip, update_title,
 };
@@ -1339,6 +1357,8 @@ use operations::{
 mod audio_effect_tests;
 #[cfg(test)]
 mod audio_tests;
+#[cfg(test)]
+mod blend_tests;
 #[cfg(test)]
 mod caption_tests;
 #[cfg(test)]

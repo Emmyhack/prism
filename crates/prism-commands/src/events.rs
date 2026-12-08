@@ -160,6 +160,13 @@ pub enum Event {
         /// Held source time, or `None`.
         hold: Option<RationalTime>,
     },
+    /// A video clip's blend mode changed.
+    ClipBlendModeChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// New blend mode.
+        mode: prism_project::ClipBlendMode,
+    },
     /// A track's sync-lock state changed.
     TrackSyncLockChanged {
         /// Track whose sync-lock changed.

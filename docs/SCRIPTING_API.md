@@ -155,6 +155,15 @@ duplicates and pastes keep the hold; each clip in the project snapshot reports
 `hold` when it has one, and clipboard clips carry an optional `hold`. Python:
 `SetClipHold`; JavaScript and TypeScript: `setClipHold`.
 
+Blend modes are exposed through `setClipBlendMode` (`sequenceId`, `trackId`,
+`clipId`, `mode`): `mode` is `normal`, `multiply`, `screen`, `add` or
+`overlay`, and applies to video clips on unlocked tracks. Splits, duplicates
+and pastes keep it; snapshot and clipboard clips report `blendMode` when it is
+not `normal`. Export and Program preview do not apply blend modes yet
+(`docs/FEATURE_STATUS.md`, "Blend modes"). Python: `SetClipBlendMode` and
+`BLEND_MODES`; JavaScript: `setClipBlendMode` and `BLEND_MODES`; TypeScript:
+`setClipBlendMode` and the `BlendMode` type.
+
 Audio clip effects are exposed through `setClipAudioEffects` (`sequenceId`,
 `trackId`, `clipId`, `effects`), which replaces an audio clip's whole stack in
 the order the effects apply; `[]` removes them. Each effect is

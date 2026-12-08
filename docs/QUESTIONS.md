@@ -1097,3 +1097,27 @@ items:
 - **Open:** matching in a perceptual colour space, matching only a
   region (such as a face), and matching from a frame of another clip
   without holding it first.
+
+## Blend modes
+
+Resolved 2026-12-08 under the standing instruction to work through the
+panel checklist:
+
+- **Five modes, per clip.** A video clip is Normal (covers the tracks
+  beneath, the default), Multiply, Screen, Add or Overlay. These are the
+  modes the CPU compositor already implements and tests, so preview and
+  export can share one definition. More modes (Darken, Lighten, Soft Light,
+  Difference and so on) can be added later without a storage change, since
+  the mode is stored by name.
+- **Stored only when not Normal.** Projects keep a `clip_blend_mode` row
+  only for clips with another mode (storage schema v34; older projects open
+  with every clip Normal), and the engine's `SetClipBlendMode` refuses audio
+  clips and locked tracks. Splits, duplicates and copy and paste carry the
+  mode; deleting a clip drops it.
+- **Built in steps.** Step 1 is the model, storage, engine command, the
+  Blend Mode menu in Effect Controls' Opacity section and scripting. Export
+  (step 2) and Program preview (step 3) apply it next; until then the
+  setting is saved but not seen, and `docs/FEATURE_STATUS.md` says so.
+- **Open:** whether opacity applies before or after the blend (planned:
+  the clip's opacity scales the blended result, as in the CPU compositor),
+  and whether titles get blend modes too.

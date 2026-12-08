@@ -64,6 +64,9 @@ pub struct ClipboardClipDto {
     /// Held source frame of a video clip; absent means it plays normally.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<RationalTimeDto>,
+    /// How a video clip combines with the tracks beneath; absent means normal.
+    #[serde(default, skip_serializing_if = "super::BlendModeDto::is_normal")]
+    pub blend_mode: super::BlendModeDto,
     /// Video effects in the order they apply; absent means none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<super::VideoEffectDto>,
@@ -192,6 +195,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                         .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
                 },
                 hold: clip.hold.map(TryInto::try_into).transpose()?,
+                blend_mode: clip.blend_mode.into(),
                 effects: clip.effects.iter().copied().map(Into::into).collect(),
                 audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
             });
@@ -258,6 +262,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     fade_out: (clip.fades.fade_out != RationalTime::ZERO)
                         .then(|| time(clip.fades.fade_out)),
                     hold: clip.hold.map(time),
+                    blend_mode: clip.blend_mode.into(),
                     effects: clip.effects.iter().copied().map(Into::into).collect(),
                     audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
                 })

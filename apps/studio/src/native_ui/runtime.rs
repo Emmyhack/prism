@@ -499,6 +499,7 @@ impl NativeExportRuntime {
             ),
             "clip.speed_dialog" => self.open_speed_dialog(ui),
             hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
+            blend if blend.starts_with("clip.blend.") => self.blend_command(blend, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
             "caption.toggle_program" => {
                 ui.set_show_program_captions(!ui.show_program_captions());

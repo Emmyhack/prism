@@ -73,6 +73,7 @@ export function reframe(options: ReframeOptions): Reframed {
       operations.push({ type: "setClipSpeed", sequenceId, trackId, clipId: id, speed: clip.speed });
     }
     if (clip.hold) operations.push({ type: "setClipHold", sequenceId, trackId, clipId: id, hold: clip.hold });
+    if (clip.blendMode) operations.push({ type: "setClipBlendMode", sequenceId, trackId, clipId: id, mode: clip.blendMode });
     if (clip.effects?.length) operations.push({ type: "setClipEffects", sequenceId, trackId, clipId: id, effects: clip.effects });
     if (clip.audioEffects?.length) operations.push({ type: "setClipAudioEffects", sequenceId, trackId, clipId: id, effects: clip.audioEffects });
     if (track.kind === "video") {
