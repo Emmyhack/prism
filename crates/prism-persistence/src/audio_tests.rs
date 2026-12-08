@@ -541,6 +541,15 @@ fn marker_colours_round_trip_and_v20_projects_open_amber() -> TestResult {
     let migrated = load_from_connection(&connection)?;
     assert_eq!(migrated.marker_comment(sequence_marker), "");
     assert_eq!(migrated.marker_duration(sequence_marker), duration);
+    // Recreate the v30 layout: no marker durations; markers are points.
+    connection.execute_batch("DROP TABLE marker_duration; PRAGMA user_version = 30;")?;
+    let migrated = load_from_connection(&connection)?;
+    assert_eq!(
+        migrated.marker_duration(sequence_marker),
+        RationalTime::ZERO
+    );
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, super::STORAGE_SCHEMA_VERSION);
     // Recreate the v20 layout: point markers with the default colour.
     connection.execute_batch(
         "DROP TABLE marker_duration; DROP TABLE marker_color; PRAGMA user_version = 20;",
@@ -554,5 +563,69 @@ fn marker_colours_round_trip_and_v20_projects_open_amber() -> TestResult {
         migrated.marker_duration(sequence_marker),
         RationalTime::ZERO
     );
+    Ok(())
+}
+
+#[test]
+fn v29_colour_wheel_rows_read_with_neutral_brightness() -> TestResult {
+    use prism_project::{ColorWheel, VideoEffect, VideoEffectKind};
+    let mut project = Project::new("Wheels");
+    let (media_id, sequence_id, track_id, clip_id) = (
+        MediaAssetId::new(),
+        SequenceId::new(),
+        TrackId::new(),
+        ClipId::new(),
+    );
+    let push = |hue, amount| ColorWheel {
+        hue,
+        amount,
+        ..ColorWheel::NEUTRAL
+    };
+    let wheels = VideoEffectKind::ColorWheels {
+        wheels: [push(240.0, 0.25), ColorWheel::NEUTRAL, push(30.0, 0.5)],
+    };
+    prism_commands::CommandEngine::execute_transaction(
+        &mut project,
+        "Setup",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: "/media/a.mov".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind: TrackKind::Video,
+            },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: clip_id,
+                media_id,
+                timeline_start: RationalTime::ZERO,
+                source_start: RationalTime::ZERO,
+                source_duration: RationalTime::from_integer(2),
+            },
+            Command::SetClipEffects {
+                sequence_id,
+                track_id,
+                clip_id,
+                effects: vec![VideoEffect::new(wheels)],
+            },
+        ],
+    )?;
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    // Before v30 a wheels row held six values: hue and amount per wheel.
+    connection.execute_batch(
+        "UPDATE clip_effect SET params = '240 0.25 0 0 30 0.5' WHERE kind = 'color_wheels';
+         PRAGMA user_version = 29;",
+    )?;
+    let migrated = load_from_connection(&connection)?;
+    assert_eq!(migrated.clip_effects(clip_id), [VideoEffect::new(wheels)]);
     Ok(())
 }

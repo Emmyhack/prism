@@ -69,6 +69,13 @@ impl RationalTime {
         timescale: 1,
     };
 
+    /// The NTSC video frame rate, 30000/1001 (about 29.97), in lowest terms
+    /// as [`Self::new`] would store it.
+    pub const NTSC_FRAME_RATE: Self = Self {
+        value: 30_000,
+        timescale: 1_001,
+    };
+
     /// Creates an exact whole-second value with a unit timebase.
     #[must_use]
     pub const fn from_integer(value: i64) -> Self {
@@ -325,6 +332,19 @@ const fn gcd_u128(mut left: u128, mut right: u128) -> u128 {
 mod tests {
     use super::{RationalTime, RoundingMode, TimeError};
     use proptest::prelude::*;
+
+    #[test]
+    fn the_ntsc_constant_is_what_new_would_store() -> Result<(), TimeError> {
+        assert_eq!(
+            RationalTime::NTSC_FRAME_RATE,
+            RationalTime::new(30_000, 1_001)?
+        );
+        assert_eq!(
+            RationalTime::NTSC_FRAME_RATE,
+            RationalTime::new(60_000, 2_002)?
+        );
+        Ok(())
+    }
 
     #[test]
     fn normalizes_fractional_frame_time() -> Result<(), TimeError> {

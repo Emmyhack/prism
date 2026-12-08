@@ -275,8 +275,7 @@ impl NativeExportRuntime {
         sequence_id: SequenceId,
         path: &std::path::Path,
     ) -> Result<(), String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+        let text = read_caption_file(path)?;
         let webvtt = path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("vtt"));
@@ -359,4 +358,24 @@ impl NativeExportRuntime {
         ui.set_feedback(format!("Exported captions to {}", path.display()).into());
         Ok(())
     }
+}
+/// Largest caption or transcript file read (a feature-length SRT is well
+/// under 1 MB).
+const MAX_CAPTION_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Reads a caption or transcript file as text, refusing one that is too
+/// large rather than reading it whole.
+fn read_caption_file(path: &std::path::Path) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_CAPTION_BYTES + 1).read_to_string(&mut text))
+        .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+    if text.len() as u64 > MAX_CAPTION_BYTES {
+        return Err(format!(
+            "{} is too large to be a caption file",
+            path.display()
+        ));
+    }
+    Ok(text)
 }
