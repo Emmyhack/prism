@@ -348,7 +348,9 @@ fn shaped_vignette(
 /// Colour Match: `out = gain × in + offset` per channel with `lutrgb`
 /// (offsets are fractions of full scale); nothing when neutral.
 fn colour_match(chain: &mut String, gain: [f32; 3], offset: [f32; 3]) {
-    if gain == [1.0; 3] && offset == [0.0; 3] {
+    let neutral = gain.iter().all(|value| (value - 1.0).abs() < 1e-6)
+        && offset.iter().all(|value| value.abs() < 1e-6);
+    if neutral {
         return;
     }
     let channels: Vec<String> = ["r", "g", "b"]
