@@ -1,6 +1,6 @@
 use super::{
-    AtomicBool, AudioMetadata, BTreeSet, Command, Deserialize, Digest, Duration, File,
-    FrameRateEvidence, MAX_REFERENCE_AUDIO_BYTES, MAX_REFERENCE_FRAME_BYTES, MediaError,
+    AtomicBool, AudioMetadata, BTreeSet, CameraMetadata, Command, Deserialize, Digest, Duration,
+    File, FrameRateEvidence, MAX_REFERENCE_AUDIO_BYTES, MAX_REFERENCE_FRAME_BYTES, MediaError,
     MediaFingerprint, MediaMetadata, MediaProcessControl, Ordering, PacketTimingEvidence,
     PacketTimingReport, Path, PathBuf, ProxyProfile, RationalTime, Read, RoundingMode,
     RuntimeCapabilities, Sha256, StreamKind, StreamMetadata, VideoMetadata, supervised_process,
@@ -595,7 +595,7 @@ impl FfprobeInspector {
                 "-v",
                 "error",
                 "-show_entries",
-                "format=format_name,duration:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries:stream_tags=rotate,timecode",
+                "format=format_name,duration:format_tags=creation_time,make,model,encoder,location,com.apple.quicktime.make,com.apple.quicktime.model,com.apple.quicktime.software,com.apple.quicktime.location.ISO6709,com.android.manufacturer,com.android.model,com.android.version:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries:stream_tags=rotate,timecode",
                 "-of",
                 "json",
             ])
@@ -680,6 +680,8 @@ pub(super) struct ProbeOutput {
 struct ProbeFormat {
     format_name: Option<String>,
     duration: Option<String>,
+    #[serde(default)]
+    tags: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -746,6 +748,64 @@ pub(super) fn analyze_packet_timing(packets: &[ProbePacket]) -> PacketTimingRepo
     }
 }
 
+/// The first non-empty value among `keys`, trimmed and capped at 200
+/// characters (tags are free text written by other software).
+fn first_tag(tags: &std::collections::BTreeMap<String, String>, keys: &[&str]) -> Option<String> {
+    keys.iter()
+        .filter_map(|key| tags.get(*key))
+        .map(|value| value.trim())
+        .find(|value| !value.is_empty())
+        .map(|value| value.chars().take(200).collect())
+}
+
+/// An ISO 6709 point (`+51.5072-000.1276/` or with altitude) as
+/// `51.5072, -0.1276`; anything else is shown as written.
+fn location(value: &str) -> String {
+    let body = value.trim().trim_end_matches('/');
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (index, character) in body.char_indices().skip(1) {
+        if character == '+' || character == '-' {
+            parts.push(&body[start..index]);
+            start = index;
+        }
+    }
+    parts.push(&body[start..]);
+    let numbers: Option<Vec<f64>> = parts.iter().map(|part| part.parse().ok()).collect();
+    match numbers.as_deref() {
+        Some([latitude, longitude]) => format!("{latitude}, {longitude}"),
+        Some([latitude, longitude, altitude]) => format!("{latitude}, {longitude}, {altitude} m"),
+        _ => value.trim().to_owned(),
+    }
+}
+
+fn camera_metadata(tags: &std::collections::BTreeMap<String, String>) -> CameraMetadata {
+    CameraMetadata {
+        make: first_tag(
+            tags,
+            &[
+                "com.apple.quicktime.make",
+                "make",
+                "com.android.manufacturer",
+            ],
+        ),
+        model: first_tag(
+            tags,
+            &["com.apple.quicktime.model", "model", "com.android.model"],
+        ),
+        software: first_tag(
+            tags,
+            &["com.apple.quicktime.software", "com.android.version"],
+        ),
+        // QuickTime files can repeat the time, separated by `;`.
+        recorded: first_tag(tags, &["creation_time"])
+            .and_then(|time| time.split(';').next().map(str::to_owned)),
+        location: first_tag(tags, &["com.apple.quicktime.location.ISO6709", "location"])
+            .map(|value| location(&value)),
+        encoder: first_tag(tags, &["encoder"]),
+    }
+}
+
 impl TryFrom<ProbeOutput> for MediaMetadata {
     type Error = MediaError;
 
@@ -755,6 +815,11 @@ impl TryFrom<ProbeOutput> for MediaMetadata {
             .as_ref()
             .and_then(|format| format.format_name.as_deref())
             .map(|names| names.split(',').map(str::to_owned).collect())
+            .unwrap_or_default();
+        let camera = raw
+            .format
+            .as_ref()
+            .map(|format| camera_metadata(&format.tags))
             .unwrap_or_default();
         let duration = raw
             .format
@@ -770,6 +835,7 @@ impl TryFrom<ProbeOutput> for MediaMetadata {
             format_names,
             duration,
             streams,
+            camera,
         })
     }
 }
@@ -913,4 +979,52 @@ pub(super) fn parse_decimal_time(
             value: value.to_owned(),
         })?;
     Ok(RationalTime::new(ticks, scale)?)
+}
+
+#[cfg(test)]
+mod camera_tests {
+    use super::{camera_metadata, location};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn camera_tags_prefer_quicktime_keys_and_tidy_their_values() {
+        let tags: BTreeMap<String, String> = [
+            (
+                "creation_time",
+                "2026-11-30T10:20:30.000000Z;2026-11-30T10:20:30Z",
+            ),
+            ("com.apple.quicktime.make", "Apple"),
+            ("make", "Other"),
+            ("com.apple.quicktime.model", "  iPhone 15 Pro  "),
+            (
+                "com.apple.quicktime.location.ISO6709",
+                "+51.5072-000.1276+011.000/",
+            ),
+            ("encoder", ""),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+        let camera = camera_metadata(&tags);
+        assert_eq!(camera.make.as_deref(), Some("Apple"));
+        assert_eq!(camera.model.as_deref(), Some("iPhone 15 Pro"));
+        assert_eq!(
+            camera.recorded.as_deref(),
+            Some("2026-11-30T10:20:30.000000Z")
+        );
+        assert_eq!(camera.location.as_deref(), Some("51.5072, -0.1276, 11 m"));
+        assert_eq!(camera.encoder, None, "an empty tag is absent");
+        assert_eq!(
+            camera_metadata(&BTreeMap::new()),
+            super::CameraMetadata::default()
+        );
+        assert_eq!(location("+40.7128-074.0060/"), "40.7128, -74.006");
+        assert_eq!(location("somewhere"), "somewhere");
+        let long = "x".repeat(500);
+        let tags = BTreeMap::from([("model".to_owned(), long)]);
+        assert_eq!(
+            camera_metadata(&tags).model.map(|model| model.len()),
+            Some(200)
+        );
+    }
 }

@@ -179,6 +179,26 @@ pub struct MediaMetadata {
     pub duration: Option<RationalTime>,
     /// Ordered media streams.
     pub streams: Vec<StreamMetadata>,
+    /// Camera and recording details from the container's tags, when present.
+    pub camera: CameraMetadata,
+}
+
+/// Camera and recording details a container may carry (phones and cameras
+/// write some of them); each is absent when the file does not say.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CameraMetadata {
+    /// Device maker.
+    pub make: Option<String>,
+    /// Device model.
+    pub model: Option<String>,
+    /// Device software or firmware version.
+    pub software: Option<String>,
+    /// When the recording was made, as the file states it (usually ISO 8601).
+    pub recorded: Option<String>,
+    /// Where it was made, as latitude, longitude (and altitude when given).
+    pub location: Option<String>,
+    /// The program that wrote the file.
+    pub encoder: Option<String>,
 }
 
 /// File extensions `FFmpeg`'s still-image demuxer opens. Such a file is one
