@@ -73,3 +73,53 @@ fn decodes_and_seeks_actual_video_frames() -> Result<(), Box<dyn std::error::Err
     assert!(audio.iter().all(|sample| sample.is_finite()));
     Ok(())
 }
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn reads_camera_details_from_a_phone_style_file() -> Result<(), Box<dyn std::error::Error>> {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let file = std::env::temp_dir().join(format!("prism-camera-{}.mov", std::process::id()));
+    let status = std::process::Command::new(&ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=64x36:d=0.2",
+        ])
+        .args(["-metadata", "creation_time=2026-11-30T10:20:30Z"])
+        .args(["-metadata", "com.apple.quicktime.make=Apple"])
+        .args(["-metadata", "com.apple.quicktime.model=iPhone 15 Pro"])
+        .args([
+            "-metadata",
+            "com.apple.quicktime.location.ISO6709=+51.5072-000.1276/",
+        ])
+        .args(["-movflags", "use_metadata_tags"])
+        .arg(&file)
+        .status()?;
+    if !status.success() {
+        return Err("could not write the tagged file".into());
+    }
+    let metadata = FfprobeInspector::new(ffprobe).inspect(&file)?;
+    std::fs::remove_file(&file)?;
+    assert_eq!(metadata.camera.make.as_deref(), Some("Apple"));
+    assert_eq!(metadata.camera.model.as_deref(), Some("iPhone 15 Pro"));
+    assert_eq!(
+        metadata.camera.location.as_deref(),
+        Some("51.5072, -0.1276")
+    );
+    assert!(
+        metadata
+            .camera
+            .recorded
+            .as_deref()
+            .is_some_and(|time| time.starts_with("2026-11-30T10:20:30")),
+        "{:?}",
+        metadata.camera.recorded
+    );
+    Ok(())
+}
