@@ -51,6 +51,7 @@ fn media_tool(name: &str) -> PathBuf {
     let environment = match name {
         "ffmpeg" => "PRISM_FFMPEG",
         "ffprobe" => "PRISM_FFPROBE",
+        "whisper-cli" => "PRISM_WHISPER",
         _ => return PathBuf::from(name),
     };
     if let Some(path) = std::env::var_os(environment).filter(|value| !value.is_empty()) {
@@ -1394,6 +1395,7 @@ pub(crate) mod toolkit;
 mod egui_state;
 mod toolkit_plain;
 mod track_layout;
+mod transcription_ui;
 mod workspaces;
 use snapping::Drag;
 mod media_drop;
@@ -1477,6 +1479,8 @@ mod sync_lock_tests;
 mod tests;
 #[cfg(test)]
 mod text_panel_tests;
+#[cfg(test)]
+mod transcription_ui_tests;
 #[cfg(test)]
 mod visual_pipeline_tests;
 #[cfg(test)]

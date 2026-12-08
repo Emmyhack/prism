@@ -288,6 +288,19 @@ impl NativeExportRuntime {
         if captions.is_empty() {
             return Err(format!("{} has no captions to import", path.display()));
         }
+        self.replace_captions(ui, sequence_id, captions, "Import captions", "Imported")
+    }
+
+    /// Replaces the sequence's captions with `captions` in one undoable step
+    /// labelled `label`, reporting "<verb> N captions[, replacing M]".
+    pub(super) fn replace_captions(
+        &self,
+        ui: &PrismStudio,
+        sequence_id: SequenceId,
+        captions: Vec<prism_project::Caption>,
+        label: &str,
+        verb: &str,
+    ) -> Result<(), String> {
         let (count, replaced) = (
             captions.len(),
             self.project
@@ -301,15 +314,15 @@ impl NativeExportRuntime {
                 sequence_id,
                 captions,
             }),
-            "Import captions",
+            label,
         )?;
         ui.set_selected_text(-1);
         ui.set_text_edit("".into());
         ui.set_feedback(
             if replaced == 0 {
-                format!("Imported {count} captions")
+                format!("{verb} {count} captions")
             } else {
-                format!("Imported {count} captions, replacing {replaced}")
+                format!("{verb} {count} captions, replacing {replaced}")
             }
             .into(),
         );

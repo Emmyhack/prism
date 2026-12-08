@@ -48,6 +48,7 @@ mod timecode;
 pub(super) mod timeline;
 mod timeline_lanes;
 mod tools;
+mod transcribe_button;
 mod widgets;
 
 use super::toolkit::PlatformError;

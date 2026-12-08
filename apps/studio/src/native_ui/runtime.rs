@@ -82,6 +82,9 @@ pub(super) struct NativeExportRuntime {
     /// A frame export rendering in the background.
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
+    pub(super) transcription: RefCell<Option<super::transcription_ui::TranscriptionJob>>,
+    pub(super) speech_model: RefCell<Option<PathBuf>>,
+    pub(super) speech_model_store: RefCell<Option<PathBuf>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -163,6 +166,19 @@ impl NativeExportRuntime {
             reverse_playback: Cell::new(None),
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
+            transcription: RefCell::new(None),
+            speech_model: RefCell::new(if cfg!(test) {
+                None
+            } else {
+                super::transcription_ui::saved_model(
+                    super::transcription_ui::default_model_store().as_deref(),
+                )
+            }),
+            speech_model_store: RefCell::new(if cfg!(test) {
+                None
+            } else {
+                super::transcription_ui::default_model_store()
+            }),
         }
     }
 
@@ -529,6 +545,9 @@ impl NativeExportRuntime {
                 });
                 self.seek_time(ui, self.playhead.get());
                 Ok(())
+            }
+            "caption.transcribe" | "caption.speech_model" => {
+                self.transcription_command(command, ui)
             }
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),

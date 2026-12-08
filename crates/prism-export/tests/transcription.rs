@@ -1,0 +1,121 @@
+//! Local transcription of a sequence's mix: the speech is recognised on this
+//! machine and the cue times follow the clip's place on the timeline.
+//! Opt-in: needs `PRISM_FFMPEG`, `PRISM_FFPROBE`, `PRISM_WHISPER` (the
+//! `whisper-cli` executable), `PRISM_WHISPER_MODEL` (a ggml model file) and
+//! the macOS `say` command to speak the test sentence. Without the whisper
+//! variables or `say` it reports that and passes, since CI has no model.
+
+use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
+use prism_export::{ExportCancellation, SequenceTranscriber};
+use prism_media::WhisperTranscriber;
+use prism_project::{Clip, ClipTransform, MediaAsset, Project, Sequence, Track, TrackKind};
+use prism_timeline::RationalTime;
+use std::path::PathBuf;
+use std::process::Command;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn variable(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, PRISM_WHISPER and PRISM_WHISPER_MODEL"]
+fn a_sequence_transcribes_locally_at_its_timeline_times() -> TestResult {
+    let ffmpeg = variable("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?;
+    let ffprobe = variable("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?;
+    let (Some(whisper), Some(model)) = (variable("PRISM_WHISPER"), variable("PRISM_WHISPER_MODEL"))
+    else {
+        eprintln!("skipped: PRISM_WHISPER and PRISM_WHISPER_MODEL are not set");
+        return Ok(());
+    };
+    let folder = std::env::temp_dir().join(format!("prism-transcription-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder)?;
+    let spoken = folder.join("spoken.aiff");
+    let said = Command::new("say")
+        .arg("-o")
+        .arg(&spoken)
+        .arg("The quick brown fox jumps over the lazy dog.")
+        .status();
+    if !said.is_ok_and(|status| status.success()) {
+        eprintln!("skipped: the say command is unavailable");
+        return Ok(());
+    }
+    // Exactly 5 s of speech then silence, as a file a clip can use.
+    let media = folder.join("speech.wav");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&spoken)
+        .args(["-af", "apad", "-t", "5", "-ar", "48000", "-ac", "1"])
+        .arg(&media)
+        .status()?;
+    assert!(status.success(), "could not prepare the speech");
+
+    let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("Transcribe");
+    project.media.insert(
+        media_id,
+        MediaAsset {
+            id: media_id,
+            source_path: media.to_string_lossy().into_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    // The speech starts 2 s into the sequence.
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks: vec![Track {
+                id: TrackId::new(),
+                kind: TrackKind::Audio,
+                clips: vec![Clip {
+                    id: ClipId::new(),
+                    media_id,
+                    timeline_start: RationalTime::from_integer(2),
+                    source_start: RationalTime::ZERO,
+                    source_duration: RationalTime::from_integer(5),
+                    speed: prism_project::NORMAL_SPEED,
+                    transform: ClipTransform::default(),
+                }],
+                locked: false,
+                visible: true,
+                muted: false,
+            }],
+        },
+    );
+    project.validate()?;
+
+    let work = folder.join("work");
+    std::fs::create_dir_all(&work)?;
+    let transcriber =
+        SequenceTranscriber::new(&ffmpeg, &ffprobe, WhisperTranscriber::new(&whisper, &model));
+    let captions = transcriber.transcribe(
+        &project,
+        sequence_id,
+        "auto",
+        &work,
+        &ExportCancellation::new(),
+    )?;
+    let text = captions
+        .iter()
+        .map(|caption| caption.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(text.contains("fox") && text.contains("lazy dog"), "{text}");
+    let first = captions.first().ok_or("no cues")?.start.as_seconds_f64();
+    assert!(
+        (1.5..=3.0).contains(&first),
+        "the first cue starts at {first} s"
+    );
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}

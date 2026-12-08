@@ -162,6 +162,47 @@ pub fn render_sequence_audio(
     Ok(samples)
 }
 
+/// Renders the audible mix of `sequence_id` (what export would encode) as a
+/// 16 kHz mono 16-bit WAV at `output`, the input speech recognition expects.
+/// Returns `false`, writing nothing, when no audible track has clips.
+///
+/// # Errors
+///
+/// Returns [`ExportError`] for a missing sequence, unreadable media, a
+/// failed conversion or cancellation.
+pub fn render_sequence_speech_wav(
+    tools: (&Path, &Path),
+    project: &Project,
+    sequence_id: SequenceId,
+    output: &Path,
+    cancellation: Option<&ExportCancellation>,
+) -> Result<bool, ExportError> {
+    let duration = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(ExportError::SequenceNotFound)?
+        .duration()?;
+    let Some(mix) =
+        MixAudioFile::render(tools, project, sequence_id, duration, output, cancellation)?
+    else {
+        return Ok(false);
+    };
+    let converted = std::process::Command::new(tools.0)
+        .args(["-v", "error", "-nostdin", "-y", "-f", "f32le", "-ar"])
+        .arg(MIX_SAMPLE_RATE.to_string())
+        .args(["-ac", "2", "-i"])
+        .arg(mix.path())
+        .args(["-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+        .arg(output)
+        .output()?;
+    if !converted.status.success() {
+        return Err(ExportError::AudioDecode(
+            String::from_utf8_lossy(&converted.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(true)
+}
+
 /// Renders the mix one chunk-sized block at a time, decoding the chunks each
 /// block reads first, and hands every block to `sink`. Returns whether any
 /// audible track has clips (if not, `sink` is never called).
