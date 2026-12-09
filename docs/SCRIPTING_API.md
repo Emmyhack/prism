@@ -308,8 +308,9 @@ inside another sequence (`docs/QUESTIONS.md`, "Nested sequences"). Each
 sequence has one nest; the asset's `sourcePath` is `prism-sequence:<id>` and
 snapshots report its `nestedSequenceId`. An edit that would make a sequence
 contain itself is refused, as are importing, relinking or proxying a nest, and
-deleting a sequence while clips nest it. Export does not render nests yet and
-refuses them. SDKs: `nestSequence` (JavaScript, TypeScript) and `NestSequence`
+deleting a sequence while clips nest it. Sequence export renders nests (a clip
+showing past the end of its nested sequence is refused); single-track and
+still-frame export refuse them. SDKs: `nestSequence` (JavaScript, TypeScript) and `NestSequence`
 (Python).
 
 Sequence output geometry is exposed through `setSequenceCanvas`. Width and

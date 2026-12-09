@@ -326,10 +326,14 @@ pub enum ExportError {
     /// met a time-remapped clip; the sequence export renders remaps.
     #[error("clip {0:?} has a time remap, which single-track export cannot render")]
     TimeRemapNotExported(ClipId),
-    /// A clip nests another sequence, which export does not render yet
+    /// A clip nests another sequence on a path that does not render nests
+    /// (single-track export, frame export); sequence export renders them
     /// (`docs/QUESTIONS.md`, "Nested sequences").
-    #[error("clip {0:?} nests a sequence, which export cannot render yet")]
+    #[error("clip {0:?} nests a sequence, which only sequence export renders")]
     NestedSequenceNotExported(ClipId),
+    /// A nested clip shows past the end of the sequence it nests.
+    #[error("clip {0:?} shows past the end of the sequence it nests")]
+    NestRangeBeyondSequence(ClipId),
     /// A transition requires media outside an available source range.
     #[error("transition source handle is unavailable for clip {0:?}")]
     SourceHandleUnavailable(ClipId),
