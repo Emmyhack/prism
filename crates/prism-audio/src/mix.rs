@@ -106,6 +106,9 @@ pub struct MixScratch {
     clip: Vec<f32>,
     track: Vec<f32>,
     effects: super::clip_effects::EffectCache,
+    /// Each limited track's recent signal before the limiter, by track.
+    limiter: Vec<super::limiter::History>,
+    gains: Vec<f32>,
 }
 
 /// Peak and RMS of one stereo signal over one rendered block.
@@ -206,7 +209,8 @@ fn fade_at(clip: &MixClip, local: i64) -> f32 {
     gain as f32
 }
 
-fn process_track_effects(track: &MixTrack, ceiling: Option<f32>, samples: &mut [f32]) {
+/// Stereo width and polarity, which act on each frame alone.
+fn process_track_effects(track: &MixTrack, samples: &mut [f32]) {
     if (track.stereo_width - 1.0).abs() > f32::EPSILON {
         for frame in samples.chunks_exact_mut(2) {
             let mid = 0.5 * frame[0] + 0.5 * frame[1];
@@ -220,16 +224,114 @@ fn process_track_effects(track: &MixTrack, ceiling: Option<f32>, samples: &mut [
             *sample = -*sample;
         }
     }
-    if let Some(ceiling) = ceiling {
-        for frame in samples.chunks_exact_mut(2) {
-            let peak = frame[0].abs().max(frame[1].abs());
-            if peak > ceiling {
-                let gain = ceiling / peak;
-                frame[0] *= gain;
-                frame[1] *= gain;
-            }
+}
+
+/// Buffers [`accumulate`] uses.
+struct Buffers<'a> {
+    clip: &'a mut Vec<f32>,
+    effects: &'a mut super::clip_effects::EffectCache,
+}
+
+/// Mixes `track`'s clips with their effects, gain and fades into `out`,
+/// which holds timeline frames from `start` (interleaved stereo; added to,
+/// not replaced). Returns whether any clip sounded and how many frames had
+/// no source data.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+fn accumulate(
+    (track_index, track): (usize, &MixTrack),
+    source: &mut impl MixSource,
+    buffers: &mut Buffers<'_>,
+    start: i64,
+    out: &mut [f32],
+) -> Result<(bool, u64), AudioError> {
+    let end = start
+        .checked_add(i64::try_from(out.len() / 2).map_err(|_| AudioError::SampleCountOverflow)?)
+        .ok_or(AudioError::SampleCountOverflow)?;
+    let (mut audible, mut missing) = (false, 0_u64);
+    for clip in &track.clips {
+        let clip_end = clip.timeline_start.saturating_add(clip.frames);
+        let from = clip.timeline_start.max(start);
+        let to = clip_end.min(end);
+        if from >= to {
+            continue;
+        }
+        audible = true;
+        let frames = (to - from) as usize;
+        buffers.clip.resize(frames * 2, 0.0);
+        let samples = &mut buffers.clip[..frames * 2];
+        let local_start = from - clip.timeline_start;
+        let available = source.read(
+            clip.source,
+            clip.source_start.saturating_add(local_start),
+            samples,
+        );
+        missing += frames.saturating_sub(available) as u64;
+        buffers
+            .effects
+            .apply(track_index, clip, source, local_start, samples);
+        let offset = (from - start) as usize * 2;
+        for ((index, frame), local) in samples.chunks_exact(2).enumerate().zip(local_start..) {
+            let gain = gain_at(&clip.gain, local as f64) * fade_at(clip, local);
+            let at = offset + index * 2;
+            out[at] += frame[0] * gain;
+            out[at + 1] += frame[1] * gain;
         }
     }
+    Ok((audible, missing))
+}
+
+/// Renders a limited track's block into `scratch.track`: the signal from
+/// `RELEASE_FRAMES` before the block to `LOOKAHEAD_FRAMES` after it is kept
+/// in the track's history, so contiguous blocks render each frame once.
+fn render_limited(
+    track: (usize, &MixTrack),
+    ceiling: f32,
+    source: &mut impl MixSource,
+    (start, end): (i64, i64),
+    scratch: &mut MixScratch,
+) -> Result<(bool, u64), AudioError> {
+    use super::limiter::{LOOKAHEAD_FRAMES, RELEASE_FRAMES, limit};
+    let (from, to) = (start - RELEASE_FRAMES, end + LOOKAHEAD_FRAMES);
+    if scratch.limiter.len() <= track.0 {
+        scratch.limiter.resize_with(track.0 + 1, Default::default);
+    }
+    let history = &mut scratch.limiter[track.0];
+    let next = history.keep_from(from, to);
+    let fresh = usize::try_from(to - next).map_err(|_| AudioError::SampleCountOverflow)? * 2;
+    let kept = history.samples.len();
+    history.samples.resize(kept + fresh, 0.0);
+    let mut buffers = Buffers {
+        clip: &mut scratch.clip,
+        effects: &mut scratch.effects,
+    };
+    let (_, missing) = accumulate(
+        track,
+        source,
+        &mut buffers,
+        next,
+        &mut history.samples[kept..],
+    )?;
+    process_track_effects(track.1, &mut history.samples[kept..]);
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    let offset = RELEASE_FRAMES as usize * 2;
+    let block = scratch.track.len();
+    scratch
+        .track
+        .copy_from_slice(&history.samples[offset..offset + block]);
+    limit(
+        &history.samples,
+        ceiling,
+        &mut scratch.track,
+        &mut scratch.gains,
+    );
+    let audible = track.1.clips.iter().any(|clip| {
+        clip.timeline_start < end && clip.timeline_start.saturating_add(clip.frames) > start
+    });
+    Ok((audible, missing))
 }
 
 /// Renders the mix for timeline frames [`start_frame`, `start_frame +
@@ -316,40 +418,33 @@ fn render(
             })
             .transpose()?;
         scratch.track.fill(0.0);
-        let mut audible = false;
-        for clip in &track.clips {
-            let clip_end = clip.timeline_start.saturating_add(clip.frames);
-            let from = clip.timeline_start.max(start_frame);
-            let to = clip_end.min(end_frame);
-            if from >= to {
-                continue;
-            }
-            audible = true;
-            let frames = (to - from) as usize;
-            scratch.clip.resize(frames * 2, 0.0);
-            let samples = &mut scratch.clip[..frames * 2];
-            let local_start = from - clip.timeline_start;
-            let available = source.read(
-                clip.source,
-                clip.source_start.saturating_add(local_start),
-                samples,
-            );
-            report.missing_frames += frames.saturating_sub(available) as u64;
-            scratch
-                .effects
-                .apply(track_index, clip, source, local_start, samples);
-            let offset = (from - start_frame) as usize * 2;
-            for ((index, frame), local) in samples.chunks_exact(2).enumerate().zip(local_start..) {
-                let gain = gain_at(&clip.gain, local as f64) * fade_at(clip, local);
-                let at = offset + index * 2;
-                scratch.track[at] += frame[0] * gain;
-                scratch.track[at + 1] += frame[1] * gain;
-            }
-        }
+        let (audible, missing) = if let Some(ceiling) = ceiling {
+            render_limited(
+                (track_index, track),
+                ceiling,
+                source,
+                (start_frame, end_frame),
+                scratch,
+            )?
+        } else {
+            let mut buffers = Buffers {
+                clip: &mut scratch.clip,
+                effects: &mut scratch.effects,
+            };
+            let rendered = accumulate(
+                (track_index, track),
+                source,
+                &mut buffers,
+                start_frame,
+                &mut scratch.track,
+            )?;
+            process_track_effects(track, &mut scratch.track);
+            rendered
+        };
+        report.missing_frames += missing;
         if !audible {
             continue;
         }
-        process_track_effects(track, ceiling, &mut scratch.track);
         if let Some(levels) = levels.as_deref_mut() {
             levels.tracks[track_index] = BlockLevels::measure(&scratch.track, left, right);
         }

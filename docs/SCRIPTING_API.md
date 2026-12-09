@@ -503,9 +503,9 @@ rejected. Gains are linear amplitude factors from 0 to 4, and pan runs from -1
   with 1 neutral) and `invertPolarity` (boolean). Playback and export apply
   both before track gain and pan. Track snapshots include non-neutral values.
 - `setTrackLimiter` takes `sequenceId`, `trackId` and `ceilingDb`
-  (-40 to 0 dBFS, or null to bypass). The stereo-linked sample peak ceiling (instant, no
-  attack or release)
-  runs before track gain and pan. Enabled tracks include `limiterDb` in snapshots.
+  (-40 to 0 dBFS, or null to bypass). The stereo-linked look-ahead peak limiter
+  (5 ms look-ahead, linear attack, 100 ms linear release from full attenuation;
+  sample peaks, not true peaks) runs before track gain and pan. Enabled tracks include `limiterDb` in snapshots.
 - `setClipFades` sets exact `fadeIn` and `fadeOut` lengths on an audio clip.
   Both must be non-negative and together fit inside the clip, and the clip's
   track must be unlocked. Later trims keep the stored fades.
