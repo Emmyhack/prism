@@ -10,6 +10,7 @@ prism-core = { path = "../prism-core" }
 prism-effects = { path = "../prism-effects" }
 prism-timeline = { path = "../prism-timeline" }
 thiserror.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

@@ -242,6 +242,7 @@ impl Studio {
             .collect::<Vec<_>>();
         vec![
             item("New Sequence", project, C("sequence.new")),
+            item("Duplicate Sequence", has_sequence, C("sequence.duplicate")),
             item("Rename Sequence…", has_sequence, C("sequence.rename_open")),
             item("Delete Sequence…", has_sequence, C("sequence.delete_open")),
             Entry::Submenu("Open Sequence", sequences),
