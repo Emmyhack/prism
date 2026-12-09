@@ -81,6 +81,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
                 | "Colour"
                 | "Scopes"
                 | "Timecode"
+                | "Sound"
                 | "Reference"
                 | "Shortcuts"
         )
@@ -126,9 +127,9 @@ impl Studio {
         }
     }
 
-    fn source_group(&self, ui: &mut Ui, rect: Rect) {
-        let upper =
-            upper_panel(self.ui.get_inspector_open(), &self.ui.get_inspector_tab()).to_owned();
+    /// The Source group's tabs; the optional ones appear while `upper` is
+    /// shown.
+    fn source_tabs(&self, upper: &str) -> Vec<Tab<'static>> {
         let media = self.ui.get_selected_media();
         let source_label = if media.is_empty() {
             "Source: (no clips)".to_owned()
@@ -160,6 +161,11 @@ impl Studio {
                 id: "Scopes",
                 label: "Scopes".into(),
                 hint: "Program brightness and colour",
+            },
+            Tab {
+                id: "Sound",
+                label: "Sound".into(),
+                hint: "Audio type, rumble, clarity and levels for the selected audio clip",
             },
             Tab {
                 id: "Timecode",
@@ -195,6 +201,13 @@ impl Studio {
                 hint: "Keyboard preset and shortcut list",
             });
         }
+        tabs
+    }
+
+    fn source_group(&self, ui: &mut Ui, rect: Rect) {
+        let upper =
+            upper_panel(self.ui.get_inspector_open(), &self.ui.get_inspector_tab()).to_owned();
+        let tabs = self.source_tabs(&upper);
         let (clicked, body) = panel_group(
             ui,
             rect,
@@ -223,6 +236,7 @@ impl Studio {
             "Timecode" => self.timecode_panel(ui, body),
             "Reference" => self.reference_monitor(ui, body),
             "Colour" => self.colour_panel(ui, body),
+            "Sound" => self.sound_panel(ui, body),
             _ => self.shortcuts(ui, body),
         }
     }

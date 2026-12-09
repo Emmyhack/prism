@@ -37,6 +37,7 @@ mod project_panel;
 mod project_panel_more;
 mod property_list;
 mod reference;
+mod sound;
 mod source_comparison;
 #[cfg(test)]
 pub(super) mod test_window;

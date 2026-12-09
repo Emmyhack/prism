@@ -1453,3 +1453,6 @@ fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
     );
     Ok(())
 }
+
+#[path = "sound_tests.rs"]
+mod sound;

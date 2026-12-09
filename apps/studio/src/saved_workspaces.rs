@@ -45,6 +45,7 @@ impl SavedWorkspace {
                         | "Colour"
                         | "Scopes"
                         | "Timecode"
+                        | "Sound"
                         | "Reference"
                         | "Clip Mixer"
                         | "Shortcuts"
