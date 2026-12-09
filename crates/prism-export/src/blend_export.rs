@@ -75,7 +75,7 @@ pub(super) fn blend_windows(
     Ok(windows)
 }
 
-/// FFmpeg's `blend` name for `mode`. The composite is the first input, so
+/// `FFmpeg`'s `blend` name for `mode`. The composite is the first input, so
 /// Overlay picks multiply or screen by the colour beneath, as the CPU
 /// compositor does.
 const fn ffmpeg_mode(mode: ClipBlendMode) -> &'static str {
@@ -88,7 +88,7 @@ const fn ffmpeg_mode(mode: ClipBlendMode) -> &'static str {
     }
 }
 
-/// An FFmpeg expression true at time `t` inside any of `windows`.
+/// An `FFmpeg` expression true at time `t` inside any of `windows`.
 fn inside(windows: &[&SequenceBlendWindow]) -> Result<String, ExportError> {
     let mut terms = Vec::with_capacity(windows.len());
     for window in windows {
