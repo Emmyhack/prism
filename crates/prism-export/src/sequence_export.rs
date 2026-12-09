@@ -2,6 +2,7 @@
 
 use super::blend_export::{SequenceBlendWindow, blend_windows, write_track_composite};
 use super::mix_export::MixAudioFile;
+use super::remap_export::{push_remapped_segments, remap_piece_at};
 use super::{
     BasicMp4Exporter, ExportCancellation, ExportError, ExportPreset, ExportReport,
     SingleAudioTrackExportPlan, TemporaryExport, format_timestamp, plan_single_audio_track,
@@ -210,19 +211,6 @@ pub struct SequenceExportPlan {
     pub luts: std::collections::BTreeMap<prism_core::LutId, String>,
 }
 
-/// Refuses a visible track with a remapped clip: export renders time remaps
-/// in a later step, and must not quietly play them at constant speed.
-pub(crate) fn refuse_time_remaps(project: &Project, track: &Track) -> Result<(), ExportError> {
-    match track
-        .clips
-        .iter()
-        .find(|clip| project.clip_time_remap(clip.id).is_some())
-    {
-        Some(clip) => Err(ExportError::TimeRemapNotExported(clip.id)),
-        None => Ok(()),
-    }
-}
-
 /// Plans all visible video and unmuted audio tracks without launching tools.
 ///
 /// # Errors
@@ -246,11 +234,6 @@ pub fn plan_sequence_export(
     }
     let mut video_tracks = Vec::new();
     let mut audio_tracks = Vec::new();
-    for track in &sequence.tracks {
-        if track.visible {
-            refuse_time_remaps(project, track)?;
-        }
-    }
     for track in &sequence.tracks {
         match track.kind {
             TrackKind::Video if track.visible && !track.clips.is_empty() => {
@@ -332,6 +315,12 @@ fn plan_video_track(
                 .ok_or(ExportError::InvalidTrackLayout)?;
             if project.clip_hold(clip.id).is_some() || project.clip_hold(next.id).is_some() {
                 return Err(ExportError::DissolveOnHeldClip);
+            }
+            if [clip.id, next.id]
+                .iter()
+                .any(|id| project.clip_time_remap(*id).is_some())
+            {
+                return Err(ExportError::DissolveOnRemappedClip);
             }
             segments.push(dissolve_segment(
                 project, clip, next, transition, normal_end,
@@ -424,6 +413,9 @@ fn push_clip_segments(
 ) -> Result<(), ExportError> {
     let hold = project.clip_hold(clip.id);
     if project.clip_keyframes(clip.id).is_empty() {
+        if push_remapped_segments(segments, project, clip, timeline_start, duration)? {
+            return Ok(());
+        }
         segments.push(SequenceVideoSegment::Clip {
             clip_id: clip.id,
             media_id: clip.media_id,
@@ -446,18 +438,20 @@ fn push_clip_segments(
         let segment_duration = remaining.min(frame_duration);
         let segment_timeline = timeline_start.checked_add(elapsed)?;
         let local_time = segment_timeline.checked_sub(clip.timeline_start)?;
+        let piece = remap_piece_at(project, clip, local_time, segment_duration)?;
         segments.push(SequenceVideoSegment::Clip {
             clip_id: clip.id,
             media_id: clip.media_id,
             timeline_start: segment_timeline,
-            source_start: match hold {
-                Some(frame) => frame,
-                None => source_start.checked_add(clip.source_span(elapsed)?)?,
+            source_start: match (hold, piece) {
+                (Some(frame), _) => frame,
+                (None, Some(piece)) => clip.source_start.checked_add(piece.source_offset)?,
+                (None, None) => source_start.checked_add(clip.source_span(elapsed)?)?,
             },
             duration: segment_duration,
-            speed: clip.speed,
+            speed: piece.map_or(clip.speed, |piece| piece.speed),
             transform: project.evaluate_clip_transform(clip, local_time),
-            held: hold.is_some(),
+            held: hold.is_some() || piece.is_some_and(|piece| piece.held),
             effects: project.evaluate_clip_effects(clip, local_time),
         });
         elapsed = elapsed.checked_add(segment_duration)?;

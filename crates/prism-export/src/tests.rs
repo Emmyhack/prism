@@ -935,7 +935,8 @@ fn sequence_plan_rejects_hidden_video_track() {
 }
 
 #[test]
-fn export_refuses_a_time_remap_it_cannot_render_yet() -> Result<(), Box<dyn std::error::Error>> {
+fn sequence_export_plays_a_time_remap_and_single_track_export_refuses_it()
+-> Result<(), Box<dyn std::error::Error>> {
     let mut project = Project::new("Remap export");
     let (media_id, sequence_id, track_id, clip_id) = (
         MediaAssetId::new(),
@@ -984,10 +985,27 @@ fn export_refuses_a_time_remap_it_cannot_render_yet() -> Result<(), Box<dyn std:
     };
     project.set_clip_time_remap(clip_id, Some(vec![point(0, 0), point(2, 1), point(4, 4)]));
     project.validate()?;
-    assert!(matches!(
-        super::plan_sequence_export(&project, sequence_id),
-        Err(ExportError::TimeRemapNotExported(id)) if id == clip_id
-    ));
+    // The sequence export plays each stretch at its own speed.
+    let plan = super::plan_sequence_export(&project, sequence_id)?;
+    let speeds: Vec<_> = plan.video_tracks[0]
+        .segments
+        .iter()
+        .filter_map(|segment| match segment {
+            super::SequenceVideoSegment::Clip {
+                speed,
+                source_start,
+                ..
+            } => Some((*speed, *source_start)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        speeds,
+        [
+            (RationalTime::new(1, 2)?, RationalTime::ZERO),
+            (RationalTime::new(3, 2)?, RationalTime::from_integer(1)),
+        ]
+    );
     assert!(matches!(
         plan_single_video_track(&project, sequence_id, track_id),
         Err(ExportError::TimeRemapNotExported(id)) if id == clip_id

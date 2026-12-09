@@ -1099,8 +1099,7 @@ fn matched_source(
     let media_index = project.media.keys().position(|id| *id == clip.media_id)?;
     let end = clip.timeline_end().ok()?;
     let offset = if playhead >= clip.timeline_start && playhead < end {
-        clip.source_span(playhead.checked_sub(clip.timeline_start).ok()?)
-            .ok()?
+        project.clip_source_offset(clip, playhead.checked_sub(clip.timeline_start).ok()?)?
     } else {
         RationalTime::ZERO
     };
