@@ -10,6 +10,7 @@ prism-audio = { path = "../../crates/prism-audio" }
 prism-audio-output = { path = "../../crates/prism-audio-output" }
 prism-cache = { path = "../../crates/prism-cache" }
 prism-commands = { path = "../../crates/prism-commands" }
+prism-compositor = { path = "../../crates/prism-compositor" }
 prism-core = { path = "../../crates/prism-core" }
 prism-export = { path = "../../crates/prism-export" }
 prism-media = { path = "../../crates/prism-media" }

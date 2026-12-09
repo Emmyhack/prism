@@ -1402,6 +1402,7 @@ mod media_drop;
 mod playback_resolution;
 mod preview;
 mod preview_dissolve;
+mod preview_layers;
 mod program_loop;
 mod program_titles;
 pub(crate) mod program_toolbar;

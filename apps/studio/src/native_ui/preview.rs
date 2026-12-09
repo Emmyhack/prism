@@ -31,6 +31,9 @@ pub(super) struct PreviewRequest {
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
     /// Inside a dissolve: the incoming frame to blend over this one.
     pub(super) blend: Option<super::preview_dissolve::PreviewBlend>,
+    /// A paused frame stacked from several layers, bottom first; when set
+    /// it replaces `path`, `transform`, `effects` and `blend`.
+    pub(super) layers: Vec<super::preview_layers::PreviewLayer>,
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
@@ -421,6 +424,7 @@ impl PreviewWorker {
             titles: Vec::new(),
             canvas: None,
             blend: None,
+            layers: Vec::new(),
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -467,6 +471,41 @@ impl PreviewWorker {
             titles,
             canvas: Some(canvas),
             blend,
+            layers: Vec::new(),
+            cancelled: self.stream_control.request_token(),
+        });
+        self.flush();
+    }
+
+    /// A paused Program frame stacked from `layers`, bottom first.
+    pub(super) fn request_program_layers(
+        &self,
+        layers: Vec<super::preview_layers::PreviewLayer>,
+        timeline_time: RationalTime,
+        titles: Vec<prism_project::Title>,
+        canvas: prism_project::SequenceCanvas,
+    ) {
+        let Some(top) = layers.last() else {
+            return;
+        };
+        let (path, time) = (top.path.clone(), top.time);
+        self.invalidate();
+        self.busy.set(true);
+        self.requested_at.set(Some(Instant::now()));
+        *self.pending.borrow_mut() = Some(PreviewRequest {
+            generation: self.generation.get(),
+            path,
+            time,
+            timeline_time,
+            cache_root: None,
+            playback: false,
+            frame_rate: RationalTime::from_integer(30),
+            transform: None,
+            effects: String::new(),
+            titles,
+            canvas: Some(canvas),
+            blend: None,
+            layers,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -529,6 +568,7 @@ impl PreviewWorker {
                 titles,
                 canvas: Some(canvas),
                 blend,
+                layers: Vec::new(),
                 cancelled: self.stream_control.request_token(),
             });
             self.flush();
@@ -552,6 +592,7 @@ impl PreviewWorker {
             titles: Vec::new(),
             canvas: None,
             blend: None,
+            layers: Vec::new(),
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -641,6 +682,11 @@ fn continuous_frame(
 fn decode_program_frame(
     request: &PreviewRequest,
 ) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
+    if let (false, Some(canvas)) = (request.layers.is_empty(), request.canvas) {
+        let frame =
+            super::preview_layers::decode_stacked(&request.layers, canvas, &request.cancelled)?;
+        return Ok((frame, RationalTime::ZERO));
+    }
     let (Some(blend), Some(canvas)) = (&request.blend, request.canvas) else {
         return decode_preview(
             &request.path,

@@ -3,7 +3,9 @@
 
 use super::playback_resolution::PreviewScale;
 use crate::stream_preview::ClipLook;
-use prism_project::{ClipTransform, MediaAsset, Project, Sequence, TrackKind};
+use prism_project::{
+    ClipBlendMode, ClipTransform, MediaAsset, Project, Sequence, Track, TrackKind,
+};
 use prism_timeline::RationalTime;
 use std::path::PathBuf;
 
@@ -40,6 +42,9 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_effects: String,
     animated_effects: bool,
     pub(super) blend: PreviewBlend,
+    /// The dissolve's blend mode: the clips' shared mode, else Normal, as
+    /// export renders it.
+    pub(super) mode: ClipBlendMode,
 }
 
 pub(super) fn dissolve_at(
@@ -61,6 +66,30 @@ pub(super) fn dissolve_at(
                     .is_ok_and(|end| clip.timeline_start <= time && time < end)
             })
         })?;
+    dissolve_on_track(
+        project,
+        sequence,
+        track,
+        time,
+        &mut media_path,
+        &mut length,
+        frame,
+        scale,
+    )
+}
+
+/// The dissolve on `track` at `time`, if there is one.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub(super) fn dissolve_on_track(
+    project: &Project,
+    sequence: &Sequence,
+    track: &Track,
+    time: RationalTime,
+    media_path: &mut impl FnMut(&MediaAsset) -> PathBuf,
+    length: &mut impl FnMut(&MediaAsset) -> Option<RationalTime>,
+    frame: RationalTime,
+    scale: PreviewScale,
+) -> Option<DissolveFrame> {
     sequence.transitions.iter().find_map(|transition| {
         let outgoing = track
             .clips
@@ -142,6 +171,11 @@ pub(super) fn dissolve_at(
                 weight,
                 frame_rate: rate(incoming),
                 effects: effects(incoming, "fxi"),
+            },
+            mode: if project.clip_blend_mode(outgoing.id) == project.clip_blend_mode(incoming.id) {
+                project.clip_blend_mode(outgoing.id)
+            } else {
+                ClipBlendMode::Normal
             },
         })
     })
@@ -226,8 +260,9 @@ impl super::NativeExportRuntime {
         true
     }
 
-    /// Requests the paused Program frame for `target`; inside a dissolve it
-    /// blends the outgoing and incoming clips.
+    /// Requests the paused Program frame for `target`: every visible layer
+    /// stacked when there is more than one or a clip blends, otherwise the
+    /// one clip, blending the outgoing and incoming clips inside a dissolve.
     /// During playback a held clip shows one still frame, decoded once per
     /// request like a paused frame; the last frame stays up meanwhile.
     pub(super) fn request_held_frame(&self, target: super::preview::ProgramPreviewTarget) {
@@ -255,6 +290,24 @@ impl super::NativeExportRuntime {
                 &asset.source_path
             })
         };
+        let layers = super::preview_layers::layers_at(
+            project,
+            sequence,
+            time,
+            path_of,
+            |asset| self.source_length_cached(&asset.source_path),
+            self.frame_duration(),
+            PreviewScale::FULL,
+        );
+        if super::preview_layers::needs_stacking(&layers) {
+            self.program_preview.request_program_layers(
+                layers,
+                target.timeline_time,
+                target.titles,
+                target.canvas,
+            );
+            return;
+        }
         let dissolve = dissolve_at(
             project,
             sequence,

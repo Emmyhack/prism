@@ -1115,8 +1115,11 @@ panel checklist:
   mode; deleting a clip drops it.
 - **Built in steps.** Step 1 is the model, storage, engine command, the
   Blend Mode menu in Effect Controls' Opacity section and scripting. Step 2
-  (2026-12-09) applies it in export; Program preview (step 3) follows, and
-  `docs/FEATURE_STATUS.md` says what is seen where.
+  (2026-12-09) applies it in export. Step 3 (2026-12-09) applies it in
+  paused and scrubbed Program frames, which now stack every visible track as
+  export does (before, the monitor showed only the lowest track's clip).
+  Playback still shows one clip; `docs/FEATURE_STATUS.md` says what is seen
+  where.
 - **Opacity scales the blended result** (resolved 2026-12-09), as in the CPU
   compositor: the clip's colour blends with the composite beneath, then
   covers it by the clip's alpha, so a 50% Multiply clip is halfway between
@@ -1125,7 +1128,8 @@ panel checklist:
   same mode blends with that mode; between clips with different modes it is
   Normal for its duration. A smoother hand-over between modes can come
   later if editors need it.
-- **Open:** whether titles get blend modes too.
+- **Open:** whether titles get blend modes too, and stacking layers during
+  playback (each layer needs its own continuous decoder).
 
 ## Transcription
 
