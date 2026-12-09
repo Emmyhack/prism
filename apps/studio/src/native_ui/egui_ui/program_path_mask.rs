@@ -217,11 +217,12 @@ impl Studio {
         {
             self.path_edge_add(ui, &overlay, picture, pointer);
         }
-        self.path_handles(ui, &overlay, picture, &points, drag.as_ref());
-        self.path_points(ui, &overlay, picture, &points, drag.as_ref());
+        // Under the points, so a point the bar covers can still be reached.
         if drag.is_none() {
             self.shape_bar(ui, &overlay, picture);
         }
+        self.path_handles(ui, &overlay, picture, &points, drag.as_ref());
+        self.path_points(ui, &overlay, picture, &points, drag.as_ref());
     }
 
     /// Selects the points inside a box dragged on the picture (adding to the

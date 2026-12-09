@@ -41,7 +41,7 @@ impl Studio {
                     let button = ui
                         .add_enabled(
                             which > 0,
-                            egui::Button::selectable(current == mode, mode.name()),
+                            egui::Button::selectable(current == mode, mode_label(mode)),
                         )
                         .on_hover_text(mode_help(mode))
                         .on_disabled_hover_text("The first shape always adds");
@@ -71,6 +71,15 @@ impl Studio {
                 }
             });
         });
+    }
+}
+
+/// The button for `mode`.
+fn mode_label(mode: ShapeMode) -> &'static str {
+    match mode {
+        ShapeMode::Add => "Add",
+        ShapeMode::Subtract => "Subtract",
+        ShapeMode::Intersect => "Intersect",
     }
 }
 

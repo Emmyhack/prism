@@ -592,10 +592,14 @@ pub(super) fn exercise_shapes(
         path_shapes(runtime, clip_id),
         Some(vec![(4, Add), (5, Intersect)])
     );
+    // The changed mask is shown again before its point is reached.
+    let shown = draw_until(ui, runtime, window, count(9))?;
     window.right_click(shown[6].center())?;
     assert_eq!(
         path_shapes(runtime, clip_id),
-        Some(vec![(4, Add), (4, Intersect)])
+        Some(vec![(4, Add), (4, Intersect)]),
+        "{}",
+        ui.get_feedback()
     );
     // Remove Shape leaves the outer square.
     let shown = draw_until(ui, runtime, window, count(8))?;
