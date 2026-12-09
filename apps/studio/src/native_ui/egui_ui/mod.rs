@@ -32,6 +32,7 @@ mod program;
 mod program_button_editor;
 mod program_comparison;
 mod program_mask;
+mod program_mask_track;
 mod program_path_mask;
 mod program_titles;
 mod program_view;

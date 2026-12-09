@@ -3115,6 +3115,7 @@ dependencies = [
  "prism-commands",
  "prism-compositor",
  "prism-core",
+ "prism-effects",
  "prism-export",
  "prism-media",
  "prism-persistence",
