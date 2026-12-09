@@ -195,7 +195,11 @@ impl Studio {
             painter.text(
                 pos2(lanes.center().x, area.top() + 36.0),
                 Align2::CENTER_CENTER,
-                "Import media to create a sequence",
+                if tracks.is_empty() {
+                    "Import media to create a sequence"
+                } else {
+                    "Drag media here to start editing"
+                },
                 theme::font(12.0),
                 theme::TEXT_FAINT,
             );

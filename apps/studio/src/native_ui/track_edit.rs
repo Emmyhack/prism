@@ -1,6 +1,7 @@
 //! Adding and deleting tracks, and moving clips between them.
 
 use super::{NativeExportRuntime, PrismStudio, track_layout};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::Command;
 use prism_core::{ClipId, TrackId};
 use prism_project::TrackKind;
@@ -14,7 +15,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.keys().next().copied())
+            .and_then(|project| project.active_sequence_key().copied())
             .ok_or_else(|| "Import media or open a project first".to_owned())?;
         let label = if kind == TrackKind::Audio {
             "Add audio track"
@@ -46,7 +47,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let track = sequence
                 .tracks
@@ -83,7 +84,7 @@ impl NativeExportRuntime {
     /// `usize::MAX`.
     fn track_name(&self, index: usize) -> Option<String> {
         let project = self.project.borrow();
-        let tracks = &project.as_ref()?.sequences.values().next()?.tracks;
+        let tracks = &project.as_ref()?.active_sequence()?.tracks;
         let placements = track_layout::placements(tracks);
         let index = if index == usize::MAX {
             placements.len().checked_sub(1)?
@@ -109,7 +110,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let (track_index, clip) = sequence
                 .tracks
@@ -196,7 +197,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| {
                 sequence
                     .tracks
@@ -224,7 +225,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let (track, clip) = sequence
                 .tracks

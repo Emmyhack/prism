@@ -1,6 +1,7 @@
 //! Sequence › Frame Size: the sequence canvas every export preset must match.
 
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::Command;
 use prism_project::SequenceCanvas;
 
@@ -33,7 +34,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.keys().next().copied())
+            .and_then(|project| project.active_sequence_key().copied())
             .ok_or_else(|| "Import media or open a project first".to_owned())?;
         let canvas = SequenceCanvas::new(width, height).map_err(|error| error.to_string())?;
         ui.set_export_preset_index(preset);

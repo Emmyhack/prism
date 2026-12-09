@@ -5,6 +5,7 @@
 //! in the engine, so picture and sound stay in sync.
 
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command};
 use prism_core::{ClipId, SequenceId, TrackId};
 use prism_project::{Clip, NORMAL_SPEED, Project};
@@ -65,11 +66,7 @@ struct Selected<'a> {
 }
 
 fn selected(project: &Project, index: i32) -> Result<Selected<'_>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let position = usize::try_from(index).map_err(|_| "Select a clip first")?;
     let (track, clip) = sequence
         .tracks
@@ -299,9 +296,7 @@ pub(super) fn speed_summary(clip: &Clip) -> String {
 /// The clip at timeline `index`.
 pub(super) fn clip_at(project: &Project, index: i32) -> Option<&Clip> {
     project
-        .sequences
-        .values()
-        .next()?
+        .active_sequence()?
         .tracks
         .iter()
         .flat_map(|track| &track.clips)

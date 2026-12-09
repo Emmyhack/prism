@@ -7,6 +7,7 @@
 //! or past the end of a shorter clip is left out.
 
 use super::{NativeExportRuntime, PrismStudio, selection};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{AudioCommand, ClipRef, ClipboardClip, ClipboardPayload, Command};
 use prism_core::SequenceId;
 use prism_project::{AnimatedProperty, Clip, ClipFades, Project, PropertyKeyframe, TrackKind};
@@ -37,11 +38,7 @@ pub(super) fn paste_attributes_commands(
     targets: &[ClipRef],
     chosen: Attributes,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let mut commands = Vec::new();
     for target in targets {
         let track = sequence
@@ -325,7 +322,7 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let mut project = project()?;
         let clips = refs(&project);
-        let sequence_id = *project.sequences.keys().next().ok_or("sequence")?;
+        let sequence_id = *project.active_sequence_key().ok_or("sequence")?;
         let scaled = ClipTransform {
             scale_x: 0.5,
             scale_y: 0.5,
@@ -390,7 +387,7 @@ mod tests {
         use prism_project::{VideoEffect, VideoEffectKind};
         let mut project = project()?;
         let clips = refs(&project);
-        let sequence = *project.sequences.keys().next().ok_or("sequence")?;
+        let sequence = *project.active_sequence_key().ok_or("sequence")?;
         let lut = prism_core::LutId::new();
         let effects = vec![VideoEffect {
             enabled: false,
@@ -437,7 +434,7 @@ mod tests {
     fn speed_and_only_the_chosen_attributes_are_pasted() -> Result<(), Box<dyn std::error::Error>> {
         let mut project = project()?;
         let clips = refs(&project);
-        let sequence_id = *project.sequences.keys().next().ok_or("sequence")?;
+        let sequence_id = *project.active_sequence_key().ok_or("sequence")?;
         // Copy the second pair at 200%; paste only speed onto the first,
         // whose own keyframe at 2 s rescales to 1 s with it.
         run(

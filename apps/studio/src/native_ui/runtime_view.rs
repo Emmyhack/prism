@@ -207,11 +207,7 @@ impl NativeExportRuntime {
                         .map_err(|_| "Select source footage first")?,
                 )
                 .ok_or("Selected media is no longer available")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("No sequence available")?;
+            let sequence = project.active_sequence().ok_or("No sequence available")?;
             let uses = sequence
                 .tracks
                 .iter()

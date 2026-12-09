@@ -1,6 +1,7 @@
 //! Forward Program playback can repeat the marked sequence range.
 
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_timeline::RationalTime;
 
 fn loop_range(
@@ -30,13 +31,7 @@ impl NativeExportRuntime {
             return None;
         }
         let project = self.project.borrow();
-        let length = project
-            .as_ref()?
-            .sequences
-            .values()
-            .next()?
-            .duration()
-            .ok()?;
+        let length = project.as_ref()?.active_sequence()?.duration().ok()?;
         loop_range(length, self.sequence_in.get(), self.sequence_out.get())
     }
 

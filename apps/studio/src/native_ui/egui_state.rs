@@ -161,6 +161,8 @@ struct Properties {
     can_redo: RefCell<bool>,
     history_items: RefCell<ModelRc<HistoryItem>>,
     sequence_name: RefCell<SharedString>,
+    sequence_tab_names: RefCell<ModelRc<SharedString>>,
+    sequence_tab: RefCell<i32>,
     inspector_name: RefCell<SharedString>,
     inspector_track: RefCell<SharedString>,
     inspector_path: RefCell<SharedString>,
@@ -467,6 +469,8 @@ impl PrismStudio {
                 can_redo: RefCell::new(false),
                 history_items: RefCell::new(Default::default()),
                 sequence_name: RefCell::new(SharedString::from("Main sequence")),
+                sequence_tab_names: RefCell::new(Default::default()),
+                sequence_tab: RefCell::new(0),
                 inspector_name: RefCell::new(SharedString::from("")),
                 inspector_track: RefCell::new(SharedString::from("")),
                 inspector_path: RefCell::new(SharedString::from("")),
@@ -876,6 +880,10 @@ impl PrismStudio {
     pub fn set_history_items(&self, value: ModelRc<HistoryItem>) { *self.0.properties.history_items.borrow_mut() = value; }
     pub fn get_sequence_name(&self) -> SharedString { self.0.properties.sequence_name.borrow().clone() }
     pub fn set_sequence_name(&self, value: SharedString) { *self.0.properties.sequence_name.borrow_mut() = value; }
+    pub fn get_sequence_tab_names(&self) -> ModelRc<SharedString> { self.0.properties.sequence_tab_names.borrow().clone() }
+    pub fn set_sequence_tab_names(&self, value: ModelRc<SharedString>) { *self.0.properties.sequence_tab_names.borrow_mut() = value; }
+    pub fn get_sequence_tab(&self) -> i32 { *self.0.properties.sequence_tab.borrow() }
+    pub fn set_sequence_tab(&self, value: i32) { *self.0.properties.sequence_tab.borrow_mut() = value; }
     pub fn get_inspector_name(&self) -> SharedString { self.0.properties.inspector_name.borrow().clone() }
     pub fn set_inspector_name(&self, value: SharedString) { *self.0.properties.inspector_name.borrow_mut() = value; }
     pub fn get_inspector_track(&self) -> SharedString { self.0.properties.inspector_track.borrow().clone() }

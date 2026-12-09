@@ -1,4 +1,5 @@
 use super::Studio;
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use egui::{Rect, Ui};
 
 impl Studio {
@@ -8,7 +9,7 @@ impl Studio {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .map(|sequence| sequence.titles.clone())
             .unwrap_or_default();
         let selected = self.ui.get_selected_title_index();

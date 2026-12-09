@@ -1,6 +1,7 @@
 //! Export Frame: Source and Program PNGs rendered in the background.
 
 use super::{NativeExportRuntime, PrismStudio, media_tool};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_export::{BasicMp4Exporter, ExportError};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -32,9 +33,7 @@ impl NativeExportRuntime {
             .clone()
             .ok_or("Open a project first")?;
         let sequence_id = *project
-            .sequences
-            .keys()
-            .next()
+            .active_sequence_key()
             .ok_or("Import media to create a sequence first")?;
         let (time, rate) = (self.playhead.get(), self.frame_rate());
         self.enqueue_frame_export(ui, path, move |exporter, output| {

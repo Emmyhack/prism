@@ -7,6 +7,7 @@
 
 use super::PrismStudio;
 use super::toolkit::Model;
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_core::TrackId;
 use prism_project::{Project, Sequence, TrackKind};
 use std::collections::BTreeSet;
@@ -77,7 +78,7 @@ pub(super) fn toggle(text: &str, track_id: TrackId) -> String {
 
 /// Updates each track row's `targeted` flag from the `track-targets` property.
 pub(super) fn refresh(ui: &PrismStudio, project: Option<&Project>) {
-    let Some(sequence) = project.and_then(|project| project.sequences.values().next()) else {
+    let Some(sequence) = project.and_then(|project| project.active_sequence()) else {
         return;
     };
     let targets = parse(&ui.get_track_targets());
@@ -103,6 +104,7 @@ pub(super) fn is_targeted(ui: &PrismStudio, track_id: TrackId, locked: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::{parse, source_targets, targeted_tracks, toggle};
+    use crate::native_ui::active_sequence::ActiveSequence as _;
     use prism_commands::{Command, CommandEngine, PasteMode};
     use prism_core::TrackId;
     use prism_project::{Project, TrackKind};
@@ -116,11 +118,7 @@ mod tests {
     fn add_edit_cuts_only_targeted_crossings_and_preserves_linked_pairs()
     -> Result<(), Box<dyn std::error::Error>> {
         let (mut project, empty) = project()?;
-        let sequence = project
-            .sequences
-            .values()
-            .next()
-            .ok_or("missing sequence")?;
+        let sequence = project.active_sequence().ok_or("missing sequence")?;
         let video_track = sequence
             .tracks
             .iter()
@@ -157,9 +155,7 @@ mod tests {
             CommandEngine::execute_transaction(&mut project, "Targeted Add Edit", commands)?.undo;
         let count = |project: &Project, id| {
             project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .and_then(|sequence| sequence.tracks.iter().find(|track| track.id == id))
                 .map(|track| track.clips.len())
         };
@@ -190,7 +186,7 @@ mod tests {
         let append =
             super::super::append_source_commands(&project, media_id, RationalTime::ZERO, s(3))?;
         CommandEngine::execute_transaction(&mut project, "Append", append)?;
-        let sequence_id = *project.sequences.keys().next().ok_or("missing sequence")?;
+        let sequence_id = *project.active_sequence_key().ok_or("missing sequence")?;
         let second = TrackId::new();
         CommandEngine::execute(
             &mut project,
@@ -210,11 +206,7 @@ mod tests {
         let text = toggle("", second);
         assert_eq!(parse(&text).len(), 1);
         let stale = toggle(&text, TrackId::new());
-        let sequence = project
-            .sequences
-            .values()
-            .next()
-            .ok_or("missing sequence")?;
+        let sequence = project.active_sequence().ok_or("missing sequence")?;
         assert_eq!(targeted_tracks(sequence, &stale), vec![second]);
         assert!(toggle(&text, second).is_empty(), "toggling again clears it");
         let sequence = project
@@ -225,11 +217,7 @@ mod tests {
         for track in &mut sequence.tracks {
             track.locked = track.id == second;
         }
-        let sequence = project
-            .sequences
-            .values()
-            .next()
-            .ok_or("missing sequence")?;
+        let sequence = project.active_sequence().ok_or("missing sequence")?;
         assert!(targeted_tracks(sequence, &text).is_empty());
         Ok(())
     }
@@ -237,7 +225,7 @@ mod tests {
     #[test]
     fn source_patch_overrides_only_its_stream_kind() -> Result<(), Box<dyn std::error::Error>> {
         let (mut project, second) = project()?;
-        let sequence_id = *project.sequences.keys().next().ok_or("missing sequence")?;
+        let sequence_id = *project.active_sequence_key().ok_or("missing sequence")?;
         let sequence = project
             .sequences
             .get(&sequence_id)

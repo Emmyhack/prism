@@ -1,6 +1,7 @@
 //! Journey steps the workspace test runs: Graphics, multiline titles,
 //! Program loop, reverse match, Project bins and transform resets.
 
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_timeline::RationalTime;
 
 pub(super) fn exercise_graphics_panel(
@@ -66,7 +67,7 @@ pub(super) fn edit_multiline_title(
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .is_some_and(|sequence| sequence
                 .titles
                 .iter()
@@ -116,11 +117,7 @@ pub(super) fn exercise_reverse_match(
     let (media, source, timeline) = {
         let project = runtime.project.borrow();
         let project = project.as_ref().ok_or("missing project")?;
-        let sequence = project
-            .sequences
-            .values()
-            .next()
-            .ok_or("missing sequence")?;
+        let sequence = project.active_sequence().ok_or("missing sequence")?;
         let clip = sequence
             .tracks
             .iter()
@@ -259,9 +256,7 @@ pub(super) fn exercise_transform_section_resets(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let stored = || -> Result<_, Box<dyn std::error::Error>> {
         Ok(prism_persistence::load(path)?
-            .sequences
-            .values()
-            .next()
+            .active_sequence()
             .and_then(|sequence| sequence.tracks[0].clips.first())
             .ok_or("missing video clip")?
             .transform)

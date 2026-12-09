@@ -1,3 +1,4 @@
+use crate::native_ui::active_sequence::ActiveSequence as _;
 // Runtime timeline and polling methods.
 use super::*;
 
@@ -39,7 +40,7 @@ impl NativeExportRuntime {
             .into(),
         );
         let selected = project.as_ref().and_then(|p| {
-            let sequence = p.sequences.values().next()?;
+            let sequence = p.active_sequence()?;
             let (row, track, clip) = sequence
                 .tracks
                 .iter()
@@ -193,11 +194,7 @@ impl NativeExportRuntime {
         let command = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("No sequence available")?;
+            let sequence = project.active_sequence().ok_or("No sequence available")?;
             let selected = usize::try_from(ui.get_selected_clip_index())
                 .map_err(|_| "Select a video clip first")?;
             let (track, clip) = sequence
@@ -232,11 +229,7 @@ impl NativeExportRuntime {
         let commands = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("Open a sequence first")?;
+            let sequence = project.active_sequence().ok_or("Open a sequence first")?;
             let selected = usize::try_from(ui.get_selected_clip_index())
                 .map_err(|_| "Select a video clip first")?;
             let original = sequence
@@ -322,7 +315,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or("No sequence available")?;
             let selected =
                 usize::try_from(ui.get_selected_clip_index()).map_err(|_| "Select a clip first")?;
@@ -386,9 +379,7 @@ impl NativeExportRuntime {
                 .as_ref()
                 .ok_or_else(|| "No project available".to_owned())?;
             let sequence = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let (track, clip) = sequence
                 .tracks
@@ -560,9 +551,7 @@ impl NativeExportRuntime {
                 .as_ref()
                 .ok_or_else(|| "Open a project first".to_owned())?;
             let sequence = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let selected = usize::try_from(ui.get_selected_clip_index())
                 .map_err(|_| "Select a clip first".to_owned())?;
@@ -648,7 +637,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next()?.duration().ok())
+            .and_then(|project| project.active_sequence()?.duration().ok())
             .ok_or_else(|| "No sequence available".to_owned())?;
         #[allow(clippy::cast_possible_truncation)]
         let raw = RationalTime::new(
@@ -727,9 +716,7 @@ impl NativeExportRuntime {
                     .as_ref()
                     .ok_or_else(|| "No project available".to_owned())?;
                 let sequence = project
-                    .sequences
-                    .values()
-                    .next()
+                    .active_sequence()
                     .ok_or_else(|| "No sequence available".to_owned())?;
                 let (track, clip) = sequence
                     .tracks
@@ -767,9 +754,7 @@ impl NativeExportRuntime {
             .as_ref()
             .and_then(|project| {
                 project
-                    .sequences
-                    .values()
-                    .next()?
+                    .active_sequence()?
                     .tracks
                     .iter()
                     .flat_map(|track| &track.clips)
@@ -809,9 +794,7 @@ impl NativeExportRuntime {
                 .as_ref()
                 .ok_or_else(|| "No project available".to_owned())?;
             let clip = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .and_then(|sequence| {
                     sequence
                         .tracks
@@ -865,7 +848,7 @@ impl NativeExportRuntime {
         let tolerance = snapping::tolerance(sequence_duration, lane_px)?;
         let project = self.project.borrow();
         let project = project.as_ref()?;
-        let sequence = project.sequences.values().next()?;
+        let sequence = project.active_sequence()?;
         let clips: Vec<_> = sequence
             .tracks
             .iter()

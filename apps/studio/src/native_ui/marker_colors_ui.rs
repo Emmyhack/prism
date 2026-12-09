@@ -4,6 +4,7 @@
 
 use super::toolkit::Color;
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::Command;
 use prism_project::MarkerColor;
 
@@ -46,9 +47,7 @@ impl NativeExportRuntime {
             .ok()
             .and_then(|index| {
                 project
-                    .sequences
-                    .values()
-                    .next()?
+                    .active_sequence()?
                     .markers
                     .get(index)
                     .map(|marker| marker.id)

@@ -38,7 +38,7 @@ pub(super) fn insert_stream_media_into_project(
         TrackKind::Audio
     };
     let (sequence_id, track_id, timeline_start, mut commands) =
-        if let Some((sequence_id, sequence)) = project.sequences.iter().next() {
+        if let Some((sequence_id, sequence)) = project.active_sequence_entry() {
             let sequence_id = *sequence_id;
             if let Some(track) = sequence
                 .tracks
@@ -153,7 +153,22 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
     ui.set_project_name(summary.name.into());
     ui.set_project_path(project_path.display().to_string().into());
     ui.set_media_count(i32::try_from(summary.media_count).unwrap_or(i32::MAX));
-    ui.set_clip_count(i32::try_from(summary.clip_count).unwrap_or(i32::MAX));
+    // The open sequence's clips: the Timeline, menus and hints follow it.
+    let clip_count = project.active_sequence().map_or(0, |sequence| {
+        sequence.tracks.iter().map(|track| track.clips.len()).sum()
+    });
+    ui.set_clip_count(i32::try_from(clip_count).unwrap_or(i32::MAX));
+    let tabs = super::active_sequence::tabs(project);
+    let open = project.active_sequence_key();
+    ui.set_sequence_tab(
+        tabs.iter()
+            .position(|(id, _)| Some(id) == open)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(0),
+    );
+    ui.set_sequence_tab_names(super::toolkit::list(
+        tabs.into_iter().map(|(_, name)| name.into()).collect(),
+    ));
     let media_items = project
         .media
         .values()
@@ -172,9 +187,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         .collect::<BTreeSet<_>>();
     let linked = &linked;
     let timeline_items = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .map(|sequence| {
             let total_seconds = sequence
                 .duration()
@@ -257,7 +270,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         })
         .unwrap_or_default();
     ui.set_timeline_clips(super::toolkit::list(timeline_items));
-    let sequence = project.sequences.values().next();
+    let sequence = project.active_sequence();
     let transition_items = sequence
         .map(|sequence| {
             let total_seconds = sequence

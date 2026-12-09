@@ -10,6 +10,7 @@ use super::preview::{parse_timing, timing_text};
 use super::runtime::NativeExportRuntime;
 use super::toolkit::Model;
 use super::{MixerTrackItem, PrismStudio, TrackItem};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_audio_output::PeakHold;
 use prism_commands::{AudioCommand, Command};
 use prism_core::{SequenceId, TrackId};
@@ -163,9 +164,7 @@ pub(super) fn parse_pan(text: &str) -> Result<f32, String> {
 /// Audio tracks of the first sequence with their sequence row.
 fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
     project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .map(|sequence| {
             sequence
                 .tracks
@@ -180,9 +179,7 @@ fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
 /// Rebuilds the Mixer rows and master gain from the project.
 pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
     let names = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .map(|sequence| super::track_layout::placements(&sequence.tracks))
         .unwrap_or_default();
     let rows: Vec<MixerTrackItem> = audio_tracks(project)
@@ -213,9 +210,7 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
         .collect();
     ui.set_mixer_tracks(super::toolkit::list(rows));
     let master = project
-        .sequences
-        .keys()
-        .next()
+        .active_sequence_key()
         .map_or(1.0, |sequence_id| project.master_gain(*sequence_id));
     ui.set_master_gain_db(gain_db_text(master).into());
 }
@@ -253,7 +248,7 @@ impl NativeExportRuntime {
         let Some(project) = project.as_ref() else {
             return;
         };
-        let Some(sequence) = project.sequences.values().next() else {
+        let Some(sequence) = project.active_sequence() else {
             return;
         };
         let now = Instant::now();
@@ -336,9 +331,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let sequence_id: SequenceId = *project
-                .sequences
-                .keys()
-                .next()
+                .active_sequence_key()
                 .ok_or("Open a sequence first")?;
             if row < 0 {
                 let current = project.master_gain(sequence_id);
@@ -429,11 +422,7 @@ impl NativeExportRuntime {
         let (sequence_id, selected, fade_in, fade_out_duration) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("Open a sequence first")?;
+            let sequence = project.active_sequence().ok_or("Open a sequence first")?;
             let selected =
                 super::selection::clip_at(project, index).ok_or("Select an audio clip first")?;
             let clip = sequence
@@ -508,7 +497,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or("Open a sequence first")?;
             let index = usize::try_from(ui.get_selected_clip_index())
                 .map_err(|_| "Select an audio clip first")?;

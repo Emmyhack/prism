@@ -189,7 +189,7 @@ impl NativeExportRuntime {
             .borrow()
             .as_ref()
             .and_then(|project| {
-                let sequence_id = *project.sequences.keys().next()?;
+                let sequence_id = *project.active_sequence_key()?;
                 project.sequence_frame_duration(sequence_id)
             })
             .unwrap_or_else(|| RationalTime::new(1, 30).unwrap_or(RationalTime::from_integer(1)))
@@ -200,7 +200,7 @@ impl NativeExportRuntime {
             .borrow()
             .as_ref()
             .and_then(|project| {
-                let sequence_id = *project.sequences.keys().next()?;
+                let sequence_id = *project.active_sequence_key()?;
                 project.sequence_frame_rate(sequence_id)
             })
             .unwrap_or(RationalTime::from_integer(30))
@@ -556,6 +556,8 @@ impl NativeExportRuntime {
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
             colour if colour.starts_with("colour.") => self.colour_command(colour, ui),
             sound if sound.starts_with("sound.") => self.sound_command(sound, ui),
+            "sequence.new" => self.sequence_tab_command(command, ui),
+            tab if tab.starts_with("sequence.open.") => self.sequence_tab_command(tab, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),
@@ -1094,7 +1096,7 @@ impl NativeExportRuntime {
         ui.set_selected_clip_index(index);
         self.update_inspector(ui);
         let selected = self.project.borrow().as_ref().and_then(|p| {
-            let sequence = p.sequences.values().next()?;
+            let sequence = p.active_sequence()?;
             let clip = sequence
                 .tracks
                 .iter()
@@ -1126,7 +1128,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|p| p.sequences.values().next()?.duration().ok());
+            .and_then(|p| p.active_sequence()?.duration().ok());
         if let Some(duration) = duration {
             // Pointer coordinates are display values; quantize once at the UI boundary.
             let time = self
@@ -1137,7 +1139,7 @@ impl NativeExportRuntime {
 
     pub(super) fn seek_time(&self, ui: &PrismStudio, time: RationalTime) {
         let project = self.project.borrow();
-        let sequence = project.as_ref().and_then(|p| p.sequences.values().next());
+        let sequence = project.as_ref().and_then(|p| p.active_sequence());
         let duration = sequence
             .and_then(|s| s.duration().ok())
             .unwrap_or(RationalTime::ZERO);
@@ -1230,6 +1232,8 @@ impl NativeExportRuntime {
             ui.set_preview_status(
                 if duration.is_positive() {
                     "Gap / no visible video at playhead"
+                } else if ui.get_tracks().row_count() > 0 {
+                    "Empty sequence"
                 } else {
                     "Import footage to create a sequence"
                 }

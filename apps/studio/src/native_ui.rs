@@ -1,5 +1,6 @@
 //! The Prism desktop workspace: the runtime behind Studio's egui interface.
 
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use crate::stream_preview::{StreamControl, StreamPreview};
 use crate::view_preferences::ViewPreferences;
 use prism_cache::{CacheError, CacheEvictionPolicy, CacheEvictionWorker, CacheLayout};
@@ -489,7 +490,7 @@ fn apply_export_status(ui: &PrismStudio, status: Option<&ExportStatus>) {
 }
 
 fn program_clip_index(project: &Project, position: RationalTime) -> Option<i32> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     sequence
         .tracks
         .iter()
@@ -514,11 +515,7 @@ fn split_crossing_commands(
     position: RationalTime,
     targets: Option<&str>,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let mut commands = Vec::new();
     // A linked split also splits its straddling partners, so each group is
     // split once, through its first straddling member.
@@ -556,11 +553,7 @@ fn aligned_av_commands(
     action: &str,
     position: RationalTime,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let (track, clip) = sequence
         .tracks
         .iter()
@@ -600,7 +593,7 @@ fn aligned_av_commands(
 /// edits, or a pair the user unlinked) edit on their own; Clip › Link pairs
 /// them.
 fn aligned_av_companion_index(project: &Project, index: i32) -> Option<usize> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     let selected = usize::try_from(index).ok()?;
     let clip = sequence
         .tracks
@@ -624,9 +617,7 @@ fn move_selected_commands(
         return aligned_av_commands(project, index, "timeline.move_av", timeline_start);
     }
     let sequence = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .ok_or_else(|| "No sequence available".to_owned())?;
     let (track, clip) = sequence
         .tracks
@@ -644,9 +635,7 @@ fn move_selected_commands(
 
 fn duplicate_selected_commands(project: &Project, index: i32) -> Result<Vec<Command>, String> {
     let sequence = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .ok_or_else(|| "No sequence available".to_owned())?;
     let selected = usize::try_from(index).map_err(|_| "Select a clip first".to_owned())?;
     let clips = sequence
@@ -702,9 +691,7 @@ fn slip_selected_commands(
     source_delta: RationalTime,
 ) -> Result<Vec<Command>, String> {
     let sequence = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .ok_or_else(|| "No sequence available".to_owned())?;
     let selected = usize::try_from(index).map_err(|_| "Select a clip first".to_owned())?;
     let clips = sequence
@@ -738,9 +725,7 @@ fn append_source_commands(
     source_duration: RationalTime,
 ) -> Result<Vec<Command>, String> {
     let sequence = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .ok_or_else(|| "Import media to create a sequence first".to_owned())?;
     let (has_video, has_audio, _) = media_stream_summary(project, media_id);
     if !has_video && !has_audio {
@@ -818,11 +803,7 @@ fn source_edit_commands(
     mode: SourceEditMode,
     targets: &[TrackId],
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     if !source_duration.is_positive()
         || source_start < RationalTime::ZERO
         || position < RationalTime::ZERO
@@ -930,7 +911,7 @@ fn source_edit_destinations(
 
 fn media_usage(project: &Project) -> BTreeMap<MediaAssetId, usize> {
     let mut counts = BTreeMap::new();
-    if let Some(sequence) = project.sequences.values().next() {
+    if let Some(sequence) = project.active_sequence() {
         for clip in sequence.tracks.iter().flat_map(|track| &track.clips) {
             *counts.entry(clip.media_id).or_default() += 1;
         }
@@ -1055,7 +1036,7 @@ fn linked_range_commands(
     source_start: RationalTime,
     duration: RationalTime,
 ) -> Result<Option<Vec<Command>>, String> {
-    let Some(sequence) = project.sequences.values().next() else {
+    let Some(sequence) = project.active_sequence() else {
         return Ok(None);
     };
     let Some((track, clip)) = usize::try_from(index).ok().and_then(|index| {
@@ -1109,7 +1090,7 @@ fn matched_source(
     index: i32,
     playhead: RationalTime,
 ) -> Option<(usize, RationalTime)> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     let clip = sequence
         .tracks
         .iter()
@@ -1131,7 +1112,7 @@ fn navigation_target(
     position: RationalTime,
     command: &str,
 ) -> Option<RationalTime> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     let duration = sequence.duration().ok()?;
     match command {
         "playback.start" => Some(RationalTime::ZERO),
@@ -1186,16 +1167,9 @@ fn export_preset(index: i32) -> Result<ExportPreset, String> {
 fn update_export_summary(ui: &PrismStudio, project: &Project) {
     // Anything to hear or see: visible video, unmuted audio (a podcast
     // exports over a black picture) or a title.
-    let target = project.sequences.values().find(|sequence| {
-        !sequence.titles.is_empty()
-            || sequence.tracks.iter().any(|track| {
-                !track.clips.is_empty()
-                    && match track.kind {
-                        TrackKind::Video => track.visible,
-                        TrackKind::Audio => !track.muted,
-                    }
-            })
-    });
+    let target = project
+        .active_sequence()
+        .filter(|sequence| active_sequence::has_output(sequence));
     ui.set_can_export(false);
     let Some(sequence) = target else {
         ui.set_export_video_summary("Video / no visible video track".into());
@@ -1360,6 +1334,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_timeline_offset(0.0);
 }
 
+mod active_sequence;
 mod audio_effects_ui;
 mod blend_ui;
 mod captions_ui;

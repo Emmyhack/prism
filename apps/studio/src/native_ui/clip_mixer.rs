@@ -1,5 +1,6 @@
 //! Clip gain controls for the audio clips underneath the sequence playhead.
 
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command};
 use prism_core::{ClipId, SequenceId, TrackId};
 use prism_project::{AnimatedProperty, KeyframeInterpolation, Project, Track, TrackKind};
@@ -48,7 +49,7 @@ impl ClipGainTarget {
 }
 
 pub(super) fn rows(project: &Project, playhead: RationalTime) -> Vec<ClipMixerRow> {
-    let Some(sequence) = project.sequences.values().next() else {
+    let Some(sequence) = project.active_sequence() else {
         return Vec::new();
     };
     super::track_layout::placements(&sequence.tracks)
@@ -73,7 +74,7 @@ pub(super) fn selected_target(
     selected: ClipRef,
     playhead: RationalTime,
 ) -> Option<ClipGainTarget> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     let track = sequence
         .tracks
         .iter()

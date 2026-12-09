@@ -1,3 +1,4 @@
+use crate::native_ui::active_sequence::ActiveSequence as _;
 // Runtime editing methods.
 use super::runtime::StudioUndo;
 use super::*;
@@ -315,9 +316,7 @@ impl NativeExportRuntime {
                 // Check pair eligibility before starting media inspection.
                 aligned_av_commands(project, index, "timeline.move_av", RationalTime::ZERO)?;
                 let clip = project
-                    .sequences
-                    .values()
-                    .next()
+                    .active_sequence()
                     .and_then(|sequence| {
                         sequence
                             .tracks
@@ -348,9 +347,7 @@ impl NativeExportRuntime {
                 aligned_av_commands(project, ui.get_selected_clip_index(), command, position)?
             };
             let id = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .and_then(|sequence| {
                     sequence
                         .tracks
@@ -373,7 +370,7 @@ impl NativeExportRuntime {
             self.project
                 .borrow()
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .and_then(|sequence| {
                     sequence
                         .tracks
@@ -411,9 +408,7 @@ impl NativeExportRuntime {
                 .as_ref()
                 .ok_or_else(|| "Open a project first".to_owned())?;
             let sequence = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let (track, clip) = sequence
                 .tracks
@@ -478,7 +473,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .map(|sequence| (sequence.id, sequence.markers.len() + 1))
             .ok_or_else(|| "No sequence available".to_owned())?;
         self.commit(
@@ -504,7 +499,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|p| p.sequences.values().next())
+            .and_then(|p| p.active_sequence())
             .and_then(|s| s.markers.get(index).map(|m| (s.id, m.clone())))
             .ok_or_else(|| "Marker unavailable".to_owned())?;
         self.commit_commands(
@@ -527,7 +522,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|p| p.sequences.values().next())
+            .and_then(|p| p.active_sequence())
             .and_then(|s| s.markers.iter().position(|m| m.id == marker.id));
         ui.set_selected_marker_index(new_index.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
         ui.set_marker_label(label.into());
@@ -541,7 +536,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| {
                 sequence
                     .markers
@@ -569,7 +564,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let (track, clip_index) = sequence
                 .tracks
@@ -679,7 +674,7 @@ impl NativeExportRuntime {
         let project = self.project.borrow();
         let track = project
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| sequence.tracks.get(usize::try_from(index).ok()?))
             .ok_or_else(|| "Track unavailable".to_owned())?;
         if patch {
@@ -721,7 +716,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|p| p.sequences.values().next())
+                .and_then(|p| p.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let track = sequence
                 .tracks
@@ -782,7 +777,7 @@ impl NativeExportRuntime {
                 .project
                 .borrow()
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .and_then(|sequence| {
                     sequence
                         .tracks

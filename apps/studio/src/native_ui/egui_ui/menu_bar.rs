@@ -17,6 +17,8 @@ enum Act {
     /// A saved workspace, by index.
     Saved(usize),
     DeleteSaved(usize),
+    /// A sequence tab, by index.
+    Sequence(usize),
     Browser(&'static str),
     Panel(&'static str),
     Recent(i32),
@@ -222,7 +224,25 @@ impl Studio {
         } else {
             "Apply Cross Dissolve"
         };
+        let open = usize::try_from(self.ui.get_sequence_tab()).ok();
+        let sequences = self
+            .ui
+            .get_sequence_tab_names()
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                check(
+                    name.as_str(),
+                    open == Some(index),
+                    true,
+                    Act::Sequence(index),
+                )
+            })
+            .collect::<Vec<_>>();
         vec![
+            item("New Sequence", project, C("sequence.new")),
+            Entry::Submenu("Open Sequence", sequences),
+            S,
             keyed(
                 "Add Edit",
                 "Ctrl/⌘ K",
@@ -608,6 +628,9 @@ impl Studio {
             Act::DeleteSaved(index) => self
                 .ui
                 .invoke_command_invoked(format!("workspace.delete.{index}").into()),
+            Act::Sequence(index) => self
+                .ui
+                .invoke_command_invoked(format!("sequence.open.{index}").into()),
             Act::Browser(tab) => self.show_browser(tab),
             Act::Panel(tab) => {
                 self.ui.set_active_workspace("EDIT".into());
