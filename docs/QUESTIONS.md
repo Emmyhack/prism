@@ -1449,11 +1449,33 @@ Resolved 2026-12-09; the user chose several shapes per mask next:
   `shapes=add:4,subtract:3`; a one-shape mask is stored exactly as before,
   so older projects need no change. Scripting takes and returns `shapes` on
   `pathMask`, in all three SDKs, and leaves it out for one shape.
-- **Built in two parts.** This part is the model, rendering, storage and
-  scripting. On the monitor a mask of several shapes shows each outline,
-  and its points and handles can be dragged and selected; points cannot be
-  added or removed there, nor the mask redrawn, until the second part adds
-  drawing further shapes and choosing their modes.
+- **Built in two parts.** The first part is the model, rendering,
+  storage and scripting; on the monitor a mask of several shapes shows each
+  outline, and its points and handles can be dragged and selected. The
+  second part, editing shapes in Studio, is step 11.
+
+### Masks, step 11: editing shapes on the monitor
+
+Resolved 2026-12-09, as the second part of step 10:
+
+- **Points belong to their shape.** A click on an edge adds a point to the
+  shape that edge belongs to, and a right-click removes a point from its
+  shape; each shape keeps at least 3 points and the path 16 in all.
+- **A shape bar for the selection.** When the selected points all belong
+  to one shape of a mask of several, a bar on the monitor names it
+  ("Shape 2 of 3"), offers Add, Subtract and Intersect (fixed to Add for
+  the first shape, which always adds) and Remove Shape. Removing the first
+  shape makes the next one first, so it adds. A mode change keeps the
+  points, so it works on a mask whose points are keyframed; adding and
+  removing points or shapes is refused there, as before.
+- **Add Shape beside Redraw Mask.** It draws a further shape with the pen,
+  limited to the points the path has room for, and adds it as Add; its
+  points are then selected, so the bar offers its mode straight away. The
+  pen shows the mask's present shapes faintly while drawing. Redraw Mask
+  replaces every shape with the one drawn.
+- **One undo each.** Every edit (adding or removing a point, changing a
+  mode, removing or adding a shape) stores the points and shapes together
+  as one undo step.
 
 ## Sound panel
 

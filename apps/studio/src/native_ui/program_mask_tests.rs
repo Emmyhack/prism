@@ -517,13 +517,28 @@ pub(super) fn exercise_pen(
     Ok(())
 }
 
-/// A path mask of two shapes shows both outlines' points on the monitor,
-/// where its points can be dragged but not added or removed.
+/// The shapes of `clip`'s last effect, if that is a path mask.
+fn path_shapes(
+    runtime: &super::NativeExportRuntime,
+    clip: ClipId,
+) -> Option<Vec<(usize, prism_project::ShapeMode)>> {
+    match last_effect(runtime, clip)? {
+        VideoEffectKind::PathMask { shapes, .. } => Some(super::path_shapes::shape_list(shapes)),
+        _ => None,
+    }
+}
+
+/// A path mask of two shapes shows both outlines' points on the monitor.
+/// A point is dragged, added and removed within the hole; selecting the
+/// hole's point shows the shape bar, which changes its mode and removes
+/// it; Add Shape draws a new shape, whose points are then selected. Each
+/// is one undo.
 pub(super) fn exercise_shapes(
     ui: &super::PrismStudio,
     runtime: &super::NativeExportRuntime,
     window: &super::egui_ui::test_window::TestWindow,
 ) -> TestResult {
+    use prism_project::ShapeMode::{Add, Intersect, Subtract};
     let square = |left: f32, top: f32, side: f32| {
         [
             MaskPoint::corner(left, top),
@@ -533,18 +548,16 @@ pub(super) fn exercise_shapes(
         ]
     };
     let points = [square(0.2, 0.2, 0.6), square(0.4, 0.4, 0.2)].concat();
-    let shapes = prism_project::MaskShapes::new(&[
-        (4, prism_project::ShapeMode::Add),
-        (4, prism_project::ShapeMode::Subtract),
-    ])
-    .ok_or("no shapes")?;
+    let shapes = prism_project::MaskShapes::new(&[(4, Add), (4, Subtract)]).ok_or("no shapes")?;
     let kind = VideoEffectKind::path_mask_with_shapes(&points, shapes, (0.0, 0.0, 0.0))
         .ok_or("no path mask")?;
     let (clip_id, selected, playhead) = add_effect(ui, runtime, &kind)?;
-    let ready = |probe: &super::egui_ui::probe::LayoutProbe| {
-        (probe.program_path_points.len() == 8).then(|| probe.program_path_points.clone())
+    let count = |n: usize| {
+        move |probe: &super::egui_ui::probe::LayoutProbe| {
+            (probe.program_path_points.len() == n).then(|| probe.program_path_points.clone())
+        }
     };
-    let shown = draw_until(ui, runtime, window, ready)?;
+    let shown = draw_until(ui, runtime, window, count(8))?;
     window.draw("PROGRAM_SHAPES")?;
     let depth = runtime.undo.borrow().len();
     // The hole's corner moves on its own; the shapes stay.
@@ -553,24 +566,70 @@ pub(super) fn exercise_shapes(
     let moved = path_points(runtime, clip_id).ok_or("the mask is gone")?;
     assert!(moved[4].x < points[4].x, "the hole's corner moved left");
     assert_eq!(moved[..4], points[..4], "the outer square stayed");
-    assert!(matches!(
-        last_effect(runtime, clip_id),
-        Some(VideoEffectKind::PathMask { shapes: kept, .. }) if kept == shapes
-    ));
-    // No point is offered on an edge, and a right-click says why none goes.
-    let edge = shown[0].center().lerp(shown[1].center(), 0.5);
-    window.frame(vec![egui::Event::PointerMoved(edge)])?;
-    window.frame(Vec::new())?;
-    assert!(window.probe().program_path_add.is_none());
-    let shown = draw_until(ui, runtime, window, ready)?;
-    window.right_click(shown[0].center())?;
     assert_eq!(
-        ui.get_feedback(),
-        "A mask of several shapes keeps its number of points"
+        path_shapes(runtime, clip_id),
+        Some(vec![(4, Add), (4, Subtract)])
     );
-    assert_eq!(runtime.undo.borrow().len(), depth + 1, "only the drag");
-    runtime.apply_history(ui, false)?;
-    runtime.apply_history(ui, false)?;
+    // A point added on the hole's top edge joins the hole.
+    let shown = draw_until(ui, runtime, window, count(8))?;
+    let edge = shown[4].center().lerp(shown[5].center(), 0.5);
+    window.frame(vec![egui::Event::PointerMoved(edge)])?;
+    let offered = draw_until(ui, runtime, window, |probe| probe.program_path_add)?;
+    window.click(offered.center())?;
+    assert_eq!(
+        path_shapes(runtime, clip_id),
+        Some(vec![(4, Add), (5, Subtract)])
+    );
+    // Selecting a hole's point shows its bar: Intersect, then remove a point.
+    let shown = draw_until(ui, runtime, window, count(9))?;
+    window.click(shown[6].center())?;
+    let modes = draw_until(ui, runtime, window, |probe| {
+        (probe.program_shape_modes.len() == 3).then(|| probe.program_shape_modes.clone())
+    })?;
+    window.draw("PROGRAM_SHAPE_BAR")?;
+    window.click(modes[2].center())?;
+    assert_eq!(
+        path_shapes(runtime, clip_id),
+        Some(vec![(4, Add), (5, Intersect)])
+    );
+    window.right_click(shown[6].center())?;
+    assert_eq!(
+        path_shapes(runtime, clip_id),
+        Some(vec![(4, Add), (4, Intersect)])
+    );
+    // Remove Shape leaves the outer square.
+    let shown = draw_until(ui, runtime, window, count(8))?;
+    window.click(shown[5].center())?;
+    let remove = draw_until(ui, runtime, window, |probe| probe.program_shape_remove)?;
+    window.click(remove.center())?;
+    assert_eq!(path_points(runtime, clip_id).as_deref(), Some(&points[..4]));
+    assert_eq!(path_shapes(runtime, clip_id), Some(vec![(4, Add)]));
+    // Add Shape draws a triangle, which adds and is then selected.
+    let add = draw_until(ui, runtime, window, |probe| probe.program_pen_add_shape)?;
+    let picture = window.probe().program_image.ok_or("no picture")?;
+    let at = |x: f32, y: f32| picture.min + egui::vec2(picture.width() * x, picture.height() * y);
+    window.click(add.center())?;
+    for place in [
+        at(0.05, 0.55),
+        at(0.15, 0.55),
+        at(0.1, 0.75),
+        at(0.05, 0.55),
+    ] {
+        window.click(place)?;
+    }
+    assert_eq!(
+        path_shapes(runtime, clip_id),
+        Some(vec![(4, Add), (3, Add)])
+    );
+    let selected_count = draw_until(ui, runtime, window, |probe| {
+        (probe.program_shape_modes.len() == 3).then_some(probe.program_path_selected)
+    })?;
+    assert_eq!(selected_count, 3, "the new shape's points");
+    window.draw("PROGRAM_SHAPE_ADDED")?;
+    assert_eq!(runtime.undo.borrow().len(), depth + 6, "one undo each");
+    for _ in 0..7 {
+        runtime.apply_history(ui, false)?;
+    }
     assert_eq!(path_points(runtime, clip_id), None);
     ui.set_selected_clip_index(selected);
     runtime.seek_time(ui, playhead);

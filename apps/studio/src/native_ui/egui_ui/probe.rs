@@ -75,6 +75,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_path_add: Option<Rect>,
     /// How many path points are selected.
     pub(in crate::native_ui) program_path_selected: usize,
+    /// The shape bar's Add, Subtract and Intersect buttons.
+    pub(in crate::native_ui) program_shape_modes: Vec<Rect>,
+    /// The shape bar's Remove Shape button.
+    pub(in crate::native_ui) program_shape_remove: Option<Rect>,
+    /// The Add Shape button beside Redraw Mask.
+    pub(in crate::native_ui) program_pen_add_shape: Option<Rect>,
     /// The Track Forward button for the selected clip's mask.
     pub(in crate::native_ui) program_mask_track: Option<Rect>,
     /// The Track Backward button for the selected clip's mask.

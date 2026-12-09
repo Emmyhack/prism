@@ -1,14 +1,17 @@
 //! Drawing a path mask point by point on the Program picture
-//! (`crate::native_ui::program_pen`): the Draw Mask button, the path while
-//! it is drawn, and the keys that finish, shorten or cancel it.
+//! (`crate::native_ui::program_pen`): the Draw Mask and Add Shape buttons,
+//! the path while it is drawn, and the keys that finish, shorten or cancel
+//! it.
 
 use super::program_mask::{in_picture, on_screen};
+use super::program_path_mask::select_points;
 use super::{Studio, theme};
+use crate::native_ui::path_shapes::ranges;
 use crate::native_ui::program_path_mask::segment_point;
 use crate::native_ui::program_pen::{PenTarget, corner_at, pulled_point};
 use egui::{CursorIcon, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 use prism_commands::ClipRef;
-use prism_project::{MAX_MASK_POINTS, MIN_MASK_POINTS, MaskPoint};
+use prism_project::{MIN_MASK_POINTS, MaskPoint, flatten_path};
 
 /// How near the first point a click must land to close the path.
 const CLOSE_REACH: f32 = 8.0;
@@ -26,6 +29,10 @@ pub(super) struct Pen {
     points: Vec<MaskPoint>,
     /// Where the drag that will place the next point began, on screen.
     pressed: Option<Pos2>,
+    /// The drawing becomes a further shape of the clip's Path Mask.
+    adding: bool,
+    /// Enter finished the drawing; it is saved on the next frame.
+    finished: bool,
 }
 
 fn picture_point(point: &MaskPoint) -> (f64, f64) {
@@ -44,6 +51,7 @@ impl Studio {
         {
             let mut probe = self.probe.borrow_mut();
             probe.program_pen = None;
+            probe.program_pen_add_shape = None;
             probe.program_pen_points.clear();
         }
         let target = picture.and_then(|_| self.runtime.pen_target(&self.ui));
@@ -67,7 +75,7 @@ impl Studio {
     }
 
     fn pen_button(&self, ui: &mut Ui, picture: Rect, target: &PenTarget) {
-        let area = Rect::from_min_size(picture.left_top() + vec2(8.0, 8.0), vec2(160.0, 24.0));
+        let area = Rect::from_min_size(picture.left_top() + vec2(8.0, 8.0), vec2(260.0, 24.0));
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let label = if target.path.is_some() {
@@ -82,11 +90,30 @@ impl Studio {
                     )
                     .on_disabled_hover_text(target.refusal().unwrap_or_default());
                 self.probe.borrow_mut().program_pen = Some(button.rect);
-                if button.clicked() {
+                let mut start = button.clicked().then_some(false);
+                if target.path.is_some() {
+                    let add = ui
+                        .add_enabled(
+                            target.add_refusal().is_none(),
+                            egui::Button::new("Add Shape"),
+                        )
+                        .on_hover_text(
+                            "Draw a further shape for this mask; select its points to choose \
+                             how it combines",
+                        )
+                        .on_disabled_hover_text(target.add_refusal().unwrap_or_default());
+                    self.probe.borrow_mut().program_pen_add_shape = Some(add.rect);
+                    if add.clicked() {
+                        start = Some(true);
+                    }
+                }
+                if let Some(adding) = start {
                     *self.pen.borrow_mut() = Some(Pen {
                         clip: target.clip,
                         points: Vec::new(),
                         pressed: None,
+                        adding,
+                        finished: false,
                     });
                     self.ui.set_focused_panel("program".into());
                 }
@@ -103,6 +130,10 @@ impl Studio {
         target: &PenTarget,
         pen: &mut Pen,
     ) -> bool {
+        if pen.finished {
+            self.pen_finish(ui, target, pen);
+            return true;
+        }
         let map = target.map;
         let response = ui
             .interact(
@@ -152,18 +183,28 @@ impl Studio {
             .and_then(|(origin, end)| pull(map, picture, origin, end));
         let mut points = pen.points.clone();
         points.extend(shown);
-        self.pen_paint(ui, well, picture, target, &points, latest, first, &closes);
+        let room = target.room(pen.adding);
+        self.pen_paint(
+            ui,
+            well,
+            picture,
+            (target, room),
+            &points,
+            latest,
+            first,
+            &closes,
+        );
         match placed {
             Some(Some(point)) => {
                 pen.points.push(point);
-                if pen.points.len() >= MAX_MASK_POINTS {
-                    self.pen_finish(target, &pen.points);
+                if pen.points.len() >= target.room(pen.adding) {
+                    self.pen_finish(ui, target, pen);
                     return true;
                 }
                 false
             }
             Some(None) if pen.points.len() >= MIN_MASK_POINTS => {
-                self.pen_finish(target, &pen.points);
+                self.pen_finish(ui, target, pen);
                 true
             }
             _ => false,
@@ -178,7 +219,7 @@ impl Studio {
         ui: &Ui,
         well: Rect,
         picture: Rect,
-        target: &PenTarget,
+        (target, room): (&PenTarget, usize),
         points: &[MaskPoint],
         latest: Option<Pos2>,
         first: Option<Pos2>,
@@ -187,6 +228,20 @@ impl Studio {
         let map = target.map;
         let painter = ui.painter().with_clip_rect(well);
         let stroke = Stroke::new(1.5, theme::ACCENT);
+        // The mask's present shapes, faint, to draw against.
+        for range in ranges(&target.shapes) {
+            let Some(shape) = target.points.get(range) else {
+                continue;
+            };
+            let edge: Vec<Pos2> = flatten_path(shape, CURVE_STEPS)
+                .into_iter()
+                .map(|place| on_screen(map, picture, place))
+                .collect();
+            painter.add(egui::Shape::closed_line(
+                edge,
+                Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.45)),
+            ));
+        }
         // Open curves: each point to the next, never back to the first.
         for index in 0..points.len().saturating_sub(1) {
             let line: Vec<Pos2> = (0..=CURVE_STEPS)
@@ -232,7 +287,7 @@ impl Studio {
         }
         let hint = format!(
             "Click for a corner · drag for a curve · click the first point or press Enter \
-             to finish · Backspace removes the last point · Esc cancels ({} of {MAX_MASK_POINTS} \
+             to finish · Backspace removes the last point · Esc cancels ({} of {room} \
              points)",
             points.len()
         );
@@ -246,9 +301,27 @@ impl Studio {
         painter.galley(corner, help, theme::TEXT);
     }
 
-    fn pen_finish(&self, target: &PenTarget, points: &[MaskPoint]) {
-        if let Err(error) = self.runtime.apply_drawn_path(&self.ui, target, points) {
-            self.ui.set_feedback(error.into());
+    /// Saves `pen`'s drawing; an added shape's points are then selected,
+    /// so the shape bar offers its mode.
+    fn pen_finish(&self, ui: &Ui, target: &PenTarget, pen: &Pen) {
+        match self
+            .runtime
+            .apply_drawn_path(&self.ui, target, &pen.points, pen.adding)
+        {
+            Ok(()) => {
+                if pen.adding
+                    && let Some(effect) = target.path
+                {
+                    let (before, total) =
+                        (target.points.len(), target.points.len() + pen.points.len());
+                    select_points(
+                        ui,
+                        (target.clip.clip_id, effect, total),
+                        (before..total).collect(),
+                    );
+                }
+            }
+            Err(error) => self.ui.set_feedback(error.into()),
         }
     }
 
@@ -272,17 +345,9 @@ impl Studio {
                 );
             }
             Key::Enter => {
-                *self.pen.borrow_mut() = None;
-                match self
-                    .runtime
-                    .pen_target(&self.ui)
-                    .filter(|target| target.clip == pen.clip)
-                {
-                    Some(target) => self.pen_finish(&target, &pen.points),
-                    None => self
-                        .ui
-                        .set_feedback("The clip is no longer under the playhead".into()),
-                }
+                // Saved by the next frame's drawing, which has the monitor.
+                pen.finished = true;
+                *self.pen.borrow_mut() = Some(pen);
             }
             _ => return None,
         }

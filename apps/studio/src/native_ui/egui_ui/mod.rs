@@ -34,6 +34,7 @@ mod program_comparison;
 mod program_mask;
 mod program_mask_track;
 mod program_path_mask;
+mod program_path_shapes;
 mod program_pen;
 mod program_titles;
 mod program_view;

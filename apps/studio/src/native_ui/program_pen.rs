@@ -2,20 +2,22 @@
 //! "Masks", step 7). With a video clip selected and the playhead paused on
 //! it, Draw Mask lets a path be drawn point by point over the picture: a
 //! click places a corner, a drag pulls a curve. Finishing adds a Path Mask
-//! with that shape, or replaces the shape of the clip's Path Mask, as one
-//! undoable edit.
+//! with that shape, or replaces every shape of the clip's Path Mask with
+//! it, as one undoable edit. Add Shape draws a further shape onto the
+//! clip's Path Mask instead (step 11).
 //!
 //! Points are in fractions of the fitted picture, as the effect stores
 //! them; [`super::program_mask::PictureMap`] places them on screen.
 
 use super::effects_ui::{first_sequence, set};
+use super::path_shapes::{Shapes, add_shape, shape_list};
 use super::program_mask::PictureMap;
 use super::program_path_mask::clamped;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::ClipRef;
 use prism_project::{
-    MAX_MASK_POINTS, MIN_MASK_POINTS, MaskPoint, PATH_MASK_SETTINGS, VIDEO_EFFECTS, VideoEffect,
-    VideoEffectKind,
+    MAX_MASK_POINTS, MAX_MASK_SHAPES, MIN_MASK_POINTS, MaskPoint, PATH_MASK_SETTINGS, ShapeMode,
+    VIDEO_EFFECTS, VideoEffect, VideoEffectKind,
 };
 
 /// Where a drawn path goes.
@@ -28,21 +30,44 @@ pub(super) struct PenTarget {
     /// That Path Mask's points are keyframed, so its number of points
     /// cannot change and it cannot be redrawn.
     pub(super) keyframed: bool,
-    /// That Path Mask holds several shapes, which a drawing of one would
-    /// replace; it is not redrawn.
-    pub(super) several: bool,
+    /// That Path Mask's points, which an added shape follows.
+    pub(super) points: Vec<MaskPoint>,
+    /// That Path Mask's shapes.
+    pub(super) shapes: Shapes,
 }
 
 impl PenTarget {
     /// Why the target cannot be drawn on, if it cannot.
     #[must_use]
     pub(super) fn refusal(&self) -> Option<&'static str> {
-        if self.keyframed {
-            Some("The path's points are keyframed, so it cannot be redrawn")
-        } else if self.several {
-            Some("The mask has several shapes, so it is not redrawn as one")
+        self.keyframed
+            .then_some("The path's points are keyframed, so it cannot be redrawn")
+    }
+
+    /// Why a shape cannot be added to the target's Path Mask, if it cannot.
+    #[must_use]
+    pub(super) fn add_refusal(&self) -> Option<&'static str> {
+        if self.path.is_none() {
+            Some("Draw a mask first")
+        } else if self.keyframed {
+            Some("The path's points are keyframed, so shapes cannot be added")
+        } else if self.shapes.len() >= MAX_MASK_SHAPES {
+            Some("A path mask holds up to 4 shapes")
+        } else if self.points.len() + MIN_MASK_POINTS > MAX_MASK_POINTS {
+            Some("A path mask holds up to 16 points, too few left for another shape")
         } else {
             None
+        }
+    }
+
+    /// The most points a drawing may place: all a path may hold, or, for
+    /// an added shape, those the path has room for.
+    #[must_use]
+    pub(super) fn room(&self, adding: bool) -> usize {
+        if adding {
+            MAX_MASK_POINTS.saturating_sub(self.points.len())
+        } else {
+            MAX_MASK_POINTS
         }
     }
 }
@@ -87,10 +112,16 @@ impl NativeExportRuntime {
     /// paused playhead, once its frame size is known.
     pub(super) fn pen_target(&self, ui: &PrismStudio) -> Option<PenTarget> {
         if let Some(target) = self.mask_target(ui)
-            && let VideoEffectKind::PathMask { shapes, .. } = target.kind
+            && let VideoEffectKind::PathMask {
+                shapes,
+                points,
+                count,
+                ..
+            } = target.kind
         {
             return Some(PenTarget {
-                several: shapes.len() > 1,
+                points: points[..usize::from(count)].to_vec(),
+                shapes: shape_list(shapes),
                 clip: target.clip,
                 map: target.map,
                 path: Some(target.effect),
@@ -106,18 +137,21 @@ impl NativeExportRuntime {
             map,
             path: None,
             keyframed: false,
-            several: false,
+            points: Vec::new(),
+            shapes: Vec::new(),
         })
     }
 
-    /// Saves a drawn path as one undoable "Draw mask" edit: the shape of
-    /// the target's Path Mask, or a new Path Mask at the end of the clip's
-    /// effects, which is then selected.
+    /// Saves a drawn path as one undoable edit: as a further shape of the
+    /// target's Path Mask when `adding` ("Add mask shape"), otherwise as the
+    /// only shape of the target's Path Mask, or of a new Path Mask at the
+    /// end of the clip's effects, which is then selected ("Draw mask").
     pub(super) fn apply_drawn_path(
         &self,
         ui: &PrismStudio,
         target: &PenTarget,
         points: &[MaskPoint],
+        adding: bool,
     ) -> Result<(), String> {
         if !(MIN_MASK_POINTS..=MAX_MASK_POINTS).contains(&points.len()) {
             return Err(format!(
@@ -125,21 +159,29 @@ impl NativeExportRuntime {
             ));
         }
         if let Some(effect) = target.path {
+            if adding {
+                if let Some(refusal) = target.add_refusal() {
+                    return Err(refusal.into());
+                }
+                let (all, shapes) =
+                    add_shape(&target.points, &target.shapes, points, ShapeMode::Add)
+                        .ok_or("The path has no room for that shape")?;
+                return self.apply_path_shapes(
+                    ui,
+                    (target.clip, effect),
+                    Some(&all),
+                    &shapes,
+                    "Add mask shape",
+                );
+            }
             if let Some(refusal) = target.refusal() {
                 return Err(refusal.into());
             }
-            let points = clamped(points);
-            return self.save_mask_values(
+            return self.apply_path_shapes(
                 ui,
                 (target.clip, effect),
-                |shown| {
-                    shown
-                        .iter()
-                        .take(PATH_MASK_SETTINGS)
-                        .copied()
-                        .chain(points.iter().flat_map(|point| point.values()))
-                        .collect()
-                },
+                Some(points),
+                &[(points.len(), ShapeMode::Add)],
                 "Draw mask",
             );
         }
