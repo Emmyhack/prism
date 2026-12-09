@@ -136,6 +136,7 @@ impl Studio {
         }
         self.effect_stack(ui, !locked);
         self.clip_timing(ui, !locked);
+        self.time_remap_section(ui, !locked);
         self.clip_keyframes(ui, !locked);
         self.clip_edits(ui, !locked);
         self.linked_av(ui);

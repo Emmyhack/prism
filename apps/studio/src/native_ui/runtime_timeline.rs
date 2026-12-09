@@ -92,10 +92,9 @@ impl NativeExportRuntime {
             ui.set_clip_duration(timing_text(clip.source_duration));
             ui.set_clip_speed(super::clip_speed::speed_summary(clip).into());
             set_transform_fields(ui, clip.transform);
-            super::colour_ui::show_effects(
-                ui,
-                (track.kind == TrackKind::Video).then_some((project, clip.id)),
-            );
+            let video = (track.kind == TrackKind::Video).then_some((project, clip));
+            super::colour_ui::show_effects(ui, video.map(|(project, clip)| (project, clip.id)));
+            super::time_remap_ui::show(ui, video);
             Self::show_audio_clip(ui, project, clip.id, track.kind == TrackKind::Audio);
             Self::update_keyframe_property(ui, track.kind);
             let next = track
@@ -134,6 +133,7 @@ impl NativeExportRuntime {
 
     fn clear_clip_inspector(ui: &PrismStudio) {
         super::colour_ui::show_effects(ui, None);
+        super::time_remap_ui::show(ui, None);
         super::sound_ui::show_sound(ui, None);
         ui.set_inspector_name("".into());
         ui.set_inspector_path("".into());
