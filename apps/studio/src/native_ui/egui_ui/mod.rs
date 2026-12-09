@@ -9,6 +9,7 @@ mod edit;
 mod effect_controls;
 mod effect_controls_clip;
 mod effect_controls_more;
+mod effect_controls_remap;
 mod export;
 mod freeform;
 mod graphics;

@@ -1363,6 +1363,7 @@ mod selection;
 mod snapping;
 mod targeting;
 mod text_panel;
+mod time_remap_ui;
 pub(crate) mod toolkit;
 // Kept one item per line; `rustfmt` would triple its length.
 #[rustfmt::skip]

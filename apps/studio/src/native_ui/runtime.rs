@@ -556,6 +556,7 @@ impl NativeExportRuntime {
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
             colour if colour.starts_with("colour.") => self.colour_command(colour, ui),
             sound if sound.starts_with("sound.") => self.sound_command(sound, ui),
+            remap if remap.starts_with("remap.") => self.remap_command(remap, ui),
             "sequence.new"
             | "sequence.duplicate"
             | "sequence.rename_open"
