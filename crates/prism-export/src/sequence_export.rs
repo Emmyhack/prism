@@ -1,5 +1,6 @@
 //! Complete multitrack sequence planning and feature-gated `FFmpeg` execution.
 
+use super::blend_export::{SequenceBlendWindow, blend_windows, write_track_composite};
 use super::mix_export::MixAudioFile;
 use super::{
     BasicMp4Exporter, ExportCancellation, ExportError, ExportPreset, ExportReport,
@@ -175,6 +176,8 @@ pub struct SequenceVideoTrackPlan {
     pub track_id: TrackId,
     /// Contiguous segments covering the complete sequence duration.
     pub segments: Vec<SequenceVideoSegment>,
+    /// Where the track's clips blend with a mode other than Normal.
+    pub blend_windows: Vec<SequenceBlendWindow>,
 }
 
 /// Deterministic audible plan for one unmuted audio track.
@@ -329,6 +332,7 @@ fn plan_video_track(
     }
     Ok(SequenceVideoTrackPlan {
         track_id: track.id,
+        blend_windows: blend_windows(project, &segments)?,
         segments,
     })
 }
@@ -1423,12 +1427,15 @@ fn build_filter(
         format_timestamp(plan.duration)?
     );
     let mut composed = "base".to_owned();
-    for track_index in 0..plan.video_tracks.len() {
+    for (track_index, track) in plan.video_tracks.iter().enumerate() {
         let next = format!("comp{track_index}");
-        let _ = write!(
-            filter,
-            "[{composed}][vt{track_index}]overlay=shortest=1:format=auto[{next}];"
-        );
+        write_track_composite(
+            &mut filter,
+            &composed,
+            track_index,
+            &track.blend_windows,
+            &next,
+        )?;
         composed = next;
     }
     // Titles, then captions, each shown only in its own time window.

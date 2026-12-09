@@ -10,6 +10,15 @@ use prism_project::{
 /// Two clips on the lower track joined by a centered 2 s dissolve, both
 /// at `speed` with source ranges scaled to match, under a normal clip.
 fn centered_dissolve(speed: i64) -> Result<SequenceExportPlan, Box<dyn std::error::Error>> {
+    centered_dissolve_with(speed, |_, _, _| {})
+}
+
+/// [`centered_dissolve`], after `adjust` sees the project and the outgoing and
+/// incoming clips.
+fn centered_dissolve_with(
+    speed: i64,
+    adjust: impl FnOnce(&mut Project, ClipId, ClipId),
+) -> Result<SequenceExportPlan, Box<dyn std::error::Error>> {
     let media_id = MediaAssetId::new();
     let sequence_id = SequenceId::new();
     let lower_id = TrackId::new();
@@ -79,6 +88,7 @@ fn centered_dissolve(speed: i64) -> Result<SequenceExportPlan, Box<dyn std::erro
             ],
         },
     );
+    adjust(&mut project, outgoing, incoming);
     project.validate()?;
     Ok(plan_sequence_export(&project, sequence_id)?)
 }
@@ -99,6 +109,34 @@ fn plans_centered_dissolve_handles_and_multitrack_tail() -> Result<(), Box<dyn s
             && incoming_source_start == RationalTime::new(4, 1)?
             && duration == RationalTime::new(2, 1)?
     ));
+    Ok(())
+}
+
+#[test]
+fn blend_windows_merge_and_a_dissolve_blends_only_when_both_clips_share_the_mode()
+-> Result<(), Box<dyn std::error::Error>> {
+    use prism_project::ClipBlendMode;
+    let window = |mode, start, duration| SequenceBlendWindow {
+        mode,
+        timeline_start: RationalTime::from_integer(start),
+        duration: RationalTime::from_integer(duration),
+    };
+    let shared = centered_dissolve_with(1, |project, outgoing, incoming| {
+        project.set_clip_blend_mode(outgoing, ClipBlendMode::Screen);
+        project.set_clip_blend_mode(incoming, ClipBlendMode::Screen);
+    })?;
+    assert_eq!(
+        shared.video_tracks[0].blend_windows,
+        [window(ClipBlendMode::Screen, 0, 8)]
+    );
+    assert!(shared.video_tracks[1].blend_windows.is_empty());
+    let mixed = centered_dissolve_with(1, |project, outgoing, _| {
+        project.set_clip_blend_mode(outgoing, ClipBlendMode::Multiply);
+    })?;
+    assert_eq!(
+        mixed.video_tracks[0].blend_windows,
+        [window(ClipBlendMode::Multiply, 0, 3)]
+    );
     Ok(())
 }
 

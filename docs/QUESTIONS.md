@@ -1115,9 +1115,15 @@ panel checklist:
   clips and locked tracks. Splits, duplicates and copy and paste carry the
   mode; deleting a clip drops it.
 - **Built in steps.** Step 1 is the model, storage, engine command, the
-  Blend Mode menu in Effect Controls' Opacity section and scripting. Export
-  (step 2) and Program preview (step 3) apply it next; until then the
-  setting is saved but not seen, and `docs/FEATURE_STATUS.md` says so.
-- **Open:** whether opacity applies before or after the blend (planned:
-  the clip's opacity scales the blended result, as in the CPU compositor),
-  and whether titles get blend modes too.
+  Blend Mode menu in Effect Controls' Opacity section and scripting. Step 2
+  (2026-12-09) applies it in export; Program preview (step 3) follows, and
+  `docs/FEATURE_STATUS.md` says what is seen where.
+- **Opacity scales the blended result** (resolved 2026-12-09), as in the CPU
+  compositor: the clip's colour blends with the composite beneath, then
+  covers it by the clip's alpha, so a 50% Multiply clip is halfway between
+  the picture beneath and the full multiply.
+- **Dissolves** (resolved 2026-12-09): a dissolve between two clips with the
+  same mode blends with that mode; between clips with different modes it is
+  Normal for its duration. A smoother hand-over between modes can come
+  later if editors need it.
+- **Open:** whether titles get blend modes too.
