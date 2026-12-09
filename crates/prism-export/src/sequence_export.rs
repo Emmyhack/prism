@@ -238,6 +238,7 @@ pub fn plan_sequence_export(
         .get(&sequence_id)
         .ok_or(ExportError::SequenceNotFound)?;
     let duration = sequence.duration()?;
+    super::nest_export::refuse_nests(project, sequence)?;
     let canvas = project
         .sequence_canvas(sequence_id)
         .ok_or(ExportError::SequenceNotFound)?;

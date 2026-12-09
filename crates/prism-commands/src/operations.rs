@@ -15,6 +15,7 @@ pub(super) fn import_media(
             field: "source_path",
         });
     }
+    super::nesting::refuse_nest_path(&source_path)?;
     if project.media.contains_key(&id) {
         return Err(CommandError::DuplicateId);
     }
@@ -43,6 +44,7 @@ pub(super) fn set_media_proxy(
     proxy_path: Option<String>,
     source_fingerprint: Option<ProxySourceFingerprint>,
 ) -> Result<Event, CommandError> {
+    super::nesting::refuse_nest_media(project, media_id)?;
     if proxy_path
         .as_deref()
         .is_some_and(|path| path.trim().is_empty())
@@ -83,6 +85,8 @@ pub(super) fn relink_media(
             field: "source_path",
         });
     }
+    super::nesting::refuse_nest_media(project, media_id)?;
+    super::nesting::refuse_nest_path(&source_path)?;
     if project
         .media
         .iter()
