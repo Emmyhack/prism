@@ -135,6 +135,24 @@ pub(super) fn move_point(points: &[MaskPoint], index: usize, to: Point) -> Vec<M
     points
 }
 
+/// `points` with each point in `moving` shifted by `by`; handles move with
+/// their points, so the shape between moved points keeps its curve.
+#[must_use]
+pub(super) fn move_points(points: &[MaskPoint], moving: &[usize], by: Point) -> Vec<MaskPoint> {
+    let mut points = points.to_vec();
+    for index in moving {
+        if let Some(point) = points.get_mut(*index) {
+            let (x, y) = add(position(point), by);
+            #[allow(clippy::cast_possible_truncation)]
+            {
+                point.x = x as f32;
+                point.y = y as f32;
+            }
+        }
+    }
+    points
+}
+
 /// `points` with handle `which` of point `index` ending at picture point
 /// `to`. The other handle turns to stay opposite, keeping its length, so a
 /// smooth point stays smooth; a handle of zero length stays zero, so a
@@ -263,6 +281,15 @@ fn clamped(points: &[MaskPoint]) -> Vec<MaskPoint> {
         .collect()
 }
 
+impl PathOverlay {
+    /// Which path this is: its clip, its place in the effects and its
+    /// number of points. A selection of points belongs to one of these.
+    #[must_use]
+    pub(super) fn identity(&self) -> (prism_core::ClipId, usize, usize) {
+        (self.clip.clip_id, self.effect, self.points.len())
+    }
+}
+
 impl NativeExportRuntime {
     /// The selected video clip's Path Mask, under the same conditions as
     /// [`Self::program_mask`].
@@ -314,7 +341,8 @@ impl NativeExportRuntime {
 #[cfg(test)]
 mod tests {
     use super::{
-        Handle, drag_handle, insert_point, move_point, remove_point, segment_point, toggle_corner,
+        Handle, drag_handle, insert_point, move_point, move_points, remove_point, segment_point,
+        toggle_corner,
     };
     use prism_project::{DEFAULT_PATH_POINTS, MAX_MASK_POINTS, MaskPoint};
 
@@ -337,6 +365,21 @@ mod tests {
         assert_eq!((moved[0].x, moved[0].y), (0.9, 0.4));
         assert_eq!(moved[0].values()[2..], DEFAULT_PATH_POINTS[0].values()[2..]);
         assert_eq!(moved[1], DEFAULT_PATH_POINTS[1]);
+    }
+
+    #[test]
+    fn several_points_move_together() {
+        let moved = move_points(&square(), &[1, 2], (0.1, -0.05));
+        assert_eq!((moved[1].x, moved[1].y), (0.85, 0.2));
+        assert_eq!((moved[2].x, moved[2].y), (0.85, 0.7));
+        assert_eq!((moved[0], moved[3]), (square()[0], square()[3]));
+        // A smooth point keeps its handles as it moves.
+        let smooth = move_points(&DEFAULT_PATH_POINTS, &[0, 9], (0.1, 0.0));
+        assert_eq!(
+            smooth[0].values()[2..],
+            DEFAULT_PATH_POINTS[0].values()[2..]
+        );
+        assert_eq!(smooth[1..], DEFAULT_PATH_POINTS[1..]);
     }
 
     #[test]

@@ -1347,6 +1347,26 @@ Resolved 2026-12-09; the user chose to let monitor edits animate a mask:
   tracking): the monitor adds keyframes only to settings that already have
   them.
 
+### Masks, step 8: moving several points
+
+Resolved 2026-12-09; the user chose moving several path points next:
+
+- **Selecting.** A click on a path point selects it alone; Shift-click
+  adds it to the selection or takes it out. Dragging a box on the picture
+  (starting off the points and handles) selects the points inside;
+  Shift adds them to the selection. A click on the picture clears it.
+  Selected points are drawn larger and lighter.
+- **Moving.** Dragging a selected point moves every selected point by the
+  same amount, with their handles, as one "Move mask points" edit.
+  Dragging a point that is not selected selects it and moves it alone,
+  as before. On a keyframed path each moved number gets a keyframe at the
+  playhead, as step 5 describes.
+- **Zoomed in.** When the picture is zoomed past the monitor, dragging it
+  pans the view, so the box is not offered; Shift-click still selects.
+- **Kept with its path.** The selection belongs to one path and is
+  dropped when a point is added or removed, or another clip or mask is
+  shown.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the
