@@ -83,6 +83,12 @@ impl PictureMap {
         })
     }
 
+    /// The fitted picture's size in sequence pixels.
+    #[must_use]
+    pub(super) const fn picture(self) -> (f64, f64) {
+        self.picture
+    }
+
     /// The sequence frame's size in pixels.
     #[must_use]
     pub(super) const fn canvas(self) -> (f64, f64) {

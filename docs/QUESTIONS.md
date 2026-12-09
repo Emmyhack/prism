@@ -1269,6 +1269,44 @@ Resolved 2026-12-09:
   and reshape it), moving several points at once, and dragging a handle
   out of a corner (double-click it smooth first).
 
+### Masks, step 4: tracking
+
+Resolved 2026-12-09; the user chose mask tracking next:
+
+- **Track Forward.** When the Program monitor shows the selected clip's
+  mask, a Track Forward button sits at the picture's top right. It follows
+  what is under the mask's centre from the playhead to the clip's last
+  frame. For a path mask the centre is the middle of its points. While it
+  runs the button shows progress and Stop; stopping keeps what was tracked.
+- **Moves only.** Tracking writes the mask's position, not its size or
+  angle: Mask's centre, or every point of a path mask by the same amount.
+  Turning and scaling would need a tracker that measures them; the existing
+  one matches position only.
+- **In the mask's own picture.** The clip is decoded from the playhead in
+  the background at the sequence frame rate, cropped as the clip is, scaled
+  to 480 pixels wide and made grey. That is the picture the mask's
+  fractions describe, so a track lines up however Motion later moves the
+  clip. The tracker is Prism's block matcher: a 25-pixel square, searched
+  up to 24 pixels each way per frame, matched against the previous frame.
+  It works to whole tracking pixels, so a track can step by about 0.2% of
+  the picture.
+- **Stops where it is lost.** A match less than 80% similar, or one that
+  disagrees with the match back by more than 2 pixels, ends the track
+  there. What was tracked until then is kept, and Studio says the subject
+  was lost and after how long.
+- **Keyframes, thinned.** Each tracked frame becomes a linear keyframe,
+  except frames that lie within half a tracking pixel of the line between
+  their neighbours. A steady pan therefore needs only its two ends.
+  Keyframes the mask already had between the first and last tracked frames
+  are replaced. Everything is one undoable "Track mask" edit.
+- **Afterwards the mask is keyframed**, so its centre (or its points) can
+  no longer be dragged on the monitor; Effect Controls edits the keys.
+- **Refused:** clips not at normal speed, frame holds and time remapping,
+  since their frames do not follow the source in order; and a nested
+  sequence until its preview render is ready.
+- **Not built:** tracking backward from the playhead, tracking scale and
+  rotation, and tracking anything other than masks.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the

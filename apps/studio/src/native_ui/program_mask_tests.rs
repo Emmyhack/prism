@@ -200,3 +200,56 @@ pub(super) fn exercise_path(
     runtime.seek_time(ui, playhead);
     Ok(())
 }
+
+/// Track Forward on a mask keyframes its centre from the playhead as one
+/// undoable edit.
+pub(super) fn exercise_track(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> TestResult {
+    let (clip_id, selected, playhead) = add_mask(ui, runtime, |kind| {
+        matches!(kind, VideoEffectKind::Mask { .. })
+    })?;
+    let button = draw_until(ui, runtime, window, |probe| probe.program_mask_track)?;
+    let depth = runtime.undo.borrow().len();
+    window.click(button.center())?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while runtime.mask_tracking_progress().is_some() && std::time::Instant::now() < deadline {
+        runtime.poll(ui);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        runtime.mask_tracking_progress().is_none(),
+        "tracking finished"
+    );
+    let feedback = ui.get_feedback();
+    assert!(feedback.starts_with("Mask tracked"), "{feedback}");
+    let keyed = |runtime: &super::NativeExportRuntime| {
+        runtime.project.borrow().as_ref().map_or(0, |project| {
+            project
+                .clip_keyframes(clip_id)
+                .iter()
+                .filter(|keyframe| {
+                    matches!(
+                        keyframe.property,
+                        prism_project::AnimatedProperty::Effect { setting: 0 | 1, .. }
+                    )
+                })
+                .count()
+        })
+    };
+    assert!(keyed(runtime) >= 4, "both centre settings are keyframed");
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "one undo for the track"
+    );
+    runtime.apply_history(ui, false)?;
+    assert_eq!(keyed(runtime), 0);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(mask_width(runtime, clip_id), None);
+    ui.set_selected_clip_index(selected);
+    runtime.seek_time(ui, playhead);
+    Ok(())
+}

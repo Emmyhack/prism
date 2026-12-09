@@ -888,6 +888,7 @@ impl NativeExportRuntime {
     pub(super) fn poll(&self, ui: &PrismStudio) {
         self.update_meters(ui);
         self.poll_metadata(ui);
+        self.poll_mask_tracking(ui);
         let cache_result = self
             .cache_eviction
             .borrow()

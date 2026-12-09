@@ -12,6 +12,7 @@ prism-cache = { path = "../../crates/prism-cache" }
 prism-commands = { path = "../../crates/prism-commands" }
 prism-compositor = { path = "../../crates/prism-compositor" }
 prism-core = { path = "../../crates/prism-core" }
+prism-effects = { path = "../../crates/prism-effects" }
 prism-export = { path = "../../crates/prism-export" }
 prism-media = { path = "../../crates/prism-media" }
 prism-persistence = { path = "../../crates/prism-persistence" }

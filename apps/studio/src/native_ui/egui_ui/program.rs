@@ -24,6 +24,7 @@ impl Studio {
         let picture = self.program_picture(ui, well);
         self.program_mask_overlay(ui, well, picture);
         self.program_path_overlay(ui, well, picture);
+        self.program_mask_track(ui, picture);
         self.program_title_editor(ui, well);
         let painter = ui.painter();
         painter.text(
