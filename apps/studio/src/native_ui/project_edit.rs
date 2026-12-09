@@ -217,8 +217,10 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                         let name = project
                             .media
                             .get(&clip.media_id)
-                            .and_then(|asset| Path::new(&asset.source_path).file_name())
-                            .and_then(|name| name.to_str())
+                            .and_then(|asset| {
+                                super::nest_ui::sequence_name(project, asset)
+                                    .or_else(|| Path::new(&asset.source_path).file_name()?.to_str())
+                            })
                             .unwrap_or("Offline Media");
                         let duration = clip
                             .timeline_duration()

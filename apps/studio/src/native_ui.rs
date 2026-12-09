@@ -937,6 +937,9 @@ fn media_stream_summary(
     project: &Project,
     media_id: MediaAssetId,
 ) -> (bool, bool, Option<RationalTime>) {
+    if let Some(streams) = nest_ui::streams(project, media_id) {
+        return streams;
+    }
     let mut has_video = false;
     let mut has_audio = false;
     let mut source_end = None;
@@ -1358,6 +1361,7 @@ mod media_browser;
 mod metadata;
 mod mix_playback;
 mod mixer;
+mod nest_ui;
 mod paste_attributes;
 mod selection;
 mod snapping;
