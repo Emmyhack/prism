@@ -9,6 +9,7 @@ mod captions;
 mod codec;
 mod inputs;
 mod mix_export;
+mod nest_export;
 mod queue;
 pub use queue::{ExportJob, ExportJobId, ExportJobState, ExportQueue, ExportQueueError};
 mod retime;
@@ -324,6 +325,10 @@ pub enum ExportError {
     /// yet (`docs/QUESTIONS.md`, "Time remapping").
     #[error("clip {0:?} has a time remap, which export cannot render yet")]
     TimeRemapNotExported(ClipId),
+    /// A clip nests another sequence, which export does not render yet
+    /// (`docs/QUESTIONS.md`, "Nested sequences").
+    #[error("clip {0:?} nests a sequence, which export cannot render yet")]
+    NestedSequenceNotExported(ClipId),
     /// A transition requires media outside an available source range.
     #[error("transition source handle is unavailable for clip {0:?}")]
     SourceHandleUnavailable(ClipId),
@@ -431,6 +436,7 @@ pub fn plan_single_video_track(
         .iter()
         .find(|track| track.id == track_id)
         .ok_or(ExportError::TrackNotFound)?;
+    nest_export::refuse_nests(project, sequence)?;
     if track.kind != TrackKind::Video {
         return Err(ExportError::TrackIsNotVideo);
     }

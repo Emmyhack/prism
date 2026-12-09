@@ -1223,7 +1223,8 @@ panel checklist:
   replay stays deterministic; a derived ID that is already taken refuses the
   command rather than overwriting. Studio names the copy "<name> Copy" (then
   "Copy 2" and so on), opens it, and needs no dialog; Undo removes it.
-- **Open:** nesting one sequence inside another.
+- **Nesting** one sequence inside another is recorded under "Nested
+  sequences".
 
 ## Time remapping
 
@@ -1284,3 +1285,31 @@ for me"):
   labels, choosing the language, transcribing one clip or a source file
   rather than the sequence, and packaging `whisper-cli` with Prism (it
   needs the same audit as FFmpeg).
+
+## Nested sequences
+
+Resolved 2026-12-09; the user chose to finish the sequence work with
+duplicating and nesting:
+
+- **A nest is media.** Nesting adds a media asset whose source path names the
+  sequence (`prism-sequence:<id>`). Clips use it like any media, so inserts,
+  trims, speed, links, copy and paste, storage and scripting need no special
+  cases, and the storage schema does not change. Each sequence has at most
+  one nest asset.
+- **No loops.** A sequence may not contain itself, directly or through
+  other nests; validation refuses the edit that would make one.
+- **Deleting.** A sequence nested anywhere cannot be deleted until the clips
+  that show it go; deleting a sequence with an unused nest removes the nest.
+  Nests have no file, so they cannot be imported, relinked or proxied.
+- **The nest's length is the inner sequence's.** Clips may use any range of
+  it; past the inner sequence's end the nest shows black and silence, as in
+  the classic editing layout.
+- **Rendering (step 2).** Export renders each nested sequence, innermost
+  first, with the same exact sequence export, to an intermediate file, then
+  uses it as the clip's source; the Program monitor uses the latest render.
+  This reuses the tested export path rather than compositing sequences
+  recursively in every renderer. Until step 2, export refuses nests.
+- **Built in steps.** Step 1 is the model, validation, engine command and
+  scripting. Step 2 is export and the Program monitor. Step 3 is Studio:
+  Sequence › Nest, dragging a sequence into another, and opening a nest's
+  sequence from its clip.

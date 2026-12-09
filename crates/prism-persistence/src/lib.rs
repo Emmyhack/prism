@@ -1248,4 +1248,6 @@ mod audio_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
+mod nest_tests;
+#[cfg(test)]
 mod tests;

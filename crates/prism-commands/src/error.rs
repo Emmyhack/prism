@@ -126,6 +126,10 @@ pub enum CommandError {
     /// Transition clips are not adjacent or the duration exceeds a clip.
     #[error("transition clips must be adjacent and contain the transition duration")]
     InvalidTransition,
+    /// A nested sequence would be made, changed or removed in a way the
+    /// project cannot hold.
+    #[error("invalid nested sequence: {0}")]
+    InvalidNest(&'static str),
     /// A stable ID already exists.
     #[error("object identifier already exists")]
     DuplicateId,

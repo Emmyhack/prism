@@ -66,6 +66,14 @@ pub enum Command {
         /// The copy's user-visible name.
         name: String,
     },
+    /// Adds a media asset showing `sequence_id`, so clips can nest it in
+    /// other sequences. A sequence nested anywhere cannot be deleted.
+    NestSequence {
+        /// The new asset's ID.
+        id: MediaAssetId,
+        /// Sequence to nest.
+        sequence_id: SequenceId,
+    },
     /// Removes a sequence with its tracks, clips, markers, titles and
     /// captions, locked tracks included.
     DeleteSequence {
@@ -860,6 +868,9 @@ impl CommandEngine {
                 id,
                 name,
             } => sequences::duplicate_sequence(project, sequence_id, id, name),
+            Command::NestSequence { id, sequence_id } => {
+                nesting::nest_sequence(project, id, sequence_id)
+            }
             Command::DeleteSequence { sequence_id } => {
                 sequences::delete_sequence(project, sequence_id)
             }
@@ -1392,6 +1403,7 @@ mod ripple;
 mod ripple_delete;
 mod source_markers;
 use ripple_delete::ripple_delete_clips;
+mod nesting;
 mod sequences;
 mod speed;
 mod time_remap;
@@ -1458,6 +1470,8 @@ mod lift_tests;
 mod link_tests;
 #[cfg(test)]
 mod linked_edit_tests;
+#[cfg(test)]
+mod nesting_tests;
 #[cfg(test)]
 mod ripple_delete_tests;
 #[cfg(test)]

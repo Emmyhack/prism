@@ -45,6 +45,10 @@ export function duplicateSequence({ sequenceId, id, name }) {
   return { type: "duplicateSequence", sequenceId, id, name };
 }
 
+export function nestSequence({ id, sequenceId }) {
+  return { type: "nestSequence", id, sequenceId };
+}
+
 export function deleteSequence({ sequenceId }) {
   return { type: "deleteSequence", sequenceId };
 }

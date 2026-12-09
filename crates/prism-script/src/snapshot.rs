@@ -41,6 +41,9 @@ pub struct MediaSnapshotDto {
     /// Assigned proxy file, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy_path: Option<String>,
+    /// The sequence this asset nests, when it is a nested sequence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested_sequence_id: Option<Uuid>,
     /// Clip markers on this media, in source-time order.
     pub markers: Vec<ClipMarkerSnapshotDto>,
 }
@@ -372,6 +375,7 @@ impl From<&Project> for ProjectSnapshotDto {
                     id: media.id.as_uuid(),
                     source_path: media.source_path.clone(),
                     proxy_path: media.proxy_path.clone(),
+                    nested_sequence_id: media.nested_sequence().map(prism_core::Id::as_uuid),
                     markers: project
                         .media_markers(media.id)
                         .into_iter()

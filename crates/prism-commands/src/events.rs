@@ -44,6 +44,13 @@ pub enum Event {
         /// Clips copied with it.
         clip_count: usize,
     },
+    /// A sequence was made available as media for nesting.
+    SequenceNested {
+        /// The new media asset.
+        id: MediaAssetId,
+        /// The sequence it shows.
+        sequence_id: SequenceId,
+    },
     /// A sequence was removed.
     SequenceDeleted {
         /// Removed sequence.

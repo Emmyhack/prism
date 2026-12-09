@@ -24,6 +24,7 @@ pub(super) fn delete_sequence(
     project: &mut Project,
     sequence_id: SequenceId,
 ) -> Result<Event, CommandError> {
+    super::nesting::release_nest(project, sequence_id)?;
     let sequence = project
         .remove_sequence(sequence_id)
         .ok_or(CommandError::SequenceNotFound)?;
