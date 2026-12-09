@@ -1131,6 +1131,29 @@ panel checklist:
 - **Open:** whether titles get blend modes too, and stacking layers during
   playback (each layer needs its own continuous decoder).
 
+## Masks
+
+Resolved 2026-12-09 under the standing instruction to work through the
+panel checklist:
+
+- **A Mask is an effect.** It lives in the clip's effect stack like any
+  other, so it saves with the project, shows in Effect Controls, can be
+  bypassed, reordered and keyframed, and is available to scripts without
+  new storage or commands. Several Mask effects on one clip multiply
+  (each removes more of the picture).
+- **One parametric shape.** Centre, width, height, roundness (a
+  superellipse from near-rectangle to ellipse), feather and invert. These
+  cover the common uses (spotlight, picture cut-outs, hiding a corner, a
+  soft oval) with settings that keyframe cleanly. Drawn bezier masks and
+  tracking need an on-monitor editor and a tracker first.
+- **Clip space.** Positions are fractions of the clip's fitted picture,
+  applied before Motion, so a mask moves, scales and rotates with its clip.
+- **Coverage, not colour.** The mask sets the clip's transparency, so what
+  shows outside it is whatever is beneath: lower tracks, or black on the
+  bottom track. Invert between 0 and 1 mixes the inside and outside.
+- **Open:** drawing and adjusting the shape on the Program monitor, bezier
+  shapes, mask expansion separate from feather, and tracking.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the

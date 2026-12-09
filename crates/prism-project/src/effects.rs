@@ -59,6 +59,26 @@ pub enum VideoEffectKind {
         /// Strength, 0 (none) to 1 (a vertical blur of sigma 1 pixel).
         amount: f32,
     },
+    /// Mask: the clip shows only inside a shape (or only outside it, when
+    /// inverted), with a feathered edge; the tracks beneath show elsewhere.
+    /// Positions and sizes are fractions of the clip's fitted picture, so
+    /// the mask moves with the clip's transform.
+    Mask {
+        /// Centre, 0 (left) to 1 (right).
+        center_x: f32,
+        /// Centre, 0 (top) to 1 (bottom).
+        center_y: f32,
+        /// Width, 0 to 2 picture widths.
+        width: f32,
+        /// Height, 0 to 2 picture heights.
+        height: f32,
+        /// 0 is a rectangle, 1 an ellipse.
+        roundness: f32,
+        /// Soft edge, 0 (hard) to 1 (as wide as the shape's half size).
+        feather: f32,
+        /// 0 keeps the inside, 1 the outside; between mixes the two.
+        invert: f32,
+    },
     /// Colour Match: each channel scaled and offset (`out = gain × in +
     /// offset`), set by matching a clip's colour statistics to a reference.
     ColourMatch {
@@ -167,7 +187,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 13] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 14] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -211,6 +231,15 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 13] = [
         offset: [0.0; 3],
     },
     VideoEffectKind::AntiFlicker { amount: 0.5 },
+    VideoEffectKind::Mask {
+        center_x: 0.5,
+        center_y: 0.5,
+        width: 0.5,
+        height: 0.5,
+        roundness: 1.0,
+        feather: 0.1,
+        invert: 0.0,
+    },
 ];
 
 /// The colour HSL Secondary selects, as hue, saturation and lightness.
@@ -299,6 +328,7 @@ impl VideoEffectKind {
             Self::HslSecondary { .. } => "HSL Secondary",
             Self::ColourMatch { .. } => "Colour Match",
             Self::AntiFlicker { .. } => "Anti-flicker",
+            Self::Mask { .. } => "Mask",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -356,6 +386,21 @@ impl VideoEffectKind {
             } => [amount, midpoint, roundness, feather]
                 .into_iter()
                 .all(|value| within(value, 0.0, 1.0)),
+            Self::Mask {
+                center_x,
+                center_y,
+                width,
+                height,
+                roundness,
+                feather,
+                invert,
+            } => {
+                [center_x, center_y, roundness, feather, invert]
+                    .into_iter()
+                    .all(|value| within(value, 0.0, 1.0))
+                    && within(width, 0.0, 2.0)
+                    && within(height, 0.0, 2.0)
+            }
             Self::ColourMatch { gain, offset } => {
                 gain.iter().all(|value| within(*value, 0.25, 4.0))
                     && offset.iter().all(|value| within(*value, -1.0, 1.0))
@@ -423,6 +468,17 @@ impl VideoEffectKind {
                 feather,
             } => vec![amount, midpoint, roundness, feather],
             Self::ColourMatch { gain, offset } => gain.iter().chain(&offset).copied().collect(),
+            Self::Mask {
+                center_x,
+                center_y,
+                width,
+                height,
+                roundness,
+                feather,
+                invert,
+            } => vec![
+                center_x, center_y, width, height, roundness, feather, invert,
+            ],
             Self::HslSecondary {
                 key,
                 hue,
@@ -473,6 +529,15 @@ impl VideoEffectKind {
             Self::Sharpen { .. } => Self::Sharpen { amount: values[0] },
             Self::Vignette { .. } => Self::Vignette { amount: values[0] },
             Self::AntiFlicker { .. } => Self::AntiFlicker { amount: values[0] },
+            Self::Mask { .. } => Self::Mask {
+                center_x: values[0],
+                center_y: values[1],
+                width: values[2],
+                height: values[3],
+                roundness: values[4],
+                feather: values[5],
+                invert: values[6],
+            },
             Self::BlackAndWhite => *self,
             Self::Lut { lut, .. } => Self::Lut {
                 lut,

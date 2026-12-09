@@ -80,6 +80,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::HslSecondary { .. } => "hsl_secondary",
         VideoEffectKind::ColourMatch { .. } => "colour_match",
         VideoEffectKind::AntiFlicker { .. } => "anti_flicker",
+        VideoEffectKind::Mask { .. } => "mask",
     }
 }
 
@@ -138,6 +139,7 @@ const fn uses_params(kind: &VideoEffectKind) -> bool {
             | VideoEffectKind::HueSaturation { .. }
             | VideoEffectKind::HslSecondary { .. }
             | VideoEffectKind::ColourMatch { .. }
+            | VideoEffectKind::Mask { .. }
     )
 }
 

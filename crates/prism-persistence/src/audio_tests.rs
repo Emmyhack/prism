@@ -408,6 +408,15 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
         VideoEffect::new(VideoEffectKind::Sharpen { amount: 2.0 }),
         VideoEffect::new(VideoEffectKind::BlackAndWhite),
         VideoEffect::new(VideoEffectKind::Vignette { amount: 0.25 }),
+        VideoEffect::new(VideoEffectKind::Mask {
+            center_x: 0.3,
+            center_y: 0.6,
+            width: 1.25,
+            height: 0.4,
+            roundness: 0.2,
+            feather: 0.35,
+            invert: 1.0,
+        }),
         VideoEffect::new(VideoEffectKind::ColorWheels {
             wheels: [
                 prism_project::ColorWheel {

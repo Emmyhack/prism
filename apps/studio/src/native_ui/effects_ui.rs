@@ -28,6 +28,9 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::HslSecondary { .. } => "Corrects only colours near a key colour",
         VideoEffectKind::ColourMatch { .. } => "Matches a clip's colour to a reference frame",
         VideoEffectKind::AntiFlicker { .. } => "Softens thin horizontal lines that shimmer",
+        VideoEffectKind::Mask { .. } => {
+            "Shows the clip only inside a shape, or outside it; the tracks beneath show elsewhere"
+        }
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
         }
@@ -92,6 +95,18 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             .into_iter()
             .map(|label| (label.to_owned(), 0.0, 1.0))
             .collect(),
+        VideoEffectKind::Mask { .. } => [
+            ("Centre X", 0.0, 1.0),
+            ("Centre Y", 0.0, 1.0),
+            ("Width", 0.0, 2.0),
+            ("Height", 0.0, 2.0),
+            ("Roundness", 0.0, 1.0),
+            ("Feather", 0.0, 1.0),
+            ("Invert", 0.0, 1.0),
+        ]
+        .into_iter()
+        .map(|(label, low, high)| (label.to_owned(), low, high))
+        .collect(),
         VideoEffectKind::ColourMatch { .. } => [
             ("Red gain", 0.25, 4.0),
             ("Green gain", 0.25, 4.0),

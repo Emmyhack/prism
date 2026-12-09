@@ -164,6 +164,11 @@ fn compile_effects<'a>(
                 }
             }
             VideoEffectKind::ColourMatch { gain, offset } => colour_match(&mut chain, gain, offset),
+            VideoEffectKind::Mask { .. } => mask(
+                &mut chain,
+                &format!("{scope}_m{position}"),
+                &effect.kind.values(),
+            ),
             VideoEffectKind::HslSecondary {
                 key,
                 hue,
@@ -354,6 +359,57 @@ fn shaped_vignette(
 
 /// Colour Match: `out = gain × in + offset` per channel with `lutrgb`
 /// (offsets are fractions of full scale); nothing when neutral.
+/// Width the mask is drawn at before it is scaled to the picture: large
+/// enough for a crisp edge, small enough for `geq` to keep up with playback.
+const MASK_WIDTH: u32 = 480;
+
+/// The mask as a graph branch: a coverage image is drawn with `geq` at
+/// [`MASK_WIDTH`] pixels wide (keeping the picture's aspect), scaled to the
+/// picture and multiplied into its alpha, so whatever is beneath shows where
+/// the mask is clear. The shape is a superellipse: roundness 1 is an
+/// ellipse, 0 is close to a rectangle. `values` are the effect's settings in
+/// `values()` order; `labels` prefixes the branch's links.
+fn mask(chain: &mut String, labels: &str, values: &[f32]) {
+    let &[
+        center_x,
+        center_y,
+        width,
+        height,
+        roundness,
+        feather,
+        invert,
+    ] = values
+    else {
+        return;
+    };
+    let exponent = 2.0 + (1.0 - roundness.clamp(0.0, 1.0)) * 30.0;
+    let half_width = (width / 2.0).max(1e-4);
+    let half_height = (height / 2.0).max(1e-4);
+    let soft = feather.clamp(0.0, 1.0).max(0.001);
+    let distance = format!(
+        "pow(pow(abs(X/W-{center_x:.6})/{half_width:.6},{exponent:.6})+\
+         pow(abs(Y/H-{center_y:.6})/{half_height:.6},{exponent:.6}),1/{exponent:.6})"
+    );
+    let inside = format!(
+        "(0.5+0.5*cos(PI*clip(({distance}-{edge:.6})/{soft:.6},0,1)))",
+        edge = 1.0 - soft
+    );
+    let coverage = format!(
+        "255*({inside}*{keep:.6}+(1-{inside})*{invert:.6})",
+        keep = 1.0 - invert,
+    );
+    let _ = write!(
+        chain,
+        ",format=rgba,split=4[{labels}a][{labels}b][{labels}r][{labels}c];\
+         [{labels}b]scale={MASK_WIDTH}:-2,format=gray,geq=lum={}[{labels}m];\
+         [{labels}m][{labels}r]scale=rw:rh[{labels}s];\
+         [{labels}a]alphaextract[{labels}k];\
+         [{labels}k][{labels}s]blend=all_mode=multiply[{labels}n];\
+         [{labels}c][{labels}n]alphamerge",
+        filter_path(&coverage)
+    );
+}
+
 fn colour_match(chain: &mut String, gain: [f32; 3], offset: [f32; 3]) {
     let neutral = gain.iter().all(|value| (value - 1.0).abs() < 1e-6)
         && offset.iter().all(|value| value.abs() < 1e-6);
@@ -484,6 +540,7 @@ mod tests {
                         | VideoEffectKind::Curves { .. }
                         | VideoEffectKind::ShapedVignette { .. }
                         | VideoEffectKind::AntiFlicker { .. }
+                        | VideoEffectKind::Mask { .. }
                 )
             })
             .map(|kind| VideoEffect::new(kind.reset()))
@@ -758,5 +815,39 @@ mod tests {
         assert_eq!(compile(0.0, 1.0), "");
         assert_eq!(compile(0.5, 1.0), ",gblur=sigma=0.01:sigmaV=0.500000");
         assert_eq!(compile(0.5, 0.5), ",gblur=sigma=0.01:sigmaV=0.250000");
+    }
+
+    #[test]
+    fn the_mask_multiplies_a_drawn_shape_into_alpha() {
+        use prism_project::VideoEffectKind;
+        let mask = VideoEffect::new(VideoEffectKind::Mask {
+            center_x: 0.25,
+            center_y: 0.5,
+            width: 0.5,
+            height: 1.0,
+            roundness: 0.0,
+            feather: 0.2,
+            invert: 1.0,
+        });
+        let chain = ffmpeg_effect_filters(&[mask], 1.0, &BTreeMap::new(), "v1_0");
+        assert!(
+            chain.starts_with(",format=rgba,split=4[v1_0_m0a][v1_0_m0b][v1_0_m0r][v1_0_m0c];"),
+            "{chain}"
+        );
+        assert!(
+            chain.contains("[v1_0_m0b]scale=480:-2,format=gray,geq=lum="),
+            "{chain}"
+        );
+        // A rectangle uses a high exponent; the centre and half sizes appear.
+        assert!(
+            chain.contains("abs(X/W-0.250000)/0.250000\\,32.000000"),
+            "{chain}"
+        );
+        assert!(chain.contains("abs(Y/H-0.500000)/0.500000"), "{chain}");
+        assert!(
+            chain.contains("[v1_0_m0a]alphaextract[v1_0_m0k]"),
+            "{chain}"
+        );
+        assert!(chain.ends_with("[v1_0_m0c][v1_0_m0n]alphamerge"), "{chain}");
     }
 }

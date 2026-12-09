@@ -93,6 +93,7 @@ const VIDEO_EFFECTS = {
   blackAndWhite: {},
   vignette: { amount: [0, 1] },
   antiFlicker: { amount: [0, 1] },
+  mask: { centerX: [0, 1], centerY: [0, 1], width: [0, 2], height: [0, 2], roundness: [0, 1], feather: [0, 1], invert: [0, 1] },
   tone: { highlights: [-1, 1], shadows: [-1, 1], whites: [-1, 1], blacks: [-1, 1] },
   shapedVignette: { amount: [0, 1], midpoint: [0, 1], roundness: [0, 1], feather: [0, 1] },
   hslSecondary: { keyHue: [0, 360], keySaturation: [0, 1], keyLightness: [0, 1], range: [0.01, 1], softness: [0, 1], hue: [-180, 180], saturation: [-1, 1], brightness: [-1, 1] },
@@ -196,7 +197,7 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   const effect = { type, enabled };
   for (const [name, [low, high]] of Object.entries(ranges)) {
     if (!Object.hasOwn(settings, name)) {
-      if (["basicColor", "tone", "shapedVignette", "hslSecondary"].includes(type)) continue;
+      if (["basicColor", "tone", "shapedVignette", "hslSecondary", "mask"].includes(type)) continue;
       throw new TypeError(`${type} needs ${name}`);
     }
     const value = settings[name];
