@@ -1,0 +1,182 @@
+//! The Sound panel (a Source-group tab): the selected audio clip's type, and
+//! the controls that suit it. Each control is one audio effect on the clip
+//! with an Amount from 0 to 10; a drag shows at once and is committed on
+//! release, so each adjustment is one undoable step.
+
+use super::colour::{pending, set_pending};
+use super::widgets::{Action, empty_state};
+use super::{Studio, theme};
+use crate::native_ui::sound_ui::{CONTROLS, Control, DEFAULT_AMOUNT, controls_for};
+use crate::native_ui::toolkit::Model;
+use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
+use prism_project::AudioClipType;
+
+/// What each control does, for its tooltip.
+const fn hint(control: Control) -> &'static str {
+    match control {
+        Control::Rumble => "Removes low rumble, handling noise and hum (a high-pass filter)",
+        Control::Clarity => "Less mud, more presence and air for speech (an equalizer)",
+        Control::Dynamics => "Brings quiet and loud passages closer together (a compressor)",
+    }
+}
+
+impl Studio {
+    pub(super) fn sound_panel(&self, ui: &mut Ui, body: Rect) {
+        if !self.ui.get_sound_clip() {
+            empty_state(
+                ui,
+                body,
+                "No audio clip selected",
+                "Select an audio clip to set its type and clean up its sound.",
+            );
+            return;
+        }
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(12.0)));
+        egui::ScrollArea::vertical()
+            .id_salt("sound")
+            .auto_shrink(false)
+            .show(&mut ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                self.sound_type_row(ui);
+                let kind = AudioClipType::from_name(self.ui.get_sound_type().as_str());
+                let Some(kind) = kind else {
+                    ui.label(
+                        egui::RichText::new(
+                            "Choose what the clip holds to see controls for it. The type \
+                             changes nothing by itself.",
+                        )
+                        .font(theme::font(11.0))
+                        .color(theme::TEXT_DIM),
+                    );
+                    return;
+                };
+                ui.label(
+                    egui::RichText::new(
+                        "Each control is an effect on the clip; fine-tune or reorder it in \
+                         Effect Controls.",
+                    )
+                    .font(theme::font(10.0))
+                    .color(theme::TEXT_DIM),
+                );
+                let amounts: Vec<f32> = self.ui.get_sound_controls().iter().collect();
+                for control in controls_for(kind) {
+                    let index = CONTROLS.iter().position(|item| item == control);
+                    let amount = index
+                        .and_then(|index| amounts.get(index).copied())
+                        .unwrap_or(-1.0);
+                    self.sound_control(ui, *control, amount);
+                }
+            });
+    }
+
+    /// Dialogue, Music, SFX and Ambience; the current type is highlighted,
+    /// and Clear removes it.
+    fn sound_type_row(&self, ui: &mut Ui) {
+        ui.add_space(4.0);
+        let (heading, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+        ui.painter().text(
+            heading.left_center(),
+            Align2::LEFT_CENTER,
+            "Audio Type",
+            theme::bold(12.0),
+            theme::TEXT_STRONG,
+        );
+        let current = self.ui.get_sound_type();
+        if !current.is_empty() {
+            let clear = Rect::from_min_size(
+                pos2(heading.right() - 56.0, heading.top()),
+                vec2(56.0, 22.0),
+            );
+            if Action::new("Clear")
+                .quiet()
+                .hint("Remove the clip's audio type (its effects stay)")
+                .show_at(ui, &self.icons, clear)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("sound.type.none".into());
+            }
+        }
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+        let gap = 6.0;
+        let count = AudioClipType::ALL.len();
+        #[allow(clippy::cast_precision_loss)]
+        let width = (row.width() - gap * (count - 1) as f32) / count as f32;
+        for (index, kind) in AudioClipType::ALL.into_iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let left = row.left() + index as f32 * (width + gap);
+            let slot = Rect::from_min_size(pos2(left, row.top()), vec2(width, 28.0));
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().sound_types[index] = Some(slot);
+            }
+            if Action::new(kind.label())
+                .active(current.as_str() == kind.name())
+                .hint(format!("This clip holds {}", kind.label().to_lowercase()))
+                .show_at(ui, &self.icons, slot)
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked(format!("sound.type.{}", kind.name()).into());
+            }
+        }
+    }
+
+    /// One control: a checkbox that adds or bypasses its effect, and its
+    /// Amount while it is on.
+    fn sound_control(&self, ui: &mut Ui, control: Control, amount: f32) {
+        ui.add_space(6.0);
+        let mut on = amount >= 0.0;
+        let response = ui
+            .checkbox(
+                &mut on,
+                egui::RichText::new(control.label())
+                    .font(theme::bold(12.0))
+                    .color(theme::TEXT_STRONG),
+            )
+            .on_hover_text(hint(control));
+        if response.changed() {
+            let action = if on { "on" } else { "off" };
+            self.ui
+                .invoke_command_invoked(format!("sound.{action}.{}", control.name()).into());
+            return;
+        }
+        if !on {
+            return;
+        }
+        let key = format!("sound-{}", control.name());
+        let mut value = pending(ui, &key)
+            .and_then(|values| values.first().copied())
+            .unwrap_or(amount);
+        let slider = ui
+            .horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Amount")
+                        .font(theme::font(11.0))
+                        .color(theme::TEXT),
+                );
+                ui.add(egui::Slider::new(&mut value, 0.0..=10.0).fixed_decimals(1))
+            })
+            .inner
+            .on_hover_text(format!(
+                "{}: 0 is gentle, 10 is strong. Double-click for {DEFAULT_AMOUNT}.",
+                hint(control)
+            ));
+        if slider.double_clicked() {
+            value = DEFAULT_AMOUNT;
+        }
+        if slider.changed() {
+            set_pending(ui, &key, Some(vec![value]));
+        }
+        if slider.drag_stopped()
+            || slider.double_clicked()
+            || (slider.changed() && !slider.dragged())
+        {
+            set_pending(ui, &key, None);
+            if (value - amount).abs() > 1e-4 {
+                self.ui.invoke_command_invoked(
+                    format!("sound.set.{}.{value:.2}", control.name()).into(),
+                );
+            }
+        }
+    }
+}

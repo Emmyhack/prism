@@ -1149,6 +1149,14 @@ panel checklist:
   and by scripts.
 - **Built in steps.** Step 1 is the model, storage, engine command and
   scripting. Step 2 is the Studio panel.
+- **Controls per type** (resolved 2026-12-09): Dialogue gets Reduce Rumble
+  (high-pass filter), Clarity (equalizer) and Even Out Levels (compressor);
+  Music gets Even Out Levels; SFX and Ambience get Reduce Rumble. Each has
+  one Amount from 0 to 10 that sets the effect's settings together, so a
+  beginner moves one slider and an editor can still fine-tune the settings
+  in Effect Controls (the Amount then follows the effect's main setting).
+  Unticking a control bypasses its effect rather than deleting it, so
+  turning it back on keeps its place in the stack.
 - **Open:** automatic ducking of music under dialogue, loudness matching to
   a target (needs a loudness measurement), and noise reduction (needs a
   denoise effect first).

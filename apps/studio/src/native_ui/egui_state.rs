@@ -269,6 +269,9 @@ struct Properties {
     colour_lut_index: RefCell<i32>,
     colour_lut_intensity: RefCell<f32>,
     colour_clip: RefCell<bool>,
+    sound_clip: RefCell<bool>,
+    sound_type: RefCell<SharedString>,
+    sound_controls: RefCell<ModelRc<f32>>,
     colour_basic: RefCell<ModelRc<f32>>,
     colour_tone: RefCell<ModelRc<f32>>,
     colour_vignette: RefCell<ModelRc<f32>>,
@@ -572,6 +575,9 @@ impl PrismStudio {
                 colour_lut_index: RefCell::new(-1),
                 colour_lut_intensity: RefCell::new(1.0),
                 colour_clip: RefCell::new(false),
+                sound_clip: RefCell::new(false),
+                sound_type: RefCell::new(Default::default()),
+                sound_controls: RefCell::new(Default::default()),
                 colour_basic: RefCell::new(Default::default()),
                 colour_tone: RefCell::new(Default::default()),
                 colour_vignette: RefCell::new(Default::default()),
@@ -1086,6 +1092,12 @@ impl PrismStudio {
     pub fn set_colour_vignette(&self, value: ModelRc<f32>) { *self.0.properties.colour_vignette.borrow_mut() = value; }
     pub fn get_colour_tone(&self) -> ModelRc<f32> { self.0.properties.colour_tone.borrow().clone() }
     pub fn set_colour_tone(&self, value: ModelRc<f32>) { *self.0.properties.colour_tone.borrow_mut() = value; }
+    pub fn get_sound_clip(&self) -> bool { *self.0.properties.sound_clip.borrow() }
+    pub fn set_sound_clip(&self, value: bool) { *self.0.properties.sound_clip.borrow_mut() = value; }
+    pub fn get_sound_type(&self) -> SharedString { self.0.properties.sound_type.borrow().clone() }
+    pub fn set_sound_type(&self, value: SharedString) { *self.0.properties.sound_type.borrow_mut() = value; }
+    pub fn get_sound_controls(&self) -> ModelRc<f32> { self.0.properties.sound_controls.borrow().clone() }
+    pub fn set_sound_controls(&self, value: ModelRc<f32>) { *self.0.properties.sound_controls.borrow_mut() = value; }
     pub fn get_colour_basic(&self) -> ModelRc<f32> { self.0.properties.colour_basic.borrow().clone() }
     pub fn set_colour_basic(&self, value: ModelRc<f32>) { *self.0.properties.colour_basic.borrow_mut() = value; }
     pub fn get_colour_curves(&self) -> ModelRc<f32> { self.0.properties.colour_curves.borrow().clone() }

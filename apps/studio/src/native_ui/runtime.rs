@@ -555,6 +555,7 @@ impl NativeExportRuntime {
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
             colour if colour.starts_with("colour.") => self.colour_command(colour, ui),
+            sound if sound.starts_with("sound.") => self.sound_command(sound, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),

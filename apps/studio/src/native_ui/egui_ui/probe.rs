@@ -48,6 +48,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) text_import: Option<Rect>,
     #[cfg(test)]
     pub(super) text_transcribe: Option<Rect>,
+    /// The Sound panel's Dialogue, Music, SFX and Ambience buttons.
+    #[cfg(test)]
+    pub(super) sound_types: [Option<Rect>; 4],
     #[cfg(test)]
     pub(super) text_mark_range: Option<Rect>,
     #[cfg(test)]

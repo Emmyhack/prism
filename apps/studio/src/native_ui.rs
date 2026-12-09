@@ -1420,6 +1420,7 @@ mod runtime_view;
 mod sequence_marks;
 mod sequence_settings;
 mod shuttle;
+mod sound_ui;
 mod source_bounds;
 mod source_match;
 mod source_playback;
