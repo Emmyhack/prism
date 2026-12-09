@@ -1347,6 +1347,33 @@ Resolved 2026-12-09; the user chose to let monitor edits animate a mask:
   tracking): the monitor adds keyframes only to settings that already have
   them.
 
+### Masks, step 7: drawing a path
+
+Resolved 2026-12-09; the user chose drawing a path next:
+
+- **Draw Mask** sits at the Program picture's top left whenever a video
+  clip is selected and the paused playhead is on it. When the clip's mask
+  (the selected effect, or else its first mask) is a Path Mask, the button
+  reads Redraw Mask and the drawing replaces that path's shape, keeping its
+  feather, expansion and invert. Otherwise finishing adds a new Path Mask
+  at the end of the clip's effects, with the edge a Path Mask from Effects
+  starts with, and selects it.
+- **Click for a corner, drag for a curve.** A drag places the point where
+  it began and pulls its out handle to where it ends, with the in handle
+  mirrored, as pen tools usually work. A drag of under 3 pixels is a click.
+- **Finishing.** Clicking within 8 pixels of the first point, or Enter,
+  closes the path once it has 3 points; the 16th point closes it too, as a
+  path holds no more. Backspace or Delete takes back the last point and
+  Escape abandons the drawing; while drawing, these keys go to the drawing
+  rather than the timeline. Selecting another clip or playing ends it.
+- **One undo, nothing before.** Points placed while drawing are not saved;
+  the finished path is one "Draw mask" edit.
+- **While drawing** the other mask handles and the track buttons are
+  hidden, so every click on the picture places a point.
+- **Refused:** redrawing a Path Mask whose points are keyframed, since the
+  number of points may change and keyframes name points by place; the
+  button is greyed and says why.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the

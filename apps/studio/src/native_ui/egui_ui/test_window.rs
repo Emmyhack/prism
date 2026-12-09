@@ -31,6 +31,7 @@ impl TestWindow {
                 icons: Icons::default(),
                 textures: Textures::default(),
                 probe: RefCell::default(),
+                pen: RefCell::default(),
             },
             screen: RefCell::new(Offscreen::new(1440, 900, 1.0)?),
             size: Cell::new((1440, 900)),
