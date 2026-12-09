@@ -91,15 +91,13 @@ impl Project {
     /// at the clip's constant speed. `None` outside the clip.
     #[must_use]
     pub fn clip_source_offset(&self, clip: &Clip, local: RationalTime) -> Option<RationalTime> {
-        match self.clip_time_remap(clip.id) {
-            Some(points) => TimeMap::new(points.to_vec()).ok()?.map_time(local).ok(),
-            None => {
-                let length = clip.timeline_duration().ok()?;
-                (local.is_non_negative() && local <= length)
-                    .then(|| clip.source_span(local).ok())
-                    .flatten()
-            }
+        if let Some(points) = self.clip_time_remap(clip.id) {
+            return TimeMap::new(points.to_vec()).ok()?.map_time(local).ok();
         }
+        let length = clip.timeline_duration().ok()?;
+        (local.is_non_negative() && local <= length)
+            .then(|| clip.source_span(local).ok())
+            .flatten()
     }
 
     /// Drops remaps of clips that left the timeline, or whose length or
