@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -458,6 +458,13 @@ class ProtocolTests(unittest.TestCase):
                          {"value": 30000, "timescale": 1001})
         with self.assertRaises(ValueError):
             SetSequenceFrameRate("s", RationalTime(0, 1)).as_dict()
+
+    def test_renames_and_deletes_sequences(self) -> None:
+        self.assertEqual(RenameSequence("s", "Cut 2").as_dict(),
+                         {"type": "renameSequence", "sequenceId": "s", "name": "Cut 2"})
+        self.assertEqual(DeleteSequence("s").as_dict(), {"type": "deleteSequence", "sequenceId": "s"})
+        with self.assertRaises(ValueError):
+            RenameSequence("s", " ").as_dict()
 
 
 if __name__ == "__main__":

@@ -96,6 +96,9 @@ pub(crate) struct ViewPreferences {
     pub workspace: String,
     /// Targeted track IDs as canonical UUID strings.
     pub targeted_tracks: Vec<String>,
+    /// The sequence open in the Timeline, as a canonical UUID string.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_sequence: Option<String>,
 }
 
 impl Default for ViewPreferences {
@@ -124,6 +127,7 @@ impl Default for ViewPreferences {
             keyboard_preset: "Premiere".into(),
             workspace: "Editing".into(),
             targeted_tracks: Vec::new(),
+            open_sequence: None,
         }
     }
 }
@@ -176,6 +180,10 @@ impl ViewPreferences {
             || !self.monitor_height.is_finite()
             || !(220.0..=4096.0).contains(&self.monitor_height)
             || !self.project_panel.valid()
+            || self
+                .open_sequence
+                .as_deref()
+                .is_some_and(|id| !is_canonical_uuid(id))
             || !(0..=2).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
             || !(0..=3).contains(&self.scope_mode)

@@ -14,6 +14,7 @@ mod media_bins;
 mod media_log;
 pub use media_log::MediaLog;
 mod multicam;
+mod sequences;
 mod snapping;
 mod source_markers;
 mod srt;

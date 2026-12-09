@@ -85,6 +85,25 @@ class CreateSequence:
 
 
 @dataclass(frozen=True)
+class RenameSequence:
+    sequence_id: str
+    name: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("sequence names must not be empty")
+        return {"type": "renameSequence", "sequenceId": self.sequence_id, "name": self.name}
+
+
+@dataclass(frozen=True)
+class DeleteSequence:
+    sequence_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteSequence", "sequenceId": self.sequence_id}
+
+
+@dataclass(frozen=True)
 class SetSequenceCanvas:
     sequence_id: str
     width: int

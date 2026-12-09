@@ -1205,6 +1205,17 @@ panel checklist:
 - **Built in steps.** Step 1 is the tabs, the open-sequence lookup and New
   Sequence. Step 2 is engine commands to rename and delete a sequence, with
   scripting, and remembering the open sequence in view preferences.
+- **Deleting a sequence** (step 2, resolved 2026-12-09) removes everything
+  that belonged only to it, locked tracks included, since the user asked for
+  the whole sequence to go. Imported media stays. Studio asks first, says how
+  many tracks and clips go with it, and opens the first remaining sequence;
+  Undo restores it. Deleting the last sequence is allowed: the project is then
+  like a new one, and importing media makes a sequence again.
+- **The open sequence is remembered with the saved workspace.** Saving the
+  workspace for a project (Window › Workspaces › Save Layout, and Save As) records the
+  open sequence, and reopening the project opens it again. Without a saved
+  workspace the first sequence opens, as before.
+- **Open:** duplicating a sequence and nesting one sequence inside another.
 
 ## Transcription
 

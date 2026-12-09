@@ -49,6 +49,19 @@ pub enum Command {
         /// User-visible sequence name.
         name: String,
     },
+    /// Renames a sequence.
+    RenameSequence {
+        /// Sequence to rename.
+        sequence_id: SequenceId,
+        /// New user-visible name.
+        name: String,
+    },
+    /// Removes a sequence with its tracks, clips, markers, titles and
+    /// captions, locked tracks included.
+    DeleteSequence {
+        /// Sequence to remove.
+        sequence_id: SequenceId,
+    },
     /// Adds a timed text overlay to a sequence.
     AddTitle {
         /// Owning sequence.
@@ -814,6 +827,12 @@ impl CommandEngine {
                 source_fingerprint,
             } => set_media_proxy(project, media_id, proxy_path, source_fingerprint),
             Command::CreateSequence { id, name } => create_sequence(project, id, name),
+            Command::RenameSequence { sequence_id, name } => {
+                sequences::rename_sequence(project, sequence_id, name)
+            }
+            Command::DeleteSequence { sequence_id } => {
+                sequences::delete_sequence(project, sequence_id)
+            }
             Command::AddTitle { sequence_id, title } => add_title(project, sequence_id, title),
             Command::UpdateTitle { sequence_id, title } => {
                 update_title(project, sequence_id, title)
@@ -1337,6 +1356,7 @@ mod ripple;
 mod ripple_delete;
 mod source_markers;
 use ripple_delete::ripple_delete_clips;
+mod sequences;
 mod speed;
 mod tracks;
 pub use error::CommandError;
@@ -1405,6 +1425,8 @@ mod linked_edit_tests;
 mod ripple_delete_tests;
 #[cfg(test)]
 mod ripple_tests;
+#[cfg(test)]
+mod sequence_tests;
 #[cfg(test)]
 mod source_marker_tests;
 #[cfg(test)]

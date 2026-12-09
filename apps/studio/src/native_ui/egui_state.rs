@@ -163,6 +163,9 @@ struct Properties {
     sequence_name: RefCell<SharedString>,
     sequence_tab_names: RefCell<ModelRc<SharedString>>,
     sequence_tab: RefCell<i32>,
+    sequence_dialog: RefCell<SharedString>,
+    sequence_dialog_name: RefCell<SharedString>,
+    sequence_dialog_detail: RefCell<SharedString>,
     inspector_name: RefCell<SharedString>,
     inspector_track: RefCell<SharedString>,
     inspector_path: RefCell<SharedString>,
@@ -471,6 +474,9 @@ impl PrismStudio {
                 sequence_name: RefCell::new(SharedString::from("Main sequence")),
                 sequence_tab_names: RefCell::new(Default::default()),
                 sequence_tab: RefCell::new(0),
+                sequence_dialog: RefCell::new(Default::default()),
+                sequence_dialog_name: RefCell::new(Default::default()),
+                sequence_dialog_detail: RefCell::new(Default::default()),
                 inspector_name: RefCell::new(SharedString::from("")),
                 inspector_track: RefCell::new(SharedString::from("")),
                 inspector_path: RefCell::new(SharedString::from("")),
@@ -884,6 +890,12 @@ impl PrismStudio {
     pub fn set_sequence_tab_names(&self, value: ModelRc<SharedString>) { *self.0.properties.sequence_tab_names.borrow_mut() = value; }
     pub fn get_sequence_tab(&self) -> i32 { *self.0.properties.sequence_tab.borrow() }
     pub fn set_sequence_tab(&self, value: i32) { *self.0.properties.sequence_tab.borrow_mut() = value; }
+    pub fn get_sequence_dialog(&self) -> SharedString { self.0.properties.sequence_dialog.borrow().clone() }
+    pub fn set_sequence_dialog(&self, value: SharedString) { *self.0.properties.sequence_dialog.borrow_mut() = value; }
+    pub fn get_sequence_dialog_name(&self) -> SharedString { self.0.properties.sequence_dialog_name.borrow().clone() }
+    pub fn set_sequence_dialog_name(&self, value: SharedString) { *self.0.properties.sequence_dialog_name.borrow_mut() = value; }
+    pub fn get_sequence_dialog_detail(&self) -> SharedString { self.0.properties.sequence_dialog_detail.borrow().clone() }
+    pub fn set_sequence_dialog_detail(&self, value: SharedString) { *self.0.properties.sequence_dialog_detail.borrow_mut() = value; }
     pub fn get_inspector_name(&self) -> SharedString { self.0.properties.inspector_name.borrow().clone() }
     pub fn set_inspector_name(&self, value: SharedString) { *self.0.properties.inspector_name.borrow_mut() = value; }
     pub fn get_inspector_track(&self) -> SharedString { self.0.properties.inspector_track.borrow().clone() }

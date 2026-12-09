@@ -75,6 +75,18 @@ pub enum Operation {
         /// User-visible name.
         name: String,
     },
+    /// Rename a sequence.
+    RenameSequence {
+        /// Sequence to rename.
+        sequence_id: Uuid,
+        /// New user-visible name.
+        name: String,
+    },
+    /// Remove a sequence with its tracks, clips, markers, titles and captions.
+    DeleteSequence {
+        /// Sequence to remove.
+        sequence_id: Uuid,
+    },
     /// Set the sequence output-pixel canvas.
     SetSequenceCanvas {
         /// Owning sequence.
@@ -883,6 +895,13 @@ impl Operation {
             Self::CreateSequence { id, name } => Command::CreateSequence {
                 id: SequenceId::from_uuid(id),
                 name,
+            },
+            Self::RenameSequence { sequence_id, name } => Command::RenameSequence {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                name,
+            },
+            Self::DeleteSequence { sequence_id } => Command::DeleteSequence {
+                sequence_id: SequenceId::from_uuid(sequence_id),
             },
             Self::SetSequenceCanvas {
                 sequence_id,

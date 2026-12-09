@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipBlendMode, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipBlendMode, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -331,3 +331,8 @@ test("emits caption operations", () => {
   assert.throws(() => caption({ id: "c2", start: new RationalTime(0, 1), duration: new RationalTime(1, 1), text: " " }), TypeError);
 });
 
+test("renames and deletes sequences", () => {
+  assert.deepEqual(renameSequence({ sequenceId: "s", name: "Cut 2" }), { type: "renameSequence", sequenceId: "s", name: "Cut 2" });
+  assert.deepEqual(deleteSequence({ sequenceId: "s" }), { type: "deleteSequence", sequenceId: "s" });
+  assert.throws(() => renameSequence({ sequenceId: "s", name: "  " }), TypeError);
+});

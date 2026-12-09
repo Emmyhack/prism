@@ -30,6 +30,18 @@ pub enum Event {
         /// Created sequence.
         id: SequenceId,
     },
+    /// A sequence was renamed.
+    SequenceRenamed {
+        /// Renamed sequence.
+        id: SequenceId,
+    },
+    /// A sequence was removed.
+    SequenceDeleted {
+        /// Removed sequence.
+        id: SequenceId,
+        /// Clips that went with it.
+        clip_count: usize,
+    },
     /// A title was added.
     TitleAdded {
         /// Owning sequence.

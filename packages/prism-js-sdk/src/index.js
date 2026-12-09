@@ -31,6 +31,17 @@ export function createSequence({ id, name }) {
   return { type: "createSequence", id, name };
 }
 
+export function renameSequence({ sequenceId, name }) {
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new TypeError("sequence names must not be empty");
+  }
+  return { type: "renameSequence", sequenceId, name };
+}
+
+export function deleteSequence({ sequenceId }) {
+  return { type: "deleteSequence", sequenceId };
+}
+
 export function setSequenceCanvas({ sequenceId, width, height }) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
     throw new TypeError("canvas dimensions must be positive integers");
