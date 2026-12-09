@@ -197,12 +197,13 @@ pub(super) fn exercise_path(
     let (points, _) = draw_until(ui, runtime, window, ready)?;
     window.right_click(points[1].center())?;
     assert_eq!(path_points(runtime, clip_id).map(|p| p.len()), Some(4));
+    exercise_path_selection(ui, runtime, window, clip_id)?;
     assert_eq!(
         runtime.undo.borrow().len(),
-        depth + 4,
-        "four edits, four undos"
+        depth + 5,
+        "five edits, five undos"
     );
-    for _ in 0..4 {
+    for _ in 0..5 {
         runtime.apply_history(ui, false)?;
     }
     assert_eq!(path_points(runtime, clip_id), Some(start));
@@ -269,6 +270,64 @@ fn track_size(
     ui.set_selected_clip_index(masked);
     let toggle = draw_until(ui, runtime, window, |probe| probe.program_mask_track_whole)?;
     window.click(toggle.center())?;
+    Ok(())
+}
+
+/// A box dragged around the first two points selects them, and dragging
+/// one moves both as one edit; Shift-click adds a point to the selection
+/// and a click on the picture clears it.
+fn exercise_path_selection(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+    clip_id: ClipId,
+) -> TestResult {
+    let ready = |probe: &super::egui_ui::probe::LayoutProbe| {
+        (probe.program_path_points.len() == 4).then(|| probe.program_path_points.clone())
+    };
+    let points = draw_until(ui, runtime, window, ready)?;
+    let centre = points[0].center().lerp(points[2].center(), 0.5);
+    let (first, second) = (points[0].center(), points[1].center());
+    // From the box corner beyond both points to the one nearest the middle.
+    let area = egui::Rect::from_two_pos(first, second).expand(6.0);
+    let corners = [
+        area.left_top(),
+        area.right_top(),
+        area.left_bottom(),
+        area.right_bottom(),
+    ];
+    let far = corners
+        .iter()
+        .copied()
+        .max_by(|a, b| a.distance(centre).total_cmp(&b.distance(centre)))
+        .ok_or("no corner")?;
+    let near = area.center() + (area.center() - far);
+    window.drag(far, near)?;
+    window.draw("PROGRAM_PATH_SELECT")?;
+    assert_eq!(window.probe().program_path_selected, 2, "two points boxed");
+    let before = path_points(runtime, clip_id).ok_or("the mask is gone")?;
+    window.drag(first, first + egui::vec2(20.0, 10.0))?;
+    let after = path_points(runtime, clip_id).ok_or("the mask is gone")?;
+    let shift = |index: usize| {
+        (
+            after[index].x - before[index].x,
+            after[index].y - before[index].y,
+        )
+    };
+    assert!(shift(0).0 > 0.0 && shift(0).1 > 0.0, "the points moved");
+    assert!((shift(0).0 - shift(1).0).abs() < 1e-5 && (shift(0).1 - shift(1).1).abs() < 1e-5);
+    assert_eq!(after[2..], before[2..], "the others stayed");
+    let points = draw_until(ui, runtime, window, ready)?;
+    window.click_with(
+        points[2].center(),
+        egui::PointerButton::Primary,
+        egui::Modifiers::SHIFT,
+    )?;
+    window.draw("PROGRAM_PATH_SELECT")?;
+    assert_eq!(window.probe().program_path_selected, 3, "shift-click adds");
+    window.click(centre)?;
+    window.draw("PROGRAM_PATH_SELECT")?;
+    assert_eq!(window.probe().program_path_selected, 0, "a click clears");
     Ok(())
 }
 

@@ -73,6 +73,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_path_handles: Vec<Rect>,
     /// The place on the path's edge offered for a new point.
     pub(in crate::native_ui) program_path_add: Option<Rect>,
+    /// How many path points are selected.
+    pub(in crate::native_ui) program_path_selected: usize,
     /// The Track Forward button for the selected clip's mask.
     pub(in crate::native_ui) program_mask_track: Option<Rect>,
     /// The Track Backward button for the selected clip's mask.
