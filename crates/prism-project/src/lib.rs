@@ -15,6 +15,7 @@ mod media_log;
 pub use media_log::MediaLog;
 mod multicam;
 mod nesting;
+mod path_mask;
 mod sequences;
 mod snapping;
 mod source_markers;
@@ -37,6 +38,10 @@ pub use marker_colors::{MarkerColor, is_valid_marker_comment};
 pub use media_bins::{MediaBins, valid_bin_path};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use nesting::{NESTED_SEQUENCE_SCHEME, nested_sequence_path};
+pub use path_mask::{
+    DEFAULT_MASK_POINTS, DEFAULT_PATH_POINTS, MASK_POINT_VALUES, MAX_MASK_POINTS, MIN_MASK_POINTS,
+    MaskPoint, MaskPoints, PATH_MASK_SETTINGS, flatten_path, mask_points,
+};
 pub use prism_effects::KeyframeInterpolation;
 pub use sequences::DuplicateSequenceError;
 pub use source_markers::SourceMarker;

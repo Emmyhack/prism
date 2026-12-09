@@ -1,0 +1,264 @@
+//! Path masks as `FFmpeg` filters (`docs/QUESTIONS.md`, "Masks", step 2).
+//! The path is drawn once into a small grey picture of the mask's coverage,
+//! in picture fractions, saved under the temporary folder by a hash of the
+//! shape. The filter graph reads that picture with `movie`, scales it to the
+//! clip's picture and multiplies it into the clip's alpha. A one-frame input
+//! is held for the whole clip, so the picture is drawn once per shape, not
+//! once per frame.
+
+use super::effects::filter_path;
+use prism_project::{MaskPoint, VideoEffectKind, flatten_path};
+use std::fmt::Write as _;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+
+/// Width and height of the coverage picture. It is stretched to the clip's
+/// picture, as the path's fractions are.
+const RASTER: usize = 400;
+
+/// Straight pieces per bezier curve.
+const CURVE_STEPS: u32 = 12;
+
+/// A path mask's shape and edge.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PathMaskShape<'a> {
+    pub(crate) points: &'a [MaskPoint],
+    pub(crate) feather: f32,
+    pub(crate) expansion: f32,
+    pub(crate) invert: f32,
+}
+
+impl PathMaskShape<'_> {
+    fn key(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        "prism-path-mask-1".hash(&mut hasher);
+        for value in self.points.iter().flat_map(|point| point.values()).chain([
+            self.feather,
+            self.expansion,
+            self.invert,
+        ]) {
+            value.to_bits().hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+}
+
+/// Whether picture point (`x`, `y`) is inside the closed `outline` (even-odd).
+fn inside(outline: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let mut inside = false;
+    let mut previous = outline.last().copied().unwrap_or_default();
+    for &point in outline {
+        if (point.1 > y) != (previous.1 > y) {
+            let crossing =
+                point.0 + (y - point.1) * (previous.0 - point.0) / (previous.1 - point.1);
+            if x < crossing {
+                inside = !inside;
+            }
+        }
+        previous = point;
+    }
+    inside
+}
+
+/// Distance from (`x`, `y`) to the nearest edge of the closed `outline`.
+fn distance(outline: &[(f64, f64)], x: f64, y: f64) -> f64 {
+    let mut nearest = f64::INFINITY;
+    let mut previous = outline.last().copied().unwrap_or_default();
+    for &point in outline {
+        let (dx, dy) = (point.0 - previous.0, point.1 - previous.1);
+        let length = dx * dx + dy * dy;
+        let t = if length > 0.0 {
+            (((x - previous.0) * dx + (y - previous.1) * dy) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        nearest = nearest.min((x - previous.0 - t * dx).hypot(y - previous.1 - t * dy));
+        previous = point;
+    }
+    nearest
+}
+
+/// The mask's coverage, 0 to 255, row by row over a [`RASTER`]-square grid.
+pub(crate) fn coverage(shape: &PathMaskShape<'_>) -> Vec<u8> {
+    let outline = flatten_path(shape.points, CURVE_STEPS);
+    let feather = f64::from(shape.feather.max(0.0));
+    let expansion = f64::from(shape.expansion);
+    let invert = f64::from(shape.invert.clamp(0.0, 1.0));
+    let needs_distance = feather > 0.0 || expansion != 0.0;
+    #[allow(clippy::cast_precision_loss)]
+    let size = RASTER as f64;
+    let mut pixels = Vec::with_capacity(RASTER * RASTER);
+    for row in 0..RASTER {
+        #[allow(clippy::cast_precision_loss)]
+        let y = (row as f64 + 0.5) / size;
+        for column in 0..RASTER {
+            #[allow(clippy::cast_precision_loss)]
+            let x = (column as f64 + 0.5) / size;
+            let within = inside(&outline, x, y);
+            let amount = if needs_distance {
+                // Signed: positive inside the grown or shrunk edge.
+                let edge = distance(&outline, x, y);
+                let signed = if within { edge } else { -edge } + expansion;
+                if feather > 0.0 {
+                    0.5 - 0.5 * (std::f64::consts::PI * (signed / feather).clamp(0.0, 1.0)).cos()
+                } else if signed >= 0.0 {
+                    1.0
+                } else {
+                    0.0
+                }
+            } else if within {
+                1.0
+            } else {
+                0.0
+            };
+            let kept = amount * (1.0 - invert) + (1.0 - amount) * invert;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            pixels.push((kept * 255.0).round().clamp(0.0, 255.0) as u8);
+        }
+    }
+    pixels
+}
+
+/// The coverage picture for `shape` in `folder`, drawn if it is not there
+/// yet; `None` when it cannot be written.
+fn coverage_file(folder: &Path, shape: &PathMaskShape<'_>) -> Option<PathBuf> {
+    let file = folder.join(format!("{:016x}.pgm", shape.key()));
+    if file.is_file() {
+        return Some(file);
+    }
+    std::fs::create_dir_all(folder).ok()?;
+    let mut bytes = format!("P5\n{RASTER} {RASTER}\n255\n").into_bytes();
+    bytes.extend(coverage(shape));
+    // Written whole, then renamed, so a reader never sees half a file.
+    let partial = folder.join(format!(
+        "{:016x}.{}.partial",
+        shape.key(),
+        std::process::id()
+    ));
+    std::fs::write(&partial, bytes).ok()?;
+    std::fs::rename(&partial, &file).ok()?;
+    Some(file)
+}
+
+/// Appends `kind`, when it is a path mask, to `chain`; `labels` prefixes
+/// its graph links.
+pub(crate) fn path_mask_effect(chain: &mut String, labels: &str, kind: &VideoEffectKind) {
+    if let VideoEffectKind::PathMask {
+        points,
+        count,
+        feather,
+        expansion,
+        invert,
+    } = *kind
+    {
+        path_mask(
+            chain,
+            labels,
+            &PathMaskShape {
+                points: &points[..usize::from(count).min(points.len())],
+                feather,
+                expansion,
+                invert,
+            },
+        );
+    }
+}
+
+/// Appends the path mask to `chain`; `labels` prefixes its graph links.
+/// Nothing is added when the coverage picture cannot be written.
+pub(crate) fn path_mask(chain: &mut String, labels: &str, shape: &PathMaskShape<'_>) {
+    let folder = std::env::temp_dir().join("prism-masks");
+    let Some(file) = coverage_file(&folder, shape) else {
+        return;
+    };
+    let _ = write!(
+        chain,
+        ",format=rgba,split=3[{labels}a][{labels}r][{labels}c];\
+         movie=filename={},format=gray[{labels}m];\
+         [{labels}m][{labels}r]scale=rw:rh[{labels}s];\
+         [{labels}a]alphaextract[{labels}k];\
+         [{labels}k][{labels}s]blend=all_mode=multiply[{labels}n];\
+         [{labels}c][{labels}n]alphamerge",
+        filter_path(&file.to_string_lossy())
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PathMaskShape, RASTER, coverage, coverage_file};
+    use prism_project::{DEFAULT_PATH_POINTS, MaskPoint};
+
+    fn at(pixels: &[u8], x: f64, y: f64) -> u8 {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (column, row) = ((x * 400.0) as usize, (y * 400.0) as usize);
+        pixels[row * RASTER + column]
+    }
+
+    #[test]
+    fn coverage_fills_the_path_with_a_soft_edge() {
+        let square = [
+            MaskPoint::corner(0.25, 0.25),
+            MaskPoint::corner(0.75, 0.25),
+            MaskPoint::corner(0.75, 0.75),
+            MaskPoint::corner(0.25, 0.75),
+        ];
+        let hard = PathMaskShape {
+            points: &square,
+            feather: 0.0,
+            expansion: 0.0,
+            invert: 0.0,
+        };
+        let pixels = coverage(&hard);
+        assert_eq!(pixels.len(), RASTER * RASTER);
+        assert_eq!((at(&pixels, 0.5, 0.5), at(&pixels, 0.1, 0.1)), (255, 0));
+        assert_eq!(at(&pixels, 0.26, 0.5), 255);
+        let inverted = coverage(&PathMaskShape {
+            invert: 1.0,
+            ..hard
+        });
+        assert_eq!((at(&inverted, 0.5, 0.5), at(&inverted, 0.1, 0.1)), (0, 255));
+        // The feather fades in from the edge.
+        let soft = coverage(&PathMaskShape {
+            feather: 0.1,
+            ..hard
+        });
+        let (edge, middle, deep) = (
+            at(&soft, 0.255, 0.5),
+            at(&soft, 0.3, 0.5),
+            at(&soft, 0.4, 0.5),
+        );
+        assert!(edge < 20 && middle > 100 && middle < 155 && deep == 255);
+        // Expansion grows the shape past its points.
+        let grown = coverage(&PathMaskShape {
+            expansion: 0.1,
+            ..hard
+        });
+        assert_eq!((at(&grown, 0.2, 0.5), at(&grown, 0.1, 0.5)), (255, 0));
+    }
+
+    #[test]
+    fn a_shape_is_drawn_once() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!("prism-mask-test-{}", std::process::id()));
+        let shape = PathMaskShape {
+            points: &DEFAULT_PATH_POINTS,
+            feather: 0.02,
+            expansion: 0.0,
+            invert: 0.0,
+        };
+        let file = coverage_file(&folder, &shape).ok_or("not written")?;
+        let bytes = std::fs::read(&file)?;
+        assert!(bytes.starts_with(b"P5\n400 400\n255\n"));
+        assert_eq!(coverage_file(&folder, &shape), Some(file));
+        let other = coverage_file(
+            &folder,
+            &PathMaskShape {
+                invert: 1.0,
+                ..shape
+            },
+        );
+        assert_eq!(std::fs::read_dir(&folder)?.count(), 2);
+        assert!(other.is_some());
+        std::fs::remove_dir_all(&folder)?;
+        Ok(())
+    }
+}

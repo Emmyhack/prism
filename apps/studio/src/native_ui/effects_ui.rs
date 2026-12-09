@@ -32,6 +32,9 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::Mask { .. } => {
             "Shows the clip only inside a shape, or outside it; the tracks beneath show elsewhere"
         }
+        VideoEffectKind::PathMask { .. } => {
+            "Shows the clip only inside a shape drawn with bezier points, or outside it"
+        }
         VideoEffectKind::ColorWheels { .. } => {
             "Colour balance for shadows, midtones and highlights"
         }
@@ -69,6 +72,13 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
 }
 
 /// An effect's settings' labels and allowed ranges, in `values()` order.
+/// Settings rows with owned labels.
+fn labelled(rows: &[(&str, f32, f32)]) -> Vec<(String, f32, f32)> {
+    rows.iter()
+        .map(|&(label, low, high)| (label.to_owned(), low, high))
+        .collect()
+}
+
 pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
     match kind {
         VideoEffectKind::BasicColor { .. } => [
@@ -96,7 +106,13 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             .into_iter()
             .map(|label| (label.to_owned(), 0.0, 1.0))
             .collect(),
-        VideoEffectKind::Mask { .. } => [
+        // The points are moved on the Program monitor, not typed.
+        VideoEffectKind::PathMask { .. } => labelled(&[
+            ("Feather", 0.0, 0.5),
+            ("Expansion", -0.5, 0.5),
+            ("Invert", 0.0, 1.0),
+        ]),
+        VideoEffectKind::Mask { .. } => labelled(&[
             ("Centre X", 0.0, 1.0),
             ("Centre Y", 0.0, 1.0),
             ("Width", 0.0, 2.0),
@@ -104,10 +120,7 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             ("Roundness", 0.0, 1.0),
             ("Feather", 0.0, 1.0),
             ("Invert", 0.0, 1.0),
-        ]
-        .into_iter()
-        .map(|(label, low, high)| (label.to_owned(), low, high))
-        .collect(),
+        ]),
         VideoEffectKind::ColourMatch { .. } => [
             ("Red gain", 0.25, 4.0),
             ("Green gain", 0.25, 4.0),
@@ -178,10 +191,10 @@ fn settings(kind: &VideoEffectKind) -> Vec<(String, f32, f32, f32)> {
 
 /// `kind` with each `(setting, value)` changed, if all are in range.
 pub(super) fn with_settings(
-    kind: VideoEffectKind,
+    kind: &VideoEffectKind,
     changes: &[(usize, f32)],
 ) -> Result<VideoEffectKind, String> {
-    let ranges = ranges(&kind);
+    let ranges = ranges(kind);
     let mut values = kind.values();
     for &(index, value) in changes {
         let (label, low, high) = ranges.get(index).ok_or("That effect has no such setting")?;
@@ -196,7 +209,7 @@ pub(super) fn with_settings(
 
 /// `kind` with setting `index` changed to `value`, if it is in range.
 fn with_setting(
-    kind: VideoEffectKind,
+    kind: &VideoEffectKind,
     index: usize,
     value: f32,
 ) -> Result<VideoEffectKind, String> {
@@ -538,7 +551,7 @@ impl NativeExportRuntime {
                 .and_then(|index| effects.get_mut(index))
                 .ok_or("That effect is no longer on the clip")?;
             let setting = usize::try_from(setting).map_err(|_| "Unknown setting")?;
-            effect.kind = with_setting(effect.kind, setting, value)?;
+            effect.kind = with_setting(&effect.kind, setting, value)?;
             set(sequence_id, clip, effects)
         };
         let result = self.commit(ui, command, "Change effect setting");
@@ -605,19 +618,19 @@ mod tests {
         for kind in VIDEO_EFFECTS {
             for (index, (_, value, low, high)) in settings(&kind).into_iter().enumerate() {
                 assert!((low..=high).contains(&value), "{}", kind.name());
-                assert!(with_setting(kind, index, high + 1.0).is_err());
+                assert!(with_setting(&kind, index, high + 1.0).is_err());
             }
         }
-        let colour = with_setting(VIDEO_EFFECTS[0], 3, 0.5)?;
+        let colour = with_setting(&VIDEO_EFFECTS[0], 3, 0.5)?;
         assert!(matches!(
             colour,
             VideoEffectKind::BasicColor { temperature, .. } if (temperature - 0.5).abs() < f32::EPSILON
         ));
         assert_eq!(
-            with_setting(VIDEO_EFFECTS[1], 0, 101.0),
+            with_setting(&VIDEO_EFFECTS[1], 0, 101.0),
             Err("Radius must be from 0 to 100".to_owned())
         );
-        assert!(with_setting(VideoEffectKind::BlackAndWhite, 0, 0.0).is_err());
+        assert!(with_setting(&VideoEffectKind::BlackAndWhite, 0, 0.0).is_err());
         Ok(())
     }
 }

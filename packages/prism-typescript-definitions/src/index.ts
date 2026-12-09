@@ -96,6 +96,8 @@ export type CaptionOperation =
   | { readonly type: "replaceCaptions"; readonly sequenceId: string; readonly captions: readonly CaptionValue[] };
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
+/** One point of a path mask: `x` and `y` from -1 to 2 (picture fractions), and bezier handles as offsets from the point, -2 to 2 (default 0, a corner). */
+export interface MaskPoint { readonly x: number; readonly y: number; readonly inX?: number; readonly inY?: number; readonly outX?: number; readonly outY?: number; }
 /** One video effect and its settings (docs/QUESTIONS.md, "Video effects"). `enabled: false` bypasses it. */
 export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "basicColor"; readonly exposure?: number; readonly contrast?: number; readonly saturation?: number; readonly temperature?: number; readonly tint?: number }
@@ -104,6 +106,7 @@ export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "blackAndWhite" }
   | { readonly type: "vignette"; readonly amount: number }
   | { readonly type: "antiFlicker"; readonly amount: number }
+  | { readonly type: "pathMask"; readonly points: readonly MaskPoint[]; readonly feather?: number; readonly expansion?: number; readonly invert?: number }
   | { readonly type: "mask"; readonly centerX?: number; readonly centerY?: number; readonly width?: number; readonly height?: number; readonly roundness?: number; readonly feather?: number; readonly invert?: number }
   | { readonly type: "colourMatch"; readonly gain?: readonly [number, number, number]; readonly offset?: readonly [number, number, number] }
   | { readonly type: "hslSecondary"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly hue?: number; readonly saturation?: number; readonly brightness?: number }

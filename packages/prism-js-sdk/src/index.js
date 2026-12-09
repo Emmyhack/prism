@@ -116,6 +116,7 @@ const VIDEO_EFFECTS = {
   vignette: { amount: [0, 1] },
   antiFlicker: { amount: [0, 1] },
   mask: { centerX: [0, 1], centerY: [0, 1], width: [0, 2], height: [0, 2], roundness: [0, 1], feather: [0, 1], invert: [0, 1] },
+  pathMask: { feather: [0, 0.5], expansion: [-0.5, 0.5], invert: [0, 1] },
   tone: { highlights: [-1, 1], shadows: [-1, 1], whites: [-1, 1], blacks: [-1, 1] },
   shapedVignette: { amount: [0, 1], midpoint: [0, 1], roundness: [0, 1], feather: [0, 1] },
   hslSecondary: { keyHue: [0, 360], keySaturation: [0, 1], keyLightness: [0, 1], range: [0.01, 1], softness: [0, 1], hue: [-180, 180], saturation: [-1, 1], brightness: [-1, 1] },
@@ -203,6 +204,17 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
     }
     return effect;
   }
+  if (type === "pathMask") {
+    if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
+    const { points, ...rest } = settings;
+    const effect = { type, enabled, points: pathMaskPoints(points) };
+    for (const name of Object.keys(rest)) {
+      if (!Object.hasOwn(ranges, name)) throw new TypeError(`pathMask has no setting ${JSON.stringify(name)}`);
+      const [low, high] = ranges[name];
+      effect[name] = checkedNumber(rest[name], low, high, `pathMask ${name}`);
+    }
+    return effect;
+  }
   if (type === "lut") {
     const keys = Object.keys(settings);
     if (!keys.every((key) => key === "lutId" || key === "intensity") || typeof settings.lutId !== "string" || settings.lutId === "") {
@@ -229,6 +241,27 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
     effect[name] = value;
   }
   return effect;
+}
+
+/** A path mask's 3 to 16 points: `x` and `y` from -1 to 2 (picture fractions),
+ * and optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2. */
+function pathMaskPoints(points) {
+  if (!Array.isArray(points) || points.length < 3 || points.length > 16) {
+    throw new TypeError("pathMask needs 3 to 16 points");
+  }
+  return points.map((point) => {
+    if (point === null || typeof point !== "object") throw new TypeError("each pathMask point is an object with x and y");
+    for (const name of Object.keys(point)) {
+      if (!["x", "y", "inX", "inY", "outX", "outY"].includes(name)) throw new TypeError(`pathMask points have no ${JSON.stringify(name)}`);
+    }
+    if (!Object.hasOwn(point, "x") || !Object.hasOwn(point, "y")) throw new TypeError("each pathMask point needs x and y");
+    const checked = {};
+    for (const [name, value] of Object.entries(point)) {
+      const [low, high] = name === "x" || name === "y" ? [-1, 2] : [-2, 2];
+      checked[name] = checkedNumber(value, low, high, `pathMask point ${name}`);
+    }
+    return checked;
+  });
 }
 
 /** Lists a LUT file (.cube or .3dl) under `id` for lut effects; add it in the

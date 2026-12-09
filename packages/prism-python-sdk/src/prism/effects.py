@@ -19,6 +19,7 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "blackAndWhite": {},
     "vignette": {"amount": (0.0, 1.0)},
     "antiFlicker": {"amount": (0.0, 1.0)},
+    "pathMask": {"feather": (0.0, 0.5), "expansion": (-0.5, 0.5), "invert": (0.0, 1.0)},
     "mask": {"centerX": (0.0, 1.0), "centerY": (0.0, 1.0), "width": (0.0, 2.0), "height": (0.0, 2.0), "roundness": (0.0, 1.0), "feather": (0.0, 1.0), "invert": (0.0, 1.0)},
     "tone": {"highlights": (-1.0, 1.0), "shadows": (-1.0, 1.0), "whites": (-1.0, 1.0), "blacks": (-1.0, 1.0)},
     "shapedVignette": {"amount": (0.0, 1.0), "midpoint": (0.0, 1.0), "roundness": (0.0, 1.0), "feather": (0.0, 1.0)},
@@ -126,6 +127,14 @@ class VideoEffect:
                         raise ValueError(f"colourMatch {name} needs red, green and blue values")
                     effect[name] = [_number(part, low, high, f"colourMatch {name}") for part in value]
             return effect
+        if self.type == "pathMask":
+            settings = dict(self.settings)
+            effect = {"type": "pathMask", "enabled": self.enabled, "points": _path_points(settings.pop("points", None))}
+            for name, value in settings.items():
+                if name not in ranges:
+                    raise ValueError(f"pathMask has no setting {name!r}")
+                effect[name] = _number(value, *ranges[name], f"pathMask {name}")
+            return effect
         if self.type == "hueSaturation":
             return {"type": self.type, "enabled": self.enabled, **_hue_ranges(self.settings)}
         if self.type in ("colorWheels", "curves"):
@@ -145,6 +154,25 @@ class VideoEffect:
                 raise ValueError(f"{self.type} {name} must be from {low:g} to {high:g}")
             values[name] = float(value)
         return {"type": self.type, "enabled": self.enabled, **values}
+
+
+def _path_points(points: Any) -> list[dict[str, float]]:
+    """A path mask's 3 to 16 points: `x` and `y` from -1 to 2 (picture
+    fractions), and optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2."""
+    if not isinstance(points, (list, tuple)) or not 3 <= len(points) <= 16:
+        raise ValueError("pathMask needs 3 to 16 points")
+    checked = []
+    for point in points:
+        if not isinstance(point, dict) or "x" not in point or "y" not in point:
+            raise ValueError("each pathMask point needs 'x' and 'y'")
+        unknown = sorted(set(point) - {"x", "y", "inX", "inY", "outX", "outY"})
+        if unknown:
+            raise ValueError(f"pathMask points have no {unknown[0]!r}")
+        checked.append({
+            name: _number(value, *((-1.0, 2.0) if name in ("x", "y") else (-2.0, 2.0)), f"pathMask point {name}")
+            for name, value in point.items()
+        })
+    return checked
 
 
 @dataclass(frozen=True)
