@@ -34,6 +34,23 @@ pub(in crate::native_ui) fn exercise(
     };
     let controls = |ui: &PrismStudio| ui.get_sound_controls().iter().collect::<Vec<f32>>();
     let depth = runtime.undo.borrow().len();
+    // Undo in the test before this one may have cleared the selection.
+    let index = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| {
+            project
+                .sequences
+                .values()
+                .next()?
+                .tracks
+                .iter()
+                .flat_map(|track| &track.clips)
+                .position(|clip| clip.id == clip_id)
+        })
+        .ok_or("the audio clip is not on the timeline")?;
+    ui.set_selected_clip_index(i32::try_from(index)?);
     runtime.update_inspector(ui);
     assert!(ui.get_sound_clip());
     assert_eq!(ui.get_sound_type().as_str(), "");
