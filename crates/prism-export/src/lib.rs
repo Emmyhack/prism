@@ -11,7 +11,9 @@ mod mix_export;
 mod queue;
 pub use queue::{ExportJob, ExportJobId, ExportJobState, ExportQueue, ExportQueueError};
 mod retime;
-pub use mix_export::render_sequence_audio;
+mod transcription;
+pub use mix_export::{render_sequence_audio, render_sequence_speech_wav};
+pub use transcription::SequenceTranscriber;
 mod sequence_export;
 
 pub use captions::{
@@ -83,6 +85,12 @@ impl ExportCancellation {
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
+    }
+
+    /// The shared flag, for tools that poll one directly.
+    #[must_use]
+    pub fn flag(&self) -> &AtomicBool {
+        &self.cancelled
     }
 }
 
@@ -377,6 +385,9 @@ pub enum ExportError {
     /// Shared mix rendering or source audio decoding failed.
     #[error("export audio could not be rendered: {0}")]
     AudioDecode(String),
+    /// Speech recognition failed.
+    #[error("transcription failed: {0}")]
+    Transcription(String),
     /// An audible clip's media has no audio stream.
     #[error("export audio source has no audio stream: {0}")]
     MissingAudioStream(PathBuf),

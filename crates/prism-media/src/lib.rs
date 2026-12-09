@@ -133,6 +133,12 @@ pub enum MediaError {
         /// What `FFmpeg` or the file system reported.
         stderr: String,
     },
+    /// Speech recognition failed.
+    #[error("transcription failed: {message}")]
+    Transcription {
+        /// What whisper.cpp or the file system reported.
+        message: String,
+    },
     /// Proxy generation was cancelled.
     #[error("proxy generation cancelled")]
     ProxyCancelled,
@@ -223,6 +229,7 @@ mod h264;
 mod probe;
 mod proxy;
 mod reverse;
+mod speech;
 
 pub use catalog::{
     AudioMetadata, FrameRateEvidence, MediaArtifactError, MediaArtifactKind, MediaArtifactWorker,
@@ -240,6 +247,7 @@ pub use proxy::{
     ProxyStatus, proxy_status, select_media_source,
 };
 pub use reverse::{FfmpegReverseRenderer, ReverseRequest};
+pub use speech::{MAX_TRANSCRIPT_BYTES, SpeechActivity, WhisperTranscriber};
 
 use probe::checked_rgba_length;
 

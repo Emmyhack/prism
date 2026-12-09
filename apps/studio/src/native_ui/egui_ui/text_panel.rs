@@ -75,7 +75,24 @@ impl Studio {
             footer.top() - 0.5,
             Stroke::new(1.0, theme::DIVIDER),
         );
-        if footer.width() >= 360.0 {
+        // Right to left: Import, Mark Range, Transcribe; Import's label
+        // shortens and the count hides when the panel is narrow.
+        let wide = footer.width() >= 360.0;
+        let (import_label, import_width) = if wide {
+            ("Import Transcript…", 136.0)
+        } else {
+            ("Import…", 72.0)
+        };
+        let slot = |right: f32, width: f32| {
+            Rect::from_min_max(
+                pos2(right - width, footer.center().y - 13.0),
+                pos2(right, footer.center().y + 13.0),
+            )
+        };
+        let bounds = slot(footer.right() - 4.0, import_width);
+        let mark_bounds = slot(bounds.left() - 4.0, 94.0);
+        let transcribe_bounds = slot(mark_bounds.left() - 4.0, 90.0);
+        if transcribe_bounds.left() - footer.left() >= 160.0 {
             let items = self.ui.get_text_items();
             let titles = items
                 .iter()
@@ -89,11 +106,7 @@ impl Studio {
                 theme::TEXT_DIM,
             );
         }
-        let bounds = Rect::from_center_size(
-            pos2(footer.right() - 72.0, footer.center().y),
-            vec2(136.0, 26.0),
-        );
-        let import = Action::new("Import Transcript…")
+        let import = Action::new(import_label)
             .enabled(self.ui.get_has_project())
             .hint("Import a timed WebVTT or SRT file and replace the sequence captions")
             .show_at(ui, &self.icons, bounds);
@@ -101,10 +114,6 @@ impl Studio {
         {
             self.probe.borrow_mut().text_import = Some(import.rect);
         }
-        let mark_bounds = Rect::from_min_size(
-            pos2(bounds.left() - 98.0, bounds.top()),
-            vec2(94.0, bounds.height()),
-        );
         let mark = Action::new("Mark Range")
             .enabled(self.ui.get_selected_text() >= 0)
             .hint("Set sequence In and Out to the selected caption or title")
@@ -116,6 +125,13 @@ impl Studio {
         if mark.clicked() {
             self.ui.invoke_command_invoked("text.mark_range".into());
         }
+        let transcribe = self.transcribe_button(ui, transcribe_bounds);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().text_transcribe = Some(transcribe.rect);
+        }
+        #[cfg(not(test))]
+        let _ = transcribe;
         if import.clicked() {
             self.ui
                 .invoke_command_invoked("caption.import_captions".into());

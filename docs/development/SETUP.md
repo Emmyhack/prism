@@ -21,6 +21,18 @@ through the system device with `cpal` (on Linux this needs ALSA development
 headers, for example `libasound2-dev`); set `PRISM_AUDIO_OUTPUT=simulated` to
 play silently on a simulated device instead.
 
+Transcribe (Text and Captions panels) runs whisper.cpp's `whisper-cli` on
+this machine. Studio finds it through `PRISM_WHISPER`, beside the executable or
+in the macOS bundle like the media tools, then `/opt/homebrew/bin` and
+`/usr/local/bin`, then `PATH`. On macOS, `brew install whisper-cpp` installs
+it. Recognition needs a ggml model file chosen in Studio on first use, or set
+with `PRISM_WHISPER_MODEL`. Models are published by the whisper.cpp project,
+for example `ggml-base.bin` (multilingual) or `ggml-base.en.bin` (English).
+Prism never downloads a model itself. The real-media test
+`crates/prism-export/tests/transcription.rs` runs when `PRISM_WHISPER` and
+`PRISM_WHISPER_MODEL` are set and the macOS `say` command can speak its test
+sentence; otherwise it reports that it skipped.
+
 Run `scripts/package-macos.sh`, `scripts/package-linux.sh`, or
 `scripts/package-windows.ps1` for a platform-native portable release archive.
 Every package includes Studio, the CLI, branding, dependency metadata, and

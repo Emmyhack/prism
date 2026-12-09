@@ -47,6 +47,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(super) text_import: Option<Rect>,
     #[cfg(test)]
+    pub(super) text_transcribe: Option<Rect>,
+    #[cfg(test)]
     pub(super) text_mark_range: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_apply: Option<Rect>,

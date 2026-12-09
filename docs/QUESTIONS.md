@@ -952,9 +952,8 @@ options weighed beforehand.
   alignment and background are view settings that apply to preview and
   burn-in alike.
 - **Transcripts.** Text panel transcript import reads timed WebVTT or SRT
-  into editable captions. There is no speech recognition: producing a
-  transcript from audio is still open, waiting on the choice between a
-  local model and a cloud service.
+  into editable captions. Speech recognition is local (see
+  "Transcription").
 - **Graphics templates.** Built-in Name and Role and Location templates
   scale to the sequence canvas; saved templates are versioned files of at
   most 256 KB holding one title's text, appearance and duration.
@@ -1121,3 +1120,33 @@ panel checklist:
 - **Open:** whether opacity applies before or after the blend (planned:
   the clip's opacity scales the blended result, as in the CPU compositor),
   and whether titles get blend modes too.
+
+## Transcription
+
+Decided 2026-12-08; the user left the choice to me ("make the best choice
+for me"):
+
+- **Local, not cloud.** Speech is recognised on this computer by whisper.cpp
+  (MIT-licensed), run as a separate `whisper-cli` executable as Prism runs
+  FFmpeg. Media never leaves the machine. There is no account, key or
+  per-minute cost, and it works offline. Accuracy depends on the model the
+  user picks: larger models are slower and more accurate.
+- **The model is the user's choice.** Studio asks for a ggml model file on
+  the first Transcribe and remembers it (`speech-model.txt` beside the
+  recent-projects list). Right-click Transcribe to change it.
+  `PRISM_WHISPER_MODEL` overrides it. Prism downloads nothing on its own;
+  an in-app download, if wanted, would be a separate, explicit action.
+- **What is transcribed.** The sequence's audible mix, exactly as export
+  would render it (mutes, solos, gain and effects), downmixed to 16 kHz
+  mono. Cue times are therefore sequence times.
+- **Cue placement.** whisper.cpp starts a cue at the start of the audio it
+  was given even when the words come later. Prism trims each cue to the
+  sound inside it (10 ms frames above -42 dBFS, padded by 0.15 s) and drops
+  markers such as `[BLANK_AUDIO]`. A real test checks that speech starting
+  2 s in gets a cue at about 2 s.
+- **Result.** The cues replace the sequence's captions in one undoable step,
+  like importing an SRT. Language is detected automatically.
+- **Open:** a word-level transcript view that edits the timeline, speaker
+  labels, choosing the language, transcribing one clip or a source file
+  rather than the sequence, and packaging `whisper-cli` with Prism (it
+  needs the same audit as FFmpeg).
