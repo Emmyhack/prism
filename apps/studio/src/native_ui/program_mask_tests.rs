@@ -213,6 +213,65 @@ pub(super) fn exercise_path(
     Ok(())
 }
 
+/// With Scale ticked, Track Forward keyframes the Mask's size as well as
+/// its centre, as one undo; the toggle is left unticked. The mask is first
+/// narrowed onto the fixture's diagonal band, so both tracked points sit on
+/// detail rather than flat colour bars.
+fn track_size(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+    (clip_id, masked): (ClipId, i32),
+    depth: usize,
+) -> TestResult {
+    let sized = |runtime: &super::NativeExportRuntime| {
+        runtime.project.borrow().as_ref().map_or(0, |project| {
+            project
+                .clip_keyframes(clip_id)
+                .iter()
+                .filter(|keyframe| {
+                    matches!(
+                        keyframe.property,
+                        prism_project::AnimatedProperty::Effect { setting: 2 | 3, .. }
+                    )
+                })
+                .count()
+        })
+    };
+    let target = runtime.mask_target(ui).ok_or("no mask")?;
+    runtime.save_mask_values(
+        ui,
+        (target.clip, target.effect),
+        |shown| {
+            let mut values = shown.to_vec();
+            values[..4].copy_from_slice(&[0.5, 0.461, 0.16, 0.16]);
+            values
+        },
+        "Adjust mask",
+    )?;
+    let toggle = draw_until(ui, runtime, window, |probe| probe.program_mask_track_whole)?;
+    window.click(toggle.center())?;
+    let button = draw_until(ui, runtime, window, |probe| probe.program_mask_track)?;
+    window.click(button.center())?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while runtime.mask_tracking_progress().is_some() && std::time::Instant::now() < deadline {
+        runtime.poll(ui);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let feedback = ui.get_feedback();
+    assert!(feedback.starts_with("Mask tracked"), "{feedback}");
+    assert!(sized(runtime) >= 4, "width and height are keyframed");
+    assert_eq!(runtime.undo.borrow().len(), depth + 2, "one undo");
+    runtime.apply_history(ui, false)?;
+    assert_eq!(sized(runtime), 0);
+    runtime.apply_history(ui, false)?;
+    // Undo clears the selection; the toggle shows for the selected clip.
+    ui.set_selected_clip_index(masked);
+    let toggle = draw_until(ui, runtime, window, |probe| probe.program_mask_track_whole)?;
+    window.click(toggle.center())?;
+    Ok(())
+}
+
 /// Track Forward on a mask keyframes its centre from the playhead as one
 /// undoable edit.
 pub(super) fn exercise_track(
@@ -308,6 +367,8 @@ pub(super) fn exercise_track(
     );
     runtime.apply_history(ui, false)?;
     assert_eq!(keyed(runtime), 0);
+    ui.set_selected_clip_index(masked);
+    track_size(ui, runtime, window, (clip_id, masked), depth)?;
     runtime.apply_history(ui, false)?;
     assert_eq!(mask_width(runtime, clip_id), None);
     ui.set_selected_clip_index(selected);
