@@ -76,7 +76,11 @@ impl Studio {
     pub(super) fn captions_list(&self, ui: &mut Ui, body: Rect) {
         let captions = self.ui.get_captions();
         let selected = self.ui.get_selected_caption();
-        let summary = if captions.row_count() == 1 {
+        // The footer's buttons need about 260 points; the count goes when
+        // they would run into it.
+        let summary = if body.width() < 340.0 {
+            String::new()
+        } else if captions.row_count() == 1 {
             "1 caption".to_owned()
         } else {
             format!("{} captions", captions.row_count())
@@ -94,13 +98,19 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if captions.row_count() == 0 {
                     let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+                        ui.allocate_exact_size(vec2(ui.available_width(), 160.0), Sense::hover());
+                    let text = Rect::from_min_size(rect.min, vec2(rect.width(), 120.0));
                     empty_state(
                         ui,
-                        rect,
+                        text,
                         "No captions",
-                        "Add one at the playhead, or import an SRT file.",
+                        "Add one, import an SRT file, or transcribe.",
                     );
+                    let button = Rect::from_center_size(
+                        pos2(rect.center().x, text.bottom() + 8.0),
+                        vec2(104.0, 28.0),
+                    );
+                    self.transcribe_button(ui, button);
                 }
                 for (index, caption) in captions.iter().enumerate() {
                     let index = i32::try_from(index).unwrap_or(-1);
