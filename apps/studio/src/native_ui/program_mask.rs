@@ -223,13 +223,17 @@ fn find_clip(project: &Project, reference: ClipRef) -> Option<&Clip> {
 }
 
 /// The mask to show: the effect selected in Effect Controls when it is an
-/// enabled Mask, otherwise the clip's first enabled Mask.
+/// enabled Mask or Path Mask, otherwise the clip's first enabled one.
 fn pick_mask(project: &Project, clip: &Clip, selected: i32) -> Option<usize> {
     let effects = project.clip_effects(clip.id);
     let usable = |index: &usize| {
-        effects
-            .get(*index)
-            .is_some_and(|effect| effect.enabled && shape_of(&effect.kind).is_some())
+        effects.get(*index).is_some_and(|effect| {
+            effect.enabled
+                && matches!(
+                    effect.kind,
+                    VideoEffectKind::Mask { .. } | VideoEffectKind::PathMask { .. }
+                )
+        })
     };
     usize::try_from(selected)
         .ok()
@@ -237,11 +241,42 @@ fn pick_mask(project: &Project, clip: &Clip, selected: i32) -> Option<usize> {
         .or_else(|| (0..effects.len()).find(usable))
 }
 
+/// The selected clip's mask effect at the playhead, of either kind.
+pub(super) struct MaskTarget {
+    pub(super) clip: ClipRef,
+    /// The mask's place in the clip's effect stack.
+    pub(super) effect: usize,
+    /// The effect with keyframes evaluated at the playhead.
+    pub(super) kind: VideoEffectKind,
+    /// The effect's settings that have keyframes, by index.
+    pub(super) keyed: Vec<usize>,
+    pub(super) map: PictureMap,
+}
+
 impl NativeExportRuntime {
-    /// The selected video clip's mask, when the paused playhead is on the
+    /// The selected video clip's Mask, when the paused playhead is on the
     /// clip and its frame size is known; the size of a new file is looked
     /// up in the background, so this is `None` until then.
     pub(super) fn program_mask(&self, ui: &PrismStudio) -> Option<MaskOverlay> {
+        let target = self.mask_target(ui)?;
+        let (shape, roundness, feather) = shape_of(&target.kind)?;
+        Some(MaskOverlay {
+            clip: target.clip,
+            effect: target.effect,
+            shape,
+            roundness,
+            feather,
+            map: target.map,
+            keyframed: target
+                .keyed
+                .iter()
+                .any(|setting| SHAPE_SETTINGS.contains(setting)),
+        })
+    }
+
+    /// The selected video clip's mask effect of either kind, under the same
+    /// conditions as [`Self::program_mask`].
+    pub(super) fn mask_target(&self, ui: &PrismStudio) -> Option<MaskTarget> {
         if self.playing.get() {
             return None;
         }
@@ -258,27 +293,33 @@ impl NativeExportRuntime {
         }
         let local_time = time.checked_sub(clip.timeline_start).ok()?;
         let effect = pick_mask(project, clip, ui.get_selected_effect())?;
-        let evaluated = project.evaluate_clip_effects(clip, local_time);
-        let (shape, roundness, feather) = shape_of(&evaluated.get(effect)?.kind)?;
+        let kind = project
+            .evaluate_clip_effects(clip, local_time)
+            .get(effect)?
+            .kind;
         let position = u8::try_from(effect).ok()?;
-        let keyframed = project.clip_keyframes(clip.id).iter().any(|keyframe| {
-            matches!(keyframe.property, AnimatedProperty::Effect { effect, setting }
-                if effect == position && SHAPE_SETTINGS.contains(&usize::from(setting)))
-        });
+        let keyed = project
+            .clip_keyframes(clip.id)
+            .iter()
+            .filter_map(|keyframe| match keyframe.property {
+                AnimatedProperty::Effect { effect, setting } if effect == position => {
+                    Some(usize::from(setting))
+                }
+                _ => None,
+            })
+            .collect();
         let asset = project.media.get(&clip.media_id)?;
         let map = PictureMap::new(
             self.frame_size(project, asset)?,
             project.sequence_canvas(sequence_id)?,
             project.evaluate_clip_transform(clip, local_time),
         )?;
-        Some(MaskOverlay {
+        Some(MaskTarget {
             clip: reference,
             effect,
-            shape,
-            roundness,
-            feather,
+            kind,
+            keyed,
             map,
-            keyframed,
         })
     }
 

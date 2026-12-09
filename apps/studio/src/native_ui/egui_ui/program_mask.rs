@@ -2,7 +2,7 @@
 //! to move it and size it (`crate::native_ui::program_mask`).
 
 use super::{Studio, theme};
-use crate::native_ui::program_mask::{MaskOverlay, MaskShape, outline};
+use crate::native_ui::program_mask::{MaskOverlay, MaskShape, PictureMap, outline};
 use egui::{Align2, CursorIcon, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 /// Handles as steps of the half size from the centre: the centre moves the
@@ -54,9 +54,9 @@ impl MaskDrag {
 
 /// Screen point for picture point `point`, with `picture` the picture's
 /// onscreen bounds.
-fn on_screen(overlay: &MaskOverlay, picture: Rect, point: (f64, f64)) -> Pos2 {
-    let (x, y) = overlay.map.to_canvas(point.0, point.1);
-    let (width, height) = overlay.map.canvas();
+pub(super) fn on_screen(map: PictureMap, picture: Rect, point: (f64, f64)) -> Pos2 {
+    let (x, y) = map.to_canvas(point.0, point.1);
+    let (width, height) = map.canvas();
     #[allow(clippy::cast_possible_truncation)]
     pos2(
         picture.left() + (x / width) as f32 * picture.width(),
@@ -65,12 +65,12 @@ fn on_screen(overlay: &MaskOverlay, picture: Rect, point: (f64, f64)) -> Pos2 {
 }
 
 /// Picture point under screen point `point`.
-fn in_picture(overlay: &MaskOverlay, picture: Rect, point: Pos2) -> Option<(f64, f64)> {
+pub(super) fn in_picture(map: PictureMap, picture: Rect, point: Pos2) -> Option<(f64, f64)> {
     if picture.width() <= 0.0 || picture.height() <= 0.0 {
         return None;
     }
-    let (width, height) = overlay.map.canvas();
-    overlay.map.to_picture(
+    let (width, height) = map.canvas();
+    map.to_picture(
         f64::from((point.x - picture.left()) / picture.width()) * width,
         f64::from((point.y - picture.top()) / picture.height()) * height,
     )
@@ -107,13 +107,13 @@ impl Studio {
         let drag: Option<MaskDrag> = ui.data(|data| data.get_temp(MaskDrag::id()));
         let latest = ui.ctx().pointer_latest_pos();
         let shape = drag
-            .zip(latest.and_then(|point| in_picture(&overlay, picture, point)))
+            .zip(latest.and_then(|point| in_picture(overlay.map, picture, point)))
             .map_or(overlay.shape, |(drag, to)| drag.shape(to));
         let painter = ui.painter().with_clip_rect(well);
         let edge = |size: f32| -> Vec<Pos2> {
             outline(shape, overlay.roundness, size)
                 .into_iter()
-                .map(|point| on_screen(&overlay, picture, point))
+                .map(|point| on_screen(overlay.map, picture, point))
                 .collect()
         };
         let colour = if overlay.keyframed {
@@ -155,7 +155,7 @@ impl Studio {
     ) {
         let painter = ui.painter();
         for handle in HANDLES {
-            let centre = on_screen(overlay, picture, handle_point(shape, handle));
+            let centre = on_screen(overlay.map, picture, handle_point(shape, handle));
             let rect = Rect::from_center_size(centre, vec2(12.0, 12.0));
             self.probe.borrow_mut().program_mask_handles.push(rect);
             let response = ui
@@ -164,7 +164,7 @@ impl Studio {
             if response.drag_started()
                 && let Some(press) = response
                     .interact_pointer_pos()
-                    .and_then(|point| in_picture(overlay, picture, point))
+                    .and_then(|point| in_picture(overlay.map, picture, point))
             {
                 let start = MaskDrag {
                     handle,

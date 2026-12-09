@@ -67,6 +67,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_title_apply: Option<Rect>,
     /// The mask handles: the centre, then the sides and corners.
     pub(in crate::native_ui) program_mask_handles: Vec<Rect>,
+    /// The path mask's points, in order.
+    pub(in crate::native_ui) program_path_points: Vec<Rect>,
+    /// The path mask's bezier handles that are not at their point.
+    pub(in crate::native_ui) program_path_handles: Vec<Rect>,
+    /// The place on the path's edge offered for a new point.
+    pub(in crate::native_ui) program_path_add: Option<Rect>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]

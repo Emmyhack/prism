@@ -1,25 +1,47 @@
 //! Masks on the Program monitor: dragging a handle of the selected clip's
-//! mask saves one undoable change to its size.
+//! mask saves one undoable change to its size, and a path mask's points can
+//! be moved, added and removed there.
 
 use super::effects_ui::{first_sequence, is_video, set};
 use super::selection;
-use prism_project::{VideoEffect, VideoEffectKind};
+use prism_core::ClipId;
+use prism_project::{MaskPoint, VideoEffect, VideoEffectKind};
 use std::time::Duration;
 
-/// The width of `clip`'s last effect, if that is a mask.
-fn mask_width(runtime: &super::NativeExportRuntime, clip: prism_core::ClipId) -> Option<f32> {
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// `clip`'s last effect, if it is one.
+fn last_effect(runtime: &super::NativeExportRuntime, clip: ClipId) -> Option<VideoEffectKind> {
     let project = runtime.project.borrow();
-    match project.as_ref()?.clip_effects(clip).last()?.kind {
+    Some(project.as_ref()?.clip_effects(clip).last()?.kind)
+}
+
+/// The width of `clip`'s last effect, if that is a mask.
+fn mask_width(runtime: &super::NativeExportRuntime, clip: ClipId) -> Option<f32> {
+    match last_effect(runtime, clip)? {
         VideoEffectKind::Mask { width, .. } => Some(width),
         _ => None,
     }
 }
 
-pub(super) fn exercise(
+/// The points of `clip`'s last effect, if that is a path mask.
+fn path_points(runtime: &super::NativeExportRuntime, clip: ClipId) -> Option<Vec<MaskPoint>> {
+    match last_effect(runtime, clip)? {
+        VideoEffectKind::PathMask { points, count, .. } => {
+            Some(points[..usize::from(count)].to_vec())
+        }
+        _ => None,
+    }
+}
+
+/// Selects the first video clip, puts the browser's `kind` of mask at the
+/// end of its stack and parks the playhead on it; the clip, with the
+/// selection and playhead to restore.
+fn add_mask(
     ui: &super::PrismStudio,
     runtime: &super::NativeExportRuntime,
-    window: &super::egui_ui::test_window::TestWindow,
-) -> Result<(), Box<dyn std::error::Error>> {
+    kind: impl Fn(&VideoEffectKind) -> bool,
+) -> TestResult<(ClipId, i32, prism_timeline::RationalTime)> {
     let (selected, playhead) = (ui.get_selected_clip_index(), runtime.playhead.get());
     let (index, clip_id, command, start) = {
         let project = runtime.project.borrow();
@@ -41,8 +63,8 @@ pub(super) fn exercise(
             prism_project::VIDEO_EFFECTS
                 .iter()
                 .copied()
-                .find(|kind| matches!(kind, VideoEffectKind::Mask { .. }))
-                .ok_or("no Mask effect")?,
+                .find(|found| kind(found))
+                .ok_or("no such mask")?,
         ));
         (index, clip.clip_id, set(sequence_id, clip, effects), start)
     };
@@ -50,18 +72,39 @@ pub(super) fn exercise(
     ui.set_selected_effect(-1);
     runtime.commit(ui, command, "Apply effect")?;
     runtime.seek_time(ui, start);
-    // The frame decodes, and the clip's frame size is looked up, in the
-    // background.
-    let mut handles = Vec::new();
+    Ok((clip_id, selected, playhead))
+}
+
+/// Draws until `ready` finds the overlay: the frame decodes, and the clip's
+/// frame size is looked up, in the background.
+fn draw_until<T>(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+    ready: impl Fn(&super::egui_ui::probe::LayoutProbe) -> Option<T>,
+) -> TestResult<T> {
     for _ in 0..400 {
         runtime.poll(ui);
         window.draw("PROGRAM_MASK")?;
-        handles = window.probe().program_mask_handles;
-        if !handles.is_empty() {
-            break;
+        if let Some(found) = ready(&window.probe()) {
+            return Ok(found);
         }
         std::thread::sleep(Duration::from_millis(25));
     }
+    Err("the mask overlay never appeared".into())
+}
+
+pub(super) fn exercise(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> TestResult {
+    let (clip_id, selected, playhead) = add_mask(ui, runtime, |kind| {
+        matches!(kind, VideoEffectKind::Mask { .. })
+    })?;
+    let handles = draw_until(ui, runtime, window, |probe| {
+        (!probe.program_mask_handles.is_empty()).then(|| probe.program_mask_handles.clone())
+    })?;
     assert_eq!(handles.len(), 9, "the mask has a centre, sides and corners");
     assert_eq!(mask_width(runtime, clip_id), Some(0.5));
     let depth = runtime.undo.borrow().len();
@@ -77,6 +120,82 @@ pub(super) fn exercise(
     assert_eq!(mask_width(runtime, clip_id), Some(0.5));
     runtime.apply_history(ui, false)?;
     assert_eq!(mask_width(runtime, clip_id), None);
+    ui.set_selected_clip_index(selected);
+    runtime.seek_time(ui, playhead);
+    Ok(())
+}
+
+/// A path mask's point drags, a handle drags, a point is added on the edge
+/// and one removed, each one undo step.
+pub(super) fn exercise_path(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> TestResult {
+    let (clip_id, selected, playhead) = add_mask(ui, runtime, |kind| {
+        matches!(kind, VideoEffectKind::PathMask { .. })
+    })?;
+    let ready = |probe: &super::egui_ui::probe::LayoutProbe| {
+        (!probe.program_path_points.is_empty()).then(|| {
+            (
+                probe.program_path_points.clone(),
+                probe.program_path_handles.clone(),
+            )
+        })
+    };
+    let (points, handles) = draw_until(ui, runtime, window, ready)?;
+    assert_eq!(
+        (points.len(), handles.len()),
+        (4, 8),
+        "a circle of 4 points"
+    );
+    let start = path_points(runtime, clip_id).ok_or("no path mask")?;
+    let depth = runtime.undo.borrow().len();
+    // The right-hand point moves right.
+    let right = points[0].center();
+    window.drag(right, right + egui::vec2(30.0, 0.0))?;
+    let moved = path_points(runtime, clip_id).ok_or("the mask is gone")?;
+    assert!(moved[0].x > start[0].x, "the point moved right");
+    assert!((moved[0].y - start[0].y).abs() < 0.01);
+    assert_eq!(moved[1..], start[1..]);
+    // Its out handle swings; the in handle stays opposite.
+    let (_, handles) = draw_until(ui, runtime, window, ready)?;
+    let out = handles[1].center();
+    window.drag(out, out + egui::vec2(20.0, 0.0))?;
+    let swung = path_points(runtime, clip_id).ok_or("the mask is gone")?;
+    assert!(swung[0].out_x > 0.0 && swung[0].in_x < 0.0);
+    // A click on the edge between the first two points adds a point. The
+    // circle's curve passes through its 45 degree point halfway along.
+    let (points, _) = draw_until(ui, runtime, window, ready)?;
+    let centre = points[0].center().lerp(points[2].center(), 0.5);
+    let reach = egui::vec2(
+        points[0].center().x - centre.x,
+        points[1].center().y - centre.y,
+    );
+    let halfway = centre + reach * std::f32::consts::FRAC_1_SQRT_2;
+    window.frame(vec![egui::Event::PointerMoved(halfway)])?;
+    window.frame(Vec::new())?;
+    let edge = window
+        .probe()
+        .program_path_add
+        .ok_or("no new point offered on the edge")?;
+    window.click(edge.center())?;
+    assert_eq!(path_points(runtime, clip_id).map(|p| p.len()), Some(5));
+    // A right-click removes it again.
+    let (points, _) = draw_until(ui, runtime, window, ready)?;
+    window.right_click(points[1].center())?;
+    assert_eq!(path_points(runtime, clip_id).map(|p| p.len()), Some(4));
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 4,
+        "four edits, four undos"
+    );
+    for _ in 0..4 {
+        runtime.apply_history(ui, false)?;
+    }
+    assert_eq!(path_points(runtime, clip_id), Some(start));
+    runtime.apply_history(ui, false)?;
+    assert_eq!(path_points(runtime, clip_id), None);
     ui.set_selected_clip_index(selected);
     runtime.seek_time(ui, playhead);
     Ok(())
