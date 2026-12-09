@@ -4,6 +4,7 @@
 //! explicitly configured `FFmpeg` executable. Multi-clip timeline rendering,
 //! effects, and production codec distribution remain separate milestones.
 
+mod blend_export;
 mod captions;
 mod codec;
 mod inputs;
@@ -16,6 +17,7 @@ pub use mix_export::{render_sequence_audio, render_sequence_speech_wav};
 pub use transcription::SequenceTranscriber;
 mod sequence_export;
 
+pub use blend_export::SequenceBlendWindow;
 pub use captions::{
     CaptionExport, CaptionSize, CaptionStyle, caption_title, caption_title_with_size,
     caption_title_with_style, sidecar_path,

@@ -159,7 +159,7 @@ Blend modes are exposed through `setClipBlendMode` (`sequenceId`, `trackId`,
 `clipId`, `mode`): `mode` is `normal`, `multiply`, `screen`, `add` or
 `overlay`, and applies to video clips on unlocked tracks. Splits, duplicates
 and pastes keep it; snapshot and clipboard clips report `blendMode` when it is
-not `normal`. Export and Program preview do not apply blend modes yet
+not `normal`. Export applies blend modes; Program preview does not yet
 (`docs/FEATURE_STATUS.md`, "Blend modes"). Python: `SetClipBlendMode` and
 `BLEND_MODES`; JavaScript: `setClipBlendMode` and `BLEND_MODES`; TypeScript:
 `setClipBlendMode` and the `BlendMode` type.
