@@ -1236,8 +1236,38 @@ with bezier points:
 - **When the picture cannot be written** (no space or permission in the
   temporary folder), the mask adds nothing and the clip shows whole. There
   is no channel yet to report this from the filter compiler.
-- **Open:** drawing and moving points on the Program monitor (step 3), and
-  tracking.
+- **Open:** tracking.
+
+### Masks, step 3: path points on the monitor
+
+Resolved 2026-12-09:
+
+- **Same conditions as Mask.** With playback paused on the selected video
+  clip, the Program monitor draws its Path Mask when that is the effect
+  selected in Effect Controls, or the clip's first enabled mask of either
+  kind. The outline uses the same picture mapping as Mask, so it lands where
+  the render cuts.
+- **What you can do.** Drag a point (its handles move with it). Drag a
+  handle: the opposite handle turns to stay in line and keeps its own
+  length, so a smooth point stays smooth. A corner's zero-length handle
+  stays zero. Click the edge where a ring appears under the pointer to add
+  a point there. The curve is split at that place (de Casteljau), so the
+  shape does not change. Double-click a point to turn a corner smooth
+  (handles along the line between its neighbours, a third of the way to
+  each) or a smooth point back to a corner. Right-click a point to remove
+  it; a path keeps at least 3 points and at most 16. A line of help under
+  the picture says all this.
+- **One edit, one undo.** A drag is saved when the pointer is released;
+  each add, remove and corner change is saved at once. Each goes through
+  `SetClipEffects`, as Effect Controls does, named "Move mask point",
+  "Adjust mask handle", "Add mask point", "Remove mask point" or "Change
+  mask point".
+- **Keyframed points are shown, not edited**, as for Mask: when any point
+  number is keyframed the path is drawn grey with a note to use Effect
+  Controls.
+- **Not built:** drawing a new path point by point (start from the circle
+  and reshape it), moving several points at once, and dragging a handle
+  out of a corner (double-click it smooth first).
 
 ## Sound panel
 
