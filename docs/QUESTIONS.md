@@ -1297,7 +1297,6 @@ for me"):
   rather than the sequence, and packaging `whisper-cli` with Prism (it
   needs the same audit as FFmpeg).
 
-<<<<<<< HEAD
 ## Capture and Review panels
 
 Decided 2026-12-09 by the user: Prism does not build Capture or Review.
@@ -1306,7 +1305,7 @@ media comes in through Import. Review would need a server to gather
 reviewers' comments, which conflicts with Prism keeping projects local.
 Sequence markers with comments remain the way to note changes on a
 timeline. The panel checklist is complete without them.
-=======
+
 ## Nested sequences
 
 Resolved 2026-12-09; the user chose to finish the sequence work with
@@ -1334,4 +1333,3 @@ duplicating and nesting:
   scripting. Step 2 is export and the Program monitor. Step 3 is Studio:
   Sequence › Nest, dragging a sequence into another, and opening a nest's
   sequence from its clip.
->>>>>>> origin/sequence-duplicate
