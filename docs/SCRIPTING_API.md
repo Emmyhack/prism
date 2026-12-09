@@ -270,6 +270,14 @@ optional positive-width stroke, optional background, and exact rational start
 and duration. SDK validation provides early feedback; the command engine remains
 the authoritative validation and undo boundary.
 
+Sequences are renamed with `renameSequence` (`sequenceId`, a non-empty
+`name`) and removed with `deleteSequence` (`sequenceId`). Deleting removes the
+sequence's tracks (locked ones too), clips, markers, titles, captions, frame
+rate, frame size and master gain, and everything stored for its clips and
+tracks; imported media stays. Both are ordinary undoable transactions. The SDKs
+provide `renameSequence`/`deleteSequence` (JavaScript, TypeScript) and
+`RenameSequence`/`DeleteSequence` (Python).
+
 Sequence output geometry is exposed through `setSequenceCanvas`. Width and
 height are positive integer pixels, persist with the project, and define the
 coordinate space used by transforms, titles, preview, and export. Existing and

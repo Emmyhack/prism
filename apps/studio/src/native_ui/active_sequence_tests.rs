@@ -96,6 +96,50 @@ fn new_sequence_opens_in_its_own_tab() -> TestResult {
     assert_eq!(names(&ui).len(), 1);
     assert_eq!(ui.get_clip_count(), clips);
     window.frame(Vec::new())?;
+
+    // Rename through the dialog.
+    ui.invoke_command_invoked("sequence.new".into());
+    ui.invoke_command_invoked("sequence.rename_open".into());
+    assert_eq!(ui.get_sequence_dialog(), "rename");
+    assert_eq!(ui.get_sequence_dialog_name(), "Sequence 01");
+    window.draw("sequence-rename")?;
+    ui.set_sequence_dialog_name("  ".into());
+    ui.invoke_command_invoked("sequence.rename".into());
+    assert_eq!(ui.get_feedback(), "Name the sequence first");
+    ui.set_sequence_dialog_name("Social cut".into());
+    ui.invoke_command_invoked("sequence.rename".into());
+    assert_eq!(ui.get_sequence_dialog(), "");
+    assert_eq!(ui.get_sequence_name(), "Social cut");
+    assert!(names(&ui).contains(&"Social cut".to_owned()));
+
+    // A saved workspace reopens on the sequence that was open.
+    let view = runtime.capture_project_view(&ui);
+    assert!(view.open_sequence.is_some());
+    let first_tab = names(&ui)
+        .iter()
+        .position(|name| name != "Social cut")
+        .ok_or("tab")?;
+    ui.invoke_command_invoked(format!("sequence.open.{first_tab}").into());
+    assert_eq!(ui.get_clip_count(), clips);
+    runtime.apply_project_view(&ui, view);
+    assert_eq!(ui.get_sequence_name(), "Social cut");
+
+    // Delete asks first, then opens the remaining sequence; undo restores it.
+    ui.invoke_command_invoked("sequence.delete_open".into());
+    assert_eq!(ui.get_sequence_dialog(), "delete");
+    assert!(
+        ui.get_sequence_dialog_detail()
+            .starts_with("Its 2 tracks, 0 clips"),
+        "{}",
+        ui.get_sequence_dialog_detail()
+    );
+    window.draw("sequence-delete")?;
+    ui.invoke_command_invoked("sequence.delete".into());
+    assert_eq!(ui.get_sequence_dialog(), "");
+    assert_eq!(names(&ui).len(), 1);
+    assert_eq!(ui.get_clip_count(), clips);
+    runtime.apply_history(&ui, false)?;
+    assert!(names(&ui).contains(&"Social cut".to_owned()));
     set_active(None);
     let _ = std::fs::remove_file(&path);
     Ok(())

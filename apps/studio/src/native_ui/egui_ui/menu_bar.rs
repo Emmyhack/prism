@@ -225,6 +225,7 @@ impl Studio {
             "Apply Cross Dissolve"
         };
         let open = usize::try_from(self.ui.get_sequence_tab()).ok();
+        let has_sequence = self.ui.get_sequence_tab_names().row_count() > 0;
         let sequences = self
             .ui
             .get_sequence_tab_names()
@@ -241,6 +242,8 @@ impl Studio {
             .collect::<Vec<_>>();
         vec![
             item("New Sequence", project, C("sequence.new")),
+            item("Rename Sequence…", has_sequence, C("sequence.rename_open")),
+            item("Delete Sequence…", has_sequence, C("sequence.delete_open")),
             Entry::Submenu("Open Sequence", sequences),
             S,
             keyed(

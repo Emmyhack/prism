@@ -93,8 +93,14 @@ impl NativeExportRuntime {
         command: &str,
         ui: &PrismStudio,
     ) -> Result<(), String> {
-        if command == "sequence.new" {
-            return self.new_sequence(ui);
+        match command {
+            "sequence.new" => return self.new_sequence(ui),
+            "sequence.rename_open" | "sequence.delete_open" => {
+                return self.open_sequence_dialog(command, ui);
+            }
+            "sequence.rename" => return self.rename_sequence(ui),
+            "sequence.delete" => return self.delete_sequence(ui),
+            _ => {}
         }
         let index = command
             .strip_prefix("sequence.open.")
@@ -156,6 +162,103 @@ impl NativeExportRuntime {
         }
         self.show_open_sequence(ui);
         Ok(())
+    }
+
+    /// Opens the Rename or Delete dialog for the open sequence.
+    fn open_sequence_dialog(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        let project = self.project.borrow();
+        let sequence = project
+            .as_ref()
+            .and_then(ActiveSequence::active_sequence)
+            .ok_or("Open a sequence first")?;
+        let deleting = command == "sequence.delete_open";
+        let detail = if deleting {
+            let clips: usize = sequence.tracks.iter().map(|track| track.clips.len()).sum();
+            format!(
+                "Its {} tracks, {clips} clips, markers, titles and captions go with it. \
+                 Media stays in the project, and Undo brings the sequence back.",
+                sequence.tracks.len()
+            )
+        } else {
+            String::new()
+        };
+        ui.set_sequence_dialog_name(sequence.name.as_str().into());
+        ui.set_sequence_dialog_detail(detail.into());
+        ui.set_sequence_dialog(if deleting { "delete" } else { "rename" }.into());
+        Ok(())
+    }
+
+    /// Renames the open sequence to the dialog's name.
+    fn rename_sequence(&self, ui: &PrismStudio) -> Result<(), String> {
+        let name = ui.get_sequence_dialog_name().trim().to_owned();
+        if name.is_empty() {
+            return Err("Name the sequence first".to_owned());
+        }
+        let sequence_id = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(ActiveSequence::active_sequence_key)
+            .copied()
+            .ok_or("Open a sequence first")?;
+        self.commit_commands(
+            ui,
+            vec![Command::RenameSequence { sequence_id, name }],
+            "Rename sequence",
+        )?;
+        ui.set_sequence_dialog("".into());
+        Ok(())
+    }
+
+    /// Deletes the open sequence and opens the first remaining one.
+    fn delete_sequence(&self, ui: &PrismStudio) -> Result<(), String> {
+        let sequence_id = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(ActiveSequence::active_sequence_key)
+            .copied()
+            .ok_or("Open a sequence first")?;
+        self.commit_commands(
+            ui,
+            vec![Command::DeleteSequence { sequence_id }],
+            "Delete sequence",
+        )?;
+        ui.set_sequence_dialog("".into());
+        set_active(None);
+        self.show_open_sequence(ui);
+        Ok(())
+    }
+
+    /// The open sequence's ID, for saved workspaces.
+    pub(super) fn open_sequence_key(&self) -> Option<String> {
+        self.project
+            .borrow()
+            .as_ref()
+            .and_then(ActiveSequence::active_sequence_key)
+            .map(|id| id.as_uuid().to_string())
+    }
+
+    /// Opens the sequence a saved workspace named, if the project has it.
+    pub(super) fn restore_open_sequence(&self, ui: &PrismStudio, saved: Option<&str>) {
+        let Some(saved) = saved else { return };
+        let found = self.project.borrow().as_ref().and_then(|project| {
+            project
+                .sequences
+                .keys()
+                .find(|id| id.as_uuid().to_string() == saved)
+                .copied()
+        });
+        let current = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(ActiveSequence::active_sequence_key)
+            .copied();
+        if found.is_some() && found != current {
+            set_active(found);
+            self.show_open_sequence(ui);
+        }
     }
 
     /// Shows the open sequence everywhere: stops playback and clears the

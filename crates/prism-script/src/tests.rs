@@ -96,6 +96,36 @@ fn converts_track_reorder_operation() -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[test]
+fn converts_sequence_rename_and_delete() -> Result<(), Box<dyn std::error::Error>> {
+    let id = "00000000-0000-0000-0000-000000000001";
+    let sequence_id = prism_core::SequenceId::from_uuid(Uuid::parse_str(id)?);
+    for (operation, expected) in [
+        (
+            serde_json::json!({"type": "renameSequence", "sequenceId": id, "name": "Cut 2"}),
+            prism_commands::Command::RenameSequence {
+                sequence_id,
+                name: "Cut 2".to_owned(),
+            },
+        ),
+        (
+            serde_json::json!({"type": "deleteSequence", "sequenceId": id}),
+            prism_commands::Command::DeleteSequence { sequence_id },
+        ),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "sequence",
+            "apiVersion": API_VERSION,
+            "operation": operation
+        }))?;
+        assert_eq!(
+            format!("{:?}", request.into_command()?),
+            format!("{expected:?}")
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn converts_track_visibility_and_mute_operations() -> Result<(), Box<dyn std::error::Error>> {
     for operation in [
         serde_json::json!({"type": "setTrackVisible", "sequenceId": "00000000-0000-0000-0000-000000000001", "trackId": "00000000-0000-0000-0000-000000000002", "visible": false}),

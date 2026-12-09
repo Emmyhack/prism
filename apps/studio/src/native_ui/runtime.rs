@@ -556,7 +556,11 @@ impl NativeExportRuntime {
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
             colour if colour.starts_with("colour.") => self.colour_command(colour, ui),
             sound if sound.starts_with("sound.") => self.sound_command(sound, ui),
-            "sequence.new" => self.sequence_tab_command(command, ui),
+            "sequence.new"
+            | "sequence.rename_open"
+            | "sequence.rename"
+            | "sequence.delete_open"
+            | "sequence.delete" => self.sequence_tab_command(command, ui),
             tab if tab.starts_with("sequence.open.") => self.sequence_tab_command(tab, ui),
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),

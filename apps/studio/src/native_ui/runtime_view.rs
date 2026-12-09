@@ -75,12 +75,14 @@ impl NativeExportRuntime {
     pub(super) fn capture_project_view(&self, ui: &PrismStudio) -> ViewPreferences {
         ViewPreferences {
             project_panel: self.project_panel.borrow().clone(),
+            open_sequence: self.open_sequence_key(),
             ..capture_view(ui)
         }
     }
 
     pub(super) fn apply_project_view(&self, ui: &PrismStudio, view: ViewPreferences) {
         apply_view(ui, &view);
+        self.restore_open_sequence(ui, view.open_sequence.as_deref());
         self.project_panel.replace(view.project_panel);
     }
 

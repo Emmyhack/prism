@@ -1,5 +1,6 @@
 //! Windows drawn over the screen: Commands (the action
-//! palette), Clip Speed / Duration and Paste Attributes. Each dims the screen
+//! palette), Clip Speed / Duration, Paste Attributes and Rename or Delete
+//! Sequence. Each dims the screen
 //! behind it; clicking the dimmed area closes it.
 
 use super::widgets::{Action, empty_state, field, text_elided};
@@ -58,7 +59,8 @@ impl Studio {
         let open = self.ui.get_palette_open()
             || self.ui.get_speed_dialog_open()
             || self.ui.get_paste_attributes_open()
-            || self.ui.get_workspace_save_open();
+            || self.ui.get_workspace_save_open()
+            || !self.ui.get_sequence_dialog().is_empty();
         if !open {
             return;
         }
@@ -74,6 +76,8 @@ impl Studio {
                     self.speed_dialog(ui);
                 } else if self.ui.get_workspace_save_open() {
                     self.workspace_save_dialog(ui);
+                } else if !self.ui.get_sequence_dialog().is_empty() {
+                    self.sequence_dialog(ui);
                 } else {
                     self.paste_attributes_dialog(ui);
                 }
@@ -378,6 +382,75 @@ impl Studio {
             self.ui.set_speed_dialog_open(false);
         } else if ok || apply {
             self.ui.invoke_command_invoked("clip.speed_apply".into());
+        }
+    }
+
+    /// Rename Sequence (a name field) or Delete Sequence (a confirmation).
+    fn sequence_dialog(&self, ui: &mut Ui) {
+        let deleting = self.ui.get_sequence_dialog().as_str() == "delete";
+        let title = if deleting {
+            "Delete Sequence"
+        } else {
+            "Rename Sequence"
+        };
+        let close = |studio: &Self| studio.ui.set_sequence_dialog("".into());
+        let Some(inner) = Self::dialog_box(ui, 380.0, if deleting { 170.0 } else { 150.0 }, title)
+        else {
+            close(self);
+            return;
+        };
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            close(self);
+            return;
+        }
+        if deleting {
+            let text = format!(
+                "Delete \u{201c}{}\u{201d}? {}",
+                self.ui.get_sequence_dialog_name(),
+                self.ui.get_sequence_dialog_detail()
+            );
+            let galley = ui
+                .painter()
+                .layout(text, theme::font(12.0), theme::TEXT, inner.width());
+            ui.painter()
+                .galley(pos2(inner.left(), inner.top() + 28.0), galley, theme::TEXT);
+            let (cancel, ok) = self.dialog_buttons(ui, inner, true);
+            if cancel {
+                close(self);
+            } else if ok {
+                self.ui.invoke_command_invoked("sequence.delete".into());
+            }
+            return;
+        }
+        let slot = Rect::from_min_size(
+            pos2(inner.left(), inner.top() + 28.0),
+            vec2(inner.width(), 28.0),
+        );
+        let mut text = self.ui.get_sequence_dialog_name().to_string();
+        let response = field(
+            &mut ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("prism-sequence-name")
+                    .max_rect(slot),
+            ),
+            &self.icons,
+            &mut text,
+            "Sequence name",
+            false,
+            slot.width(),
+        );
+        if ui.ctx().memory(|memory| memory.focused().is_none()) {
+            response.request_focus();
+        }
+        if response.changed() {
+            self.ui.set_sequence_dialog_name(text.as_str().into());
+        }
+        let named = !text.trim().is_empty();
+        let (cancel, ok) = self.dialog_buttons(ui, inner, named);
+        if cancel {
+            close(self);
+        } else if named && (ok || submitted(ui, &response)) {
+            self.ui.invoke_command_invoked("sequence.rename".into());
         }
     }
 
