@@ -100,6 +100,28 @@ impl Project {
             .flatten()
     }
 
+    /// The source speed at clip-local time `local`: the remap's speed there
+    /// (zero inside a freeze), or the clip's constant speed.
+    #[must_use]
+    pub fn clip_speed_at(&self, clip: &Clip, local: RationalTime) -> RationalTime {
+        let Some(points) = self.clip_time_remap(clip.id) else {
+            return clip.speed;
+        };
+        points
+            .windows(2)
+            .find(|pair| local < pair[1].timeline_time)
+            .or_else(|| points.windows(2).last())
+            .and_then(|pair| {
+                let ds = pair[1].source_time.checked_sub(pair[0].source_time).ok()?;
+                let dt = pair[1]
+                    .timeline_time
+                    .checked_sub(pair[0].timeline_time)
+                    .ok()?;
+                RationalTime::from_integer(1).checked_mul_ratio(ds, dt).ok()
+            })
+            .unwrap_or(clip.speed)
+    }
+
     /// Drops remaps of clips that left the timeline, or whose length or
     /// source range changed (a trim, split or speed change), since the
     /// points no longer fit. The command engine calls this before

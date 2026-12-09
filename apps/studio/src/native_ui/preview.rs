@@ -121,16 +121,19 @@ pub(super) fn program_preview_target(
             let asset = project.media.get(&clip.media_id)?;
             let local_time = time.checked_sub(clip.timeline_start).ok()?;
             let hold = project.clip_hold(clip.id);
+            // A remapped clip plays each stretch at its own speed; a freeze
+            // in the remap plays like a frame hold.
+            let speed = project.clip_speed_at(clip, local_time);
             Some(ProgramPreviewTarget {
                 path: media_path(asset),
                 source_time: match hold {
                     Some(frame) => frame,
                     None => clip
                         .source_start
-                        .checked_add(clip.source_span(local_time).ok()?)
+                        .checked_add(project.clip_source_offset(clip, local_time)?)
                         .ok()?,
                 },
-                held: hold.is_some(),
+                held: hold.is_some() || speed.is_zero(),
                 timeline_time: time,
                 static_transform: scale.transform(clip.transform),
                 evaluated_transform: scale
@@ -152,7 +155,7 @@ pub(super) fn program_preview_target(
                     .map(|title| scale.title(title))
                     .collect(),
                 canvas,
-                speed: clip.speed,
+                speed,
                 effects: prism_render::ffmpeg_preview_effect_filters(
                     project.clip_effects(clip.id),
                     scale.effect_scale(),

@@ -11,6 +11,7 @@ mod inputs;
 mod mix_export;
 mod queue;
 pub use queue::{ExportJob, ExportJobId, ExportJobState, ExportQueue, ExportQueueError};
+mod remap_export;
 mod retime;
 mod transcription;
 pub use mix_export::{render_sequence_audio, render_sequence_speech_wav};
@@ -320,9 +321,9 @@ pub enum ExportError {
     /// be represented by the export plan.
     #[error("transition rendering requires validated source handles")]
     TransitionSourceHandlesRequired,
-    /// A visible video clip has a time remap, which export does not render
-    /// yet (`docs/QUESTIONS.md`, "Time remapping").
-    #[error("clip {0:?} has a time remap, which export cannot render yet")]
+    /// The single-track export path, which also ignores holds and effects,
+    /// met a time-remapped clip; the sequence export renders remaps.
+    #[error("clip {0:?} has a time remap, which single-track export cannot render")]
     TimeRemapNotExported(ClipId),
     /// A transition requires media outside an available source range.
     #[error("transition source handle is unavailable for clip {0:?}")]
@@ -359,6 +360,9 @@ pub enum ExportError {
     /// A dissolve touches a held clip, which export does not blend yet.
     #[error("a dissolve touches a held clip; remove the dissolve or the frame hold to export")]
     DissolveOnHeldClip,
+    /// A dissolve touches a remapped clip, which export does not blend yet.
+    #[error("a dissolve touches a time-remapped clip; remove the dissolve or the remap to export")]
+    DissolveOnRemappedClip,
     /// Input source does not exist as a regular file.
     #[error("export source is not a regular file: {0}")]
     InvalidSource(PathBuf),
@@ -437,7 +441,13 @@ pub fn plan_single_video_track(
     if !track.visible {
         return Err(ExportError::TrackHidden);
     }
-    sequence_export::refuse_time_remaps(project, track)?;
+    if let Some(clip) = track
+        .clips
+        .iter()
+        .find(|clip| project.clip_time_remap(clip.id).is_some())
+    {
+        return Err(ExportError::TimeRemapNotExported(clip.id));
+    }
     let clip_ids = track
         .clips
         .iter()
