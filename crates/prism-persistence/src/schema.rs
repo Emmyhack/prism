@@ -143,7 +143,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::blend_modes::TABLE)?;
     connection.execute_batch(super::audio_types::TABLE)?;
     connection.execute_batch(super::time_remap::TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 36;")?;
+    connection.execute_batch("PRAGMA user_version = 37;")?;
     Ok(())
 }
 
@@ -427,6 +427,13 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Time remaps: every existing clip plays at its constant speed.
         connection.execute_batch(super::time_remap::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 36;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 36 {
+        // Path masks of several shapes: their `params` may start with a
+        // shapes word. Every existing path mask is one shape, so no row
+        // changes.
+        connection.execute_batch("PRAGMA user_version = 37;")?;
     }
     Ok(())
 }

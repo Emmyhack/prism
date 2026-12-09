@@ -76,13 +76,11 @@ impl Studio {
                     "Draw Mask"
                 };
                 let button = ui
-                    .add_enabled(!target.keyframed, egui::Button::new(label))
+                    .add_enabled(target.refusal().is_none(), egui::Button::new(label))
                     .on_hover_text(
                         "Draw a path mask point by point: click for a corner, drag for a curve",
                     )
-                    .on_disabled_hover_text(
-                        "The path's points are keyframed, so it cannot be redrawn",
-                    );
+                    .on_disabled_hover_text(target.refusal().unwrap_or_default());
                 self.probe.borrow_mut().program_pen = Some(button.rect);
                 if button.clicked() {
                     *self.pen.borrow_mut() = Some(Pen {

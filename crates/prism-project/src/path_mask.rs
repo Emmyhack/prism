@@ -2,12 +2,169 @@
 //! with bezier points, kept as a video effect like the parametric Mask.
 //! Positions are fractions of the clip's fitted picture, so the shape moves
 //! with the clip's Motion.
+//!
+//! One path mask may hold several shapes (step 10): its points are split
+//! into runs of at least [`MIN_MASK_POINTS`], each a closed shape that adds
+//! to, cuts from or intersects the shapes before it ([`MaskShapes`]). The
+//! split is structure, like the number of points, so it is not among the
+//! keyframeable values.
 
 /// Most points one path mask may have.
 pub const MAX_MASK_POINTS: usize = 16;
 
 /// Fewest points a path mask may have.
 pub const MIN_MASK_POINTS: usize = 3;
+
+/// Most shapes one path mask may hold.
+pub const MAX_MASK_SHAPES: usize = 4;
+
+/// How a shape combines with the shapes before it in a path mask.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ShapeMode {
+    /// Keeps what is inside this shape too.
+    #[default]
+    Add,
+    /// Cuts this shape out of what is kept.
+    Subtract,
+    /// Keeps only what is inside this shape as well.
+    Intersect,
+}
+
+impl ShapeMode {
+    /// Every mode, in menu order.
+    pub const ALL: [Self; 3] = [Self::Add, Self::Subtract, Self::Intersect];
+
+    /// The mode's stored and scripted name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Subtract => "subtract",
+            Self::Intersect => "intersect",
+        }
+    }
+
+    /// The mode named `name`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.name() == name)
+    }
+
+    /// `kept` (0 to 1) combined with a shape covering `shape` here.
+    #[must_use]
+    pub fn combine(self, kept: f64, shape: f64) -> f64 {
+        match self {
+            Self::Add => kept.max(shape),
+            Self::Subtract => kept.min(1.0 - shape),
+            Self::Intersect => kept.min(shape),
+        }
+    }
+}
+
+/// How a path mask's points form shapes: how many points each shape has,
+/// in order, and how each combines with those before it. Unused places are
+/// 0 and [`ShapeMode::Add`]; the first shape is always Add.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MaskShapes {
+    sizes: [u8; MAX_MASK_SHAPES],
+    modes: [ShapeMode; MAX_MASK_SHAPES],
+}
+
+impl MaskShapes {
+    /// All of a path's `count` points as one shape.
+    #[must_use]
+    pub const fn one(count: u8) -> Self {
+        let mut sizes = [0; MAX_MASK_SHAPES];
+        sizes[0] = count;
+        Self {
+            sizes,
+            modes: [ShapeMode::Add; MAX_MASK_SHAPES],
+        }
+    }
+
+    /// Shapes of the given sizes and modes, in order; `None` for none, too
+    /// many, one of fewer than [`MIN_MASK_POINTS`], more than
+    /// [`MAX_MASK_POINTS`] points in all, or a first shape that is not Add.
+    #[must_use]
+    pub fn new(shapes: &[(usize, ShapeMode)]) -> Option<Self> {
+        let total: usize = shapes.iter().map(|(size, _)| size).sum();
+        if shapes.is_empty()
+            || shapes.len() > MAX_MASK_SHAPES
+            || total > MAX_MASK_POINTS
+            || shapes
+                .first()
+                .is_some_and(|(_, mode)| *mode != ShapeMode::Add)
+            || shapes.iter().any(|(size, _)| *size < MIN_MASK_POINTS)
+        {
+            return None;
+        }
+        let mut sizes = [0; MAX_MASK_SHAPES];
+        let mut modes = [ShapeMode::Add; MAX_MASK_SHAPES];
+        for (index, (size, mode)) in shapes.iter().enumerate() {
+            sizes[index] = u8::try_from(*size).ok()?;
+            modes[index] = *mode;
+        }
+        Some(Self { sizes, modes })
+    }
+
+    /// How many shapes there are.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.sizes.iter().take_while(|size| **size > 0).count()
+    }
+
+    /// Whether there are no shapes, which no valid mask has.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// How many points the shapes have in all.
+    #[must_use]
+    pub fn points(&self) -> usize {
+        self.sizes.iter().map(|size| usize::from(*size)).sum()
+    }
+
+    /// Each shape's points, as a range of the path's points, and its mode.
+    #[must_use]
+    pub fn shapes(&self) -> Vec<(std::ops::Range<usize>, ShapeMode)> {
+        let mut start = 0;
+        self.sizes
+            .iter()
+            .zip(self.modes)
+            .take(self.len())
+            .map(|(size, mode)| {
+                let range = start..start + usize::from(*size);
+                start = range.end;
+                (range, mode)
+            })
+            .collect()
+    }
+
+    /// Whether the shapes fit a path of `count` points: each has at least
+    /// [`MIN_MASK_POINTS`], they use every point, the first is Add, and the
+    /// unused places are empty.
+    #[must_use]
+    pub fn fits(&self, count: u8) -> bool {
+        let used = self.len();
+        used > 0
+            && self.points() == usize::from(count)
+            && self.modes[0] == ShapeMode::Add
+            && self.sizes[..used]
+                .iter()
+                .all(|size| usize::from(*size) >= MIN_MASK_POINTS)
+            && self.sizes[used..].iter().all(|size| *size == 0)
+            && self.modes[used..]
+                .iter()
+                .all(|mode| *mode == ShapeMode::Add)
+    }
+}
+
+impl Default for MaskShapes {
+    fn default() -> Self {
+        Self::one(0)
+    }
+}
 
 /// Numbers before the points in [`super::VideoEffectKind::values`] for a
 /// path mask: feather, expansion and invert.
@@ -115,6 +272,26 @@ impl super::VideoEffectKind {
             feather,
             expansion,
             invert,
+            shapes: MaskShapes::one(count),
+        })
+    }
+
+    /// A path mask of several shapes through `points`, split by `shapes`;
+    /// `None` when the shapes do not fit the points.
+    #[must_use]
+    pub fn path_mask_with_shapes(
+        points: &[MaskPoint],
+        shapes: MaskShapes,
+        (feather, expansion, invert): (f32, f32, f32),
+    ) -> Option<Self> {
+        let (points, count) = mask_points(points)?;
+        shapes.fits(count).then_some(Self::PathMask {
+            points,
+            count,
+            feather,
+            expansion,
+            invert,
+            shapes,
         })
     }
 
@@ -123,14 +300,14 @@ impl super::VideoEffectKind {
     pub(super) fn path_mask_is_valid(
         points: &MaskPoints,
         count: u8,
-        feather: f32,
-        expansion: f32,
-        invert: f32,
+        shapes: MaskShapes,
+        (feather, expansion, invert): (f32, f32, f32),
     ) -> bool {
         let within =
             |value: f32, low: f32, high: f32| value.is_finite() && (low..=high).contains(&value);
         let count = usize::from(count);
         (MIN_MASK_POINTS..=MAX_MASK_POINTS).contains(&count)
+            && u8::try_from(count).is_ok_and(|count| shapes.fits(count))
             && within(feather, 0.0, 0.5)
             && within(expansion, -0.5, 0.5)
             && within(invert, 0.0, 1.0)
@@ -140,9 +317,9 @@ impl super::VideoEffectKind {
                 .all(|point| *point == MaskPoint::default())
     }
 
-    /// A path mask from its numbers as [`Self::values`] lists them: feather,
-    /// expansion and invert, then six per point. `None` when the count does
-    /// not make whole points.
+    /// A one-shape path mask from its numbers as [`Self::values`] lists
+    /// them: feather, expansion and invert, then six per point. `None` when
+    /// the count does not make whole points.
     #[must_use]
     pub fn path_mask_from_values(values: &[f32]) -> Option<Self> {
         let (settings, numbers) = values.split_at_checked(PATH_MASK_SETTINGS)?;
@@ -257,8 +434,8 @@ pub fn flatten_path(points: &[MaskPoint], steps: u32) -> Vec<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DEFAULT_MASK_POINTS, DEFAULT_PATH_POINTS, MAX_MASK_POINTS, MaskPoint, flatten_path,
-        mask_points,
+        DEFAULT_MASK_POINTS, DEFAULT_PATH_POINTS, MAX_MASK_POINTS, MaskPoint, MaskShapes,
+        ShapeMode, flatten_path, mask_points,
     };
 
     #[test]
@@ -308,5 +485,73 @@ mod tests {
             MaskPoint::from_values(&triangle[1].values()),
             Some(triangle[1])
         );
+    }
+
+    #[test]
+    fn shapes_split_the_points_in_order() -> Result<(), &'static str> {
+        let shapes = MaskShapes::new(&[(4, ShapeMode::Add), (3, ShapeMode::Subtract)])
+            .ok_or("two shapes")?;
+        assert_eq!(shapes.len(), 2);
+        assert_eq!(shapes.points(), 7);
+        assert_eq!(
+            shapes.shapes(),
+            vec![(0..4, ShapeMode::Add), (4..7, ShapeMode::Subtract)]
+        );
+        assert!(shapes.fits(7));
+        assert!(!shapes.fits(8), "every point is in a shape");
+        assert!(MaskShapes::one(5).fits(5));
+        // A shape needs three points, the first adds, and there are at most
+        // four shapes and sixteen points.
+        assert!(MaskShapes::new(&[(4, ShapeMode::Add), (2, ShapeMode::Add)]).is_none());
+        assert!(MaskShapes::new(&[(4, ShapeMode::Subtract)]).is_none());
+        assert!(MaskShapes::new(&[(3, ShapeMode::Add); 5]).is_none());
+        assert!(MaskShapes::new(&[(9, ShapeMode::Add), (8, ShapeMode::Add)]).is_none());
+        assert!(MaskShapes::new(&[]).is_none());
+        for mode in ShapeMode::ALL {
+            assert_eq!(ShapeMode::from_name(mode.name()), Some(mode));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn modes_combine_coverage() {
+        assert!((ShapeMode::Add.combine(0.25, 0.75) - 0.75).abs() < 1e-12);
+        assert!((ShapeMode::Subtract.combine(1.0, 0.75) - 0.25).abs() < 1e-12);
+        assert!((ShapeMode::Subtract.combine(0.0, 0.0)).abs() < 1e-12);
+        assert!((ShapeMode::Intersect.combine(1.0, 0.25) - 0.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_path_with_a_hole_keeps_its_shapes_through_its_values() -> Result<(), &'static str> {
+        let outer = [
+            MaskPoint::corner(0.1, 0.1),
+            MaskPoint::corner(0.9, 0.1),
+            MaskPoint::corner(0.9, 0.9),
+            MaskPoint::corner(0.1, 0.9),
+        ];
+        let inner = [
+            MaskPoint::corner(0.4, 0.4),
+            MaskPoint::corner(0.6, 0.4),
+            MaskPoint::corner(0.5, 0.6),
+        ];
+        let points: Vec<MaskPoint> = outer.iter().chain(&inner).copied().collect();
+        let shapes = MaskShapes::new(&[(4, ShapeMode::Add), (3, ShapeMode::Subtract)])
+            .ok_or("two shapes")?;
+        let kind =
+            super::super::VideoEffectKind::path_mask_with_shapes(&points, shapes, (0.0, 0.0, 0.0))
+                .ok_or("a path mask")?;
+        assert!(kind.is_valid());
+        let moved = kind.with_values(&kind.values());
+        assert_eq!(moved, Some(kind), "the split survives keyframed values");
+        assert!(
+            super::super::VideoEffectKind::path_mask_with_shapes(
+                &points[..6],
+                shapes,
+                (0.0, 0.0, 0.0)
+            )
+            .is_none(),
+            "shapes must use every point"
+        );
+        Ok(())
     }
 }

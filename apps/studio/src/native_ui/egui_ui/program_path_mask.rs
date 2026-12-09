@@ -154,12 +154,21 @@ impl Studio {
             .map_or_else(|| overlay.points.clone(), |(drag, to)| drag.points(to));
         let painter = ui.painter().with_clip_rect(well);
         let colour = theme::ACCENT;
-        let edge: Vec<Pos2> = flatten_path(&points, 24)
-            .into_iter()
-            .map(|point| on_screen(overlay.map, picture, point))
-            .collect();
-        painter.add(egui::Shape::closed_line(edge, Stroke::new(1.5, colour)));
-        let hint = if overlay.keyframed {
+        // Each shape is its own closed outline.
+        for shape in &overlay.shapes {
+            let Some(shape_points) = points.get(shape.clone()) else {
+                continue;
+            };
+            let edge: Vec<Pos2> = flatten_path(shape_points, 24)
+                .into_iter()
+                .map(|point| on_screen(overlay.map, picture, point))
+                .collect();
+            painter.add(egui::Shape::closed_line(edge, Stroke::new(1.5, colour)));
+        }
+        let hint = if overlay.shapes.len() > 1 {
+            "Several shapes: drag points and handles · shift-click or drag a box to \
+             select several · double-click a point for corner or smooth"
+        } else if overlay.keyframed {
             "Points are keyframed: drags set a keyframe at the playhead · \
              double-click a point for corner or smooth"
         } else {
@@ -182,9 +191,10 @@ impl Studio {
         if fits && drag.is_none() {
             self.path_box_select(ui, &overlay, picture, &points);
         }
-        // A keyframed path keeps its number of points.
+        // A keyframed path, or one of several shapes, keeps its number of
+        // points.
         if drag.is_none()
-            && !overlay.keyframed
+            && overlay.can_change_count()
             && let Some(pointer) = latest.filter(|pointer| picture.contains(*pointer))
         {
             self.path_edge_add(ui, &overlay, picture, pointer);
@@ -378,10 +388,22 @@ impl Studio {
                 Selection::set(ui, overlay, chosen);
             }
             if response.double_clicked() {
-                self.save_path(
-                    overlay,
-                    &toggle_corner(&overlay.points, index),
-                    "Change mask point",
+                // Its neighbours are those of its own shape.
+                let shape = overlay.shape_of(index);
+                let mut points = overlay.points.clone();
+                if let Some(own) = overlay.points.get(shape.clone()) {
+                    let changed = toggle_corner(own, index - shape.start);
+                    points.splice(shape, changed);
+                }
+                self.save_path(overlay, &points, "Change mask point");
+            } else if response.secondary_clicked() && !overlay.can_change_count() {
+                self.ui.set_feedback(
+                    if overlay.keyframed {
+                        "The path's points are keyframed, so points cannot be removed"
+                    } else {
+                        "A mask of several shapes keeps its number of points"
+                    }
+                    .into(),
                 );
             } else if response.secondary_clicked() {
                 match remove_point(&overlay.points, index) {

@@ -5,9 +5,13 @@
 //! clip's picture and multiplies it into the clip's alpha. A one-frame input
 //! is held for the whole clip, so the picture is drawn once per shape, not
 //! once per frame.
+//!
+//! A path of several shapes (step 10) is drawn shape by shape, each with
+//! the mask's feather and expansion on its own edge, and the shapes are
+//! combined in order by their modes before the whole is inverted.
 
 use super::effects::filter_path;
-use prism_project::{MaskPoint, VideoEffectKind, flatten_path};
+use prism_project::{MaskPoint, MaskShapes, VideoEffectKind, flatten_path};
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -19,10 +23,12 @@ const RASTER: usize = 400;
 /// Straight pieces per bezier curve.
 const CURVE_STEPS: u32 = 12;
 
-/// A path mask's shape and edge.
+/// A path mask's shapes and edge.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PathMaskShape<'a> {
     pub(crate) points: &'a [MaskPoint],
+    /// How the points form shapes; they must use every point.
+    pub(crate) shapes: MaskShapes,
     pub(crate) feather: f32,
     pub(crate) expansion: f32,
     pub(crate) invert: f32,
@@ -32,6 +38,7 @@ impl PathMaskShape<'_> {
     fn key(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         "prism-path-mask-1".hash(&mut hasher);
+        self.shapes.hash(&mut hasher);
         for value in self.points.iter().flat_map(|point| point.values()).chain([
             self.feather,
             self.expansion,
@@ -78,13 +85,41 @@ fn distance(outline: &[(f64, f64)], x: f64, y: f64) -> f64 {
     nearest
 }
 
+/// How much of one shape's `outline` covers (`x`, `y`), 0 to 1, with the
+/// edge grown by `expansion` and softened over `feather`.
+fn shape_amount(outline: &[(f64, f64)], (x, y): (f64, f64), feather: f64, expansion: f64) -> f64 {
+    let within = inside(outline, x, y);
+    if feather <= 0.0 && expansion == 0.0 {
+        return if within { 1.0 } else { 0.0 };
+    }
+    // Signed: positive inside the grown or shrunk edge.
+    let edge = distance(outline, x, y);
+    let signed = if within { edge } else { -edge } + expansion;
+    if feather > 0.0 {
+        0.5 - 0.5 * (std::f64::consts::PI * (signed / feather).clamp(0.0, 1.0)).cos()
+    } else if signed >= 0.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
 /// The mask's coverage, 0 to 255, row by row over a [`RASTER`]-square grid.
 pub(crate) fn coverage(shape: &PathMaskShape<'_>) -> Vec<u8> {
-    let outline = flatten_path(shape.points, CURVE_STEPS);
+    let outlines: Vec<(Vec<(f64, f64)>, prism_project::ShapeMode)> = shape
+        .shapes
+        .shapes()
+        .into_iter()
+        .filter_map(|(range, mode)| {
+            shape
+                .points
+                .get(range)
+                .map(|points| (flatten_path(points, CURVE_STEPS), mode))
+        })
+        .collect();
     let feather = f64::from(shape.feather.max(0.0));
     let expansion = f64::from(shape.expansion);
     let invert = f64::from(shape.invert.clamp(0.0, 1.0));
-    let needs_distance = feather > 0.0 || expansion != 0.0;
     #[allow(clippy::cast_precision_loss)]
     let size = RASTER as f64;
     let mut pixels = Vec::with_capacity(RASTER * RASTER);
@@ -94,23 +129,10 @@ pub(crate) fn coverage(shape: &PathMaskShape<'_>) -> Vec<u8> {
         for column in 0..RASTER {
             #[allow(clippy::cast_precision_loss)]
             let x = (column as f64 + 0.5) / size;
-            let within = inside(&outline, x, y);
-            let amount = if needs_distance {
-                // Signed: positive inside the grown or shrunk edge.
-                let edge = distance(&outline, x, y);
-                let signed = if within { edge } else { -edge } + expansion;
-                if feather > 0.0 {
-                    0.5 - 0.5 * (std::f64::consts::PI * (signed / feather).clamp(0.0, 1.0)).cos()
-                } else if signed >= 0.0 {
-                    1.0
-                } else {
-                    0.0
-                }
-            } else if within {
-                1.0
-            } else {
-                0.0
-            };
+            // The first shape adds to nothing, so it is the start.
+            let amount = outlines.iter().fold(0.0, |kept, (outline, mode)| {
+                mode.combine(kept, shape_amount(outline, (x, y), feather, expansion))
+            });
             let kept = amount * (1.0 - invert) + (1.0 - amount) * invert;
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             pixels.push((kept * 255.0).round().clamp(0.0, 255.0) as u8);
@@ -149,6 +171,7 @@ pub(crate) fn path_mask_effect(chain: &mut String, labels: &str, kind: &VideoEff
         feather,
         expansion,
         invert,
+        shapes,
     } = *kind
     {
         path_mask(
@@ -156,6 +179,7 @@ pub(crate) fn path_mask_effect(chain: &mut String, labels: &str, kind: &VideoEff
             labels,
             &PathMaskShape {
                 points: &points[..usize::from(count).min(points.len())],
+                shapes,
                 feather,
                 expansion,
                 invert,
@@ -186,7 +210,7 @@ pub(crate) fn path_mask(chain: &mut String, labels: &str, shape: &PathMaskShape<
 #[cfg(test)]
 mod tests {
     use super::{PathMaskShape, RASTER, coverage, coverage_file};
-    use prism_project::{DEFAULT_PATH_POINTS, MaskPoint};
+    use prism_project::{DEFAULT_PATH_POINTS, MaskPoint, MaskShapes, ShapeMode};
 
     fn at(pixels: &[u8], x: f64, y: f64) -> u8 {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -204,6 +228,7 @@ mod tests {
         ];
         let hard = PathMaskShape {
             points: &square,
+            shapes: MaskShapes::one(4),
             feather: 0.0,
             expansion: 0.0,
             invert: 0.0,
@@ -236,11 +261,79 @@ mod tests {
         assert_eq!((at(&grown, 0.2, 0.5), at(&grown, 0.1, 0.5)), (255, 0));
     }
 
+    /// Two squares side by side, then a small one in the middle of the
+    /// left, as points of one path.
+    fn three_squares() -> Vec<MaskPoint> {
+        let square = |left: f32, top: f32, side: f32| {
+            [
+                MaskPoint::corner(left, top),
+                MaskPoint::corner(left + side, top),
+                MaskPoint::corner(left + side, top + side),
+                MaskPoint::corner(left, top + side),
+            ]
+        };
+        [
+            square(0.1, 0.1, 0.4),
+            square(0.4, 0.3, 0.4),
+            square(0.2, 0.2, 0.1),
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn shapes_add_subtract_and_intersect() {
+        let points = three_squares();
+        let draw = |modes: [ShapeMode; 3]| {
+            let shapes = MaskShapes::new(&[(4, modes[0]), (4, modes[1]), (4, modes[2])]);
+            coverage(&PathMaskShape {
+                points: &points,
+                shapes: shapes.unwrap_or(MaskShapes::one(12)),
+                feather: 0.0,
+                expansion: 0.0,
+                invert: 0.0,
+            })
+        };
+        // In the first only, in both, in the second only, in the small one.
+        let spots = |pixels: &[u8]| {
+            [
+                at(pixels, 0.15, 0.15),
+                at(pixels, 0.45, 0.45),
+                at(pixels, 0.75, 0.6),
+                at(pixels, 0.25, 0.25),
+            ]
+        };
+        let added = draw([ShapeMode::Add, ShapeMode::Add, ShapeMode::Subtract]);
+        assert_eq!(spots(&added), [255, 255, 255, 0], "a hole in the union");
+        let cut = draw([ShapeMode::Add, ShapeMode::Subtract, ShapeMode::Add]);
+        assert_eq!(spots(&cut), [255, 0, 0, 255], "the second cut away");
+        let overlap = draw([ShapeMode::Add, ShapeMode::Intersect, ShapeMode::Add]);
+        assert_eq!(
+            spots(&overlap),
+            [0, 255, 0, 255],
+            "only the overlap, then the small one"
+        );
+        // Inverting turns the whole around.
+        let shapes = MaskShapes::new(&[
+            (4, ShapeMode::Add),
+            (4, ShapeMode::Add),
+            (4, ShapeMode::Subtract),
+        ]);
+        let inverted = coverage(&PathMaskShape {
+            points: &points,
+            shapes: shapes.unwrap_or(MaskShapes::one(12)),
+            feather: 0.0,
+            expansion: 0.0,
+            invert: 1.0,
+        });
+        assert_eq!(spots(&inverted), [0, 0, 0, 255]);
+    }
+
     #[test]
     fn a_shape_is_drawn_once() -> Result<(), Box<dyn std::error::Error>> {
         let folder = std::env::temp_dir().join(format!("prism-mask-test-{}", std::process::id()));
         let shape = PathMaskShape {
             points: &DEFAULT_PATH_POINTS,
+            shapes: MaskShapes::one(4),
             feather: 0.02,
             expansion: 0.0,
             invert: 0.0,

@@ -32,6 +32,27 @@ pub(super) struct PathOverlay {
     /// A point is keyframed: edits set keyframes at the playhead, and
     /// points cannot be added or removed.
     pub(super) keyframed: bool,
+    /// Each shape's points, as ranges of `points`; one range for a path of
+    /// one shape. A path of several keeps its number of points.
+    pub(super) shapes: Vec<std::ops::Range<usize>>,
+}
+
+impl PathOverlay {
+    /// Whether points may be added or removed on the monitor.
+    #[must_use]
+    pub(super) fn can_change_count(&self) -> bool {
+        !self.keyframed && self.shapes.len() == 1
+    }
+
+    /// The range of the shape point `index` is in.
+    #[must_use]
+    pub(super) fn shape_of(&self, index: usize) -> std::ops::Range<usize> {
+        self.shapes
+            .iter()
+            .find(|shape| shape.contains(&index))
+            .cloned()
+            .unwrap_or(0..self.points.len())
+    }
 }
 
 type Point = (f64, f64);
@@ -295,7 +316,13 @@ impl NativeExportRuntime {
     /// [`Self::program_mask`].
     pub(super) fn program_path_mask(&self, ui: &PrismStudio) -> Option<PathOverlay> {
         let target = self.mask_target(ui)?;
-        let VideoEffectKind::PathMask { points, count, .. } = target.kind else {
+        let VideoEffectKind::PathMask {
+            points,
+            count,
+            shapes,
+            ..
+        } = target.kind
+        else {
             return None;
         };
         Some(PathOverlay {
@@ -308,6 +335,11 @@ impl NativeExportRuntime {
                 .keyed
                 .iter()
                 .any(|setting| *setting >= prism_project::PATH_MASK_SETTINGS),
+            shapes: shapes
+                .shapes()
+                .into_iter()
+                .map(|(range, _)| range)
+                .collect(),
         })
     }
 

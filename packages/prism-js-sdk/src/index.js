@@ -206,8 +206,9 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
   }
   if (type === "pathMask") {
     if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
-    const { points, ...rest } = settings;
+    const { points, shapes, ...rest } = settings;
     const effect = { type, enabled, points: pathMaskPoints(points) };
+    if (shapes !== undefined) effect.shapes = pathMaskShapes(shapes, effect.points.length);
     for (const name of Object.keys(rest)) {
       if (!Object.hasOwn(ranges, name)) throw new TypeError(`pathMask has no setting ${JSON.stringify(name)}`);
       const [low, high] = ranges[name];
@@ -245,6 +246,29 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
 
 /** A path mask's 3 to 16 points: `x` and `y` from -1 to 2 (picture fractions),
  * and optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2. */
+/** A path mask's shapes: up to 4 runs of the points, in order, each of at
+ * least 3 points with a mode (`add`, `subtract` or `intersect`; the first adds),
+ * together using every point. */
+function pathMaskShapes(shapes, pointCount) {
+  if (!Array.isArray(shapes) || shapes.length < 1 || shapes.length > 4) {
+    throw new TypeError("pathMask shapes are 1 to 4 shapes");
+  }
+  const checked = shapes.map((shape, index) => {
+    if (shape === null || typeof shape !== "object") throw new TypeError("each pathMask shape is an object with points and mode");
+    for (const name of Object.keys(shape)) {
+      if (name !== "points" && name !== "mode") throw new TypeError(`pathMask shapes have no ${JSON.stringify(name)}`);
+    }
+    if (!Number.isInteger(shape.points) || shape.points < 3) throw new RangeError("each pathMask shape has at least 3 points");
+    if (!["add", "subtract", "intersect"].includes(shape.mode)) throw new TypeError("a pathMask shape's mode is add, subtract or intersect");
+    if (index === 0 && shape.mode !== "add") throw new TypeError("the first pathMask shape adds");
+    return { points: shape.points, mode: shape.mode };
+  });
+  if (checked.reduce((sum, shape) => sum + shape.points, 0) !== pointCount) {
+    throw new RangeError("pathMask shapes must use every point");
+  }
+  return checked;
+}
+
 function pathMaskPoints(points) {
   if (!Array.isArray(points) || points.length < 3 || points.length > 16) {
     throw new TypeError("pathMask needs 3 to 16 points");

@@ -1427,6 +1427,34 @@ Resolved 2026-12-09; the user chose tracking scale and rotation next:
 - **Similarity only.** Perspective, skew and different scales across and
   down are not tracked; a planar tracker would be needed for them.
 
+### Masks, step 10: several shapes in one mask
+
+Resolved 2026-12-09; the user chose several shapes per mask next:
+
+- **One Path Mask, several shapes.** A Path Mask's points (still 16 at
+  most) can be split, in order, into up to 4 closed shapes of at least 3
+  points each. Each shape adds to, cuts from (subtract) or intersects the
+  shapes before it; the first always adds. So a ring is a large shape and
+  a smaller one subtracted, without a second effect.
+- **The split is structure, not a setting.** Like the number of points it
+  is not among the keyframeable values, which stay feather, expansion,
+  invert and six numbers per point. Existing keyframes on points keep
+  working, and the split cannot be animated.
+- **Edges per shape.** Feather and expansion apply to each shape's own
+  edge; the shapes are then combined (add takes the larger coverage,
+  subtract the smaller of what is kept and the shape's outside, intersect
+  the smaller of the two) and invert turns the whole around.
+- **Stored (schema v37).** A path mask of several shapes starts its
+  stored numbers with a word naming the shapes, as in
+  `shapes=add:4,subtract:3`; a one-shape mask is stored exactly as before,
+  so older projects need no change. Scripting takes and returns `shapes` on
+  `pathMask`, in all three SDKs, and leaves it out for one shape.
+- **Built in two parts.** This part is the model, rendering, storage and
+  scripting. On the monitor a mask of several shapes shows each outline,
+  and its points and handles can be dragged and selected; points cannot be
+  added or removed there, nor the mask redrawn, until the second part adds
+  drawing further shapes and choosing their modes.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the

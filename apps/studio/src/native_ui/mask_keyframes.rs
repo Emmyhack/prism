@@ -66,7 +66,11 @@ pub(super) fn mask_edit_commands(
         .collect();
     let mut stored_values = stored.values();
     if values.len() != stored_values.len() {
-        // Only a path mask's point count changes.
+        // Only a path mask's point count changes. A path of several
+        // shapes keeps its points: which belong to which shape would shift.
+        if matches!(stored, VideoEffectKind::PathMask { shapes, .. } if shapes.len() > 1) {
+            return Err("A mask of several shapes keeps its number of points".to_owned());
+        }
         if keyed.iter().any(|setting| *setting >= PATH_MASK_SETTINGS) {
             return Err(
                 "The path's points are keyframed, so points cannot be added or removed".to_owned(),
@@ -311,6 +315,39 @@ mod tests {
             matches!(effects[0].kind, VideoEffectKind::PathMask { count: 3, feather, .. }
             if (feather - 0.02).abs() < 1e-6)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_mask_of_several_shapes_keeps_its_points() -> TestResult {
+        let points: Vec<prism_project::MaskPoint> = DEFAULT_PATH_POINTS
+            .iter()
+            .chain(&DEFAULT_PATH_POINTS[..3])
+            .copied()
+            .collect();
+        let shapes = prism_project::MaskShapes::new(&[
+            (4, prism_project::ShapeMode::Add),
+            (3, prism_project::ShapeMode::Subtract),
+        ])
+        .ok_or("no shapes")?;
+        let path = VideoEffectKind::path_mask_with_shapes(&points, shapes, (0.02, 0.0, 0.0))
+            .ok_or("no path")?;
+        let time = RationalTime::from_integer(1);
+        let (project, sequence_id, clip) = fixture(&path, &[])?;
+        let mut fewer = path.values();
+        fewer.truncate(fewer.len() - 6);
+        assert!(mask_edit_commands(&project, sequence_id, clip, 0, time, &fewer).is_err());
+        // Moving a point keeps the shapes.
+        let mut moved = path.values();
+        moved[3] = 0.9;
+        let commands = mask_edit_commands(&project, sequence_id, clip, 0, time, &moved)?;
+        let [Command::SetClipEffects { effects, .. }] = commands.as_slice() else {
+            return Err("one stored change".into());
+        };
+        assert!(matches!(
+            effects[0].kind,
+            VideoEffectKind::PathMask { shapes: kept, .. } if kept == shapes
+        ));
         Ok(())
     }
 }

@@ -5,7 +5,7 @@
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
 use prism_core::{ClipId, LutId};
-use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
+use prism_project::{MaskShapes, ShapeMode, VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
 
@@ -107,16 +107,10 @@ fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, 
     }
     if name == "path_mask" {
         // Its number of points varies, so it is not read through a template.
-        return params
-            .split_whitespace()
-            .map(str::parse)
-            .collect::<Result<Vec<f32>, _>>()
-            .ok()
-            .and_then(|values| VideoEffectKind::path_mask_from_values(&values))
-            .ok_or_else(|| PersistenceError::InvalidEnum {
-                field: "clip_effect.params",
-                value: params.to_owned(),
-            });
+        return path_mask(params).ok_or_else(|| PersistenceError::InvalidEnum {
+            field: "clip_effect.params",
+            value: params.to_owned(),
+        });
     }
     let template = VIDEO_EFFECTS
         .iter()
@@ -144,6 +138,65 @@ fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, 
     template.with_values(&values).ok_or_else(invalid)
 }
 
+/// The leading word of a path mask's `params` when it has several shapes
+/// (schema v37): `shapes=` and each shape's mode and point count, as in
+/// `shapes=add:4,subtract:3`. A one-shape mask has no such word.
+const SHAPES_WORD: &str = "shapes=";
+
+/// A path mask from its `params`: an optional shapes word, then its values.
+fn path_mask(params: &str) -> Option<VideoEffectKind> {
+    let mut words = params.split_whitespace().peekable();
+    let shapes = match words.peek().and_then(|word| word.strip_prefix(SHAPES_WORD)) {
+        Some(list) => {
+            words.next();
+            let shapes: Vec<(usize, ShapeMode)> = list
+                .split(',')
+                .map(|shape| {
+                    let (mode, size) = shape.split_once(':')?;
+                    Some((size.parse().ok()?, ShapeMode::from_name(mode)?))
+                })
+                .collect::<Option<_>>()?;
+            Some(MaskShapes::new(&shapes)?)
+        }
+        None => None,
+    };
+    let values: Vec<f32> = words.map(str::parse).collect::<Result<_, _>>().ok()?;
+    let single = VideoEffectKind::path_mask_from_values(&values)?;
+    match (shapes, single) {
+        (
+            Some(shapes),
+            VideoEffectKind::PathMask {
+                points,
+                count,
+                feather,
+                expansion,
+                invert,
+                ..
+            },
+        ) => VideoEffectKind::path_mask_with_shapes(
+            &points[..usize::from(count)],
+            shapes,
+            (feather, expansion, invert),
+        ),
+        (_, single) => Some(single),
+    }
+}
+
+/// A path mask's shapes word, when it has more than one shape.
+fn shapes_word(kind: &VideoEffectKind) -> Option<String> {
+    let VideoEffectKind::PathMask { shapes, .. } = kind else {
+        return None;
+    };
+    (shapes.len() > 1).then(|| {
+        let list: Vec<String> = shapes
+            .shapes()
+            .into_iter()
+            .map(|(range, mode)| format!("{}:{}", mode.name(), range.len()))
+            .collect();
+        format!("{SHAPES_WORD}{}", list.join(","))
+    })
+}
+
 /// Whether a kind keeps its values in `params`.
 const fn uses_params(kind: &VideoEffectKind) -> bool {
     matches!(
@@ -168,7 +221,10 @@ pub(super) fn write_clip_effects(
             let (values, params) = if let VideoEffectKind::Lut { lut, intensity } = effect.kind {
                 ([0.0; 5], format!("{} {intensity}", lut.as_uuid()))
             } else if uses_params(&effect.kind) {
-                let params: Vec<String> = all.iter().map(f32::to_string).collect();
+                let params: Vec<String> = shapes_word(&effect.kind)
+                    .into_iter()
+                    .chain(all.iter().map(f32::to_string))
+                    .collect();
                 ([0.0; 5], params.join(" "))
             } else {
                 let mut values = [0.0; 5];
@@ -284,6 +340,34 @@ mod tests {
             kind("path_mask", [0.0; 5], "0.05 0 0 0.1 0.1").is_err(),
             "half a point"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_mask_keeps_its_shapes() -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::{MaskPoint, MaskShapes, ShapeMode};
+        let points: Vec<MaskPoint> = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9)]
+            .into_iter()
+            .chain([(0.4, 0.4), (0.6, 0.4), (0.5, 0.6)])
+            .map(|(x, y)| MaskPoint::corner(x, y))
+            .collect();
+        let shapes =
+            MaskShapes::new(&[(4, ShapeMode::Add), (3, ShapeMode::Subtract)]).ok_or("no shapes")?;
+        let mask = VideoEffectKind::path_mask_with_shapes(&points, shapes, (0.02, 0.0, 0.0))
+            .ok_or("no path mask")?;
+        let word = super::shapes_word(&mask).ok_or("no shapes word")?;
+        assert_eq!(word, "shapes=add:4,subtract:3");
+        let values: Vec<String> = mask.values().iter().map(f32::to_string).collect();
+        let params = format!("{word} {}", values.join(" "));
+        assert_eq!(kind("path_mask", [0.0; 5], &params)?, mask);
+        // One shape writes no word, as before shapes existed.
+        let single = VideoEffectKind::path_mask(&points, 0.02, 0.0, 0.0).ok_or("no path")?;
+        assert_eq!(super::shapes_word(&single), None);
+        // Shapes that do not fit the points, or an unknown mode, are refused.
+        let wrong = format!("shapes=add:4,subtract:4 {}", values.join(" "));
+        assert!(kind("path_mask", [0.0; 5], &wrong).is_err());
+        let unknown = format!("shapes=add:4,xor:3 {}", values.join(" "));
+        assert!(kind("path_mask", [0.0; 5], &unknown).is_err());
         Ok(())
     }
 }

@@ -98,6 +98,9 @@ pub enum VideoEffectKind {
         expansion: f32,
         /// 0 keeps the inside, 1 the outside; between mixes the two.
         invert: f32,
+        /// How the points form shapes and how the shapes combine; one shape
+        /// of every point unless the path holds several.
+        shapes: super::MaskShapes,
     },
     /// Colour Match: each channel scaled and offset (`out = gain × in +
     /// offset`), set by matching a clip's colour statistics to a reference.
@@ -266,6 +269,7 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 15] = [
         feather: 0.02,
         expansion: 0.0,
         invert: 0.0,
+        shapes: super::MaskShapes::one(4),
     },
 ];
 
@@ -435,7 +439,8 @@ impl VideoEffectKind {
                 feather,
                 expansion,
                 invert,
-            } => Self::path_mask_is_valid(&points, count, feather, expansion, invert),
+                shapes,
+            } => Self::path_mask_is_valid(&points, count, shapes, (feather, expansion, invert)),
             Self::ColourMatch { gain, offset } => {
                 gain.iter().all(|value| within(*value, 0.25, 4.0))
                     && offset.iter().all(|value| within(*value, -1.0, 1.0))
@@ -521,6 +526,7 @@ impl VideoEffectKind {
                 feather,
                 expansion,
                 invert,
+                ..
             } => [feather, expansion, invert]
                 .into_iter()
                 .chain(
@@ -589,7 +595,7 @@ impl VideoEffectKind {
                 feather: values[5],
                 invert: values[6],
             },
-            Self::PathMask { count, .. } => {
+            Self::PathMask { count, shapes, .. } => {
                 let mut points = [super::MaskPoint::default(); super::MAX_MASK_POINTS];
                 for (point, numbers) in points
                     .iter_mut()
@@ -603,6 +609,7 @@ impl VideoEffectKind {
                     feather: values[0],
                     expansion: values[1],
                     invert: values[2],
+                    shapes,
                 }
             }
             Self::BlackAndWhite => *self,

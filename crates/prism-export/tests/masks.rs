@@ -5,8 +5,8 @@
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_export::{BasicMp4Exporter, SequenceMp4ExportRequest};
 use prism_project::{
-    Clip, ClipTransform, MaskPoint, MediaAsset, NORMAL_SPEED, Project, Sequence, SequenceCanvas,
-    Track, TrackKind, VideoEffect, VideoEffectKind,
+    Clip, ClipTransform, MaskPoint, MaskShapes, MediaAsset, NORMAL_SPEED, Project, Sequence,
+    SequenceCanvas, ShapeMode, Track, TrackKind, VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
 use std::path::{Path, PathBuf};
@@ -229,6 +229,44 @@ fn a_path_mask_shows_the_track_beneath_outside_its_path() -> TestResult {
         is_blue(outside),
         "inverted, the outside shows the clip: {outside:?}"
     );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_path_mask_of_two_shapes_cuts_a_hole() -> TestResult {
+    let ffmpeg = tool("PRISM_FFMPEG")?;
+    // A large square with a smaller one cut out of its middle.
+    let square = |left: f32, top: f32, right: f32, bottom: f32| {
+        [
+            MaskPoint::corner(left, top),
+            MaskPoint::corner(right, top),
+            MaskPoint::corner(right, bottom),
+            MaskPoint::corner(left, bottom),
+        ]
+    };
+    let points = [square(0.1, 0.1, 0.9, 0.9), square(0.4, 0.4, 0.6, 0.6)].concat();
+    let shapes =
+        MaskShapes::new(&[(4, ShapeMode::Add), (4, ShapeMode::Subtract)]).ok_or("no shapes")?;
+    let (output, folder) = export("path-mask-hole", |invert| {
+        VideoEffectKind::path_mask_with_shapes(&points, shapes, (0.0, 0.0, invert))
+            .unwrap_or(VideoEffectKind::BlackAndWhite)
+    })?;
+    // In the ring, in the hole, and outside both.
+    let ring = pixel(&ffmpeg, &output, 0.5, 64, 90)?;
+    let hole = pixel(&ffmpeg, &output, 0.5, 160, 90)?;
+    let outside = pixel(&ffmpeg, &output, 0.5, 16, 9)?;
+    assert!(is_blue(ring), "the ring shows the clip: {ring:?}");
+    assert!(is_red(hole), "the hole shows the track beneath: {hole:?}");
+    assert!(
+        is_red(outside),
+        "outside shows the track beneath: {outside:?}"
+    );
+    let ring = pixel(&ffmpeg, &output, 1.5, 64, 90)?;
+    let hole = pixel(&ffmpeg, &output, 1.5, 160, 90)?;
+    assert!(is_red(ring), "inverted, the ring is clear: {ring:?}");
+    assert!(is_blue(hole), "inverted, the hole shows the clip: {hole:?}");
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
