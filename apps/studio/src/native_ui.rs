@@ -1361,6 +1361,7 @@ mod media_browser;
 mod metadata;
 mod mix_playback;
 mod mixer;
+mod nest_preview;
 mod nest_ui;
 mod paste_attributes;
 mod selection;

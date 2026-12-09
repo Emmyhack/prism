@@ -1368,3 +1368,16 @@ duplicating and nesting:
   sequence, and a nest is never "offline". Until step 4 the Program monitor
   says a nest plays in export instead of waiting on a frame that never
   decodes.
+- **Program monitor** (step 4, resolved 2026-12-09). The monitor draws a
+  nest from a render of its sequence, made by the same sequence export on a
+  worker thread at the sequence's frame size and frame rate (20 Mb/s), and
+  kept as `<project>.prism-cache/nests/<sequence>-<fingerprint>.mp4`. The
+  fingerprint hashes everything the project stores that shapes the
+  sequence, including the sequences it nests, so edits inside it make a new
+  render while edits elsewhere reuse the old one; it is computed once per
+  project revision. One render runs at a time; the monitor says when one is
+  running or failed. Playback audio reads the same render, so a nest's sound
+  plays once it is ready. This reuses the tested export path instead of
+  compositing nested sequences live; the cost is a wait after each edit
+  inside a nested sequence. Stale renders stay in the cache folder until it
+  is cleared.
