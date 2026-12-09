@@ -84,12 +84,12 @@ pub(super) fn layers_at(
         };
         let source_time = match project.clip_hold(clip.id) {
             Some(held) => held,
-            None => match clip
-                .source_span(local)
-                .and_then(|span| clip.source_start.checked_add(span))
+            None => match project
+                .clip_source_offset(clip, local)
+                .and_then(|span| clip.source_start.checked_add(span).ok())
             {
-                Ok(source) => source,
-                Err(_) => continue,
+                Some(source) => source,
+                None => continue,
             },
         };
         layers.push(PreviewLayer {
