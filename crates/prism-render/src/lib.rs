@@ -5,6 +5,7 @@
 
 mod clip_transform;
 mod effects;
+mod path_mask;
 mod title;
 
 pub use clip_transform::{

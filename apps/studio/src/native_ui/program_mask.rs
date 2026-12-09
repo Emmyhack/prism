@@ -303,7 +303,7 @@ impl NativeExportRuntime {
                 .filter(|effect| shape_of(&effect.kind).is_some())
                 .ok_or("The mask is no longer on the clip")?;
             effect.kind = with_settings(
-                effect.kind,
+                &effect.kind,
                 &[
                     (SHAPE_SETTINGS[0], shape.center_x),
                     (SHAPE_SETTINGS[1], shape.center_y),

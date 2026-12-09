@@ -90,7 +90,7 @@ fn lut_with_intensity(chain: &mut String, path: &str, intensity: f32, labels: &s
 /// option value (`\`, `'`, `:`), then as graph text (`\`, `'`, `[`, `]`,
 /// `,`, `;`).
 #[must_use]
-fn filter_path(path: &str) -> String {
+pub(crate) fn filter_path(path: &str) -> String {
     let escape = |text: &str, special: &[char]| {
         let mut escaped = String::with_capacity(text.len());
         for character in text.chars() {
@@ -168,6 +168,11 @@ fn compile_effects<'a>(
                 &mut chain,
                 &format!("{scope}_m{position}"),
                 &effect.kind.values(),
+            ),
+            VideoEffectKind::PathMask { .. } => crate::path_mask::path_mask_effect(
+                &mut chain,
+                &format!("{scope}_p{position}"),
+                &effect.kind,
             ),
             VideoEffectKind::HslSecondary {
                 key,
@@ -541,6 +546,7 @@ mod tests {
                         | VideoEffectKind::ShapedVignette { .. }
                         | VideoEffectKind::AntiFlicker { .. }
                         | VideoEffectKind::Mask { .. }
+                        | VideoEffectKind::PathMask { .. }
                 )
             })
             .map(|kind| VideoEffect::new(kind.reset()))

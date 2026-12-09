@@ -7,7 +7,7 @@ use prism_core::LutId;
 use prism_project::{ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEffectKind};
 
 /// An effect and its settings.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -24,6 +24,25 @@ pub enum VideoEffectKindDto {
     /// 0 rectangle to 1 ellipse (default 1), feather 0 to 1 (default 0.1) and
     /// invert 0 to 1 (default 0).
     Mask(MaskDto),
+    /// A closed path through 3 to 16 bezier points that keeps the clip
+    /// inside it (or outside, inverted). Each point has `x` and `y` (picture
+    /// fractions, -1 to 2) and optional handles `inX`, `inY`, `outX`, `outY`
+    /// (offsets from the point, -2 to 2, default 0 for a corner). Feather 0
+    /// to 0.5 (default 0.02), expansion -0.5 to 0.5 and invert 0 to 1 (both
+    /// default 0).
+    PathMask {
+        /// The points in order.
+        points: Vec<MaskPointDto>,
+        /// Soft edge inside the path.
+        #[serde(default = "path_feather")]
+        feather: f32,
+        /// Grows or shrinks the shape.
+        #[serde(default)]
+        expansion: f32,
+        /// 0 keeps the inside, 1 the outside.
+        #[serde(default)]
+        invert: f32,
+    },
     /// Per-channel `out = gain × in + offset`: `gain` three values 0.25 to 4
     /// (default 1), `offset` three values -1 to 1 (default 0).
     ColourMatch {
@@ -332,6 +351,78 @@ impl From<MaskDto> for VideoEffectKind {
     }
 }
 
+/// One point of a path mask on the wire.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MaskPointDto {
+    /// Position, 0 (left) to 1 (right).
+    x: f32,
+    /// Position, 0 (top) to 1 (bottom).
+    y: f32,
+    /// Handle toward the previous point, from the point.
+    #[serde(default)]
+    in_x: f32,
+    /// Handle toward the previous point, from the point.
+    #[serde(default)]
+    in_y: f32,
+    /// Handle toward the next point, from the point.
+    #[serde(default)]
+    out_x: f32,
+    /// Handle toward the next point, from the point.
+    #[serde(default)]
+    out_y: f32,
+}
+
+impl From<MaskPointDto> for prism_project::MaskPoint {
+    fn from(point: MaskPointDto) -> Self {
+        Self {
+            x: point.x,
+            y: point.y,
+            in_x: point.in_x,
+            in_y: point.in_y,
+            out_x: point.out_x,
+            out_y: point.out_y,
+        }
+    }
+}
+
+impl From<prism_project::MaskPoint> for MaskPointDto {
+    fn from(point: prism_project::MaskPoint) -> Self {
+        Self {
+            x: point.x,
+            y: point.y,
+            in_x: point.in_x,
+            in_y: point.in_y,
+            out_x: point.out_x,
+            out_y: point.out_y,
+        }
+    }
+}
+
+/// A path mask from the wire. Too few or too many points give a path the
+/// engine refuses as invalid, as an out-of-range setting is refused.
+fn path_mask(
+    points: &[MaskPointDto],
+    feather: f32,
+    expansion: f32,
+    invert: f32,
+) -> VideoEffectKind {
+    let points: Vec<prism_project::MaskPoint> = points.iter().copied().map(Into::into).collect();
+    VideoEffectKind::path_mask(&points, feather, expansion, invert).unwrap_or(
+        VideoEffectKind::PathMask {
+            points: [prism_project::MaskPoint::default(); prism_project::MAX_MASK_POINTS],
+            count: 0,
+            feather,
+            expansion,
+            invert,
+        },
+    )
+}
+
+const fn path_feather() -> f32 {
+    0.02
+}
+
 const fn mask_feather() -> f32 {
     0.1
 }
@@ -345,7 +436,7 @@ const fn enabled() -> bool {
 }
 
 /// One effect in a clip's stack.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoEffectDto {
     /// Whether the effect applies; false bypasses it. Defaults to true.
@@ -357,10 +448,18 @@ pub struct VideoEffectDto {
 }
 
 impl From<VideoEffectDto> for VideoEffect {
+    // One flat arm per effect kind.
+    #[allow(clippy::too_many_lines)]
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
             VideoEffectKindDto::AntiFlicker { amount } => VideoEffectKind::AntiFlicker { amount },
             VideoEffectKindDto::Mask(mask) => mask.into(),
+            VideoEffectKindDto::PathMask {
+                points,
+                feather,
+                expansion,
+                invert,
+            } => path_mask(&points, feather, expansion, invert),
             VideoEffectKindDto::ColourMatch { gain, offset } => {
                 VideoEffectKind::ColourMatch { gain, offset }
             }
@@ -467,6 +566,23 @@ impl From<VideoEffect> for VideoEffectDto {
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
             VideoEffectKind::AntiFlicker { amount } => VideoEffectKindDto::AntiFlicker { amount },
+            VideoEffectKind::PathMask {
+                points,
+                count,
+                feather,
+                expansion,
+                invert,
+            } => VideoEffectKindDto::PathMask {
+                points: points
+                    .iter()
+                    .take(usize::from(count))
+                    .copied()
+                    .map(Into::into)
+                    .collect(),
+                feather,
+                expansion,
+                invert,
+            },
             VideoEffectKind::Mask {
                 center_x,
                 center_y,
@@ -690,6 +806,42 @@ mod tests {
         assert_eq!(json["type"], "mask");
         assert_eq!(json["centerX"], 0.5);
         assert_eq!(json["roundness"], 1.0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_mask_carries_its_points() -> Result<(), Box<dyn std::error::Error>> {
+        use super::VideoEffectDto;
+        use prism_project::{MaskPoint, VideoEffect, VideoEffectKind};
+        let dto: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask",
+            "points": [{"x": 0.1, "y": 0.1}, {"x": 0.9, "y": 0.1, "outY": 0.25}, {"x": 0.5, "y": 0.9}],
+        }))?;
+        let effect = VideoEffect::from(dto);
+        let expected = VideoEffectKind::path_mask(
+            &[
+                MaskPoint::corner(0.1, 0.1),
+                MaskPoint {
+                    out_y: 0.25,
+                    ..MaskPoint::corner(0.9, 0.1)
+                },
+                MaskPoint::corner(0.5, 0.9),
+            ],
+            0.02,
+            0.0,
+            0.0,
+        );
+        assert_eq!(Some(effect.kind), expected);
+        assert!(effect.kind.is_valid());
+        let json = serde_json::to_value(VideoEffectDto::from(effect))?;
+        assert_eq!(json["type"], "pathMask");
+        assert_eq!(json["points"].as_array().map(Vec::len), Some(3));
+        assert_eq!(json["points"][1]["outY"], 0.25);
+        // Two points are not a shape; the engine refuses it as invalid.
+        let short: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask", "points": [{"x": 0, "y": 0}, {"x": 1, "y": 1}],
+        }))?;
+        assert!(!VideoEffect::from(short).kind.is_valid());
         Ok(())
     }
 }

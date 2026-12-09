@@ -1200,6 +1200,45 @@ points to follow:
   Controls. A video's pixel aspect ratio is ignored: square pixels are
   assumed.
 
+### Masks, step 2: path masks
+
+Resolved 2026-12-09, continuing the user's choice of masks on the monitor
+with bezier points:
+
+- **A second effect, Path Mask.** It sits in the effect stack beside Mask,
+  so it saves, bypasses, reorders and keyframes like any effect, and
+  scripts reach it through `setClipEffects`. Mask stays for the quick
+  ellipse or rectangle.
+- **3 to 16 points.** Each point has a position and two bezier handles,
+  kept as offsets from the point so moving a point carries its handles.
+  Handles of zero make a sharp corner. The effect holds a fixed array of 16
+  points and a count, so it stays a plain copyable value. That makes it
+  the largest effect, about 400 bytes, which is only spent on clips that
+  carry one. Positions run from -1 to 2 so a shape can reach past the
+  picture's edges.
+- **Settings.** Feather (0 to 0.5 picture, inside the path, like Mask),
+  expansion (-0.5 to 0.5 picture, grows or shrinks the shape) and invert.
+  Effect Controls shows these three. The points are not typed in a row
+  each: step 3 moves them on the Program monitor. Keyframes can still name
+  every number by index (0 feather, 1 expansion, 2 invert, then six per
+  point).
+- **Rendered from a picture of the mask.** A path, with feather measured
+  from its edge, has no short `geq` expression. Prism draws the coverage
+  once into a 400 × 400 grey picture in picture fractions. It is saved in
+  the temporary folder, named by a hash of the shape, so each shape is
+  drawn once and reused. The filter graph reads it with `movie`, scales it
+  to the clip's picture and multiplies it into the clip's alpha. FFmpeg
+  holds the one frame for the whole clip. A keyframed shape makes one
+  picture per distinct frame.
+- **Stretched with the picture.** The coverage picture is square in
+  picture fractions, so on a wide picture the feather is wider across than
+  down, as Mask's feather is.
+- **When the picture cannot be written** (no space or permission in the
+  temporary folder), the mask adds nothing and the clip shows whole. There
+  is no channel yet to report this from the filter compiler.
+- **Open:** drawing and moving points on the Program monitor (step 3), and
+  tracking.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the

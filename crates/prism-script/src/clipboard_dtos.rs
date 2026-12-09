@@ -208,7 +208,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                     .transpose()?,
                 blend_mode: clip.blend_mode.into(),
                 audio_type: clip.audio_type.map(Into::into),
-                effects: clip.effects.iter().copied().map(Into::into).collect(),
+                effects: clip.effects.iter().cloned().map(Into::into).collect(),
                 audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
             });
         }

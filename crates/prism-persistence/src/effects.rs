@@ -81,6 +81,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::ColourMatch { .. } => "colour_match",
         VideoEffectKind::AntiFlicker { .. } => "anti_flicker",
         VideoEffectKind::Mask { .. } => "mask",
+        VideoEffectKind::PathMask { .. } => "path_mask",
     }
 }
 
@@ -103,6 +104,19 @@ fn kind(name: &str, columns: [f32; 5], params: &str) -> Result<VideoEffectKind, 
             None => 1.0,
         };
         return Ok(VideoEffectKind::Lut { lut, intensity });
+    }
+    if name == "path_mask" {
+        // Its number of points varies, so it is not read through a template.
+        return params
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<Vec<f32>, _>>()
+            .ok()
+            .and_then(|values| VideoEffectKind::path_mask_from_values(&values))
+            .ok_or_else(|| PersistenceError::InvalidEnum {
+                field: "clip_effect.params",
+                value: params.to_owned(),
+            });
     }
     let template = VIDEO_EFFECTS
         .iter()
@@ -140,6 +154,7 @@ const fn uses_params(kind: &VideoEffectKind) -> bool {
             | VideoEffectKind::HslSecondary { .. }
             | VideoEffectKind::ColourMatch { .. }
             | VideoEffectKind::Mask { .. }
+            | VideoEffectKind::PathMask { .. }
     )
 }
 
@@ -247,6 +262,28 @@ mod tests {
         let params: Vec<String> = mask.values().iter().map(f32::to_string).collect();
         assert_eq!(kind("mask", [0.0; 5], &params.join(" "))?, mask);
         assert!(kind("mask", [0.0; 5], "0.5 0.5").is_err(), "too few values");
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_mask_keeps_its_points() -> Result<(), Box<dyn std::error::Error>> {
+        let triangle = [
+            prism_project::MaskPoint::corner(0.1, 0.1),
+            prism_project::MaskPoint {
+                out_x: 0.2,
+                ..prism_project::MaskPoint::corner(0.9, 0.2)
+            },
+            prism_project::MaskPoint::corner(0.5, 0.9),
+        ];
+        let mask = VideoEffectKind::path_mask(&triangle, 0.05, 0.0, 0.0).ok_or("no path mask")?;
+        assert!(super::uses_params(&mask));
+        assert_eq!(super::kind_name(&mask), "path_mask");
+        let params: Vec<String> = mask.values().iter().map(f32::to_string).collect();
+        assert_eq!(kind("path_mask", [0.0; 5], &params.join(" "))?, mask);
+        assert!(
+            kind("path_mask", [0.0; 5], "0.05 0 0 0.1 0.1").is_err(),
+            "half a point"
+        );
         Ok(())
     }
 }

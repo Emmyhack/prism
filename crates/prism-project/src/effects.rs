@@ -11,6 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MAX_CLIP_EFFECTS: usize = 16;
 
 /// One effect and its parameters. Parameters are static for the clip.
+// A path mask's points make it the largest kind by far. Boxing them would
+// lose `Copy`, which every edit of an effect stack relies on, for a saving
+// of a few hundred bytes per effect on a clip.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum VideoEffectKind {
     /// Exposure, contrast, saturation and white balance.
@@ -76,6 +80,22 @@ pub enum VideoEffectKind {
         roundness: f32,
         /// Soft edge, 0 (hard) to 1 (as wide as the shape's half size).
         feather: f32,
+        /// 0 keeps the inside, 1 the outside; between mixes the two.
+        invert: f32,
+    },
+    /// Path Mask: like Mask, but the shape is a closed path through bezier
+    /// points (`super::path_mask`), in fractions of the fitted picture.
+    PathMask {
+        /// The points in order; only the first `count` are used, the rest
+        /// are zero.
+        points: super::MaskPoints,
+        /// How many points the path has, 3 to 16.
+        count: u8,
+        /// Soft edge inside the path, 0 (hard) to 0.5 picture.
+        feather: f32,
+        /// Grows (positive) or shrinks (negative) the shape, -0.5 to 0.5
+        /// picture.
+        expansion: f32,
         /// 0 keeps the inside, 1 the outside; between mixes the two.
         invert: f32,
     },
@@ -187,7 +207,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 14] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 15] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -238,6 +258,13 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 14] = [
         height: 0.5,
         roundness: 1.0,
         feather: 0.1,
+        invert: 0.0,
+    },
+    VideoEffectKind::PathMask {
+        points: super::DEFAULT_MASK_POINTS,
+        count: 4,
+        feather: 0.02,
+        expansion: 0.0,
         invert: 0.0,
     },
 ];
@@ -329,6 +356,7 @@ impl VideoEffectKind {
             Self::ColourMatch { .. } => "Colour Match",
             Self::AntiFlicker { .. } => "Anti-flicker",
             Self::Mask { .. } => "Mask",
+            Self::PathMask { .. } => "Path Mask",
             Self::ColorWheels { .. } => "Colour Wheels",
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
@@ -401,6 +429,13 @@ impl VideoEffectKind {
                     && within(width, 0.0, 2.0)
                     && within(height, 0.0, 2.0)
             }
+            Self::PathMask {
+                points,
+                count,
+                feather,
+                expansion,
+                invert,
+            } => Self::path_mask_is_valid(&points, count, feather, expansion, invert),
             Self::ColourMatch { gain, offset } => {
                 gain.iter().all(|value| within(*value, 0.25, 4.0))
                     && offset.iter().all(|value| within(*value, -1.0, 1.0))
@@ -479,6 +514,22 @@ impl VideoEffectKind {
             } => vec![
                 center_x, center_y, width, height, roundness, feather, invert,
             ],
+            // The settings, then each point's six numbers.
+            Self::PathMask {
+                points,
+                count,
+                feather,
+                expansion,
+                invert,
+            } => [feather, expansion, invert]
+                .into_iter()
+                .chain(
+                    points
+                        .iter()
+                        .take(usize::from(count))
+                        .flat_map(|point| point.values()),
+                )
+                .collect(),
             Self::HslSecondary {
                 key,
                 hue,
@@ -538,6 +589,22 @@ impl VideoEffectKind {
                 feather: values[5],
                 invert: values[6],
             },
+            Self::PathMask { count, .. } => {
+                let mut points = [super::MaskPoint::default(); super::MAX_MASK_POINTS];
+                for (point, numbers) in points
+                    .iter_mut()
+                    .zip(values[super::PATH_MASK_SETTINGS..].chunks(super::MASK_POINT_VALUES))
+                {
+                    *point = super::MaskPoint::from_values(numbers)?;
+                }
+                Self::PathMask {
+                    points,
+                    count,
+                    feather: values[0],
+                    expansion: values[1],
+                    invert: values[2],
+                }
+            }
             Self::BlackAndWhite => *self,
             Self::Lut { lut, .. } => Self::Lut {
                 lut,

@@ -29,7 +29,7 @@ fn section_kind(name: &str) -> Option<VideoEffectKind> {
 
 /// The values the panel shows for `template`'s kind: the first such effect
 /// on the clip, else the neutral defaults.
-fn shown(effects: &[VideoEffect], template: VideoEffectKind) -> Vec<f32> {
+fn shown(effects: &[VideoEffect], template: &VideoEffectKind) -> Vec<f32> {
     effects
         .iter()
         .find(|effect| effect.kind.name() == template.name())
@@ -51,7 +51,7 @@ pub(super) fn show_effects(
     super::lut_ui::show_lut(ui, effects, luts);
     let values = |section: &str| {
         super::toolkit::list(
-            section_kind(section).map_or_else(Vec::new, |kind| shown(effects, kind)),
+            section_kind(section).map_or_else(Vec::new, |kind| shown(effects, &kind)),
         )
     };
     ui.set_colour_clip(clip.is_some());
@@ -118,7 +118,7 @@ impl NativeExportRuntime {
                     effects.push(VideoEffect::new(template));
                     effects.len() - 1
                 });
-                effects[index].kind = with_settings(effects[index].kind, changes)?;
+                effects[index].kind = with_settings(&effects[index].kind, changes)?;
                 format!("Adjust {}", template.name())
             } else {
                 let Some(index) = existing else {

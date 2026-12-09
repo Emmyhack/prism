@@ -228,6 +228,14 @@ picture sizes, default 0.5; `roundness` 0 rectangle to 1 ellipse, default 1;
 `feather` 0 to 1, default 0.1; `invert` 0 to 1, default 0; the clip shows
 inside the shape and the tracks beneath outside it, or the reverse when
 inverted),
+`pathMask` (`points`: 3 to 16 points in order around a closed shape, each
+`{x, y}` from -1 to 2 as fractions of the picture, with optional bezier
+handles `inX`, `inY`, `outX`, `outY` from -2 to 2 as offsets from the point,
+default 0 for a sharp corner; `feather` 0 to 0.5 picture, default 0.02, a
+soft edge inside the path; `expansion` -0.5 to 0.5 picture, default 0, grows
+or shrinks the shape; `invert` 0 to 1, default 0; keyframes may name its
+settings by index: 0 feather, 1 expansion, 2 invert, then six per point in
+the order `x`, `y`, `inX`, `inY`, `outX`, `outY`),
 `shapedVignette` (`amount`, `midpoint`, `roundness`, `feather`, each 0 to 1,
 default 0.5; shown as Vignette, while `vignette` is shown as Lens Vignette),
 `colorWheels` (`shadows`, `midtones`, `highlights`, each `{hue, amount}`
