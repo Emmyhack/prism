@@ -79,7 +79,8 @@ pub(super) fn tabs(project: &Project) -> Vec<(SequenceId, String)> {
 
 /// A name for a new sequence that no sequence in `project` uses yet.
 pub(super) fn next_name(project: &Project) -> String {
-    (1..)
+    // One more number than there are sequences always leaves one free.
+    (1..=project.sequences.len() + 1)
         .map(|n| format!("Sequence {n:02}"))
         .find(|name| project.sequences.values().all(|s| &s.name != name))
         .unwrap_or_default()
