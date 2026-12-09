@@ -1305,25 +1305,6 @@ Resolved 2026-12-09; the user chose mask tracking next:
 - **Not built:** tracking scale and rotation, and tracking anything other
   than masks. (Tracking backward was added in step 6.)
 
-### Masks, step 6: tracking backward
-
-Resolved 2026-12-09; the user chose tracking backward next:
-
-- **Track Backward** sits beside Track Forward and follows the mask's
-  centre from the playhead back to the clip's first frame, with the same
-  progress, Stop, matching, loss rules, thinning and single "Track mask"
-  undo as forward.
-- **Decoded in runs from the end.** A decoder only plays forward, so the
-  stretch before the playhead is decoded 60 frames at a time, starting with
-  the last 60, and each run is read last frame first. Only one run is held
-  at once (about 10 MB at 480 pixels wide), and Stop takes effect within
-  one run. If a run comes back short, tracking ends there and the frames
-  tracked so far are kept.
-- **Keyframes in time order.** The tracked frames are saved by their clip
-  times, so the keyframes are the same as if the stretch had been tracked
-  forward; existing keyframes between the earliest and latest tracked
-  frames are replaced.
-
 ### Masks, step 5: animating masks on the monitor
 
 Resolved 2026-12-09; the user chose to let monitor edits animate a mask:
@@ -1346,6 +1327,52 @@ Resolved 2026-12-09; the user chose to let monitor edits animate a mask:
 - **Starting an animation** is still done in Effect Controls (or by
   tracking): the monitor adds keyframes only to settings that already have
   them.
+
+### Masks, step 6: tracking backward
+
+Resolved 2026-12-09; the user chose tracking backward next:
+
+- **Track Backward** sits beside Track Forward and follows the mask's
+  centre from the playhead back to the clip's first frame, with the same
+  progress, Stop, matching, loss rules, thinning and single "Track mask"
+  undo as forward.
+- **Decoded in runs from the end.** A decoder only plays forward, so the
+  stretch before the playhead is decoded 60 frames at a time, starting with
+  the last 60, and each run is read last frame first. Only one run is held
+  at once (about 10 MB at 480 pixels wide), and Stop takes effect within
+  one run. If a run comes back short, tracking ends there and the frames
+  tracked so far are kept.
+- **Keyframes in time order.** The tracked frames are saved by their clip
+  times, so the keyframes are the same as if the stretch had been tracked
+  forward; existing keyframes between the earliest and latest tracked
+  frames are replaced.
+
+### Masks, step 7: drawing a path
+
+Resolved 2026-12-09; the user chose drawing a path next:
+
+- **Draw Mask** sits at the Program picture's top left whenever a video
+  clip is selected and the paused playhead is on it. When the clip's mask
+  (the selected effect, or else its first mask) is a Path Mask, the button
+  reads Redraw Mask and the drawing replaces that path's shape, keeping its
+  feather, expansion and invert. Otherwise finishing adds a new Path Mask
+  at the end of the clip's effects, with the edge a Path Mask from Effects
+  starts with, and selects it.
+- **Click for a corner, drag for a curve.** A drag places the point where
+  it began and pulls its out handle to where it ends, with the in handle
+  mirrored, as pen tools usually work. A drag of under 3 pixels is a click.
+- **Finishing.** Clicking within 8 pixels of the first point, or Enter,
+  closes the path once it has 3 points; the 16th point closes it too, as a
+  path holds no more. Backspace or Delete takes back the last point and
+  Escape abandons the drawing; while drawing, these keys go to the drawing
+  rather than the timeline. Selecting another clip or playing ends it.
+- **One undo, nothing before.** Points placed while drawing are not saved;
+  the finished path is one "Draw mask" edit.
+- **While drawing** the other mask handles and the track buttons are
+  hidden, so every click on the picture places a point.
+- **Refused:** redrawing a Path Mask whose points are keyframed, since the
+  number of points may change and keyframes name points by place; the
+  button is greyed and says why.
 
 ### Masks, step 8: moving several points
 

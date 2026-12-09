@@ -49,6 +49,12 @@ impl Studio {
     /// One key press; returns whether Studio used it.
     pub(super) fn key_pressed(&self, key: Key, modifiers: Modifiers, typing: bool) -> bool {
         let primary = modifiers.command || modifiers.ctrl;
+        if !typing
+            && !primary
+            && let Some(used) = self.pen_key(key)
+        {
+            return used;
+        }
         if key == Key::Escape {
             // Escape closes whichever overlay is open.
             self.ui.set_palette_open(false);

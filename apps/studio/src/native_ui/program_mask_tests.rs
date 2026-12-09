@@ -34,6 +34,28 @@ fn path_points(runtime: &super::NativeExportRuntime, clip: ClipId) -> Option<Vec
     }
 }
 
+/// The first video clip: its place in the selection order, the clip and
+/// where it starts on the timeline.
+fn first_video_clip(
+    runtime: &super::NativeExportRuntime,
+) -> TestResult<(i32, prism_commands::ClipRef, prism_timeline::RationalTime)> {
+    let project = runtime.project.borrow();
+    let project = project.as_ref().ok_or("no project")?;
+    let sequence_id = first_sequence(project)?;
+    let (index, clip) = (0..)
+        .map_while(|index| Some((index, selection::clip_at(project, index)?)))
+        .find(|(_, clip)| is_video(project, sequence_id, *clip))
+        .ok_or("no video clip")?;
+    let start = project.sequences[&sequence_id]
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|found| found.id == clip.clip_id)
+        .ok_or("clip not found")?
+        .timeline_start;
+    Ok((index, clip, start))
+}
+
 /// Selects the first video clip, puts the browser's `kind` of mask at the
 /// end of its stack and parks the playhead on it; the clip, with the
 /// selection and playhead to restore.
@@ -43,21 +65,11 @@ fn add_mask(
     kind: impl Fn(&VideoEffectKind) -> bool,
 ) -> TestResult<(ClipId, i32, prism_timeline::RationalTime)> {
     let (selected, playhead) = (ui.get_selected_clip_index(), runtime.playhead.get());
-    let (index, clip_id, command, start) = {
+    let (index, clip, start) = first_video_clip(runtime)?;
+    let (clip_id, command) = {
         let project = runtime.project.borrow();
         let project = project.as_ref().ok_or("no project")?;
         let sequence_id = first_sequence(project)?;
-        let (index, clip) = (0..)
-            .map_while(|index| Some((index, selection::clip_at(project, index)?)))
-            .find(|(_, clip)| is_video(project, sequence_id, *clip))
-            .ok_or("no video clip")?;
-        let start = project.sequences[&sequence_id]
-            .tracks
-            .iter()
-            .flat_map(|track| &track.clips)
-            .find(|found| found.id == clip.clip_id)
-            .ok_or("clip not found")?
-            .timeline_start;
         let mut effects = project.clip_effects(clip.clip_id).to_vec();
         effects.push(VideoEffect::new(
             prism_project::VIDEO_EFFECTS
@@ -66,7 +78,7 @@ fn add_mask(
                 .find(|found| kind(found))
                 .ok_or("no such mask")?,
         ));
-        (index, clip.clip_id, set(sequence_id, clip, effects), start)
+        (clip.clip_id, set(sequence_id, clip, effects))
     };
     ui.set_selected_clip_index(index);
     ui.set_selected_effect(-1);
@@ -357,6 +369,80 @@ pub(super) fn exercise_track(
     assert_eq!(keyed(runtime), 0);
     runtime.apply_history(ui, false)?;
     assert_eq!(mask_width(runtime, clip_id), None);
+    ui.set_selected_clip_index(selected);
+    runtime.seek_time(ui, playhead);
+    Ok(())
+}
+
+/// Draws a path mask on a clip that has none: three points (one pulled
+/// smooth), one taken back with Backspace and placed again, closed on the
+/// first point; one undo removes it. Escape abandons a second drawing.
+pub(super) fn exercise_pen(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> TestResult {
+    let (selected, playhead) = (ui.get_selected_clip_index(), runtime.playhead.get());
+    let (index, clip, start) = first_video_clip(runtime)?;
+    assert!(path_points(runtime, clip.clip_id).is_none(), "no path yet");
+    ui.set_selected_clip_index(index);
+    ui.set_selected_effect(-1);
+    runtime.seek_time(ui, start);
+    let button = draw_until(ui, runtime, window, |probe| probe.program_pen)?;
+    let picture = window.probe().program_image.ok_or("no picture")?;
+    let at = |x: f32, y: f32| picture.min + egui::vec2(picture.width() * x, picture.height() * y);
+    let depth = runtime.undo.borrow().len();
+    window.click(button.center())?;
+    window.click(at(0.3, 0.3))?;
+    window.drag(at(0.7, 0.3), at(0.8, 0.45))?;
+    window.click(at(0.4, 0.7))?;
+    window.key(egui::Key::Backspace, egui::Modifiers::NONE)?;
+    window.draw("PROGRAM_PEN")?;
+    assert_eq!(window.probe().program_pen_points.len(), 2, "one taken back");
+    window.click(at(0.5, 0.8))?;
+    window.draw("PROGRAM_PEN")?;
+    assert_eq!(window.probe().program_pen_points.len(), 3);
+    assert_eq!(runtime.undo.borrow().len(), depth, "nothing saved yet");
+    window.click(at(0.3, 0.3))?;
+    let points = path_points(runtime, clip.clip_id).ok_or("no path drawn")?;
+    assert_eq!(points.len(), 3);
+    // The drag pulled the second point's handles, mirrored.
+    assert!(
+        points[1].out_x > 0.0 && points[1].out_y > 0.0,
+        "{:?}",
+        points[1]
+    );
+    assert_eq!(
+        (points[1].in_x, points[1].in_y),
+        (-points[1].out_x, -points[1].out_y)
+    );
+    assert_eq!(
+        (points[0].out_x, points[2].in_x),
+        (0.0, 0.0),
+        "clicks are corners"
+    );
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "one undo for the drawing"
+    );
+    // The new path is selected, so the monitor shows it where it was drawn.
+    let shown = draw_until(ui, runtime, window, |probe| {
+        (probe.program_path_points.len() == 3).then(|| probe.program_path_points.clone())
+    })?;
+    for (rect, place) in shown.iter().zip([at(0.3, 0.3), at(0.7, 0.3), at(0.5, 0.8)]) {
+        assert!(rect.center().distance(place) < 1.5, "{rect:?} {place:?}");
+    }
+    // A second drawing, abandoned, changes nothing.
+    let button = draw_until(ui, runtime, window, |probe| probe.program_pen)?;
+    window.click(button.center())?;
+    window.click(at(0.2, 0.2))?;
+    window.key(egui::Key::Escape, egui::Modifiers::NONE)?;
+    assert_eq!(ui.get_feedback(), "Mask drawing cancelled");
+    assert_eq!(path_points(runtime, clip.clip_id), Some(points));
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    runtime.apply_history(ui, false)?;
+    assert!(path_points(runtime, clip.clip_id).is_none());
     ui.set_selected_clip_index(selected);
     runtime.seek_time(ui, playhead);
     Ok(())

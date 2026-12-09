@@ -816,6 +816,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     super::program_mask_tests::exercise(&ui, &runtime, &window)?;
     super::program_mask_tests::exercise_path(&ui, &runtime, &window)?;
     super::program_mask_tests::exercise_track(&ui, &runtime, &window)?;
+    super::program_mask_tests::exercise_pen(&ui, &runtime, &window)?;
     runtime.delete_title(&ui)?;
     assert_eq!(ui.get_title_count(), 0);
     assert_eq!(ui.get_selected_title_index(), -1);

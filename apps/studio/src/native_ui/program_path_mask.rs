@@ -267,7 +267,7 @@ pub(super) fn remove_point(points: &[MaskPoint], index: usize) -> Option<Vec<Mas
 }
 
 /// Points kept within the effect's ranges.
-fn clamped(points: &[MaskPoint]) -> Vec<MaskPoint> {
+pub(super) fn clamped(points: &[MaskPoint]) -> Vec<MaskPoint> {
     points
         .iter()
         .map(|point| MaskPoint {

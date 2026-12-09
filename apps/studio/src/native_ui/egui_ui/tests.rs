@@ -24,6 +24,7 @@ fn studio() -> TestResult<Studio> {
         icons: Icons::default(),
         textures: super::textures::Textures::default(),
         probe: RefCell::default(),
+        pen: RefCell::default(),
     })
 }
 

@@ -16,6 +16,7 @@ use prism_commands::ClipRef;
 use prism_project::{
     AnimatedProperty, Clip, ClipTransform, MediaAsset, Project, SequenceCanvas, VideoEffectKind,
 };
+use prism_timeline::RationalTime;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, channel};
 
@@ -283,21 +284,9 @@ impl NativeExportRuntime {
     /// The selected video clip's mask effect of either kind, under the same
     /// conditions as [`Self::program_mask`].
     pub(super) fn mask_target(&self, ui: &PrismStudio) -> Option<MaskTarget> {
-        if self.playing.get() {
-            return None;
-        }
         let project = self.project.borrow();
         let project = project.as_ref()?;
-        let sequence_id = first_sequence(project).ok()?;
-        let reference = selection::clip_at(project, ui.get_selected_clip_index())
-            .filter(|clip| is_video(project, sequence_id, *clip))?;
-        let clip = find_clip(project, reference)?;
-        let time = self.playhead.get();
-        let end = clip.timeline_end().ok()?;
-        if time < clip.timeline_start || time >= end {
-            return None;
-        }
-        let local_time = time.checked_sub(clip.timeline_start).ok()?;
+        let (reference, clip, local_time, map) = self.selected_picture(project, ui)?;
         let effect = pick_mask(project, clip, ui.get_selected_effect())?;
         let kind = project
             .evaluate_clip_effects(clip, local_time)
@@ -314,12 +303,6 @@ impl NativeExportRuntime {
                 _ => None,
             })
             .collect();
-        let asset = project.media.get(&clip.media_id)?;
-        let map = PictureMap::new(
-            self.frame_size(project, asset)?,
-            project.sequence_canvas(sequence_id)?,
-            project.evaluate_clip_transform(clip, local_time),
-        )?;
         Some(MaskTarget {
             clip: reference,
             effect,
@@ -327,6 +310,45 @@ impl NativeExportRuntime {
             keyed,
             map,
         })
+    }
+
+    /// The selected video clip when the paused playhead is on it and its
+    /// frame size is known, with the clip-local time and where its picture
+    /// sits on the canvas.
+    fn selected_picture<'a>(
+        &self,
+        project: &'a Project,
+        ui: &PrismStudio,
+    ) -> Option<(ClipRef, &'a Clip, RationalTime, PictureMap)> {
+        if self.playing.get() {
+            return None;
+        }
+        let sequence_id = first_sequence(project).ok()?;
+        let reference = selection::clip_at(project, ui.get_selected_clip_index())
+            .filter(|clip| is_video(project, sequence_id, *clip))?;
+        let clip = find_clip(project, reference)?;
+        let time = self.playhead.get();
+        let end = clip.timeline_end().ok()?;
+        if time < clip.timeline_start || time >= end {
+            return None;
+        }
+        let local_time = time.checked_sub(clip.timeline_start).ok()?;
+        let asset = project.media.get(&clip.media_id)?;
+        let map = PictureMap::new(
+            self.frame_size(project, asset)?,
+            project.sequence_canvas(sequence_id)?,
+            project.evaluate_clip_transform(clip, local_time),
+        )?;
+        Some((reference, clip, local_time, map))
+    }
+
+    /// The selected video clip and where its picture sits, under the same
+    /// conditions as [`Self::mask_target`] but with or without a mask.
+    pub(super) fn selected_clip_picture(&self, ui: &PrismStudio) -> Option<(ClipRef, PictureMap)> {
+        let project = self.project.borrow();
+        let project = project.as_ref()?;
+        self.selected_picture(project, ui)
+            .map(|(reference, _, _, map)| (reference, map))
     }
 
     /// Saves a dragged mask `shape` as one undoable edit: a keyframe at

@@ -34,6 +34,7 @@ mod program_comparison;
 mod program_mask;
 mod program_mask_track;
 mod program_path_mask;
+mod program_pen;
 mod program_titles;
 mod program_view;
 mod project_bins;
@@ -73,6 +74,8 @@ struct Studio {
     textures: textures::Textures,
     /// Where this frame put the panels tests aim at.
     probe: std::cell::RefCell<probe::LayoutProbe>,
+    /// A path mask being drawn on the Program monitor.
+    pen: std::cell::RefCell<Option<program_pen::Pen>>,
 }
 
 impl Studio {
@@ -174,6 +177,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 icons: icons::Icons::default(),
                 textures: textures::Textures::default(),
                 probe: std::cell::RefCell::default(),
+                pen: std::cell::RefCell::default(),
             }))
         }),
     )
