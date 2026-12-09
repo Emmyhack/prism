@@ -558,6 +558,7 @@ impl NativeExportRuntime {
             sound if sound.starts_with("sound.") => self.sound_command(sound, ui),
             remap if remap.starts_with("remap.") => self.remap_command(remap, ui),
             "sequence.new"
+            | "sequence.duplicate"
             | "sequence.rename_open"
             | "sequence.rename"
             | "sequence.delete_open"

@@ -38,6 +38,17 @@ export function renameSequence({ sequenceId, name }) {
   return { type: "renameSequence", sequenceId, name };
 }
 
+export function duplicateSequence({ sequenceId, id, name }) {
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new TypeError("sequence names must not be empty");
+  }
+  return { type: "duplicateSequence", sequenceId, id, name };
+}
+
+export function nestSequence({ id, sequenceId }) {
+  return { type: "nestSequence", id, sequenceId };
+}
+
 export function deleteSequence({ sequenceId }) {
   return { type: "deleteSequence", sequenceId };
 }

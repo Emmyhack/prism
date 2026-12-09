@@ -96,6 +96,28 @@ class RenameSequence:
 
 
 @dataclass(frozen=True)
+class DuplicateSequence:
+    sequence_id: str
+    id: str
+    name: str
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("sequence names must not be empty")
+        return {"type": "duplicateSequence", "sequenceId": self.sequence_id, "id": self.id,
+                "name": self.name}
+
+
+@dataclass(frozen=True)
+class NestSequence:
+    id: str
+    sequence_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "nestSequence", "id": self.id, "sequenceId": self.sequence_id}
+
+
+@dataclass(frozen=True)
 class DeleteSequence:
     sequence_id: str
 

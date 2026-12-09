@@ -302,6 +302,9 @@ fn resolve_sources(
             .media
             .get(&clip.media_id)
             .ok_or(ExportError::MissingMedia)?;
+        if media.is_nested_sequence() {
+            return Err(ExportError::NestedSequenceNotExported(clip.id));
+        }
         let path = PathBuf::from(&media.source_path);
         if !path.is_file() {
             return Err(ExportError::InvalidSource(path));

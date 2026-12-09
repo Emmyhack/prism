@@ -290,9 +290,27 @@ Sequences are renamed with `renameSequence` (`sequenceId`, a non-empty
 `name`) and removed with `deleteSequence` (`sequenceId`). Deleting removes the
 sequence's tracks (locked ones too), clips, markers, titles, captions, frame
 rate, frame size and master gain, and everything stored for its clips and
-tracks; imported media stays. Both are ordinary undoable transactions. The SDKs
-provide `renameSequence`/`deleteSequence` (JavaScript, TypeScript) and
-`RenameSequence`/`DeleteSequence` (Python).
+tracks; imported media stays. `duplicateSequence` (`sequenceId`, the copy's
+`id`, a non-empty `name`) copies a sequence with everything stored for it:
+frame rate, frame size, master gain, captions, markers (with colours, lengths
+and comments), titles, transitions, tracks with their mix and sync-lock
+settings, and clips with their keyframes, effects, fades, holds, time remaps,
+blend modes, audio types and links. Media is shared. The copy's tracks, clips
+and other parts get IDs derived from `id` (each original ID XOR `id`), so a
+replay produces the same IDs; an `id` already used, or one whose derived IDs
+are, is refused. All three are ordinary undoable transactions. The SDKs
+provide `renameSequence`/`duplicateSequence`/`deleteSequence` (JavaScript,
+TypeScript) and `RenameSequence`/`DuplicateSequence`/`DeleteSequence` (Python).
+
+`nestSequence` (`id` for a new media asset, `sequenceId`) makes a sequence
+usable as media, so `insertClip` and the other clip operations can place it
+inside another sequence (`docs/QUESTIONS.md`, "Nested sequences"). Each
+sequence has one nest; the asset's `sourcePath` is `prism-sequence:<id>` and
+snapshots report its `nestedSequenceId`. An edit that would make a sequence
+contain itself is refused, as are importing, relinking or proxying a nest, and
+deleting a sequence while clips nest it. Export does not render nests yet and
+refuses them. SDKs: `nestSequence` (JavaScript, TypeScript) and `NestSequence`
+(Python).
 
 Sequence output geometry is exposed through `setSequenceCanvas`. Width and
 height are positive integer pixels, persist with the project, and define the

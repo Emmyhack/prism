@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -80,6 +80,8 @@ export interface ImportMediaOperation { readonly type: "importMedia"; readonly i
 export interface SetMediaProxyOperation { readonly type: "setMediaProxy"; readonly mediaId: string; readonly proxyPath: string | null; readonly sourceSha256: string | null; readonly sourceBytes: number | null; }
 export interface CreateSequenceOperation { readonly type: "createSequence"; readonly id: string; readonly name: string; }
 export interface RenameSequenceOperation { readonly type: "renameSequence"; readonly sequenceId: string; readonly name: string; }
+export interface NestSequenceOperation { readonly type: "nestSequence"; readonly id: string; readonly sequenceId: string; }
+export interface DuplicateSequenceOperation { readonly type: "duplicateSequence"; readonly sequenceId: string; readonly id: string; readonly name: string; }
 export interface DeleteSequenceOperation { readonly type: "deleteSequence"; readonly sequenceId: string; }
 export interface SetSequenceCanvasOperation { readonly type: "setSequenceCanvas"; readonly sequenceId: string; readonly width: number; readonly height: number; }
 export interface CreateTrackOperation { readonly type: "createTrack"; readonly sequenceId: string; readonly id: string; readonly kind: "video" | "audio"; }
@@ -194,6 +196,8 @@ export function setMediaProxy(mediaId: string, proxyPath: string | null, sourceS
 }
 export function createSequence(id: string, name: string): CreateSequenceOperation { return { type: "createSequence", id, name }; }
 export function renameSequence(sequenceId: string, name: string): RenameSequenceOperation { return { type: "renameSequence", sequenceId, name }; }
+export function nestSequence(id: string, sequenceId: string): NestSequenceOperation { return { type: "nestSequence", id, sequenceId }; }
+export function duplicateSequence(sequenceId: string, id: string, name: string): DuplicateSequenceOperation { return { type: "duplicateSequence", sequenceId, id, name }; }
 export function deleteSequence(sequenceId: string): DeleteSequenceOperation { return { type: "deleteSequence", sequenceId }; }
 export function setSequenceCanvas(sequenceId: string, width: number, height: number): SetSequenceCanvasOperation {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) throw new TypeError("canvas dimensions must be positive integers");

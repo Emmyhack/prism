@@ -850,6 +850,10 @@ Resolved 2026-12-04:
   in scripts) and do not claim transparent limiting.
 - **Open:** a look-ahead limiter with release, which needs state carried
   between mix windows, and a master-bus limiter.
+- **Upgrade decided 2026-12-09** (the user chose it): the peak ceiling
+  becomes a real look-ahead limiter with release, keeping the same control,
+  saved setting and `setTrackLimiter` call. Until that lands, the docs keep
+  calling it a peak ceiling.
 
 ## Keyframed effect settings
 
@@ -1215,7 +1219,16 @@ panel checklist:
   workspace for a project (Window › Workspaces › Save Layout, and Save As) records the
   open sequence, and reopening the project opens it again. Without a saved
   workspace the first sequence opens, as before.
-- **Open:** duplicating a sequence and nesting one sequence inside another.
+- **Duplicating a sequence** (resolved 2026-12-09; the user chose to finish
+  the sequence work next) copies everything stored for it, as a real copy:
+  editing the copy never changes the original. Media is shared, not copied.
+  The copy's IDs are derived from the new sequence ID (each original ID XOR
+  it), so one command carries one new ID however large the sequence, and
+  replay stays deterministic; a derived ID that is already taken refuses the
+  command rather than overwriting. Studio names the copy "<name> Copy" (then
+  "Copy 2" and so on), opens it, and needs no dialog; Undo removes it.
+- **Nesting** one sequence inside another is recorded under "Nested
+  sequences".
 
 ## Time remapping
 
@@ -1295,3 +1308,40 @@ for me"):
   labels, choosing the language, transcribing one clip or a source file
   rather than the sequence, and packaging `whisper-cli` with Prism (it
   needs the same audit as FFmpeg).
+
+## Capture and Review panels
+
+Decided 2026-12-09 by the user: Prism does not build Capture or Review.
+Capture records from tape decks and cameras, which few editors need now;
+media comes in through Import. Review would need a server to gather
+reviewers' comments, which conflicts with Prism keeping projects local.
+Sequence markers with comments remain the way to note changes on a
+timeline. The panel checklist is complete without them.
+
+## Nested sequences
+
+Resolved 2026-12-09; the user chose to finish the sequence work with
+duplicating and nesting:
+
+- **A nest is media.** Nesting adds a media asset whose source path names the
+  sequence (`prism-sequence:<id>`). Clips use it like any media, so inserts,
+  trims, speed, links, copy and paste, storage and scripting need no special
+  cases, and the storage schema does not change. Each sequence has at most
+  one nest asset.
+- **No loops.** A sequence may not contain itself, directly or through
+  other nests; validation refuses the edit that would make one.
+- **Deleting.** A sequence nested anywhere cannot be deleted until the clips
+  that show it go; deleting a sequence with an unused nest removes the nest.
+  Nests have no file, so they cannot be imported, relinked or proxied.
+- **The nest's length is the inner sequence's.** Clips may use any range of
+  it; past the inner sequence's end the nest shows black and silence, as in
+  the classic editing layout.
+- **Rendering (step 2).** Export renders each nested sequence, innermost
+  first, with the same exact sequence export, to an intermediate file, then
+  uses it as the clip's source; the Program monitor uses the latest render.
+  This reuses the tested export path rather than compositing sequences
+  recursively in every renderer. Until step 2, export refuses nests.
+- **Built in steps.** Step 1 is the model, validation, engine command and
+  scripting. Step 2 is export and the Program monitor. Step 3 is Studio:
+  Sequence › Nest, dragging a sequence into another, and opening a nest's
+  sequence from its clip.

@@ -86,8 +86,23 @@ pub(super) fn next_name(project: &Project) -> String {
         .unwrap_or_default()
 }
 
+/// A name for a copy of `name` that no sequence in `project` uses yet:
+/// "<name> Copy", then "<name> Copy 2" and so on.
+pub(super) fn copy_name(project: &Project, name: &str) -> String {
+    let taken = |candidate: &String| project.sequences.values().any(|s| &s.name == candidate);
+    let first = format!("{name} Copy");
+    if !taken(&first) {
+        return first;
+    }
+    (2..=project.sequences.len() + 1)
+        .map(|n| format!("{name} Copy {n}"))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or(first)
+}
+
 impl NativeExportRuntime {
-    /// Runs `sequence.new` and `sequence.open.<tab>`.
+    /// Runs `sequence.new`, `sequence.duplicate`, the Rename and Delete
+    /// dialogs' commands, and `sequence.open.<tab>`.
     pub(super) fn sequence_tab_command(
         &self,
         command: &str,
@@ -95,6 +110,7 @@ impl NativeExportRuntime {
     ) -> Result<(), String> {
         match command {
             "sequence.new" => return self.new_sequence(ui),
+            "sequence.duplicate" => return self.duplicate_sequence(ui),
             "sequence.rename_open" | "sequence.delete_open" => {
                 return self.open_sequence_dialog(command, ui);
             }
@@ -157,6 +173,32 @@ impl NativeExportRuntime {
         let previous = ACTIVE.with(Cell::get);
         set_active(Some(id));
         if let Err(error) = self.commit_commands(ui, commands, &format!("New {name}")) {
+            set_active(previous);
+            return Err(error);
+        }
+        self.show_open_sequence(ui);
+        Ok(())
+    }
+
+    /// Copies the open sequence, with everything in it, and opens the copy.
+    /// Undo removes the copy again.
+    fn duplicate_sequence(&self, ui: &PrismStudio) -> Result<(), String> {
+        let (command, id, name) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence = project.active_sequence().ok_or("Open a sequence first")?;
+            let (id, name) = (SequenceId::new(), copy_name(project, &sequence.name));
+            let command = Command::DuplicateSequence {
+                sequence_id: sequence.id,
+                id,
+                name: name.clone(),
+            };
+            (command, id, name)
+        };
+        let previous = ACTIVE.with(Cell::get);
+        set_active(Some(id));
+        if let Err(error) = self.commit_commands(ui, vec![command], &format!("Duplicate as {name}"))
+        {
             set_active(previous);
             return Err(error);
         }
