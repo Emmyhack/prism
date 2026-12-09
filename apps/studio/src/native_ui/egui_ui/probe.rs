@@ -75,6 +75,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_path_add: Option<Rect>,
     /// The Track Forward button for the selected clip's mask.
     pub(in crate::native_ui) program_mask_track: Option<Rect>,
+    /// The Track Backward button for the selected clip's mask.
+    pub(in crate::native_ui) program_mask_track_back: Option<Rect>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]

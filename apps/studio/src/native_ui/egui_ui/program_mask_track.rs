@@ -1,14 +1,20 @@
-//! The Program monitor's Track Forward button for the selected clip's mask
-//! (`crate::native_ui::mask_tracking`), and its progress while it runs.
+//! The Program monitor's Track Backward and Track Forward buttons for the
+//! selected clip's mask (`crate::native_ui::mask_tracking`), and their
+//! progress while tracking runs.
 
 use super::{Studio, theme};
+use crate::native_ui::mask_tracking::Direction;
 use egui::{Align2, Rect, Ui, UiBuilder, pos2, vec2};
 use std::time::Duration;
 
 impl Studio {
     /// Offers to track the selected clip's mask, top right of `picture`.
     pub(super) fn program_mask_track(&self, ui: &mut Ui, picture: Option<Rect>) {
-        self.probe.borrow_mut().program_mask_track = None;
+        {
+            let mut probe = self.probe.borrow_mut();
+            probe.program_mask_track = None;
+            probe.program_mask_track_back = None;
+        }
         let Some(picture) = picture else {
             return;
         };
@@ -17,8 +23,8 @@ impl Studio {
             return;
         }
         let area = Rect::from_min_size(
-            pos2(picture.right() - 188.0, picture.top() + 8.0),
-            vec2(180.0, 24.0),
+            pos2(picture.right() - 268.0, picture.top() + 8.0),
+            vec2(260.0, 24.0),
         );
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -35,15 +41,37 @@ impl Studio {
                     );
                     ui.ctx().request_repaint_after(Duration::from_millis(100));
                 } else {
-                    let track = ui.button("Track Forward").on_hover_text(
-                        "Move the mask with what is under its centre, from the playhead \
+                    // Right to left: Forward is placed first, at the edge.
+                    for (direction, label, hint) in [
+                        (
+                            Direction::Forward,
+                            "Track Forward",
+                            "Move the mask with what is under its centre, from the playhead \
                              to the end of the clip",
-                    );
-                    self.probe.borrow_mut().program_mask_track = Some(track.rect);
-                    if track.clicked()
-                        && let Err(error) = self.runtime.start_mask_tracking(&self.ui)
-                    {
-                        self.ui.set_feedback(error.into());
+                        ),
+                        (
+                            Direction::Backward,
+                            "Track Backward",
+                            "Move the mask with what is under its centre, from the playhead \
+                             back to the start of the clip",
+                        ),
+                    ] {
+                        let track = ui.button(label).on_hover_text(hint);
+                        {
+                            let mut probe = self.probe.borrow_mut();
+                            match direction {
+                                Direction::Forward => probe.program_mask_track = Some(track.rect),
+                                Direction::Backward => {
+                                    probe.program_mask_track_back = Some(track.rect);
+                                }
+                            }
+                        }
+                        if track.clicked()
+                            && let Err(error) =
+                                self.runtime.start_mask_tracking(&self.ui, direction)
+                        {
+                            self.ui.set_feedback(error.into());
+                        }
                     }
                 }
             });

@@ -183,6 +183,20 @@ pub(super) fn mask_centre(kind: &VideoEffectKind) -> Option<(f64, f64)> {
     }
 }
 
+/// Which way tracking runs from the playhead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Direction {
+    /// To the clip's last frame.
+    Forward,
+    /// To the clip's first frame.
+    Backward,
+}
+
+/// Frames decoded at a time when tracking backward: each run is decoded
+/// forward and then read back to front, so memory stays small however long
+/// the clip is.
+const BACKWARD_CHUNK: usize = 60;
+
 /// What the tracking thread reports.
 enum Report {
     /// Frames tracked so far.
@@ -198,12 +212,14 @@ pub(super) struct MaskTracking {
     effect: usize,
     /// The mask as it is where tracking starts.
     kind: VideoEffectKind,
-    /// The clip-local time of each frame to track.
+    /// The clip-local time of each frame to track, in tracking order.
     times: Vec<RationalTime>,
+    direction: Direction,
     done: usize,
 }
 
 /// One decode for tracking: the file, where and how long, and the picture.
+#[derive(Clone)]
 struct Decode {
     path: std::path::PathBuf,
     start_seconds: f64,
@@ -258,6 +274,37 @@ impl Decode {
     }
 }
 
+impl Decode {
+    /// The frames from last to first. They are decoded [`BACKWARD_CHUNK`]
+    /// at a time from the end, each run read back to front; a run that
+    /// cannot be decoded ends the frames there.
+    #[allow(clippy::cast_precision_loss)]
+    fn backward_frames(&self) -> impl Iterator<Item = Vec<u8>> + '_ {
+        // Frame counts and rate values are far below 2^52.
+        let frame_seconds =
+            f64::from(self.frame_rate.timescale()) / self.frame_rate.value().max(1) as f64;
+        let mut end = self.frames;
+        let mut run: Vec<Vec<u8>> = Vec::new();
+        std::iter::from_fn(move || {
+            if run.is_empty() && end > 0 {
+                let start = end.saturating_sub(BACKWARD_CHUNK);
+                let piece = Decode {
+                    path: self.path.clone(),
+                    start_seconds: self.start_seconds + start as f64 * frame_seconds,
+                    frames: end - start,
+                    frame_rate: self.frame_rate,
+                    crop: self.crop,
+                    size: self.size,
+                };
+                run = piece.frames().map(Iterator::collect).unwrap_or_default();
+                // A short run means the decode failed; stop after it.
+                end = if run.len() == end - start { start } else { 0 };
+            }
+            run.pop()
+        })
+    }
+}
+
 /// Each frame's clip-local time from `first` to `last`, `frame` apart.
 fn frame_times(first: RationalTime, last: RationalTime, frame: RationalTime) -> Vec<RationalTime> {
     let mut times = vec![first];
@@ -271,18 +318,39 @@ fn frame_times(first: RationalTime, last: RationalTime, frame: RationalTime) -> 
     times
 }
 
-fn run(decode: &Decode, start: (f64, f64), cancel: &AtomicBool, sender: &Sender<Report>) {
-    let result = decode.frames().map(|frames| {
-        follow(frames, decode.size, start, cancel, |done| {
-            let _ = sender.send(Report::Progress(done));
-        })
-    });
+fn run(
+    decode: &Decode,
+    direction: Direction,
+    start: (f64, f64),
+    cancel: &AtomicBool,
+    sender: &Sender<Report>,
+) {
+    let progress = |done| {
+        let _ = sender.send(Report::Progress(done));
+    };
+    let result = match direction {
+        Direction::Forward => decode
+            .frames()
+            .map(|frames| follow(frames, decode.size, start, cancel, progress)),
+        Direction::Backward => Ok(follow(
+            decode.backward_frames(),
+            decode.size,
+            start,
+            cancel,
+            progress,
+        )),
+    };
     let _ = sender.send(Report::Done(result));
 }
 
 impl NativeExportRuntime {
-    /// Starts tracking the selected clip's mask forward from the playhead.
-    pub(super) fn start_mask_tracking(&self, ui: &PrismStudio) -> Result<(), String> {
+    /// Starts tracking the selected clip's mask from the playhead in
+    /// `direction`.
+    pub(super) fn start_mask_tracking(
+        &self,
+        ui: &PrismStudio,
+        direction: Direction,
+    ) -> Result<(), String> {
         if self.mask_tracking.borrow().is_some() {
             return Err("A mask is already being tracked".to_owned());
         }
@@ -290,82 +358,11 @@ impl NativeExportRuntime {
             .mask_target(ui)
             .ok_or("Select a clip with a mask, with the playhead on it")?;
         let start = mask_centre(&target.kind).ok_or("Only masks can be tracked")?;
-        let (decode, times) = {
-            let project = self.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence_id = first_sequence(project)?;
-            let clip = project.sequences[&sequence_id]
-                .tracks
-                .iter()
-                .flat_map(|track| &track.clips)
-                .find(|clip| clip.id == target.clip.clip_id)
-                .ok_or("The clip is no longer in the sequence")?;
-            if clip.speed != prism_project::NORMAL_SPEED
-                || project.clip_time_remap(clip.id).is_some()
-                || project.clip_hold(clip.id).is_some()
-            {
-                return Err(
-                    "Tracking needs a clip at normal speed, without a hold or time remapping"
-                        .to_owned(),
-                );
-            }
-            let asset = project
-                .media
-                .get(&clip.media_id)
-                .ok_or("The clip's media is missing")?;
-            let path = self.program_media_path(project, asset);
-            if super::nest_ui::is_nest_path(&path.to_string_lossy()) {
-                return Err(
-                    "The nested sequence is still rendering; track it when it shows".to_owned(),
-                );
-            }
-            let frame = self.frame_duration();
-            let local_start = self
-                .playhead
-                .get()
-                .checked_sub(clip.timeline_start)
-                .map_err(|error| error.to_string())?;
-            let local_end = clip
-                .source_duration
-                .checked_sub(frame)
-                .map_err(|error| error.to_string())?;
-            let times = frame_times(local_start, local_end, frame);
-            if times.len() < 2 {
-                return Err("Move the playhead before the clip's last frame to track".to_owned());
-            }
-            let (picture_width, picture_height) = target.map.picture();
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_precision_loss,
-                clippy::cast_sign_loss
-            )]
-            let height =
-                ((TRACK_WIDTH as f64 * picture_height / picture_width / 2.0).round() as usize * 2)
-                    .max(2 * PATCH_RADIUS + 2);
-            let transform = clip.transform;
-            let decode = Decode {
-                path,
-                start_seconds: clip
-                    .source_start
-                    .checked_add(local_start)
-                    .map_err(|error| error.to_string())?
-                    .as_seconds_f64(),
-                frames: times.len(),
-                frame_rate: self.frame_rate(),
-                crop: [
-                    transform.crop_left,
-                    transform.crop_top,
-                    transform.crop_right,
-                    transform.crop_bottom,
-                ],
-                size: (TRACK_WIDTH, height),
-            };
-            (decode, times)
-        };
+        let (decode, times) = self.tracking_plan(&target, direction)?;
         let (sender, receiver) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&cancel);
-        std::thread::spawn(move || run(&decode, start, &stop, &sender));
+        std::thread::spawn(move || run(&decode, direction, start, &stop, &sender));
         *self.mask_tracking.borrow_mut() = Some(MaskTracking {
             receiver,
             cancel,
@@ -373,10 +370,103 @@ impl NativeExportRuntime {
             effect: target.effect,
             kind: target.kind,
             times,
+            direction,
             done: 0,
         });
         ui.set_feedback("Tracking the mask…".into());
         Ok(())
+    }
+
+    /// What to decode to track `target` in `direction`, and the clip-local
+    /// time of each frame in tracking order.
+    fn tracking_plan(
+        &self,
+        target: &super::program_mask::MaskTarget,
+        direction: Direction,
+    ) -> Result<(Decode, Vec<RationalTime>), String> {
+        let project = self.project.borrow();
+        let project = project.as_ref().ok_or("Open a project first")?;
+        let sequence_id = first_sequence(project)?;
+        let clip = project.sequences[&sequence_id]
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .find(|clip| clip.id == target.clip.clip_id)
+            .ok_or("The clip is no longer in the sequence")?;
+        if clip.speed != prism_project::NORMAL_SPEED
+            || project.clip_time_remap(clip.id).is_some()
+            || project.clip_hold(clip.id).is_some()
+        {
+            return Err(
+                "Tracking needs a clip at normal speed, without a hold or time remapping"
+                    .to_owned(),
+            );
+        }
+        let asset = project
+            .media
+            .get(&clip.media_id)
+            .ok_or("The clip's media is missing")?;
+        let path = self.program_media_path(project, asset);
+        if super::nest_ui::is_nest_path(&path.to_string_lossy()) {
+            return Err(
+                "The nested sequence is still rendering; track it when it shows".to_owned(),
+            );
+        }
+        let frame = self.frame_duration();
+        let here = self
+            .playhead
+            .get()
+            .checked_sub(clip.timeline_start)
+            .map_err(|error| error.to_string())?;
+        let (first, times) = match direction {
+            Direction::Forward => {
+                let last = clip
+                    .source_duration
+                    .checked_sub(frame)
+                    .map_err(|error| error.to_string())?;
+                (here, frame_times(here, last, frame))
+            }
+            Direction::Backward => {
+                let mut times = frame_times(RationalTime::ZERO, here, frame);
+                times.reverse();
+                (RationalTime::ZERO, times)
+            }
+        };
+        if times.len() < 2 {
+            return Err(match direction {
+                Direction::Forward => "Move the playhead before the clip's last frame to track",
+                Direction::Backward => "Move the playhead after the clip's first frame to track",
+            }
+            .to_owned());
+        }
+        let (picture_width, picture_height) = target.map.picture();
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss
+        )]
+        let height = ((TRACK_WIDTH as f64 * picture_height / picture_width / 2.0).round() as usize
+            * 2)
+        .max(2 * PATCH_RADIUS + 2);
+        let transform = clip.transform;
+        let decode = Decode {
+            path,
+            start_seconds: clip
+                .source_start
+                .checked_add(first)
+                .map_err(|error| error.to_string())?
+                .as_seconds_f64(),
+            frames: times.len(),
+            frame_rate: self.frame_rate(),
+            crop: [
+                transform.crop_left,
+                transform.crop_top,
+                transform.crop_right,
+                transform.crop_bottom,
+            ],
+            size: (TRACK_WIDTH, height),
+        };
+        Ok((decode, times))
     }
 
     /// Stops tracking; what was tracked so far is kept.
@@ -443,6 +533,7 @@ impl NativeExportRuntime {
         let effect = u8::try_from(tracking.effect).map_err(|_| "unknown effect")?;
         let times = &tracking.times[..frames.min(tracking.times.len())];
         let (first, last) = (times[0], times[times.len() - 1]);
+        let (earliest, latest) = (first.min(last), first.max(last));
         let settings: Vec<u8> = moved_settings(&tracking.kind, (0.0, 0.0))
             .into_iter()
             .map(|(setting, _)| setting)
@@ -458,8 +549,8 @@ impl NativeExportRuntime {
                 .filter(|keyframe| {
                     matches!(keyframe.property, AnimatedProperty::Effect { effect: at, setting }
                         if at == effect && settings.contains(&setting))
-                        && keyframe.time >= first
-                        && keyframe.time <= last
+                        && keyframe.time >= earliest
+                        && keyframe.time <= latest
                 })
                 .map(|keyframe| Command::DeleteClipKeyframe {
                     sequence_id,
@@ -489,13 +580,19 @@ impl NativeExportRuntime {
         self.commit_commands(ui, commands, "Track mask")?;
         self.update_inspector(ui);
         self.seek_time(ui, self.playhead.get());
-        let seconds = last
-            .checked_sub(first)
+        let seconds = latest
+            .checked_sub(earliest)
             .map_or(0.0, RationalTime::as_seconds_f64);
+        let end = match tracking.direction {
+            Direction::Forward => "end",
+            Direction::Backward => "start",
+        };
         Ok(if tracked.lost {
             format!("Mask tracked for {seconds:.1} s, then the subject was lost")
+        } else if frames < tracking.times.len() {
+            format!("Mask tracked for {seconds:.1} s, then tracking stopped")
         } else {
-            format!("Mask tracked to the end of the clip ({seconds:.1} s)")
+            format!("Mask tracked to the {end} of the clip ({seconds:.1} s)")
         })
     }
 }
@@ -590,10 +687,15 @@ mod tests {
                 "-f",
                 "lavfi",
                 "-i",
-                "color=black:s=320x240:r=30:d=2",
+                "color=black:s=320x240:r=30:d=3",
             ])
-            .args(["-f", "lavfi", "-i", "testsrc2=s=48x48:r=30:d=2"])
-            .args(["-filter_complex", "[0][1]overlay=x='60+t*60':y=96"])
+            .args(["-f", "lavfi", "-i", "testsrc2=s=48x48:r=30:d=3"])
+            .args([
+                "-filter_complex",
+                // The pattern's first frame, held, so only its place changes.
+                "[1]trim=end_frame=1,loop=loop=-1:size=1[still];\
+                 [0][still]overlay=x='60+t*60':y=96:shortest=1",
+            ])
             .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-qp", "0"])
             .arg(&video)
             .status()?;
@@ -614,12 +716,38 @@ mod tests {
             &AtomicBool::new(false),
             |_| {},
         );
+        // Backward from the last frame, over more than one decoded run.
+        let whole = super::Decode {
+            frames: 90,
+            ..decode.clone()
+        };
+        let backward: Vec<Vec<u8>> = whole.backward_frames().collect();
+        // At frame 89 the centre is at 84 + 89 * 2 = 262.
+        let back = follow(
+            backward.clone(),
+            whole.size,
+            (262.0 / 320.0, 120.0 / 240.0),
+            &AtomicBool::new(false),
+            |_| {},
+        );
+        let forward: Vec<Vec<u8>> = whole.frames()?.collect();
         std::fs::remove_dir_all(&folder)?;
         assert!(!tracked.lost, "the pattern stays in view");
         assert_eq!(tracked.offsets.len(), 31);
         // One second later it is 60 pixels (0.1875 picture) to the right.
         let (x, y) = tracked.offsets[30];
         assert!((x - 0.1875).abs() < 0.01, "moved {x}");
+        assert!(y.abs() < 0.01, "stayed level {y}");
+        assert_eq!(backward.len(), 90);
+        assert!(
+            backward.iter().rev().eq(forward.iter()),
+            "the backward frames are the forward frames reversed"
+        );
+        assert!(!back.lost, "the pattern stays in view going back");
+        assert_eq!(back.offsets.len(), 90);
+        // Back at the first frame it is 178 pixels to the left.
+        let (x, y) = back.offsets[89];
+        assert!((x + 178.0 / 320.0).abs() < 0.01, "moved {x}");
         assert!(y.abs() < 0.01, "stayed level {y}");
         Ok(())
     }
