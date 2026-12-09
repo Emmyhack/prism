@@ -245,6 +245,34 @@ pub(super) fn exercise_track(
         depth + 1,
         "one undo for the track"
     );
+    // Ten frames on, a drag of the keyframed centre keys it there.
+    let later = runtime
+        .playhead
+        .get()
+        .checked_add(runtime.frame_duration().checked_mul_i64(10)?)?;
+    runtime.seek_time(ui, later);
+    let handles = draw_until(ui, runtime, window, |probe| {
+        (!probe.program_mask_handles.is_empty()).then(|| probe.program_mask_handles.clone())
+    })?;
+    let before = keyed(runtime);
+    let centre = handles[0].center();
+    window.drag(centre, centre + egui::vec2(20.0, 0.0))?;
+    assert!(
+        keyed(runtime) > before,
+        "a keyframe was added at the playhead"
+    );
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 2,
+        "one undo for the drag"
+    );
+    assert_eq!(
+        mask_width(runtime, clip_id),
+        Some(0.5),
+        "the unkeyed width is unchanged"
+    );
+    runtime.apply_history(ui, false)?;
+    assert_eq!(keyed(runtime), before);
     runtime.apply_history(ui, false)?;
     assert_eq!(keyed(runtime), 0);
     runtime.apply_history(ui, false)?;

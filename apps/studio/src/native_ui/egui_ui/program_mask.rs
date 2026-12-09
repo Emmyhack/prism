@@ -116,11 +116,7 @@ impl Studio {
                 .map(|point| on_screen(overlay.map, picture, point))
                 .collect()
         };
-        let colour = if overlay.keyframed {
-            theme::TEXT_DIM
-        } else {
-            theme::ACCENT
-        };
+        let colour = theme::ACCENT;
         painter.add(egui::Shape::closed_line(
             edge(1.0),
             Stroke::new(1.5, colour),
@@ -136,11 +132,10 @@ impl Studio {
             painter.text(
                 picture.left_top() + vec2(8.0, 8.0),
                 Align2::LEFT_TOP,
-                "Mask is keyframed: change it in Effect Controls",
+                "Mask is keyframed: a drag sets a keyframe at the playhead",
                 theme::font(10.0),
                 theme::TEXT,
             );
-            return;
         }
         self.mask_handles(ui, &overlay, picture, shape, drag);
     }

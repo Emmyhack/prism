@@ -104,18 +104,15 @@ impl Studio {
             .zip(latest.and_then(|point| in_picture(overlay.map, picture, point)))
             .map_or_else(|| overlay.points.clone(), |(drag, to)| drag.points(to));
         let painter = ui.painter().with_clip_rect(well);
-        let colour = if overlay.keyframed {
-            theme::TEXT_DIM
-        } else {
-            theme::ACCENT
-        };
+        let colour = theme::ACCENT;
         let edge: Vec<Pos2> = flatten_path(&points, 24)
             .into_iter()
             .map(|point| on_screen(overlay.map, picture, point))
             .collect();
         painter.add(egui::Shape::closed_line(edge, Stroke::new(1.5, colour)));
         let hint = if overlay.keyframed {
-            "Mask is keyframed: change it in Effect Controls"
+            "Points are keyframed: drags set a keyframe at the playhead · \
+             double-click a point for corner or smooth"
         } else {
             "Drag points and handles · click the edge to add a point · \
              double-click a point for corner or smooth · right-click to remove"
@@ -129,10 +126,9 @@ impl Studio {
         );
         let corner = picture.left_bottom() + vec2(8.0, -8.0 - help.size().y);
         painter.galley(corner, help, theme::TEXT);
-        if overlay.keyframed {
-            return;
-        }
+        // A keyframed path keeps its number of points.
         if drag.is_none()
+            && !overlay.keyframed
             && let Some(pointer) = latest.filter(|pointer| picture.contains(*pointer))
         {
             self.path_edge_add(ui, &overlay, picture, pointer);
