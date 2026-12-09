@@ -166,9 +166,9 @@ A remap has 2 to 64 points, applies to video clips on unlocked tracks, and
 cannot be combined with a frame hold. `points: null` removes it. An edit that
 changes the clip's length or source range (trim, split, speed) removes the
 remap, and undo restores it; duplicates and pastes keep it. Snapshot and
-clipboard clips report an optional `timeRemap` list. Export refuses a
-remapped clip until rendering arrives (`docs/QUESTIONS.md`, "Time
-remapping"). Python: `SetClipTimeRemap` with `TimeRemapPoint`; JavaScript:
+clipboard clips report an optional `timeRemap` list. Sequence export
+renders remaps; a dissolve touching a remapped clip is refused
+(`docs/QUESTIONS.md`, "Time remapping"). Python: `SetClipTimeRemap` with `TimeRemapPoint`; JavaScript:
 `setClipTimeRemap` with `timeRemapPoint`; TypeScript: `setClipTimeRemap`.
 
 Blend modes are exposed through `setClipBlendMode` (`sequenceId`, `trackId`,

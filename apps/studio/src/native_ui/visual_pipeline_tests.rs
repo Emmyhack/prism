@@ -428,3 +428,84 @@ fn program_playback_decodes_at_each_selected_resolution() -> Result<(), Box<dyn 
     );
     Ok(())
 }
+
+#[test]
+fn program_preview_target_follows_a_time_remap() -> Result<(), Box<dyn std::error::Error>> {
+    use prism_commands::{Command, CommandEngine};
+    use prism_timeline::RetimePoint;
+    let s = RationalTime::from_integer;
+    let half = RationalTime::new(1, 2)?;
+    let (media_id, sequence_id, track_id, clip_id) = (
+        MediaAssetId::new(),
+        SequenceId::new(),
+        TrackId::new(),
+        ClipId::new(),
+    );
+    let point = |t: i64, source: RationalTime| RetimePoint {
+        timeline_time: s(t),
+        source_time: source,
+    };
+    let mut project = Project::new("Remap preview");
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Remap",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: "clip.mov".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind: prism_project::TrackKind::Video,
+            },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: clip_id,
+                media_id,
+                timeline_start: RationalTime::ZERO,
+                source_start: s(1),
+                source_duration: s(4),
+            },
+            // Half speed, a 2 s freeze, then 3.5x.
+            Command::SetClipTimeRemap {
+                sequence_id,
+                track_id,
+                clip_id,
+                points: Some(vec![
+                    point(0, RationalTime::ZERO),
+                    point(1, half),
+                    point(3, half),
+                    point(4, s(4)),
+                ]),
+            },
+        ],
+    )?;
+    let sequence = &project.sequences[&sequence_id];
+    let target = |time| {
+        program_preview_target(
+            &project,
+            sequence,
+            time,
+            super::playback_resolution::PlaybackResolution::Full,
+            None,
+            |asset| PathBuf::from(&asset.source_path),
+        )
+        .ok_or("no program target")
+    };
+    let ramp = target(half)?;
+    assert_eq!(ramp.source_time, RationalTime::new(5, 4)?);
+    assert_eq!((ramp.speed, ramp.held), (half, false));
+    let frozen = target(s(2))?;
+    assert_eq!(frozen.source_time, RationalTime::new(3, 2)?);
+    assert!(frozen.held, "a freeze plays like a frame hold");
+    let fast = target(RationalTime::new(7, 2)?)?;
+    assert_eq!(fast.source_time, RationalTime::new(13, 4)?);
+    assert_eq!((fast.speed, fast.held), (RationalTime::new(7, 2)?, false));
+    Ok(())
+}

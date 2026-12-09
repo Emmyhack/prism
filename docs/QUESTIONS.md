@@ -850,6 +850,10 @@ Resolved 2026-12-04:
   in scripts) and do not claim transparent limiting.
 - **Open:** a look-ahead limiter with release, which needs state carried
   between mix windows, and a master-bus limiter.
+- **Upgrade decided 2026-12-09** (the user chose it): the peak ceiling
+  becomes a real look-ahead limiter with release, keeping the same control,
+  saved setting and `setTrackLimiter` call. Until that lands, the docs keep
+  calling it a peak ceiling.
 
 ## Keyframed effect settings
 
@@ -1250,10 +1254,17 @@ panel checklist:
   it. Moving, duplicating, copying and pasting keep it. A frame hold and a
   remap cannot be combined; the engine asks for one to be removed first.
 - **Built in steps.** Step 1 is the model, validation, storage (schema v36),
-  engine command and scripting. Until step 2 adds rendering, export refuses
-  a remapped clip rather than playing it at constant speed, and the Program
-  monitor shows it at constant speed. Step 3 is the Studio controls (speed
-  keyframes on the clip).
+  engine command and scripting. Step 2 is export and the Program monitor.
+  Step 3 is the Studio controls (speed keyframes on the clip).
+- **Rendering** (step 2, resolved 2026-12-09). Each stretch between two
+  points plays at one speed or holds one frame, so export renders it as an
+  ordinary speed or hold segment: the same exact, frame-accurate path as clip
+  Speed and Frame Hold, with no new filter. The Program monitor shows the
+  remapped frame when paused, and during playback steps through each stretch
+  at its own speed, with freezes shown like a frame hold. A dissolve that
+  touches a remapped clip is refused at export, as for held clips, because
+  dissolve handles assume one speed. The older single-track export path
+  (which also ignores holds and effects) refuses remapped clips.
 
 ## Transcription
 
@@ -1284,3 +1295,12 @@ for me"):
   labels, choosing the language, transcribing one clip or a source file
   rather than the sequence, and packaging `whisper-cli` with Prism (it
   needs the same audit as FFmpeg).
+
+## Capture and Review panels
+
+Decided 2026-12-09 by the user: Prism does not build Capture or Review.
+Capture records from tape decks and cameras, which few editors need now;
+media comes in through Import. Review would need a server to gather
+reviewers' comments, which conflicts with Prism keeping projects local.
+Sequence markers with comments remain the way to note changes on a
+timeline. The panel checklist is complete without them.
