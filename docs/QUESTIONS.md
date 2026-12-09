@@ -850,6 +850,10 @@ Resolved 2026-12-04:
   in scripts) and do not claim transparent limiting.
 - **Open:** a look-ahead limiter with release, which needs state carried
   between mix windows, and a master-bus limiter.
+- **Upgrade decided 2026-12-09** (the user chose it): the peak ceiling
+  becomes a real look-ahead limiter with release, keeping the same control,
+  saved setting and `setTrackLimiter` call. Until that lands, the docs keep
+  calling it a peak ceiling.
 
 ## Keyframed effect settings
 
@@ -1283,3 +1287,12 @@ for me"):
   labels, choosing the language, transcribing one clip or a source file
   rather than the sequence, and packaging `whisper-cli` with Prism (it
   needs the same audit as FFmpeg).
+
+## Capture and Review panels
+
+Decided 2026-12-09 by the user: Prism does not build Capture or Review.
+Capture records from tape decks and cameras, which few editors need now;
+media comes in through Import. Review would need a server to gather
+reviewers' comments, which conflicts with Prism keeping projects local.
+Sequence markers with comments remain the way to note changes on a
+timeline. The panel checklist is complete without them.
