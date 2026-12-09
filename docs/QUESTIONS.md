@@ -1243,7 +1243,7 @@ panel checklist:
   remap cannot be combined; the engine asks for one to be removed first.
 - **Built in steps.** Step 1 is the model, validation, storage (schema v36),
   engine command and scripting. Step 2 is export and the Program monitor.
-  Step 3 is the Studio controls (speed keyframes on the clip).
+  Step 3 is the Studio controls.
 - **Rendering** (step 2, resolved 2026-12-09). Each stretch between two
   points plays at one speed or holds one frame, so export renders it as an
   ordinary speed or hold segment: the same exact, frame-accurate path as clip
@@ -1253,6 +1253,18 @@ panel checklist:
   touches a remapped clip is refused at export, as for held clips, because
   dissolve handles assume one speed. The older single-track export path
   (which also ignores holds and effects) refuses remapped clips.
+- **Studio controls** (step 3, resolved 2026-12-09). Effect Controls gains
+  a Time Remapping section for the selected video clip rather than a speed
+  graph drawn on the timeline clip: it reuses the panel's typed-value rows
+  and is exact. "Add Point at Playhead" splits the stretch under the
+  playhead without changing playback. Each stretch shows its speed; typing a
+  whole percentage (10 to 1000) sets it, moving where the stretch's source
+  ends so the next stretch (the one before, for the last) takes up the
+  difference and the clip keeps its length and footage. Freeze holds a
+  stretch on its first frame; Remove drops the point that ends it; "Remove
+  Time Remap" plays the clip at its constant speed again. A change the remap
+  cannot take is refused with the engine's reason. Every change is one
+  undoable step. A draggable speed graph on the timeline may follow later.
 
 ## Transcription
 

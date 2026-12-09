@@ -276,6 +276,9 @@ struct Properties {
     colour_clip: RefCell<bool>,
     sound_clip: RefCell<bool>,
     sound_type: RefCell<SharedString>,
+    remap_clip: RefCell<bool>,
+    remap_rows: RefCell<ModelRc<SharedString>>,
+    remap_speeds: RefCell<ModelRc<SharedString>>,
     sound_controls: RefCell<ModelRc<f32>>,
     colour_basic: RefCell<ModelRc<f32>>,
     colour_tone: RefCell<ModelRc<f32>>,
@@ -587,6 +590,9 @@ impl PrismStudio {
                 colour_clip: RefCell::new(false),
                 sound_clip: RefCell::new(false),
                 sound_type: RefCell::new(Default::default()),
+                remap_clip: RefCell::new(false),
+                remap_rows: RefCell::new(Default::default()),
+                remap_speeds: RefCell::new(Default::default()),
                 sound_controls: RefCell::new(Default::default()),
                 colour_basic: RefCell::new(Default::default()),
                 colour_tone: RefCell::new(Default::default()),
@@ -1116,6 +1122,12 @@ impl PrismStudio {
     pub fn set_sound_clip(&self, value: bool) { *self.0.properties.sound_clip.borrow_mut() = value; }
     pub fn get_sound_type(&self) -> SharedString { self.0.properties.sound_type.borrow().clone() }
     pub fn set_sound_type(&self, value: SharedString) { *self.0.properties.sound_type.borrow_mut() = value; }
+    pub fn get_remap_clip(&self) -> bool { *self.0.properties.remap_clip.borrow() }
+    pub fn set_remap_clip(&self, value: bool) { *self.0.properties.remap_clip.borrow_mut() = value; }
+    pub fn get_remap_rows(&self) -> ModelRc<SharedString> { self.0.properties.remap_rows.borrow().clone() }
+    pub fn set_remap_rows(&self, value: ModelRc<SharedString>) { *self.0.properties.remap_rows.borrow_mut() = value; }
+    pub fn get_remap_speeds(&self) -> ModelRc<SharedString> { self.0.properties.remap_speeds.borrow().clone() }
+    pub fn set_remap_speeds(&self, value: ModelRc<SharedString>) { *self.0.properties.remap_speeds.borrow_mut() = value; }
     pub fn get_sound_controls(&self) -> ModelRc<f32> { self.0.properties.sound_controls.borrow().clone() }
     pub fn set_sound_controls(&self, value: ModelRc<f32>) { *self.0.properties.sound_controls.borrow_mut() = value; }
     pub fn get_colour_basic(&self) -> ModelRc<f32> { self.0.properties.colour_basic.borrow().clone() }
