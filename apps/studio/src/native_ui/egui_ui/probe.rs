@@ -65,6 +65,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     pub(in crate::native_ui) program_title_edit: Option<Rect>,
     pub(in crate::native_ui) program_title_apply: Option<Rect>,
+    /// The mask handles: the centre, then the sides and corners.
+    pub(in crate::native_ui) program_mask_handles: Vec<Rect>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]

@@ -21,7 +21,8 @@ impl Studio {
             vec2(body.width(), 24.0),
         );
         let well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
-        self.program_picture(ui, well);
+        let picture = self.program_picture(ui, well);
+        self.program_mask_overlay(ui, well, picture);
         self.program_title_editor(ui, well);
         let painter = ui.painter();
         painter.text(
@@ -125,7 +126,9 @@ impl Studio {
         });
     }
 
-    fn program_picture(&self, ui: &mut Ui, well: Rect) {
+    /// Draws the Program picture and its overlays; the picture's onscreen
+    /// bounds, unless it is missing or split for a comparison.
+    fn program_picture(&self, ui: &mut Ui, well: Rect) -> Option<Rect> {
         let painter = ui.painter().clone();
         painter.rect_filled(well, 0.0, theme::WELL);
         let (well, comparing) = self.program_comparison(ui, well);
@@ -198,6 +201,7 @@ impl Studio {
                 self.ui.set_program_scope_mode((mode + 1) % 4);
             }
         }
+        picture.filter(|_| !comparing)
     }
 
     fn program_transport(&self, ui: &mut Ui, rect: Rect, has_clips: bool, marked: bool) {

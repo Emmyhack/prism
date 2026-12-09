@@ -1384,6 +1384,7 @@ mod preview;
 mod preview_dissolve;
 mod preview_layers;
 mod program_loop;
+mod program_mask;
 mod program_titles;
 pub(crate) mod program_toolbar;
 mod project;
@@ -1452,6 +1453,8 @@ mod marquee_tests;
 mod mixer_tests;
 #[cfg(test)]
 mod paste_attributes_tests;
+#[cfg(test)]
+mod program_mask_tests;
 #[cfg(test)]
 mod program_titles_tests;
 #[cfg(test)]
