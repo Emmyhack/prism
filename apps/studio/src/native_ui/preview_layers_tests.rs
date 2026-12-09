@@ -1,0 +1,214 @@
+//! Stacked Program frames: the compositor step, the layers found at the
+//! playhead, and (opt-in, real media) parity with export.
+
+use super::{PreviewLayer, layers_at, needs_stacking, stack_rgba};
+use crate::native_ui::PreviewWorker;
+use crate::native_ui::playback_resolution::PreviewScale;
+use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
+use prism_project::{
+    Clip, ClipBlendMode, ClipTransform, MediaAsset, NORMAL_SPEED, Project, Sequence,
+    SequenceCanvas, Track, TrackKind,
+};
+use prism_timeline::RationalTime;
+use std::path::PathBuf;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+#[test]
+fn stacking_uses_the_compositor_equation() -> TestResult {
+    let below = [200, 100, 50, 255, 200, 100, 50, 255, 200, 100, 50, 255];
+    // Opaque, half transparent and fully transparent pixels of one colour.
+    let layer = [100, 150, 200, 255, 100, 150, 200, 128, 100, 150, 200, 0];
+
+    let mut multiplied = below;
+    stack_rgba(&mut multiplied, &layer, ClipBlendMode::Multiply)?;
+    // 200*100/255, 100*150/255, 50*200/255.
+    assert_eq!(&multiplied[0..4], &[78, 59, 39, 255]);
+    // Half alpha lands halfway between the picture beneath and the multiply.
+    assert_eq!(&multiplied[4..8], &[139, 79, 45, 255]);
+    assert_eq!(
+        &multiplied[8..12],
+        &below[8..12],
+        "transparent changes nothing"
+    );
+
+    let mut normal = below;
+    stack_rgba(&mut normal, &layer, ClipBlendMode::Normal)?;
+    assert_eq!(&normal[0..4], &[100, 150, 200, 255]);
+    Ok(())
+}
+
+fn clip(media_id: MediaAssetId, transform: ClipTransform) -> Clip {
+    Clip {
+        id: ClipId::new(),
+        media_id,
+        timeline_start: RationalTime::ZERO,
+        source_start: RationalTime::ZERO,
+        source_duration: RationalTime::from_integer(1),
+        speed: NORMAL_SPEED,
+        transform,
+    }
+}
+
+fn track(clips: Vec<Clip>) -> Track {
+    Track {
+        id: TrackId::new(),
+        kind: TrackKind::Video,
+        clips,
+        locked: false,
+        visible: true,
+        muted: false,
+    }
+}
+
+/// The fixture on V1, and on V2 at half size with `mode`.
+fn two_layers(media: &std::path::Path, mode: ClipBlendMode) -> TestResult<(Project, SequenceId)> {
+    let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("Layers");
+    project.media.insert(
+        media_id,
+        MediaAsset {
+            id: media_id,
+            source_path: media.to_string_lossy().into_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    let lower = clip(media_id, ClipTransform::default());
+    let upper = clip(
+        media_id,
+        ClipTransform {
+            scale_x: 0.5,
+            scale_y: 0.5,
+            position_x: 40.0,
+            ..ClipTransform::default()
+        },
+    );
+    project.set_clip_blend_mode(upper.id, mode);
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks: vec![track(vec![lower]), track(vec![upper])],
+        },
+    );
+    project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
+    Ok((project, sequence_id))
+}
+
+fn layers(project: &Project, sequence_id: SequenceId, time: RationalTime) -> Vec<PreviewLayer> {
+    layers_at(
+        project,
+        &project.sequences[&sequence_id],
+        time,
+        |asset| PathBuf::from(&asset.source_path),
+        |_| None,
+        RationalTime::new(1, 30).unwrap_or(RationalTime::ZERO),
+        PreviewScale::FULL,
+    )
+}
+
+#[test]
+fn layers_are_found_bottom_first_with_their_modes() -> TestResult {
+    let (mut project, sequence_id) =
+        two_layers(std::path::Path::new("/fixture.mp4"), ClipBlendMode::Screen)?;
+    let found = layers(&project, sequence_id, RationalTime::new(1, 2)?);
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].mode, ClipBlendMode::Normal);
+    assert_eq!(found[0].transform, ClipTransform::default());
+    assert_eq!(found[1].mode, ClipBlendMode::Screen);
+    assert!((found[1].transform.scale_x - 0.5).abs() < f32::EPSILON);
+    assert!(needs_stacking(&found));
+
+    // A hidden upper track leaves the single clip, which needs no stacking.
+    if let Some(sequence) = project.sequences.get_mut(&sequence_id) {
+        sequence.tracks[1].visible = false;
+    }
+    let found = layers(&project, sequence_id, RationalTime::new(1, 2)?);
+    assert_eq!(found.len(), 1);
+    assert!(!needs_stacking(&found));
+    // Past every clip there is nothing.
+    assert!(layers(&project, sequence_id, RationalTime::from_integer(2)).is_empty());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+fn stacked_program_frames_match_export_for_each_mode() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let directory = std::env::temp_dir().join(format!(
+        "prism-layers-preview-{}",
+        SequenceId::new().as_uuid()
+    ));
+    std::fs::create_dir(&directory)?;
+    let playhead = RationalTime::new(15, 30)?;
+    for mode in [
+        ClipBlendMode::Normal,
+        ClipBlendMode::Multiply,
+        ClipBlendMode::Screen,
+    ] {
+        let (project, sequence_id) = two_layers(&fixture, mode)?;
+        let output = directory.join(format!("{}.mp4", mode.name()));
+        prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+            &project,
+            sequence_id,
+            &prism_export::SequenceMp4ExportRequest {
+                width: 320,
+                height: 180,
+                frame_rate: RationalTime::from_integer(30),
+                video_bitrate_kbps: 4_000,
+                audio_bitrate_kbps: 192,
+                output: output.clone(),
+            },
+        )?;
+        let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg)
+            .decode_video_frame_rgba(&output, 0, playhead, 320, 180)?;
+        let found = layers(&project, sequence_id, playhead);
+        let worker = PreviewWorker::new();
+        worker.request_program_layers(found, playhead, Vec::new(), SequenceCanvas::new(320, 180)?);
+        let started = std::time::Instant::now();
+        let preview = loop {
+            if let Some(result) = worker.poll_decoded() {
+                break result?.0;
+            }
+            if started.elapsed() > std::time::Duration::from_secs(10) {
+                return Err("stacked preview exceeded ten seconds".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        let error: u64 = exported
+            .rgba
+            .iter()
+            .zip(&preview.rgba)
+            .map(|(left, right)| u64::from(left.abs_diff(*right)))
+            .sum();
+        #[allow(clippy::cast_precision_loss)]
+        let mean = error as f64 / exported.rgba.len() as f64;
+        assert!(
+            mean <= 7.0,
+            "{mode:?}: preview differs from export by {mean:.2}"
+        );
+        // The upper layer is seen: the right half differs from V1 alone.
+        let alone = prism_media::FfmpegReferenceDecoder::new(&ffmpeg)
+            .decode_video_frame_rgba(&fixture, 0, playhead, 320, 180)?;
+        let changed: u64 = alone
+            .rgba
+            .iter()
+            .zip(&preview.rgba)
+            .map(|(left, right)| u64::from(left.abs_diff(*right)))
+            .sum();
+        assert!(changed > 0, "{mode:?}: the upper layer is not shown");
+        std::fs::remove_file(&output)?;
+    }
+    std::fs::remove_dir(&directory)?;
+    Ok(())
+}

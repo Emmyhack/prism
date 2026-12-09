@@ -3112,6 +3112,7 @@ dependencies = [
  "prism-audio-output",
  "prism-cache",
  "prism-commands",
+ "prism-compositor",
  "prism-core",
  "prism-export",
  "prism-media",
