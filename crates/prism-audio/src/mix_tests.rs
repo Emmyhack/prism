@@ -346,25 +346,42 @@ fn stereo_width_and_polarity_work_on_the_shared_mix() -> TestResult {
 }
 
 #[test]
-fn linked_peak_limiter_caps_peaks_and_preserves_the_stereo_ratio() -> TestResult {
-    let mut item = clip(0, 0, 1000, 4);
-    item.fade_in = 4;
-    let mut track = track(vec![item]);
-    let (dry, _) = render(&plan(vec![track.clone()]), 0, 4)?;
-    track.limiter_db = Some(-6.0);
-    let limited = plan(vec![track]);
-    let (wet, _) = render(&limited, 0, 4)?;
-    assert!((wet[2] - dry[2]).abs() < f32::EPSILON, "below the ceiling");
-    let gain = StereoGainPan::new().channel_gains().0;
-    let ceiling = 10.0_f32.powf(-6.0 / 20.0) * gain;
-    assert!((wet[6] - ceiling).abs() < f32::EPSILON);
-    assert!((wet[6] * dry[7] - wet[7] * dry[6]).abs() < f32::EPSILON);
-    let (partial, _) = render(&limited, 2, 2)?;
+fn the_limiter_holds_the_ceiling_and_the_stereo_image_in_any_blocks() -> TestResult {
+    let mut limited = track(vec![clip(0, 0, 0, 20_000)]);
+    let frames = 20_000;
+    let (dry, _) = render(&plan(vec![limited.clone()]), 0, frames)?;
+    limited.limiter_db = Some(-6.0);
+    let limited = plan(vec![limited]);
+    let (wet, _) = render(&limited, 0, frames)?;
+    let ceiling = 10.0_f32.powf(-6.0 / 20.0) * center();
+    assert!(wet.iter().all(|sample| sample.abs() <= ceiling * 1.000_001));
     assert!(
-        wet[4..]
-            .iter()
-            .zip(partial)
-            .all(|(a, b)| a.to_bits() == b.to_bits())
+        wet.chunks_exact(2)
+            .zip(dry.chunks_exact(2))
+            .all(|(w, d)| close(w[0] * d[1], w[1] * d[0]))
     );
+    // Contiguous blocks of any size, and a render starting mid-way, give
+    // the same samples.
+    let mut scratch = MixScratch::default();
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    for size in [1_000, 777, 4_096, frames] {
+        let size = size.min(frames - start);
+        let mut out = vec![0.0; size * 2];
+        render_mix(
+            &limited,
+            &mut source(),
+            i64::try_from(start)?,
+            &mut out,
+            &mut scratch,
+        )?;
+        pieces.extend(out);
+        start += size;
+    }
+    assert_eq!(start, frames);
+    let bits = |samples: &[f32]| samples.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&pieces), bits(&wet));
+    let (tail, _) = render(&limited, 5_000, frames - 5_000)?;
+    assert_eq!(bits(&tail), bits(&wet[10_000..]));
     Ok(())
 }

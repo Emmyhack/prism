@@ -848,12 +848,22 @@ Resolved 2026-12-04:
   material driven well past the ceiling it distorts like a clipper. Studio
   and the docs call it a peak ceiling (the mixer's FX menu, `setTrackLimiter`
   in scripts) and do not claim transparent limiting.
-- **Open:** a look-ahead limiter with release, which needs state carried
-  between mix windows, and a master-bus limiter.
-- **Upgrade decided 2026-12-09** (the user chose it): the peak ceiling
-  becomes a real look-ahead limiter with release, keeping the same control,
-  saved setting and `setTrackLimiter` call. Until that lands, the docs keep
-  calling it a peak ceiling.
+- **Open** (before the upgrade below): a look-ahead limiter with release,
+  and a master-bus limiter.
+- **Upgraded 2026-12-09** (the user chose it): the peak ceiling is now a
+  look-ahead limiter, keeping the same control, saved setting and
+  `setTrackLimiter` call. The gain at a frame is the lowest of each nearby
+  peak's target (ceiling over peak), raised linearly with distance: reaching
+  full gain 5 ms before a peak (attack) and 100 ms after it (release). The
+  peak itself therefore lands exactly on the ceiling, with no overshoot and
+  no clicks. Because the gain depends only on the signal 100 ms before to
+  5 ms after each frame, it needs no state carried between mix windows:
+  each track keeps that stretch of its signal, so contiguous blocks render
+  every frame once and a seek renders a fresh window, with bit-identical
+  results. Linear ramps in gain are simpler than exponential curves and
+  sound clean at these lengths; release and look-ahead are fixed, not
+  settings. Sample peaks only; a master-bus limiter and true-peak detection
+  stay open.
 
 ## Keyframed effect settings
 
