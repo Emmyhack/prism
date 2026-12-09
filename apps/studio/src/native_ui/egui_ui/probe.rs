@@ -79,6 +79,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_mask_track: Option<Rect>,
     /// The Track Backward button for the selected clip's mask.
     pub(in crate::native_ui) program_mask_track_back: Option<Rect>,
+    /// The Scale (& Rotation) toggle under the track buttons.
+    pub(in crate::native_ui) program_mask_track_whole: Option<Rect>,
     /// The Draw Mask (or Redraw Mask) button.
     pub(in crate::native_ui) program_pen: Option<Rect>,
     /// The points of the path being drawn, in order.

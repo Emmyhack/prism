@@ -1,6 +1,7 @@
 //! The Program monitor's Track Backward and Track Forward buttons for the
 //! selected clip's mask (`crate::native_ui::mask_tracking`), and their
-//! progress while tracking runs.
+//! progress while tracking runs; under them, whether scale and rotation are
+//! tracked too.
 
 use super::{Studio, theme};
 use crate::native_ui::mask_tracking::Direction;
@@ -14,13 +15,42 @@ impl Studio {
             let mut probe = self.probe.borrow_mut();
             probe.program_mask_track = None;
             probe.program_mask_track_back = None;
+            probe.program_mask_track_whole = None;
         }
         let Some(picture) = picture else {
             return;
         };
         let progress = self.runtime.mask_tracking_progress();
-        if progress.is_none() && self.runtime.mask_target(&self.ui).is_none() {
+        let target = self.runtime.mask_target(&self.ui);
+        if progress.is_none() && target.is_none() {
             return;
+        }
+        let whole_id = egui::Id::new("program-mask-track-whole");
+        let mut whole = ui.data(|data| data.get_temp::<bool>(whole_id).unwrap_or(false));
+        if progress.is_none()
+            && let Some(target) = &target
+        {
+            // A Mask has no angle, so only its size follows.
+            let label = match target.kind {
+                prism_project::VideoEffectKind::PathMask { .. } => "Scale & Rotation",
+                _ => "Scale",
+            };
+            let row = Rect::from_min_size(
+                pos2(picture.right() - 268.0, picture.top() + 36.0),
+                vec2(260.0, 20.0),
+            );
+            ui.scope_builder(UiBuilder::new().max_rect(row), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let toggle = ui.checkbox(&mut whole, label).on_hover_text(
+                        "Also follow how the subject grows, shrinks and turns, by tracking \
+                         two points either side of the mask's centre",
+                    );
+                    self.probe.borrow_mut().program_mask_track_whole = Some(toggle.rect);
+                    if toggle.changed() {
+                        ui.data_mut(|data| data.insert_temp(whole_id, whole));
+                    }
+                });
+            });
         }
         let area = Rect::from_min_size(
             pos2(picture.right() - 268.0, picture.top() + 8.0),
@@ -68,7 +98,7 @@ impl Studio {
                         }
                         if track.clicked()
                             && let Err(error) =
-                                self.runtime.start_mask_tracking(&self.ui, direction)
+                                self.runtime.start_mask_tracking(&self.ui, direction, whole)
                         {
                             self.ui.set_feedback(error.into());
                         }

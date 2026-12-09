@@ -1278,16 +1278,16 @@ Resolved 2026-12-09; the user chose mask tracking next:
   runs the button shows progress and Stop; stopping keeps what was tracked.
 - **Moves only.** Tracking writes the mask's position, not its size or
   angle: Mask's centre, or every point of a path mask by the same amount.
-  Turning and scaling would need a tracker that measures them; the existing
-  one matches position only.
+  (Step 9 adds scale and rotation, as an option.)
 - **In the mask's own picture.** The clip is decoded from the playhead in
   the background at the sequence frame rate, cropped as the clip is, scaled
   to 480 pixels wide and made grey. That is the picture the mask's
   fractions describe, so a track lines up however Motion later moves the
   clip. The tracker is Prism's block matcher: a 25-pixel square, searched
-  up to 24 pixels each way per frame, matched against the previous frame.
-  It works to whole tracking pixels, so a track can step by about 0.2% of
-  the picture.
+  up to 24 pixels each way per frame. It works to whole tracking pixels,
+  so a track can step by about 0.2% of the picture. (Since step 9 each
+  frame is matched against the frame where the point was last anchored,
+  not the previous frame, so slow movement is not rounded away.)
 - **Stops where it is lost.** A match less than 80% similar, or one that
   disagrees with the match back by more than 2 pixels, ends the track
   there. What was tracked until then is kept, and Studio says the subject
@@ -1393,6 +1393,39 @@ Resolved 2026-12-09; the user chose moving several path points next:
 - **Kept with its path.** The selection belongs to one path and is
   dropped when a point is added or removed, or another clip or mask is
   shown.
+
+### Masks, step 9: tracking scale and rotation
+
+Resolved 2026-12-09; the user chose tracking scale and rotation next:
+
+- **An option under the track buttons.** A Scale & Rotation tick box (just
+  Scale for a Mask) sits under Track Backward and Track Forward. Unticked,
+  tracking moves the mask as before. Ticked, it follows two points either
+  side of the mask's centre instead of one: their midpoint moves the mask,
+  how far apart they are scales it, and how the line between them turns
+  turns it. The box stays as set until it is changed.
+- **Where the two points go.** On a horizontal line through the centre,
+  60% of the way to the mask's sides (at least 24 tracking pixels out),
+  pulled in to stay clear of the picture's edges. A mask too close to an
+  edge to fit them is refused with a message.
+- **What is keyframed.** A Path Mask is moved, scaled and turned about its
+  centre as a whole: every point's place and handles get keyframes, so
+  curves keep their shape. Turning is square on screen, however wide the
+  picture. A Mask's width and height are scaled; it has no angle setting,
+  so it cannot turn, which is why its box says only Scale. Keyframes are
+  thinned on position, scale and turn together: a frame is dropped when
+  none of them would move a followed point by more than half a tracking
+  pixel.
+- **Anchored matching.** Matching each frame against the previous one
+  rounds away movement of under a pixel a frame, which the points beside a
+  slowly turning subject always have: a decoded test of a 0.3 radian turn
+  and 20% zoom over a second measured 0.365 radians and 1.17. Each point is
+  now matched against the frame where it was last anchored, anchoring again
+  once it has moved 6 pixels or after 10 frames (or from the previous frame
+  when the anchor no longer matches). The same test now measures 0.311
+  radians and 1.203. This applies to tracking position alone too.
+- **Similarity only.** Perspective, skew and different scales across and
+  down are not tracked; a planar tracker would be needed for them.
 
 ## Sound panel
 
