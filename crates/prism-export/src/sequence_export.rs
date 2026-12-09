@@ -559,6 +559,14 @@ impl BasicMp4Exporter {
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
         }
+        let nests = super::nest_export::NestRenders::render(
+            self,
+            project,
+            sequence_id,
+            request.frame_rate,
+            cancellation,
+        )?;
+        let project = nests.project().unwrap_or(project);
         let mut plan = plan_sequence_export(project, sequence_id)?;
         if request.width != plan.canvas.width || request.height != plan.canvas.height {
             return Err(ExportError::SequenceCanvasMismatch {

@@ -1334,14 +1334,18 @@ duplicating and nesting:
   that show it go; deleting a sequence with an unused nest removes the nest.
   Nests have no file, so they cannot be imported, relinked or proxied.
 - **The nest's length is the inner sequence's.** Clips may use any range of
-  it; past the inner sequence's end the nest shows black and silence, as in
-  the classic editing layout.
-- **Rendering (step 2).** Export renders each nested sequence, innermost
-  first, with the same exact sequence export, to an intermediate file, then
-  uses it as the clip's source; the Program monitor uses the latest render.
-  This reuses the tested export path rather than compositing sequences
-  recursively in every renderer. Until step 2, export refuses nests.
+  it up to its end; export refuses a clip that shows past the end (step 2),
+  rather than inventing black frames.
+- **Rendering (step 2, resolved 2026-12-09).** Sequence export renders each
+  nested sequence first with the same exact sequence export, at the nested
+  sequence's frame size and the export's frame rate, to a temporary H.264
+  file at 60 Mb/s with 320 kb/s audio, then points the nest at it; nests
+  within nests render inside those exports. The renders are deleted when the
+  export ends. This reuses the tested export path rather than compositing
+  sequences recursively in every renderer; the cost is a second lossy
+  encode, kept small by the high bitrate. Single-track and still-frame
+  export, which do not run this pass, refuse nests.
 - **Built in steps.** Step 1 is the model, validation, engine command and
-  scripting. Step 2 is export and the Program monitor. Step 3 is Studio:
-  Sequence › Nest, dragging a sequence into another, and opening a nest's
-  sequence from its clip.
+  scripting. Step 2 is export. Step 3 is Studio: Sequence › Nest, dragging a
+  sequence into another, opening a nest's sequence from its clip, and the
+  Program monitor showing a nest from a cached render.
