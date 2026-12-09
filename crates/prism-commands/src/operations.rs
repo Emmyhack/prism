@@ -499,6 +499,28 @@ pub(super) fn set_clip_blend_mode(
     Ok(Event::ClipBlendModeChanged { id: clip_id, mode })
 }
 
+/// Sets or clears an audio clip's type.
+pub(super) fn set_clip_audio_type(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    kind: Option<prism_project::AudioClipType>,
+) -> Result<Event, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    if track.kind != TrackKind::Audio {
+        return Err(CommandError::InvalidClipEffects(
+            "audio types apply to audio clips",
+        ));
+    }
+    if !track.clips.iter().any(|clip| clip.id == clip_id) {
+        return Err(CommandError::ClipNotFound);
+    }
+    project.set_clip_audio_type(clip_id, kind);
+    Ok(Event::ClipAudioTypeChanged { id: clip_id, kind })
+}
+
 /// Sync-lock is a track setting, so it may change on a locked track too.
 pub(super) fn set_track_sync_lock(
     project: &mut Project,

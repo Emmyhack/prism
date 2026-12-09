@@ -270,6 +270,15 @@ export function setClipHold({ sequenceId, trackId, clipId, hold }) {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold: hold === null ? null : hold.toJSON() };
 }
 
+/** What an audio clip can hold. */
+export const AUDIO_TYPES = Object.freeze(["dialogue", "music", "sfx", "ambience"]);
+
+/** Sets or clears (null) what an audio clip holds. */
+export function setClipAudioType({ sequenceId, trackId, clipId, audioType = null }) {
+  if (audioType !== null && !AUDIO_TYPES.includes(audioType)) throw new TypeError(`audioType must be null or one of ${AUDIO_TYPES.join(", ")}`);
+  return { type: "setClipAudioType", sequenceId, trackId, clipId, audioType };
+}
+
 /** How a video clip can combine with the tracks beneath it. */
 export const BLEND_MODES = Object.freeze(["normal", "multiply", "screen", "add", "overlay"]);
 

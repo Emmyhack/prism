@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipBlendModeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -65,7 +65,7 @@ export interface RangeOperation { readonly type: "liftRange" | "extractRange"; r
 export const CLIPBOARD_VERSION = 1;
 export interface ClipboardKeyframe { readonly property: string; readonly time: RationalTime; readonly value: number; readonly interpolation: string; }
 /** One copied clip; positions are relative to the copied selection. */
-export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; readonly hold?: RationalTime; readonly blendMode?: BlendMode; readonly effects?: readonly VideoEffect[]; }
+export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; readonly hold?: RationalTime; readonly blendMode?: BlendMode; readonly audioType?: AudioType; readonly effects?: readonly VideoEffect[]; }
 export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
 /** A versioned clipboard payload produced by a host copy. */
 export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[]; }
@@ -129,6 +129,13 @@ export function setClipAudioEffects(sequenceId: string, trackId: string, clipId:
 }
 export interface SetClipEffectsOperation { readonly type: "setClipEffects"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly effects: readonly VideoEffect[]; }
 /** Holds a video clip on one source frame, or releases it with `hold: null`. */
+/** What an audio clip holds. */
+export type AudioType = "dialogue" | "music" | "sfx" | "ambience";
+/** Sets or clears (null) an audio clip's type. */
+export interface SetClipAudioTypeOperation { readonly type: "setClipAudioType"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly audioType: AudioType | null; }
+export function setClipAudioType(sequenceId: string, trackId: string, clipId: string, audioType: AudioType | null): SetClipAudioTypeOperation {
+  return { type: "setClipAudioType", sequenceId, trackId, clipId, audioType };
+}
 /** How a video clip combines with the tracks beneath it. */
 export type BlendMode = "normal" | "multiply" | "screen" | "add" | "overlay";
 /** Sets a video clip's blend mode. */

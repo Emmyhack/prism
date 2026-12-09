@@ -293,7 +293,7 @@ fn migrates_v1_track_state_with_safe_defaults() -> Result<(), Box<dyn std::error
         Some(prism_project::DEFAULT_SEQUENCE_CANVAS)
     );
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
     Ok(())
 }
 
@@ -329,7 +329,7 @@ fn migrates_v7_transitions_to_centered_alignment() -> Result<(), Box<dyn std::er
         connection.query_row("SELECT alignment FROM transition", [], |row| row.get(0))?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     assert_eq!(alignment, "centered");
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
     Ok(())
 }
 
@@ -381,7 +381,7 @@ fn migrates_v8_clips_to_identity_transform() -> Result<(), Box<dyn std::error::E
     )?;
     assert_eq!(transform, ClipTransform::default());
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
     Ok(())
 }
 

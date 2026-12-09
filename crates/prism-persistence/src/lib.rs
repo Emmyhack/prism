@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 mod audio;
 mod audio_effects;
+mod audio_types;
 mod autosave;
 mod blend_modes;
 mod captions;
@@ -44,7 +45,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 34;
+const STORAGE_SCHEMA_VERSION: u32 = 35;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -173,6 +174,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let luts = effects::read_luts(connection)?;
     let clip_audio_effects = audio_effects::read(connection)?;
     let clip_blend_modes = blend_modes::read(connection)?;
+    let clip_audio_types = audio_types::read(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -198,6 +200,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         media_bins: media_bins::read(connection)?,
         clip_audio_effects,
         clip_blend_modes,
+        clip_audio_types,
     })
     .map_err(PersistenceError::from)
 }
@@ -274,7 +277,8 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
     transaction.execute_batch(
-        "DELETE FROM clip_blend_mode;
+        "DELETE FROM clip_audio_type;
+         DELETE FROM clip_blend_mode;
          DELETE FROM clip_audio_effect;
          DELETE FROM clip_effect_keyframe;
          DELETE FROM media_bin_member;
@@ -385,6 +389,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     effect_keyframes::write(transaction, project)?;
     audio_effects::write(transaction, project)?;
     blend_modes::write(transaction, project)?;
+    audio_types::write(transaction, project)?;
     media_log::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())

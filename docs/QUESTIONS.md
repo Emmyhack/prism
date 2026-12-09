@@ -1131,6 +1131,28 @@ panel checklist:
 - **Open:** whether titles get blend modes too, and stacking layers during
   playback (each layer needs its own continuous decoder).
 
+## Sound panel
+
+Resolved 2026-12-09 under the standing instruction to work through the
+panel checklist:
+
+- **Clips are typed first.** As in the classic editing layout, an audio
+  clip is tagged Dialogue, Music, SFX or Ambience, and the panel then offers
+  controls that suit that type. The type is stored (schema v35), so the
+  panel shows the same controls when the clip is selected again, and later
+  features (lowering music under dialogue, loudness targets per type) know
+  which clips are which. Untyped is the default and is not stored.
+- **The type itself changes nothing.** It never alters the mix. The panel's
+  controls (step 2) set ordinary, visible audio effects and clip gain (the
+  high-pass filter, equalizer and compressor that already exist), so
+  everything the panel does can also be seen and changed in Effect Controls
+  and by scripts.
+- **Built in steps.** Step 1 is the model, storage, engine command and
+  scripting. Step 2 is the Studio panel.
+- **Open:** automatic ducking of music under dialogue, loudness matching to
+  a target (needs a loudness measurement), and noise reduction (needs a
+  denoise effect first).
+
 ## Transcription
 
 Decided 2026-12-08; the user left the choice to me ("make the best choice

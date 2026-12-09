@@ -953,6 +953,32 @@ class SetClipHold:
         }
 
 
+AUDIO_TYPES = ("dialogue", "music", "sfx", "ambience")
+
+
+@dataclass(frozen=True)
+class SetClipAudioType:
+    """Sets or clears (None) what an audio clip holds."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    audio_type: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.audio_type is not None and self.audio_type not in AUDIO_TYPES:
+            raise ValueError(f"audio_type must be None or one of {', '.join(AUDIO_TYPES)}")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipAudioType",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "audioType": self.audio_type,
+        }
+
+
 BLEND_MODES = ("normal", "multiply", "screen", "add", "overlay")
 
 

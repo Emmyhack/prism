@@ -2,6 +2,7 @@ use super::audio_dtos::{
     ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackLimiterDto, TrackPanDto,
     TrackSoloDto,
 };
+use super::audio_type_dtos::ClipAudioTypeDto;
 use super::blend_dtos::ClipBlendModeDto;
 use super::caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionReplaceDto};
 use super::clipboard_dtos::PasteClipsDto;
@@ -526,6 +527,8 @@ pub enum Operation {
     SetClipHold(ClipHoldDto),
     /// Set how a video clip combines with the tracks beneath it.
     SetClipBlendMode(ClipBlendModeDto),
+    /// Set or clear what an audio clip holds.
+    SetClipAudioType(ClipAudioTypeDto),
     /// Replace a video clip's effect stack.
     SetClipEffects(ClipEffectsDto),
     /// Replace an audio clip's effect stack.
@@ -1301,6 +1304,7 @@ impl Operation {
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
             Self::SetClipBlendMode(dto) => dto.into_command(),
+            Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),
             Self::SetClipAudioEffects(dto) => dto.into_command(),
             Self::AddLut(dto) => dto.into_add(),
