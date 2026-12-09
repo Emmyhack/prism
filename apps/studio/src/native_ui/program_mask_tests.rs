@@ -211,6 +211,7 @@ pub(super) fn exercise_track(
     let (clip_id, selected, playhead) = add_mask(ui, runtime, |kind| {
         matches!(kind, VideoEffectKind::Mask { .. })
     })?;
+    let masked = ui.get_selected_clip_index();
     let button = draw_until(ui, runtime, window, |probe| probe.program_mask_track)?;
     let depth = runtime.undo.borrow().len();
     window.click(button.center())?;
@@ -273,6 +274,26 @@ pub(super) fn exercise_track(
     );
     runtime.apply_history(ui, false)?;
     assert_eq!(keyed(runtime), before);
+    runtime.apply_history(ui, false)?;
+    assert_eq!(keyed(runtime), 0);
+    // Track Backward from those ten frames on, back to the clip's start.
+    // Undo cleared the selection, so the clip is selected again.
+    ui.set_selected_clip_index(masked);
+    let back = draw_until(ui, runtime, window, |probe| probe.program_mask_track_back)?;
+    window.click(back.center())?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while runtime.mask_tracking_progress().is_some() && std::time::Instant::now() < deadline {
+        runtime.poll(ui);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let feedback = ui.get_feedback();
+    assert!(feedback.starts_with("Mask tracked"), "{feedback}");
+    assert!(keyed(runtime) >= 4, "tracking back keyframed the centre");
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "one undo for the backward track"
+    );
     runtime.apply_history(ui, false)?;
     assert_eq!(keyed(runtime), 0);
     runtime.apply_history(ui, false)?;
