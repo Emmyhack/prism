@@ -1388,6 +1388,7 @@ mod preview_layers;
 mod program_loop;
 mod program_mask;
 mod program_path_mask;
+mod program_pen;
 mod program_titles;
 pub(crate) mod program_toolbar;
 mod project;

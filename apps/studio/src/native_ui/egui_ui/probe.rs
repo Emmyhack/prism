@@ -24,7 +24,7 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) source_compare: Option<Rect>,
     pub(super) source_picture: Option<Rect>,
     pub(in crate::native_ui) marker_comment: Option<Rect>,
-    pub(super) program_image: Option<Rect>,
+    pub(in crate::native_ui) program_image: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]
     pub(super) video_transitions_tab: Option<Rect>,
@@ -77,6 +77,10 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_mask_track: Option<Rect>,
     /// The Track Backward button for the selected clip's mask.
     pub(in crate::native_ui) program_mask_track_back: Option<Rect>,
+    /// The Draw Mask (or Redraw Mask) button.
+    pub(in crate::native_ui) program_pen: Option<Rect>,
+    /// The points of the path being drawn, in order.
+    pub(in crate::native_ui) program_pen_points: Vec<Rect>,
     /// The lanes below the ruler, and how ratios map to x across them.
     pub(in crate::native_ui) lanes: Option<(Rect, View)>,
     #[cfg(test)]

@@ -22,9 +22,12 @@ impl Studio {
         );
         let well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
         let picture = self.program_picture(ui, well);
-        self.program_mask_overlay(ui, well, picture);
-        self.program_path_overlay(ui, well, picture);
-        self.program_mask_track(ui, picture);
+        // While a path is drawn, the other mask controls stand aside.
+        let editable = picture.filter(|_| !self.pen_drawing());
+        self.program_mask_overlay(ui, well, editable);
+        self.program_path_overlay(ui, well, editable);
+        self.program_mask_track(ui, editable);
+        self.program_pen(ui, well, picture);
         self.program_title_editor(ui, well);
         let painter = ui.painter();
         painter.text(
