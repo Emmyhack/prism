@@ -225,3 +225,28 @@ pub(super) fn read_clip_effects(
     }
     Ok(stacks)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::kind;
+    use prism_project::VideoEffectKind;
+
+    #[test]
+    fn a_mask_is_stored_in_params_and_read_back() -> Result<(), Box<dyn std::error::Error>> {
+        let mask = VideoEffectKind::Mask {
+            center_x: 0.3,
+            center_y: 0.6,
+            width: 1.25,
+            height: 0.4,
+            roundness: 0.2,
+            feather: 0.35,
+            invert: 1.0,
+        };
+        assert!(super::uses_params(&mask));
+        assert_eq!(super::kind_name(&mask), "mask");
+        let params: Vec<String> = mask.values().iter().map(f32::to_string).collect();
+        assert_eq!(kind("mask", [0.0; 5], &params.join(" "))?, mask);
+        assert!(kind("mask", [0.0; 5], "0.5 0.5").is_err(), "too few values");
+        Ok(())
+    }
+}
