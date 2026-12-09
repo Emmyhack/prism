@@ -813,6 +813,7 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     assert_eq!(ui.get_title_text(), "Edited in Studio");
     exercise_graphics_panel(&ui, &runtime, &window)?;
     super::program_titles_tests::exercise(&ui, &runtime, &window)?;
+    super::program_mask_tests::exercise(&ui, &runtime, &window)?;
     runtime.delete_title(&ui)?;
     assert_eq!(ui.get_title_count(), 0);
     assert_eq!(ui.get_selected_title_index(), -1);

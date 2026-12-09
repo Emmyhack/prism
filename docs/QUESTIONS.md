@@ -1165,8 +1165,40 @@ panel checklist:
 - **Coverage, not colour.** The mask sets the clip's transparency, so what
   shows outside it is whatever is beneath: lower tracks, or black on the
   bottom track. Invert between 0 and 1 mixes the inside and outside.
-- **Open:** drawing and adjusting the shape on the Program monitor, bezier
-  shapes, mask expansion separate from feather, and tracking.
+- **Open:** bezier shapes, mask expansion separate from feather, and
+  tracking.
+
+### Masks on the monitor, step 1: adjusting the shape
+
+Resolved 2026-12-09; the user chose masks on the Program monitor, with bezier
+points to follow:
+
+- **Which mask.** When playback is paused and the playhead is on the
+  selected video clip, the Program monitor draws that clip's mask. It uses
+  the effect selected in Effect Controls when that is an enabled Mask, and
+  otherwise the clip's first enabled Mask. Bypassed masks are not drawn.
+- **Where it is drawn.** The outline follows the renderer's steps: crop,
+  fit into the frame, then anchor, scale, rotate and position, with Motion
+  evaluated at the playhead. The edge is the same superellipse the renderer
+  draws. A fainter line marks where the feather begins. The fit needs the
+  source frame size, so Studio asks `ffprobe` once per file in the
+  background; a quarter-turn rotation tag swaps width and height. A nest
+  uses its sequence's frame size.
+- **Handles.** The centre handle moves the mask. Side and corner handles
+  size it about its centre, matching how the mask stores its size. Values
+  stop at the effect's ranges.
+- **One drag, one undo.** During a drag only the outline moves; the picture
+  is not rendered again until the pointer is released. Then centre and size
+  are saved as one undoable "Adjust mask" edit, through the same
+  `SetClipEffects` command Effect Controls uses.
+- **Keyframed masks are shown, not dragged.** When centre or size is
+  keyframed, a drag cannot tell which keyframe to change. The outline is
+  drawn in grey with a note to use Effect Controls. Adding or moving
+  keyframes from the monitor is left for later.
+- **Not drawn:** during playback, and while the monitor is split for a
+  comparison. Roundness, feather and invert are still set in Effect
+  Controls. A video's pixel aspect ratio is ignored: square pixels are
+  assumed.
 
 ## Sound panel
 

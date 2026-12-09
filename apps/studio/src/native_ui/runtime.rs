@@ -84,6 +84,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
     pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
+    /// Source frame sizes for drawing masks on the Program monitor.
+    pub(super) frame_sizes: RefCell<super::program_mask::FrameSizes>,
     pub(super) transcription: RefCell<Option<super::transcription_ui::TranscriptionJob>>,
     pub(super) speech_model: RefCell<Option<PathBuf>>,
     pub(super) speech_model_store: RefCell<Option<PathBuf>>,
@@ -170,6 +172,7 @@ impl NativeExportRuntime {
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
             nest_previews: RefCell::default(),
+            frame_sizes: RefCell::default(),
             transcription: RefCell::new(None),
             speech_model: RefCell::new(if cfg!(test) {
                 None

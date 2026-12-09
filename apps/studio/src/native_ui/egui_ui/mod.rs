@@ -31,6 +31,7 @@ pub(super) mod probe;
 mod program;
 mod program_button_editor;
 mod program_comparison;
+mod program_mask;
 mod program_titles;
 mod program_view;
 mod project_bins;
