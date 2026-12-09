@@ -9,6 +9,7 @@
 use super::PrismStudio;
 use super::runtime::NativeExportRuntime;
 use super::toolkit::Model;
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command};
 use prism_core::ClipId;
 use prism_project::Project;
@@ -34,9 +35,7 @@ fn format(ids: &BTreeSet<String>) -> String {
 /// Every clip of the first sequence in timeline-model order.
 fn clips(project: &Project) -> Vec<ClipRef> {
     project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .into_iter()
         .flat_map(|sequence| &sequence.tracks)
         .flat_map(|track| {
@@ -108,7 +107,7 @@ pub(super) fn select_forward(ui: &PrismStudio, project: Option<&Project>, index:
     let Some(project) = project else {
         return 0;
     };
-    let Some(sequence) = project.sequences.values().next() else {
+    let Some(sequence) = project.active_sequence() else {
         return 0;
     };
     let Some(start) = sequence
@@ -232,11 +231,7 @@ pub(super) fn delete_group(
     refs: Vec<ClipRef>,
     ripple: bool,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     if ripple {
         // One step: each clip closes its own gap on its own track, so clips
         // cut at the same times on several tracks (two speakers) stay in
@@ -259,11 +254,7 @@ pub(super) fn move_group(
     dragged: ClipId,
     target: RationalTime,
 ) -> Result<Command, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let start = sequence
         .tracks
         .iter()
@@ -288,11 +279,7 @@ pub(super) fn transform_commands(
     refs: &[ClipRef],
     transform: impl Fn(prism_project::ClipTransform) -> prism_project::ClipTransform,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let commands: Vec<Command> = refs
         .iter()
         .filter_map(|reference| {
@@ -355,6 +342,7 @@ impl NativeExportRuntime {
 #[cfg(test)]
 mod tests {
     use super::{delete_group, group, group_or_clip, key, move_group};
+    use crate::native_ui::active_sequence::ActiveSequence as _;
     use prism_commands::CommandEngine;
     use prism_project::Project;
     use prism_timeline::RationalTime;
@@ -392,17 +380,13 @@ mod tests {
     }
 
     fn video_starts(project: &Project) -> Vec<RationalTime> {
-        project
-            .sequences
-            .values()
-            .next()
-            .map_or_else(Vec::new, |sequence| {
-                sequence.tracks[0]
-                    .clips
-                    .iter()
-                    .map(|clip| clip.timeline_start)
-                    .collect()
-            })
+        project.active_sequence().map_or_else(Vec::new, |sequence| {
+            sequence.tracks[0]
+                .clips
+                .iter()
+                .map(|clip| clip.timeline_start)
+                .collect()
+        })
     }
 
     #[test]
@@ -432,11 +416,7 @@ mod tests {
         let commands = super::transform_commands(&project, &refs, |_| transform)?;
         assert_eq!(commands.len(), 2, "the audio clip is skipped");
         CommandEngine::execute_transaction(&mut project, "Transform selection", commands)?;
-        let sequence = project
-            .sequences
-            .values()
-            .next()
-            .ok_or("missing sequence")?;
+        let sequence = project.active_sequence().ok_or("missing sequence")?;
         assert!(
             sequence.tracks[0]
                 .clips

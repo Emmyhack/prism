@@ -3,6 +3,7 @@
 //! it and selects that marker in the Markers panel.
 
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_project::Project;
 use prism_timeline::RationalTime;
 
@@ -14,7 +15,7 @@ pub(super) fn marker_target(
     position: RationalTime,
     forward: bool,
 ) -> Option<(usize, RationalTime)> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     nearest_marker(
         sequence.markers.iter().map(|marker| marker.time),
         position,
@@ -117,9 +118,7 @@ impl NativeExportRuntime {
                     "No marker before the playhead"
                 })?;
             let label = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .and_then(|sequence| sequence.markers.get(index))
                 .map(|marker| marker.label.clone())
                 .unwrap_or_default();

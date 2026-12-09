@@ -1,6 +1,7 @@
 //! Portable templates for a single editable title.
 
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_core::TitleId;
 use prism_project::Title;
 use prism_script::TitleDto;
@@ -68,7 +69,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| {
                 sequence
                     .titles
@@ -99,7 +100,7 @@ impl NativeExportRuntime {
                 .project
                 .borrow()
                 .as_ref()
-                .and_then(|project| project.sequences.keys().next().copied())
+                .and_then(|project| project.active_sequence_key().copied())
                 .ok_or("Open a sequence first")?;
             self.insert_graphic(ui, sequence, title, "Add title from template")?;
         }

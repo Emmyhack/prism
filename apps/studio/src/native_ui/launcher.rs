@@ -568,20 +568,9 @@ pub(super) fn launch_default_export(
 ) -> Result<(), String> {
     controller.start().map_err(|error| error.to_string())?;
     let target = project
-        .sequences
-        .iter()
-        .find(|(_, sequence)| {
-            // Visible video, audible audio (exported over black) or a title.
-            !sequence.titles.is_empty()
-                || sequence.tracks.iter().any(|track| {
-                    !track.clips.is_empty()
-                        && match track.kind {
-                            TrackKind::Video => track.visible,
-                            TrackKind::Audio => !track.muted,
-                        }
-                })
-        })
-        .map(|(sequence_id, _)| *sequence_id);
+        .active_sequence()
+        .filter(|sequence| super::active_sequence::has_output(sequence))
+        .map(|sequence| sequence.id);
     let Some(sequence_id) = target else {
         controller
             .fail("the sequence has nothing to export")

@@ -1,6 +1,7 @@
 //! Program-monitor title drafts are rendered into paused previews only.
 
 use super::{NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::Command;
 use prism_core::{ProjectId, SequenceId, TitleId};
 use prism_project::{Project, Title};
@@ -55,7 +56,7 @@ impl NativeExportRuntime {
         let index = usize::try_from(ui.get_selected_title_index()).ok()?;
         let project = self.project.borrow();
         let project = project.as_ref()?;
-        let sequence = project.sequences.values().next()?;
+        let sequence = project.active_sequence()?;
         let title = sequence.titles.get(index)?;
         visible(title, self.playhead.get()).then(|| ProgramTitleDraft {
             project: project.id,

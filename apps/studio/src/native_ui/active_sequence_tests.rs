@@ -1,0 +1,102 @@
+//! Sequence tabs in the running workspace: New Sequence opens an empty
+//! sequence, a tab switches the Timeline back, and undo removes the new one.
+
+use super::{ActiveSequence as _, set_active};
+use crate::native_ui::egui_ui::test_window::TestWindow;
+use crate::native_ui::toolkit::Model;
+use crate::native_ui::{
+    NativeExportRuntime, PrismStudio, apply_project_summary, bind_editor_callbacks,
+    insert_video_into_project,
+};
+use prism_project::Project;
+use prism_timeline::RationalTime;
+use std::rc::Rc;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn names(ui: &PrismStudio) -> Vec<String> {
+    ui.get_sequence_tab_names()
+        .iter()
+        .map(|name| name.to_string())
+        .collect()
+}
+
+#[test]
+fn new_sequence_opens_in_its_own_tab() -> TestResult {
+    set_active(None);
+    let ui = PrismStudio::new()?;
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/media/av-ntsc-48k.mp4");
+    let mut project = Project::new("Tabs");
+    insert_video_into_project(&mut project, &fixture, RationalTime::new(1, 1)?)?;
+    let first = *project.active_sequence_key().ok_or("no sequence")?;
+    let path = std::env::temp_dir().join(format!(
+        "prism-seq-tabs-{}-{}.prism",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    prism_persistence::save_atomic(&project, &path)?;
+    apply_project_summary(&ui, &project, &path);
+    let runtime = Rc::new(NativeExportRuntime::new(Some(project), Some(path.clone())));
+    bind_editor_callbacks(&ui, &runtime);
+    let window = TestWindow::new(&ui, &runtime)?;
+    ui.set_active_workspace("EDIT".into());
+    assert_eq!(names(&ui).len(), 1);
+    let clips = ui.get_clip_count();
+    assert!(clips > 0);
+    ui.set_selected_clip_index(0);
+
+    ui.invoke_command_invoked("sequence.new".into());
+    let tabs = names(&ui);
+    assert_eq!(tabs.len(), 2, "{}", ui.get_feedback());
+    assert!(tabs.contains(&"Sequence 01".to_owned()));
+    assert_eq!(ui.get_sequence_name(), "Sequence 01");
+    assert_eq!(
+        usize::try_from(ui.get_sequence_tab())?,
+        tabs.iter()
+            .position(|name| name == "Sequence 01")
+            .ok_or("tab")?
+    );
+    assert_eq!(ui.get_clip_count(), 0, "the new sequence is empty");
+    assert_eq!(ui.get_selected_clip_index(), -1);
+    assert_eq!(
+        ui.get_tracks().row_count(),
+        2,
+        "one video and one audio track"
+    );
+    {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("no project")?;
+        let open = project.active_sequence().ok_or("no open sequence")?;
+        assert_eq!(open.name, "Sequence 01");
+        assert_eq!(
+            project.sequence_canvas(open.id),
+            project.sequence_canvas(first),
+            "sized like the sequence it came from"
+        );
+    }
+    window.draw("sequence-tabs")?;
+
+    // The other tab brings the first sequence back.
+    let back = tabs
+        .iter()
+        .position(|name| name != "Sequence 01")
+        .ok_or("tab")?;
+    ui.invoke_command_invoked(format!("sequence.open.{back}").into());
+    assert_eq!(ui.get_clip_count(), clips);
+    assert_eq!(usize::try_from(ui.get_sequence_tab())?, back);
+    ui.invoke_command_invoked("sequence.open.9".into());
+    assert_eq!(ui.get_feedback(), "No such sequence");
+    assert_eq!(ui.get_clip_count(), clips);
+
+    // Undo removes the new sequence; the first stays open.
+    runtime.apply_history(&ui, false)?;
+    assert_eq!(names(&ui).len(), 1);
+    assert_eq!(ui.get_clip_count(), clips);
+    window.frame(Vec::new())?;
+    set_active(None);
+    let _ = std::fs::remove_file(&path);
+    Ok(())
+}

@@ -43,11 +43,7 @@ impl NativeExportRuntime {
         let (sequence_id, title_number, height) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("No sequence available")?;
+            let sequence = project.active_sequence().ok_or("No sequence available")?;
             let height = project
                 .sequence_canvas(sequence.id)
                 .map_or(1080, |canvas| canvas.height);
@@ -82,7 +78,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| Some((sequence.id, sequence.titles.get(index)?.clone())))
             .ok_or("Selected title is unavailable")?;
         title.id = TitleId::new();
@@ -125,7 +121,7 @@ impl NativeExportRuntime {
         let project = self.project.borrow();
         let titles = project
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .map(|sequence| sequence.titles.as_slice())
             .unwrap_or_default();
         ui.set_title_count(i32::try_from(titles.len()).unwrap_or(i32::MAX));
@@ -174,7 +170,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| {
                 sequence
                     .titles
@@ -241,7 +237,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .and_then(|sequence| {
                 sequence
                     .titles
@@ -261,7 +257,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next())
+            .and_then(|project| project.active_sequence())
             .map_or(0, |sequence| sequence.titles.len());
         ui.set_selected_title_index(if remaining == 0 {
             -1

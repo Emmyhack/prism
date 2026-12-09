@@ -1,6 +1,7 @@
 //! Dragging media from the Project panel onto the timeline.
 
 use super::{NativeExportRuntime, PrismStudio, source_edit_commands, source_length, track_layout};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_timeline::RationalTime;
 
 impl NativeExportRuntime {
@@ -23,9 +24,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Import media first")?;
             let sequence = project
-                .sequences
-                .values()
-                .next()
+                .active_sequence()
                 .ok_or("Import media to create a sequence first")?;
             let media_index = usize::try_from(index).map_err(|_| "Choose media to drag")?;
             let asset = project

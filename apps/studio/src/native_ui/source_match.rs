@@ -1,6 +1,7 @@
 //! Reverse Match Frame maps the current Source time to occurrences in the sequence.
 
 use super::{NativeExportRuntime, PrismStudio, selection};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_project::{Clip, NORMAL_SPEED};
 use prism_timeline::RationalTime;
 
@@ -36,11 +37,7 @@ impl NativeExportRuntime {
                 .keys()
                 .nth(media_index)
                 .ok_or("Source media unavailable")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("No sequence available")?;
+            let sequence = project.active_sequence().ok_or("No sequence available")?;
             let source = self.source_position.get();
             let mut matches: Vec<_> = sequence
                 .tracks

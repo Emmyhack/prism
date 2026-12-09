@@ -4,6 +4,7 @@
 //! Each is one undoable step; only video clips hold, linked audio plays on.
 
 use super::{NativeExportRuntime, PrismStudio, link_edits};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{Command, EditPlacement};
 use prism_core::{ClipId, TrackId};
 use prism_project::{Clip, Project, Sequence, TrackKind};
@@ -15,11 +16,7 @@ const SEGMENT: RationalTime = RationalTime::from_integer(2);
 /// The selected clip with its sequence and track; it must be a video clip on
 /// an unlocked track.
 fn selected(project: &Project, index: i32) -> Result<(&Sequence, TrackId, &Clip), String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let (track, clip) = sequence
         .tracks
         .iter()

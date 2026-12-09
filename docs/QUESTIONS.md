@@ -1184,6 +1184,28 @@ panel checklist:
   a target (needs a loudness measurement), and noise reduction (needs a
   denoise effect first).
 
+## Sequence tabs
+
+Resolved 2026-12-09 under the standing instruction to work through the
+panel checklist:
+
+- **One open sequence.** Studio edits one sequence at a time, the one whose
+  Timeline tab is in front. Every panel, edit, Program frame and export
+  uses it; before this, Studio always used the project's first sequence.
+- **The open sequence is view state.** Like the playhead, it is not saved
+  in the project, so opening a project shows its first sequence. If the
+  open sequence goes away (undo of New Sequence), the first one opens.
+- **Tabs are sorted by name**, case ignored, because the project stores
+  sequences by ID and has no order of its own.
+- **Switching clears the selection and In/Out marks** and stops playback:
+  they belong to the sequence being left. Track targeting is kept per
+  track, so it comes back with the sequence.
+- **New sequences copy the open one's frame rate and frame size** and start
+  with one video and one audio track, named Sequence 01, 02 and so on.
+- **Built in steps.** Step 1 is the tabs, the open-sequence lookup and New
+  Sequence. Step 2 is engine commands to rename and delete a sequence, with
+  scripting, and remembering the open sequence in view preferences.
+
 ## Transcription
 
 Decided 2026-12-08; the user left the choice to me ("make the best choice

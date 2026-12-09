@@ -4,6 +4,7 @@
 //! in one undoable step. Nothing is sent anywhere.
 
 use super::{NativeExportRuntime, PrismStudio, media_tool};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_core::{ProjectId, SequenceId};
 use prism_export::{ExportCancellation, ExportError, SequenceTranscriber};
 use prism_media::WhisperTranscriber;
@@ -149,9 +150,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let sequence = *project
-                .sequences
-                .keys()
-                .next()
+                .active_sequence_key()
                 .ok_or("Import media to create a sequence first")?;
             (project.clone(), sequence)
         };

@@ -6,6 +6,7 @@
 use super::{
     EffectCatalogItem, EffectItem, EffectParam, NativeExportRuntime, PrismStudio, selection,
 };
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command};
 use prism_core::SequenceId;
 use prism_project::{
@@ -295,9 +296,7 @@ pub(super) fn remap_effect_keyframes(
 
 pub(super) fn first_sequence(project: &Project) -> Result<SequenceId, String> {
     project
-        .sequences
-        .keys()
-        .next()
+        .active_sequence_key()
         .copied()
         .ok_or_else(|| "Open a sequence first".to_owned())
 }

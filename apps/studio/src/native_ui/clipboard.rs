@@ -5,6 +5,7 @@
 use super::link_edits::{insert_split_ids, insert_split_link_ids, overwrite_split_ids};
 use super::runtime::NativeExportRuntime;
 use super::{Command, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, ClipboardPayload, LinkedClipId, PasteMode, SplitLinkId, copy_clips};
 use prism_core::{ClipId, LinkId, TrackId};
 use prism_project::{Project, Sequence};
@@ -13,11 +14,7 @@ use prism_timeline::RationalTime;
 #[cfg(test)]
 /// The selected clip, addressed by track, in the first sequence.
 fn selected(project: &Project, index: i32) -> Result<(&Sequence, ClipRef), String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let index = usize::try_from(index).map_err(|_| "Select a timeline clip first")?;
     let (track_id, clip_id) = sequence
         .tracks
@@ -37,11 +34,7 @@ pub(super) fn copy_selected(project: &Project, index: i32) -> Result<ClipboardPa
 
 /// Copies `clips` (a selection) and their linked partners.
 pub(super) fn copy_refs(project: &Project, clips: &[ClipRef]) -> Result<ClipboardPayload, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     copy_clips(project, sequence.id, clips).map_err(|error| error.to_string())
 }
 
@@ -105,11 +98,7 @@ pub(super) fn paste_command(
     mode: PasteMode,
     targets: &[TrackId],
 ) -> Result<Command, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let (base_track_id, targets) = paste_targets(sequence, payload, targets)?;
     let extent = payload
         .clips
@@ -177,7 +166,7 @@ impl NativeExportRuntime {
                     let payload = copy_refs(project, &refs)?;
                     let cut = (command == "timeline.cut")
                         .then(|| {
-                            project.sequences.values().next().map(|sequence| {
+                            project.active_sequence().map(|sequence| {
                                 vec![Command::DeleteClips {
                                     sequence_id: sequence.id,
                                     clips: refs.clone(),
@@ -215,9 +204,7 @@ impl NativeExportRuntime {
                     let project = self.project.borrow();
                     let project = project.as_ref().ok_or("Open a project first")?;
                     let targets = project
-                        .sequences
-                        .values()
-                        .next()
+                        .active_sequence()
                         .map(|sequence| {
                             super::targeting::targeted_tracks(sequence, &ui.get_track_targets())
                         })

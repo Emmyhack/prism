@@ -6,6 +6,7 @@
 //! track when none is targeted, in one undoable step.
 
 use super::{NativeExportRuntime, PrismStudio, targeting};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{Command, LinkedClipId};
 use prism_core::ClipId;
 use prism_timeline::RationalTime;
@@ -17,7 +18,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|p| p.sequences.values().next())
+            .and_then(|p| p.active_sequence())
             .is_none()
         {
             return Err("Import media to create a sequence first".to_owned());
@@ -48,7 +49,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next()?.duration().ok());
+            .and_then(|project| project.active_sequence()?.duration().ok());
         let Some(length) = length.filter(|length| length.is_positive() && ratio.is_finite()) else {
             return;
         };
@@ -97,7 +98,7 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let sequence = project
                 .as_ref()
-                .and_then(|project| project.sequences.values().next())
+                .and_then(|project| project.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
             let targeted = targeting::targeted_tracks(sequence, &ui.get_track_targets());
             let track_ids: Vec<_> = if targeted.is_empty() {
@@ -174,7 +175,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next()?.duration().ok())
+            .and_then(|project| project.active_sequence()?.duration().ok())
             .unwrap_or(RationalTime::ZERO);
         match (self.sequence_in.get(), self.sequence_out.get()) {
             (None, None) => Err(
@@ -198,7 +199,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.values().next()?.duration().ok())
+            .and_then(|project| project.active_sequence()?.duration().ok())
             .filter(|length| length.is_positive());
         let ratio = |time: Option<RationalTime>| -> f32 {
             #[allow(clippy::cast_possible_truncation)]

@@ -3,6 +3,7 @@
 //! one undoable step.
 
 use super::{CaptionItem, NativeExportRuntime, PrismStudio, display_timecode_at_rate};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{CaptionCommand, Command};
 use prism_core::{CaptionId, SequenceId};
 use prism_project::{Caption, Project, read_srt, write_srt};
@@ -48,7 +49,7 @@ impl NativeExportRuntime {
         self.project
             .borrow()
             .as_ref()
-            .and_then(|project| project.sequences.keys().next().copied())
+            .and_then(|project| project.active_sequence_key().copied())
             .ok_or_else(|| "Import media to create a sequence first".to_owned())
     }
 

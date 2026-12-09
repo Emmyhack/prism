@@ -14,6 +14,7 @@
 
 use super::PrismStudio;
 use super::runtime::NativeExportRuntime;
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_audio_output::{
     AudioMasterClock, CpalOutput, PlaybackPlan, PlaybackSession, SessionConfig, SimulatedDevice,
 };
@@ -236,7 +237,7 @@ pub(super) fn playback_plan(
     sources: &mut SourceTable,
     ffprobe: &Path,
 ) -> Result<(PlaybackPlan, Option<String>), String> {
-    let Some(sequence) = project.sequences.values().next() else {
+    let Some(sequence) = project.active_sequence() else {
         return Ok((PlaybackPlan::silent(), None));
     };
     let mut notice = None;

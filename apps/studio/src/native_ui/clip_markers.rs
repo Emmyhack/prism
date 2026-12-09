@@ -6,6 +6,7 @@
 
 use super::marker_colors_ui::marker_rgb;
 use super::{ClipMarkerItem, MarkerFlag, NativeExportRuntime, PrismStudio};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{Command, SourceMarkerCommand};
 use prism_core::{MarkerId, MediaAssetId};
 use prism_project::{Clip, Project};
@@ -30,9 +31,7 @@ fn timeline_time(clip: &Clip, time: RationalTime) -> Option<RationalTime> {
 /// timeline time), in timeline order.
 pub(super) fn occurrences(project: &Project) -> Vec<(MarkerId, String, RationalTime)> {
     let mut found: Vec<(MarkerId, String, RationalTime)> = project
-        .sequences
-        .values()
-        .next()
+        .active_sequence()
         .into_iter()
         .flat_map(|sequence| &sequence.tracks)
         .flat_map(|track| &track.clips)

@@ -9,7 +9,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .and_then(|p| p.sequences.values().next()?.duration().ok())
+            .and_then(|p| p.active_sequence()?.duration().ok())
             .unwrap_or(RationalTime::ZERO);
         let zoom = f64::from(ui.get_timeline_zoom()).clamp(1.0, 8.0);
         let offset = f64::from(ui.get_timeline_offset()).clamp(0.0, 1.0 - 1.0 / zoom);
@@ -145,9 +145,7 @@ impl NativeExportRuntime {
                 position,
                 mode,
                 &project
-                    .sequences
-                    .values()
-                    .next()
+                    .active_sequence()
                     .map(|sequence| {
                         targeting::source_targets(
                             sequence,

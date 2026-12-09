@@ -38,21 +38,42 @@ impl View {
 
 impl Studio {
     pub(super) fn timeline_group(&self, ui: &mut Ui, rect: Rect) {
+        // One tab per sequence; the open one is in front.
         let hint = format!("{} clips", self.ui.get_clip_count());
-        let tabs = [Tab {
-            id: "Timeline",
-            label: self.ui.get_sequence_name().to_string(),
-            hint: &hint,
-        }];
+        let names: Vec<_> = self.ui.get_sequence_tab_names().iter().collect();
+        let ids: Vec<String> = (0..names.len().max(1))
+            .map(|index| format!("sequence.open.{index}"))
+            .collect();
+        let tabs: Vec<Tab> = if names.is_empty() {
+            vec![Tab {
+                id: &ids[0],
+                label: self.ui.get_sequence_name().to_string(),
+                hint: &hint,
+            }]
+        } else {
+            names
+                .iter()
+                .zip(&ids)
+                .map(|(name, id)| Tab {
+                    id,
+                    label: name.to_string(),
+                    hint: &hint,
+                })
+                .collect()
+        };
+        let current = format!("sequence.open.{}", self.ui.get_sequence_tab());
         let (clicked, body) = panel_group(
             ui,
             rect,
             &tabs,
-            "Timeline",
+            &current,
             self.ui.get_focused_panel().as_str() == "timeline",
         );
-        if clicked.is_some() {
+        if let Some(clicked) = clicked {
             self.ui.set_focused_panel("timeline".into());
+            if clicked != current && !names.is_empty() {
+                self.ui.invoke_command_invoked(clicked.into());
+            }
         }
         let scroll = Rect::from_min_max(pos2(body.left(), body.bottom() - SCROLL_H), body.max);
         let area = Rect::from_min_max(body.min, pos2(body.right(), scroll.top()));

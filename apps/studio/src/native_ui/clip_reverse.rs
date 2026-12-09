@@ -6,6 +6,7 @@
 //! render runs once per source, in the background, and can be cancelled.
 
 use super::{NativeExportRuntime, PrismStudio, link_edits, media_tool};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command};
 use prism_core::{MediaAssetId, SequenceId};
 use prism_media::{FfmpegReverseRenderer, FfprobeInspector, ReverseRequest, StreamKind};
@@ -37,11 +38,7 @@ struct Group {
 }
 
 fn group(project: &Project, index: i32) -> Result<Group, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let (track, clip) = sequence
         .tracks
         .iter()
@@ -341,7 +338,7 @@ impl NativeExportRuntime {
                 .project
                 .borrow()
                 .as_ref()
-                .and_then(|project| project.sequences.keys().next().copied())
+                .and_then(|project| project.active_sequence_key().copied())
                 .ok_or("Open a sequence first")?;
             self.point_at(
                 ui,

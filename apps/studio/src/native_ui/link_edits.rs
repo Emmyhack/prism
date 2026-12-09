@@ -6,6 +6,7 @@
 //! on their own. Clip › Link and Unlink create and dissolve groups.
 
 use super::{NativeExportRuntime, PrismStudio, selection};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command, LinkedClipId, SplitLinkId};
 use prism_core::{ClipId, LinkId, TrackId};
 use prism_project::{Clip, Project, Sequence};
@@ -199,11 +200,7 @@ pub(super) fn link_commands(
     selected: &str,
     index: i32,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let refs = selection::group_or_clip(project, selected, index)?;
     let groups = groups_of(project, &refs);
     let mut members: BTreeSet<ClipId> = refs.iter().map(|clip| clip.clip_id).collect();
@@ -258,11 +255,7 @@ pub(super) fn unlink_commands(
     selected: &str,
     index: i32,
 ) -> Result<Vec<Command>, String> {
-    let sequence = project
-        .sequences
-        .values()
-        .next()
-        .ok_or("Open a sequence first")?;
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let refs = selection::group_or_clip(project, selected, index)?;
     let groups = groups_of(project, &refs);
     if groups.is_empty() {

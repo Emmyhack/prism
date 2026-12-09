@@ -4,6 +4,7 @@
 //! one undoable step.
 
 use super::{NativeExportRuntime, PrismStudio, TextItem, display_timecode_at_rate};
+use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{CaptionCommand, Command};
 use prism_project::{Project, Title};
 use prism_timeline::RationalTime;
@@ -20,7 +21,7 @@ pub(super) enum TextLine {
 /// Every title and caption on the first sequence with its start and text,
 /// in time order (titles first at equal times).
 pub(super) fn text_lines(project: &Project) -> Vec<(TextLine, RationalTime, String)> {
-    let Some(sequence) = project.sequences.values().next() else {
+    let Some(sequence) = project.active_sequence() else {
         return Vec::new();
     };
     let mut lines: Vec<(TextLine, RationalTime, String)> = sequence
@@ -76,7 +77,7 @@ pub(super) fn text_items(
 
 /// The command that gives `line` the text `text`.
 fn set_text(project: &Project, line: &TextLine, text: &str) -> Option<Command> {
-    let sequence = project.sequences.values().next()?;
+    let sequence = project.active_sequence()?;
     Some(match line {
         TextLine::Title(index) => Command::UpdateTitle {
             sequence_id: sequence.id,
@@ -159,11 +160,7 @@ impl NativeExportRuntime {
         let end = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence = project
-                .sequences
-                .values()
-                .next()
-                .ok_or("No sequence available")?;
+            let sequence = project.active_sequence().ok_or("No sequence available")?;
             let duration = match line {
                 TextLine::Title(index) => sequence.titles.get(index).map(|title| title.duration),
                 TextLine::Caption(index) => project
