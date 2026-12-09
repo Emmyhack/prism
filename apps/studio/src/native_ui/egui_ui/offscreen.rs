@@ -66,8 +66,19 @@ impl Offscreen {
         self.time += 1.0 / 60.0;
         #[allow(clippy::cast_precision_loss)]
         let points = egui::vec2(self.size[0] as f32, self.size[1] as f32);
+        // Keys held during a press, as a window reports them for the frame.
+        let modifiers = events
+            .iter()
+            .rev()
+            .find_map(|event| match event {
+                egui::Event::PointerButton { modifiers, .. }
+                | egui::Event::Key { modifiers, .. } => Some(*modifiers),
+                _ => None,
+            })
+            .unwrap_or_default();
         let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, points)),
+            modifiers,
             events,
             focused: true,
             time: Some(self.time),

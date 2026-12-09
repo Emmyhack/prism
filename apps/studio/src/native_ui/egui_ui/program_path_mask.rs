@@ -4,7 +4,7 @@
 use super::program_mask::{in_picture, on_screen};
 use super::{Studio, theme};
 use crate::native_ui::program_path_mask::{
-    Handle, PathOverlay, drag_handle, insert_point, move_point, remove_point, segment_point,
+    Handle, PathOverlay, drag_handle, insert_point, move_points, remove_point, segment_point,
     toggle_corner,
 };
 use egui::{CursorIcon, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
@@ -24,11 +24,55 @@ enum Grab {
     Handle(usize, Handle),
 }
 
-/// A drag in progress: what it moves and the points when it began.
+/// A drag in progress: what it moves, the points when it began, and for a
+/// point, every point that moves with it.
 #[derive(Clone)]
 struct PathDrag {
     grab: Grab,
     start: Vec<MaskPoint>,
+    moving: Vec<usize>,
+}
+
+/// The points selected on one path, kept while that path keeps its clip,
+/// place and number of points.
+#[derive(Clone, Debug, PartialEq)]
+struct Selection {
+    path: (prism_core::ClipId, usize, usize),
+    points: Vec<usize>,
+}
+
+impl Selection {
+    fn id() -> egui::Id {
+        egui::Id::new("program-path-selection")
+    }
+
+    /// The selected points of `overlay`'s path.
+    fn of(ui: &Ui, overlay: &PathOverlay) -> Vec<usize> {
+        ui.data(|data| data.get_temp::<Self>(Self::id()))
+            .filter(|selection| selection.path == overlay.identity())
+            .map(|selection| selection.points)
+            .unwrap_or_default()
+    }
+
+    fn set(ui: &Ui, overlay: &PathOverlay, mut points: Vec<usize>) {
+        points.sort_unstable();
+        points.dedup();
+        let selection = Self {
+            path: overlay.identity(),
+            points,
+        };
+        ui.data_mut(|data| data.insert_temp(Self::id(), selection));
+    }
+}
+
+/// Where a box selection began, on screen.
+#[derive(Clone, Copy)]
+struct BoxStart(Pos2);
+
+impl BoxStart {
+    fn id() -> egui::Id {
+        egui::Id::new("program-path-box")
+    }
 }
 
 impl PathDrag {
@@ -39,7 +83,11 @@ impl PathDrag {
     /// The points with the grabbed part at picture point `to`.
     fn points(&self, to: (f64, f64)) -> Vec<MaskPoint> {
         match self.grab {
-            Grab::Point(index, (dx, dy)) => move_point(&self.start, index, (to.0 - dx, to.1 - dy)),
+            Grab::Point(index, (dx, dy)) => {
+                let at = self.start.get(index).map_or((0.0, 0.0), picture_point);
+                let by = (to.0 - dx - at.0, to.1 - dy - at.1);
+                move_points(&self.start, &self.moving, by)
+            }
             Grab::Handle(index, which) => drag_handle(&self.start, index, which, to),
         }
     }
@@ -91,6 +139,7 @@ impl Studio {
             probe.program_path_points.clear();
             probe.program_path_handles.clear();
             probe.program_path_add = None;
+            probe.program_path_selected = 0;
         }
         let overlay = picture.and_then(|_| self.runtime.program_path_mask(&self.ui));
         let (Some(picture), Some(overlay)) = (picture, overlay) else {
@@ -114,7 +163,8 @@ impl Studio {
             "Points are keyframed: drags set a keyframe at the playhead · \
              double-click a point for corner or smooth"
         } else {
-            "Drag points and handles · click the edge to add a point · \
+            "Drag points and handles · shift-click or drag a box to select several, \
+             then drag one to move them all · click the edge to add a point · \
              double-click a point for corner or smooth · right-click to remove"
         };
         // Wrapped to the picture, which may be narrower than the line.
@@ -126,6 +176,12 @@ impl Studio {
         );
         let corner = picture.left_bottom() + vec2(8.0, -8.0 - help.size().y);
         painter.galley(corner, help, theme::TEXT);
+        // A box drag on the picture selects points; when the picture is
+        // zoomed past the monitor, dragging it pans instead.
+        let fits = picture.width() <= well.width() + 0.5 && picture.height() <= well.height() + 0.5;
+        if fits && drag.is_none() {
+            self.path_box_select(ui, &overlay, picture, &points);
+        }
         // A keyframed path keeps its number of points.
         if drag.is_none()
             && !overlay.keyframed
@@ -135,6 +191,64 @@ impl Studio {
         }
         self.path_handles(ui, &overlay, picture, &points, drag.as_ref());
         self.path_points(ui, &overlay, picture, &points, drag.as_ref());
+    }
+
+    /// Selects the points inside a box dragged on the picture (adding to the
+    /// selection with Shift); a click on the picture clears the selection.
+    fn path_box_select(&self, ui: &Ui, overlay: &PathOverlay, picture: Rect, points: &[MaskPoint]) {
+        let response = ui.interact(
+            picture,
+            ui.id().with("program-path-box"),
+            Sense::click_and_drag(),
+        );
+        if response.clicked() || response.drag_started() {
+            self.ui.set_focused_panel("program".into());
+        }
+        if response.clicked() && !ui.input(|input| input.modifiers.shift) {
+            Selection::set(ui, overlay, Vec::new());
+        }
+        if response.drag_started()
+            && let Some(origin) = ui
+                .input(|input| input.pointer.press_origin())
+                .or_else(|| response.interact_pointer_pos())
+        {
+            ui.data_mut(|data| data.insert_temp(BoxStart::id(), BoxStart(origin)));
+        }
+        let Some(BoxStart(origin)) = ui.data(|data| data.get_temp::<BoxStart>(BoxStart::id()))
+        else {
+            return;
+        };
+        let Some(corner) = response
+            .interact_pointer_pos()
+            .or_else(|| ui.ctx().pointer_latest_pos())
+        else {
+            return;
+        };
+        let area = Rect::from_two_pos(origin, corner);
+        let paint = ui.painter().with_clip_rect(picture);
+        paint.rect_filled(area, 0.0, theme::ACCENT.gamma_multiply(0.12));
+        paint.rect_stroke(
+            area,
+            0.0,
+            Stroke::new(1.0, theme::ACCENT_HOVER),
+            StrokeKind::Inside,
+        );
+        if response.drag_stopped() || !response.dragged() {
+            ui.data_mut(|data| data.remove::<BoxStart>(BoxStart::id()));
+        }
+        if response.drag_stopped() {
+            let inside = points.iter().enumerate().filter_map(|(index, point)| {
+                area.contains(on_screen(overlay.map, picture, picture_point(point)))
+                    .then_some(index)
+            });
+            let mut chosen: Vec<usize> = if ui.input(|input| input.modifiers.shift) {
+                Selection::of(ui, overlay)
+            } else {
+                Vec::new()
+            };
+            chosen.extend(inside);
+            Selection::set(ui, overlay, chosen);
+        }
     }
 
     /// Offers a new point on the edge under the pointer.
@@ -222,6 +336,8 @@ impl Studio {
         drag: Option<&PathDrag>,
     ) {
         let painter = ui.painter();
+        let selected = Selection::of(ui, overlay);
+        self.probe.borrow_mut().program_path_selected = selected.len();
         for (index, point) in points.iter().enumerate() {
             let centre = on_screen(overlay.map, picture, picture_point(point));
             let rect = Rect::from_center_size(centre, vec2(12.0, 12.0));
@@ -248,6 +364,19 @@ impl Studio {
                 Grab::Point(index, offset),
                 drag,
             );
+            if response.clicked() && !response.double_clicked() {
+                let mut chosen = Selection::of(ui, overlay);
+                if ui.input(|input| input.modifiers.shift) {
+                    if let Some(at) = chosen.iter().position(|chosen| *chosen == index) {
+                        chosen.remove(at);
+                    } else {
+                        chosen.push(index);
+                    }
+                } else {
+                    chosen = vec![index];
+                }
+                Selection::set(ui, overlay, chosen);
+            }
             if response.double_clicked() {
                 self.save_path(
                     overlay,
@@ -264,11 +393,15 @@ impl Studio {
             }
             let active = response.hovered()
                 || drag.is_some_and(|drag| matches!(drag.grab, Grab::Point(at, _) if at == index));
-            let square = Rect::from_center_size(centre, vec2(7.0, 7.0));
+            let chosen = selected.contains(&index);
+            let square =
+                Rect::from_center_size(centre, vec2(7.0, 7.0) * if chosen { 1.4 } else { 1.0 });
             painter.rect_filled(
                 square,
                 1.0,
-                if active {
+                if chosen {
+                    theme::ACCENT_TEXT
+                } else if active {
                     theme::ACCENT_HOVER
                 } else {
                     theme::ACCENT
@@ -294,9 +427,22 @@ impl Studio {
         drag: Option<&PathDrag>,
     ) {
         if response.drag_started() {
+            let moving = match grab {
+                Grab::Point(index, _) => {
+                    let selected = Selection::of(ui, overlay);
+                    if selected.contains(&index) {
+                        selected
+                    } else {
+                        Selection::set(ui, overlay, vec![index]);
+                        vec![index]
+                    }
+                }
+                Grab::Handle(..) => Vec::new(),
+            };
             let start = PathDrag {
                 grab,
                 start: overlay.points.clone(),
+                moving,
             };
             ui.data_mut(|data| data.insert_temp(PathDrag::id(), start));
             self.ui.set_focused_panel("program".into());
@@ -317,6 +463,7 @@ impl Studio {
                 let points = held.points(to);
                 if points != overlay.points {
                     let label = match grab {
+                        Grab::Point(..) if held.moving.len() > 1 => "Move mask points",
                         Grab::Point(..) => "Move mask point",
                         Grab::Handle(..) => "Adjust mask handle",
                     };
