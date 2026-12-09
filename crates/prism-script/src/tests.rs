@@ -96,7 +96,7 @@ fn converts_track_reorder_operation() -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[test]
-fn converts_sequence_rename_and_delete() -> Result<(), Box<dyn std::error::Error>> {
+fn converts_sequence_rename_duplicate_and_delete() -> Result<(), Box<dyn std::error::Error>> {
     let id = "00000000-0000-0000-0000-000000000001";
     let sequence_id = prism_core::SequenceId::from_uuid(Uuid::parse_str(id)?);
     for (operation, expected) in [
@@ -105,6 +105,14 @@ fn converts_sequence_rename_and_delete() -> Result<(), Box<dyn std::error::Error
             prism_commands::Command::RenameSequence {
                 sequence_id,
                 name: "Cut 2".to_owned(),
+            },
+        ),
+        (
+            serde_json::json!({"type": "duplicateSequence", "sequenceId": id, "id": id, "name": "B"}),
+            prism_commands::Command::DuplicateSequence {
+                sequence_id,
+                id: sequence_id,
+                name: "B".to_owned(),
             },
         ),
         (

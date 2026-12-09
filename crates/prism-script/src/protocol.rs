@@ -83,6 +83,15 @@ pub enum Operation {
         /// New user-visible name.
         name: String,
     },
+    /// Copy a sequence, with everything stored for it, as a new sequence.
+    DuplicateSequence {
+        /// Sequence to copy.
+        sequence_id: Uuid,
+        /// The copy's identifier, encoded as a UUID.
+        id: Uuid,
+        /// The copy's user-visible name.
+        name: String,
+    },
     /// Remove a sequence with its tracks, clips, markers, titles and captions.
     DeleteSequence {
         /// Sequence to remove.
@@ -901,6 +910,15 @@ impl Operation {
             },
             Self::RenameSequence { sequence_id, name } => Command::RenameSequence {
                 sequence_id: SequenceId::from_uuid(sequence_id),
+                name,
+            },
+            Self::DuplicateSequence {
+                sequence_id,
+                id,
+                name,
+            } => Command::DuplicateSequence {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                id: SequenceId::from_uuid(id),
                 name,
             },
             Self::DeleteSequence { sequence_id } => Command::DeleteSequence {

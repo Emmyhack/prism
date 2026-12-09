@@ -97,9 +97,36 @@ fn new_sequence_opens_in_its_own_tab() -> TestResult {
     assert_eq!(ui.get_clip_count(), clips);
     window.frame(Vec::new())?;
 
+    duplicate(&ui, &runtime, clips)?;
     rename_and_delete(&ui, &runtime, &window, clips)?;
     set_active(None);
     let _ = std::fs::remove_file(&path);
+    Ok(())
+}
+
+/// Duplicate Sequence copies the open sequence and opens the copy; Undo
+/// removes it. Starts and ends with only the first sequence.
+fn duplicate(ui: &PrismStudio, runtime: &NativeExportRuntime, clips: i32) -> TestResult {
+    let original = ui.get_sequence_name().to_string();
+    ui.invoke_command_invoked("sequence.duplicate".into());
+    let copy = format!("{original} Copy");
+    assert_eq!(ui.get_sequence_name(), copy.as_str(), "the copy opens");
+    assert_eq!(ui.get_clip_count(), clips, "with the same clips");
+    let tab = names(ui)
+        .iter()
+        .position(|name| *name == original)
+        .ok_or("tab")?;
+    ui.invoke_command_invoked(format!("sequence.open.{tab}").into());
+    ui.invoke_command_invoked("sequence.duplicate".into());
+    assert_eq!(
+        ui.get_sequence_name(),
+        format!("{original} Copy 2").as_str()
+    );
+    assert_eq!(names(ui).len(), 3);
+    runtime.apply_history(ui, false)?;
+    runtime.apply_history(ui, false)?;
+    assert_eq!(names(ui), [original]);
+    assert_eq!(ui.get_clip_count(), clips);
     Ok(())
 }
 

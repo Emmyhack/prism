@@ -56,6 +56,16 @@ pub enum Command {
         /// New user-visible name.
         name: String,
     },
+    /// Copies a sequence, with everything stored for it, as a new sequence.
+    /// The copy's tracks, clips and other parts get IDs derived from `id`.
+    DuplicateSequence {
+        /// Sequence to copy.
+        sequence_id: SequenceId,
+        /// The copy's ID, selected before execution for deterministic replay.
+        id: SequenceId,
+        /// The copy's user-visible name.
+        name: String,
+    },
     /// Removes a sequence with its tracks, clips, markers, titles and
     /// captions, locked tracks included.
     DeleteSequence {
@@ -845,6 +855,11 @@ impl CommandEngine {
             Command::RenameSequence { sequence_id, name } => {
                 sequences::rename_sequence(project, sequence_id, name)
             }
+            Command::DuplicateSequence {
+                sequence_id,
+                id,
+                name,
+            } => sequences::duplicate_sequence(project, sequence_id, id, name),
             Command::DeleteSequence { sequence_id } => {
                 sequences::delete_sequence(project, sequence_id)
             }
@@ -1447,6 +1462,8 @@ mod linked_edit_tests;
 mod ripple_delete_tests;
 #[cfg(test)]
 mod ripple_tests;
+#[cfg(test)]
+mod sequence_duplicate_tests;
 #[cfg(test)]
 mod sequence_tests;
 #[cfg(test)]

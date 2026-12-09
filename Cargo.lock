@@ -3064,6 +3064,7 @@ dependencies = [
  "prism-effects",
  "prism-timeline",
  "thiserror 2.0.21",
+ "uuid",
 ]
 
 [[package]]

@@ -290,9 +290,17 @@ Sequences are renamed with `renameSequence` (`sequenceId`, a non-empty
 `name`) and removed with `deleteSequence` (`sequenceId`). Deleting removes the
 sequence's tracks (locked ones too), clips, markers, titles, captions, frame
 rate, frame size and master gain, and everything stored for its clips and
-tracks; imported media stays. Both are ordinary undoable transactions. The SDKs
-provide `renameSequence`/`deleteSequence` (JavaScript, TypeScript) and
-`RenameSequence`/`DeleteSequence` (Python).
+tracks; imported media stays. `duplicateSequence` (`sequenceId`, the copy's
+`id`, a non-empty `name`) copies a sequence with everything stored for it:
+frame rate, frame size, master gain, captions, markers (with colours, lengths
+and comments), titles, transitions, tracks with their mix and sync-lock
+settings, and clips with their keyframes, effects, fades, holds, time remaps,
+blend modes, audio types and links. Media is shared. The copy's tracks, clips
+and other parts get IDs derived from `id` (each original ID XOR `id`), so a
+replay produces the same IDs; an `id` already used, or one whose derived IDs
+are, is refused. All three are ordinary undoable transactions. The SDKs
+provide `renameSequence`/`duplicateSequence`/`deleteSequence` (JavaScript,
+TypeScript) and `RenameSequence`/`DuplicateSequence`/`DeleteSequence` (Python).
 
 Sequence output geometry is exposed through `setSequenceCanvas`. Width and
 height are positive integer pixels, persist with the project, and define the

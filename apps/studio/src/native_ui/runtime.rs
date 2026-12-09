@@ -557,6 +557,7 @@ impl NativeExportRuntime {
             colour if colour.starts_with("colour.") => self.colour_command(colour, ui),
             sound if sound.starts_with("sound.") => self.sound_command(sound, ui),
             "sequence.new"
+            | "sequence.duplicate"
             | "sequence.rename_open"
             | "sequence.rename"
             | "sequence.delete_open"

@@ -1215,7 +1215,15 @@ panel checklist:
   workspace for a project (Window › Workspaces › Save Layout, and Save As) records the
   open sequence, and reopening the project opens it again. Without a saved
   workspace the first sequence opens, as before.
-- **Open:** duplicating a sequence and nesting one sequence inside another.
+- **Duplicating a sequence** (resolved 2026-12-09; the user chose to finish
+  the sequence work next) copies everything stored for it, as a real copy:
+  editing the copy never changes the original. Media is shared, not copied.
+  The copy's IDs are derived from the new sequence ID (each original ID XOR
+  it), so one command carries one new ID however large the sequence, and
+  replay stays deterministic; a derived ID that is already taken refuses the
+  command rather than overwriting. Studio names the copy "<name> Copy" (then
+  "Copy 2" and so on), opens it, and needs no dialog; Undo removes it.
+- **Open:** nesting one sequence inside another.
 
 ## Time remapping
 

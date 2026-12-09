@@ -35,6 +35,15 @@ pub enum Event {
         /// Renamed sequence.
         id: SequenceId,
     },
+    /// A sequence was copied.
+    SequenceDuplicated {
+        /// Copied sequence.
+        source_id: SequenceId,
+        /// The new copy.
+        id: SequenceId,
+        /// Clips copied with it.
+        clip_count: usize,
+    },
     /// A sequence was removed.
     SequenceDeleted {
         /// Removed sequence.

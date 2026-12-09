@@ -123,3 +123,29 @@ fn rejects_stored_link_with_one_member() -> Result<(), Box<dyn std::error::Error
     );
     Ok(())
 }
+
+#[test]
+fn a_duplicated_sequence_saves_and_reopens() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut project, _, [clip, ..]) = linked_project()?;
+    let original = project.link_of_clip(clip).ok_or("not linked")?.sequence_id;
+    let copy = SequenceId::new();
+    CommandEngine::execute(
+        &mut project,
+        Command::DuplicateSequence {
+            sequence_id: original,
+            id: copy,
+            name: "Main Copy".to_owned(),
+        },
+    )?;
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(&mut connection, &project)?;
+    let reopened = load_from_connection(&connection)?;
+    assert_eq!(reopened.sequences.len(), 2);
+    assert_eq!(reopened.sequences[&copy].name, "Main Copy");
+    assert_eq!(
+        format!("{:?}", reopened.sequences[&copy]),
+        format!("{:?}", project.sequences[&copy])
+    );
+    assert_eq!(reopened.clip_links().count(), 2, "the link is copied");
+    Ok(())
+}
