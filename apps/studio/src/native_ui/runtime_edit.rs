@@ -275,9 +275,15 @@ impl NativeExportRuntime {
         }
         apply_project_summary(ui, &updated, &path);
         self.refresh_timeline_waveforms(ui);
+        let media_changed = self
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.media.len())
+            != Some(updated.media.len());
         *self.project.borrow_mut() = Some(updated);
         self.refresh_source_markers(ui);
-        self.filter_cards(ui);
+        self.refresh_cards(ui, media_changed);
         if let Some(project) = self.project.borrow().as_ref() {
             self.queue_autosave(ui, project);
         }
@@ -853,9 +859,12 @@ impl NativeExportRuntime {
                 }
             })
             .collect();
+        if let Some(project) = self.project.borrow().as_ref() {
+            super::nest_ui::dress_cards(project, &mut self.cards.borrow_mut());
+        }
         *self.thumbnail_queue.borrow_mut() = media
             .iter()
-            .filter(|(_, asset)| video_media.contains(&asset.id))
+            .filter(|(_, asset)| video_media.contains(&asset.id) && !asset.is_nested_sequence())
             .map(|(i, a)| (*i, PathBuf::from(&a.source_path)))
             .collect();
         self.thumbnail_total
@@ -937,7 +946,8 @@ impl NativeExportRuntime {
             .map(|mut item| {
                 item.uses = *usage.get(&item.index).unwrap_or(&0);
                 if let Some((path, log, _, proxy_assigned)) = sources.get(&item.index) {
-                    item.offline = !Path::new(path).is_file();
+                    item.offline =
+                        !Path::new(path).is_file() && !super::nest_ui::is_nest_path(path);
                     item.log = log.clone();
                     item.source_path = path.as_str().into();
                     item.proxy_assigned = *proxy_assigned;
@@ -1178,9 +1188,15 @@ impl NativeExportRuntime {
         }
         apply_project_summary(ui, &updated, &path);
         self.refresh_timeline_waveforms(ui);
+        let media_changed = self
+            .project
+            .borrow()
+            .as_ref()
+            .map(|project| project.media.len())
+            != Some(updated.media.len());
         *self.project.borrow_mut() = Some(updated);
         self.refresh_source_markers(ui);
-        self.filter_cards(ui);
+        self.refresh_cards(ui, media_changed);
         if let Some(project) = self.project.borrow().as_ref() {
             self.queue_autosave(ui, project);
         }

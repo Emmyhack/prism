@@ -564,6 +564,9 @@ impl NativeExportRuntime {
             | "sequence.delete_open"
             | "sequence.delete" => self.sequence_tab_command(command, ui),
             tab if tab.starts_with("sequence.open.") => self.sequence_tab_command(tab, ui),
+            nest if nest.starts_with("sequence.nest.") || nest == "clip.open_nest" => {
+                self.nest_command(nest, ui)
+            }
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),
@@ -1188,6 +1191,11 @@ impl NativeExportRuntime {
             )
         });
         if let Some(mut target) = target {
+            if super::nest_ui::is_nest_path(&target.path.to_string_lossy()) {
+                ui.set_has_program_frame(false);
+                ui.set_preview_status(super::nest_ui::PROGRAM_STATUS.into());
+                return;
+            }
             let draft_preview = !self.playing.get()
                 && project
                     .as_ref()
@@ -1230,10 +1238,7 @@ impl NativeExportRuntime {
             ui.set_preview_status("Decoding frame…".into());
         } else {
             ui.set_has_program_frame(false);
-            ui.set_program_luma_scope(super::toolkit::list(Vec::<f32>::new()));
-            ui.set_program_rgb_parade(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
-            ui.set_program_luma_waveform(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
-            ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
+            clear_program_scopes(ui);
             self.program_preview.invalidate();
             ui.set_preview_status(
                 if duration.is_positive() {
@@ -1256,4 +1261,12 @@ impl NativeExportRuntime {
         ui.set_playing(false);
         ui.set_playback_buffering(false);
     }
+}
+
+/// Empties the Program scopes when there is no frame to measure.
+fn clear_program_scopes(ui: &PrismStudio) {
+    ui.set_program_luma_scope(super::toolkit::list(Vec::<f32>::new()));
+    ui.set_program_rgb_parade(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
+    ui.set_program_luma_waveform(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
+    ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
 }

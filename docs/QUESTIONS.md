@@ -1356,6 +1356,15 @@ duplicating and nesting:
   encode, kept small by the high bitrate. Single-track and still-frame
   export, which do not run this pass, refuse nests.
 - **Built in steps.** Step 1 is the model, validation, engine command and
-  scripting. Step 2 is export. Step 3 is Studio: Sequence › Nest, dragging a
-  sequence into another, opening a nest's sequence from its clip, and the
+  scripting. Step 2 is export. Step 3 is the Studio commands. Step 4 is the
   Program monitor showing a nest from a cached render.
+- **Studio commands** (step 3, resolved 2026-12-09). Sequence › Insert
+  Sequence at Playhead lists the other sequences; choosing one overwrites
+  its whole length at the playhead on the targeted tracks, with sound when
+  it has audio clips, nesting it first in the same undoable edit. A menu
+  stands in for dragging a sequence onto the timeline, which the Project
+  panel does not offer. Clip › Open Nested Sequence opens the sequence a
+  nest clip shows. Nest clips and Project panel items are named after the
+  sequence, and a nest is never "offline". Until step 4 the Program monitor
+  says a nest plays in export instead of waiting on a frame that never
+  decodes.

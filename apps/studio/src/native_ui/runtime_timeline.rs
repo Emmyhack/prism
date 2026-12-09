@@ -54,10 +54,13 @@ impl NativeExportRuntime {
                 .media
                 .get(&clip.media_id)
                 .map_or("Offline media", |m| m.source_path.as_str());
+            let nested = project
+                .media
+                .get(&clip.media_id)
+                .and_then(|asset| super::nest_ui::sequence_name(project, asset));
             ui.set_inspector_name(
-                Path::new(path)
-                    .file_name()
-                    .and_then(|n| n.to_str())
+                nested
+                    .or_else(|| Path::new(path).file_name().and_then(|n| n.to_str()))
                     .unwrap_or(path)
                     .into(),
             );

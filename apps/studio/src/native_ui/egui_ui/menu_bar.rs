@@ -19,6 +19,8 @@ enum Act {
     DeleteSaved(usize),
     /// A sequence tab, by index.
     Sequence(usize),
+    /// A sequence tab to place inside the open sequence, by index.
+    Nest(usize),
     Browser(&'static str),
     Panel(&'static str),
     Recent(i32),
@@ -181,6 +183,7 @@ impl Studio {
             item("Speed/Duration…", clip, C("clip.speed_dialog")),
             item("Add Clip Marker", clip, C("clip.add_marker")),
             item("Reverse", clip, C("clip.reverse")),
+            item("Open Nested Sequence", clip, C("clip.open_nest")),
             Entry::Submenu(
                 "Frame Hold",
                 vec![
@@ -214,18 +217,9 @@ impl Studio {
         ]
     }
 
-    fn sequence_menu(&self) -> Vec<Entry> {
-        let project = self.ui.get_has_project();
-        let marked =
-            self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
-        let (width, height) = (self.ui.get_sequence_width(), self.ui.get_sequence_height());
-        let dissolve = if self.ui.get_selected_has_transition() {
-            "Remove Cross Dissolve"
-        } else {
-            "Apply Cross Dissolve"
-        };
-        let open = usize::try_from(self.ui.get_sequence_tab()).ok();
-        let has_sequence = self.ui.get_sequence_tab_names().row_count() > 0;
+    /// Open Sequence's checked list and Insert Sequence's list, one entry
+    /// per sequence tab; the open sequence cannot go inside itself.
+    fn sequence_lists(&self, open: Option<usize>) -> (Vec<Entry>, Vec<Entry>) {
         let sequences = self
             .ui
             .get_sequence_tab_names()
@@ -240,12 +234,36 @@ impl Studio {
                 )
             })
             .collect::<Vec<_>>();
+        let nests = self
+            .ui
+            .get_sequence_tab_names()
+            .iter()
+            .enumerate()
+            .map(|(index, name)| item(name.as_str(), open != Some(index), Act::Nest(index)))
+            .collect::<Vec<_>>();
+        (sequences, nests)
+    }
+
+    fn sequence_menu(&self) -> Vec<Entry> {
+        let project = self.ui.get_has_project();
+        let marked =
+            self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
+        let (width, height) = (self.ui.get_sequence_width(), self.ui.get_sequence_height());
+        let dissolve = if self.ui.get_selected_has_transition() {
+            "Remove Cross Dissolve"
+        } else {
+            "Apply Cross Dissolve"
+        };
+        let open = usize::try_from(self.ui.get_sequence_tab()).ok();
+        let has_sequence = self.ui.get_sequence_tab_names().row_count() > 0;
+        let (sequences, nests) = self.sequence_lists(open);
         vec![
             item("New Sequence", project, C("sequence.new")),
             item("Duplicate Sequence", has_sequence, C("sequence.duplicate")),
             item("Rename Sequence…", has_sequence, C("sequence.rename_open")),
             item("Delete Sequence…", has_sequence, C("sequence.delete_open")),
             Entry::Submenu("Open Sequence", sequences),
+            Entry::Submenu("Insert Sequence at Playhead", nests),
             S,
             keyed(
                 "Add Edit",
@@ -635,6 +653,9 @@ impl Studio {
             Act::Sequence(index) => self
                 .ui
                 .invoke_command_invoked(format!("sequence.open.{index}").into()),
+            Act::Nest(index) => self
+                .ui
+                .invoke_command_invoked(format!("sequence.nest.{index}").into()),
             Act::Browser(tab) => self.show_browser(tab),
             Act::Panel(tab) => {
                 self.ui.set_active_workspace("EDIT".into());
