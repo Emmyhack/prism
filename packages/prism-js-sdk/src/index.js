@@ -282,6 +282,23 @@ export function setClipHold({ sequenceId, trackId, clipId, hold }) {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold: hold === null ? null : hold.toJSON() };
 }
 
+/** The most control points a time remap may have. */
+export const MAX_TIME_REMAP_POINTS = 64;
+
+/** A time remap control point: clip-local `time` plays `source` (from the clip's source start). */
+export function timeRemapPoint(time, source) {
+  if (!(time instanceof RationalTime) || !(source instanceof RationalTime)) throw new TypeError("time and source must be RationalTime");
+  return { time: time.toJSON(), source: source.toJSON() };
+}
+
+/** Reshapes how source time flows inside a video clip; null points remove the remap. */
+export function setClipTimeRemap({ sequenceId, trackId, clipId, points = null }) {
+  if (points !== null && (!Array.isArray(points) || points.length < 2 || points.length > MAX_TIME_REMAP_POINTS)) {
+    throw new TypeError(`points must be null or 2 to ${MAX_TIME_REMAP_POINTS} timeRemapPoint values`);
+  }
+  return { type: "setClipTimeRemap", sequenceId, trackId, clipId, points };
+}
+
 /** What an audio clip can hold. */
 export const AUDIO_TYPES = Object.freeze(["dialogue", "music", "sfx", "ambience"]);
 

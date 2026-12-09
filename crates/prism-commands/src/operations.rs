@@ -468,6 +468,11 @@ pub(super) fn set_clip_hold(
     if !track.clips.iter().any(|clip| clip.id == clip_id) {
         return Err(CommandError::ClipNotFound);
     }
+    if hold.is_some() && project.clip_time_remap(clip_id).is_some() {
+        return Err(CommandError::InvalidClipHold(
+            "remove the clip's time remap before holding a frame",
+        ));
+    }
     if hold.is_some_and(|time| !time.is_non_negative()) {
         return Err(CommandError::InvalidClipHold(
             "the held frame time must not be negative",
@@ -701,6 +706,7 @@ pub(super) fn duplicate_clip(
     let fades = project.clip_fades(clip_id);
     project.set_clip_fades(new_clip_id, fades);
     project.copy_clip_hold(clip_id, new_clip_id);
+    project.copy_clip_time_remap(clip_id, new_clip_id);
     project.copy_clip_effects(clip_id, new_clip_id);
     Ok(Event::ClipDuplicated {
         source_id: clip_id,

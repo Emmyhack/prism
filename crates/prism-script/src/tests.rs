@@ -653,6 +653,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
                 fade_out: prism_timeline::RationalTime::ZERO,
             },
             hold: Some(prism_timeline::RationalTime::new(1, 2)?),
+            time_remap: None,
             blend_mode: prism_project::ClipBlendMode::Multiply,
             audio_type: None,
         }],

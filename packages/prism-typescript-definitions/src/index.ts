@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -143,6 +143,8 @@ export function setClipAudioType(sequenceId: string, trackId: string, clipId: st
 export type BlendMode = "normal" | "multiply" | "screen" | "add" | "overlay";
 /** Sets a video clip's blend mode. */
 export interface SetClipBlendModeOperation { readonly type: "setClipBlendMode"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mode: BlendMode; }
+export interface TimeRemapPoint { readonly time: RationalTime; readonly source: RationalTime; }
+export interface SetClipTimeRemapOperation { readonly type: "setClipTimeRemap"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly points: readonly TimeRemapPoint[] | null; }
 export interface SetClipHoldOperation { readonly type: "setClipHold"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly hold: RationalTime | null; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
 /** Whether a track stays in sync when another track's edit shifts later material. */
@@ -223,6 +225,9 @@ export function setClipSource(sequenceId: string, trackId: string, clipId: strin
 }
 export function setClipEffects(sequenceId: string, trackId: string, clipId: string, effects: readonly VideoEffect[]): SetClipEffectsOperation {
   return { type: "setClipEffects", sequenceId, trackId, clipId, effects };
+}
+export function setClipTimeRemap(sequenceId: string, trackId: string, clipId: string, points: readonly TimeRemapPoint[] | null): SetClipTimeRemapOperation {
+  return { type: "setClipTimeRemap", sequenceId, trackId, clipId, points };
 }
 export function setClipHold(sequenceId: string, trackId: string, clipId: string, hold: RationalTime | null): SetClipHoldOperation {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold };

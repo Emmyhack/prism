@@ -153,6 +153,9 @@ pub struct ClipSnapshotDto {
     /// Held source frame of a video clip; absent when it plays normally.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold: Option<RationalTimeDto>,
+    /// Time remap points of a video clip; absent at constant speed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_remap: Option<Vec<super::TimeRemapPointDto>>,
     /// How a video clip combines with the tracks beneath; absent when normal.
     #[serde(skip_serializing_if = "super::BlendModeDto::is_normal")]
     pub blend_mode: super::BlendModeDto,
@@ -234,6 +237,9 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
         source_duration: time(clip.source_duration),
         speed: time(clip.speed),
         hold: project.clip_hold(clip.id).map(time),
+        time_remap: project
+            .clip_time_remap(clip.id)
+            .map(super::time_remap_dtos::to_dtos),
         blend_mode: project.clip_blend_mode(clip.id).into(),
         audio_type: project.clip_audio_type(clip.id).map(Into::into),
         effects: project

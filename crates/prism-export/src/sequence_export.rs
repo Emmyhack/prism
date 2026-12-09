@@ -210,6 +210,19 @@ pub struct SequenceExportPlan {
     pub luts: std::collections::BTreeMap<prism_core::LutId, String>,
 }
 
+/// Refuses a visible track with a remapped clip: export renders time remaps
+/// in a later step, and must not quietly play them at constant speed.
+pub(crate) fn refuse_time_remaps(project: &Project, track: &Track) -> Result<(), ExportError> {
+    match track
+        .clips
+        .iter()
+        .find(|clip| project.clip_time_remap(clip.id).is_some())
+    {
+        Some(clip) => Err(ExportError::TimeRemapNotExported(clip.id)),
+        None => Ok(()),
+    }
+}
+
 /// Plans all visible video and unmuted audio tracks without launching tools.
 ///
 /// # Errors
@@ -233,6 +246,11 @@ pub fn plan_sequence_export(
     }
     let mut video_tracks = Vec::new();
     let mut audio_tracks = Vec::new();
+    for track in &sequence.tracks {
+        if track.visible {
+            refuse_time_remaps(project, track)?;
+        }
+    }
     for track in &sequence.tracks {
         match track.kind {
             TrackKind::Video if track.visible && !track.clips.is_empty() => {

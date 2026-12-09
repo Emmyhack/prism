@@ -203,7 +203,7 @@ mod tests {
         let migrated = load_from_connection(&connection)?;
         assert!(migrated.clip_audio_effects(clip_id).is_empty());
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        assert_eq!(version, 35);
+        assert_eq!(version, 36);
         Ok(())
     }
 }

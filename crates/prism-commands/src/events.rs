@@ -172,6 +172,13 @@ pub enum Event {
         /// Held source time, or `None`.
         hold: Option<RationalTime>,
     },
+    /// A clip's time remap was set or removed.
+    ClipTimeRemapChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// How many control points it has; zero when removed.
+        points: usize,
+    },
     /// A video clip's blend mode changed.
     ClipBlendModeChanged {
         /// Updated clip.
