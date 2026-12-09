@@ -288,8 +288,9 @@ impl NativeExportRuntime {
         let Some(project) = project.as_ref() else {
             return Ok(());
         };
+        let project = self.with_nest_renders(project);
         let playback = MixPlayback::start(
-            project,
+            &project,
             self.playhead.get(),
             &mut self.audio_sources.borrow_mut(),
             (&super::media_tool("ffmpeg"), &super::media_tool("ffprobe")),
@@ -313,7 +314,7 @@ impl NativeExportRuntime {
             return;
         };
         if let Err(error) = playback.update(
-            project,
+            &self.with_nest_renders(project),
             &mut self.audio_sources.borrow_mut(),
             &super::media_tool("ffprobe"),
         ) {

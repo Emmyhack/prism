@@ -80,7 +80,20 @@ fn a_sequence_is_placed_inside_another_and_opened_from_its_clip() -> TestResult 
     // Open Nested Sequence goes from the nest's clip to its sequence.
     ui.invoke_command_invoked(format!("sequence.open.{}", tab(&ui, "Sequence 01")?).into());
     runtime.seek_time(&ui, RationalTime::ZERO);
-    assert_eq!(ui.get_preview_status(), super::PROGRAM_STATUS);
+    assert_eq!(
+        ui.get_preview_status(),
+        "Rendering the nested sequence for preview…"
+    );
+    if std::env::var_os("PRISM_FFMPEG").is_some() {
+        // The render finishes in the background, then the Program monitor
+        // draws the nest like any clip.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !ui.get_has_program_frame() && std::time::Instant::now() < deadline {
+            runtime.poll(&ui);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(ui.get_has_program_frame(), "{}", ui.get_preview_status());
+    }
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);
     assert_eq!(
@@ -96,5 +109,6 @@ fn a_sequence_is_placed_inside_another_and_opened_from_its_clip() -> TestResult 
 
     set_active(None);
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(path.with_extension("prism-cache"));
     Ok(())
 }

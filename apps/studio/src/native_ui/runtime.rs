@@ -83,6 +83,7 @@ pub(super) struct NativeExportRuntime {
     /// A frame export rendering in the background.
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
+    pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
     pub(super) transcription: RefCell<Option<super::transcription_ui::TranscriptionJob>>,
     pub(super) speech_model: RefCell<Option<PathBuf>>,
     pub(super) speech_model_store: RefCell<Option<PathBuf>>,
@@ -168,6 +169,7 @@ impl NativeExportRuntime {
             reverse_playback: Cell::new(None),
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
+            nest_previews: RefCell::default(),
             transcription: RefCell::new(None),
             speech_model: RefCell::new(if cfg!(test) {
                 None
@@ -1181,19 +1183,17 @@ impl NativeExportRuntime {
                 resolution,
                 ui.show_program_captions().then(|| ui.caption_style()),
                 |asset| {
-                    let proxy_is_available = self.proxy_is_available(asset);
-                    PathBuf::from(if self.use_proxy.get() && proxy_is_available {
-                        asset.proxy_path.as_deref().unwrap_or(&asset.source_path)
-                    } else {
-                        &asset.source_path
-                    })
+                    project.as_ref().map_or_else(
+                        || PathBuf::from(&asset.source_path),
+                        |project| self.program_media_path(project, asset),
+                    )
                 },
             )
         });
         if let Some(mut target) = target {
             if super::nest_ui::is_nest_path(&target.path.to_string_lossy()) {
                 ui.set_has_program_frame(false);
-                ui.set_preview_status(super::nest_ui::PROGRAM_STATUS.into());
+                ui.set_preview_status(self.nest_preview_status().into());
                 return;
             }
             let draft_preview = !self.playing.get()
