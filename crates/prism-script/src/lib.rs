@@ -453,6 +453,7 @@ mod protocol;
 mod runtime;
 mod snapshot;
 mod source_dtos;
+mod time_remap_dtos;
 mod title_dtos;
 
 pub use audio_dtos::{
@@ -486,6 +487,7 @@ pub use snapshot::{
     TransitionSnapshotDto,
 };
 pub use source_dtos::ClipSourceDto;
+pub use time_remap_dtos::{ClipTimeRemapDto, TimeRemapPointDto};
 pub use title_dtos::{
     RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto,
 };

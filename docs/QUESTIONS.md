@@ -1217,6 +1217,36 @@ panel checklist:
   workspace the first sequence opens, as before.
 - **Open:** duplicating a sequence and nesting one sequence inside another.
 
+## Time remapping
+
+Resolved 2026-12-09 under the standing instruction to work through the
+panel checklist:
+
+- **A remap reshapes time inside a clip.** A video clip may carry control
+  points relating its timeline time to its source time, giving speed ramps
+  and freeze frames within one clip. The first point is the clip's first
+  frame and the last its last frame, so the clip keeps its length and
+  footage; constant Speed still sets the overall length, and the remap
+  decides how the source flows inside it. This keeps every neighbouring clip,
+  link and transition where it was.
+- **Forward only, 10% to 1000%.** Between two points the source plays at
+  10% to 1000% speed, the same range as clip Speed, or holds a frame. A
+  remap never plays backwards: Clip › Reverse already does that, rendered
+  properly. At most 64 points.
+- **Picture only.** As in the classic editing layout, linked audio is not
+  remapped. Because the clip keeps its length, picture and sound still start
+  and end together; inside the clip they drift apart, which is the expected
+  result of a ramp.
+- **Edits that change the clip's length or source range remove the remap**
+  (trim, split, speed change), since the points no longer fit; Undo restores
+  it. Moving, duplicating, copying and pasting keep it. A frame hold and a
+  remap cannot be combined; the engine asks for one to be removed first.
+- **Built in steps.** Step 1 is the model, validation, storage (schema v36),
+  engine command and scripting. Until step 2 adds rendering, export refuses
+  a remapped clip rather than playing it at constant speed, and the Program
+  monitor shows it at constant speed. Step 3 is the Studio controls (speed
+  keyframes on the clip).
+
 ## Transcription
 
 Decided 2026-12-08; the user left the choice to me ("make the best choice

@@ -320,6 +320,10 @@ pub enum ExportError {
     /// be represented by the export plan.
     #[error("transition rendering requires validated source handles")]
     TransitionSourceHandlesRequired,
+    /// A visible video clip has a time remap, which export does not render
+    /// yet (`docs/QUESTIONS.md`, "Time remapping").
+    #[error("clip {0:?} has a time remap, which export cannot render yet")]
+    TimeRemapNotExported(ClipId),
     /// A transition requires media outside an available source range.
     #[error("transition source handle is unavailable for clip {0:?}")]
     SourceHandleUnavailable(ClipId),
@@ -433,6 +437,7 @@ pub fn plan_single_video_track(
     if !track.visible {
         return Err(ExportError::TrackHidden);
     }
+    sequence_export::refuse_time_remaps(project, track)?;
     let clip_ids = track
         .clips
         .iter()

@@ -219,6 +219,19 @@ pub enum Command {
         /// Held source time, or `None` to play normally.
         hold: Option<RationalTime>,
     },
+    /// Sets or removes a video clip's time remap (`docs/QUESTIONS.md`,
+    /// "Time remapping"): control points that reshape how source time flows
+    /// inside the clip without changing its length or source range.
+    SetClipTimeRemap {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning video track.
+        track_id: TrackId,
+        /// Clip to remap.
+        clip_id: ClipId,
+        /// Control points, or `None` to play at the clip's constant speed.
+        points: Option<Vec<prism_timeline::RetimePoint>>,
+    },
     /// Sets how a video clip combines with the tracks beneath it. Normal
     /// covers them; the others mix (see `docs/QUESTIONS.md`, "Blend modes").
     SetClipBlendMode {
@@ -770,6 +783,7 @@ impl CommandEngine {
         }
         staged.retain_live_clip_audio();
         staged.retain_live_clip_holds();
+        staged.retain_matching_time_remaps();
         staged.retain_live_clip_effects();
         staged
             .validate()
@@ -806,6 +820,7 @@ impl CommandEngine {
             .collect::<Result<Vec<_>, _>>()?;
         staged.retain_live_clip_audio();
         staged.retain_live_clip_holds();
+        staged.retain_matching_time_remaps();
         staged.retain_live_clip_effects();
         staged
             .validate()
@@ -925,6 +940,12 @@ impl CommandEngine {
                 clip_id,
                 hold,
             } => set_clip_hold(project, sequence_id, track_id, clip_id, hold),
+            Command::SetClipTimeRemap {
+                sequence_id,
+                track_id,
+                clip_id,
+                points,
+            } => time_remap::set_clip_time_remap(project, sequence_id, track_id, clip_id, points),
             Command::SetClipBlendMode {
                 sequence_id,
                 track_id,
@@ -1358,6 +1379,7 @@ mod source_markers;
 use ripple_delete::ripple_delete_clips;
 mod sequences;
 mod speed;
+mod time_remap;
 mod tracks;
 pub use error::CommandError;
 mod undo;
@@ -1433,5 +1455,7 @@ mod source_marker_tests;
 mod speed_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod time_remap_tests;
 #[cfg(test)]
 mod track_tests;

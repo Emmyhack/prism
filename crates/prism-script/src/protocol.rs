@@ -14,6 +14,7 @@ use super::marker_dtos::{
     MarkerDurationChangeDto, RenameClipMarkerDto,
 };
 use super::source_dtos::ClipSourceDto;
+use super::time_remap_dtos::ClipTimeRemapDto;
 use super::title_dtos::TitleDto;
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
@@ -537,6 +538,8 @@ pub enum Operation {
     SetMarkerComment(MarkerCommentChangeDto),
     /// Hold a video clip on one source frame, or release it.
     SetClipHold(ClipHoldDto),
+    /// Reshape how source time flows inside a video clip, or remove that.
+    SetClipTimeRemap(ClipTimeRemapDto),
     /// Set how a video clip combines with the tracks beneath it.
     SetClipBlendMode(ClipBlendModeDto),
     /// Set or clear what an audio clip holds.
@@ -1322,6 +1325,7 @@ impl Operation {
             Self::RenameClipMarker(dto) => dto.into_command(),
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
+            Self::SetClipTimeRemap(dto) => dto.into_command()?,
             Self::SetClipBlendMode(dto) => dto.into_command(),
             Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),

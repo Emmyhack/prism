@@ -64,6 +64,9 @@ pub struct ClipboardClipDto {
     /// Held source frame of a video clip; absent means it plays normally.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<RationalTimeDto>,
+    /// Time remap points of a video clip; absent means constant speed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_remap: Option<Vec<super::TimeRemapPointDto>>,
     /// How a video clip combines with the tracks beneath; absent means normal.
     #[serde(default, skip_serializing_if = "super::BlendModeDto::is_normal")]
     pub blend_mode: super::BlendModeDto,
@@ -198,6 +201,11 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                         .map_or(Ok(RationalTime::ZERO), TryInto::try_into)?,
                 },
                 hold: clip.hold.map(TryInto::try_into).transpose()?,
+                time_remap: clip
+                    .time_remap
+                    .as_deref()
+                    .map(super::time_remap_dtos::from_dtos)
+                    .transpose()?,
                 blend_mode: clip.blend_mode.into(),
                 audio_type: clip.audio_type.map(Into::into),
                 effects: clip.effects.iter().copied().map(Into::into).collect(),
@@ -266,6 +274,10 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     fade_out: (clip.fades.fade_out != RationalTime::ZERO)
                         .then(|| time(clip.fades.fade_out)),
                     hold: clip.hold.map(time),
+                    time_remap: clip
+                        .time_remap
+                        .as_deref()
+                        .map(super::time_remap_dtos::to_dtos),
                     blend_mode: clip.blend_mode.into(),
                     audio_type: clip.audio_type.map(Into::into),
                     effects: clip.effects.iter().copied().map(Into::into).collect(),

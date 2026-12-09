@@ -114,6 +114,9 @@ pub enum CommandError {
     /// A frame hold targets a non-video clip or a negative time.
     #[error("invalid frame hold: {0}")]
     InvalidClipHold(&'static str),
+    /// A time remap targets a non-video or held clip, or does not fit it.
+    #[error("invalid time remap: {0}")]
+    InvalidTimeRemap(&'static str),
     /// A clip effect change targets a non-video clip or has bad settings.
     #[error("invalid clip effects: {0}")]
     InvalidClipEffects(&'static str),

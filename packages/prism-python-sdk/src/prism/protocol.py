@@ -953,6 +953,41 @@ class SetClipSpeed:
         }
 
 
+MAX_TIME_REMAP_POINTS = 64
+
+
+@dataclass(frozen=True)
+class TimeRemapPoint:
+    """Clip-local `time` plays `source`, measured from the clip's source start."""
+
+    time: "RationalTime"
+    source: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"time": self.time.as_dict(), "source": self.source.as_dict()}
+
+
+@dataclass(frozen=True)
+class SetClipTimeRemap:
+    """Reshapes how source time flows inside a video clip; `None` removes the remap."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    points: "tuple[TimeRemapPoint, ...] | None"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.points is not None and not 2 <= len(self.points) <= MAX_TIME_REMAP_POINTS:
+            raise ValueError(f"a time remap has 2 to {MAX_TIME_REMAP_POINTS} points")
+        return {
+            "type": "setClipTimeRemap",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "points": None if self.points is None else [point.as_dict() for point in self.points],
+        }
+
+
 @dataclass(frozen=True)
 class SetClipHold:
     """Holds a video clip on the frame at source time `hold`; `None` releases it."""

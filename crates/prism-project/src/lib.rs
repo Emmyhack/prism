@@ -19,6 +19,7 @@ mod snapping;
 mod source_markers;
 mod srt;
 mod sync_lock;
+mod time_remap;
 mod titles;
 
 pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
@@ -37,6 +38,7 @@ pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use prism_effects::KeyframeInterpolation;
 pub use source_markers::SourceMarker;
 pub use srt::{SrtError, read_srt, read_webvtt, write_srt};
+pub use time_remap::{MAX_TIME_REMAP_POINTS, time_remap_problem};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{
@@ -177,6 +179,7 @@ pub struct Project {
     sync_off_tracks: BTreeSet<TrackId>,
     source_markers: BTreeMap<MarkerId, SourceMarker>,
     clip_holds: BTreeMap<ClipId, RationalTime>,
+    clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
@@ -209,6 +212,7 @@ impl Project {
             sync_off_tracks: BTreeSet::new(),
             source_markers: BTreeMap::new(),
             clip_holds: BTreeMap::new(),
+            clip_time_remaps: BTreeMap::new(),
             clip_blend_modes: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
             captions: BTreeMap::new(),
@@ -251,6 +255,7 @@ impl Project {
             sync_off_tracks: state.sync_off_tracks,
             source_markers: state.source_markers,
             clip_holds: state.clip_holds,
+            clip_time_remaps: state.clip_time_remaps,
             clip_blend_modes: state.clip_blend_modes,
             clip_audio_types: state.clip_audio_types,
             captions: state.captions,
@@ -531,6 +536,7 @@ impl Project {
         self.validate_sync_lock()?;
         self.validate_source_markers()?;
         self.validate_clip_holds()?;
+        self.validate_time_remaps()?;
         self.validate_clip_blend_modes()?;
         self.validate_clip_audio_types()?;
         self.validate_clip_effects()?;
@@ -809,6 +815,8 @@ pub struct RestoredProject {
     pub source_markers: BTreeMap<MarkerId, SourceMarker>,
     /// Held source frames keyed by video clip.
     pub clip_holds: BTreeMap<ClipId, RationalTime>,
+    /// Time remap points by video clip.
+    pub clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     /// Blend modes other than Normal, keyed by video clip (schema v34).
     pub clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     /// Audio clip types, keyed by audio clip (schema v35).
@@ -1258,6 +1266,12 @@ pub enum ProjectValidationError {
     /// A frame hold is orphaned or invalid.
     #[error("invalid frame hold: {reason}")]
     InvalidClipHold {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A time remap is orphaned or does not fit its clip.
+    #[error("invalid time remap: {reason}")]
+    InvalidTimeRemap {
         /// Which rule failed.
         reason: &'static str,
     },

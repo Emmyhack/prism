@@ -35,6 +35,7 @@ mod media_log;
 mod schema;
 mod source_markers;
 mod sync_lock;
+mod time_remap;
 
 pub use autosave::{
     AutosaveCandidate, AutosaveResult, AutosaveRetentionReport, AutosaveScheduler, AutosaveSubmit,
@@ -45,7 +46,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 35;
+const STORAGE_SCHEMA_VERSION: u32 = 36;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -175,6 +176,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_audio_effects = audio_effects::read(connection)?;
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
+    let clip_time_remaps = time_remap::read(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -201,6 +203,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_audio_effects,
         clip_blend_modes,
         clip_audio_types,
+        clip_time_remaps,
     })
     .map_err(PersistenceError::from)
 }
@@ -390,6 +393,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     audio_effects::write(transaction, project)?;
     blend_modes::write(transaction, project)?;
     audio_types::write(transaction, project)?;
+    time_remap::write(transaction, project)?;
     media_log::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())

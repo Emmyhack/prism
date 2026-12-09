@@ -49,6 +49,8 @@ pub struct ClipboardClip {
     pub fades: ClipFades,
     /// Held source frame (video clips only), if any.
     pub hold: Option<RationalTime>,
+    /// Time remap points (video clips only), if any.
+    pub time_remap: Option<Vec<prism_timeline::RetimePoint>>,
     /// Video effects, in the order they apply.
     pub effects: Vec<prism_project::VideoEffect>,
     /// How the clip combines with the tracks beneath it (video clips only).
@@ -139,6 +141,7 @@ pub fn copy_clips(
             keyframes: project.clip_keyframes(clip.id).to_vec(),
             fades: project.clip_fades(clip.id),
             hold: project.clip_hold(clip.id),
+            time_remap: project.clip_time_remap(clip.id).map(<[_]>::to_vec),
             effects: project.clip_effects(clip.id).to_vec(),
             blend_mode: project.clip_blend_mode(clip.id),
             audio_type: project.clip_audio_type(clip.id),
@@ -396,6 +399,10 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_hold(id, clip.hold);
+        if clip.time_remap.is_some() && clip.track_kind != TrackKind::Video {
+            return Err(CommandError::InvalidClipboard);
+        }
+        project.set_clip_time_remap(id, clip.time_remap.clone());
         if !clip.effects.is_empty() && clip.track_kind != TrackKind::Video {
             return Err(CommandError::InvalidClipboard);
         }

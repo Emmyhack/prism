@@ -933,3 +933,64 @@ fn sequence_plan_rejects_hidden_video_track() {
         Err(ExportError::TrackHidden)
     ));
 }
+
+#[test]
+fn export_refuses_a_time_remap_it_cannot_render_yet() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Remap export");
+    let (media_id, sequence_id, track_id, clip_id) = (
+        MediaAssetId::new(),
+        SequenceId::new(),
+        TrackId::new(),
+        ClipId::new(),
+    );
+    project.media.insert(
+        media_id,
+        MediaAsset {
+            id: media_id,
+            source_path: "source.mp4".to_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks: vec![Track {
+                id: track_id,
+                kind: TrackKind::Video,
+                clips: vec![Clip {
+                    speed: prism_project::NORMAL_SPEED,
+                    id: clip_id,
+                    media_id,
+                    timeline_start: RationalTime::ZERO,
+                    source_start: RationalTime::ZERO,
+                    source_duration: RationalTime::new(4, 1)?,
+                    transform: prism_project::ClipTransform::default(),
+                }],
+                locked: false,
+                visible: true,
+                muted: false,
+            }],
+        },
+    );
+    let point = |t: i64, s: i64| prism_timeline::RetimePoint {
+        timeline_time: RationalTime::from_integer(t),
+        source_time: RationalTime::from_integer(s),
+    };
+    project.set_clip_time_remap(clip_id, Some(vec![point(0, 0), point(2, 1), point(4, 4)]));
+    project.validate()?;
+    assert!(matches!(
+        super::plan_sequence_export(&project, sequence_id),
+        Err(ExportError::TimeRemapNotExported(id)) if id == clip_id
+    ));
+    assert!(matches!(
+        plan_single_video_track(&project, sequence_id, track_id),
+        Err(ExportError::TimeRemapNotExported(id)) if id == clip_id
+    ));
+    Ok(())
+}

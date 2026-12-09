@@ -155,6 +155,22 @@ duplicates and pastes keep the hold; each clip in the project snapshot reports
 `hold` when it has one, and clipboard clips carry an optional `hold`. Python:
 `SetClipHold`; JavaScript and TypeScript: `setClipHold`.
 
+Time remapping is exposed through `setClipTimeRemap` (`sequenceId`,
+`trackId`, `clipId`, `points`): each point is `{"time": T, "source": S}`, where
+clip-local timeline time `T` plays source time `S` measured from the clip's
+source start. A remap keeps the clip's length and footage, so the first point
+is at zero and zero and the last at the clip's timeline length and source
+duration; times increase, source times never go back, and between two points
+the source plays at 10% to 1000% speed or holds a frame (equal source times).
+A remap has 2 to 64 points, applies to video clips on unlocked tracks, and
+cannot be combined with a frame hold. `points: null` removes it. An edit that
+changes the clip's length or source range (trim, split, speed) removes the
+remap, and undo restores it; duplicates and pastes keep it. Snapshot and
+clipboard clips report an optional `timeRemap` list. Export refuses a
+remapped clip until rendering arrives (`docs/QUESTIONS.md`, "Time
+remapping"). Python: `SetClipTimeRemap` with `TimeRemapPoint`; JavaScript:
+`setClipTimeRemap` with `timeRemapPoint`; TypeScript: `setClipTimeRemap`.
+
 Blend modes are exposed through `setClipBlendMode` (`sequenceId`, `trackId`,
 `clipId`, `mode`): `mode` is `normal`, `multiply`, `screen`, `add` or
 `overlay`, and applies to video clips on unlocked tracks. Splits, duplicates
