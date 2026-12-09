@@ -7,7 +7,6 @@
 //! Points and handles are in fractions of the fitted picture, as the effect
 //! stores them; [`super::program_mask::PictureMap`] places them on screen.
 
-use super::effects_ui::{first_sequence, set};
 use super::program_mask::PictureMap;
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::ClipRef;
@@ -30,8 +29,8 @@ pub(super) struct PathOverlay {
     /// The points as the playhead shows them (keyframes evaluated).
     pub(super) points: Vec<MaskPoint>,
     pub(super) map: PictureMap,
-    /// A point is keyframed, so an edit cannot say which value to change;
-    /// the overlay only shows the path.
+    /// A point is keyframed: edits set keyframes at the playhead, and
+    /// points cannot be added or removed.
     pub(super) keyframed: bool,
 }
 
@@ -286,7 +285,8 @@ impl NativeExportRuntime {
     }
 
     /// Saves edited `points` for the Path Mask `overlay` shows, as one
-    /// undoable edit named `label`.
+    /// undoable edit named `label`: keyframes at the playhead for keyframed
+    /// numbers, stored values otherwise.
     pub(super) fn apply_program_path(
         &self,
         ui: &PrismStudio,
@@ -294,33 +294,20 @@ impl NativeExportRuntime {
         points: &[MaskPoint],
         label: &str,
     ) -> Result<(), String> {
-        if overlay.keyframed {
-            return Err("The mask is keyframed; change it in Effect Controls".to_owned());
-        }
-        let command = {
-            let project = self.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence_id = first_sequence(project)?;
-            let mut effects = project.clip_effects(overlay.clip.clip_id).to_vec();
-            let effect = effects
-                .get_mut(overlay.effect)
-                .ok_or("The mask is no longer on the clip")?;
-            let VideoEffectKind::PathMask {
-                feather,
-                expansion,
-                invert,
-                ..
-            } = effect.kind
-            else {
-                return Err("The mask is no longer on the clip".to_owned());
-            };
-            effect.kind = VideoEffectKind::path_mask(&clamped(points), feather, expansion, invert)
-                .ok_or("A path mask has 3 to 16 points")?;
-            set(sequence_id, overlay.clip, effects)
-        };
-        let result = self.commit(ui, command, label);
-        self.update_inspector(ui);
-        result
+        let points = clamped(points);
+        self.save_mask_values(
+            ui,
+            (overlay.clip, overlay.effect),
+            |shown| {
+                shown
+                    .iter()
+                    .take(prism_project::PATH_MASK_SETTINGS)
+                    .copied()
+                    .chain(points.iter().flat_map(|point| point.values()))
+                    .collect()
+            },
+            label,
+        )
     }
 }
 

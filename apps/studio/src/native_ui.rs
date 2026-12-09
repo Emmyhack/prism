@@ -1357,6 +1357,7 @@ mod link_edits;
 mod lut_ui;
 mod marker_colors_ui;
 mod marker_navigation;
+mod mask_keyframes;
 mod mask_tracking;
 mod media_browser;
 mod metadata;

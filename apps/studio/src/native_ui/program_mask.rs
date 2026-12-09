@@ -9,7 +9,7 @@
 //! [`PictureMap`] follows the same steps as the renderer's transform filter, so
 //! the outline lands on the masked edge.
 
-use super::effects_ui::{first_sequence, is_video, set, with_settings};
+use super::effects_ui::{first_sequence, is_video};
 use super::{NativeExportRuntime, PrismStudio, media_tool, selection};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::ClipRef;
@@ -175,8 +175,8 @@ pub(super) struct MaskOverlay {
     pub(super) roundness: f32,
     pub(super) feather: f32,
     pub(super) map: PictureMap,
-    /// A shape setting is keyframed, so a drag cannot say which value to
-    /// change; the overlay only shows the mask.
+    /// A shape setting is keyframed, so a drag sets keyframes at the
+    /// playhead.
     pub(super) keyframed: bool,
 }
 
@@ -329,40 +329,34 @@ impl NativeExportRuntime {
         })
     }
 
-    /// Saves a dragged mask `shape` as one undoable edit.
+    /// Saves a dragged mask `shape` as one undoable edit: a keyframe at
+    /// the playhead for each keyframed setting, the stored value otherwise.
     pub(super) fn apply_program_mask(
         &self,
         ui: &PrismStudio,
         overlay: &MaskOverlay,
         shape: MaskShape,
     ) -> Result<(), String> {
-        if overlay.keyframed {
-            return Err("The mask is keyframed; change it in Effect Controls".to_owned());
-        }
         let shape = shape.clamped();
-        let command = {
-            let project = self.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence_id = first_sequence(project)?;
-            let mut effects = project.clip_effects(overlay.clip.clip_id).to_vec();
-            let effect = effects
-                .get_mut(overlay.effect)
-                .filter(|effect| shape_of(&effect.kind).is_some())
-                .ok_or("The mask is no longer on the clip")?;
-            effect.kind = with_settings(
-                &effect.kind,
-                &[
-                    (SHAPE_SETTINGS[0], shape.center_x),
-                    (SHAPE_SETTINGS[1], shape.center_y),
-                    (SHAPE_SETTINGS[2], shape.width),
-                    (SHAPE_SETTINGS[3], shape.height),
-                ],
-            )?;
-            set(sequence_id, overlay.clip, effects)
-        };
-        let result = self.commit(ui, command, "Adjust mask");
-        self.update_inspector(ui);
-        result
+        self.save_mask_values(
+            ui,
+            (overlay.clip, overlay.effect),
+            |shown| {
+                let mut values = shown.to_vec();
+                for (setting, value) in SHAPE_SETTINGS.into_iter().zip([
+                    shape.center_x,
+                    shape.center_y,
+                    shape.width,
+                    shape.height,
+                ]) {
+                    if let Some(slot) = values.get_mut(setting) {
+                        *slot = value;
+                    }
+                }
+                values
+            },
+            "Adjust mask",
+        )
     }
 
     /// The width and height `asset` shows at: a nest's sequence frame, or

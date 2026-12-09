@@ -1191,10 +1191,9 @@ points to follow:
   is not rendered again until the pointer is released. Then centre and size
   are saved as one undoable "Adjust mask" edit, through the same
   `SetClipEffects` command Effect Controls uses.
-- **Keyframed masks are shown, not dragged.** When centre or size is
-  keyframed, a drag cannot tell which keyframe to change. The outline is
-  drawn in grey with a note to use Effect Controls. Adding or moving
-  keyframes from the monitor is left for later.
+- **Keyframed masks were shown, not dragged.** When centre or size is
+  keyframed, a drag could not tell which keyframe to change. Superseded
+  by step 5: a drag now sets a keyframe at the playhead.
 - **Not drawn:** during playback, and while the monitor is split for a
   comparison. Roundness, feather and invert are still set in Effect
   Controls. A video's pixel aspect ratio is ignored: square pixels are
@@ -1262,9 +1261,8 @@ Resolved 2026-12-09:
   `SetClipEffects`, as Effect Controls does, named "Move mask point",
   "Adjust mask handle", "Add mask point", "Remove mask point" or "Change
   mask point".
-- **Keyframed points are shown, not edited**, as for Mask: when any point
-  number is keyframed the path is drawn grey with a note to use Effect
-  Controls.
+- **Keyframed points were shown, not edited**, as for Mask. Superseded by
+  step 5: edits set keyframes at the playhead.
 - **Not built:** drawing a new path point by point (start from the circle
   and reshape it), moving several points at once, and dragging a handle
   out of a corner (double-click it smooth first).
@@ -1299,13 +1297,36 @@ Resolved 2026-12-09; the user chose mask tracking next:
   their neighbours. A steady pan therefore needs only its two ends.
   Keyframes the mask already had between the first and last tracked frames
   are replaced. Everything is one undoable "Track mask" edit.
-- **Afterwards the mask is keyframed**, so its centre (or its points) can
-  no longer be dragged on the monitor; Effect Controls edits the keys.
+- **Afterwards the mask is keyframed.** Since step 5, dragging it on the
+  monitor corrects the track with a keyframe at the playhead.
 - **Refused:** clips not at normal speed, frame holds and time remapping,
   since their frames do not follow the source in order; and a nested
   sequence until its preview render is ready.
 - **Not built:** tracking backward from the playhead, tracking scale and
   rotation, and tracking anything other than masks.
+
+### Masks, step 5: animating masks on the monitor
+
+Resolved 2026-12-09; the user chose to let monitor edits animate a mask:
+
+- **Each setting the way it is stored.** A monitor edit compares the new
+  values with those the playhead shows. A changed setting that has
+  keyframes gets a keyframe at the playhead, replacing one already there
+  (which keeps its easing; a new one is linear). A changed setting without
+  keyframes has its stored value changed, as before. So dragging a
+  tracked mask corrects the track at that frame, and resizing it still
+  resizes it everywhere when its size was never animated.
+- **One undo.** The stored change and the keyframes are saved together as
+  one edit with the action's name ("Adjust mask", "Move mask point", and so
+  on).
+- **A keyframed path keeps its points.** Keyframes name a path's numbers by
+  place, so adding or removing a point would move every keyframe after it
+  onto the wrong number. While any point number is keyframed, the edge
+  offers no new point and a right-click says why it cannot remove one.
+  Dragging points and handles, and switching corner and smooth, still work.
+- **Starting an animation** is still done in Effect Controls (or by
+  tracking): the monitor adds keyframes only to settings that already have
+  them.
 
 ## Sound panel
 
