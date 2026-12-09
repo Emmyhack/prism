@@ -29,7 +29,10 @@ pub enum VideoEffectKindDto {
     /// fractions, -1 to 2) and optional handles `inX`, `inY`, `outX`, `outY`
     /// (offsets from the point, -2 to 2, default 0 for a corner). Feather 0
     /// to 0.5 (default 0.02), expansion -0.5 to 0.5 and invert 0 to 1 (both
-    /// default 0).
+    /// default 0). Optional `shapes` splits the points, in order, into up to
+    /// 4 closed shapes of at least 3 points, each with a `mode` (`add`,
+    /// `subtract` or `intersect`) for how it combines with those before it;
+    /// the first must add. Without it every point is one shape.
     PathMask {
         /// The points in order.
         points: Vec<MaskPointDto>,
@@ -42,6 +45,9 @@ pub enum VideoEffectKindDto {
         /// 0 keeps the inside, 1 the outside.
         #[serde(default)]
         invert: f32,
+        /// The shapes the points form; one shape when left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shapes: Option<Vec<MaskShapeDto>>,
     },
     /// Per-channel `out = gain × in + offset`: `gain` three values 0.25 to 4
     /// (default 1), `offset` three values -1 to 1 (default 0).
@@ -399,24 +405,82 @@ impl From<prism_project::MaskPoint> for MaskPointDto {
     }
 }
 
-/// A path mask from the wire. Too few or too many points give a path the
-/// engine refuses as invalid, as an out-of-range setting is refused.
+/// How one shape of a path mask combines with those before it, on the wire.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ShapeModeDto {
+    /// Keeps what is inside this shape too.
+    Add,
+    /// Cuts this shape out.
+    Subtract,
+    /// Keeps only what is inside this shape as well.
+    Intersect,
+}
+
+impl From<ShapeModeDto> for prism_project::ShapeMode {
+    fn from(mode: ShapeModeDto) -> Self {
+        match mode {
+            ShapeModeDto::Add => Self::Add,
+            ShapeModeDto::Subtract => Self::Subtract,
+            ShapeModeDto::Intersect => Self::Intersect,
+        }
+    }
+}
+
+impl From<prism_project::ShapeMode> for ShapeModeDto {
+    fn from(mode: prism_project::ShapeMode) -> Self {
+        match mode {
+            prism_project::ShapeMode::Add => Self::Add,
+            prism_project::ShapeMode::Subtract => Self::Subtract,
+            prism_project::ShapeMode::Intersect => Self::Intersect,
+        }
+    }
+}
+
+/// One shape of a path mask on the wire: how many of the points, in order,
+/// it takes, and how it combines with the shapes before it.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MaskShapeDto {
+    /// How many points the shape has, at least 3.
+    points: usize,
+    /// How it combines with the shapes before it.
+    mode: ShapeModeDto,
+}
+
+/// A path mask from the wire. Too few or too many points, or shapes that do
+/// not fit them, give a path the engine refuses as invalid, as an
+/// out-of-range setting is refused.
 fn path_mask(
     points: &[MaskPointDto],
-    feather: f32,
-    expansion: f32,
-    invert: f32,
+    shapes: Option<&[MaskShapeDto]>,
+    (feather, expansion, invert): (f32, f32, f32),
 ) -> VideoEffectKind {
     let points: Vec<prism_project::MaskPoint> = points.iter().copied().map(Into::into).collect();
-    VideoEffectKind::path_mask(&points, feather, expansion, invert).unwrap_or(
-        VideoEffectKind::PathMask {
-            points: [prism_project::MaskPoint::default(); prism_project::MAX_MASK_POINTS],
-            count: 0,
-            feather,
-            expansion,
-            invert,
-        },
-    )
+    let built = match shapes {
+        None => VideoEffectKind::path_mask(&points, feather, expansion, invert),
+        Some(shapes) => {
+            let shapes: Vec<(usize, prism_project::ShapeMode)> = shapes
+                .iter()
+                .map(|shape| (shape.points, shape.mode.into()))
+                .collect();
+            prism_project::MaskShapes::new(&shapes).and_then(|shapes| {
+                VideoEffectKind::path_mask_with_shapes(
+                    &points,
+                    shapes,
+                    (feather, expansion, invert),
+                )
+            })
+        }
+    };
+    built.unwrap_or(VideoEffectKind::PathMask {
+        points: [prism_project::MaskPoint::default(); prism_project::MAX_MASK_POINTS],
+        count: 0,
+        feather,
+        expansion,
+        invert,
+        shapes: prism_project::MaskShapes::default(),
+    })
 }
 
 const fn path_feather() -> f32 {
@@ -459,7 +523,8 @@ impl From<VideoEffectDto> for VideoEffect {
                 feather,
                 expansion,
                 invert,
-            } => path_mask(&points, feather, expansion, invert),
+                shapes,
+            } => path_mask(&points, shapes.as_deref(), (feather, expansion, invert)),
             VideoEffectKindDto::ColourMatch { gain, offset } => {
                 VideoEffectKind::ColourMatch { gain, offset }
             }
@@ -572,6 +637,7 @@ impl From<VideoEffect> for VideoEffectDto {
                 feather,
                 expansion,
                 invert,
+                shapes,
             } => VideoEffectKindDto::PathMask {
                 points: points
                     .iter()
@@ -582,6 +648,18 @@ impl From<VideoEffect> for VideoEffectDto {
                 feather,
                 expansion,
                 invert,
+                // One shape is left out, as scripts written before shapes
+                // expect.
+                shapes: (shapes.len() > 1).then(|| {
+                    shapes
+                        .shapes()
+                        .into_iter()
+                        .map(|(range, mode)| MaskShapeDto {
+                            points: range.len(),
+                            mode: mode.into(),
+                        })
+                        .collect()
+                }),
             },
             VideoEffectKind::Mask {
                 center_x,
@@ -840,6 +918,49 @@ mod tests {
         // Two points are not a shape; the engine refuses it as invalid.
         let short: VideoEffectDto = serde_json::from_value(serde_json::json!({
             "type": "pathMask", "points": [{"x": 0, "y": 0}, {"x": 1, "y": 1}],
+        }))?;
+        assert!(!VideoEffect::from(short).kind.is_valid());
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_mask_carries_its_shapes() -> Result<(), Box<dyn std::error::Error>> {
+        use super::VideoEffectDto;
+        use prism_project::{MaskShapes, ShapeMode, VideoEffect, VideoEffectKind};
+        let square = |left: f64| {
+            serde_json::json!([
+                {"x": left, "y": 0.1}, {"x": left + 0.3, "y": 0.1},
+                {"x": left + 0.3, "y": 0.4}, {"x": left, "y": 0.4},
+            ])
+        };
+        let mut points = square(0.1).as_array().cloned().unwrap_or_default();
+        points.extend(square(0.5).as_array().cloned().unwrap_or_default());
+        let dto: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask",
+            "points": points,
+            "shapes": [{"points": 4, "mode": "add"}, {"points": 4, "mode": "subtract"}],
+        }))?;
+        let effect = VideoEffect::from(dto);
+        assert!(effect.kind.is_valid());
+        let VideoEffectKind::PathMask { shapes, .. } = effect.kind else {
+            return Err("not a path mask".into());
+        };
+        assert_eq!(
+            Some(shapes),
+            MaskShapes::new(&[(4, ShapeMode::Add), (4, ShapeMode::Subtract)])
+        );
+        let json = serde_json::to_value(VideoEffectDto::from(effect))?;
+        assert_eq!(json["shapes"][1]["mode"], "subtract");
+        assert_eq!(json["shapes"][0]["points"], 4);
+        // One shape is not written, and shapes that miss points are refused.
+        let single: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask", "points": square(0.1),
+        }))?;
+        let json = serde_json::to_value(VideoEffectDto::from(VideoEffect::from(single)))?;
+        assert!(json.get("shapes").is_none());
+        let short: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask", "points": points,
+            "shapes": [{"points": 4, "mode": "add"}, {"points": 3, "mode": "intersect"}],
         }))?;
         assert!(!VideoEffect::from(short).kind.is_valid());
         Ok(())

@@ -64,6 +64,20 @@ fn add_mask(
     runtime: &super::NativeExportRuntime,
     kind: impl Fn(&VideoEffectKind) -> bool,
 ) -> TestResult<(ClipId, i32, prism_timeline::RationalTime)> {
+    let found = prism_project::VIDEO_EFFECTS
+        .iter()
+        .copied()
+        .find(|found| kind(found))
+        .ok_or("no such mask")?;
+    add_effect(ui, runtime, &found)
+}
+
+/// As [`add_mask`], with the effect `kind` itself.
+fn add_effect(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    kind: &VideoEffectKind,
+) -> TestResult<(ClipId, i32, prism_timeline::RationalTime)> {
     let (selected, playhead) = (ui.get_selected_clip_index(), runtime.playhead.get());
     let (index, clip, start) = first_video_clip(runtime)?;
     let (clip_id, command) = {
@@ -71,13 +85,7 @@ fn add_mask(
         let project = project.as_ref().ok_or("no project")?;
         let sequence_id = first_sequence(project)?;
         let mut effects = project.clip_effects(clip.clip_id).to_vec();
-        effects.push(VideoEffect::new(
-            prism_project::VIDEO_EFFECTS
-                .iter()
-                .copied()
-                .find(|found| kind(found))
-                .ok_or("no such mask")?,
-        ));
+        effects.push(VideoEffect::new(*kind));
         (clip.clip_id, set(sequence_id, clip, effects))
     };
     ui.set_selected_clip_index(index);
@@ -504,6 +512,66 @@ pub(super) fn exercise_pen(
     assert_eq!(runtime.undo.borrow().len(), depth + 1);
     runtime.apply_history(ui, false)?;
     assert!(path_points(runtime, clip.clip_id).is_none());
+    ui.set_selected_clip_index(selected);
+    runtime.seek_time(ui, playhead);
+    Ok(())
+}
+
+/// A path mask of two shapes shows both outlines' points on the monitor,
+/// where its points can be dragged but not added or removed.
+pub(super) fn exercise_shapes(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+) -> TestResult {
+    let square = |left: f32, top: f32, side: f32| {
+        [
+            MaskPoint::corner(left, top),
+            MaskPoint::corner(left + side, top),
+            MaskPoint::corner(left + side, top + side),
+            MaskPoint::corner(left, top + side),
+        ]
+    };
+    let points = [square(0.2, 0.2, 0.6), square(0.4, 0.4, 0.2)].concat();
+    let shapes = prism_project::MaskShapes::new(&[
+        (4, prism_project::ShapeMode::Add),
+        (4, prism_project::ShapeMode::Subtract),
+    ])
+    .ok_or("no shapes")?;
+    let kind = VideoEffectKind::path_mask_with_shapes(&points, shapes, (0.0, 0.0, 0.0))
+        .ok_or("no path mask")?;
+    let (clip_id, selected, playhead) = add_effect(ui, runtime, &kind)?;
+    let ready = |probe: &super::egui_ui::probe::LayoutProbe| {
+        (probe.program_path_points.len() == 8).then(|| probe.program_path_points.clone())
+    };
+    let shown = draw_until(ui, runtime, window, ready)?;
+    window.draw("PROGRAM_SHAPES")?;
+    let depth = runtime.undo.borrow().len();
+    // The hole's corner moves on its own; the shapes stay.
+    let corner = shown[4].center();
+    window.drag(corner, corner + egui::vec2(-10.0, 0.0))?;
+    let moved = path_points(runtime, clip_id).ok_or("the mask is gone")?;
+    assert!(moved[4].x < points[4].x, "the hole's corner moved left");
+    assert_eq!(moved[..4], points[..4], "the outer square stayed");
+    assert!(matches!(
+        last_effect(runtime, clip_id),
+        Some(VideoEffectKind::PathMask { shapes: kept, .. }) if kept == shapes
+    ));
+    // No point is offered on an edge, and a right-click says why none goes.
+    let edge = shown[0].center().lerp(shown[1].center(), 0.5);
+    window.frame(vec![egui::Event::PointerMoved(edge)])?;
+    window.frame(Vec::new())?;
+    assert!(window.probe().program_path_add.is_none());
+    let shown = draw_until(ui, runtime, window, ready)?;
+    window.right_click(shown[0].center())?;
+    assert_eq!(
+        ui.get_feedback(),
+        "A mask of several shapes keeps its number of points"
+    );
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "only the drag");
+    runtime.apply_history(ui, false)?;
+    runtime.apply_history(ui, false)?;
+    assert_eq!(path_points(runtime, clip_id), None);
     ui.set_selected_clip_index(selected);
     runtime.seek_time(ui, playhead);
     Ok(())

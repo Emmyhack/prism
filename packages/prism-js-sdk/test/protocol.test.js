@@ -305,6 +305,13 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("pathMask", { points: triangle.slice(0, 2) }), TypeError);
   assert.throws(() => videoEffect("pathMask", { points: [...triangle.slice(0, 2), { x: 3, y: 0 }] }), RangeError);
   assert.throws(() => videoEffect("pathMask", { points: triangle, feather: 0.6 }), RangeError);
+  const holed = [...triangle, { x: 0.4, y: 0.3 }, { x: 0.6, y: 0.3 }, { x: 0.5, y: 0.5 }];
+  const shapes = [{ points: 3, mode: "add" }, { points: 3, mode: "subtract" }];
+  assert.deepEqual(videoEffect("pathMask", { points: holed, shapes }), { type: "pathMask", enabled: true, points: holed, shapes });
+  assert.throws(() => videoEffect("pathMask", { points: holed, shapes: [{ points: 3, mode: "add" }, { points: 2, mode: "add" }] }), RangeError);
+  assert.throws(() => videoEffect("pathMask", { points: holed, shapes: [{ points: 3, mode: "add" }] }), RangeError);
+  assert.throws(() => videoEffect("pathMask", { points: holed, shapes: [{ points: 3, mode: "subtract" }, { points: 3, mode: "add" }] }), TypeError);
+  assert.throws(() => videoEffect("pathMask", { points: holed, shapes: [{ points: 3, mode: "add" }, { points: 3, mode: "xor" }] }), TypeError);
   assert.deepEqual(setClipAudioEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [audioEffect("highPass", { cutoffHz: 90 }), audioEffect("equalizer", { lowDb: 3 }, { enabled: false })] }).effects, [{ type: "highPass", enabled: true, cutoffHz: 90 }, { type: "equalizer", enabled: false, lowDb: 3, midDb: 0, highDb: 0 }]);
   assert.throws(() => audioEffect("reverb"), TypeError);
   assert.throws(() => audioEffect("highPass"), TypeError);

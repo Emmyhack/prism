@@ -320,6 +320,20 @@ class ProtocolTests(unittest.TestCase):
         for bad in ({"points": triangle[:2]}, {"points": [*triangle[:2], {"x": 3, "y": 0}]}, {"points": triangle, "feather": 0.6}):
             with self.assertRaises(ValueError):
                 VideoEffect("pathMask", bad).as_dict()
+        holed = [*triangle, {"x": 0.4, "y": 0.3}, {"x": 0.6, "y": 0.3}, {"x": 0.5, "y": 0.5}]
+        shapes = [{"points": 3, "mode": "add"}, {"points": 3, "mode": "subtract"}]
+        self.assertEqual(
+            VideoEffect("pathMask", {"points": holed, "shapes": shapes}).as_dict(),
+            {"type": "pathMask", "enabled": True, "points": holed, "shapes": shapes},
+        )
+        for bad_shapes in (
+            [{"points": 3, "mode": "add"}, {"points": 2, "mode": "add"}],
+            [{"points": 3, "mode": "add"}],
+            [{"points": 3, "mode": "subtract"}, {"points": 3, "mode": "add"}],
+            [{"points": 3, "mode": "add"}, {"points": 3, "mode": "xor"}],
+        ):
+            with self.assertRaises(ValueError):
+                VideoEffect("pathMask", {"points": holed, "shapes": bad_shapes}).as_dict()
         with self.assertRaises(ValueError):
             VideoEffect("tone", {"whites": 2}).as_dict()
         self.assertEqual(

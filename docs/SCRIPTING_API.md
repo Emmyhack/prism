@@ -235,7 +235,13 @@ default 0 for a sharp corner; `feather` 0 to 0.5 picture, default 0.02, a
 soft edge inside the path; `expansion` -0.5 to 0.5 picture, default 0, grows
 or shrinks the shape; `invert` 0 to 1, default 0; keyframes may name its
 settings by index: 0 feather, 1 expansion, 2 invert, then six per point in
-the order `x`, `y`, `inX`, `inY`, `outX`, `outY`),
+the order `x`, `y`, `inX`, `inY`, `outX`, `outY`; optional `shapes` splits
+the points, in order, into up to 4 closed shapes, each
+`{points, mode}` with at least 3 points and `mode` `add`, `subtract` or
+`intersect` for how it combines with the shapes before it, the first
+`add`, together using every point; the feather and expansion apply to
+each shape's edge and `invert` to the whole; left out, and not sent back,
+for a mask of one shape),
 `shapedVignette` (`amount`, `midpoint`, `roundness`, `feather`, each 0 to 1,
 default 0.5; shown as Vignette, while `vignette` is shown as Lens Vignette),
 `colorWheels` (`shadows`, `midtones`, `highlights`, each `{hue, amount}`

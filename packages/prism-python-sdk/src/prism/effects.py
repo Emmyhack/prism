@@ -130,6 +130,8 @@ class VideoEffect:
         if self.type == "pathMask":
             settings = dict(self.settings)
             effect = {"type": "pathMask", "enabled": self.enabled, "points": _path_points(settings.pop("points", None))}
+            if "shapes" in settings:
+                effect["shapes"] = _path_shapes(settings.pop("shapes"), len(effect["points"]))
             for name, value in settings.items():
                 if name not in ranges:
                     raise ValueError(f"pathMask has no setting {name!r}")
@@ -154,6 +156,29 @@ class VideoEffect:
                 raise ValueError(f"{self.type} {name} must be from {low:g} to {high:g}")
             values[name] = float(value)
         return {"type": self.type, "enabled": self.enabled, **values}
+
+
+def _path_shapes(shapes: Any, point_count: int) -> list[dict[str, Any]]:
+    """A path mask's shapes: up to 4 runs of the points, in order, each of at
+    least 3 points with a mode (`add`, `subtract` or `intersect`; the first
+    adds), together using every point."""
+    if not isinstance(shapes, (list, tuple)) or not 1 <= len(shapes) <= 4:
+        raise ValueError("pathMask shapes are 1 to 4 shapes")
+    checked = []
+    for index, shape in enumerate(shapes):
+        if not isinstance(shape, dict) or set(shape) != {"points", "mode"}:
+            raise ValueError("each pathMask shape has exactly 'points' and 'mode'")
+        points, mode = shape["points"], shape["mode"]
+        if isinstance(points, bool) or not isinstance(points, int) or points < 3:
+            raise ValueError("each pathMask shape has at least 3 points")
+        if mode not in ("add", "subtract", "intersect"):
+            raise ValueError("a pathMask shape's mode is 'add', 'subtract' or 'intersect'")
+        if index == 0 and mode != "add":
+            raise ValueError("the first pathMask shape adds")
+        checked.append({"points": points, "mode": mode})
+    if sum(shape["points"] for shape in checked) != point_count:
+        raise ValueError("pathMask shapes must use every point")
+    return checked
 
 
 def _path_points(points: Any) -> list[dict[str, float]]:

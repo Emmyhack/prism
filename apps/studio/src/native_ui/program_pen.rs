@@ -28,6 +28,23 @@ pub(super) struct PenTarget {
     /// That Path Mask's points are keyframed, so its number of points
     /// cannot change and it cannot be redrawn.
     pub(super) keyframed: bool,
+    /// That Path Mask holds several shapes, which a drawing of one would
+    /// replace; it is not redrawn.
+    pub(super) several: bool,
+}
+
+impl PenTarget {
+    /// Why the target cannot be drawn on, if it cannot.
+    #[must_use]
+    pub(super) fn refusal(&self) -> Option<&'static str> {
+        if self.keyframed {
+            Some("The path's points are keyframed, so it cannot be redrawn")
+        } else if self.several {
+            Some("The mask has several shapes, so it is not redrawn as one")
+        } else {
+            None
+        }
+    }
 }
 
 /// A corner point at `at`.
@@ -70,9 +87,10 @@ impl NativeExportRuntime {
     /// paused playhead, once its frame size is known.
     pub(super) fn pen_target(&self, ui: &PrismStudio) -> Option<PenTarget> {
         if let Some(target) = self.mask_target(ui)
-            && matches!(target.kind, VideoEffectKind::PathMask { .. })
+            && let VideoEffectKind::PathMask { shapes, .. } = target.kind
         {
             return Some(PenTarget {
+                several: shapes.len() > 1,
                 clip: target.clip,
                 map: target.map,
                 path: Some(target.effect),
@@ -88,6 +106,7 @@ impl NativeExportRuntime {
             map,
             path: None,
             keyframed: false,
+            several: false,
         })
     }
 
@@ -106,8 +125,8 @@ impl NativeExportRuntime {
             ));
         }
         if let Some(effect) = target.path {
-            if target.keyframed {
-                return Err("The path's points are keyframed, so it cannot be redrawn".into());
+            if let Some(refusal) = target.refusal() {
+                return Err(refusal.into());
             }
             let points = clamped(points);
             return self.save_mask_values(
