@@ -207,6 +207,11 @@ to a mid red with range 0.2 and softness 0.1, the correction to none),
 `hueSaturation` (`reds`, `yellows`, `greens`, `cyans`, `blues`, `magentas`,
 each `{hue, saturation, luminance}` with hue -180 to 180 and the others -1
 to 1, each default 0; Python and JavaScript export `HUE_RANGES`),
+`mask` (`centerX`, `centerY` 0 to 1, default 0.5; `width`, `height` 0 to 2
+picture sizes, default 0.5; `roundness` 0 rectangle to 1 ellipse, default 1;
+`feather` 0 to 1, default 0.1; `invert` 0 to 1, default 0; the clip shows
+inside the shape and the tracks beneath outside it, or the reverse when
+inverted),
 `shapedVignette` (`amount`, `midpoint`, `roundness`, `feather`, each 0 to 1,
 default 0.5; shown as Vignette, while `vignette` is shown as Lens Vignette),
 `colorWheels` (`shadows`, `midtones`, `highlights`, each `{hue, amount}`

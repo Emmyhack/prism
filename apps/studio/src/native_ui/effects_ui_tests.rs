@@ -49,7 +49,7 @@ pub(super) fn exercise(
     ui.invoke_effect_search("blur".into());
     assert_eq!(ui.get_effect_catalog().row_count(), 1);
     ui.invoke_effect_search("".into());
-    assert_eq!(ui.get_effect_catalog().row_count(), 16, "13 video, 3 audio");
+    assert_eq!(ui.get_effect_catalog().row_count(), 17, "14 video, 3 audio");
     run(ui, "effect.apply.1");
     // A drop targets its clip even with no selection.
     ui.set_selected_clip_index(-1);

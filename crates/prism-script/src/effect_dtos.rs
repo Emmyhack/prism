@@ -19,6 +19,11 @@ pub enum VideoEffectKindDto {
         /// Strength.
         amount: f32,
     },
+    /// A shape that keeps the clip inside it (or outside, inverted): centre
+    /// 0 to 1 (default 0.5), width and height 0 to 2 (default 0.5), roundness
+    /// 0 rectangle to 1 ellipse (default 1), feather 0 to 1 (default 0.1) and
+    /// invert 0 to 1 (default 0).
+    Mask(MaskDto),
     /// Per-channel `out = gain × in + offset`: `gain` three values 0.25 to 4
     /// (default 1), `offset` three values -1 to 1 (default 0).
     ColourMatch {
@@ -286,6 +291,51 @@ const fn full() -> f32 {
     1.0
 }
 
+/// The Mask effect's settings on the wire.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MaskDto {
+    /// Centre, 0 (left) to 1 (right).
+    #[serde(default = "half")]
+    center_x: f32,
+    /// Centre, 0 (top) to 1 (bottom).
+    #[serde(default = "half")]
+    center_y: f32,
+    /// Width in picture widths.
+    #[serde(default = "half")]
+    width: f32,
+    /// Height in picture heights.
+    #[serde(default = "half")]
+    height: f32,
+    /// 0 rectangle, 1 ellipse.
+    #[serde(default = "full")]
+    roundness: f32,
+    /// Soft edge.
+    #[serde(default = "mask_feather")]
+    feather: f32,
+    /// 0 keeps the inside, 1 the outside.
+    #[serde(default)]
+    invert: f32,
+}
+
+impl From<MaskDto> for VideoEffectKind {
+    fn from(mask: MaskDto) -> Self {
+        Self::Mask {
+            center_x: mask.center_x,
+            center_y: mask.center_y,
+            width: mask.width,
+            height: mask.height,
+            roundness: mask.roundness,
+            feather: mask.feather,
+            invert: mask.invert,
+        }
+    }
+}
+
+const fn mask_feather() -> f32 {
+    0.1
+}
+
 const fn half() -> f32 {
     0.5
 }
@@ -310,6 +360,7 @@ impl From<VideoEffectDto> for VideoEffect {
     fn from(value: VideoEffectDto) -> Self {
         let kind = match value.kind {
             VideoEffectKindDto::AntiFlicker { amount } => VideoEffectKind::AntiFlicker { amount },
+            VideoEffectKindDto::Mask(mask) => mask.into(),
             VideoEffectKindDto::ColourMatch { gain, offset } => {
                 VideoEffectKind::ColourMatch { gain, offset }
             }
@@ -411,9 +462,28 @@ impl From<VideoEffectDto> for VideoEffect {
 }
 
 impl From<VideoEffect> for VideoEffectDto {
+    // One flat arm per effect kind.
+    #[allow(clippy::too_many_lines)]
     fn from(value: VideoEffect) -> Self {
         let kind = match value.kind {
             VideoEffectKind::AntiFlicker { amount } => VideoEffectKindDto::AntiFlicker { amount },
+            VideoEffectKind::Mask {
+                center_x,
+                center_y,
+                width,
+                height,
+                roundness,
+                feather,
+                invert,
+            } => VideoEffectKindDto::Mask(MaskDto {
+                center_x,
+                center_y,
+                width,
+                height,
+                roundness,
+                feather,
+                invert,
+            }),
             VideoEffectKind::ColourMatch { gain, offset } => {
                 VideoEffectKindDto::ColourMatch { gain, offset }
             }
@@ -594,6 +664,32 @@ mod tests {
                 "property": "opacity", "time": {"value": 0, "timescale": 1}}
         }))?;
         assert!(named.into_command().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn a_mask_reads_with_defaults_and_writes_back_flat() -> Result<(), Box<dyn std::error::Error>> {
+        use super::VideoEffectDto;
+        use prism_project::{VideoEffect, VideoEffectKind};
+        let dto: VideoEffectDto =
+            serde_json::from_value(serde_json::json!({"type": "mask", "width": 1.5, "invert": 1}))?;
+        let effect = VideoEffect::from(dto);
+        assert_eq!(
+            effect.kind,
+            VideoEffectKind::Mask {
+                center_x: 0.5,
+                center_y: 0.5,
+                width: 1.5,
+                height: 0.5,
+                roundness: 1.0,
+                feather: 0.1,
+                invert: 1.0,
+            }
+        );
+        let json = serde_json::to_value(VideoEffectDto::from(effect))?;
+        assert_eq!(json["type"], "mask");
+        assert_eq!(json["centerX"], 0.5);
+        assert_eq!(json["roundness"], 1.0);
         Ok(())
     }
 }

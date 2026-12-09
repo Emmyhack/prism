@@ -309,6 +309,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(VideoEffect("shapedVignette", {"feather": 0.2}).as_dict(), {"type": "shapedVignette", "enabled": True, "feather": 0.2})
         with self.assertRaises(ValueError):
             VideoEffect("shapedVignette", {"amount": 2}).as_dict()
+        self.assertEqual(VideoEffect("mask", {"width": 1.5, "invert": 1}).as_dict(), {"type": "mask", "enabled": True, "width": 1.5, "invert": 1.0})
+        with self.assertRaises(ValueError):
+            VideoEffect("mask", {"width": 3}).as_dict()
         with self.assertRaises(ValueError):
             VideoEffect("tone", {"whites": 2}).as_dict()
         self.assertEqual(
