@@ -694,6 +694,8 @@ impl Project {
         self.set_clip_audio_effects(to, audio);
         let mode = self.clip_blend_mode(from);
         self.set_clip_blend_mode(to, mode);
+        let kind = self.clip_audio_type(from);
+        self.set_clip_audio_type(to, kind);
     }
 
     /// Drops effects of clips no longer on any timeline. The command engine
@@ -710,6 +712,7 @@ impl Project {
             .retain(|clip_id, _| live.contains(clip_id));
         self.retain_live_clip_audio_effects(&live);
         self.retain_live_clip_blend_modes(&live);
+        self.retain_live_clip_audio_types(&live);
         self.retain_matching_effect_keyframes();
         self.retain_used_luts();
     }

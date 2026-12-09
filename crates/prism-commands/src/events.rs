@@ -167,6 +167,13 @@ pub enum Event {
         /// New blend mode.
         mode: prism_project::ClipBlendMode,
     },
+    /// An audio clip's type changed.
+    ClipAudioTypeChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// New type; `None` when cleared.
+        kind: Option<prism_project::AudioClipType>,
+    },
     /// A track's sync-lock state changed.
     TrackSyncLockChanged {
         /// Track whose sync-lock changed.

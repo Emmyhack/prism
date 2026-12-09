@@ -164,6 +164,16 @@ not yet (`docs/FEATURE_STATUS.md`, "Blend modes"). Python: `SetClipBlendMode` an
 `BLEND_MODES`; JavaScript: `setClipBlendMode` and `BLEND_MODES`; TypeScript:
 `setClipBlendMode` and the `BlendMode` type.
 
+Audio clip types are exposed through `setClipAudioType` (`sequenceId`,
+`trackId`, `clipId`, `audioType`): `audioType` is `dialogue`, `music`, `sfx`
+or `ambience`, or `null` to clear it, and applies to audio clips on unlocked
+tracks. Splits, duplicates and pastes keep it; snapshot and clipboard clips
+report `audioType` when one is set. The type changes nothing in the mix by
+itself; it tells the Sound panel which controls to offer (`docs/QUESTIONS.md`,
+"Sound panel"). Python: `SetClipAudioType` and `AUDIO_TYPES`; JavaScript:
+`setClipAudioType` and `AUDIO_TYPES`; TypeScript: `setClipAudioType` and the
+`AudioType` type.
+
 Audio clip effects are exposed through `setClipAudioEffects` (`sequenceId`,
 `trackId`, `clipId`, `effects`), which replaces an audio clip's whole stack in
 the order the effects apply; `[]` removes them. Each effect is

@@ -156,6 +156,9 @@ pub struct ClipSnapshotDto {
     /// How a video clip combines with the tracks beneath; absent when normal.
     #[serde(skip_serializing_if = "super::BlendModeDto::is_normal")]
     pub blend_mode: super::BlendModeDto,
+    /// What an audio clip holds; absent when untyped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_type: Option<super::AudioTypeDto>,
     /// Video effects in the order they apply; absent when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<super::VideoEffectDto>,
@@ -232,6 +235,7 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
         speed: time(clip.speed),
         hold: project.clip_hold(clip.id).map(time),
         blend_mode: project.clip_blend_mode(clip.id).into(),
+        audio_type: project.clip_audio_type(clip.id).map(Into::into),
         effects: project
             .clip_effects(clip.id)
             .iter()
