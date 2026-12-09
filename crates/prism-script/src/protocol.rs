@@ -92,6 +92,13 @@ pub enum Operation {
         /// The copy's user-visible name.
         name: String,
     },
+    /// Make a sequence available as media, so clips can nest it.
+    NestSequence {
+        /// The new media asset's identifier, encoded as a UUID.
+        id: Uuid,
+        /// Sequence to nest.
+        sequence_id: Uuid,
+    },
     /// Remove a sequence with its tracks, clips, markers, titles and captions.
     DeleteSequence {
         /// Sequence to remove.
@@ -920,6 +927,10 @@ impl Operation {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 id: SequenceId::from_uuid(id),
                 name,
+            },
+            Self::NestSequence { id, sequence_id } => Command::NestSequence {
+                id: MediaAssetId::from_uuid(id),
+                sequence_id: SequenceId::from_uuid(sequence_id),
             },
             Self::DeleteSequence { sequence_id } => Command::DeleteSequence {
                 sequence_id: SequenceId::from_uuid(sequence_id),

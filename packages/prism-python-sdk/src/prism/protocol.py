@@ -109,6 +109,15 @@ class DuplicateSequence:
 
 
 @dataclass(frozen=True)
+class NestSequence:
+    id: str
+    sequence_id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "nestSequence", "id": self.id, "sequenceId": self.sequence_id}
+
+
+@dataclass(frozen=True)
 class DeleteSequence:
     sequence_id: str
 

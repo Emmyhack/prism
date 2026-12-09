@@ -14,6 +14,7 @@ mod media_bins;
 mod media_log;
 pub use media_log::MediaLog;
 mod multicam;
+mod nesting;
 mod sequences;
 mod snapping;
 mod source_markers;
@@ -35,6 +36,7 @@ pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};
 pub use media_bins::{MediaBins, valid_bin_path};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
+pub use nesting::{NESTED_SEQUENCE_SCHEME, nested_sequence_path};
 pub use prism_effects::KeyframeInterpolation;
 pub use sequences::DuplicateSequenceError;
 pub use source_markers::SourceMarker;
@@ -538,6 +540,7 @@ impl Project {
         self.validate_source_markers()?;
         self.validate_clip_holds()?;
         self.validate_time_remaps()?;
+        self.validate_nests()?;
         self.validate_clip_blend_modes()?;
         self.validate_clip_audio_types()?;
         self.validate_clip_effects()?;
@@ -1267,6 +1270,12 @@ pub enum ProjectValidationError {
     /// A frame hold is orphaned or invalid.
     #[error("invalid frame hold: {reason}")]
     InvalidClipHold {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A nested sequence is missing, malformed or contains itself.
+    #[error("invalid nested sequence: {reason}")]
+    InvalidNest {
         /// Which rule failed.
         reason: &'static str,
     },

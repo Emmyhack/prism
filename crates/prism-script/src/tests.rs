@@ -116,6 +116,13 @@ fn converts_sequence_rename_duplicate_and_delete() -> Result<(), Box<dyn std::er
             },
         ),
         (
+            serde_json::json!({"type": "nestSequence", "id": id, "sequenceId": id}),
+            prism_commands::Command::NestSequence {
+                id: prism_core::MediaAssetId::from_uuid(Uuid::parse_str(id)?),
+                sequence_id,
+            },
+        ),
+        (
             serde_json::json!({"type": "deleteSequence", "sequenceId": id}),
             prism_commands::Command::DeleteSequence { sequence_id },
         ),
