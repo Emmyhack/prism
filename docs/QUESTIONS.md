@@ -1729,7 +1729,7 @@ Resolved 2026-12-10; the user chose noise reduction next:
   `{"type": "noiseReduction", "reductionDb", "sensitivityDb"}`, both
   optional, in all three SDKs.
 - **Open:** spectral noise reduction with a learned profile, and removing
-  clicks and hum at mains frequency (50/60 Hz and harmonics).
+  clicks. Mains hum has its own effect (see "Hum removal").
 
 ## Auto-ducking
 
@@ -1771,3 +1771,32 @@ Resolved 2026-12-10; the user chose auto-ducking next:
 - **Open:** choosing which voice tracks key which ducking tracks (every
   voice track keys every ducking track now), ducking under a bus, and
   writing the ducked level into editable gain keyframes.
+
+## Hum removal
+
+Resolved 2026-12-10; the user chose hum removal next:
+
+- **A fifth audio clip effect.** Hum Removal cuts the steady buzz that
+  mains power puts into recordings: a narrow notch at the mains frequency
+  and at each multiple of it, since hum is rich in harmonics. Noise
+  Reduction only turns hum down between the sound; this removes it under
+  the sound too, because the notches are too narrow to hear on music or
+  speech.
+- **Three settings.** Frequency (40 to 70 Hz, default 50; 60 in the
+  Americas and parts of Asia, and fine-tunable for a recording whose
+  clock ran slightly off), Harmonics, how many notches (1 to 8, default 4;
+  rounded when keyframed), and Reduction, the cut at the centre of each
+  (0 to 60 dB, default 30). All three keyframe.
+- **Notch width.** Each notch is 4 Hz wide at -3 dB, at every harmonic and
+  any depth. A plain cut bell filter's skirts widen as it deepens (by the
+  inverse of its gain), which would dull the low end; its Q is narrowed by
+  the same factor to keep the width fixed. Measured: notches at 50 to
+  200 Hz change 75 Hz by under 1 dB and 250 Hz by under 0.1 dB.
+- **Same chain as the other effects.** Biquads in the shared mix, so
+  playback and export match and block splits give identical samples.
+- **Not in the Sound panel yet**: its controls follow the clip type, and
+  hum depends on where the recording was made rather than what it is.
+- **Stored** as `hum_removal` in the audio effect table, with no schema
+  change. Scripting: `{"type": "humRemoval", "frequencyHz", "harmonics",
+  "reductionDb"}`, each optional, in all three SDKs.
+- **Open:** finding the hum frequency automatically.

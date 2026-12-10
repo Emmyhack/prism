@@ -345,11 +345,16 @@ class ProtocolTests(unittest.TestCase):
             AudioEffect("noiseReduction").as_dict(),
             {"type": "noiseReduction", "enabled": True, "reductionDb": 12.0, "sensitivityDb": 6.0},
         )
+        self.assertEqual(
+            AudioEffect("humRemoval", {"frequencyHz": 60}).as_dict(),
+            {"type": "humRemoval", "enabled": True, "frequencyHz": 60.0, "harmonics": 4.0, "reductionDb": 30.0},
+        )
         for bad in (
             AudioEffect("reverb"),
             AudioEffect("highPass"),
             AudioEffect("compressor", {"thresholdDb": -10, "ratio": 50}),
             AudioEffect("noiseReduction", {"reductionDb": 50}),
+            AudioEffect("humRemoval", {"harmonics": 9}),
         ):
             with self.assertRaises(ValueError):
                 bad.as_dict()

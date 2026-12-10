@@ -197,8 +197,10 @@ the order the effects apply; `[]` removes them. Each effect is
 `highPass` (`cutoffHz` 20 to 1000), `equalizer` (`lowDb`, `midDb`, `highDb`,
 -15 to 15, each default 0; shelf at 120 Hz, bell at 1 kHz, shelf at 8 kHz)
 `compressor` (`thresholdDb` -60 to 0, `ratio` 1 to 20, `makeupDb` 0 to
-24, default 0) and `noiseReduction` (`reductionDb` 0 to 40, default 12;
-`sensitivityDb` 0 to 20, default 6). A clip carries at most 8; video clips, locked tracks and
+24, default 0), `noiseReduction` (`reductionDb` 0 to 40, default 12;
+`sensitivityDb` 0 to 20, default 6) and `humRemoval` (`frequencyHz` 40 to
+70, default 50; `harmonics` 1 to 8, rounded, default 4; `reductionDb` 0 to
+60, default 30). A clip carries at most 8; video clips, locked tracks and
 out-of-range settings are refused. Snapshot clips report `audioEffects` and
 clipboard clips carry an optional `audioEffects`. Python: `AudioEffect`,
 `SetClipAudioEffects`; JavaScript: `audioEffect`, `setClipAudioEffects`;

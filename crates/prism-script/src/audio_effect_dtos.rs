@@ -51,6 +51,31 @@ pub enum AudioEffectKindDto {
         #[serde(default = "default_sensitivity")]
         sensitivity_db: f32,
     },
+    /// Hum removal: frequency 40 to 70 Hz (default 50), harmonics 1 to 8
+    /// (default 4), reduction 0 to 60 dB (default 30).
+    HumRemoval {
+        /// Mains frequency in hertz.
+        #[serde(default = "default_hum_frequency")]
+        frequency_hz: f32,
+        /// Notches at the frequency and its multiples.
+        #[serde(default = "default_hum_harmonics")]
+        harmonics: f32,
+        /// Cut at the centre of each notch, in dB.
+        #[serde(default = "default_hum_reduction")]
+        reduction_db: f32,
+    },
+}
+
+const fn default_hum_frequency() -> f32 {
+    50.0
+}
+
+const fn default_hum_harmonics() -> f32 {
+    4.0
+}
+
+const fn default_hum_reduction() -> f32 {
+    30.0
 }
 
 const fn default_reduction() -> f32 {
@@ -106,6 +131,15 @@ impl From<AudioEffectDto> for AudioEffect {
                 reduction_db,
                 sensitivity_db,
             },
+            AudioEffectKindDto::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            } => AudioEffectKind::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            },
         };
         Self {
             enabled: value.enabled,
@@ -142,6 +176,15 @@ impl From<AudioEffect> for AudioEffectDto {
             } => AudioEffectKindDto::NoiseReduction {
                 reduction_db,
                 sensitivity_db,
+            },
+            AudioEffectKind::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            } => AudioEffectKindDto::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
             },
         };
         Self {
@@ -194,7 +237,8 @@ mod tests {
                     {"type": "highPass", "cutoffHz": 90},
                     {"type": "equalizer", "lowDb": 3, "enabled": false},
                     {"type": "compressor", "thresholdDb": -20, "ratio": 4},
-                    {"type": "noiseReduction", "sensitivityDb": 3}
+                    {"type": "noiseReduction", "sensitivityDb": 3},
+                    {"type": "humRemoval", "frequencyHz": 60}
                 ]}
         }))?;
         let Command::SetClipAudioEffects { effects, .. } = request.into_command()? else {
@@ -221,6 +265,11 @@ mod tests {
                     reduction_db: 12.0,
                     sensitivity_db: 3.0
                 }),
+                AudioEffect::new(AudioEffectKind::HumRemoval {
+                    frequency_hz: 60.0,
+                    harmonics: 4.0,
+                    reduction_db: 30.0
+                }),
             ]
         );
         let wire = serde_json::to_value(super::AudioEffectDto::from(effects[2]))?;
@@ -232,6 +281,11 @@ mod tests {
         assert_eq!(
             wire,
             serde_json::json!({"enabled": true, "type": "noiseReduction", "reductionDb": 12.0, "sensitivityDb": 3.0})
+        );
+        let wire = serde_json::to_value(super::AudioEffectDto::from(effects[4]))?;
+        assert_eq!(
+            wire,
+            serde_json::json!({"enabled": true, "type": "humRemoval", "frequencyHz": 60.0, "harmonics": 4.0, "reductionDb": 30.0})
         );
         Ok(())
     }

@@ -46,10 +46,20 @@ pub enum AudioEffectKind {
         /// 20 dB.
         sensitivity_db: f32,
     },
+    /// Cuts mains hum: narrow notches at a frequency and its harmonics
+    /// (`docs/QUESTIONS.md`, "Hum removal").
+    HumRemoval {
+        /// Mains frequency, 40 to 70 Hz (50 or 60 in practice).
+        frequency_hz: f32,
+        /// Notches at the frequency and its multiples, 1 to 8 (rounded).
+        harmonics: f32,
+        /// Cut at the centre of each notch, 0 to 60 dB.
+        reduction_db: f32,
+    },
 }
 
 /// The audio effects the browser offers, with their default parameters.
-pub const AUDIO_EFFECTS: [AudioEffectKind; 4] = [
+pub const AUDIO_EFFECTS: [AudioEffectKind; 5] = [
     AudioEffectKind::HighPass { cutoff_hz: 80.0 },
     AudioEffectKind::Equalizer {
         low_db: 0.0,
@@ -65,6 +75,11 @@ pub const AUDIO_EFFECTS: [AudioEffectKind; 4] = [
         reduction_db: 12.0,
         sensitivity_db: 6.0,
     },
+    AudioEffectKind::HumRemoval {
+        frequency_hz: 50.0,
+        harmonics: 4.0,
+        reduction_db: 30.0,
+    },
 ];
 
 impl AudioEffectKind {
@@ -76,6 +91,7 @@ impl AudioEffectKind {
             Self::Equalizer { .. } => "Equalizer",
             Self::Compressor { .. } => "Compressor",
             Self::NoiseReduction { .. } => "Noise Reduction",
+            Self::HumRemoval { .. } => "Hum Removal",
         }
     }
 
@@ -108,6 +124,11 @@ impl AudioEffectKind {
                 ("Reduction (dB)", 0.0, 40.0),
                 ("Sensitivity (dB)", 0.0, 20.0),
             ],
+            Self::HumRemoval { .. } => &[
+                ("Frequency (Hz)", 40.0, 70.0),
+                ("Harmonics", 1.0, 8.0),
+                ("Reduction (dB)", 0.0, 60.0),
+            ],
         }
     }
 
@@ -130,6 +151,11 @@ impl AudioEffectKind {
                 reduction_db,
                 sensitivity_db,
             } => vec![reduction_db, sensitivity_db],
+            Self::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            } => vec![frequency_hz, harmonics, reduction_db],
         }
     }
 
@@ -152,6 +178,13 @@ impl AudioEffectKind {
                 Self::NoiseReduction {
                     reduction_db,
                     sensitivity_db,
+                }
+            }
+            (Self::HumRemoval { .. }, &[frequency_hz, harmonics, reduction_db]) => {
+                Self::HumRemoval {
+                    frequency_hz,
+                    harmonics,
+                    reduction_db,
                 }
             }
             _ => return None,

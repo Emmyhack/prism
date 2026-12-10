@@ -25,6 +25,7 @@ const fn kind_name(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::Equalizer { .. } => "equalizer",
         AudioEffectKind::Compressor { .. } => "compressor",
         AudioEffectKind::NoiseReduction { .. } => "noise_reduction",
+        AudioEffectKind::HumRemoval { .. } => "hum_removal",
     }
 }
 
@@ -141,6 +142,11 @@ mod tests {
             AudioEffect::new(AudioEffectKind::NoiseReduction {
                 reduction_db: 15.5,
                 sensitivity_db: 4.0,
+            }),
+            AudioEffect::new(AudioEffectKind::HumRemoval {
+                frequency_hz: 60.0,
+                harmonics: 6.0,
+                reduction_db: 40.0,
             }),
         ];
         CommandEngine::execute_transaction(
