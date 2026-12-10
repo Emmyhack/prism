@@ -13,6 +13,7 @@ mod limiter;
 mod live_loudness;
 mod loudness;
 mod mix;
+mod true_peak;
 
 pub use clip_effects::{ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
 pub use ducking::MixDucking;
@@ -23,6 +24,7 @@ pub use mix::{
     MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,
 };
 use thiserror::Error;
+pub use true_peak::TruePeak;
 
 /// Audio processing validation failures.
 #[derive(Debug, Error, Eq, PartialEq)]

@@ -3,7 +3,7 @@
 //! target loudness, and a target the peak ceiling cannot allow stops at the
 //! ceiling.
 
-use prism_audio::measure_integrated_loudness;
+use prism_audio::{TruePeak, measure_integrated_loudness};
 use prism_commands::{Command, CommandEngine};
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_export::{
@@ -134,10 +134,9 @@ fn export(
     let lufs = measure_integrated_loudness(&stereo, 48_000)?.lufs;
     // Skip the encoder's edges, where AAC priming can overshoot.
     let edge = 9_600.min(stereo.len() / 4);
-    let peak = stereo[edge..stereo.len() - edge]
-        .iter()
-        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
-    Ok((export, lufs, 20.0 * peak.log10()))
+    let mut true_peak = TruePeak::default();
+    true_peak.push(&stereo[edge * 2..stereo.len() - edge * 2]);
+    Ok((export, lufs, true_peak.dbtp()))
 }
 
 #[test]
@@ -165,7 +164,7 @@ fn exports_reach_the_loudness_target_within_the_peak_ceiling() -> TestResult {
     // K-weighting lifts 1 kHz by about 0.7 dB, which cancels the -0.691
     // offset, so a stereo 1 kHz sine measures its own peak level.
     assert!(
-        (measured.measured_lufs - f64::from(measured.sample_peak_dbfs)).abs() < 0.1,
+        (measured.measured_lufs - f64::from(measured.true_peak_dbtp)).abs() < 0.1,
         "{measured:?}"
     );
     assert!(measured.measured_lufs < -30.0, "{measured:?}");
@@ -179,14 +178,15 @@ fn exports_reach_the_loudness_target_within_the_peak_ceiling() -> TestResult {
     );
     assert!((lufs + 14.0).abs() < 0.3, "exported at {lufs} LUFS");
 
-    // -5 LUFS would put the tone's peaks at -5 dBFS, over a -6 ceiling.
+    // -5 LUFS would put the tone's peaks at -5 dBTP, over a -6 ceiling; the
+    // decoded export's true peak lands on the ceiling.
     let capped = LoudnessTarget {
         lufs: -5.0,
-        peak_ceiling_dbfs: -6.0,
+        true_peak_ceiling_dbtp: -6.0,
     };
     let (held, lufs, peak) = export(tools, &project, sequence_id, capped, &output)?;
     assert!(held.loudness.ok_or("no loudness report")?.peak_limited);
-    assert!((peak + 6.0).abs() < 0.3, "peaks at {peak} dBFS");
+    assert!((peak + 6.0).abs() < 0.3, "true peak {peak} dBTP");
     assert!(lufs < -6.0, "held below the target at {lufs} LUFS");
     fs::remove_dir_all(&directory)?;
     Ok(())

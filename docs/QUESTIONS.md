@@ -1809,12 +1809,21 @@ Resolved 2026-12-10; the user chose loudness matching next:
   Off (the default; the mix is exported as it is), Web (-14 LUFS, for
   streaming and podcast platforms) and Broadcast (-23 LUFS, EBU R128). With
   a target chosen, export renders the mix, measures its integrated
-  loudness (BS.1770 / EBU R128, gated) and sample peak, and scales every
+  loudness (BS.1770 / EBU R128, gated) and true peak, and scales every
   sample by one gain to reach the target. Nothing in the mix changes shape:
   no limiter or compressor is added.
-- **Peak ceiling.** The gain never lifts a sample peak above -1 dBFS. A
+- **Peak ceiling.** The gain never lifts the true peak above -1 dBTP. A
   mix too peaky to reach the target is exported as loud as the ceiling
   allows, and the measurement says so.
+- **True peak** (added next, at the user's choice). The ceiling applies to
+  the BS.1770 true peak rather than the sample peak: the signal is
+  oversampled 4x with a 12-tap-per-phase windowed-sinc interpolator, which
+  finds peaks between samples (up to about 3 dB above them; a quarter-rate
+  sine sampled off its crests reads 0 dBTP within 0.3 dB, though its
+  samples sit at -3 dBFS). Converters and AAC encoding reproduce those
+  peaks, so a sample-peak ceiling could still clip after export. The
+  Measure result reads "true peak … dBTP"; a capped real `FFmpeg` export
+  decodes with its true peak at the ceiling (±0.3 dB).
 - **Measure.** The panel's Measure button runs the same measurement on a
   worker thread and shows the loudness, the peak and the gain export will
   apply. A measurement is dropped when the target changes, and reports
@@ -1822,11 +1831,11 @@ Resolved 2026-12-10; the user chose loudness matching next:
 - **Same samples as export.** Measuring renders the mix through the shared
   renderer exactly as export does, so the gain shown is the gain applied
   (tested with real FFmpeg: a Web export decodes to -14 ±0.3 LUFS, and a
-  capped export peaks at its ceiling).
+  capped export's decoded true peak sits at its ceiling).
 - **Silent or audio-free sequences** are left alone.
-- **Open:** a true-peak (oversampled) ceiling, custom targets in Studio
-  (the export API takes any target from -40 to -5 LUFS with a ceiling
-  from -12 to 0 dBFS), and loudness targets in script exports.
+- **Open:** custom targets in Studio (the export API takes any target
+  from -40 to -5 LUFS with a ceiling from -12 to 0 dBTP), true peak in the
+  Mixer's live meter, and loudness targets in script exports.
 
 ## Mixer loudness meter
 

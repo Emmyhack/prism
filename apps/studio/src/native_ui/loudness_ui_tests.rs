@@ -10,7 +10,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const QUIET: LoudnessReport = LoudnessReport {
     measured_lufs: -24.0,
-    sample_peak_dbfs: -12.0,
+    true_peak_dbtp: -12.0,
     gain_db: 10.0,
     peak_limited: false,
 };
@@ -42,7 +42,7 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     finish(Ok(Some(QUIET)));
     assert_eq!(
         ui.get_export_loudness_text().as_str(),
-        "Measured -24.0 LUFS, peak -12.0 dBFS; export turns it up 10.0 dB to -14.0 LUFS"
+        "Measured -24.0 LUFS, true peak -12.0 dBTP; export turns it up 10.0 dB to -14.0 LUFS"
     );
 
     // Choosing another target forgets the old measurement.
@@ -83,25 +83,25 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
 fn the_panel_explains_the_gain() {
     let limited = LoudnessReport {
         measured_lufs: -30.0,
-        sample_peak_dbfs: -6.0,
+        true_peak_dbtp: -6.0,
         gain_db: 5.0,
         peak_limited: true,
     };
     assert_eq!(
         describe(Some(limited), LoudnessTarget::WEB),
-        "Measured -30.0 LUFS, peak -6.0 dBFS; export turns it up 5.0 dB, to -25.0 LUFS: \
-         the -1 dBFS peak ceiling stops it short of -14"
+        "Measured -30.0 LUFS, true peak -6.0 dBTP; export turns it up 5.0 dB, to -25.0 LUFS: \
+         the -1 dBTP true-peak ceiling stops it short of -14"
     );
     let loud = LoudnessReport {
         measured_lufs: -10.0,
-        sample_peak_dbfs: -0.5,
+        true_peak_dbtp: -0.5,
         gain_db: -13.0,
         peak_limited: false,
     };
     assert!(describe(Some(loud), LoudnessTarget::BROADCAST).contains("turns it down 13.0 dB"));
     let silent = LoudnessReport {
         measured_lufs: f64::NEG_INFINITY,
-        sample_peak_dbfs: f32::NEG_INFINITY,
+        true_peak_dbtp: f32::NEG_INFINITY,
         gain_db: 0.0,
         peak_limited: false,
     };
