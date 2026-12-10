@@ -9,8 +9,8 @@ use super::audio_buffers::{
     AudioChunkCache, AudioChunkKey, AudioSource, AudioSourceKey, CHUNK_FRAMES,
 };
 use prism_audio::{
-    ClipEffect, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixPlan,
-    MixSource, MixTrack,
+    ClipEffect, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixDucking,
+    MixPlan, MixSource, MixTrack,
 };
 use prism_core::{MediaAssetId, SequenceId};
 use prism_project::{
@@ -21,25 +21,54 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const _: () = assert!(MIX_SAMPLE_RATE == prism_media::MIX_SAMPLE_RATE);
 
-/// Audio tracks that are heard: unmuted, and soloed whenever any audio track
-/// in the sequence is soloed. Mute wins over solo.
+/// Audio tracks the mix renders: unmuted, and soloed whenever any audio
+/// track in the sequence is soloed. Mute wins over solo. While a ducking
+/// track is heard, unmuted voice tracks that solo leaves out are rendered
+/// too, silent, so it keeps ducking under them.
 pub fn audible_tracks<'a>(
     project: &'a Project,
     sequence: &'a Sequence,
 ) -> impl Iterator<Item = &'a Track> + 'a {
+    mixed_tracks(project, sequence).map(|(track, _)| track)
+}
+
+/// [`audible_tracks`], each with whether it is heard or only keys ducking.
+fn mixed_tracks<'a>(
+    project: &'a Project,
+    sequence: &'a Sequence,
+) -> impl Iterator<Item = (&'a Track, bool)> + 'a {
+    let unmuted = |track: &&Track| track.kind == TrackKind::Audio && !track.muted;
     let any_solo = sequence
         .tracks
         .iter()
         .any(|track| track.kind == TrackKind::Audio && project.track_audio(track.id).solo);
-    sequence.tracks.iter().filter(move |track| {
-        track.kind == TrackKind::Audio
-            && !track.muted
-            && (!any_solo || project.track_audio(track.id).solo)
-    })
+    let heard = move |track: &Track| !any_solo || project.track_audio(track.id).solo;
+    let ducking_heard = sequence
+        .tracks
+        .iter()
+        .filter(unmuted)
+        .any(|track| heard(track) && project.track_audio(track.id).ducking.is_some());
+    sequence
+        .tracks
+        .iter()
+        .filter(unmuted)
+        .filter_map(move |track| {
+            if heard(track) {
+                Some((track, true))
+            } else {
+                (ducking_heard && project.track_audio(track.id).voice).then_some((track, false))
+            }
+        })
 }
 
 fn frame(time: RationalTime) -> Result<i64, EvaluationError> {
     Ok(time.to_ticks(MIX_SAMPLE_RATE, RoundingMode::NearestTiesAway)?)
+}
+
+/// Milliseconds as whole mix frames; validated settings keep this small.
+#[allow(clippy::cast_possible_truncation)]
+fn ms_to_frames(ms: f32) -> i64 {
+    (f64::from(ms) * f64::from(MIX_SAMPLE_RATE) / 1_000.0).round() as i64
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -76,7 +105,7 @@ pub fn build_mix_plan(
         .ok_or(EvaluationError::SequenceNotFound)?;
     let mut table: Vec<AudioSourceKey> = Vec::new();
     let mut tracks = Vec::new();
-    for track in audible_tracks(project, sequence) {
+    for (track, heard) in mixed_tracks(project, sequence) {
         let mut clips = Vec::new();
         for clip in &track.clips {
             let Some(source) = sources.get(&clip.media_id) else {
@@ -128,11 +157,17 @@ pub fn build_mix_plan(
         }
         let controls = project.track_audio(track.id);
         tracks.push(MixTrack {
-            gain: controls.gain,
+            gain: if heard { controls.gain } else { 0.0 },
             pan: controls.pan,
             stereo_width: controls.stereo_width,
             invert_polarity: controls.invert_polarity,
             limiter_db: controls.limiter_db,
+            voice: controls.voice,
+            ducking: controls.ducking.map(|ducking| MixDucking {
+                depth_db: ducking.depth_db,
+                threshold_db: ducking.threshold_db,
+                fade_frames: ms_to_frames(ducking.fade_ms),
+            }),
             clips,
         });
     }

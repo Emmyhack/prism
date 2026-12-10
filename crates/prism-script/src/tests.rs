@@ -221,6 +221,9 @@ fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>>
         serde_json::json!({"type": "setTrackEffects", "sequenceId": seq, "trackId": track,
                            "stereoWidth": 1.5, "invertPolarity": true}),
         serde_json::json!({"type": "setTrackLimiter", "sequenceId": seq, "trackId": track, "ceilingDb": null}),
+        serde_json::json!({"type": "setTrackDucking", "sequenceId": seq, "trackId": track,
+                           "ducking": {"depthDb": 18.0}}),
+        serde_json::json!({"type": "setTrackDucking", "sequenceId": seq, "trackId": track, "voice": true}),
     ];
     let mut commands = Vec::new();
     for operation in operations {
@@ -267,6 +270,20 @@ fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>>
         commands[6],
         AudioCommand::SetTrackLimiter {
             ceiling_db: None,
+            ..
+        }
+    ));
+    let default = prism_project::Ducking::default();
+    assert!(matches!(
+        commands[7],
+        AudioCommand::SetTrackDucking { voice: false, ducking: Some(ducking), .. }
+            if ducking == prism_project::Ducking { depth_db: 18.0, ..default }
+    ));
+    assert!(matches!(
+        commands[8],
+        AudioCommand::SetTrackDucking {
+            voice: true,
+            ducking: None,
             ..
         }
     ));

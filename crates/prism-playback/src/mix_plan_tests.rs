@@ -210,6 +210,53 @@ fn audibility_applies_mute_then_solo_to_audio_tracks_only() -> TestResult {
 }
 
 #[test]
+fn ducking_maps_to_frames_and_solo_keeps_voice_tracks_as_silent_keys() -> TestResult {
+    let mut f = fixture()?;
+    let ids = track_ids(&f)?;
+    let ducking = prism_project::Ducking {
+        depth_db: 15.0,
+        threshold_db: -35.0,
+        fade_ms: 125.0,
+    };
+    let music = f.project.track_audio(ids[1]);
+    f.project.set_track_audio(
+        ids[1],
+        TrackAudio {
+            ducking: Some(ducking),
+            ..music
+        },
+    );
+    let voice = f.project.track_audio(ids[3]);
+    f.project.set_track_audio(
+        ids[3],
+        TrackAudio {
+            voice: true,
+            gain: 0.5,
+            ..voice
+        },
+    );
+    let (plan, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    assert_eq!(
+        plan.tracks[0].ducking,
+        Some(prism_audio::MixDucking {
+            depth_db: 15.0,
+            threshold_db: -35.0,
+            fade_frames: 6_000,
+        })
+    );
+    assert!(plan.tracks[2].voice);
+    solo(&mut f, 1, true)?;
+    assert_eq!(audible(&f)?, vec![1, 3], "the voice still keys the duck");
+    let (plan, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    assert_eq!(plan.tracks.len(), 2);
+    assert!(plan.tracks[1].voice);
+    assert!(plan.tracks[1].gain.abs() < f32::EPSILON, "but is not heard");
+    mute(&mut f, 3)?;
+    assert_eq!(audible(&f)?, vec![1], "a muted voice keys nothing");
+    Ok(())
+}
+
+#[test]
 fn plan_converts_clips_controls_fades_and_automation_to_frames() -> TestResult {
     let mut f = fixture()?;
     let ids = track_ids(&f)?;

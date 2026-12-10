@@ -74,6 +74,67 @@ fn track_effect_command(
     ))
 }
 
+/// The `voice`, `duck` and `duck-*` strip actions: voice and ducking
+/// exclude each other, so switching one on switches the other off.
+fn ducking_command(
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    controls: prism_project::TrackAudio,
+    action: &str,
+    value: &str,
+) -> Result<(Command, &'static str), String> {
+    let number = |unit: &str, hint: &'static str| {
+        value
+            .trim()
+            .trim_end_matches(unit)
+            .trim()
+            .replace('−', "-")
+            .parse::<f32>()
+            .map_err(|_| hint.to_owned())
+    };
+    let current = controls.ducking.unwrap_or_default();
+    let (voice, ducking) = match action {
+        "voice" => (!controls.voice, None),
+        "duck" => (
+            false,
+            controls
+                .ducking
+                .is_none()
+                .then_some(prism_project::Ducking::default()),
+        ),
+        "duck-depth" => (
+            false,
+            Some(prism_project::Ducking {
+                depth_db: number("dB", "Enter a depth from 1 to 40 dB")?.abs(),
+                ..current
+            }),
+        ),
+        "duck-threshold" => (
+            false,
+            Some(prism_project::Ducking {
+                threshold_db: number("dBFS", "Enter a threshold from -70 to -10 dBFS")?,
+                ..current
+            }),
+        ),
+        _ => (
+            false,
+            Some(prism_project::Ducking {
+                fade_ms: number("ms", "Enter a fade from 10 to 2000 ms")?,
+                ..current
+            }),
+        ),
+    };
+    Ok((
+        Command::Audio(AudioCommand::SetTrackDucking {
+            sequence_id,
+            track_id,
+            voice,
+            ducking,
+        }),
+        "Track ducking",
+    ))
+}
+
 /// Bottom of the meter scale.
 const METER_FLOOR_DB: f32 = -60.0;
 
@@ -200,6 +261,8 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
                 limiter_db: controls.limiter_db,
+                voice: controls.voice,
+                ducking: controls.ducking,
                 muted: track.muted,
                 solo: controls.solo,
                 level: 0.0,
@@ -366,6 +429,9 @@ impl NativeExportRuntime {
                     ),
                     "stereo-width" | "polarity" | "limiter" => {
                         track_effect_command(sequence_id, track_id, controls, action, value)?
+                    }
+                    "voice" | "duck" | "duck-depth" | "duck-threshold" | "duck-fade" => {
+                        ducking_command(sequence_id, track_id, controls, action, value)?
                     }
                     "pan" | "pan-step" => {
                         let pan = if action == "pan" {

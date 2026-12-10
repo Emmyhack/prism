@@ -69,6 +69,8 @@ fn track(clips: Vec<MixClip>) -> MixTrack {
         stereo_width: 1.0,
         invert_polarity: false,
         limiter_db: None,
+        voice: false,
+        ducking: None,
         clips,
     }
 }
@@ -383,5 +385,86 @@ fn the_limiter_holds_the_ceiling_and_the_stereo_image_in_any_blocks() -> TestRes
     assert_eq!(bits(&pieces), bits(&wet));
     let (tail, _) = render(&limited, 5_000, frames - 5_000)?;
     assert_eq!(bits(&tail), bits(&wet[10_000..]));
+    Ok(())
+}
+
+/// Music under a voice clip at frames 48 000 to 96 000. The voice fader is
+/// down, so the mix holds only the music, while ducking still hears the
+/// voice before its fader. Returns the ducked plan and the plain music.
+fn ducked_music() -> (MixPlan, MixPlan) {
+    let mut voice = track(vec![clip(1, 48_000, 0, 48_000)]);
+    voice.voice = true;
+    voice.gain = 0.0;
+    let mut music = track(vec![clip(0, 0, 0, 200_000)]);
+    let plain = plan(vec![music.clone()]);
+    music.ducking = Some(super::MixDucking {
+        depth_db: 12.0,
+        threshold_db: -40.0,
+        fade_frames: 4_800,
+    });
+    (plan(vec![music, voice]), plain)
+}
+
+#[test]
+fn ducking_falls_before_speech_holds_through_it_and_recovers_after() -> TestResult {
+    let (ducked, plain) = ducked_music();
+    let (wet, _) = render(&ducked, 0, 130_000)?;
+    let (dry, _) = render(&plain, 0, 130_000)?;
+    let db = |frame: usize| 20.0 * (wet[frame * 2] / dry[frame * 2]).log10();
+    for (frame, expected) in [
+        (20_000, 0.0),
+        (45_600, -6.0),
+        (70_000, -12.0),
+        (102_000, -12.0),
+        (110_400, -6.0),
+        (120_000, 0.0),
+    ] {
+        assert!(
+            (db(frame) - expected).abs() < 1e-3,
+            "{frame}: {} dB",
+            db(frame)
+        );
+    }
+    let ratio = |w: &[f32], d: &[f32]| w[1] / d[1];
+    assert!(
+        wet.chunks_exact(2)
+            .zip(dry.chunks_exact(2))
+            .all(|(w, d)| close(w[0] / d[0], ratio(w, d))),
+        "both channels duck alike"
+    );
+    let mut alone = ducked.clone();
+    alone.tracks[1].voice = false;
+    let (unkeyed, _) = render(&alone, 0, 130_000)?;
+    assert_eq!(unkeyed, dry, "nothing ducks without a voice track");
+    Ok(())
+}
+
+#[test]
+fn ducking_renders_the_same_samples_in_any_blocks() -> TestResult {
+    let (ducked, _) = ducked_music();
+    let frames = 130_000;
+    let (whole, _) = render(&ducked, 0, frames)?;
+    let bits = |samples: &[f32]| samples.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    let mut scratch = MixScratch::default();
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    while start < frames {
+        let size = 3_333.min(frames - start);
+        let mut out = vec![0.0; size * 2];
+        render_mix(
+            &ducked,
+            &mut source(),
+            i64::try_from(start)?,
+            &mut out,
+            &mut scratch,
+        )?;
+        pieces.extend(out);
+        start += size;
+    }
+    assert_eq!(bits(&pieces), bits(&whole));
+    for from in [45_001, 95_999, 108_123] {
+        let (tail, _) = render(&ducked, i64::try_from(from)?, frames - from)?;
+        assert_eq!(bits(&tail), bits(&whole[from * 2..]), "from {from}");
+    }
     Ok(())
 }

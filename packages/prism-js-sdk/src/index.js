@@ -850,6 +850,22 @@ export function setTrackLimiter({ sequenceId, trackId, ceilingDb }) {
   return { type: "setTrackLimiter", sequenceId, trackId, ceilingDb };
 }
 
+/**
+ * Marks a voice track (`voice: true`), or sets how a track ducks under voice
+ * tracks: `ducking` is null or `{ depthDb, thresholdDb, fadeMs }`, each
+ * optional (defaults 12 dB, -40 dBFS, 250 ms). A voice track cannot duck.
+ */
+export function setTrackDucking({ sequenceId, trackId, voice = false, ducking = null }) {
+  if (typeof voice !== "boolean") throw new TypeError("voice must be a boolean");
+  if (ducking === null) return { type: "setTrackDucking", sequenceId, trackId, voice, ducking };
+  if (voice) throw new RangeError("a voice track cannot duck");
+  const { depthDb = 12, thresholdDb = -40, fadeMs = 250 } = ducking;
+  for (const [name, value, low, high] of [["depthDb", depthDb, 1, 40], ["thresholdDb", thresholdDb, -70, -10], ["fadeMs", fadeMs, 10, 2000]]) {
+    if (!Number.isFinite(value) || value < low || value > high) throw new RangeError(`${name} must be from ${low} to ${high}`);
+  }
+  return { type: "setTrackDucking", sequenceId, trackId, voice, ducking: { depthDb, thresholdDb, fadeMs } };
+}
+
 /** Sets stereo width (0 to 2, with 1 neutral) and polarity. */
 export function setTrackEffects({ sequenceId, trackId, stereoWidth, invertPolarity }) {
   if (!Number.isFinite(stereoWidth) || stereoWidth < 0 || stereoWidth > 2) {

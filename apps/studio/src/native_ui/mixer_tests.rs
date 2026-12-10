@@ -151,6 +151,31 @@ pub(super) fn exercise(
     ui.invoke_mixer_action(strip, "limiter".into(), "off".into());
     assert_eq!(controls(runtime)?.limiter_db, None);
 
+    ui.invoke_mixer_action(strip, "duck".into(), "".into());
+    assert_eq!(
+        controls(runtime)?.ducking,
+        Some(prism_project::Ducking::default())
+    );
+    ui.invoke_mixer_action(strip, "duck-depth".into(), "18 dB".into());
+    ui.invoke_mixer_action(strip, "duck-threshold".into(), "−50".into());
+    let ducking = mixer_row(ui, track_row)?.1.ducking.ok_or("not ducking")?;
+    assert!((ducking.depth_db - 18.0).abs() < f32::EPSILON);
+    assert!((ducking.threshold_db + 50.0).abs() < f32::EPSILON);
+    ui.invoke_mixer_action(strip, "duck-fade".into(), "5".into());
+    assert!(
+        ui.get_feedback().contains("2000"),
+        "too short a fade is refused"
+    );
+    ui.invoke_mixer_action(strip, "voice".into(), "".into());
+    assert!(mixer_row(ui, track_row)?.1.voice);
+    assert_eq!(
+        controls(runtime)?.ducking,
+        None,
+        "a voice track does not duck"
+    );
+    ui.invoke_mixer_action(strip, "voice".into(), "".into());
+    assert!(!controls(runtime)?.voice);
+
     // Solo from the track header shows in both places.
     ui.invoke_track_action(i32::try_from(track_row)?, "solo".into());
     assert!(controls(runtime)?.solo);

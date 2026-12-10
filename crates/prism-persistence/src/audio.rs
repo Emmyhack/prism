@@ -1,11 +1,11 @@
-//! Storage for persisted audio mix controls (schema v14).
+//! Storage for persisted audio mix controls (schema v14; ducking v38).
 //!
 //! Only non-neutral controls are stored. Range rules are enforced by domain
 //! validation in `Project::restore`, so a corrupt row is rejected.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid, read_time};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{ClipFades, ProjectAudio, TrackAudio};
+use prism_project::{ClipFades, Ducking, ProjectAudio, TrackAudio};
 use rusqlite::{Connection, params};
 
 /// Tables shared by fresh databases and the v13 to v14 migration.
@@ -34,7 +34,8 @@ pub(super) fn write_audio(
     let audio = project.audio();
     for (track_id, controls) in &audio.tracks {
         transaction.execute(
-            "INSERT INTO track_audio(track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO track_audio(track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db, voice, duck_depth_db, duck_threshold_db, duck_fade_ms)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 track_id.as_uuid().to_string(),
                 f64::from(controls.gain),
@@ -42,7 +43,11 @@ pub(super) fn write_audio(
                 controls.solo,
                 f64::from(controls.stereo_width),
                 controls.invert_polarity,
-                controls.limiter_db.map(f64::from)
+                controls.limiter_db.map(f64::from),
+                controls.voice,
+                controls.ducking.map(|ducking| f64::from(ducking.depth_db)),
+                controls.ducking.map(|ducking| f64::from(ducking.threshold_db)),
+                controls.ducking.map(|ducking| f64::from(ducking.fade_ms))
             ],
         )?;
     }
@@ -72,7 +77,8 @@ pub(super) fn write_audio(
 pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, PersistenceError> {
     let mut audio = ProjectAudio::default();
     let mut statement = connection.prepare(
-        "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db FROM track_audio",
+        "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db, voice,
+         duck_depth_db, duck_threshold_db, duck_fade_ms FROM track_audio",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -83,10 +89,30 @@ pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, Persis
             row.get::<_, f64>(4)?,
             row.get::<_, bool>(5)?,
             row.get::<_, Option<f64>>(6)?,
+            row.get::<_, bool>(7)?,
+            [
+                row.get::<_, Option<f64>>(8)?,
+                row.get::<_, Option<f64>>(9)?,
+                row.get::<_, Option<f64>>(10)?,
+            ],
         ))
     })?;
     for row in rows {
-        let (raw_id, gain, pan, solo, width, invert_polarity, limiter_db) = row?;
+        let (raw_id, gain, pan, solo, width, invert_polarity, limiter_db, voice, duck) = row?;
+        let ducking = match duck {
+            [Some(depth), Some(threshold), Some(fade)] => Some(Ducking {
+                depth_db: depth as f32,
+                threshold_db: threshold as f32,
+                fade_ms: fade as f32,
+            }),
+            [None, None, None] => None,
+            _ => {
+                return Err(PersistenceError::InvalidEnum {
+                    field: "track_audio.duck_depth_db",
+                    value: "incomplete ducking settings".to_owned(),
+                });
+            }
+        };
         audio.tracks.insert(
             TrackId::from_uuid(parse_uuid("track_audio.track_id", &raw_id)?),
             TrackAudio {
@@ -96,6 +122,8 @@ pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, Persis
                 stereo_width: width as f32,
                 invert_polarity,
                 limiter_db: limiter_db.map(|db| db as f32),
+                voice,
+                ducking,
             },
         );
     }

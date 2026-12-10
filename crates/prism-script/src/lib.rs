@@ -457,8 +457,8 @@ mod time_remap_dtos;
 mod title_dtos;
 
 pub use audio_dtos::{
-    ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackLimiterDto, TrackPanDto,
-    TrackSoloDto,
+    ClipFadesDto, DuckingDto, MasterGainDto, TrackDuckingDto, TrackEffectsDto, TrackGainDto,
+    TrackLimiterDto, TrackPanDto, TrackSoloDto,
 };
 pub use audio_effect_dtos::{AudioEffectDto, AudioEffectKindDto, ClipAudioEffectsDto};
 pub use audio_type_dtos::{AudioTypeDto, ClipAudioTypeDto};

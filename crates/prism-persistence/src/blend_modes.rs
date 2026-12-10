@@ -107,7 +107,7 @@ mod tests {
         let migrated = crate::load_from_connection(&connection)?;
         assert!(migrated.clip_blend_modes().is_empty());
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        assert_eq!(version, 37);
+        assert_eq!(version, 38);
         Ok(())
     }
 }

@@ -8,7 +8,7 @@
 use super::operations::find_track_mut;
 use super::{CommandError, Event};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{ClipFades, Project, TrackKind, is_valid_gain};
+use prism_project::{ClipFades, Ducking, Project, TrackKind, is_valid_gain};
 use prism_timeline::RationalTime;
 
 /// An audio mix control change, wrapped by [`super::Command::Audio`].
@@ -51,6 +51,17 @@ pub enum AudioCommand {
         track_id: TrackId,
         /// Ceiling from -40 to 0 dBFS, or None to bypass.
         ceiling_db: Option<f32>,
+    },
+    /// Marks an audio track as voice, or sets how it ducks under voice.
+    SetTrackDucking {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// Whether the track carries speech other tracks duck under.
+        voice: bool,
+        /// Ducking settings, or None for no ducking. Not with `voice`.
+        ducking: Option<Ducking>,
     },
     /// Solos or unsolos an audio track.
     SetTrackSolo {
@@ -169,6 +180,51 @@ fn set_track_limiter(
     Ok(AudioEvent::TrackAudioChanged { track_id })
 }
 
+fn set_track_ducking(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    voice: bool,
+    ducking: Option<Ducking>,
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    if voice && ducking.is_some() {
+        return Err(CommandError::InvalidAudio(
+            "a voice track cannot duck under voice",
+        ));
+    }
+    if ducking.is_some_and(|ducking| !ducking.is_valid()) {
+        return Err(CommandError::InvalidAudio(
+            "ducking needs depth 1 to 40 dB, threshold -70 to -10 dBFS and fade 10 to 2000 ms",
+        ));
+    }
+    let controls = project.track_audio(track_id);
+    project.set_track_audio(
+        track_id,
+        prism_project::TrackAudio {
+            voice,
+            ducking,
+            ..controls
+        },
+    );
+    Ok(AudioEvent::TrackAudioChanged { track_id })
+}
+
+fn set_master_gain(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    gain: f32,
+) -> Result<AudioEvent, CommandError> {
+    if !project.sequences.contains_key(&sequence_id) {
+        return Err(CommandError::SequenceNotFound);
+    }
+    if !is_valid_gain(gain) {
+        return Err(CommandError::InvalidAudio("gain must be from 0 to 4"));
+    }
+    project.set_master_gain(sequence_id, gain);
+    Ok(AudioEvent::MasterGainChanged { sequence_id })
+}
+
 pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Event, CommandError> {
     let event = match command {
         AudioCommand::SetTrackGain {
@@ -214,6 +270,12 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
             track_id,
             ceiling_db,
         } => set_track_limiter(project, sequence_id, track_id, ceiling_db)?,
+        AudioCommand::SetTrackDucking {
+            sequence_id,
+            track_id,
+            voice,
+            ducking,
+        } => set_track_ducking(project, sequence_id, track_id, voice, ducking)?,
         AudioCommand::SetTrackSolo {
             sequence_id,
             track_id,
@@ -256,14 +318,7 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
             }
         }
         AudioCommand::SetMasterGain { sequence_id, gain } => {
-            if !project.sequences.contains_key(&sequence_id) {
-                return Err(CommandError::SequenceNotFound);
-            }
-            if !is_valid_gain(gain) {
-                return Err(CommandError::InvalidAudio("gain must be from 0 to 4"));
-            }
-            project.set_master_gain(sequence_id, gain);
-            AudioEvent::MasterGainChanged { sequence_id }
+            set_master_gain(project, sequence_id, gain)?
         }
     };
     Ok(Event::AudioChanged(event))

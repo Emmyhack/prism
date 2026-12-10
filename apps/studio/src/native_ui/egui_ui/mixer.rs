@@ -131,7 +131,9 @@ impl Studio {
     fn track_effects(&self, ui: &mut Ui, inner: Rect, row: i32, track: &MixerTrackItem) {
         let active = (track.stereo_width - 1.0).abs() > f32::EPSILON
             || track.invert_polarity
-            || track.limiter_db.is_some();
+            || track.limiter_db.is_some()
+            || track.voice
+            || track.ducking.is_some();
         let button = Action::new("FX")
             .hint("Track effects")
             .quiet()
@@ -164,7 +166,54 @@ impl Studio {
                 }
                 ui.separator();
                 self.track_limiter(ui, row, track.limiter_db);
+                ui.separator();
+                self.track_ducking(ui, row, track);
             });
+    }
+
+    fn track_ducking(&self, ui: &mut Ui, row: i32, track: &MixerTrackItem) {
+        let mut voice = track.voice;
+        if ui
+            .checkbox(&mut voice, "Voice")
+            .on_hover_text("Speech on this track turns down the tracks set to duck.")
+            .changed()
+        {
+            self.mixer_action(row, "voice", "");
+        }
+        let mut ducks = track.ducking.is_some();
+        if ui
+            .checkbox(&mut ducks, "Duck under voice")
+            .on_hover_text(
+                "Turns this track down while a voice track speaks, even when the \
+                 voice fader is down. It falls ahead of the speech, holds 250 ms \
+                 through pauses, then rises back.",
+            )
+            .changed()
+        {
+            self.mixer_action(row, "duck", "");
+        }
+        let Some(ducking) = track.ducking else {
+            return;
+        };
+        for (label, action, text) in [
+            (
+                "Depth (dB)",
+                "duck-depth",
+                format!("{:.1}", ducking.depth_db),
+            ),
+            (
+                "Threshold (dBFS)",
+                "duck-threshold",
+                format!("{:.1}", ducking.threshold_db),
+            ),
+            ("Fade (ms)", "duck-fade", format!("{:.0}", ducking.fade_ms)),
+        ] {
+            ui.label(label);
+            let edit = value_field(ui, &format!("{action}-{row}"), &text, true);
+            if edit.accepted {
+                self.mixer_action(row, action, &edit.text.unwrap_or_default());
+            }
+        }
     }
 
     fn track_limiter(&self, ui: &mut Ui, row: i32, ceiling_db: Option<f32>) {

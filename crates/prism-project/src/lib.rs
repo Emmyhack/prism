@@ -24,7 +24,7 @@ mod sync_lock;
 mod time_remap;
 mod titles;
 
-pub use audio::{ClipFades, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
+pub use audio::{ClipFades, Ducking, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use audio_types::AudioClipType;
 pub use blend_modes::ClipBlendMode;

@@ -84,7 +84,8 @@ impl MixAudioFile {
     }
 
     /// Renders only `track` of the sequence (other audio tracks muted, solos
-    /// cleared) through the shared mix, for single-track exports.
+    /// cleared) through the shared mix, for single-track exports. A ducking
+    /// track still ducks under the unmuted voice tracks.
     pub(super) fn render_track(
         tools: (&Path, &Path),
         project: &Project,
@@ -98,19 +99,25 @@ impl MixAudioFile {
             .sequences
             .get_mut(&sequence_id)
             .ok_or(ExportError::SequenceNotFound)?;
+        // A ducking track keeps hearing the voice tracks: they stay in the
+        // mix with their faders down, since ducking listens before faders.
+        let ducks = project.track_audio(track).ducking.is_some();
         let mut audio_tracks = Vec::new();
         for candidate in &mut sequence.tracks {
             if candidate.kind == prism_project::TrackKind::Audio {
-                candidate.muted |= candidate.id != track;
-                audio_tracks.push(candidate.id);
+                let silenced = candidate.id != track;
+                let keyed = silenced && ducks && project.track_audio(candidate.id).voice;
+                candidate.muted |= silenced && !keyed;
+                audio_tracks.push((candidate.id, keyed));
             }
         }
-        for track_id in audio_tracks {
+        for (track_id, keyed) in audio_tracks {
             let controls = isolated.track_audio(track_id);
             isolated.set_track_audio(
                 track_id,
                 prism_project::TrackAudio {
                     solo: false,
+                    gain: if keyed { 0.0 } else { controls.gain },
                     ..controls
                 },
             );
