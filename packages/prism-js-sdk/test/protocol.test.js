@@ -324,6 +324,8 @@ test("emits clip effect operations", () => {
   assert.throws(() => audioEffect("noiseReduction", { reductionDb: 50 }), RangeError);
   assert.deepEqual(audioEffect("humRemoval", { frequencyHz: 60 }), { type: "humRemoval", enabled: true, frequencyHz: 60, harmonics: 4, reductionDb: 30 });
   assert.throws(() => audioEffect("humRemoval", { harmonics: 9 }), RangeError);
+  assert.deepEqual(audioEffect("deEsser", { thresholdDb: -24 }), { type: "deEsser", enabled: true, frequencyHz: 6000, thresholdDb: -24, reductionDb: 8 });
+  assert.throws(() => audioEffect("deEsser", { frequencyHz: 12000 }), RangeError);
   assert.deepEqual(videoEffect("colorWheels", { shadows: { hue: 240, amount: 0.25 } }), { type: "colorWheels", enabled: true, shadows: { hue: 240, amount: 0.25 } });
   assert.deepEqual(videoEffect("curves", { master: [0, 0.2, 0.5, 0.8, 1] }), { type: "curves", enabled: true, master: [0, 0.2, 0.5, 0.8, 1] });
   assert.throws(() => videoEffect("colorWheels", { shadows: { hue: 400 } }), RangeError);

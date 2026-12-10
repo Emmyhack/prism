@@ -1854,3 +1854,31 @@ Resolved 2026-12-10; the user chose a mixer loudness meter next:
   1 LU, otherwise the signed gap in LU in amber. Export's own gain still
   decides the final level; the gap tells you how far it will move the mix.
 - **Open:** loudness range (LRA).
+
+## De-esser
+
+Resolved 2026-12-10; the user chose a de-esser next:
+
+- **A sixth audio clip effect.** The De-esser softens sibilance, the harsh
+  "s" and "sh" in speech, only while it is loud, so the rest of the voice
+  keeps its brightness.
+- **How it works.** A high-pass filter at Frequency feeds a detector with
+  a 1 ms attack and 60 ms release (sibilants are short). While the
+  detected level passes Threshold, a high shelf at the same frequency
+  turns the top end down by 3 dB for every 4 dB over, up to Reduction.
+  With no cut the shelf passes the input unchanged, so a quiet or dull
+  recording is left exactly as it was.
+- **Why a shelf.** Subtracting a filtered band from the input (a split-band
+  de-esser) cut an 8 kHz tone by under 1 dB, because the filter shifts the
+  band's phase. The shelf has no such loss: it reaches most of the cut
+  just above Frequency (about 6 of 8 dB at 8 kHz with 6 kHz) and all of it
+  an octave up.
+- **Three settings.** Frequency (3000 to 10000 Hz, default 6000), Threshold
+  (-60 to 0 dBFS, default -30) and Reduction (0 to 24 dB, default 8). All
+  three keyframe.
+- **Sound panel.** Dialogue clips get Reduce Sibilance: Amount 0 to 10 sets
+  Threshold from -20 to -50 dBFS and Reduction from 0 to 12 dB, at 6 kHz.
+- **Stored** as `de_esser` in the audio effect table, with no schema
+  change. Scripting: `{"type": "deEsser", "frequencyHz", "thresholdDb",
+  "reductionDb"}`, each optional, in all three SDKs.
+- **Open:** listening to only the sibilance (a monitor of the detector).

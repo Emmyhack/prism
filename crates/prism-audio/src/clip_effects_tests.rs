@@ -106,6 +106,12 @@ fn all_three() -> Vec<ClipEffect> {
             harmonics: 3.0,
             reduction_db: 30.0,
         },
+        // Over its threshold on the 5 kHz tone, so its shelf keeps moving.
+        ClipEffect::DeEsser {
+            frequency_hz: 4000.0,
+            threshold_db: -40.0,
+            reduction_db: 10.0,
+        },
     ]
 }
 
@@ -458,4 +464,66 @@ fn automated_hum_harmonics_add_notches() -> Result<(), Box<dyn std::error::Error
     assert!(first > 0.099, "one notch leaves 150 Hz: {first}");
     assert!(last < 0.01, "four notches cut it: {last}");
     Ok(())
+}
+
+fn de_esser(reduction_db: f32) -> ClipEffect {
+    ClipEffect::DeEsser {
+        frequency_hz: 6000.0,
+        threshold_db: -30.0,
+        reduction_db,
+    }
+}
+
+#[test]
+fn the_de_esser_turns_down_loud_sibilance_only() -> Result<(), Box<dyn std::error::Error>> {
+    let change = |effect, signal| change_db(vec![effect], signal, 4_800, false);
+    // Loud tones over the threshold: the shelf cuts most of the 8 dB just
+    // above its frequency and all of it an octave up.
+    let sibilant = change(de_esser(8.0), vec![(8000.0, 0.3)])?;
+    assert!(
+        (-7.0..-5.5).contains(&sibilant),
+        "8 kHz changed {sibilant} dB"
+    );
+    let high = change(de_esser(8.0), vec![(12_000.0, 0.3)])?;
+    assert!((-8.3..-7.3).contains(&high), "12 kHz changed {high} dB");
+    // An equally loud voice below the frequency, or quiet sibilance: untouched.
+    let voice = change(de_esser(8.0), vec![(1000.0, 0.3)])?;
+    assert!(voice.abs() < 0.05, "1 kHz changed {voice} dB");
+    let quiet = change(de_esser(8.0), vec![(8000.0, 0.005)])?;
+    assert!(quiet.abs() < 0.05, "quiet 8 kHz changed {quiet} dB");
+    // With sibilance present, the voice under it stays: only the band moves.
+    let mut sines = Sines(vec![vec![(300.0, 0.3), (8000.0, 0.3)]]);
+    let wet = render(
+        &plan(vec![de_esser(12.0)], 48_000),
+        &mut sines,
+        0,
+        48_000,
+        4_800,
+    )?;
+    let mut voice_only = Sines(vec![vec![(300.0, 0.3)]]);
+    let dry = render(&plan(Vec::new(), 48_000), &mut voice_only, 0, 48_000, 4_800)?;
+    let voice_kept =
+        20.0 * (amplitude_at(&wet[9_600..], 300.0) / amplitude_at(&dry[9_600..], 300.0)).log10();
+    assert!(
+        voice_kept.abs() < 0.5,
+        "300 Hz under sibilance changed {voice_kept} dB"
+    );
+    // No reduction leaves every sample as it was.
+    assert!(change(de_esser(0.0), vec![(8000.0, 0.3)])?.abs() < 1e-5);
+    Ok(())
+}
+
+/// The amplitude of the `frequency` component of the left channel.
+fn amplitude_at(samples: &[f32], frequency: f64) -> f32 {
+    let (mut sine, mut cosine) = (0.0_f64, 0.0_f64);
+    let frames = samples.len() / 2;
+    for (frame, pair) in samples.chunks_exact(2).enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let phase = std::f64::consts::TAU * frequency * frame as f64 / 48_000.0;
+        sine += f64::from(pair[0]) * phase.sin();
+        cosine += f64::from(pair[0]) * phase.cos();
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    let amplitude = (2.0 * sine.hypot(cosine) / frames as f64) as f32;
+    amplitude
 }

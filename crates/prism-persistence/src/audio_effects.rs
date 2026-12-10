@@ -26,6 +26,7 @@ const fn kind_name(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::Compressor { .. } => "compressor",
         AudioEffectKind::NoiseReduction { .. } => "noise_reduction",
         AudioEffectKind::HumRemoval { .. } => "hum_removal",
+        AudioEffectKind::DeEsser { .. } => "de_esser",
     }
 }
 
@@ -114,17 +115,9 @@ mod tests {
     use prism_timeline::RationalTime;
     use rusqlite::Connection;
 
-    #[test]
-    fn audio_effects_round_trip_and_v27_projects_open_without_any()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut project = Project::new("Audio effects");
-        let (media_id, sequence_id, track_id, clip_id) = (
-            MediaAssetId::new(),
-            SequenceId::new(),
-            TrackId::new(),
-            ClipId::new(),
-        );
-        let effects = vec![
+    /// One of each audio effect, one bypassed.
+    fn every_effect() -> Vec<AudioEffect> {
+        vec![
             AudioEffect::new(AudioEffectKind::HighPass { cutoff_hz: 120.5 }),
             AudioEffect {
                 enabled: false,
@@ -148,7 +141,25 @@ mod tests {
                 harmonics: 6.0,
                 reduction_db: 40.0,
             }),
-        ];
+            AudioEffect::new(AudioEffectKind::DeEsser {
+                frequency_hz: 7000.0,
+                threshold_db: -24.0,
+                reduction_db: 10.0,
+            }),
+        ]
+    }
+
+    #[test]
+    fn audio_effects_round_trip_and_v27_projects_open_without_any()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut project = Project::new("Audio effects");
+        let (media_id, sequence_id, track_id, clip_id) = (
+            MediaAssetId::new(),
+            SequenceId::new(),
+            TrackId::new(),
+            ClipId::new(),
+        );
+        let effects = every_effect();
         CommandEngine::execute_transaction(
             &mut project,
             "Setup",

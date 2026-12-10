@@ -56,10 +56,20 @@ pub enum AudioEffectKind {
         /// Cut at the centre of each notch, 0 to 60 dB.
         reduction_db: f32,
     },
+    /// Softens harsh "s" and "sh" sounds: turns down the band above a
+    /// frequency while it is loud (`docs/QUESTIONS.md`, "De-esser").
+    DeEsser {
+        /// Where the sibilant band starts, 3000 to 10000 Hz.
+        frequency_hz: f32,
+        /// Band level above which it is turned down, -60 to 0 dBFS.
+        threshold_db: f32,
+        /// Most the band is turned down, 0 to 24 dB.
+        reduction_db: f32,
+    },
 }
 
 /// The audio effects the browser offers, with their default parameters.
-pub const AUDIO_EFFECTS: [AudioEffectKind; 5] = [
+pub const AUDIO_EFFECTS: [AudioEffectKind; 6] = [
     AudioEffectKind::HighPass { cutoff_hz: 80.0 },
     AudioEffectKind::Equalizer {
         low_db: 0.0,
@@ -80,6 +90,11 @@ pub const AUDIO_EFFECTS: [AudioEffectKind; 5] = [
         harmonics: 4.0,
         reduction_db: 30.0,
     },
+    AudioEffectKind::DeEsser {
+        frequency_hz: 6000.0,
+        threshold_db: -30.0,
+        reduction_db: 8.0,
+    },
 ];
 
 impl AudioEffectKind {
@@ -92,6 +107,7 @@ impl AudioEffectKind {
             Self::Compressor { .. } => "Compressor",
             Self::NoiseReduction { .. } => "Noise Reduction",
             Self::HumRemoval { .. } => "Hum Removal",
+            Self::DeEsser { .. } => "De-esser",
         }
     }
 
@@ -129,6 +145,11 @@ impl AudioEffectKind {
                 ("Harmonics", 1.0, 8.0),
                 ("Reduction (dB)", 0.0, 60.0),
             ],
+            Self::DeEsser { .. } => &[
+                ("Frequency (Hz)", 3000.0, 10000.0),
+                ("Threshold (dB)", -60.0, 0.0),
+                ("Reduction (dB)", 0.0, 24.0),
+            ],
         }
     }
 
@@ -156,6 +177,11 @@ impl AudioEffectKind {
                 harmonics,
                 reduction_db,
             } => vec![frequency_hz, harmonics, reduction_db],
+            Self::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            } => vec![frequency_hz, threshold_db, reduction_db],
         }
     }
 
@@ -187,6 +213,11 @@ impl AudioEffectKind {
                     reduction_db,
                 }
             }
+            (Self::DeEsser { .. }, &[frequency_hz, threshold_db, reduction_db]) => Self::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            },
             _ => return None,
         })
     }

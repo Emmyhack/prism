@@ -1,7 +1,7 @@
 //! The Sound panel's runtime side (`docs/QUESTIONS.md`, "Sound panel"): the
 //! selected audio clip's type, and plain-language controls for that type.
 //! Each control edits the clip's first audio effect of one kind (high-pass,
-//! equalizer, compressor or noise reduction), adding it at the end of the stack when the clip
+//! equalizer, compressor, noise reduction or de-esser), adding it at the end of the stack when the clip
 //! has none, through one Amount from 0 to 10. Every change is one undoable
 //! step and shows in Effect Controls.
 
@@ -22,14 +22,17 @@ pub(super) enum Control {
     Dynamics,
     /// Noise reduction: turns down hiss and room noise.
     Noise,
+    /// De-esser: softens harsh s and sh sounds.
+    Sibilance,
 }
 
 /// Every control, in the order of the panel's values.
-pub(super) const CONTROLS: [Control; 4] = [
+pub(super) const CONTROLS: [Control; 5] = [
     Control::Rumble,
     Control::Clarity,
     Control::Dynamics,
     Control::Noise,
+    Control::Sibilance,
 ];
 
 /// The Amount a control starts at when turned on.
@@ -43,6 +46,7 @@ impl Control {
             Self::Clarity => "clarity",
             Self::Dynamics => "dynamics",
             Self::Noise => "noise",
+            Self::Sibilance => "sibilance",
         }
     }
 
@@ -53,6 +57,7 @@ impl Control {
             Self::Clarity => "Clarity",
             Self::Dynamics => "Even Out Levels",
             Self::Noise => "Reduce Noise",
+            Self::Sibilance => "Reduce Sibilance",
         }
     }
 
@@ -85,6 +90,13 @@ impl Control {
                 reduction_db: 3.0 * amount,
                 sensitivity_db: 6.0,
             },
+            // Acts on quieter sibilance and cuts deeper as it rises: from a
+            // -20 dBFS threshold and no cut to -50 dBFS and 12 dB.
+            Self::Sibilance => AudioEffectKind::DeEsser {
+                frequency_hz: 6000.0,
+                threshold_db: -20.0 - 3.0 * amount,
+                reduction_db: 1.2 * amount,
+            },
         }
     }
 
@@ -101,6 +113,7 @@ impl Control {
             (Self::Noise, AudioEffectKind::NoiseReduction { reduction_db, .. }) => {
                 reduction_db / 3.0
             }
+            (Self::Sibilance, AudioEffectKind::DeEsser { reduction_db, .. }) => reduction_db / 1.2,
             _ => return None,
         };
         Some(amount.clamp(0.0, 10.0))
@@ -331,17 +344,17 @@ mod tests {
             ratio: 4.0,
             makeup_db: 2.0,
         })];
-        assert_eq!(shown(&effects), [-1.0, -1.0, 5.0, -1.0]);
+        assert_eq!(shown(&effects), [-1.0, -1.0, 5.0, -1.0, -1.0]);
         // Rumble is added at the end; the compressor is edited in place.
         let effects = with_control(effects, Control::Rumble, Some(10.0))?;
         let effects = with_control(effects, Control::Dynamics, Some(0.0))?;
         assert_eq!(effects.len(), 2);
         assert_eq!(effects[0].kind, Control::Dynamics.effect(0.0));
-        assert_eq!(shown(&effects), [10.0, -1.0, 0.0, -1.0]);
+        assert_eq!(shown(&effects), [10.0, -1.0, 0.0, -1.0, -1.0]);
         // Off bypasses, and on again keeps its place.
         let effects = with_control(effects, Control::Rumble, None)?;
         assert!(!effects[1].enabled);
-        assert_eq!(shown(&effects), [-1.0, -1.0, 0.0, -1.0]);
+        assert_eq!(shown(&effects), [-1.0, -1.0, 0.0, -1.0, -1.0]);
         let effects = with_control(effects, Control::Rumble, Some(1.0))?;
         assert!(effects[1].enabled);
         assert_eq!(effects.len(), 2);

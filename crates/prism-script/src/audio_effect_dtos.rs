@@ -64,6 +64,31 @@ pub enum AudioEffectKindDto {
         #[serde(default = "default_hum_reduction")]
         reduction_db: f32,
     },
+    /// De-esser: frequency 3000 to 10000 Hz (default 6000), threshold -60
+    /// to 0 dBFS (default -30), reduction 0 to 24 dB (default 8).
+    DeEsser {
+        /// Where the sibilant band starts, in hertz.
+        #[serde(default = "default_de_ess_frequency")]
+        frequency_hz: f32,
+        /// Band level above which it is turned down, in dBFS.
+        #[serde(default = "default_de_ess_threshold")]
+        threshold_db: f32,
+        /// Most the band is turned down, in dB.
+        #[serde(default = "default_de_ess_reduction")]
+        reduction_db: f32,
+    },
+}
+
+const fn default_de_ess_frequency() -> f32 {
+    6000.0
+}
+
+const fn default_de_ess_threshold() -> f32 {
+    -30.0
+}
+
+const fn default_de_ess_reduction() -> f32 {
+    8.0
 }
 
 const fn default_hum_frequency() -> f32 {
@@ -140,6 +165,15 @@ impl From<AudioEffectDto> for AudioEffect {
                 harmonics,
                 reduction_db,
             },
+            AudioEffectKindDto::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            } => AudioEffectKind::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            },
         };
         Self {
             enabled: value.enabled,
@@ -184,6 +218,15 @@ impl From<AudioEffect> for AudioEffectDto {
             } => AudioEffectKindDto::HumRemoval {
                 frequency_hz,
                 harmonics,
+                reduction_db,
+            },
+            AudioEffectKind::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            } => AudioEffectKindDto::DeEsser {
+                frequency_hz,
+                threshold_db,
                 reduction_db,
             },
         };
@@ -238,7 +281,8 @@ mod tests {
                     {"type": "equalizer", "lowDb": 3, "enabled": false},
                     {"type": "compressor", "thresholdDb": -20, "ratio": 4},
                     {"type": "noiseReduction", "sensitivityDb": 3},
-                    {"type": "humRemoval", "frequencyHz": 60}
+                    {"type": "humRemoval", "frequencyHz": 60},
+                    {"type": "deEsser", "thresholdDb": -24}
                 ]}
         }))?;
         let Command::SetClipAudioEffects { effects, .. } = request.into_command()? else {
@@ -270,6 +314,11 @@ mod tests {
                     harmonics: 4.0,
                     reduction_db: 30.0
                 }),
+                AudioEffect::new(AudioEffectKind::DeEsser {
+                    frequency_hz: 6000.0,
+                    threshold_db: -24.0,
+                    reduction_db: 8.0
+                }),
             ]
         );
         let wire = serde_json::to_value(super::AudioEffectDto::from(effects[2]))?;
@@ -286,6 +335,11 @@ mod tests {
         assert_eq!(
             wire,
             serde_json::json!({"enabled": true, "type": "humRemoval", "frequencyHz": 60.0, "harmonics": 4.0, "reductionDb": 30.0})
+        );
+        let wire = serde_json::to_value(super::AudioEffectDto::from(effects[5]))?;
+        assert_eq!(
+            wire,
+            serde_json::json!({"enabled": true, "type": "deEsser", "frequencyHz": 6000.0, "thresholdDb": -24.0, "reductionDb": 8.0})
         );
         Ok(())
     }

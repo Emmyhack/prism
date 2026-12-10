@@ -1,7 +1,8 @@
 //! Audio clip effects in the mix (`docs/QUESTIONS.md`, "Audio clip
 //! effects"): a high-pass filter and a three-band equalizer (RBJ biquads) and
-//! a stereo-linked compressor, noise reduction ([`super::denoise`]) and
-//! hum removal (notches at mains frequency and its harmonics),
+//! a stereo-linked compressor, noise reduction ([`super::denoise`]),
+//! hum removal (notches at mains frequency and its harmonics) and a
+//! de-esser (a high shelf that turns down while the high band is loud),
 //! applied to a clip's source samples before its
 //! gain and fades.
 //!
@@ -79,6 +80,15 @@ pub enum ClipEffect {
         /// Cut at the centre of each notch, in dB.
         reduction_db: f32,
     },
+    /// Turns down the band above a frequency while it is loud: sibilance.
+    DeEsser {
+        /// Where the sibilant band starts, in hertz.
+        frequency_hz: f32,
+        /// Band level above which it is turned down, in dBFS.
+        threshold_db: f32,
+        /// Most the band is turned down, in dB.
+        reduction_db: f32,
+    },
 }
 
 /// Most hum notches; `ranges` in the project caps Harmonics at the same.
@@ -127,6 +137,11 @@ impl ClipEffect {
                 harmonics,
                 reduction_db,
             } => [frequency_hz, harmonics, reduction_db],
+            Self::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            } => [frequency_hz, threshold_db, reduction_db],
         }
     }
 }
@@ -252,10 +267,79 @@ enum Stage {
         envelope: f32,
     },
     Denoise(Denoiser),
+    DeEsser(DeEsser),
 }
 
 const ATTACK: f32 = 0.010;
 const RELEASE: f32 = 0.120;
+/// De-esser timing: sibilants are short, so it acts and lets go quickly.
+const DE_ESS_ATTACK: f32 = 0.001;
+const DE_ESS_RELEASE: f32 = 0.060;
+/// Above the threshold the band rises 1 dB for every 4 dB of input.
+const DE_ESS_SLOPE: f32 = 0.75;
+
+/// A de-esser: a high-pass filter feeds the detector, and a high shelf at
+/// the same frequency turns down by the cut it computes. At no cut the
+/// shelf passes the input through unchanged.
+#[derive(Clone, Debug, PartialEq)]
+struct DeEsser {
+    detector: Biquad,
+    shelf: Biquad,
+    frequency: f32,
+    threshold_db: f32,
+    reduction_db: f32,
+    envelope: f32,
+    /// The cut the shelf's coefficients were made for, in dB.
+    cut_db: f32,
+}
+
+impl DeEsser {
+    fn new([frequency, threshold_db, reduction_db]: [f32; 3]) -> Self {
+        Self {
+            detector: Biquad::new(Coefficients::high_pass(frequency)),
+            shelf: Biquad::new(Coefficients::shelf(frequency, 0.0, true)),
+            frequency,
+            threshold_db,
+            reduction_db,
+            envelope: 0.0,
+            cut_db: 0.0,
+        }
+    }
+
+    fn set(&mut self, [frequency, threshold_db, reduction_db]: [f32; 3]) {
+        self.detector.c = Coefficients::high_pass(frequency);
+        self.shelf.c = Coefficients::shelf(frequency, -self.cut_db, true);
+        self.frequency = frequency;
+        self.threshold_db = threshold_db;
+        self.reduction_db = reduction_db;
+    }
+
+    fn process(&mut self, frame: &mut [f32]) {
+        let mut band = [0.0_f32; 2];
+        for (band, sample) in band.iter_mut().zip(frame.iter()) {
+            *band = *sample;
+        }
+        self.detector.process(&mut band);
+        let level = band
+            .iter()
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        let time = if level > self.envelope {
+            DE_ESS_ATTACK
+        } else {
+            DE_ESS_RELEASE
+        };
+        let coefficient = (-1.0 / (time * RATE)).exp();
+        self.envelope = coefficient * self.envelope + (1.0 - coefficient) * level;
+        let over = 20.0 * self.envelope.max(1e-9).log10() - self.threshold_db;
+        let cut = (over * DE_ESS_SLOPE).clamp(0.0, self.reduction_db);
+        // New coefficients only when the cut moves audibly, or reaches 0.
+        if (cut - self.cut_db).abs() > 0.01 || (cut == 0.0 && self.cut_db != 0.0) {
+            self.cut_db = cut;
+            self.shelf.c = Coefficients::shelf(self.frequency, -cut, true);
+        }
+        self.shelf.process(frame);
+    }
+}
 
 impl Stage {
     fn new(effect: ClipEffect, animated: bool) -> Self {
@@ -308,6 +392,7 @@ impl Stage {
                         .collect(),
                 )
             }
+            ClipEffect::DeEsser { .. } => Self::DeEsser(DeEsser::new(effect.values())),
         }
     }
 
@@ -345,6 +430,7 @@ impl Stage {
                     filter.c = hum_notch(index, values);
                 }
             }
+            (Self::DeEsser(de_esser), ClipEffect::DeEsser { .. }, values) => de_esser.set(values),
             _ => {}
         }
     }
@@ -379,6 +465,7 @@ impl Stage {
                 }
             }
             Self::Denoise(denoiser) => denoiser.process(frame),
+            Self::DeEsser(de_esser) => de_esser.process(frame),
         }
     }
 }
