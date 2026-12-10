@@ -26,6 +26,9 @@ fn detail(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::HumRemoval { .. } => {
             "Audio · notches out 50 or 60 Hz mains hum and its harmonics"
         }
+        AudioEffectKind::DeEsser { .. } => {
+            "Audio · softens sibilance, the harsh s and sh in speech"
+        }
     }
 }
 
@@ -289,11 +292,13 @@ mod tests {
                 "Equalizer",
                 "Compressor",
                 "Noise Reduction",
-                "Hum Removal"
+                "Hum Removal",
+                "De-esser"
             ]
         );
         assert_eq!(names("hum"), ["High-Pass Filter", "Hum Removal"]);
         assert_eq!(names("mains"), ["Hum Removal"]);
+        assert_eq!(names("sibil"), ["De-esser"]);
         assert_eq!(catalog_items("")[0].index, 100);
         assert!(with_setting(AUDIO_EFFECTS[0], 0, 5.0).is_err());
         assert_eq!(

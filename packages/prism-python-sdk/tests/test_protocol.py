@@ -349,12 +349,17 @@ class ProtocolTests(unittest.TestCase):
             AudioEffect("humRemoval", {"frequencyHz": 60}).as_dict(),
             {"type": "humRemoval", "enabled": True, "frequencyHz": 60.0, "harmonics": 4.0, "reductionDb": 30.0},
         )
+        self.assertEqual(
+            AudioEffect("deEsser", {"thresholdDb": -24}).as_dict(),
+            {"type": "deEsser", "enabled": True, "frequencyHz": 6000.0, "thresholdDb": -24.0, "reductionDb": 8.0},
+        )
         for bad in (
             AudioEffect("reverb"),
             AudioEffect("highPass"),
             AudioEffect("compressor", {"thresholdDb": -10, "ratio": 50}),
             AudioEffect("noiseReduction", {"reductionDb": 50}),
             AudioEffect("humRemoval", {"harmonics": 9}),
+            AudioEffect("deEsser", {"frequencyHz": 12000}),
         ):
             with self.assertRaises(ValueError):
                 bad.as_dict()

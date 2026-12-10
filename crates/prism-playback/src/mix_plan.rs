@@ -321,6 +321,15 @@ fn clip_effects(
                 harmonics,
                 reduction_db,
             },
+            AudioEffectKind::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            } => ClipEffect::DeEsser {
+                frequency_hz,
+                threshold_db,
+                reduction_db,
+            },
         });
         for setting in 0..effect.kind.ranges().len() {
             let points: Vec<_> = project
