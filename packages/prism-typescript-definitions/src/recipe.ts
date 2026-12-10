@@ -58,7 +58,14 @@ export interface MediaProbe {
   readonly duration: Rational | null; readonly width: number | null; readonly height: number | null;
   readonly hasVideo: boolean; readonly hasAudio: boolean; readonly channels: number;
 }
-export interface ExportRequest { readonly sequenceId: string; readonly output: string; readonly preset: string; }
+/** Loudness to normalise an export's mix to: "web" (-14 LUFS), "broadcast"
+ * (-23 LUFS), or a custom target (-40 to -5 LUFS, ceiling -12 to 0 dBTP,
+ * default -1). */
+export type LoudnessRequest = "web" | "broadcast" | { readonly lufs: number; readonly truePeakDbtp?: number };
+export interface ExportRequest {
+  readonly sequenceId: string; readonly output: string; readonly preset: string;
+  readonly loudness?: LoudnessRequest;
+}
 
 const MAX_TIMESCALE = 2n ** 32n - 1n;
 
@@ -161,6 +168,26 @@ export function probe(path: string): MediaProbe {
     hasAudio: audio !== undefined,
     channels: audio ? audio.channels ?? 2 : 0,
   };
+}
+
+/** One export for `emit`, with its loudness target checked. */
+export function exportRequest(options: {
+  sequenceId: string; output: string; preset: string; loudness?: LoudnessRequest;
+}): ExportRequest {
+  const { sequenceId, output, preset, loudness } = options;
+  if (loudness === undefined) return { sequenceId, output, preset };
+  if (typeof loudness === "string") {
+    if (loudness !== "web" && loudness !== "broadcast") {
+      throw new RangeError(`unknown loudness target ${JSON.stringify(loudness)}`);
+    }
+    return { sequenceId, output, preset, loudness };
+  }
+  const lufs = loudness.lufs;
+  const truePeakDbtp = loudness.truePeakDbtp ?? -1;
+  if (!(lufs >= -40 && lufs <= -5 && truePeakDbtp >= -12 && truePeakDbtp <= 0)) {
+    throw new RangeError("loudness needs -40 to -5 LUFS and a -12 to 0 dBTP ceiling");
+  }
+  return { sequenceId, output, preset, loudness: { lufs, truePeakDbtp } };
 }
 
 /** Prints the recipe's answer: one transaction and up to eight exports

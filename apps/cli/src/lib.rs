@@ -115,7 +115,13 @@ struct RecipeExportRequest {
     sequence_id: Uuid,
     output: PathBuf,
     preset: String,
+    /// Loudness to normalise the mix to; absent leaves it as mixed.
+    #[serde(default)]
+    loudness: Option<recipe_loudness::RecipeLoudness>,
 }
+
+/// What each recipe export encodes, validated before the transaction.
+type RecipeExportPlan = (ExportPreset, Option<prism_export::LoudnessTarget>);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,7 +157,7 @@ fn recipe_export_runtime(
     exports: &[RecipeExportRequest],
     request: &TransactionRequest,
     permissions: &ScriptPermissionFile,
-) -> Result<Option<(PathBuf, PathBuf, Vec<ExportPreset>)>, CliError> {
+) -> Result<Option<(PathBuf, PathBuf, Vec<RecipeExportPlan>)>, CliError> {
     if exports.is_empty() {
         return Ok(None);
     }
@@ -179,11 +185,18 @@ fn recipe_export_runtime(
     let ffprobe = std::env::var_os("PRISM_FFPROBE")
         .map(PathBuf::from)
         .ok_or_else(|| CliError::Command("PRISM_FFPROBE is not set".to_owned()))?;
-    let presets = exports
+    let plans = exports
         .iter()
-        .map(|export| ExportPreset::parse(&export.preset))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Some((ffmpeg, ffprobe, presets)))
+        .map(|export| {
+            let loudness = export
+                .loudness
+                .as_ref()
+                .map(recipe_loudness::RecipeLoudness::target)
+                .transpose()?;
+            Ok((ExportPreset::parse(&export.preset)?, loudness))
+        })
+        .collect::<Result<Vec<_>, CliError>>()?;
+    Ok(Some((ffmpeg, ffprobe, plans)))
 }
 
 fn read_permissions(path: impl AsRef<Path>) -> Result<ScriptPermissionFile, CliError> {
@@ -509,6 +522,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<CliOutcome, 
 mod edit_commands;
 mod export_commands;
 mod project_commands;
+mod recipe_loudness;
 mod script_commands;
 
 use edit_commands::{

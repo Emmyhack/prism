@@ -591,6 +591,38 @@ pub(super) fn run_recipe(arguments: &[OsString]) -> Result<CliOutcome, CliError>
     )
 }
 
+/// Runs a recipe's exports in order, each with its validated preset and
+/// loudness target.
+fn run_recipe_exports(
+    (ffmpeg, ffprobe): (PathBuf, PathBuf),
+    project: &Project,
+    exports: Vec<super::RecipeExportRequest>,
+    plans: Vec<super::RecipeExportPlan>,
+) -> Result<CliOutcome, CliError> {
+    let exporter = BasicMp4Exporter::new(ffmpeg, ffprobe);
+    let mut reports = Vec::with_capacity(exports.len());
+    for (export, (preset, loudness)) in exports.into_iter().zip(plans) {
+        let options = prism_export::SequenceExportOptions {
+            loudness,
+            ..prism_export::SequenceExportOptions::default()
+        };
+        let done = exporter.export_sequence_with_options(
+            project,
+            SequenceId::from_uuid(export.sequence_id),
+            &SequenceMp4ExportRequest::from_preset(preset, export.output),
+            options,
+            None,
+            |_| {},
+        )?;
+        reports.push(done.report);
+    }
+    Ok(if reports.len() == 1 {
+        CliOutcome::Exported(reports.remove(0))
+    } else {
+        CliOutcome::ExportedMany(reports)
+    })
+}
+
 pub(super) fn execute_recipe_plan(
     project_path: &Path,
     plan: &RecipeExecutionPlan,
@@ -669,21 +701,8 @@ pub(super) fn execute_recipe_plan(
         if !execution.dry_run {
             save_atomic(&project, project_path)?;
         }
-        if let Some((ffmpeg, ffprobe, presets)) = export_runtime {
-            let exporter = BasicMp4Exporter::new(ffmpeg, ffprobe);
-            let mut reports = Vec::with_capacity(exports.len());
-            for (export, preset) in exports.into_iter().zip(presets) {
-                reports.push(exporter.export_sequence(
-                    &project,
-                    SequenceId::from_uuid(export.sequence_id),
-                    &SequenceMp4ExportRequest::from_preset(preset, export.output),
-                )?);
-            }
-            return Ok(if reports.len() == 1 {
-                CliOutcome::Exported(reports.remove(0))
-            } else {
-                CliOutcome::ExportedMany(reports)
-            });
+        if let Some((ffmpeg, ffprobe, plans)) = export_runtime {
+            return run_recipe_exports((ffmpeg, ffprobe), &project, exports, plans);
         }
         Ok(CliOutcome::ScriptTransaction {
             path: project_path.to_path_buf(),

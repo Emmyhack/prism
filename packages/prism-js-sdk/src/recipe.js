@@ -116,6 +116,26 @@ export function probe(path) {
   };
 }
 
+/** One export for `emit`. `loudness` normalises the mix: "web" (-14 LUFS),
+ * "broadcast" (-23 LUFS), or { lufs: -40 to -5, truePeakDbtp: -12 to 0
+ * (default -1) }. */
+export function exportRequest({ sequenceId, output, preset, loudness = null }) {
+  const request = { sequenceId, output, preset };
+  if (loudness === null) return request;
+  if (typeof loudness === "string") {
+    if (loudness !== "web" && loudness !== "broadcast") {
+      throw new RangeError(`unknown loudness target ${JSON.stringify(loudness)}`);
+    }
+    return { ...request, loudness };
+  }
+  const lufs = Number(loudness.lufs);
+  const truePeakDbtp = Number(loudness.truePeakDbtp ?? -1);
+  if (!(lufs >= -40 && lufs <= -5 && truePeakDbtp >= -12 && truePeakDbtp <= 0)) {
+    throw new RangeError("loudness needs -40 to -5 LUFS and a -12 to 0 dBTP ceiling");
+  }
+  return { ...request, loudness: { lufs, truePeakDbtp } };
+}
+
 /** Prints the recipe's answer: one transaction and up to eight exports
  * (`exportRequest` for one, `exportRequests` for several, run in order). */
 export function emit({ operations, label, exportRequest = null, exportRequests = [], dryRun = false }) {

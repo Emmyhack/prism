@@ -1834,8 +1834,9 @@ Resolved 2026-12-10; the user chose loudness matching next:
   capped export's decoded true peak sits at its ceiling).
 - **Silent or audio-free sequences** are left alone.
 - **Open:** custom targets in Studio (the export API takes any target
-  from -40 to -5 LUFS with a ceiling from -12 to 0 dBTP), true peak in the
-  Mixer's live meter, and loudness targets in script exports.
+  from -40 to -5 LUFS with a ceiling from -12 to 0 dBTP) and true peak in
+  the Mixer's live meter. Script exports take loudness targets: see
+  "Loudness in scripts".
 
 ## Mixer loudness meter
 
@@ -1891,3 +1892,23 @@ Resolved 2026-12-10; the user chose a de-esser next:
   change. Scripting: `{"type": "deEsser", "frequencyHz", "thresholdDb",
   "reductionDb"}`, each optional, in all three SDKs.
 - **Open:** listening to only the sibilance (a monitor of the detector).
+
+## Loudness in scripts
+
+Resolved 2026-12-10; the user chose loudness targets for script exports
+next:
+
+- **On each recipe export.** An export in a recipe's answer may carry
+  `loudness`: `"web"` (-14 LUFS), `"broadcast"` (-23 LUFS), or a custom
+  `{"lufs": -40 to -5, "truePeakDbtp": -12 to 0}` (ceiling default -1). The
+  CLI exports that sequence with the same normalisation as Studio's Export
+  panel: one gain for the whole mix, never past the true-peak ceiling.
+- **Checked first.** Like presets, every target is validated before the
+  recipe's transaction applies, so a bad target changes nothing.
+- **SDK helpers.** Python `export_request`, JavaScript and TypeScript
+  `exportRequest` build an export and check its target; TypeScript types it
+  as `LoudnessRequest`.
+- **Podcast Cleanup** gains `normaliseExport` (default off): its export is
+  normalised to its `targetLufs`, the level it already sets each speaker
+  to. Tested on real media: an export at -20 LUFS decodes within 0.5 LU.
+- **Open:** loudness for the single-sequence CLI `export` command.

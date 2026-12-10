@@ -15,7 +15,9 @@ Tightens a recorded conversation in an existing project:
 Silence detection uses FFmpeg's `silencedetect` at `thresholdDb` (default
 -40 dB); only silences of at least `minSilence` seconds (default 1) count.
 Everything happens in one undoable transaction. If `output` is set, the
-cleaned sequence is also exported with `preset` (default `youtube-1080p`).
+cleaned sequence is also exported with `preset` (default `youtube-1080p`);
+with `normaliseExport` set to `true` the exported mix is turned up or down as
+a whole to `targetLufs`, never past a -1 dBTP true peak.
 It needs every clip at normal speed and refuses a sequence with re-timed clips.
 
 Permissions: `project.read`, `project.write`, `media.read`, `export.create`.

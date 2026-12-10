@@ -92,6 +92,27 @@ def probe(path: str | Path) -> dict[str, Any]:
     }
 
 
+def export_request(sequence_id: str, output: str, preset: str,
+                   loudness: str | dict[str, float] | None = None) -> dict[str, Any]:
+    """One export for ``emit``. ``loudness`` normalises the mix: ``"web"``
+    (-14 LUFS), ``"broadcast"`` (-23 LUFS), or ``{"lufs": -40 to -5,
+    "truePeakDbtp": -12 to 0 (default -1)}``."""
+    request: dict[str, Any] = {"sequenceId": sequence_id, "output": output, "preset": preset}
+    if loudness is None:
+        return request
+    if isinstance(loudness, str):
+        if loudness not in ("web", "broadcast"):
+            raise ValueError(f"unknown loudness target {loudness!r}")
+        request["loudness"] = loudness
+        return request
+    lufs = float(loudness["lufs"])
+    ceiling = float(loudness.get("truePeakDbtp", -1.0))
+    if not (-40.0 <= lufs <= -5.0 and -12.0 <= ceiling <= 0.0):
+        raise ValueError("loudness needs -40 to -5 LUFS and a -12 to 0 dBTP ceiling")
+    request["loudness"] = {"lufs": lufs, "truePeakDbtp": ceiling}
+    return request
+
+
 def emit(operations: list[dict[str, Any]], label: str, export: dict[str, Any] | None = None,
          dry_run: bool = False, exports: list[dict[str, Any]] | None = None) -> None:
     """Prints the recipe's answer: one transaction and up to eight exports

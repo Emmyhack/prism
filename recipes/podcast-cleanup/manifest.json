@@ -18,6 +18,7 @@
     "fadeSeconds": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.02 },
     "level": { "type": "boolean", "minimum": null, "maximum": null, "default": true },
     "targetLufs": { "type": "number", "minimum": -40, "maximum": -5, "default": -16 },
+    "normaliseExport": { "type": "boolean", "minimum": null, "maximum": null, "default": false },
     "output": { "type": "string", "minimum": null, "maximum": null, "default": "" },
     "preset": { "type": "string", "minimum": null, "maximum": null, "default": "youtube-1080p" }
   }
