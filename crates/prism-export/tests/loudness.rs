@@ -23,6 +23,11 @@ const SECONDS: i64 = 4;
 /// Writes a grey clip with `FFmpeg`'s 1 kHz sine (1/8) at a fifth: a quiet
 /// tone, about -38 LUFS once the centre pan law has applied.
 fn make_fixture(ffmpeg: &Path, output: &Path) -> TestResult {
+    make_fixture_with(ffmpeg, output, "volume=0.2")
+}
+
+/// The tone through `filter` (before the stereo upmix).
+fn make_fixture_with(ffmpeg: &Path, output: &Path, filter: &str) -> TestResult {
     let length = SECONDS.to_string();
     let status = Process::new(ffmpeg)
         .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
@@ -30,7 +35,7 @@ fn make_fixture(ffmpeg: &Path, output: &Path) -> TestResult {
         .args(["-f", "lavfi", "-i"])
         .arg(format!("sine=f=1000:d={length}:r=48000"))
         .arg("-filter_complex")
-        .arg("[1]volume=0.2,aformat=channel_layouts=stereo[a]")
+        .arg(format!("[1]{filter},aformat=channel_layouts=stereo[a]"))
         .args([
             "-map",
             "0",
@@ -97,6 +102,17 @@ fn export(
     target: LoudnessTarget,
     output: &Path,
 ) -> TestResult<(SequenceExport, f64, f32)> {
+    export_with(tools, project, sequence_id, (target, false), output)
+}
+
+/// [`export`] with the limiter on or off.
+fn export_with(
+    tools: (&PathBuf, &PathBuf),
+    project: &Project,
+    sequence_id: SequenceId,
+    (target, limiter): (LoudnessTarget, bool),
+    output: &Path,
+) -> TestResult<(SequenceExport, f64, f32)> {
     let export = BasicMp4Exporter::new(tools.0, tools.1).export_sequence_with_options(
         project,
         sequence_id,
@@ -111,6 +127,7 @@ fn export(
         SequenceExportOptions {
             loudness: Some(target),
             loudness_report: true,
+            limiter,
             ..SequenceExportOptions::default()
         },
         None,
@@ -159,6 +176,7 @@ fn exports_reach_the_loudness_target_within_the_peak_ceiling() -> TestResult {
         &project,
         sequence_id,
         LoudnessTarget::WEB,
+        false,
         None,
     )?
     .ok_or("the tone is silent")?;
@@ -202,6 +220,57 @@ fn exports_reach_the_loudness_target_within_the_peak_ceiling() -> TestResult {
     assert!(text.contains("ceiling held the gain back"), "{text}");
     assert!((peak + 6.0).abs() < 0.3, "true peak {peak} dBTP");
     assert!(lufs < -6.0, "held below the target at {lufs} LUFS");
+    fs::remove_dir_all(&directory)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn the_limiter_reaches_the_target_past_the_ceiling() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let directory = std::env::temp_dir().join(format!("prism-limiter-{}", Uuid::new_v4()));
+    fs::create_dir(&directory)?;
+    // A quiet tone with a burst 24 dB louder for one audio frame (about
+    // 20 ms) every second: its
+    // peaks sit far above its loudness, so the ceiling would hold a Web
+    // export back by several dB.
+    let fixture = directory.join("bursts.mov");
+    make_fixture_with(
+        &ffmpeg,
+        &fixture,
+        "volume=0.4,volume='if(lt(mod(t,1),0.01),16,1)':eval=frame",
+    )?;
+    let (project, sequence_id, _, _) = project(&fixture)?;
+    let tools = (&ffmpeg, &ffprobe);
+    let output = directory.join("held.mp4");
+    let (held, held_lufs, _) = export(tools, &project, sequence_id, LoudnessTarget::WEB, &output)?;
+    let held_report = held.loudness.ok_or("no loudness report")?;
+    assert!(held_report.peak_limited, "{held_report:?}");
+    assert!(held_lufs < -16.0, "held back at {held_lufs} LUFS");
+    fs::remove_file(held.loudness_report.ok_or("no report file")?)?;
+
+    let output = directory.join("limited.mp4");
+    let (limited, lufs, peak) = export_with(
+        tools,
+        &project,
+        sequence_id,
+        (LoudnessTarget::WEB, true),
+        &output,
+    )?;
+    let report = limited.loudness.ok_or("no loudness report")?;
+    assert!(!report.peak_limited, "{report:?}");
+    assert!(report.limiting_db > 2.0, "{report:?}");
+    assert!((report.output_lufs() + 14.0).abs() < 0.3, "{report:?}");
+    // Decoded: at the target, peaks at the ceiling (AAC adds a little).
+    assert!((lufs + 14.0).abs() < 0.5, "exported at {lufs} LUFS");
+    assert!(peak < -0.7, "true peak {peak} dBTP");
+    let text = fs::read_to_string(limited.loudness_report.ok_or("no report file")?)?;
+    assert!(
+        text.contains("Limiter: peaks turned down by up to"),
+        "{text}"
+    );
     fs::remove_dir_all(&directory)?;
     Ok(())
 }

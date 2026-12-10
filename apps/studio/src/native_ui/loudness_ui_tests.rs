@@ -14,6 +14,8 @@ const QUIET: LoudnessReport = LoudnessReport {
     gain_db: 10.0,
     peak_limited: false,
     loudness_range_lu: 4.0,
+    limiting_db: 0.0,
+    limiter_loss_lu: 0.0,
 };
 
 pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
@@ -108,6 +110,14 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     );
     ui.invoke_command_invoked("export.loudness_3".into());
     assert_eq!(chosen_target(ui), Some(custom));
+    // The limiter toggles and, like a new level, forgets the measurement.
+    finish(Ok(Some(QUIET)));
+    assert!(!ui.export_loudness_limiter());
+    ui.invoke_command_invoked("export.loudness_limiter".into());
+    assert!(ui.export_loudness_limiter());
+    assert!(ui.get_export_loudness_text().is_empty());
+    ui.invoke_command_invoked("export.loudness_limiter".into());
+    assert!(!ui.export_loudness_limiter());
     ui.set_export_loudness_custom(DEFAULT_CUSTOM);
     ui.invoke_command_invoked("export.loudness_0".into());
     assert!(target_label(ui).is_none());
@@ -131,6 +141,8 @@ fn the_panel_explains_the_gain() {
         gain_db: 5.0,
         peak_limited: true,
         loudness_range_lu: 7.5,
+        limiting_db: 0.0,
+        limiter_loss_lu: 0.0,
     };
     assert_eq!(
         describe(Some(limited), LoudnessTarget::WEB),
@@ -143,14 +155,30 @@ fn the_panel_explains_the_gain() {
         gain_db: -13.0,
         peak_limited: false,
         loudness_range_lu: 0.0,
+        limiting_db: 0.0,
+        limiter_loss_lu: 0.0,
     };
     assert!(describe(Some(loud), LoudnessTarget::BROADCAST).contains("turns it down 13.0 dB"));
+    // With the limiter the full gain goes ahead and the peaks are limited.
+    let with_limiter = LoudnessReport {
+        gain_db: 16.0,
+        peak_limited: false,
+        limiting_db: 11.0,
+        ..limited
+    };
+    assert_eq!(
+        describe(Some(with_limiter), LoudnessTarget::WEB),
+        "Measured -30.0 LUFS, true peak -6.0 dBTP, range 7.5 LU; export turns it up 16.0 dB to -14.0 LUFS; \
+         the limiter turns peaks down by up to 11.0 dB"
+    );
     let silent = LoudnessReport {
         measured_lufs: f64::NEG_INFINITY,
         true_peak_dbtp: f32::NEG_INFINITY,
         gain_db: 0.0,
         peak_limited: false,
         loudness_range_lu: 0.0,
+        limiting_db: 0.0,
+        limiter_loss_lu: 0.0,
     };
     assert_eq!(
         describe(Some(silent), LoudnessTarget::WEB),

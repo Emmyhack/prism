@@ -570,7 +570,7 @@ impl BasicMp4Exporter {
             cancellation,
         )?;
         let loudness = match (options.loudness, &mix_audio) {
-            (Some(target), Some(mix)) => Some(mix.normalise(target)?),
+            (Some(target), Some(mix)) => Some(mix.normalise(target, options.limiter)?),
             _ => None,
         };
         let arguments = build_arguments(

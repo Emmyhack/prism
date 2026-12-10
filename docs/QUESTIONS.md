@@ -2003,3 +2003,35 @@ Resolved 2026-12-10; the user chose a loudness report for exports next:
   a report file already there, the run changes nothing. Podcast Cleanup
   gains a `loudnessReport` input (with `normaliseExport`); tested on real
   media, its report names the export and the -20 LUFS target.
+
+## Limiter on export
+
+Resolved 2026-12-10; the user chose a limiter for loudness normalisation
+next:
+
+- **Optional, off by default.** Studio's Export panel has "Limit peaks to
+  reach the target" under the loudness target (remembered with the project
+  view); the CLI's `export-sequence` takes `--limit` (with `--loudness`).
+  Without it, normalising is one gain as before.
+- **What it does.** When the true-peak ceiling would hold the gain back,
+  export applies the full gain and a true-peak limiter turns the brief
+  peaks down instead. The limiter looks 2 ms ahead (the gain falls before
+  each peak), finds peaks between samples with the same 4x oversampling as
+  the meter, turns both channels down together, and recovers over about
+  80 ms. It keeps 0.1 dB under the ceiling for its own smoothing.
+- **At most 12 dB of limiting.** A mix that would need more is held back
+  by the ceiling as without the limiter (the report says so).
+- **Still reaches the target.** Limiting peaks also lowers the loudness a
+  little, so export tries the gain, measures the limited result and
+  corrects (up to four trial passes over the rendered mix, before
+  encoding) until it is within 0.05 LU of the target.
+- **Reported.** The Measure result says how far the limiter will turn
+  peaks down; the CLI summary notes `(peaks limited by up to … dB)`; the
+  loudness report adds a "Limiter:" line and the result's measured
+  loudness.
+- Tested: the limiter holds a +3.9 dB burst under -1 dBTP, leaves quieter
+  audio untouched and gives the same output however input is split; the
+  plan's limits; and a real `FFmpeg` export of a tone with 24 dB bursts,
+  which a Web export without the limiter holds below -16 LUFS, reaching
+  -14 within 0.5 LU with its decoded true peak under -0.7 dBTP.
+- **Open:** the limiter for recipe exports (`exports` with `loudness`).

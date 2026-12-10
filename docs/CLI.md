@@ -366,14 +366,17 @@ with a named preset, optionally normalised to a loudness target: `web`
 cargo run -p prism-cli -- export-sequence \
   --project ./edit.prism \
   --sequence 11111111-1111-4111-8111-111111111111 \
-  --preset youtube-1080p --loudness -16 --true-peak -1.5 --loudness-report \
+  --preset youtube-1080p --loudness -16 --true-peak -1.5 --limit --loudness-report \
   --output ./episode.mp4 \
   --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
 ```
 
 With `--loudness` it prints a second line, for example `Loudness: measured
 -23.4 LUFS, true peak -6.1 dBTP, range 5.2 LU; gain +7.4 dB to -16.0 LUFS`,
-noting when the true-peak ceiling held the gain back. `--loudness-report`
+noting when the true-peak ceiling held the gain back. `--limit` (it needs `--loudness`) lets a true-peak
+limiter turn brief peaks down, up to 12 dB, so a peaky mix reaches the target
+instead of the ceiling holding it back; the summary then notes `(peaks limited
+by up to … dB)`. `--loudness-report`
 (it needs `--loudness`) also writes `episode.loudness.txt` beside the video:
 the target, the measured loudness, true peak and range, the gain and the
 result. Like caption sidecars it never replaces a file; an existing report

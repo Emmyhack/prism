@@ -62,6 +62,28 @@ fn custom_values(arguments: &str) -> Option<LoudnessTarget> {
     (values.next().is_none() && target.is_valid()).then_some(target)
 }
 
+/// Stores the Export panel's loudness settings in the project view.
+pub(super) fn capture_view(ui: &PrismStudio, view: &mut crate::view_preferences::ViewPreferences) {
+    let custom = ui.export_loudness_custom();
+    view.export_loudness = ui.get_export_loudness_index();
+    view.custom_lufs = custom.lufs;
+    view.custom_true_peak_dbtp = custom.true_peak_ceiling_dbtp;
+    view.loudness_report = ui.export_loudness_report();
+    view.loudness_limiter = ui.export_loudness_limiter();
+}
+
+/// Restores the Export panel's loudness settings from the project view.
+pub(super) fn apply_view(ui: &PrismStudio, view: &crate::view_preferences::ViewPreferences) {
+    ui.set_export_loudness_index(view.export_loudness);
+    ui.set_export_loudness_custom(LoudnessTarget {
+        lufs: view.custom_lufs,
+        true_peak_ceiling_dbtp: view.custom_true_peak_dbtp,
+    });
+    ui.set_export_loudness_text("".into());
+    ui.set_export_loudness_report(view.loudness_report);
+    ui.set_export_loudness_limiter(view.loudness_limiter);
+}
+
 /// What the panel says while a measurement runs.
 pub(super) const MEASURING: &str = "Measuring the mix…";
 
@@ -121,8 +143,16 @@ pub(super) fn describe(report: Option<LoudnessReport>, target: LoudnessTarget) -
     } else {
         format!(" to {:.1} LUFS", report.output_lufs())
     };
+    let limited = if report.limiting_db >= 0.05 {
+        format!(
+            "; the limiter turns peaks down by up to {:.1} dB",
+            report.limiting_db
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "Measured {:.1} LUFS, true peak {:.1} dBTP, range {:.1} LU; {change}{held}",
+        "Measured {:.1} LUFS, true peak {:.1} dBTP, range {:.1} LU; {change}{held}{limited}",
         report.measured_lufs, report.true_peak_dbtp, report.loudness_range_lu
     )
 }
@@ -137,6 +167,13 @@ impl NativeExportRuntime {
                 return Ok(());
             }
             return self.start_loudness(ui);
+        }
+        if command == "export.loudness_limiter" {
+            // The plan changes, so any measurement is out of date.
+            *self.loudness_job.borrow_mut() = None;
+            ui.set_export_loudness_limiter(!ui.export_loudness_limiter());
+            ui.set_export_loudness_text("".into());
+            return Ok(());
         }
         if let Some(arguments) = command.strip_prefix("export.loudness_custom ") {
             let target = custom_values(arguments)
@@ -159,6 +196,7 @@ impl NativeExportRuntime {
 
     fn start_loudness(&self, ui: &PrismStudio) -> Result<(), String> {
         let target = chosen_target(ui).ok_or("Choose a loudness target first")?;
+        let limiter = ui.export_loudness_limiter();
         let (project, sequence) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -181,6 +219,7 @@ impl NativeExportRuntime {
                     &project,
                     sequence,
                     target,
+                    limiter,
                     Some(&worker_cancellation),
                 );
                 let _ = sender.send(result);

@@ -8,7 +8,7 @@ use super::{
     BasicMp4Exporter, CaptionExport, ExportCancellation, ExportError, ExportReport,
     SequenceMp4ExportRequest,
 };
-use prism_audio::LoudnessMeter;
+use prism_audio::{LoudnessMeter, TruePeakLimiter};
 use prism_core::SequenceId;
 use prism_project::Project;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -59,24 +59,43 @@ pub struct LoudnessReport {
     pub peak_limited: bool,
     /// Loudness range in LU (EBU Tech 3342); the gain does not change it.
     pub loudness_range_lu: f64,
+    /// Deepest gain reduction the true-peak limiter applies, in dB; 0
+    /// without the limiter or when nothing passes the ceiling.
+    pub limiting_db: f32,
+    /// How much the limiting lowered integrated loudness, in LU, as
+    /// measured after it (0 before export or without limiting).
+    pub limiter_loss_lu: f64,
 }
+
+/// The most the limiter may turn peaks down; a mix needing more is held
+/// back by the ceiling like one without the limiter.
+pub const MAX_LIMITING_DB: f32 = 12.0;
 
 impl LoudnessReport {
     /// The report for what `meter` measured: the gain that reaches
     /// `target` without passing its ceiling.
-    fn measured(meter: &LoudnessMeter, target: LoudnessTarget) -> Self {
+    fn measured(meter: &LoudnessMeter, target: LoudnessTarget, limiter: bool) -> Self {
         Self::plan(
             meter.integrated().lufs,
             meter.true_peak(),
             meter.loudness_range(),
             target,
+            limiter,
         )
     }
 
     /// The report for a mix measuring `lufs` with true peak `peak`
-    /// (linear) and loudness range `loudness_range_lu`.
+    /// (linear) and loudness range `loudness_range_lu`. With `limiter`,
+    /// peaks may pass the ceiling by up to [`MAX_LIMITING_DB`] before the
+    /// limiter turns them down.
     #[allow(clippy::cast_possible_truncation)]
-    fn plan(lufs: f64, peak: f32, loudness_range_lu: f64, target: LoudnessTarget) -> Self {
+    fn plan(
+        lufs: f64,
+        peak: f32,
+        loudness_range_lu: f64,
+        target: LoudnessTarget,
+        limiter: bool,
+    ) -> Self {
         let true_peak_dbtp = if peak > 0.0 {
             20.0 * peak.log10()
         } else {
@@ -89,23 +108,44 @@ impl LoudnessReport {
                 gain_db: 0.0,
                 peak_limited: false,
                 loudness_range_lu,
+                limiting_db: 0.0,
+                limiter_loss_lu: 0.0,
             };
         }
         let wanted = (f64::from(target.lufs) - lufs) as f32;
         let room = target.true_peak_ceiling_dbtp - true_peak_dbtp;
+        let allowed = if limiter {
+            room + MAX_LIMITING_DB
+        } else {
+            room
+        };
+        let gain_db = wanted.min(allowed);
         Self {
             measured_lufs: lufs,
             true_peak_dbtp,
-            gain_db: wanted.min(room),
-            peak_limited: wanted > room,
+            gain_db,
+            peak_limited: wanted > allowed,
             loudness_range_lu,
+            limiting_db: (gain_db - room).max(0.0),
+            limiter_loss_lu: 0.0,
         }
     }
 
-    /// Loudness after the gain.
+    /// Loudness after the gain (and the limiter).
     #[must_use]
     pub fn output_lufs(self) -> f64 {
-        self.measured_lufs + f64::from(self.gain_db)
+        self.measured_lufs + f64::from(self.gain_db) - self.limiter_loss_lu
+    }
+
+    /// True peak after the gain: at most the ceiling once limited.
+    #[must_use]
+    pub fn output_true_peak_dbtp(self, target: LoudnessTarget) -> f32 {
+        let raised = self.true_peak_dbtp + self.gain_db;
+        if self.limiting_db > 0.0 {
+            raised.min(target.true_peak_ceiling_dbtp)
+        } else {
+            raised
+        }
     }
 }
 
@@ -119,6 +159,10 @@ pub struct SequenceExportOptions {
     /// Write a loudness report beside the output (see
     /// [`loudness_report_path`]) when the mix is normalised.
     pub loudness_report: bool,
+    /// Let a true-peak limiter turn peaks down (up to [`MAX_LIMITING_DB`])
+    /// so the mix reaches the target instead of the ceiling holding the
+    /// gain back.
+    pub limiter: bool,
 }
 
 /// A finished sequence export.
@@ -155,7 +199,7 @@ pub fn loudness_report_text(file: &str, target: LoudnessTarget, report: Loudness
         format!(
             "{:.1} LUFS integrated, true peak {:.1} dBTP",
             report.output_lufs(),
-            report.true_peak_dbtp + report.gain_db
+            report.output_true_peak_dbtp(target)
         )
     } else {
         "silent; left as it is".to_owned()
@@ -168,6 +212,14 @@ pub fn loudness_report_text(file: &str, target: LoudnessTarget, report: Loudness
     } else {
         String::new()
     };
+    let limited = if report.limiting_db >= 0.05 {
+        format!(
+            "Limiter: peaks turned down by up to {:.1} dB to keep under the ceiling.\n",
+            report.limiting_db
+        )
+    } else {
+        String::new()
+    };
     format!(
         "Loudness report\n\
          File: {file}\n\
@@ -175,6 +227,7 @@ pub fn loudness_report_text(file: &str, target: LoudnessTarget, report: Loudness
          Measured: {measured}\n\
          Gain applied: {:+.1} dB\n\
          Result: {result}\n\
+         {limited}\
          {held}\
          Measured to ITU-R BS.1770 / EBU R128 (true peak 4x oversampled, loudness range EBU Tech 3342) on the mix before encoding.\n",
         target.lufs, target.true_peak_ceiling_dbtp, report.gain_db
@@ -227,8 +280,14 @@ pub(super) fn write_report(
 }
 
 impl MixAudioFile {
-    /// Measures the rendered mix and scales it in place to `target`.
-    pub(super) fn normalise(&self, target: LoudnessTarget) -> Result<LoudnessReport, ExportError> {
+    /// Measures the rendered mix and scales it in place to `target`; with
+    /// `limiter`, peaks over the ceiling are limited instead of holding the
+    /// gain back (see [`SequenceExportOptions::limiter`]).
+    pub(super) fn normalise(
+        &self,
+        target: LoudnessTarget,
+        limiter: bool,
+    ) -> Result<LoudnessReport, ExportError> {
         let mut file = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -245,8 +304,15 @@ impl MixAudioFile {
                 .push(&samples)
                 .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
         }
-        let report = LoudnessReport::measured(&meter, target);
+        let mut report = LoudnessReport::measured(&meter, target, limiter);
         if report.gain_db.abs() < 0.001 {
+            return Ok(report);
+        }
+        if report.limiting_db > 0.0 {
+            report.gain_db = limited_gain(&mut file, &report, target)?;
+            let (lufs, reduction) = limit_pass(&mut file, report.gain_db, target, true)?;
+            report.limiting_db = reduction;
+            report.limiter_loss_lu = report.measured_lufs + f64::from(report.gain_db) - lufs;
             return Ok(report);
         }
         let gain = 10.0_f32.powf(report.gain_db / 20.0);
@@ -267,6 +333,95 @@ impl MixAudioFile {
         file.flush()?;
         Ok(report)
     }
+}
+
+/// Trial passes [`limited_gain`] may make.
+const LIMITER_TRIALS: usize = 4;
+
+/// The gain that, after limiting, reaches the target: limiting turns
+/// loudness down as well as peaks, so trial passes measure the result and
+/// correct the gain (by the secant through the last two trials), within
+/// [`MAX_LIMITING_DB`] of the ceiling's limit.
+fn limited_gain(
+    file: &mut std::fs::File,
+    report: &LoudnessReport,
+    target: LoudnessTarget,
+) -> Result<f32, ExportError> {
+    let room = target.true_peak_ceiling_dbtp - report.true_peak_dbtp;
+    let mut gain = report.gain_db;
+    let mut previous: Option<(f32, f64)> = None;
+    for _ in 0..LIMITER_TRIALS {
+        let (lufs, _) = limit_pass(file, gain, target, false)?;
+        let shortfall = f64::from(target.lufs) - lufs;
+        if shortfall.abs() < 0.05 || !lufs.is_finite() {
+            break;
+        }
+        // How much louder the result gets per dB of gain: 1 unlimited,
+        // less as the limiter takes more.
+        let slope = previous
+            .map(|(was_gain, was_lufs)| (lufs - was_lufs) / f64::from(gain - was_gain))
+            .filter(|slope| slope.is_finite() && *slope > 0.1)
+            .map_or(1.0, |slope| slope.min(1.0));
+        previous = Some((gain, lufs));
+        #[allow(clippy::cast_possible_truncation)]
+        let next = (f64::from(gain) + shortfall / slope) as f32;
+        let next = next.clamp(room.min(gain), room + MAX_LIMITING_DB);
+        if (next - gain).abs() < 0.01 {
+            break;
+        }
+        gain = next;
+    }
+    Ok(gain)
+}
+
+/// Runs the whole mix through `gain_db` and the true-peak limiter,
+/// writing the result in place when `write`; returns the result's
+/// integrated loudness and the deepest reduction in dB.
+fn limit_pass(
+    file: &mut std::fs::File,
+    gain_db: f32,
+    target: LoudnessTarget,
+    write: bool,
+) -> Result<(f64, f32), ExportError> {
+    let gain = 10.0_f32.powf(gain_db / 20.0);
+    let mut limiter = TruePeakLimiter::new(target.true_peak_ceiling_dbtp);
+    let mut meter = LoudnessMeter::default();
+    let mut bytes = vec![0_u8; BUFFER_SAMPLES * 4];
+    let mut samples = Vec::with_capacity(BUFFER_SAMPLES);
+    let mut processed = Vec::with_capacity(BUFFER_SAMPLES + 2 * TruePeakLimiter::LATENCY);
+    let mut out = Vec::with_capacity(processed.capacity() * 4);
+    // Output lags input, so writes stay behind reads.
+    let (mut read_at, mut write_at) = (0_u64, 0_u64);
+    let mut finished = false;
+    while !finished {
+        file.seek(SeekFrom::Start(read_at))?;
+        let read = read_samples(file, &mut bytes, &mut samples)?;
+        read_at += u64::try_from(read).map_err(|_| ExportError::InvalidRange)?;
+        processed.clear();
+        if read == 0 {
+            limiter.finish(&mut processed);
+            finished = true;
+        } else {
+            for sample in &mut samples {
+                *sample *= gain;
+            }
+            limiter.process(&samples, &mut processed);
+        }
+        meter
+            .push(&processed)
+            .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
+        if write && !processed.is_empty() {
+            out.clear();
+            out.extend(processed.iter().flat_map(|sample| sample.to_le_bytes()));
+            file.seek(SeekFrom::Start(write_at))?;
+            file.write_all(&out)?;
+            write_at += u64::try_from(out.len()).map_err(|_| ExportError::InvalidRange)?;
+        }
+    }
+    if write {
+        file.flush()?;
+    }
+    Ok((meter.integrated().lufs, limiter.max_reduction_db()))
 }
 
 /// Fills `samples` from the next bytes of `file`; returns the bytes read,
@@ -306,6 +461,7 @@ pub fn measure_sequence_loudness(
     project: &Project,
     sequence_id: SequenceId,
     target: LoudnessTarget,
+    limiter: bool,
     cancellation: Option<&ExportCancellation>,
 ) -> Result<Option<LoudnessReport>, ExportError> {
     let duration = project
@@ -326,7 +482,7 @@ pub fn measure_sequence_loudness(
                 .map_err(|error| ExportError::AudioDecode(error.to_string()))
         },
     )?;
-    Ok(audible.then(|| LoudnessReport::measured(&meter, target)))
+    Ok(audible.then(|| LoudnessReport::measured(&meter, target, limiter)))
 }
 
 impl BasicMp4Exporter {
@@ -406,7 +562,7 @@ mod tests {
 
     #[test]
     fn the_report_states_target_measurement_gain_and_result() {
-        let quiet = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB);
+        let quiet = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB, false);
         assert_eq!(
             loudness_report_text("Episode.mp4", LoudnessTarget::WEB, quiet),
             "Loudness report\n\
@@ -418,12 +574,31 @@ mod tests {
              Measured to ITU-R BS.1770 / EBU R128 (true peak 4x oversampled, loudness range \
              EBU Tech 3342) on the mix before encoding.\n"
         );
-        let peaky = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB);
+        let peaky = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB, false);
         let text = loudness_report_text("a.mp4", LoudnessTarget::WEB, peaky);
         assert!(text.contains("Gain applied: +5.0 dB\n"), "{text}");
         assert!(text.contains("Result: -19.0 LUFS integrated, true peak -1.0 dBTP\n"));
         assert!(text.contains("Note: the -1.0 dBTP true-peak ceiling held the gain back"));
-        let silent = LoudnessReport::plan(f64::NEG_INFINITY, 0.0, 0.0, LoudnessTarget::BROADCAST);
+        assert!(!text.contains("Limiter:"));
+        let mut limited = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB, true);
+        limited.limiting_db = 5.04;
+        limited.limiter_loss_lu = 0.3;
+        let text = loudness_report_text("a.mp4", LoudnessTarget::WEB, limited);
+        assert!(
+            text.contains(
+                "Gain applied: +10.0 dB\nResult: -14.3 LUFS integrated, true peak -1.0 dBTP\n\
+                 Limiter: peaks turned down by up to 5.0 dB to keep under the ceiling.\n"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("Note:"));
+        let silent = LoudnessReport::plan(
+            f64::NEG_INFINITY,
+            0.0,
+            0.0,
+            LoudnessTarget::BROADCAST,
+            false,
+        );
         let text = loudness_report_text("a.mp4", LoudnessTarget::BROADCAST, silent);
         assert!(
             text.contains(
@@ -446,7 +621,7 @@ mod tests {
         let output = folder.join("Episode.mp4");
         let path = loudness_report_path(&output);
         assert_eq!(path, folder.join("Episode.loudness.txt"));
-        let report = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB);
+        let report = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB, false);
         let asked = SequenceExportOptions {
             loudness: Some(LoudnessTarget::WEB),
             loudness_report: true,
@@ -483,19 +658,35 @@ mod tests {
 
     #[test]
     fn the_gain_reaches_the_target_unless_the_ceiling_stops_it() {
-        let quiet = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB);
+        let quiet = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB, false);
         assert!((quiet.gain_db - 10.0).abs() < 1e-4);
         assert!(!quiet.peak_limited);
         assert!((quiet.output_lufs() + 14.0).abs() < 1e-4);
         assert!((quiet.loudness_range_lu - 4.0).abs() < f64::EPSILON);
         // A -6 dBFS peak leaves only 5 dB of room under -1 dBFS.
-        let peaky = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB);
+        let peaky = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB, false);
         assert!((peaky.gain_db - (-1.0 - 20.0 * 0.5_f32.log10())).abs() < 1e-4);
         assert!(peaky.peak_limited);
-        let loud = LoudnessReport::plan(-10.0, 0.9, 0.0, LoudnessTarget::BROADCAST);
+        let loud = LoudnessReport::plan(-10.0, 0.9, 0.0, LoudnessTarget::BROADCAST, false);
         assert!((loud.gain_db + 13.0).abs() < 1e-4);
-        let silent = LoudnessReport::plan(f64::NEG_INFINITY, 0.0, 0.0, LoudnessTarget::WEB);
+        let silent = LoudnessReport::plan(f64::NEG_INFINITY, 0.0, 0.0, LoudnessTarget::WEB, false);
         assert!(silent.gain_db.abs() < f32::EPSILON);
+        // With the limiter the peaky mix gets its full gain; its peaks go
+        // 5 dB past the ceiling for the limiter to take back.
+        let limited = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB, true);
+        assert!((limited.gain_db - 10.0).abs() < 1e-4);
+        assert!(!limited.peak_limited);
+        assert!((limited.limiting_db - (10.0 + 20.0 * 0.5_f32.log10() + 1.0)).abs() < 1e-3);
+        assert!(
+            (limited.output_true_peak_dbtp(LoudnessTarget::WEB) + 1.0).abs() < 1e-4,
+            "held at the ceiling"
+        );
+        assert!(quiet.limiting_db.abs() < f32::EPSILON);
+        // Past MAX_LIMITING_DB the ceiling holds the gain back after all.
+        let spiky = LoudnessReport::plan(-30.0, 1.0, 0.0, LoudnessTarget::WEB, true);
+        assert!((spiky.gain_db - 11.0).abs() < 1e-4);
+        assert!(spiky.peak_limited);
+        assert!((spiky.limiting_db - super::MAX_LIMITING_DB).abs() < 1e-4);
         assert!(
             !LoudnessTarget {
                 lufs: -2.0,

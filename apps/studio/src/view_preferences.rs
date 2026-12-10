@@ -104,6 +104,8 @@ pub(crate) struct ViewPreferences {
     pub custom_true_peak_dbtp: f32,
     /// Write a loudness report beside normalised exports.
     pub loudness_report: bool,
+    /// Limit true peaks so normalised exports reach their target.
+    pub loudness_limiter: bool,
     /// The sequence open in the Timeline, as a canonical UUID string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_sequence: Option<String>,
@@ -139,6 +141,7 @@ impl Default for ViewPreferences {
             custom_lufs: -16.0,
             custom_true_peak_dbtp: -1.0,
             loudness_report: false,
+            loudness_limiter: false,
             open_sequence: None,
         }
     }
@@ -301,6 +304,7 @@ mod tests {
             custom_lufs: -18.5,
             custom_true_peak_dbtp: -2.0,
             loudness_report: true,
+            loudness_limiter: true,
             targeted_tracks: vec!["67e55044-10b1-426f-9247-bb680e5fe0c8".into()],
             program_buttons: Some(vec![
                 "playback.play_pause".into(),
@@ -328,6 +332,7 @@ mod tests {
         assert!(!legacy.monitor_scope);
         assert_eq!(legacy.export_loudness, 0, "older files export as mixed");
         assert!(!legacy.loudness_report);
+        assert!(!legacy.loudness_limiter);
         assert_eq!(
             (legacy.custom_lufs, legacy.custom_true_peak_dbtp),
             (-16.0, -1.0)

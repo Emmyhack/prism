@@ -267,6 +267,21 @@ impl Studio {
             theme::font(11.0),
             theme::TEXT_FAINT,
         );
+        let mut limit = self.ui.export_loudness_limiter();
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Checkbox::new(&mut limit, "Limit peaks to reach the target"),
+            )
+            .on_hover_text(
+                "A true-peak limiter turns brief peaks down (up to 12 dB) so the mix can \
+                 reach the target instead of the ceiling holding it back.",
+            )
+            .changed()
+        {
+            self.ui
+                .invoke_command_invoked("export.loudness_limiter".into());
+        }
         let mut write_report = self.ui.export_loudness_report();
         if ui
             .add_enabled(
