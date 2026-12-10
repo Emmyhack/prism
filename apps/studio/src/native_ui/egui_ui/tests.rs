@@ -5,16 +5,16 @@ use super::offscreen::{Offscreen, snapshot};
 use super::{Studio, icons::Icons, theme};
 use crate::native_ui::project_edit::bind_editor_callbacks;
 use crate::native_ui::toolkit::{self, Model, SharedString};
-use crate::native_ui::{NativeExportRuntime, PrismStudio, RecentProjectItem};
+use crate::native_ui::{NativeExportRuntime, PrismStudio};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 /// Test coordinates are measured from below the menu bar.
 const MENU: f32 = super::MENU_BAR;
 
-fn studio() -> TestResult<Studio> {
+pub(super) fn studio() -> TestResult<Studio> {
     let ui = PrismStudio::new()?;
     let runtime = Rc::new(NativeExportRuntime::new(None, None));
     bind_editor_callbacks(&ui, &runtime);
@@ -29,7 +29,11 @@ fn studio() -> TestResult<Studio> {
 }
 
 /// Draws `frames` frames with no input, so layout settles.
-fn settle(screen: &mut Offscreen, studio: &Studio, frames: usize) -> TestResult<egui::ColorImage> {
+pub(super) fn settle(
+    screen: &mut Offscreen,
+    studio: &Studio,
+    frames: usize,
+) -> TestResult<egui::ColorImage> {
     let mut image = screen.frame(Vec::new(), |ui| studio.draw(ui))?;
     for _ in 1..frames {
         image = screen.frame(Vec::new(), |ui| studio.draw(ui))?;
@@ -38,7 +42,7 @@ fn settle(screen: &mut Offscreen, studio: &Studio, frames: usize) -> TestResult<
 }
 
 /// A real left click at (`x`, `y`) points: move, press, release.
-fn click(screen: &mut Offscreen, studio: &Studio, x: f32, y: f32) -> TestResult {
+pub(super) fn click(screen: &mut Offscreen, studio: &Studio, x: f32, y: f32) -> TestResult {
     let pos = egui::pos2(x, y + MENU);
     let button = |pressed| egui::Event::PointerButton {
         pos,
@@ -58,90 +62,17 @@ fn click(screen: &mut Offscreen, studio: &Studio, x: f32, y: f32) -> TestResult 
 }
 
 /// The pixel at (`x`, `y`) points.
-fn pixel(image: &egui::ColorImage, x: f32, y: f32) -> egui::Color32 {
+pub(super) fn pixel(image: &egui::ColorImage, x: f32, y: f32) -> egui::Color32 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (x, y) = ((x * 2.0) as usize, ((y + MENU) * 2.0) as usize);
     image.pixels[y * image.size[0] + x]
 }
 
-fn recorded_commands(ui: &PrismStudio) -> Rc<RefCell<Vec<String>>> {
+pub(super) fn recorded_commands(ui: &PrismStudio) -> Rc<RefCell<Vec<String>>> {
     let commands = Rc::new(RefCell::new(Vec::new()));
     let sink = Rc::clone(&commands);
     ui.on_command_invoked(move |command: SharedString| sink.borrow_mut().push(command.to_string()));
     commands
-}
-
-#[test]
-fn home_draws_prism_alone_and_its_controls_respond_to_clicks() -> TestResult {
-    let studio = studio()?;
-    let opened = Rc::new(RefCell::new(Vec::new()));
-    let sink = Rc::clone(&opened);
-    studio
-        .ui
-        .on_open_recent(move |index| sink.borrow_mut().push(index));
-    let commands = recorded_commands(&studio.ui);
-    studio.ui.set_recent_projects(toolkit::list(vec![
-        RecentProjectItem {
-            name: "Interview".into(),
-            path: "/footage/Interview.prism".into(),
-            missing: false,
-        },
-        RecentProjectItem {
-            name: "Gone".into(),
-            path: "/footage/Gone.prism".into(),
-            missing: true,
-        },
-    ]));
-    let mut screen = Offscreen::new(1440, 900, 2.0)?;
-    let image = settle(&mut screen, &studio, 3)?;
-    snapshot(&image, "HOME");
-    assert_eq!(image.size, [2880, 1800]);
-
-    // The graphite header, Home's sidebar and its violet New project button.
-    assert_eq!(pixel(&image, 700.0, 2.0), theme::HEADER);
-    assert_eq!(pixel(&image, 100.0, 400.0), theme::HEADER);
-    assert_eq!(pixel(&image, 30.0, 72.0), theme::ACCENT);
-
-    // New project, the Edit tab, and a recent project open on click; a
-    // missing one does not.
-    click(&mut screen, &studio, 30.0, 72.0)?;
-    assert_eq!(commands.borrow().as_slice(), ["project.new"]);
-    click(&mut screen, &studio, 600.0, 226.0)?;
-    assert_eq!(opened.borrow().as_slice(), [0]);
-    click(&mut screen, &studio, 600.0, 262.0)?;
-    assert_eq!(opened.borrow().as_slice(), [0], "missing files do not open");
-    click(&mut screen, &studio, 174.0, 20.0)?;
-    assert_eq!(studio.ui.get_active_workspace().as_str(), "EDIT");
-    Ok(())
-}
-
-#[test]
-fn the_recent_filter_hides_projects_that_do_not_match() -> TestResult {
-    let studio = studio()?;
-    let opened = Rc::new(RefCell::new(Vec::new()));
-    let sink = Rc::clone(&opened);
-    studio
-        .ui
-        .on_open_recent(move |index| sink.borrow_mut().push(index));
-    studio.ui.set_recent_projects(toolkit::list(vec![
-        RecentProjectItem {
-            name: "Interview".into(),
-            path: "/a/Interview.prism".into(),
-            missing: false,
-        },
-        RecentProjectItem {
-            name: "Montage".into(),
-            path: "/a/Montage.prism".into(),
-            missing: false,
-        },
-    ]));
-    studio.ui.set_home_filter("mont".into());
-    let mut screen = Offscreen::new(1440, 900, 2.0)?;
-    settle(&mut screen, &studio, 2)?;
-    // Only Montage is listed, so it fills the first row.
-    click(&mut screen, &studio, 600.0, 226.0)?;
-    assert_eq!(opened.borrow().as_slice(), [1]);
-    Ok(())
 }
 
 #[test]

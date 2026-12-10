@@ -4,6 +4,7 @@
 use super::{NativeExportRuntime, PrismStudio, RecentProjectItem, apply_project_summary};
 use crate::recent_projects;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 impl NativeExportRuntime {
     /// Makes `path` the current project's file and puts it at the top of the
@@ -88,7 +89,33 @@ impl NativeExportRuntime {
     }
 }
 
+/// How long ago `modified` was, as Home's recent list shows it.
+fn age_text(modified: SystemTime, now: SystemTime) -> String {
+    let seconds = now
+        .duration_since(modified)
+        .unwrap_or(Duration::ZERO)
+        .as_secs();
+    let ago = |count: u64, unit: &str| {
+        if count == 1 {
+            format!("1 {unit} ago")
+        } else {
+            format!("{count} {unit}s ago")
+        }
+    };
+    match seconds {
+        0..60 => "Just now".to_owned(),
+        60..3_600 => ago(seconds / 60, "minute"),
+        3_600..86_400 => ago(seconds / 3_600, "hour"),
+        86_400..172_800 => "Yesterday".to_owned(),
+        172_800..1_209_600 => ago(seconds / 86_400, "day"),
+        1_209_600..5_184_000 => ago(seconds / 604_800, "week"),
+        5_184_000..31_536_000 => ago(seconds / 2_592_000, "month"),
+        _ => "Over a year ago".to_owned(),
+    }
+}
+
 fn show(ui: &PrismStudio, projects: &[PathBuf]) {
+    let now = SystemTime::now();
     let items = projects
         .iter()
         .map(|path| RecentProjectItem {
@@ -99,7 +126,34 @@ fn show(ui: &PrismStudio, projects: &[PathBuf]) {
                 .into(),
             path: path.display().to_string().into(),
             missing: !path.is_file(),
+            modified: path
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .map(|modified| age_text(modified, now))
+                .unwrap_or_default()
+                .into(),
         })
         .collect::<Vec<_>>();
     ui.set_recent_projects(super::toolkit::list(items));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::age_text;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn ages_read_naturally() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(100_000_000);
+        let ago = |seconds| age_text(now - Duration::from_secs(seconds), now);
+        assert_eq!(ago(5), "Just now");
+        assert_eq!(ago(60), "1 minute ago");
+        assert_eq!(ago(7_200), "2 hours ago");
+        assert_eq!(ago(90_000), "Yesterday");
+        assert_eq!(ago(3 * 86_400), "3 days ago");
+        assert_eq!(ago(21 * 86_400), "3 weeks ago");
+        assert_eq!(ago(90 * 86_400), "3 months ago");
+        assert_eq!(ago(400 * 86_400), "Over a year ago");
+        assert_eq!(age_text(now + Duration::from_secs(9), now), "Just now");
+    }
 }
