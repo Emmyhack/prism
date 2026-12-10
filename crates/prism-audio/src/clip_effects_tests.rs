@@ -53,7 +53,7 @@ fn plan(effects: Vec<ClipEffect>, frames: i64) -> MixPlan {
 /// Renders `frames` from `start` in blocks of `block` frames.
 fn render(
     plan: &MixPlan,
-    sines: &mut Sines,
+    sines: &mut impl MixSource,
     start: i64,
     frames: usize,
     block: usize,
@@ -94,6 +94,10 @@ fn all_three() -> Vec<ClipEffect> {
             threshold_db: -20.0,
             ratio: 4.0,
             makeup_db: 6.0,
+        },
+        ClipEffect::NoiseReduction {
+            reduction_db: 18.0,
+            sensitivity_db: 6.0,
         },
     ]
 }
@@ -271,5 +275,122 @@ fn automated_effects_change_the_sound_without_block_or_seek_dependence()
         last < first * 0.32 && last > first * 0.24,
         "{first} -> {last}"
     );
+    Ok(())
+}
+
+/// Steady white noise at `noise` amplitude, with a 1 kHz tone of `tone`
+/// amplitude for the first half of every second.
+struct NoisyBursts {
+    noise: f32,
+    tone: f32,
+}
+
+impl MixSource for NoisyBursts {
+    fn read(&mut self, _source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        for (index, frame) in out.chunks_exact_mut(2).enumerate() {
+            #[allow(clippy::cast_possible_wrap)]
+            let at = start_frame + index as i64;
+            // A hash of the frame, so any read of it gives the same noise.
+            #[allow(clippy::cast_sign_loss)]
+            let mut bits = (at as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            bits ^= bits >> 31;
+            bits = bits.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            bits ^= bits >> 29;
+            #[allow(clippy::cast_precision_loss)]
+            let white = (bits >> 40) as f32 / (1_u64 << 24) as f32 * 2.0 - 1.0;
+            #[allow(clippy::cast_precision_loss)]
+            let time = at as f32 / 48_000.0;
+            let tone = if at.rem_euclid(48_000) < 24_000 {
+                self.tone * (TAU * 1000.0 * time).sin()
+            } else {
+                0.0
+            };
+            frame[0] = self.noise * white + tone;
+            frame[1] = frame[0];
+        }
+        out.len() / 2
+    }
+}
+
+/// RMS of `samples` over seconds `from`..`to` of each of seconds 1 to 3,
+/// as fractions of the second.
+fn rms_of_halves(samples: &[f32], from: f32, to: f32) -> f32 {
+    let mut picked = Vec::new();
+    for second in 1..4 {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (start, end) = (
+            (second * 48_000 + (from * 48_000.0) as usize) * 2,
+            (second * 48_000 + (to * 48_000.0) as usize) * 2,
+        );
+        picked.extend_from_slice(&samples[start..end]);
+    }
+    rms(&picked)
+}
+
+/// The amplitude of the 1 kHz tone in `samples` over fractions
+/// `from`..`to` of seconds 1 to 3 (its projection on a sine and cosine).
+fn tone_within(samples: &[f32], from: f32, to: f32) -> f32 {
+    let (mut sine, mut cosine, mut count) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for second in 1..4 {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (start, end) = (
+            second * 48_000 + (from * 48_000.0) as usize,
+            second * 48_000 + (to * 48_000.0) as usize,
+        );
+        for frame in start..end {
+            #[allow(clippy::cast_precision_loss)]
+            let phase = std::f64::consts::TAU * 1000.0 * frame as f64 / 48_000.0;
+            let sample = f64::from(samples[frame * 2]);
+            sine += sample * phase.sin();
+            cosine += sample * phase.cos();
+            count += 1.0;
+        }
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let amplitude = (2.0 * sine.hypot(cosine) / count) as f32;
+    amplitude
+}
+
+#[test]
+fn noise_reduction_quiets_the_gaps_and_keeps_the_tone() -> Result<(), Box<dyn std::error::Error>> {
+    let mut source = NoisyBursts {
+        noise: 0.02,
+        tone: 0.031,
+    };
+    let frames = 4 * 48_000;
+    let wet_plan = plan(
+        vec![ClipEffect::NoiseReduction {
+            reduction_db: 18.0,
+            sensitivity_db: 6.0,
+        }],
+        4 * 48_000,
+    );
+    let wet = render(&wet_plan, &mut source, 0, frames, 4_800)?;
+    let dry = render(&plan(Vec::new(), 4 * 48_000), &mut source, 0, frames, 4_800)?;
+    let db = |wet: f32, dry: f32| 20.0 * (wet / dry).log10();
+    // The tone is only about 7 dB over the noise as a whole. The gaps, once
+    // the cut has closed, hold only noise.
+    let gaps = db(
+        rms_of_halves(&wet, 0.65, 1.0),
+        rms_of_halves(&dry, 0.65, 1.0),
+    );
+    // The tone itself, apart from the noise under it, once open again.
+    let bursts = db(tone_within(&wet, 0.05, 0.5), tone_within(&dry, 0.05, 0.5));
+    assert!(gaps < -12.0, "noise down {gaps} dB");
+    assert!(bursts.abs() < 1.0, "tone changed {bursts} dB");
+    // No reduction leaves the sound as it was, to rounding.
+    let none = plan(
+        vec![ClipEffect::NoiseReduction {
+            reduction_db: 0.0,
+            sensitivity_db: 6.0,
+        }],
+        4 * 48_000,
+    );
+    let untouched = render(&none, &mut source, 0, frames, 4_800)?;
+    let error = untouched
+        .iter()
+        .zip(&dry)
+        .fold(0.0_f32, |most, (a, b)| most.max((a - b).abs()));
+    assert!(error < 1e-5, "{error}");
     Ok(())
 }

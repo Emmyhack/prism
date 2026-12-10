@@ -17,6 +17,7 @@ const fn hint(control: Control) -> &'static str {
         Control::Rumble => "Removes low rumble, handling noise and hum (a high-pass filter)",
         Control::Clarity => "Less mud, more presence and air for speech (an equalizer)",
         Control::Dynamics => "Brings quiet and loud passages closer together (a compressor)",
+        Control::Noise => "Turns down hiss and room noise between words (noise reduction)",
     }
 }
 

@@ -270,6 +270,13 @@ fn clip_effects(
                 ratio,
                 makeup_db,
             },
+            AudioEffectKind::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            } => ClipEffect::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            },
         });
         for setting in 0..effect.kind.ranges().len() {
             let points: Vec<_> = project

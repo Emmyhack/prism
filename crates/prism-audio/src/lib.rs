@@ -7,6 +7,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 mod clip_effects;
+mod denoise;
 mod limiter;
 mod mix;
 

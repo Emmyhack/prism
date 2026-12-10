@@ -234,14 +234,17 @@ _AUDIO_EFFECTS: dict[str, dict[str, tuple[float, float, float | None]]] = {
     "highPass": {"cutoffHz": (20.0, 1000.0, None)},
     "equalizer": {"lowDb": (-15.0, 15.0, 0.0), "midDb": (-15.0, 15.0, 0.0), "highDb": (-15.0, 15.0, 0.0)},
     "compressor": {"thresholdDb": (-60.0, 0.0, None), "ratio": (1.0, 20.0, None), "makeupDb": (0.0, 24.0, 0.0)},
+    "noiseReduction": {"reductionDb": (0.0, 40.0, 12.0), "sensitivityDb": (0.0, 20.0, 6.0)},
 }
 
 
 @dataclass(frozen=True)
 class AudioEffect:
     """One audio clip effect: `type` is highPass (cutoffHz 20-1000), equalizer
-    (lowDb, midDb, highDb, each -15 to 15, default 0) or compressor
-    (thresholdDb -60 to 0, ratio 1-20, makeupDb 0-24, default 0).
+    (lowDb, midDb, highDb, each -15 to 15, default 0), compressor
+    (thresholdDb -60 to 0, ratio 1-20, makeupDb 0-24, default 0) or
+    noiseReduction (reductionDb 0-40, default 12; sensitivityDb 0-20,
+    default 6).
     `enabled=False` bypasses it but keeps its settings."""
 
     type: str

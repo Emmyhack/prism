@@ -24,6 +24,7 @@ const fn kind_name(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::HighPass { .. } => "high_pass",
         AudioEffectKind::Equalizer { .. } => "equalizer",
         AudioEffectKind::Compressor { .. } => "compressor",
+        AudioEffectKind::NoiseReduction { .. } => "noise_reduction",
     }
 }
 
@@ -136,6 +137,10 @@ mod tests {
                 threshold_db: -24.0,
                 ratio: 2.5,
                 makeup_db: 6.0,
+            }),
+            AudioEffect::new(AudioEffectKind::NoiseReduction {
+                reduction_db: 15.5,
+                sensitivity_db: 4.0,
             }),
         ];
         CommandEngine::execute_transaction(

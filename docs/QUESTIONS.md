@@ -921,8 +921,8 @@ follow-ups; recorded before the mix changes so they can be reviewed:
   mix applies them, playback and export alike, with real-media tests;
   (3) Studio (Effects browser and Effect Controls for audio clips);
   (4) scripting; (5) keyframes on audio effect settings.
-- **Open:** noise reduction, de-essing and reverb; presets for audio
-  effects.
+- **Open:** de-essing and reverb; presets for audio effects. Noise
+  reduction is built (see "Noise reduction").
 
 ## Panel parity batch (PRs #254 to #260)
 
@@ -1503,9 +1503,9 @@ panel checklist:
   in Effect Controls (the Amount then follows the effect's main setting).
   Unticking a control bypasses its effect rather than deleting it, so
   turning it back on keeps its place in the stack.
-- **Open:** automatic ducking of music under dialogue, loudness matching to
-  a target (needs a loudness measurement), and noise reduction (needs a
-  denoise effect first).
+- **Open:** automatic ducking of music under dialogue, and loudness
+  matching to a target (needs a loudness measurement). Dialogue now also
+  has Reduce Noise (see "Noise reduction").
 
 ## Sequence tabs
 
@@ -1690,3 +1690,43 @@ duplicating and nesting:
   compositing nested sequences live; the cost is a wait after each edit
   inside a nested sequence. Stale renders stay in the cache folder until it
   is cleared.
+
+## Noise reduction
+
+Resolved 2026-12-10; the user chose noise reduction next:
+
+- **A fourth audio clip effect.** Noise Reduction turns down steady
+  background noise (hiss, hum, air conditioning, room tone) wherever the
+  sound does not cover it. It has two settings: Reduction, the most the
+  noise is turned down (0 to 40 dB, default 12), and Sensitivity, how far
+  above the noise floor a sound still counts as noise (0 to 20 dB,
+  default 6). Both keyframe like any audio effect setting.
+- **No noise profile to capture.** Professional tools often ask for a
+  stretch of noise alone to learn from. Prism finds the noise itself: the
+  sound is split into seven bands (a shelf below 150 Hz, bells an octave
+  apart from 300 Hz to 4.8 kHz, a shelf above 9.6 kHz), and each band's
+  noise floor is the lowest level it has had in the last 1.5 s, as in the
+  gaps between words (minimum statistics). A band within Sensitivity of
+  its floor is turned down by Reduction, through a shelf or bell filter on
+  that band; a band well above it passes unchanged. So nothing needs
+  selecting first, and the noise is followed if it changes.
+- **Gentle on the sound.** A band opens in about 5 ms and closes over about
+  60 ms, so word onsets are not clipped and the noise does not flutter.
+  A band beside an open one is held at least 70% open, since the sound
+  masks noise there and a full cut would dull the sound through the
+  filter's skirt. With Reduction at 0 the sound is untouched.
+- **Time-domain, like the other effects.** It runs in the shared mix, so
+  playback and export hear the same, and it restarts with the rest of the
+  clip's chain every 2 s after 1 s of pre-roll, which is longer than it
+  needs to find the floor, so block splits and seeks give identical
+  samples. A spectral (FFT) denoiser removes more noise inside the sound,
+  but needs look-ahead and buffering the mix does not have; it is left
+  open.
+- **In the Sound panel.** Dialogue clips get Reduce Noise: Amount 0 to 10
+  sets Reduction from 0 to 30 dB at the default Sensitivity.
+- **Stored** as `noise_reduction` in the audio effect table, with no schema
+  change, as new effect kinds have been before. Scripting:
+  `{"type": "noiseReduction", "reductionDb", "sensitivityDb"}`, both
+  optional, in all three SDKs.
+- **Open:** spectral noise reduction with a learned profile, and removing
+  clicks and hum at mains frequency (50/60 Hz and harmonics).

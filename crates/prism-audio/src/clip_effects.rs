@@ -1,6 +1,7 @@
 //! Audio clip effects in the mix (`docs/QUESTIONS.md`, "Audio clip
 //! effects"): a high-pass filter and a three-band equalizer (RBJ biquads) and
-//! a stereo-linked compressor, applied to a clip's source samples before its
+//! a stereo-linked compressor, and noise reduction ([`super::denoise`]),
+//! applied to a clip's source samples before its
 //! gain and fades.
 //!
 //! The mix must stay pure: a sample depends only on its timeline position,
@@ -11,6 +12,7 @@
 //! same samples as starting again, so steady playback and export pay the
 //! pre-roll only once per segment.
 
+use super::denoise::Denoiser;
 use super::mix::{GainPoint, MIX_SAMPLE_RATE, MixClip, MixSource, gain_at};
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -60,6 +62,13 @@ pub enum ClipEffect {
         /// Makeup gain in dB.
         makeup_db: f32,
     },
+    /// Turns down bands that sit near their noise floor.
+    NoiseReduction {
+        /// Most a band is turned down, in dB.
+        reduction_db: f32,
+        /// How far above its floor a band is still taken for noise, in dB.
+        sensitivity_db: f32,
+    },
 }
 
 impl ClipEffect {
@@ -76,13 +85,17 @@ impl ClipEffect {
                 ratio,
                 makeup_db,
             } => [threshold_db, ratio, makeup_db],
+            Self::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            } => [reduction_db, sensitivity_db, 0.0],
         }
     }
 }
 
 /// A biquad's coefficients, normalised so a0 = 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Coefficients {
+pub(super) struct Coefficients {
     b0: f32,
     b1: f32,
     b2: f32,
@@ -91,10 +104,10 @@ struct Coefficients {
 }
 
 #[allow(clippy::cast_precision_loss)]
-const RATE: f32 = MIX_SAMPLE_RATE as f32;
+pub(super) const RATE: f32 = MIX_SAMPLE_RATE as f32;
 
 impl Coefficients {
-    fn normalised(b: [f32; 3], a: [f32; 3]) -> Self {
+    pub(super) fn normalised(b: [f32; 3], a: [f32; 3]) -> Self {
         Self {
             b0: b[0] / a[0],
             b1: b[1] / a[0],
@@ -104,7 +117,7 @@ impl Coefficients {
         }
     }
 
-    fn high_pass(frequency: f32) -> Self {
+    pub(super) fn high_pass(frequency: f32) -> Self {
         let w = 2.0 * PI * frequency / RATE;
         let alpha = w.sin() / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
         let cos = w.cos();
@@ -115,7 +128,7 @@ impl Coefficients {
         )
     }
 
-    fn shelf(frequency: f32, gain_db: f32, high: bool) -> Self {
+    pub(super) fn shelf(frequency: f32, gain_db: f32, high: bool) -> Self {
         let a = 10.0_f32.powf(gain_db / 40.0);
         let w = 2.0 * PI * frequency / RATE;
         let (sin, cos) = w.sin_cos();
@@ -151,7 +164,7 @@ impl Coefficients {
         }
     }
 
-    fn bell(frequency: f32, gain_db: f32, q: f32) -> Self {
+    pub(super) fn bell(frequency: f32, gain_db: f32, q: f32) -> Self {
         let a = 10.0_f32.powf(gain_db / 40.0);
         let w = 2.0 * PI * frequency / RATE;
         let alpha = w.sin() / (2.0 * q);
@@ -166,20 +179,20 @@ impl Coefficients {
 /// A stereo biquad: coefficients and per-channel state (direct form II
 /// transposed).
 #[derive(Clone, Debug, PartialEq)]
-struct Biquad {
-    c: Coefficients,
+pub(super) struct Biquad {
+    pub(super) c: Coefficients,
     state: [[f32; 2]; 2],
 }
 
 impl Biquad {
-    const fn new(c: Coefficients) -> Self {
+    pub(super) const fn new(c: Coefficients) -> Self {
         Self {
             c,
             state: [[0.0; 2]; 2],
         }
     }
 
-    fn process(&mut self, frame: &mut [f32]) {
+    pub(super) fn process(&mut self, frame: &mut [f32]) {
         for (sample, state) in frame.iter_mut().zip(self.state.iter_mut()) {
             let input = *sample;
             let output = self.c.b0 * input + state[0];
@@ -200,6 +213,7 @@ enum Stage {
         makeup: f32,
         envelope: f32,
     },
+    Denoise(Denoiser),
 }
 
 const ATTACK: f32 = 0.010;
@@ -236,6 +250,10 @@ impl Stage {
                 makeup: 10.0_f32.powf(makeup_db / 20.0),
                 envelope: 0.0,
             },
+            ClipEffect::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            } => Self::Denoise(Denoiser::new(reduction_db, sensitivity_db)),
         }
     }
 
@@ -263,6 +281,11 @@ impl Stage {
                 *slope = 1.0 - 1.0 / ratio.max(1.0);
                 *makeup = 10.0_f32.powf(makeup_db / 20.0);
             }
+            (
+                Self::Denoise(denoiser),
+                ClipEffect::NoiseReduction { .. },
+                [reduction, sensitivity, _],
+            ) => denoiser.set(reduction, sensitivity),
             _ => {}
         }
     }
@@ -296,6 +319,7 @@ impl Stage {
                     *sample *= gain;
                 }
             }
+            Self::Denoise(denoiser) => denoiser.process(frame),
         }
     }
 }

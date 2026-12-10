@@ -1,7 +1,7 @@
 //! The Sound panel's runtime side (`docs/QUESTIONS.md`, "Sound panel"): the
 //! selected audio clip's type, and plain-language controls for that type.
 //! Each control edits the clip's first audio effect of one kind (high-pass,
-//! equalizer or compressor), adding it at the end of the stack when the clip
+//! equalizer, compressor or noise reduction), adding it at the end of the stack when the clip
 //! has none, through one Amount from 0 to 10. Every change is one undoable
 //! step and shows in Effect Controls.
 
@@ -20,10 +20,17 @@ pub(super) enum Control {
     Clarity,
     /// Compressor: evens out loud and quiet passages.
     Dynamics,
+    /// Noise reduction: turns down hiss and room noise.
+    Noise,
 }
 
 /// Every control, in the order of the panel's values.
-pub(super) const CONTROLS: [Control; 3] = [Control::Rumble, Control::Clarity, Control::Dynamics];
+pub(super) const CONTROLS: [Control; 4] = [
+    Control::Rumble,
+    Control::Clarity,
+    Control::Dynamics,
+    Control::Noise,
+];
 
 /// The Amount a control starts at when turned on.
 pub(super) const DEFAULT_AMOUNT: f32 = 5.0;
@@ -35,6 +42,7 @@ impl Control {
             Self::Rumble => "rumble",
             Self::Clarity => "clarity",
             Self::Dynamics => "dynamics",
+            Self::Noise => "noise",
         }
     }
 
@@ -44,6 +52,7 @@ impl Control {
             Self::Rumble => "Reduce Rumble",
             Self::Clarity => "Clarity",
             Self::Dynamics => "Even Out Levels",
+            Self::Noise => "Reduce Noise",
         }
     }
 
@@ -71,6 +80,11 @@ impl Control {
                 ratio: 1.5 + 0.35 * amount,
                 makeup_db: 0.6 * amount,
             },
+            // Up to 30 dB less noise, at the usual sensitivity.
+            Self::Noise => AudioEffectKind::NoiseReduction {
+                reduction_db: 3.0 * amount,
+                sensitivity_db: 6.0,
+            },
         }
     }
 
@@ -83,6 +97,9 @@ impl Control {
             (Self::Clarity, AudioEffectKind::Equalizer { high_db, .. }) => high_db / 0.5,
             (Self::Dynamics, AudioEffectKind::Compressor { threshold_db, .. }) => {
                 (-10.0 - threshold_db) / 2.0
+            }
+            (Self::Noise, AudioEffectKind::NoiseReduction { reduction_db, .. }) => {
+                reduction_db / 3.0
             }
             _ => return None,
         };
@@ -314,17 +331,17 @@ mod tests {
             ratio: 4.0,
             makeup_db: 2.0,
         })];
-        assert_eq!(shown(&effects), [-1.0, -1.0, 5.0]);
+        assert_eq!(shown(&effects), [-1.0, -1.0, 5.0, -1.0]);
         // Rumble is added at the end; the compressor is edited in place.
         let effects = with_control(effects, Control::Rumble, Some(10.0))?;
         let effects = with_control(effects, Control::Dynamics, Some(0.0))?;
         assert_eq!(effects.len(), 2);
         assert_eq!(effects[0].kind, Control::Dynamics.effect(0.0));
-        assert_eq!(shown(&effects), [10.0, -1.0, 0.0]);
+        assert_eq!(shown(&effects), [10.0, -1.0, 0.0, -1.0]);
         // Off bypasses, and on again keeps its place.
         let effects = with_control(effects, Control::Rumble, None)?;
         assert!(!effects[1].enabled);
-        assert_eq!(shown(&effects), [-1.0, -1.0, 0.0]);
+        assert_eq!(shown(&effects), [-1.0, -1.0, 0.0, -1.0]);
         let effects = with_control(effects, Control::Rumble, Some(1.0))?;
         assert!(effects[1].enabled);
         assert_eq!(effects.len(), 2);

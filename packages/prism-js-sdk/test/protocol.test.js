@@ -316,6 +316,8 @@ test("emits clip effect operations", () => {
   assert.throws(() => audioEffect("reverb"), TypeError);
   assert.throws(() => audioEffect("highPass"), TypeError);
   assert.throws(() => audioEffect("compressor", { thresholdDb: -10, ratio: 50 }), RangeError);
+  assert.deepEqual(audioEffect("noiseReduction"), { type: "noiseReduction", enabled: true, reductionDb: 12, sensitivityDb: 6 });
+  assert.throws(() => audioEffect("noiseReduction", { reductionDb: 50 }), RangeError);
   assert.deepEqual(videoEffect("colorWheels", { shadows: { hue: 240, amount: 0.25 } }), { type: "colorWheels", enabled: true, shadows: { hue: 240, amount: 0.25 } });
   assert.deepEqual(videoEffect("curves", { master: [0, 0.2, 0.5, 0.8, 1] }), { type: "curves", enabled: true, master: [0, 0.2, 0.5, 0.8, 1] });
   assert.throws(() => videoEffect("colorWheels", { shadows: { hue: 400 } }), RangeError);
