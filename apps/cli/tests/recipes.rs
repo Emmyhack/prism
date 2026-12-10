@@ -338,11 +338,9 @@ impl Tools {
     }
 }
 
-#[test]
-#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, PRISM_PYTHON"]
-#[allow(clippy::too_many_lines)]
-fn podcast_cleanup_removes_shared_silence_fades_cuts_and_levels_speakers() -> TestResult {
-    let tools = Tools::new("podcast")?;
+/// Six seconds of picture and two speakers sharing a silence from 2.2 to
+/// 4.5 s, saved as a project; returns its path, sequence and tracks.
+fn podcast_episode(tools: &Tools) -> TestResult<(PathBuf, SequenceId, Vec<TrackId>)> {
     let video = tools.generate(
         "video.mp4",
         &[
@@ -412,6 +410,14 @@ fn podcast_cleanup_removes_shared_silence_fades_cuts_and_levels_speakers() -> Te
     project.set_sequence_canvas(sequence_id, SequenceCanvas::new(1920, 1080)?)?;
     let project_path = tools.directory.join("episode.prism");
     save_atomic(&project, &project_path)?;
+    Ok((project_path, sequence_id, tracks))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, PRISM_PYTHON"]
+fn podcast_cleanup_removes_shared_silence_fades_cuts_and_levels_speakers() -> TestResult {
+    let tools = Tools::new("podcast")?;
+    let (project_path, sequence_id, tracks) = podcast_episode(&tools)?;
     let output = tools.directory.join("episode.mp4");
     tools.run(
         "podcast-cleanup",
@@ -454,6 +460,37 @@ fn podcast_cleanup_removes_shared_silence_fades_cuts_and_levels_speakers() -> Te
     assert!((2.8..=3.5).contains(&ratio), "gain ratio {ratio}");
     let (width, height, audio) = tools.output_shape(&output)?;
     assert_eq!((width, height, audio), (1920, 1080, true));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, PRISM_PYTHON"]
+fn podcast_cleanup_can_export_at_its_loudness_target() -> TestResult {
+    let tools = Tools::new("podcast-loudness")?;
+    let (project_path, _, _) = podcast_episode(&tools)?;
+    let output = tools.directory.join("episode.mp4");
+    tools.run(
+        "podcast-cleanup",
+        &project_path,
+        &serde_json::json!({
+            "output": output, "targetLufs": -20, "normaliseExport": true,
+        }),
+        ("--python", &runtime("python")?),
+    )?;
+    let decoded = ProcessCommand::new(&tools.ffmpeg)
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(&output)
+        .args([
+            "-map", "0:a:0", "-f", "f32le", "-ac", "2", "-ar", "48000", "-",
+        ])
+        .output()?;
+    let stereo: Vec<f32> = decoded
+        .stdout
+        .chunks_exact(4)
+        .map(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]]))
+        .collect();
+    let lufs = prism_audio::measure_integrated_loudness(&stereo, 48_000)?.lufs;
+    assert!((lufs + 20.0).abs() < 0.5, "exported at {lufs} LUFS");
     Ok(())
 }
 

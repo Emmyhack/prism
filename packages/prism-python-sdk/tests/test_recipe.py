@@ -55,6 +55,16 @@ class RecipeHelperTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recipe.emit([], "Too many", exports=several * 3)
 
+    def test_export_requests_carry_a_checked_loudness_target(self) -> None:
+        self.assertEqual(recipe.export_request("s", "o.mp4", "youtube-1080p"),
+                         {"sequenceId": "s", "output": "o.mp4", "preset": "youtube-1080p"})
+        self.assertEqual(recipe.export_request("s", "o.mp4", "youtube-1080p", "web")["loudness"], "web")
+        self.assertEqual(recipe.export_request("s", "o.mp4", "youtube-1080p", {"lufs": -16})["loudness"],
+                         {"lufs": -16.0, "truePeakDbtp": -1.0})
+        for bad in ("loud", {"lufs": -2}, {"lufs": -16, "truePeakDbtp": 1}):
+            with self.assertRaises(ValueError):
+                recipe.export_request("s", "o.mp4", "youtube-1080p", bad)
+
 
 if __name__ == "__main__":
     unittest.main()

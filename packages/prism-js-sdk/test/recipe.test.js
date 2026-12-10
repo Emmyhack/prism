@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { Rational, emit, inputs, project } from "../src/recipe.js";
+import { Rational, emit, exportRequest, inputs, project } from "../src/recipe.js";
 
 test("rationals stay exact and serialize as protocol times", () => {
   const third = new Rational(1n, 3n);
@@ -37,4 +37,14 @@ test("inputs, the snapshot and the emitted answer", () => {
   assert.equal(answer.transaction.expectedRevision, 3);
   assert.equal(answer.exports[0].output, "o.mp4");
   assert.throws(() => emit({ operations: [], label: "Too many", exportRequests: Array(9).fill({ sequenceId: "s", output: "o.mp4", preset: "youtube-1080p" }) }), /at most 8/);
+});
+
+test("export requests carry a checked loudness target", () => {
+  const base = { sequenceId: "s", output: "o.mp4", preset: "youtube-1080p" };
+  assert.deepEqual(exportRequest(base), base);
+  assert.equal(exportRequest({ ...base, loudness: "broadcast" }).loudness, "broadcast");
+  assert.deepEqual(exportRequest({ ...base, loudness: { lufs: -16 } }).loudness, { lufs: -16, truePeakDbtp: -1 });
+  assert.throws(() => exportRequest({ ...base, loudness: "loud" }), RangeError);
+  assert.throws(() => exportRequest({ ...base, loudness: { lufs: -2 } }), RangeError);
+  assert.throws(() => exportRequest({ ...base, loudness: { lufs: -16, truePeakDbtp: 1 } }), RangeError);
 });

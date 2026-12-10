@@ -93,7 +93,14 @@ most 1000) from scripts.
 
 A recipe's answer may carry one `export` or an `exports` list (at most eight),
 run in order after its transaction; every preset is validated before the
-transaction applies. The SDK `emit` helpers write the list form. The TypeScript
+transaction applies. The SDK `emit` helpers write the list form. Each export is
+`{sequenceId, output, preset}` with an optional `loudness` that normalises the
+mix (`docs/QUESTIONS.md`, "Loudness in scripts"): `"web"` (-14 LUFS),
+`"broadcast"` (-23 LUFS) or `{"lufs": -40 to -5, "truePeakDbtp": -12 to 0,
+default -1}`; an unknown or out-of-range target is refused before the
+transaction applies. Python `export_request(sequence_id, output, preset,
+loudness=None)`, JavaScript and TypeScript `exportRequest({sequenceId, output,
+preset, loudness})` build and check one. The TypeScript
 SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
 
 First-party recipes live in `recipes/`, each with a manifest, entry and short

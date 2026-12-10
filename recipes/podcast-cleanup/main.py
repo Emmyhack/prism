@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "prism-python-sdk" / "src"))
 
-from prism.recipe import emit, exact, inputs, media_tool, new_id, project, seconds  # noqa: E402
+from prism.recipe import emit, exact, export_request, inputs, media_tool, new_id, project, seconds  # noqa: E402
 
 params = inputs()
 snapshot = project()
@@ -212,6 +212,8 @@ if level:
 if not operations:
     raise ValueError("nothing to clean up: no shared silence and leveling is off")
 output = params.get("output") or ""
+# The whole mix, normalised to the speakers' target with a -1 dBTP ceiling.
+loudness = {"lufs": target_lufs} if params.get("normaliseExport") else None
 emit(operations, "Podcast Cleanup",
-     {"sequenceId": sequence_id, "output": output, "preset": params.get("preset") or "youtube-1080p"}
+     export_request(sequence_id, output, params.get("preset") or "youtube-1080p", loudness)
      if output else None)
