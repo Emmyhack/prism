@@ -69,6 +69,11 @@ class RecipeHelperTests(unittest.TestCase):
                                               loudness_report=True)["loudnessReport"])
         with self.assertRaises(ValueError):
             recipe.export_request("s", "o.mp4", "youtube-1080p", loudness_report=True)
+        self.assertNotIn("limiter", recipe.export_request("s", "o.mp4", "youtube-1080p", "web"))
+        self.assertTrue(recipe.export_request("s", "o.mp4", "youtube-1080p", "web",
+                                              limiter=True)["limiter"])
+        with self.assertRaises(ValueError):
+            recipe.export_request("s", "o.mp4", "youtube-1080p", limiter=True)
 
 
 if __name__ == "__main__":

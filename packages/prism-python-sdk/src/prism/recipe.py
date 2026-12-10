@@ -94,16 +94,22 @@ def probe(path: str | Path) -> dict[str, Any]:
 
 def export_request(sequence_id: str, output: str, preset: str,
                    loudness: str | dict[str, float] | None = None,
-                   loudness_report: bool = False) -> dict[str, Any]:
+                   loudness_report: bool = False, limiter: bool = False) -> dict[str, Any]:
     """One export for ``emit``. ``loudness`` normalises the mix: ``"web"``
     (-14 LUFS), ``"broadcast"`` (-23 LUFS), or ``{"lufs": -40 to -5,
     "truePeakDbtp": -12 to 0 (default -1)}``. ``loudness_report`` also
-    writes ``<name>.loudness.txt`` beside the output; it needs ``loudness``."""
+    writes ``<name>.loudness.txt`` beside the output, and ``limiter`` lets a
+    true-peak limiter turn peaks down (up to 12 dB) so the mix reaches the
+    target; both need ``loudness``."""
     request: dict[str, Any] = {"sequenceId": sequence_id, "output": output, "preset": preset}
     if loudness_report:
         if loudness is None:
             raise ValueError("loudness_report needs a loudness target")
         request["loudnessReport"] = True
+    if limiter:
+        if loudness is None:
+            raise ValueError("limiter needs a loudness target")
+        request["limiter"] = True
     if loudness is None:
         return request
     if isinstance(loudness, str):

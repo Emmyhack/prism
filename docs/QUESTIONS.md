@@ -2034,4 +2034,9 @@ next:
   plan's limits; and a real `FFmpeg` export of a tone with 24 dB bursts,
   which a Web export without the limiter holds below -16 LUFS, reaching
   -14 within 0.5 LU with its decoded true peak under -0.7 dBTP.
-- **Open:** the limiter for recipe exports (`exports` with `loudness`).
+- **Recipe exports** (added next, at the user's choice): an export may set
+  `"limiter": true` beside its `loudness` (SDK `export_request(...,
+  limiter=True)` / `exportRequest({..., limiter: true})`), checked before
+  the transaction applies (it needs a target). Podcast Cleanup gains a
+  `limitPeaks` input (with `normaliseExport`); its real-media test exports
+  with it on and still decodes within 0.5 LU of -20 LUFS.

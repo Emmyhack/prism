@@ -605,6 +605,7 @@ fn run_recipe_exports(
         let options = prism_export::SequenceExportOptions {
             loudness,
             loudness_report: export.loudness_report,
+            limiter: export.limiter,
             ..prism_export::SequenceExportOptions::default()
         };
         let done = exporter.export_sequence_with_options(

@@ -82,9 +82,19 @@ pub(super) fn check_report(
     Ok(())
 }
 
+/// Checks a `limiter` before the transaction applies: it needs a target.
+pub(super) fn check_limiter(asked: bool, target: Option<LoudnessTarget>) -> Result<(), CliError> {
+    if asked && target.is_none() {
+        return Err(CliError::Command(
+            "limiter needs a loudness target".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{RecipeLoudness, check_report};
+    use super::{RecipeLoudness, check_limiter, check_report};
     use prism_export::LoudnessTarget;
 
     fn parse(json: &str) -> Result<RecipeLoudness, serde_json::Error> {
@@ -137,6 +147,9 @@ mod tests {
         std::fs::write(folder.join("Episode.loudness.txt"), "earlier")?;
         assert!(check_report(true, Some(LoudnessTarget::WEB), &output).is_err());
         check_report(false, Some(LoudnessTarget::WEB), &output)?;
+        check_limiter(false, None)?;
+        check_limiter(true, Some(LoudnessTarget::WEB))?;
+        assert!(check_limiter(true, None).is_err());
         std::fs::remove_dir_all(folder)?;
         Ok(())
     }

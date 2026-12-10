@@ -216,7 +216,9 @@ output = params.get("output") or ""
 loudness = {"lufs": target_lufs} if params.get("normaliseExport") else None
 # A report beside the export, when normalising.
 report = bool(params.get("loudnessReport")) and loudness is not None
+# Peaks limited, when normalising, so speech reaches the target.
+limit = bool(params.get("limitPeaks")) and loudness is not None
 emit(operations, "Podcast Cleanup",
      export_request(sequence_id, output, params.get("preset") or "youtube-1080p", loudness,
-                    loudness_report=report)
+                    loudness_report=report, limiter=limit)
      if output else None)
