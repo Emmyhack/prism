@@ -25,6 +25,8 @@ pub struct ExportSequenceArgs {
     pub output: PathBuf,
     /// Loudness the mix is normalised to; None leaves it as mixed.
     pub loudness: Option<LoudnessTarget>,
+    /// Write a loudness report beside the output (`--loudness-report`).
+    pub loudness_report: bool,
     /// Encoder executable.
     pub ffmpeg: PathBuf,
     /// Validation-probe executable.
@@ -104,8 +106,9 @@ fn loudness(
 /// # Errors
 ///
 /// Returns [`CliError`] for missing, duplicate, unknown, or malformed
-/// options, including a loudness outside -40 to -5 LUFS or a true-peak
-/// ceiling outside -12 to 0 dBTP.
+/// options, including a loudness outside -40 to -5 LUFS, a true-peak
+/// ceiling outside -12 to 0 dBTP, or `--loudness-report` without
+/// `--loudness`.
 pub fn parse_export_sequence(
     arguments: impl IntoIterator<Item = OsString>,
 ) -> Result<ExportSequenceArgs, CliError> {
@@ -114,8 +117,17 @@ pub fn parse_export_sequence(
         return Err(CliError::Usage);
     }
     let mut values = Values::default();
+    let mut loudness_report = false;
     while let Some(flag) = arguments.next() {
         let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
+        // The one option without a value.
+        if flag == "--loudness-report" {
+            if loudness_report {
+                return Err(CliError::InvalidOption(flag.to_owned()));
+            }
+            loudness_report = true;
+            continue;
+        }
         let value = arguments
             .next()
             .ok_or(CliError::MissingOption("option value"))?;
@@ -135,6 +147,10 @@ pub fn parse_export_sequence(
         }
     }
     let preset = text(required(values.preset, "--preset")?, "--preset")?;
+    let loudness = loudness(values.loudness, values.true_peak)?;
+    if loudness_report && loudness.is_none() {
+        return Err(CliError::MissingOption("--loudness"));
+    }
     Ok(ExportSequenceArgs {
         project: PathBuf::from(required(values.project, "--project")?),
         sequence_id: SequenceId::from_uuid(parse_uuid(
@@ -146,7 +162,8 @@ pub fn parse_export_sequence(
             value: preset,
         })?,
         output: PathBuf::from(required(values.output, "--output")?),
-        loudness: loudness(values.loudness, values.true_peak)?,
+        loudness,
+        loudness_report,
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
     })
@@ -162,6 +179,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
             &SequenceMp4ExportRequest::from_preset(parsed.preset, parsed.output),
             SequenceExportOptions {
                 loudness: parsed.loudness,
+                loudness_report: parsed.loudness_report,
                 ..SequenceExportOptions::default()
             },
             None,
@@ -199,6 +217,10 @@ mod tests {
     use std::ffi::OsString;
 
     fn parse(extra: &[&str]) -> Result<Option<LoudnessTarget>, CliError> {
+        parse_all(extra).map(|parsed| parsed.loudness)
+    }
+
+    fn parse_all(extra: &[&str]) -> Result<super::ExportSequenceArgs, CliError> {
         let mut arguments: Vec<OsString> = [
             "export-sequence",
             "--project",
@@ -218,7 +240,28 @@ mod tests {
         .map(OsString::from)
         .collect();
         arguments.extend(extra.iter().map(OsString::from));
-        parse_export_sequence(arguments).map(|parsed| parsed.loudness)
+        parse_export_sequence(arguments)
+    }
+
+    #[test]
+    fn the_loudness_report_needs_a_target() -> Result<(), CliError> {
+        assert!(!parse_all(&["--loudness", "web"])?.loudness_report);
+        assert!(parse_all(&["--loudness-report", "--loudness", "web"])?.loudness_report);
+        assert!(parse_all(&["--loudness", "-16", "--loudness-report"])?.loudness_report);
+        assert!(matches!(
+            parse_all(&["--loudness-report"]),
+            Err(CliError::MissingOption("--loudness"))
+        ));
+        assert!(
+            parse_all(&[
+                "--loudness",
+                "web",
+                "--loudness-report",
+                "--loudness-report"
+            ])
+            .is_err()
+        );
+        Ok(())
     }
 
     #[test]

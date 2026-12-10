@@ -508,7 +508,8 @@ impl BasicMp4Exporter {
     ///
     /// Returns the same errors as [`Self::export_sequence`], plus
     /// [`ExportError::SidecarExists`] before any work when the sidecar would
-    /// replace a file, and [`ExportError::InvalidLoudnessTarget`].
+    /// (or the loudness report) would replace a file, and
+    /// [`ExportError::InvalidLoudnessTarget`].
     pub fn export_sequence_with_options<F>(
         &self,
         project: &Project,
@@ -529,6 +530,7 @@ impl BasicMp4Exporter {
         validate_sequence_request(request)?;
         validate_output_path(&request.output)?;
         super::captions::check_sidecar(captions, &request.output)?;
+        super::loudness_export::check_report(options, &request.output)?;
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
         }
@@ -599,8 +601,14 @@ impl BasicMp4Exporter {
         if captions.sidecar {
             super::captions::write_sidecar(project.captions(sequence_id), &request.output)?;
         }
+        let loudness_report =
+            super::loudness_export::write_report(options, loudness, &request.output)?;
         progress(100);
-        Ok(super::SequenceExport { report, loudness })
+        Ok(super::SequenceExport {
+            report,
+            loudness,
+            loudness_report,
+        })
     }
 }
 

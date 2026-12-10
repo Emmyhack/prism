@@ -110,6 +110,7 @@ fn export_sequence_normalises_to_the_asked_loudness() -> TestResult {
             "-20",
             "--true-peak",
             "-2",
+            "--loudness-report",
         ])
         .arg("--output")
         .arg(&output)
@@ -126,6 +127,16 @@ fn export_sequence_normalises_to_the_asked_loudness() -> TestResult {
     );
     assert!(stdout.contains("Loudness: measured"), "{stdout}");
     assert!(stdout.contains("to -20.0 LUFS"), "{stdout}");
+    let report_path = directory.join("out.loudness.txt");
+    assert!(
+        stdout.contains(&format!("Loudness report: {}", report_path.display())),
+        "{stdout}"
+    );
+    let report = fs::read_to_string(&report_path)?;
+    assert!(
+        report.contains("Target: -20.0 LUFS integrated, true-peak ceiling -2.0 dBTP\n"),
+        "{report}"
+    );
     let decoded = Process::new(&ffmpeg)
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(&output)

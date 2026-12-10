@@ -31,6 +31,9 @@ fn main() -> ExitCode {
             if let Some(loudness) = export.loudness {
                 println!("{}", prism_cli::loudness_summary(&loudness));
             }
+            if let Some(path) = &export.loudness_report {
+                println!("Loudness report: {}", path.display());
+            }
             ExitCode::SUCCESS
         }
         Ok(prism_cli::CliOutcome::ExportedMany(reports)) => {

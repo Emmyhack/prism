@@ -267,6 +267,16 @@ impl Studio {
             theme::font(11.0),
             theme::TEXT_FAINT,
         );
+        let mut write_report = self.ui.export_loudness_report();
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Checkbox::new(&mut write_report, "Write a loudness report beside the file"),
+            )
+            .changed()
+        {
+            self.ui.set_export_loudness_report(write_report);
+        }
         let report = self.ui.get_export_loudness_text();
         let label = if report.as_str() == MEASURING {
             "Cancel"
