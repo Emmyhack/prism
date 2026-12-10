@@ -57,13 +57,26 @@ pub struct LoudnessReport {
     pub gain_db: f32,
     /// Whether the peak ceiling held the gain below what the target needed.
     pub peak_limited: bool,
+    /// Loudness range in LU (EBU Tech 3342); the gain does not change it.
+    pub loudness_range_lu: f64,
 }
 
 impl LoudnessReport {
+    /// The report for what `meter` measured: the gain that reaches
+    /// `target` without passing its ceiling.
+    fn measured(meter: &LoudnessMeter, target: LoudnessTarget) -> Self {
+        Self::plan(
+            meter.integrated().lufs,
+            meter.true_peak(),
+            meter.loudness_range(),
+            target,
+        )
+    }
+
     /// The report for a mix measuring `lufs` with true peak `peak`
-    /// (linear): the gain that reaches `target` without passing its ceiling.
+    /// (linear) and loudness range `loudness_range_lu`.
     #[allow(clippy::cast_possible_truncation)]
-    fn plan(lufs: f64, peak: f32, target: LoudnessTarget) -> Self {
+    fn plan(lufs: f64, peak: f32, loudness_range_lu: f64, target: LoudnessTarget) -> Self {
         let true_peak_dbtp = if peak > 0.0 {
             20.0 * peak.log10()
         } else {
@@ -75,6 +88,7 @@ impl LoudnessReport {
                 true_peak_dbtp,
                 gain_db: 0.0,
                 peak_limited: false,
+                loudness_range_lu,
             };
         }
         let wanted = (f64::from(target.lufs) - lufs) as f32;
@@ -84,6 +98,7 @@ impl LoudnessReport {
             true_peak_dbtp,
             gain_db: wanted.min(room),
             peak_limited: wanted > room,
+            loudness_range_lu,
         }
     }
 
@@ -131,7 +146,7 @@ impl MixAudioFile {
                 .push(&samples)
                 .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
         }
-        let report = LoudnessReport::plan(meter.integrated().lufs, meter.true_peak(), target);
+        let report = LoudnessReport::measured(&meter, target);
         if report.gain_db.abs() < 0.001 {
             return Ok(report);
         }
@@ -212,7 +227,7 @@ pub fn measure_sequence_loudness(
                 .map_err(|error| ExportError::AudioDecode(error.to_string()))
         },
     )?;
-    Ok(audible.then(|| LoudnessReport::plan(meter.integrated().lufs, meter.true_peak(), target)))
+    Ok(audible.then(|| LoudnessReport::measured(&meter, target)))
 }
 
 impl BasicMp4Exporter {
@@ -289,17 +304,18 @@ mod tests {
 
     #[test]
     fn the_gain_reaches_the_target_unless_the_ceiling_stops_it() {
-        let quiet = LoudnessReport::plan(-24.0, 0.25, LoudnessTarget::WEB);
+        let quiet = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB);
         assert!((quiet.gain_db - 10.0).abs() < 1e-4);
         assert!(!quiet.peak_limited);
         assert!((quiet.output_lufs() + 14.0).abs() < 1e-4);
+        assert!((quiet.loudness_range_lu - 4.0).abs() < f64::EPSILON);
         // A -6 dBFS peak leaves only 5 dB of room under -1 dBFS.
-        let peaky = LoudnessReport::plan(-24.0, 0.5, LoudnessTarget::WEB);
+        let peaky = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB);
         assert!((peaky.gain_db - (-1.0 - 20.0 * 0.5_f32.log10())).abs() < 1e-4);
         assert!(peaky.peak_limited);
-        let loud = LoudnessReport::plan(-10.0, 0.9, LoudnessTarget::BROADCAST);
+        let loud = LoudnessReport::plan(-10.0, 0.9, 0.0, LoudnessTarget::BROADCAST);
         assert!((loud.gain_db + 13.0).abs() < 1e-4);
-        let silent = LoudnessReport::plan(f64::NEG_INFINITY, 0.0, LoudnessTarget::WEB);
+        let silent = LoudnessReport::plan(f64::NEG_INFINITY, 0.0, 0.0, LoudnessTarget::WEB);
         assert!(silent.gain_db.abs() < f32::EPSILON);
         assert!(
             !LoudnessTarget {

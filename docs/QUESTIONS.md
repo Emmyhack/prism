@@ -1863,7 +1863,19 @@ Resolved 2026-12-10; the user chose a mixer loudness meter next:
   -23) and how far integrated is from it: "On target" in green within
   1 LU, otherwise the signed gap in LU in amber. Export's own gain still
   decides the final level; the gap tells you how far it will move the mix.
-- **Open:** loudness range (LRA).
+- **Loudness range** (added next, at the user's choice): EBU Tech 3342
+  LRA, how much the loudness varies. Short-term (3 s) loudness every
+  100 ms, once 3 s have played, is gated at -70 LUFS and at 20 LU under
+  its mean; the range is the 95th minus the 10th percentile of what
+  remains. The Mixer's Loudness strip shows it under Integrated (from a
+  fixed 0.1 LU histogram, within 0.2 LU of the exact value), and the Export
+  panel's Measure result adds "range … LU" (exact; normalising does not
+  change it). Tested on Tech 3342-style signals: 20 s at -20 then 20 s at
+  -30 LUFS reads 10 LU within 1, a 5 LU step reads 5, and a steady level 0.
+  To fit, the strip's export target is one line ("Target Web −14") with
+  the gap under it.
+- **Open:** a loudness-range target in export (it would need compression,
+  not a single gain).
 
 ## De-esser
 

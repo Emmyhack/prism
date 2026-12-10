@@ -48,7 +48,7 @@ pub struct MeterBank {
     tracks: Vec<AtomicLevels>,
     track_count: AtomicUsize,
     master: AtomicLevels,
-    loudness: [AtomicU32; 3],
+    loudness: [AtomicU32; 4],
     frame: AtomicI64,
 }
 
@@ -60,7 +60,8 @@ impl Default for MeterBank {
                 .collect(),
             track_count: AtomicUsize::new(0),
             master: AtomicLevels::default(),
-            loudness: [f32::NEG_INFINITY; 3].map(|value| AtomicU32::new(value.to_bits())),
+            loudness: [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, 0.0]
+                .map(|value| AtomicU32::new(value.to_bits())),
             frame: AtomicI64::new(0),
         }
     }
@@ -80,11 +81,12 @@ impl MeterBank {
 
     /// Replaces the loudness readings alone, as after a reset.
     pub(crate) fn publish_loudness(&self, loudness: LoudnessLevels) {
-        for (slot, value) in
-            self.loudness
-                .iter()
-                .zip([loudness.momentary, loudness.short_term, loudness.integrated])
-        {
+        for (slot, value) in self.loudness.iter().zip([
+            loudness.momentary,
+            loudness.short_term,
+            loudness.integrated,
+            loudness.range,
+        ]) {
             slot.store(value.to_bits(), Ordering::Relaxed);
         }
     }
@@ -108,6 +110,7 @@ impl MeterBank {
                     momentary: value(0),
                     short_term: value(1),
                     integrated: value(2),
+                    range: value(3),
                 }
             },
         }
@@ -172,11 +175,13 @@ mod tests {
                 momentary: -18.0,
                 short_term: -19.5,
                 integrated: -21.25,
+                range: 6.5,
             },
             4_096,
         );
         let snapshot = bank.snapshot();
         assert!((snapshot.loudness.integrated + 21.25).abs() < f32::EPSILON);
+        assert!((snapshot.loudness.range - 6.5).abs() < f32::EPSILON);
         assert_eq!(snapshot.frame, 4_096);
         assert_eq!(snapshot.tracks, vec![track, BlockLevels::default()]);
         assert_eq!(snapshot.master, track);

@@ -166,6 +166,16 @@ pub(super) fn loudness_text(lufs: f32) -> String {
     }
 }
 
+/// The loudness range reading: one decimal once integrated loudness has a
+/// reading, else a dash.
+pub(super) fn range_text(range: f32, integrated: f32) -> String {
+    if integrated >= -70.0 && integrated.is_finite() {
+        format!("{range:.1} LU")
+    } else {
+        "—".to_owned()
+    }
+}
+
 /// How far integrated loudness is from the export target: "On target"
 /// within 1 LU, else the signed gap; None without a reading.
 pub(super) fn target_gap(integrated: f32, target_lufs: f32) -> Option<(String, bool)> {
@@ -408,6 +418,7 @@ impl NativeExportRuntime {
         if let Some(snapshot) = snapshot.as_ref() {
             let loudness = snapshot.loudness;
             ui.set_master_loudness([loudness.momentary, loudness.short_term, loudness.integrated]);
+            ui.set_master_loudness_range(loudness.range);
         }
     }
 
@@ -417,6 +428,7 @@ impl NativeExportRuntime {
             playback.reset_loudness();
         }
         ui.set_master_loudness([f32::NEG_INFINITY; 3]);
+        ui.set_master_loudness_range(0.0);
     }
 
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
@@ -669,8 +681,14 @@ fn step_or_parse_gain(current: f32, action: &str, value: &str) -> Result<f32, St
 mod tests {
     use super::{
         gain_db_text, loudness_text, meter_position, pan_text, parse_gain_db, parse_pan,
-        step_or_parse_gain, target_gap,
+        range_text, step_or_parse_gain, target_gap,
     };
+
+    #[test]
+    fn the_range_reads_once_there_is_loudness() {
+        assert_eq!(range_text(6.25, -18.0), "6.2 LU");
+        assert_eq!(range_text(0.0, f32::NEG_INFINITY), "—");
+    }
 
     #[test]
     fn the_gap_to_the_target_reads_on_target_within_one_lu() {

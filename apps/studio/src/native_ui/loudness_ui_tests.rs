@@ -13,6 +13,7 @@ const QUIET: LoudnessReport = LoudnessReport {
     true_peak_dbtp: -12.0,
     gain_db: 10.0,
     peak_limited: false,
+    loudness_range_lu: 4.0,
 };
 
 pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
@@ -42,7 +43,7 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     finish(Ok(Some(QUIET)));
     assert_eq!(
         ui.get_export_loudness_text().as_str(),
-        "Measured -24.0 LUFS, true peak -12.0 dBTP; export turns it up 10.0 dB to -14.0 LUFS"
+        "Measured -24.0 LUFS, true peak -12.0 dBTP, range 4.0 LU; export turns it up 10.0 dB to -14.0 LUFS"
     );
 
     // Choosing another target forgets the old measurement.
@@ -74,8 +75,10 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
 
     // The Mixer's Reset clears the loudness readings, playing or not.
     ui.set_master_loudness([-14.0, -15.0, -16.0]);
+    ui.set_master_loudness_range(6.0);
     ui.invoke_command_invoked("audio.reset_loudness".into());
     assert!(ui.master_loudness().iter().all(|lufs| lufs.is_infinite()));
+    assert!(ui.master_loudness_range().abs() < f32::EPSILON);
     Ok(())
 }
 
@@ -86,10 +89,11 @@ fn the_panel_explains_the_gain() {
         true_peak_dbtp: -6.0,
         gain_db: 5.0,
         peak_limited: true,
+        loudness_range_lu: 7.5,
     };
     assert_eq!(
         describe(Some(limited), LoudnessTarget::WEB),
-        "Measured -30.0 LUFS, true peak -6.0 dBTP; export turns it up 5.0 dB, to -25.0 LUFS: \
+        "Measured -30.0 LUFS, true peak -6.0 dBTP, range 7.5 LU; export turns it up 5.0 dB, to -25.0 LUFS: \
          the -1 dBTP true-peak ceiling stops it short of -14"
     );
     let loud = LoudnessReport {
@@ -97,6 +101,7 @@ fn the_panel_explains_the_gain() {
         true_peak_dbtp: -0.5,
         gain_db: -13.0,
         peak_limited: false,
+        loudness_range_lu: 0.0,
     };
     assert!(describe(Some(loud), LoudnessTarget::BROADCAST).contains("turns it down 13.0 dB"));
     let silent = LoudnessReport {
@@ -104,6 +109,7 @@ fn the_panel_explains_the_gain() {
         true_peak_dbtp: f32::NEG_INFINITY,
         gain_db: 0.0,
         peak_limited: false,
+        loudness_range_lu: 0.0,
     };
     assert_eq!(
         describe(Some(silent), LoudnessTarget::WEB),
