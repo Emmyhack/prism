@@ -156,6 +156,16 @@ pub(super) struct MeterHolds {
     master_right: PeakHold,
 }
 
+/// A loudness reading for the Mixer: one decimal, or a dash below the
+/// -70 LUFS gate (silence, or not enough audio yet).
+pub(super) fn loudness_text(lufs: f32) -> String {
+    if lufs >= -70.0 && lufs.is_finite() {
+        format!("{lufs:.1}")
+    } else {
+        "—".to_owned()
+    }
+}
+
 /// Maps an amplitude to the 0-1 meter scale.
 pub(super) fn meter_position(amplitude: f32) -> f32 {
     if amplitude <= 0.0 || !amplitude.is_finite() {
@@ -380,6 +390,11 @@ impl NativeExportRuntime {
             ui.master_clipped_channels(),
             [left, right],
         ));
+        // Loudness stays at the last playback's values once it stops.
+        if let Some(snapshot) = snapshot.as_ref() {
+            let loudness = snapshot.loudness;
+            ui.set_master_loudness([loudness.momentary, loudness.short_term, loudness.integrated]);
+        }
     }
 
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
@@ -631,8 +646,17 @@ fn step_or_parse_gain(current: f32, action: &str, value: &str) -> Result<f32, St
 #[cfg(test)]
 mod tests {
     use super::{
-        gain_db_text, meter_position, pan_text, parse_gain_db, parse_pan, step_or_parse_gain,
+        gain_db_text, loudness_text, meter_position, pan_text, parse_gain_db, parse_pan,
+        step_or_parse_gain,
     };
+
+    #[test]
+    fn loudness_reads_to_a_tenth_and_dashes_below_the_gate() {
+        assert_eq!(loudness_text(-14.04), "-14.0");
+        assert_eq!(loudness_text(-70.0), "-70.0");
+        assert_eq!(loudness_text(-70.1), "—");
+        assert_eq!(loudness_text(f32::NEG_INFINITY), "—");
+    }
 
     #[test]
     fn gain_and_pan_text_round_trip() -> Result<(), String> {

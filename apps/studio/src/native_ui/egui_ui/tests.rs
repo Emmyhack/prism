@@ -448,6 +448,9 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
         .ui
         .set_mixer_tracks(toolkit::list(vec![track("A1", 0.5), track("A2", 0.0)]));
     studio.ui.set_master_gain_db("0.0".into());
+    studio
+        .ui
+        .set_master_loudness([-16.4, -17.9, f32::NEG_INFINITY]);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "MIXER");

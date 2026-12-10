@@ -268,6 +268,7 @@ struct Properties {
     master_hold_left: RefCell<f32>,
     master_hold_right: RefCell<f32>,
     master_clipped_channels: Cell<[bool; 2]>,
+    master_loudness: Cell<[f32; 3]>,
     effect_catalog: RefCell<ModelRc<EffectCatalogItem>>,
     clip_effects: RefCell<ModelRc<EffectItem>>,
     colour_lut: RefCell<SharedString>,
@@ -584,6 +585,7 @@ impl PrismStudio {
                 master_hold_left: RefCell::new(Default::default()),
                 master_hold_right: RefCell::new(Default::default()),
                 master_clipped_channels: Cell::new([false; 2]),
+                master_loudness: Cell::new([f32::NEG_INFINITY; 3]),
                 effect_catalog: RefCell::new(Default::default()),
                 clip_effects: RefCell::new(Default::default()),
                 colour_lut: RefCell::new(Default::default()),
@@ -1111,6 +1113,9 @@ impl PrismStudio {
     pub fn get_master_clipped(&self) -> bool { self.master_clipped_channels().into_iter().any(|clipped| clipped) }
     pub(super) fn master_clipped_channels(&self) -> [bool; 2] { self.0.properties.master_clipped_channels.get() }
     pub(super) fn set_master_clipped_channels(&self, channels: [bool; 2]) { self.0.properties.master_clipped_channels.set(channels); }
+    /// Momentary, short-term and integrated loudness of the last playback, in LUFS.
+    pub(super) fn master_loudness(&self) -> [f32; 3] { self.0.properties.master_loudness.get() }
+    pub(super) fn set_master_loudness(&self, loudness: [f32; 3]) { self.0.properties.master_loudness.set(loudness); }
     pub fn get_effect_catalog(&self) -> ModelRc<EffectCatalogItem> { self.0.properties.effect_catalog.borrow().clone() }
     pub fn set_effect_catalog(&self, value: ModelRc<EffectCatalogItem>) { *self.0.properties.effect_catalog.borrow_mut() = value; }
     pub fn get_clip_effects(&self) -> ModelRc<EffectItem> { self.0.properties.clip_effects.borrow().clone() }

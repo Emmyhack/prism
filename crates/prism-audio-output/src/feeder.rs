@@ -11,7 +11,7 @@
 
 use super::clock::{Segment, Shared, queue_segment};
 use super::meters::MeterBank;
-use prism_audio::{MixLevels, MixPlan, MixScratch, render_mix_metered};
+use prism_audio::{LiveLoudness, MixLevels, MixPlan, MixScratch, render_mix_metered};
 use prism_playback::{
     AudioBufferWorker, AudioChunkKey, AudioChunkRequest, AudioSource, AudioSourceKey, CHUNK_FRAMES,
     CachedMixSource, plan_mix_chunks,
@@ -97,6 +97,7 @@ pub(crate) struct Feeder {
     block: Vec<f32>,
     old_block: Vec<f32>,
     levels: MixLevels,
+    loudness: LiveLoudness,
 }
 
 impl Feeder {
@@ -129,6 +130,7 @@ impl Feeder {
             block: vec![0.0; BLOCK_FRAMES * 2],
             old_block: vec![0.0; BLOCK_FRAMES * 2],
             levels: MixLevels::default(),
+            loudness: LiveLoudness::default(),
         }
     }
 
@@ -175,6 +177,7 @@ impl Feeder {
         self.generation += 1;
         self.previous = None;
         self.fade_in_remaining = SEEK_FADE_FRAMES;
+        self.loudness.reset();
         self.waiting_since = None;
         self.last_prefetch = None;
         queue_segment(
@@ -293,7 +296,9 @@ impl Feeder {
         }
         // Only this thread writes, so the space checked above remains.
         let _ = self.shared.ring.push(&self.block);
-        self.meters.publish(&self.levels, self.position);
+        self.loudness.push(&self.block);
+        self.meters
+            .publish(&self.levels, self.loudness.levels(), self.position);
         self.position += frames;
         true
     }

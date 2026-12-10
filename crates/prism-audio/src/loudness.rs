@@ -8,10 +8,10 @@
 
 use super::AudioError;
 
-const BLOCK_STEPS: usize = 4;
-const STEP_FRAMES: usize = 4_800;
-const BLOCK_FRAMES: f64 = 19_200.0;
-const ABSOLUTE_GATE: f64 = -70.0;
+pub(crate) const BLOCK_STEPS: usize = 4;
+pub(crate) const STEP_FRAMES: usize = 4_800;
+pub(crate) const BLOCK_FRAMES: f64 = 19_200.0;
+pub(crate) const ABSOLUTE_GATE: f64 = -70.0;
 
 /// Result of an ITU-R BS.1770 / EBU R128 integrated loudness measurement.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,7 +137,7 @@ impl LoudnessMeter {
     }
 }
 
-fn energy_to_lufs(energy: f64) -> f64 {
+pub(crate) fn energy_to_lufs(energy: f64) -> f64 {
     if energy == 0.0 {
         f64::NEG_INFINITY
     } else {
@@ -168,13 +168,13 @@ impl BiquadState {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct KWeighting {
+pub(crate) struct KWeighting {
     shelf: BiquadState,
     high_pass: BiquadState,
 }
 
 impl KWeighting {
-    fn process(&mut self, input: f64) -> f64 {
+    pub(crate) fn process(&mut self, input: f64) -> f64 {
         // BS.1770 reference coefficients for 48 kHz.
         let shelved = self.shelf.process(
             input,
