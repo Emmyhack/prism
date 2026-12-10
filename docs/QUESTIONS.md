@@ -1835,7 +1835,7 @@ Resolved 2026-12-10; the user chose loudness matching next:
 - **Silent or audio-free sequences** are left alone.
 - **Custom targets** (added later, at the user's choice): see "Custom
   export target".
-- **Open:** true peak in the Mixer's live meter. Script exports take loudness targets: see
+- True peak in the Mixer's live meter: see "Mixer loudness meter". Script exports take loudness targets: see
   "Loudness in scripts".
 
 ## Mixer loudness meter
@@ -1874,6 +1874,16 @@ Resolved 2026-12-10; the user chose a mixer loudness meter next:
   -30 LUFS reads 10 LU within 1, a 5 LU step reads 5, and a steady level 0.
   To fit, the strip's export target is one line ("Target Web −14") with
   the gap under it.
+- **True peak** (added next, at the user's choice): beside Range, the
+  highest BS.1770 true peak of the output since playback started, jumped or
+  was reset, in dBTP (the same 4x oversampled measurement export uses, run
+  on the playback thread without allocating). It turns amber above the
+  Export panel's true-peak ceiling (-1 dBTP when loudness is Off), where
+  normalising would hold the gain back. Reset clears it. The strip is half
+  as wide again as a track strip to fit Range and True peak side by side.
+  Tested: a quarter-rate tone sampled off its crests reads its -6 dBTP
+  peak, quieter audio keeps it, Reset clears it, and a hand-stepped
+  playback session reports the played samples' true peak within 0.5 dB.
 - **Open:** a loudness-range target in export (it would need compression,
   not a single gain).
 

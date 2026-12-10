@@ -467,6 +467,7 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     studio.ui.set_master_gain_db("0.0".into());
     studio.ui.set_master_loudness([-16.4, -17.9, -11.7]);
     studio.ui.set_master_loudness_range(6.3);
+    studio.ui.set_master_true_peak(-0.4);
     studio.ui.set_export_loudness_index(1);
     let commands = recorded_commands(&studio.ui);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;

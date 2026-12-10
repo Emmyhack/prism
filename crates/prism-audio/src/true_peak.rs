@@ -77,6 +77,12 @@ impl TruePeak {
         }
     }
 
+    /// Starts again from silence, keeping the filter.
+    pub fn reset(&mut self) {
+        self.history = [[0.0; TAPS]; 2];
+        self.peak = 0.0;
+    }
+
     /// The largest interpolated magnitude so far (linear). Samples still in
     /// the filter's look-ahead count once they are followed by `DELAY` more.
     #[must_use]
@@ -127,6 +133,13 @@ mod tests {
         let mut step = TruePeak::default();
         step.push(&[0.25; 2 * 100]);
         assert!((0.25..0.3).contains(&step.peak()), "{}", step.peak());
+        step.reset();
+        assert!(step.peak().abs() < f32::EPSILON);
+        step.push(&sine(997.0, 0.0, 0.5));
+        assert!(
+            (step.peak() - slow.peak()).abs() < 1e-6,
+            "reset clears the history"
+        );
         let mut silent = TruePeak::default();
         silent.push(&[0.0; 64]);
         assert!(silent.dbtp().is_infinite());

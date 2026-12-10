@@ -115,9 +115,11 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     // The Mixer's Reset clears the loudness readings, playing or not.
     ui.set_master_loudness([-14.0, -15.0, -16.0]);
     ui.set_master_loudness_range(6.0);
+    ui.set_master_true_peak(-0.4);
     ui.invoke_command_invoked("audio.reset_loudness".into());
     assert!(ui.master_loudness().iter().all(|lufs| lufs.is_infinite()));
     assert!(ui.master_loudness_range().abs() < f32::EPSILON);
+    assert!(ui.master_true_peak().is_infinite());
     Ok(())
 }
 

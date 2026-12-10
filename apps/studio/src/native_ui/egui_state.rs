@@ -271,6 +271,7 @@ struct Properties {
     master_clipped_channels: Cell<[bool; 2]>,
     master_loudness: Cell<[f32; 3]>,
     master_loudness_range: Cell<f32>,
+    master_true_peak: Cell<f32>,
     effect_catalog: RefCell<ModelRc<EffectCatalogItem>>,
     clip_effects: RefCell<ModelRc<EffectItem>>,
     colour_lut: RefCell<SharedString>,
@@ -590,6 +591,7 @@ impl PrismStudio {
                 master_clipped_channels: Cell::new([false; 2]),
                 master_loudness: Cell::new([f32::NEG_INFINITY; 3]),
                 master_loudness_range: Cell::new(0.0),
+                master_true_peak: Cell::new(f32::NEG_INFINITY),
                 effect_catalog: RefCell::new(Default::default()),
                 clip_effects: RefCell::new(Default::default()),
                 colour_lut: RefCell::new(Default::default()),
@@ -1125,6 +1127,8 @@ impl PrismStudio {
     /// Loudness range of the last playback, in LU.
     pub(super) fn master_loudness_range(&self) -> f32 { self.0.properties.master_loudness_range.get() }
     pub(super) fn set_master_loudness_range(&self, range: f32) { self.0.properties.master_loudness_range.set(range); }
+    pub(super) fn master_true_peak(&self) -> f32 { self.0.properties.master_true_peak.get() }
+    pub(super) fn set_master_true_peak(&self, dbtp: f32) { self.0.properties.master_true_peak.set(dbtp); }
     pub fn get_effect_catalog(&self) -> ModelRc<EffectCatalogItem> { self.0.properties.effect_catalog.borrow().clone() }
     pub fn set_effect_catalog(&self, value: ModelRc<EffectCatalogItem>) { *self.0.properties.effect_catalog.borrow_mut() = value; }
     pub fn get_clip_effects(&self) -> ModelRc<EffectItem> { self.0.properties.clip_effects.borrow().clone() }
