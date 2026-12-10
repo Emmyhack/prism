@@ -71,6 +71,11 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
         "The sequence changed; measure again"
     );
     ui.invoke_command_invoked("export.loudness_0".into());
+
+    // The Mixer's Reset clears the loudness readings, playing or not.
+    ui.set_master_loudness([-14.0, -15.0, -16.0]);
+    ui.invoke_command_invoked("audio.reset_loudness".into());
+    assert!(ui.master_loudness().iter().all(|lufs| lufs.is_infinite()));
     Ok(())
 }
 

@@ -747,6 +747,10 @@ impl NativeExportRuntime {
             loudness if loudness.starts_with("export.loudness_") => {
                 self.loudness_command(loudness, ui)
             }
+            "audio.reset_loudness" => {
+                self.reset_loudness(ui);
+                Ok(())
+            }
             "export.queue" => self.queue(ui),
             "export.cancel" => {
                 if let Some(worker) = self.worker.borrow().as_ref() {

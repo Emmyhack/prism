@@ -448,9 +448,9 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
         .ui
         .set_mixer_tracks(toolkit::list(vec![track("A1", 0.5), track("A2", 0.0)]));
     studio.ui.set_master_gain_db("0.0".into());
-    studio
-        .ui
-        .set_master_loudness([-16.4, -17.9, f32::NEG_INFINITY]);
+    studio.ui.set_master_loudness([-16.4, -17.9, -11.7]);
+    studio.ui.set_export_loudness_index(1);
+    let commands = recorded_commands(&studio.ui);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "MIXER");
@@ -459,6 +459,10 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
         egui::Color32::from_rgb(0x4f, 0xae, 0x7f),
         "A1's meter is green at half scale"
     );
+
+    // The Loudness strip's Reset.
+    click(&mut screen, &studio, 351.0, 320.0)?;
+    assert_eq!(commands.borrow().as_slice(), ["audio.reset_loudness"]);
 
     click(&mut screen, &studio, 31.0, 121.0)?;
     click(&mut screen, &studio, 260.0, 148.0)?;

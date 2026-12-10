@@ -215,7 +215,27 @@ fn plays_sample_exact_mix_and_reports_the_audible_frame() -> TestResult {
         loudness.integrated
     );
     assert!(loudness.momentary > -70.0 && loudness.short_term > -70.0);
-    Ok(())
+    // A reset reaches the output thread and clears the readings; new ones
+    // need 400 ms more audio (40 device blocks).
+    harness.session.reset_loudness();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    for _ in 0..20 {
+        if harness
+            .session
+            .meters()
+            .snapshot()
+            .loudness
+            .integrated
+            .is_infinite()
+        {
+            return Ok(());
+        }
+        harness.step()?;
+        if Instant::now() > deadline {
+            break;
+        }
+    }
+    Err("the loudness reset never reached the meters".into())
 }
 
 #[test]

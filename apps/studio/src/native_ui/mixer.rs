@@ -166,6 +166,20 @@ pub(super) fn loudness_text(lufs: f32) -> String {
     }
 }
 
+/// How far integrated loudness is from the export target: "On target"
+/// within 1 LU, else the signed gap; None without a reading.
+pub(super) fn target_gap(integrated: f32, target_lufs: f32) -> Option<(String, bool)> {
+    if !(integrated >= -70.0 && integrated.is_finite()) {
+        return None;
+    }
+    let gap = integrated - target_lufs;
+    Some(if gap.abs() <= 1.0 {
+        ("On target".to_owned(), true)
+    } else {
+        (format!("{gap:+.1} LU"), false)
+    })
+}
+
 /// Maps an amplitude to the 0-1 meter scale.
 pub(super) fn meter_position(amplitude: f32) -> f32 {
     if amplitude <= 0.0 || !amplitude.is_finite() {
@@ -395,6 +409,14 @@ impl NativeExportRuntime {
             let loudness = snapshot.loudness;
             ui.set_master_loudness([loudness.momentary, loudness.short_term, loudness.integrated]);
         }
+    }
+
+    /// Starts the Mixer's loudness readings again, playing or not.
+    pub(super) fn reset_loudness(&self, ui: &PrismStudio) {
+        if let Some(playback) = self.mix_playback.borrow().as_ref() {
+            playback.reset_loudness();
+        }
+        ui.set_master_loudness([f32::NEG_INFINITY; 3]);
     }
 
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
@@ -647,8 +669,25 @@ fn step_or_parse_gain(current: f32, action: &str, value: &str) -> Result<f32, St
 mod tests {
     use super::{
         gain_db_text, loudness_text, meter_position, pan_text, parse_gain_db, parse_pan,
-        step_or_parse_gain,
+        step_or_parse_gain, target_gap,
     };
+
+    #[test]
+    fn the_gap_to_the_target_reads_on_target_within_one_lu() {
+        assert_eq!(
+            target_gap(-14.6, -14.0),
+            Some(("On target".to_owned(), true))
+        );
+        assert_eq!(
+            target_gap(-11.7, -14.0),
+            Some(("+2.3 LU".to_owned(), false))
+        );
+        assert_eq!(
+            target_gap(-30.0, -23.0),
+            Some(("-7.0 LU".to_owned(), false))
+        );
+        assert_eq!(target_gap(f32::NEG_INFINITY, -14.0), None);
+    }
 
     #[test]
     fn loudness_reads_to_a_tenth_and_dashes_below_the_gate() {

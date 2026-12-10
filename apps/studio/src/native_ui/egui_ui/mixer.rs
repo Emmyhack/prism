@@ -259,7 +259,7 @@ impl Studio {
 
     /// Momentary, short-term and integrated loudness of the playing mix.
     fn loudness_strip(&self, ui: &mut Ui, rect: Rect) {
-        let painter = ui.painter();
+        let painter = ui.painter().clone();
         painter.rect_filled(rect, 2.0, theme::RAISED);
         ui.interact(rect, ui.id().with("mixer-loudness"), Sense::hover())
             .on_hover_text(
@@ -302,6 +302,23 @@ impl Studio {
                 },
             );
         }
+        self.loudness_target(ui, inner, readings[2]);
+        if Action::new("Reset")
+            .hint("Start the loudness readings again")
+            .quiet()
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(
+                    pos2(inner.left(), inner.bottom() - 52.0),
+                    vec2(inner.width(), 24.0),
+                ),
+            )
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("audio.reset_loudness".into());
+        }
         painter.text(
             pos2(inner.center().x, inner.bottom() - 9.0),
             Align2::CENTER_CENTER,
@@ -309,6 +326,55 @@ impl Studio {
             theme::font(12.0),
             theme::TEXT_STRONG,
         );
+    }
+
+    /// The Export panel's loudness target and how far integrated is from it.
+    fn loudness_target(&self, ui: &Ui, inner: Rect, integrated: f32) {
+        use crate::native_ui::loudness_ui::TARGETS;
+        let painter = ui.painter();
+        let top = inner.top() + 174.0;
+        painter.text(
+            pos2(inner.left(), top),
+            Align2::LEFT_TOP,
+            "Export target",
+            theme::font(10.0),
+            theme::TEXT_DIM,
+        );
+        let target = usize::try_from(self.ui.get_export_loudness_index())
+            .ok()
+            .and_then(|index| TARGETS.get(index))
+            .and_then(|(label, target)| Some((*label, (*target)?)));
+        let Some((label, target)) = target else {
+            painter.text(
+                pos2(inner.left(), top + 14.0),
+                Align2::LEFT_TOP,
+                "Off",
+                theme::font(12.0),
+                theme::TEXT_FAINT,
+            );
+            return;
+        };
+        painter.text(
+            pos2(inner.left(), top + 14.0),
+            Align2::LEFT_TOP,
+            label,
+            theme::font(12.0),
+            theme::TEXT_STRONG,
+        );
+        if let Some((gap, on_target)) = crate::native_ui::mixer::target_gap(integrated, target.lufs)
+        {
+            painter.text(
+                pos2(inner.left(), top + 32.0),
+                Align2::LEFT_TOP,
+                gap,
+                theme::bold(12.0),
+                if on_target {
+                    theme::SUCCESS
+                } else {
+                    theme::WARNING
+                },
+            );
+        }
     }
 
     /// The meter with +1 dB above and −1 dB below beside it.
