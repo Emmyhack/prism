@@ -1282,6 +1282,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         export_loudness: ui.get_export_loudness_index(),
         custom_lufs: ui.export_loudness_custom().lufs,
         custom_true_peak_dbtp: ui.export_loudness_custom().true_peak_ceiling_dbtp,
+        loudness_report: ui.export_loudness_report(),
         ..Default::default()
     }
 }
@@ -1339,6 +1340,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
         true_peak_ceiling_dbtp: view.custom_true_peak_dbtp,
     });
     ui.set_export_loudness_text("".into());
+    ui.set_export_loudness_report(view.loudness_report);
     ui.set_precision_open(false);
     ui.set_media_tools_open(false);
     ui.set_timeline_zoom(1.0);

@@ -12,7 +12,7 @@ use prism_audio::LoudnessMeter;
 use prism_core::SequenceId;
 use prism_project::Project;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Samples read and written at a time while measuring or scaling the mix.
 const BUFFER_SAMPLES: usize = 1 << 16;
@@ -116,6 +116,9 @@ pub struct SequenceExportOptions {
     pub captions: CaptionExport,
     /// Loudness to normalise the mix to; None leaves it as mixed.
     pub loudness: Option<LoudnessTarget>,
+    /// Write a loudness report beside the output (see
+    /// [`loudness_report_path`]) when the mix is normalised.
+    pub loudness_report: bool,
 }
 
 /// A finished sequence export.
@@ -125,6 +128,102 @@ pub struct SequenceExport {
     pub report: ExportReport,
     /// The normalisation, when one was asked for and the mix has audio.
     pub loudness: Option<LoudnessReport>,
+    /// Where the loudness report was written, when one was.
+    pub loudness_report: Option<PathBuf>,
+}
+
+/// Where the loudness report for `output` goes: the same name with
+/// `.loudness.txt`.
+#[must_use]
+pub fn loudness_report_path(output: &Path) -> PathBuf {
+    output.with_extension("loudness.txt")
+}
+
+/// The report's text: the target, what the mix measured, the gain and the
+/// result. `file` names the export it describes.
+#[must_use]
+pub fn loudness_report_text(file: &str, target: LoudnessTarget, report: LoudnessReport) -> String {
+    let measured = if report.measured_lufs.is_finite() {
+        format!(
+            "{:.1} LUFS integrated, true peak {:.1} dBTP, loudness range {:.1} LU",
+            report.measured_lufs, report.true_peak_dbtp, report.loudness_range_lu
+        )
+    } else {
+        "silent".to_owned()
+    };
+    let result = if report.measured_lufs.is_finite() {
+        format!(
+            "{:.1} LUFS integrated, true peak {:.1} dBTP",
+            report.output_lufs(),
+            report.true_peak_dbtp + report.gain_db
+        )
+    } else {
+        "silent; left as it is".to_owned()
+    };
+    let held = if report.peak_limited {
+        format!(
+            "Note: the {:.1} dBTP true-peak ceiling held the gain back; the target needed more.\n",
+            target.true_peak_ceiling_dbtp
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "Loudness report\n\
+         File: {file}\n\
+         Target: {:.1} LUFS integrated, true-peak ceiling {:.1} dBTP\n\
+         Measured: {measured}\n\
+         Gain applied: {:+.1} dB\n\
+         Result: {result}\n\
+         {held}\
+         Measured to ITU-R BS.1770 / EBU R128 (true peak 4x oversampled, loudness range EBU Tech 3342) on the mix before encoding.\n",
+        target.lufs, target.true_peak_ceiling_dbtp, report.gain_db
+    )
+}
+
+/// Refuses an export whose loudness report would replace a file; called
+/// before any work starts.
+pub(super) fn check_report(
+    options: SequenceExportOptions,
+    output: &Path,
+) -> Result<(), ExportError> {
+    let path = loudness_report_path(output);
+    if options.loudness_report && options.loudness.is_some() && path.exists() {
+        return Err(ExportError::SidecarExists(path));
+    }
+    Ok(())
+}
+
+/// Writes the report after the export is in place, when one was asked for
+/// and the mix was normalised; never replaces a file.
+pub(super) fn write_report(
+    options: SequenceExportOptions,
+    report: Option<LoudnessReport>,
+    output: &Path,
+) -> Result<Option<PathBuf>, ExportError> {
+    let (true, Some(target), Some(report)) = (options.loudness_report, options.loudness, report)
+    else {
+        return Ok(None);
+    };
+    let path = loudness_report_path(output);
+    let file = output
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let mut handle = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                ExportError::SidecarExists(path.clone())
+            } else {
+                ExportError::Io(error)
+            }
+        })?;
+    handle
+        .write_all(loudness_report_text(&file, target, report).as_bytes())
+        .map_err(ExportError::Io)?;
+    Ok(Some(path))
 }
 
 impl MixAudioFile {
@@ -284,7 +383,7 @@ impl BasicMp4Exporter {
     {
         let options = SequenceExportOptions {
             captions,
-            loudness: None,
+            ..SequenceExportOptions::default()
         };
         self.export_sequence_with_options(
             project,
@@ -300,7 +399,87 @@ impl BasicMp4Exporter {
 
 #[cfg(test)]
 mod tests {
-    use super::{LoudnessReport, LoudnessTarget};
+    use super::{
+        LoudnessReport, LoudnessTarget, SequenceExportOptions, check_report, loudness_report_path,
+        loudness_report_text, write_report,
+    };
+
+    #[test]
+    fn the_report_states_target_measurement_gain_and_result() {
+        let quiet = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB);
+        assert_eq!(
+            loudness_report_text("Episode.mp4", LoudnessTarget::WEB, quiet),
+            "Loudness report\n\
+             File: Episode.mp4\n\
+             Target: -14.0 LUFS integrated, true-peak ceiling -1.0 dBTP\n\
+             Measured: -24.0 LUFS integrated, true peak -12.0 dBTP, loudness range 4.0 LU\n\
+             Gain applied: +10.0 dB\n\
+             Result: -14.0 LUFS integrated, true peak -2.0 dBTP\n\
+             Measured to ITU-R BS.1770 / EBU R128 (true peak 4x oversampled, loudness range \
+             EBU Tech 3342) on the mix before encoding.\n"
+        );
+        let peaky = LoudnessReport::plan(-24.0, 0.5, 0.0, LoudnessTarget::WEB);
+        let text = loudness_report_text("a.mp4", LoudnessTarget::WEB, peaky);
+        assert!(text.contains("Gain applied: +5.0 dB\n"), "{text}");
+        assert!(text.contains("Result: -19.0 LUFS integrated, true peak -1.0 dBTP\n"));
+        assert!(text.contains("Note: the -1.0 dBTP true-peak ceiling held the gain back"));
+        let silent = LoudnessReport::plan(f64::NEG_INFINITY, 0.0, 0.0, LoudnessTarget::BROADCAST);
+        let text = loudness_report_text("a.mp4", LoudnessTarget::BROADCAST, silent);
+        assert!(
+            text.contains(
+                "Measured: silent\nGain applied: +0.0 dB\nResult: silent; left as it is\n"
+            )
+        );
+    }
+
+    #[test]
+    fn the_report_goes_beside_the_output_and_never_replaces_a_file()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "prism-loudness-report-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&folder)?;
+        let output = folder.join("Episode.mp4");
+        let path = loudness_report_path(&output);
+        assert_eq!(path, folder.join("Episode.loudness.txt"));
+        let report = LoudnessReport::plan(-24.0, 0.25, 4.0, LoudnessTarget::WEB);
+        let asked = SequenceExportOptions {
+            loudness: Some(LoudnessTarget::WEB),
+            loudness_report: true,
+            ..SequenceExportOptions::default()
+        };
+        // Not asked for, no target, or no audio: nothing is written.
+        for (options, report) in [
+            (SequenceExportOptions::default(), Some(report)),
+            (
+                SequenceExportOptions {
+                    loudness: None,
+                    ..asked
+                },
+                Some(report),
+            ),
+            (asked, None),
+        ] {
+            assert_eq!(write_report(options, report, &output)?, None);
+        }
+        assert!(!path.exists());
+        check_report(asked, &output)?;
+        assert_eq!(
+            write_report(asked, Some(report), &output)?,
+            Some(path.clone())
+        );
+        assert!(std::fs::read_to_string(&path)?.contains("File: Episode.mp4\n"));
+        // A second export to the same name is refused up front.
+        assert!(check_report(asked, &output).is_err());
+        assert!(write_report(asked, Some(report), &output).is_err());
+        assert!(check_report(SequenceExportOptions::default(), &output).is_ok());
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
 
     #[test]
     fn the_gain_reaches_the_target_unless_the_ceiling_stops_it() {

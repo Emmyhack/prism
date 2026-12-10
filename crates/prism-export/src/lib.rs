@@ -10,8 +10,8 @@ mod codec;
 mod inputs;
 mod loudness_export;
 pub use loudness_export::{
-    LoudnessReport, LoudnessTarget, SequenceExport, SequenceExportOptions,
-    measure_sequence_loudness,
+    LoudnessReport, LoudnessTarget, SequenceExport, SequenceExportOptions, loudness_report_path,
+    loudness_report_text, measure_sequence_loudness,
 };
 mod mix_export;
 mod nest_export;
@@ -372,7 +372,7 @@ pub enum ExportError {
     /// Shared title layout or rasterization failed.
     #[error("title rendering failed: {0}")]
     TitleRender(#[from] prism_render::TitleRenderError),
-    /// The caption sidecar would replace an existing file.
+    /// The caption sidecar or loudness report would replace an existing file.
     #[error("{0} already exists; Prism does not replace files")]
     SidecarExists(PathBuf),
     /// A dissolve touches a held clip, which export does not blend yet.

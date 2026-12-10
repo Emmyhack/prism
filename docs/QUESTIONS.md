@@ -1970,3 +1970,31 @@ Resolved 2026-12-10; the user chose a custom target in Studio next:
   The custom values stay while another target is chosen.
 - **The Mixer's Loudness strip** names it "Target Custom -16" and measures
   the gap from the custom level.
+
+## Export loudness report
+
+Resolved 2026-12-10; the user chose a loudness report for exports next:
+
+- **A text file beside the export**, `<name>.loudness.txt` (for
+  `Episode.mp4`, `Episode.loudness.txt`): the file it describes, the
+  target and true-peak ceiling, what the mix measured (integrated LUFS,
+  true peak, loudness range), the gain applied, and the result, with a
+  note when the ceiling held the gain back. Plain text, so it can travel
+  with a deliverable as proof of its level.
+- **Only for normalised exports with audio.** It reports the
+  normalisation, so it needs a loudness target; a silent mix is reported
+  as silent and left alone.
+- **Asked for, not automatic.** Studio's Export panel has "Write a
+  loudness report beside the file" under the loudness target (remembered
+  with the project view); the CLI's `export-sequence` takes
+  `--loudness-report` (with `--loudness`).
+- **Never replaces a file.** Like the caption sidecar, an existing report
+  refuses the export before any work starts.
+- **What it measures.** The numbers are export's own measurement of the
+  mix before AAC encoding (BS.1770 / EBU R128), the same as the Measure
+  button and the CLI's summary line.
+- Tested: the report's text (including held and silent mixes) and when it
+  is written or refused; real `FFmpeg` exports through the library, the
+  CLI binary and the Studio vertical-short journey.
+- **Open:** recipe exports (`exports` with `loudness`) do not write a
+  report yet.

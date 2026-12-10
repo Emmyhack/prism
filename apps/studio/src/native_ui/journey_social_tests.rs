@@ -119,11 +119,22 @@ pub(super) fn vertical_short(ui: &PrismStudio) -> TestResult {
     assert_eq!(ui.get_captions().row_count(), 2, "{}", ui.get_feedback());
     ui.set_export_burn_captions(true);
     ui.set_export_caption_sidecar(true);
+    // With a loudness report beside it.
+    ui.invoke_command_invoked("export.loudness_1".into());
+    ui.set_export_loudness_report(true);
     // 6. Export 1080 × 1920.
     let output = folder.join("Short.mp4");
     export_with_preset(ui, &runtime, &output, 2)?;
     assert_eq!(probe_size(&ffprobe, &output)?, (1080, 1920));
     assert_eq!(std::fs::read_to_string(folder.join("Short.srt"))?, srt);
+    let report = std::fs::read_to_string(folder.join("Short.loudness.txt"))?;
+    assert!(report.contains("File: Short.mp4\n"), "{report}");
+    assert!(
+        report.contains("Target: -14.0 LUFS integrated, true-peak ceiling -1.0 dBTP\n"),
+        "{report}"
+    );
+    ui.invoke_command_invoked("export.loudness_0".into());
+    ui.set_export_loudness_report(false);
     let video = probe_seconds(&ffprobe, &output, "v:0")?;
     assert!((video - 8.0).abs() < 0.1, "video {video}s");
     runtime.autosave_scheduler.borrow_mut().take();

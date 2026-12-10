@@ -848,7 +848,15 @@ impl NativeExportRuntime {
         let options = prism_export::SequenceExportOptions {
             captions,
             loudness: super::loudness_ui::chosen_target(ui),
+            loudness_report: ui.export_loudness_report(),
         };
+        let report = prism_export::loudness_report_path(&output);
+        if options.loudness_report && options.loudness.is_some() && report.exists() {
+            return Err(format!(
+                "{} already exists; choose a new output name",
+                report.display()
+            ));
+        }
         *self.queued_export.borrow_mut() = Some((project.clone(), preset, options));
         let mut controller = self.controller.borrow_mut();
         controller.queue(output.clone());

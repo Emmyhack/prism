@@ -156,6 +156,7 @@ struct Properties {
     show_program_captions: Cell<bool>,
     caption_size: Cell<u8>,
     export_loudness_custom: Cell<prism_export::LoudnessTarget>,
+    export_loudness_report: Cell<bool>,
     caption_background: Cell<bool>,
     caption_alignment: Cell<u8>,
     timeline_zoom: RefCell<f32>,
@@ -476,6 +477,7 @@ impl PrismStudio {
                 show_program_captions: Cell::new(true),
                 caption_size: Cell::new(prism_export::CaptionSize::Standard as u8),
                 export_loudness_custom: Cell::new(super::loudness_ui::DEFAULT_CUSTOM),
+                export_loudness_report: Cell::new(false),
                 caption_background: Cell::new(true),
                 caption_alignment: Cell::new(1),
                 timeline_zoom: RefCell::new(1.0_f32),
@@ -892,6 +894,8 @@ impl PrismStudio {
     }
     pub(super) fn set_caption_size(&self, value: u8) { self.0.properties.caption_size.set(value); }
     pub(super) fn export_loudness_custom(&self) -> prism_export::LoudnessTarget { self.0.properties.export_loudness_custom.get() }
+    pub(super) fn export_loudness_report(&self) -> bool { self.0.properties.export_loudness_report.get() }
+    pub(super) fn set_export_loudness_report(&self, value: bool) { self.0.properties.export_loudness_report.set(value); }
     pub(super) fn set_export_loudness_custom(&self, value: prism_export::LoudnessTarget) { self.0.properties.export_loudness_custom.set(value); }
     pub(super) fn show_program_captions(&self) -> bool { self.0.properties.show_program_captions.get() }
     pub(super) fn set_show_program_captions(&self, value: bool) { self.0.properties.show_program_captions.set(value); }

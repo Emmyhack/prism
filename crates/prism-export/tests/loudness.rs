@@ -110,6 +110,7 @@ fn export(
         },
         SequenceExportOptions {
             loudness: Some(target),
+            loudness_report: true,
             ..SequenceExportOptions::default()
         },
         None,
@@ -177,6 +178,17 @@ fn exports_reach_the_loudness_target_within_the_peak_ceiling() -> TestResult {
         "measuring matches export"
     );
     assert!((lufs + 14.0).abs() < 0.3, "exported at {lufs} LUFS");
+    // The report beside the export says the same.
+    let written = web.loudness_report.ok_or("no report file")?;
+    assert_eq!(written, directory.join("mix.loudness.txt"));
+    let text = fs::read_to_string(&written)?;
+    assert!(text.contains("File: mix.mp4\n"), "{text}");
+    assert!(
+        text.contains(&format!("Gain applied: {:+.1} dB\n", report.gain_db)),
+        "{text}"
+    );
+    assert!(text.contains("Result: -14.0 LUFS integrated"), "{text}");
+    fs::remove_file(written)?;
 
     // -5 LUFS would put the tone's peaks at -5 dBTP, over a -6 ceiling; the
     // decoded export's true peak lands on the ceiling.
@@ -186,6 +198,8 @@ fn exports_reach_the_loudness_target_within_the_peak_ceiling() -> TestResult {
     };
     let (held, lufs, peak) = export(tools, &project, sequence_id, capped, &output)?;
     assert!(held.loudness.ok_or("no loudness report")?.peak_limited);
+    let text = fs::read_to_string(held.loudness_report.ok_or("no report file")?)?;
+    assert!(text.contains("ceiling held the gain back"), "{text}");
     assert!((peak + 6.0).abs() < 0.3, "true peak {peak} dBTP");
     assert!(lufs < -6.0, "held below the target at {lufs} LUFS");
     fs::remove_dir_all(&directory)?;
