@@ -41,6 +41,24 @@ pub enum AudioEffectKindDto {
         #[serde(default)]
         makeup_db: f32,
     },
+    /// Noise reduction: reduction 0 to 40 dB (default 12), sensitivity 0 to
+    /// 20 dB (default 6).
+    NoiseReduction {
+        /// Most the noise is turned down, in dB.
+        #[serde(default = "default_reduction")]
+        reduction_db: f32,
+        /// How far above the noise floor a band still counts as noise, in dB.
+        #[serde(default = "default_sensitivity")]
+        sensitivity_db: f32,
+    },
+}
+
+const fn default_reduction() -> f32 {
+    12.0
+}
+
+const fn default_sensitivity() -> f32 {
+    6.0
 }
 
 const fn enabled() -> bool {
@@ -81,6 +99,13 @@ impl From<AudioEffectDto> for AudioEffect {
                 ratio,
                 makeup_db,
             },
+            AudioEffectKindDto::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            } => AudioEffectKind::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            },
         };
         Self {
             enabled: value.enabled,
@@ -110,6 +135,13 @@ impl From<AudioEffect> for AudioEffectDto {
                 threshold_db,
                 ratio,
                 makeup_db,
+            },
+            AudioEffectKind::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            } => AudioEffectKindDto::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
             },
         };
         Self {
@@ -161,7 +193,8 @@ mod tests {
                 "effects": [
                     {"type": "highPass", "cutoffHz": 90},
                     {"type": "equalizer", "lowDb": 3, "enabled": false},
-                    {"type": "compressor", "thresholdDb": -20, "ratio": 4}
+                    {"type": "compressor", "thresholdDb": -20, "ratio": 4},
+                    {"type": "noiseReduction", "sensitivityDb": 3}
                 ]}
         }))?;
         let Command::SetClipAudioEffects { effects, .. } = request.into_command()? else {
@@ -184,12 +217,21 @@ mod tests {
                     ratio: 4.0,
                     makeup_db: 0.0
                 }),
+                AudioEffect::new(AudioEffectKind::NoiseReduction {
+                    reduction_db: 12.0,
+                    sensitivity_db: 3.0
+                }),
             ]
         );
         let wire = serde_json::to_value(super::AudioEffectDto::from(effects[2]))?;
         assert_eq!(
             wire,
             serde_json::json!({"enabled": true, "type": "compressor", "thresholdDb": -20.0, "ratio": 4.0, "makeupDb": 0.0})
+        );
+        let wire = serde_json::to_value(super::AudioEffectDto::from(effects[3]))?;
+        assert_eq!(
+            wire,
+            serde_json::json!({"enabled": true, "type": "noiseReduction", "reductionDb": 12.0, "sensitivityDb": 3.0})
         );
         Ok(())
     }

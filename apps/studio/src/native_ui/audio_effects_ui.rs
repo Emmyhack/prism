@@ -20,6 +20,9 @@ fn detail(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::HighPass { .. } => "Audio · removes rumble and hum below a cutoff",
         AudioEffectKind::Equalizer { .. } => "Audio · low, mid and high tone",
         AudioEffectKind::Compressor { .. } => "Audio · evens out loud and quiet passages",
+        AudioEffectKind::NoiseReduction { .. } => {
+            "Audio · turns down hiss and room noise between the sound"
+        }
     }
 }
 
@@ -276,7 +279,15 @@ mod tests {
                 .map(|item| item.name.to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(""), ["High-Pass Filter", "Equalizer", "Compressor"]);
+        assert_eq!(
+            names(""),
+            [
+                "High-Pass Filter",
+                "Equalizer",
+                "Compressor",
+                "Noise Reduction"
+            ]
+        );
         assert_eq!(names("hum"), ["High-Pass Filter"]);
         assert_eq!(catalog_items("")[0].index, 100);
         assert!(with_setting(AUDIO_EFFECTS[0], 0, 5.0).is_err());

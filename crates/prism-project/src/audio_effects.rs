@@ -37,10 +37,19 @@ pub enum AudioEffectKind {
         /// Gain added afterwards, 0 to 24 dB.
         makeup_db: f32,
     },
+    /// Turns down steady background noise (hiss, hum, room tone) where it
+    /// is not covered by the sound (`docs/QUESTIONS.md`, "Noise reduction").
+    NoiseReduction {
+        /// Most the noise is turned down, 0 to 40 dB.
+        reduction_db: f32,
+        /// How far above the noise floor a band still counts as noise, 0 to
+        /// 20 dB.
+        sensitivity_db: f32,
+    },
 }
 
 /// The audio effects the browser offers, with their default parameters.
-pub const AUDIO_EFFECTS: [AudioEffectKind; 3] = [
+pub const AUDIO_EFFECTS: [AudioEffectKind; 4] = [
     AudioEffectKind::HighPass { cutoff_hz: 80.0 },
     AudioEffectKind::Equalizer {
         low_db: 0.0,
@@ -52,6 +61,10 @@ pub const AUDIO_EFFECTS: [AudioEffectKind; 3] = [
         ratio: 3.0,
         makeup_db: 0.0,
     },
+    AudioEffectKind::NoiseReduction {
+        reduction_db: 12.0,
+        sensitivity_db: 6.0,
+    },
 ];
 
 impl AudioEffectKind {
@@ -62,6 +75,7 @@ impl AudioEffectKind {
             Self::HighPass { .. } => "High-Pass Filter",
             Self::Equalizer { .. } => "Equalizer",
             Self::Compressor { .. } => "Compressor",
+            Self::NoiseReduction { .. } => "Noise Reduction",
         }
     }
 
@@ -90,6 +104,10 @@ impl AudioEffectKind {
                 ("Ratio", 1.0, 20.0),
                 ("Makeup (dB)", 0.0, 24.0),
             ],
+            Self::NoiseReduction { .. } => &[
+                ("Reduction (dB)", 0.0, 40.0),
+                ("Sensitivity (dB)", 0.0, 20.0),
+            ],
         }
     }
 
@@ -108,6 +126,10 @@ impl AudioEffectKind {
                 ratio,
                 makeup_db,
             } => vec![threshold_db, ratio, makeup_db],
+            Self::NoiseReduction {
+                reduction_db,
+                sensitivity_db,
+            } => vec![reduction_db, sensitivity_db],
         }
     }
 
@@ -126,6 +148,12 @@ impl AudioEffectKind {
                 ratio,
                 makeup_db,
             },
+            (Self::NoiseReduction { .. }, &[reduction_db, sensitivity_db]) => {
+                Self::NoiseReduction {
+                    reduction_db,
+                    sensitivity_db,
+                }
+            }
             _ => return None,
         })
     }

@@ -70,7 +70,7 @@ pub(in crate::native_ui) fn exercise(
         state(runtime).1[0].kind,
         AudioEffectKind::HighPass { cutoff_hz: 130.0 }
     );
-    assert_eq!(controls(ui), [5.0, -1.0, -1.0]);
+    assert_eq!(controls(ui), [5.0, -1.0, -1.0, -1.0]);
     run(ui, "sound.set.rumble.10");
     assert_eq!(
         state(runtime).1[0].kind,
@@ -80,6 +80,15 @@ pub(in crate::native_ui) fn exercise(
     assert_eq!(ui.get_feedback().as_str(), "Amount must be from 0 to 10");
     run(ui, "sound.on.clarity");
     assert_eq!(state(runtime).1.len(), 2);
+    run(ui, "sound.on.noise");
+    assert_eq!(
+        state(runtime).1[2].kind,
+        AudioEffectKind::NoiseReduction {
+            reduction_db: 15.0,
+            sensitivity_db: 6.0
+        }
+    );
+    assert!((controls(ui)[3] - 5.0).abs() < 1e-4);
     run(ui, "sound.off.rumble");
     assert!(!state(runtime).1[0].enabled, "off bypasses");
     assert!(controls(ui)[0] < 0.0, "off shows as off");
@@ -88,15 +97,15 @@ pub(in crate::native_ui) fn exercise(
             .iter()
             .map(|item| item.name.to_string())
             .collect::<Vec<_>>(),
-        ["High-Pass Filter", "Equalizer"],
+        ["High-Pass Filter", "Equalizer", "Noise Reduction"],
         "the controls are ordinary effects"
     );
-    assert_eq!(runtime.undo.borrow().len(), depth + 5);
+    assert_eq!(runtime.undo.borrow().len(), depth + 6);
 
     // Clearing the type keeps the effects.
     run(ui, "sound.type.none");
     assert_eq!(state(runtime).0, None);
-    assert_eq!(state(runtime).1.len(), 2);
+    assert_eq!(state(runtime).1.len(), 3);
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
     }

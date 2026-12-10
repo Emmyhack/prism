@@ -341,7 +341,16 @@ class ProtocolTests(unittest.TestCase):
             [{"type": "highPass", "enabled": True, "cutoffHz": 90.0},
              {"type": "equalizer", "enabled": False, "lowDb": 3.0, "midDb": 0.0, "highDb": 0.0}],
         )
-        for bad in (AudioEffect("reverb"), AudioEffect("highPass"), AudioEffect("compressor", {"thresholdDb": -10, "ratio": 50})):
+        self.assertEqual(
+            AudioEffect("noiseReduction").as_dict(),
+            {"type": "noiseReduction", "enabled": True, "reductionDb": 12.0, "sensitivityDb": 6.0},
+        )
+        for bad in (
+            AudioEffect("reverb"),
+            AudioEffect("highPass"),
+            AudioEffect("compressor", {"thresholdDb": -10, "ratio": 50}),
+            AudioEffect("noiseReduction", {"reductionDb": 50}),
+        ):
             with self.assertRaises(ValueError):
                 bad.as_dict()
         self.assertEqual(
