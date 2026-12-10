@@ -10,8 +10,8 @@ mod codec;
 mod inputs;
 mod loudness_export;
 pub use loudness_export::{
-    LoudnessReport, LoudnessTarget, SequenceExport, SequenceExportOptions, loudness_report_path,
-    loudness_report_text, measure_sequence_loudness,
+    LoudnessReport, LoudnessTarget, MAX_LIMITING_DB, SequenceExport, SequenceExportOptions,
+    loudness_report_path, loudness_report_text, measure_sequence_loudness,
 };
 mod mix_export;
 mod nest_export;

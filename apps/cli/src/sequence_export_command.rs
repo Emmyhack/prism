@@ -27,6 +27,8 @@ pub struct ExportSequenceArgs {
     pub loudness: Option<LoudnessTarget>,
     /// Write a loudness report beside the output (`--loudness-report`).
     pub loudness_report: bool,
+    /// Limit true peaks to reach the target (`--limit`).
+    pub limiter: bool,
     /// Encoder executable.
     pub ffmpeg: PathBuf,
     /// Validation-probe executable.
@@ -107,8 +109,8 @@ fn loudness(
 ///
 /// Returns [`CliError`] for missing, duplicate, unknown, or malformed
 /// options, including a loudness outside -40 to -5 LUFS, a true-peak
-/// ceiling outside -12 to 0 dBTP, or `--loudness-report` without
-/// `--loudness`.
+/// ceiling outside -12 to 0 dBTP, or `--loudness-report` or `--limit`
+/// without `--loudness`.
 pub fn parse_export_sequence(
     arguments: impl IntoIterator<Item = OsString>,
 ) -> Result<ExportSequenceArgs, CliError> {
@@ -117,15 +119,19 @@ pub fn parse_export_sequence(
         return Err(CliError::Usage);
     }
     let mut values = Values::default();
-    let mut loudness_report = false;
+    let (mut loudness_report, mut limiter) = (false, false);
     while let Some(flag) = arguments.next() {
         let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
-        // The one option without a value.
-        if flag == "--loudness-report" {
-            if loudness_report {
+        // The options without a value.
+        let switch = match flag {
+            "--loudness-report" => Some(&mut loudness_report),
+            "--limit" => Some(&mut limiter),
+            _ => None,
+        };
+        if let Some(switch) = switch {
+            if std::mem::replace(switch, true) {
                 return Err(CliError::InvalidOption(flag.to_owned()));
             }
-            loudness_report = true;
             continue;
         }
         let value = arguments
@@ -148,7 +154,7 @@ pub fn parse_export_sequence(
     }
     let preset = text(required(values.preset, "--preset")?, "--preset")?;
     let loudness = loudness(values.loudness, values.true_peak)?;
-    if loudness_report && loudness.is_none() {
+    if (loudness_report || limiter) && loudness.is_none() {
         return Err(CliError::MissingOption("--loudness"));
     }
     Ok(ExportSequenceArgs {
@@ -164,6 +170,7 @@ pub fn parse_export_sequence(
         output: PathBuf::from(required(values.output, "--output")?),
         loudness,
         loudness_report,
+        limiter,
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
     })
@@ -180,6 +187,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
             SequenceExportOptions {
                 loudness: parsed.loudness,
                 loudness_report: parsed.loudness_report,
+                limiter: parsed.limiter,
                 ..SequenceExportOptions::default()
             },
             None,
@@ -195,9 +203,11 @@ pub fn loudness_summary(report: &prism_export::LoudnessReport) -> String {
         return "Loudness: the mix is silent; left as it is".to_owned();
     }
     let held = if report.peak_limited {
-        " (held by the true-peak ceiling)"
+        " (held by the true-peak ceiling)".to_owned()
+    } else if report.limiting_db >= 0.05 {
+        format!(" (peaks limited by up to {:.1} dB)", report.limiting_db)
     } else {
-        ""
+        String::new()
     };
     format!(
         "Loudness: measured {:.1} LUFS, true peak {:.1} dBTP, range {:.1} LU; gain {:+.1} dB to {:.1} LUFS{held}",
@@ -261,6 +271,13 @@ mod tests {
             ])
             .is_err()
         );
+        assert!(!parse_all(&["--loudness", "web"])?.limiter);
+        assert!(parse_all(&["--limit", "--loudness", "web"])?.limiter);
+        assert!(matches!(
+            parse_all(&["--limit"]),
+            Err(CliError::MissingOption("--loudness"))
+        ));
+        assert!(parse_all(&["--loudness", "web", "--limit", "--limit"]).is_err());
         Ok(())
     }
 

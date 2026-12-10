@@ -849,6 +849,7 @@ impl NativeExportRuntime {
             captions,
             loudness: super::loudness_ui::chosen_target(ui),
             loudness_report: ui.export_loudness_report(),
+            limiter: ui.export_loudness_limiter(),
         };
         let report = prism_export::loudness_report_path(&output);
         if options.loudness_report && options.loudness.is_some() && report.exists() {

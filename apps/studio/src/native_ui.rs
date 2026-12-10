@@ -1255,7 +1255,7 @@ fn update_export_summary(ui: &PrismStudio, project: &Project) {
 // A curated list of executable UI actions. Eligibility is recomputed at execution,
 // so an open launcher never bypasses clip selection, lock state, or job state.
 fn capture_view(ui: &PrismStudio) -> ViewPreferences {
-    ViewPreferences {
+    let mut view = ViewPreferences {
         layout: ui.get_layout_preset().to_string(),
         monitor_height: ui.get_monitor_height(),
         inspector_open: ui.get_inspector_open(),
@@ -1279,12 +1279,10 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         targeted_tracks: targeting::parse(&ui.get_track_targets())
             .into_iter()
             .collect(),
-        export_loudness: ui.get_export_loudness_index(),
-        custom_lufs: ui.export_loudness_custom().lufs,
-        custom_true_peak_dbtp: ui.export_loudness_custom().true_peak_ceiling_dbtp,
-        loudness_report: ui.export_loudness_report(),
         ..Default::default()
-    }
+    };
+    loudness_ui::capture_view(ui, &mut view);
+    view
 }
 
 fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
@@ -1334,13 +1332,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_show_monitor_scope(view.monitor_scope);
     ui.set_keyboard_preset(view.keyboard_preset.clone().into());
     ui.set_track_targets(view.targeted_tracks.join(",").into());
-    ui.set_export_loudness_index(view.export_loudness);
-    ui.set_export_loudness_custom(prism_export::LoudnessTarget {
-        lufs: view.custom_lufs,
-        true_peak_ceiling_dbtp: view.custom_true_peak_dbtp,
-    });
-    ui.set_export_loudness_text("".into());
-    ui.set_export_loudness_report(view.loudness_report);
+    loudness_ui::apply_view(ui, view);
     ui.set_precision_open(false);
     ui.set_media_tools_open(false);
     ui.set_timeline_zoom(1.0);

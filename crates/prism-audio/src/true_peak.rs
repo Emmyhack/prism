@@ -57,24 +57,35 @@ impl Default for TruePeak {
 }
 
 impl TruePeak {
+    /// Frames between a frame pushed and the newest one its interpolation
+    /// covers: [`Self::push_frame`] reports the stretch ending this many
+    /// frames back.
+    pub const LATENCY: usize = DELAY;
+
     /// Adds interleaved stereo samples that follow those already pushed;
     /// non-finite samples count as silence and a trailing half frame is
     /// ignored.
     pub fn push(&mut self, samples: &[f32]) {
         for frame in samples.chunks_exact(2) {
-            for (channel, history) in self.history.iter_mut().enumerate() {
-                history.copy_within(0..TAPS - 1, 1);
-                history[0] = if frame[channel].is_finite() {
-                    frame[channel]
-                } else {
-                    0.0
-                };
-                for taps in &self.kernel {
-                    let value: f32 = taps.iter().zip(history.iter()).map(|(t, x)| t * x).sum();
-                    self.peak = self.peak.max(value.abs());
-                }
+            self.push_frame([frame[0], frame[1]]);
+        }
+    }
+
+    /// Adds one stereo frame and returns the largest interpolated magnitude
+    /// it completes: the stretch from [`Self::LATENCY`] + 1 frames back to
+    /// [`Self::LATENCY`] frames back, both channels.
+    pub fn push_frame(&mut self, frame: [f32; 2]) -> f32 {
+        let mut largest = 0.0_f32;
+        for (history, sample) in self.history.iter_mut().zip(frame) {
+            history.copy_within(0..TAPS - 1, 1);
+            history[0] = if sample.is_finite() { sample } else { 0.0 };
+            for taps in &self.kernel {
+                let value: f32 = taps.iter().zip(history.iter()).map(|(t, x)| t * x).sum();
+                largest = largest.max(value.abs());
             }
         }
+        self.peak = self.peak.max(largest);
+        largest
     }
 
     /// Starts again from silence, keeping the filter.
