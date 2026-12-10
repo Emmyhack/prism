@@ -96,6 +96,12 @@ pub(crate) struct ViewPreferences {
     pub workspace: String,
     /// Targeted track IDs as canonical UUID strings.
     pub targeted_tracks: Vec<String>,
+    /// The Export panel's loudness choice: 0 Off, 1 Web, 2 Broadcast, 3 Custom.
+    pub export_loudness: i32,
+    /// The Custom target's integrated loudness, -40 to -5 LUFS.
+    pub custom_lufs: f32,
+    /// The Custom target's true-peak ceiling, -12 to 0 dBTP.
+    pub custom_true_peak_dbtp: f32,
     /// The sequence open in the Timeline, as a canonical UUID string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_sequence: Option<String>,
@@ -127,6 +133,9 @@ impl Default for ViewPreferences {
             keyboard_preset: "Premiere".into(),
             workspace: "Editing".into(),
             targeted_tracks: Vec::new(),
+            export_loudness: 0,
+            custom_lufs: -16.0,
+            custom_true_peak_dbtp: -1.0,
             open_sequence: None,
         }
     }
@@ -187,6 +196,12 @@ impl ViewPreferences {
             || !(0..=2).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
             || !(0..=3).contains(&self.scope_mode)
+            || !(0..=3).contains(&self.export_loudness)
+            || !(prism_export::LoudnessTarget {
+                lufs: self.custom_lufs,
+                true_peak_ceiling_dbtp: self.custom_true_peak_dbtp,
+            })
+            .is_valid()
             || self.workspace.trim().is_empty()
             || self.workspace.chars().count() > 40
             || !["Premiere", "Prism"].contains(&self.keyboard_preset.as_str())
@@ -279,6 +294,9 @@ mod tests {
             layout: "Assembly".into(),
             inspector_open: false,
             media_sort: 2,
+            export_loudness: 3,
+            custom_lufs: -18.5,
+            custom_true_peak_dbtp: -2.0,
             targeted_tracks: vec!["67e55044-10b1-426f-9247-bb680e5fe0c8".into()],
             program_buttons: Some(vec![
                 "playback.play_pause".into(),
@@ -304,6 +322,11 @@ mod tests {
         assert_eq!(legacy.project_panel.media_columns, MediaColumns::Compact);
         assert_eq!(legacy.scope_mode, 0);
         assert!(!legacy.monitor_scope);
+        assert_eq!(legacy.export_loudness, 0, "older files export as mixed");
+        assert_eq!(
+            (legacy.custom_lufs, legacy.custom_true_peak_dbtp),
+            (-16.0, -1.0)
+        );
         assert!(
             ViewPreferences {
                 scope_mode: 4,
@@ -346,6 +369,24 @@ mod tests {
             .validate()
             .is_err()
         );
+        for (export_loudness, custom_lufs, custom_true_peak_dbtp) in [
+            (4, -16.0, -1.0),
+            (-1, -16.0, -1.0),
+            (3, -2.0, -1.0),
+            (3, -16.0, 0.5),
+            (3, f32::NAN, -1.0),
+        ] {
+            assert!(
+                ViewPreferences {
+                    export_loudness,
+                    custom_lufs,
+                    custom_true_peak_dbtp,
+                    ..Default::default()
+                }
+                .validate()
+                .is_err()
+            );
+        }
         for id in ["not-a-uuid", "67E55044-10B1-426F-9247-BB680E5FE0C8"] {
             assert!(
                 ViewPreferences {

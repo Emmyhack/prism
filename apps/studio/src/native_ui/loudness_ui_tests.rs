@@ -2,7 +2,7 @@
 //! workspace test. The measurement itself is tested in `prism-export`
 //! (`tests/loudness.rs`); this checks what Studio does with its result.
 
-use super::loudness_ui::{LoudnessJob, chosen_target, describe};
+use super::loudness_ui::{DEFAULT_CUSTOM, LoudnessJob, chosen_target, describe, target_label};
 use super::{NativeExportRuntime, PrismStudio};
 use prism_export::{ExportError, LoudnessReport, LoudnessTarget};
 
@@ -32,6 +32,7 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
             .is_err()
     );
     assert!(runtime.loudness_command("export.loudness_9", ui).is_err());
+    assert!(runtime.loudness_command("export.loudness_4", ui).is_err());
 
     ui.invoke_command_invoked("export.loudness_1".into());
     assert_eq!(chosen_target(ui), Some(LoudnessTarget::WEB));
@@ -71,7 +72,45 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
         ui.get_export_loudness_text().as_str(),
         "The sequence changed; measure again"
     );
+
+    // Custom: the panel's own level and ceiling.
+    ui.invoke_command_invoked("export.loudness_3".into());
+    assert_eq!(chosen_target(ui), Some(DEFAULT_CUSTOM));
+    assert_eq!(
+        target_label(ui).map(|(label, _)| label).as_deref(),
+        Some("Custom −16")
+    );
+    finish(Ok(Some(QUIET)));
+    runtime.loudness_command("export.loudness_custom -18.5 -2", ui)?;
+    let custom = LoudnessTarget {
+        lufs: -18.5,
+        true_peak_ceiling_dbtp: -2.0,
+    };
+    assert_eq!(chosen_target(ui), Some(custom));
+    assert!(
+        ui.get_export_loudness_text().is_empty(),
+        "a new level forgets the old measurement"
+    );
+    for bad in ["-2 -1", "-16 1", "-16", "-16 -1 0", "loud -1", "NaN -1"] {
+        assert!(
+            runtime
+                .loudness_command(&format!("export.loudness_custom {bad}"), ui)
+                .is_err(),
+            "{bad}"
+        );
+    }
+    assert_eq!(chosen_target(ui), Some(custom));
+    // The custom values stay while another target is chosen.
+    ui.invoke_command_invoked("export.loudness_1".into());
+    assert_eq!(
+        target_label(ui).map(|(label, _)| label).as_deref(),
+        Some("Web −14")
+    );
+    ui.invoke_command_invoked("export.loudness_3".into());
+    assert_eq!(chosen_target(ui), Some(custom));
+    ui.set_export_loudness_custom(DEFAULT_CUSTOM);
     ui.invoke_command_invoked("export.loudness_0".into());
+    assert!(target_label(ui).is_none());
 
     // The Mixer's Reset clears the loudness readings, playing or not.
     ui.set_master_loudness([-14.0, -15.0, -16.0]);

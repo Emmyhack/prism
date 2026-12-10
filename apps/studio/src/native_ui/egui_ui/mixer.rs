@@ -346,14 +346,10 @@ impl Studio {
 
     /// The Export panel's loudness target and how far integrated is from it.
     fn loudness_target(&self, ui: &Ui, inner: Rect, integrated: f32) {
-        use crate::native_ui::loudness_ui::TARGETS;
         let painter = ui.painter();
         let top = inner.top() + 190.0;
-        let target = usize::try_from(self.ui.get_export_loudness_index())
-            .ok()
-            .and_then(|index| TARGETS.get(index))
-            .and_then(|(label, target)| Some((*label, (*target)?)));
-        let label = target.map_or_else(
+        let target = crate::native_ui::loudness_ui::target_label(&self.ui);
+        let label = target.as_ref().map_or_else(
             || "Target off".to_owned(),
             |(label, _)| format!("Target {label}"),
         );

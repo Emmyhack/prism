@@ -16,12 +16,50 @@ pub(super) const TARGETS: [(&str, Option<LoudnessTarget>); 3] = [
     ("Broadcast −23", Some(LoudnessTarget::BROADCAST)),
 ];
 
+/// The index of the Custom choice, after the presets.
+pub(super) const CUSTOM: usize = TARGETS.len();
+
+/// The custom target's starting values: −16 LUFS, the common podcast level.
+pub(super) const DEFAULT_CUSTOM: LoudnessTarget = LoudnessTarget {
+    lufs: -16.0,
+    true_peak_ceiling_dbtp: -1.0,
+};
+
 /// The target chosen in the panel; None leaves the mix as mixed.
 pub(super) fn chosen_target(ui: &PrismStudio) -> Option<LoudnessTarget> {
-    usize::try_from(ui.get_export_loudness_index())
-        .ok()
-        .and_then(|index| TARGETS.get(index))
-        .and_then(|(_, target)| *target)
+    let index = usize::try_from(ui.get_export_loudness_index()).ok()?;
+    if index == CUSTOM {
+        return Some(ui.export_loudness_custom());
+    }
+    TARGETS.get(index).and_then(|(_, target)| *target)
+}
+
+/// How the Mixer names the chosen target, e.g. "Web −14" or "Custom −16".
+pub(super) fn target_label(ui: &PrismStudio) -> Option<(String, LoudnessTarget)> {
+    let index = usize::try_from(ui.get_export_loudness_index()).ok()?;
+    let target = chosen_target(ui)?;
+    let label = TARGETS.get(index).map_or_else(
+        || format!("Custom {}", signed(target.lufs)),
+        |(label, _)| (*label).to_owned(),
+    );
+    Some((label, target))
+}
+
+/// A level with a true minus sign, as the preset labels write it.
+pub(super) fn signed(value: f32) -> String {
+    let text = format!("{value:.0}");
+    text.strip_prefix('-')
+        .map_or(text.clone(), |magnitude| format!("−{magnitude}"))
+}
+
+/// Reads `export.loudness_custom <lufs> <ceiling>`, keeping both in range.
+fn custom_values(arguments: &str) -> Option<LoudnessTarget> {
+    let mut values = arguments.split_whitespace().map(str::parse::<f32>);
+    let target = LoudnessTarget {
+        lufs: values.next()?.ok()?,
+        true_peak_ceiling_dbtp: values.next()?.ok()?,
+    };
+    (values.next().is_none() && target.is_valid()).then_some(target)
 }
 
 /// What the panel says while a measurement runs.
@@ -100,10 +138,18 @@ impl NativeExportRuntime {
             }
             return self.start_loudness(ui);
         }
+        if let Some(arguments) = command.strip_prefix("export.loudness_custom ") {
+            let target = custom_values(arguments)
+                .ok_or("A custom target is -40 to -5 LUFS with a ceiling of -12 to 0 dBTP")?;
+            *self.loudness_job.borrow_mut() = None;
+            ui.set_export_loudness_custom(target);
+            ui.set_export_loudness_text("".into());
+            return Ok(());
+        }
         let index = command
             .strip_prefix("export.loudness_")
             .and_then(|index| index.parse::<usize>().ok())
-            .filter(|index| *index < TARGETS.len())
+            .filter(|index| *index <= CUSTOM)
             .ok_or("Unknown loudness target")?;
         *self.loudness_job.borrow_mut() = None;
         ui.set_export_loudness_index(i32::try_from(index).map_err(|error| error.to_string())?);

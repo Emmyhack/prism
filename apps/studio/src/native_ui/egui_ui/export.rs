@@ -224,15 +224,16 @@ impl Studio {
 
     /// The loudness target and the Measure action.
     fn export_loudness(&self, ui: &mut Ui, busy: bool) {
-        use super::super::loudness_ui::{MEASURING, TARGETS};
+        use super::super::loudness_ui::{CUSTOM, MEASURING, TARGETS, chosen_target};
         text(ui, "Loudness", theme::bold(12.0), theme::TEXT_STRONG);
         let current = self.ui.get_export_loudness_index();
         let width = ui.available_width();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             #[allow(clippy::cast_precision_loss)]
-            let each = (width - 8.0) / TARGETS.len() as f32;
-            for (index, (label, _)) in (0..).zip(TARGETS) {
+            let each = (width - 12.0) / (CUSTOM + 1) as f32;
+            let labels = TARGETS.iter().map(|(label, _)| *label).chain(["Custom"]);
+            for (index, label) in (0..).zip(labels) {
                 if Action::new(label)
                     .active(current == index)
                     .enabled(!busy)
@@ -245,7 +246,7 @@ impl Studio {
                 }
             }
         });
-        if current == 0 {
+        let Some(target) = chosen_target(&self.ui) else {
             text(
                 ui,
                 "The mix is exported as it is.",
@@ -253,10 +254,16 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
             return;
+        };
+        if usize::try_from(current) == Ok(CUSTOM) {
+            self.custom_loudness(ui, target, busy);
         }
         text(
             ui,
-            "The whole mix is turned up or down to the target, never past a -1 dBTP true peak.",
+            &format!(
+                "The whole mix is turned up or down to the target, never past a {:.1} dBTP true peak.",
+                target.true_peak_ceiling_dbtp
+            ),
             theme::font(11.0),
             theme::TEXT_FAINT,
         );
@@ -277,6 +284,40 @@ impl Studio {
         }
         if !report.is_empty() {
             text(ui, &report, theme::font(11.0), theme::TEXT_DIM);
+        }
+    }
+
+    /// The Custom target's loudness and true-peak ceiling.
+    fn custom_loudness(&self, ui: &mut Ui, target: prism_export::LoudnessTarget, busy: bool) {
+        let mut lufs = target.lufs;
+        let mut ceiling = target.true_peak_ceiling_dbtp;
+        let changed = ui
+            .add_enabled_ui(!busy, |ui| {
+                ui.horizontal(|ui| {
+                    let level = ui.add(
+                        egui::DragValue::new(&mut lufs)
+                            .range(-40.0..=-5.0)
+                            .speed(0.1)
+                            .fixed_decimals(1)
+                            .suffix(" LUFS"),
+                    );
+                    ui.label("ceiling");
+                    let peak = ui.add(
+                        egui::DragValue::new(&mut ceiling)
+                            .range(-12.0..=0.0)
+                            .speed(0.1)
+                            .fixed_decimals(1)
+                            .suffix(" dBTP"),
+                    );
+                    level.changed() || peak.changed()
+                })
+                .inner
+            })
+            .inner;
+        if changed {
+            self.ui.invoke_command_invoked(
+                format!("export.loudness_custom {lufs:.1} {ceiling:.1}").into(),
+            );
         }
     }
 
