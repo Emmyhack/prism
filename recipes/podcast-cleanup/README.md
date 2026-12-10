@@ -20,6 +20,9 @@ with `normaliseExport` set to `true` the exported mix is turned up or down as
 a whole to `targetLufs`, never past a -1 dBTP true peak, and
 `loudnessReport` (with `normaliseExport`) writes `<name>.loudness.txt` beside
 the export with the measured loudness, true peak, range and gain.
+`limitPeaks` (with `normaliseExport`) lets a true-peak limiter turn brief
+peaks down, up to 12 dB, so speech reaches `targetLufs` instead of the -1
+dBTP ceiling holding it back.
 It needs every clip at normal speed and refuses a sequence with re-timed clips.
 
 Permissions: `project.read`, `project.write`, `media.read`, `export.create`.

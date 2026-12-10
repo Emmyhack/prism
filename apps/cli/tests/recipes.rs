@@ -474,7 +474,7 @@ fn podcast_cleanup_can_export_at_its_loudness_target() -> TestResult {
         &project_path,
         &serde_json::json!({
             "output": output, "targetLufs": -20, "normaliseExport": true,
-            "loudnessReport": true,
+            "loudnessReport": true, "limitPeaks": true,
         }),
         ("--python", &runtime("python")?),
     )?;

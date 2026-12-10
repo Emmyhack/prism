@@ -101,9 +101,13 @@ default -1}`; an unknown or out-of-range target is refused before the
 transaction applies. `"loudnessReport": true` (it needs `loudness`) also writes
 `<name>.loudness.txt` beside the output (`docs/QUESTIONS.md`, "Export loudness
 report"); an existing report is refused before the transaction applies.
+`"limiter": true` (it also needs `loudness`) lets a true-peak limiter turn
+brief peaks down, up to 12 dB, so the mix reaches the target instead of the
+ceiling holding it back (`docs/QUESTIONS.md`, "Limiter on export").
 Python `export_request(sequence_id, output, preset, loudness=None,
-loudness_report=False)`, JavaScript and TypeScript `exportRequest({sequenceId,
-output, preset, loudness, loudnessReport})` build and check one. The TypeScript
+loudness_report=False, limiter=False)`, JavaScript and TypeScript
+`exportRequest({sequenceId, output, preset, loudness, loudnessReport,
+limiter})` build and check one. The TypeScript
 SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
 
 First-party recipes live in `recipes/`, each with a manifest, entry and short

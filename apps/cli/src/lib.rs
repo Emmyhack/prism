@@ -121,6 +121,9 @@ struct RecipeExportRequest {
     /// Write a loudness report beside the output; needs `loudness`.
     #[serde(default)]
     loudness_report: bool,
+    /// Limit true peaks so the mix reaches `loudness`; needs `loudness`.
+    #[serde(default)]
+    limiter: bool,
 }
 
 /// What each recipe export encodes, validated before the transaction.
@@ -197,6 +200,7 @@ fn recipe_export_runtime(
                 .map(recipe_loudness::RecipeLoudness::target)
                 .transpose()?;
             recipe_loudness::check_report(export.loudness_report, loudness, &export.output)?;
+            recipe_loudness::check_limiter(export.limiter, loudness)?;
             Ok((ExportPreset::parse(&export.preset)?, loudness))
         })
         .collect::<Result<Vec<_>, CliError>>()?;

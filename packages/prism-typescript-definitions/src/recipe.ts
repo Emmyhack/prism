@@ -67,6 +67,8 @@ export interface ExportRequest {
   readonly loudness?: LoudnessRequest;
   /** Write `<name>.loudness.txt` beside the output; needs `loudness`. */
   readonly loudnessReport?: boolean;
+  /** Limit true peaks (up to 12 dB) so the mix reaches `loudness`. */
+  readonly limiter?: boolean;
 }
 
 const MAX_TIMESCALE = 2n ** 32n - 1n;
@@ -175,12 +177,18 @@ export function probe(path: string): MediaProbe {
 /** One export for `emit`, with its loudness target checked. */
 export function exportRequest(options: {
   sequenceId: string; output: string; preset: string; loudness?: LoudnessRequest;
-  loudnessReport?: boolean;
+  loudnessReport?: boolean; limiter?: boolean;
 }): ExportRequest {
   const { sequenceId, output, preset, loudness } = options;
-  const report = options.loudnessReport === true ? { loudnessReport: true } : {};
+  const report = {
+    ...(options.loudnessReport === true ? { loudnessReport: true } : {}),
+    ...(options.limiter === true ? { limiter: true } : {}),
+  };
   if (options.loudnessReport === true && loudness === undefined) {
     throw new RangeError("loudnessReport needs a loudness target");
+  }
+  if (options.limiter === true && loudness === undefined) {
+    throw new RangeError("limiter needs a loudness target");
   }
   if (loudness === undefined) return { sequenceId, output, preset };
   if (typeof loudness === "string") {
