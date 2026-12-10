@@ -21,7 +21,7 @@ fn detail(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::Equalizer { .. } => "Audio · low, mid and high tone",
         AudioEffectKind::Compressor { .. } => "Audio · evens out loud and quiet passages",
         AudioEffectKind::NoiseReduction { .. } => {
-            "Audio · turns down hiss, hum and room noise between the sound"
+            "Audio · turns down hiss and room noise between the sound"
         }
     }
 }
