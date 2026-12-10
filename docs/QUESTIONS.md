@@ -1847,5 +1847,10 @@ Resolved 2026-12-10; the user chose a mixer loudness meter next:
   0.05 LU (tested). It starts again when playback starts or jumps.
 - **Readings stay** after playback stops, so a play-through can be read
   afterwards.
-- **Open:** a reset button, a target marker matching the Export panel's
-  loudness target, and loudness range (LRA).
+- **Reset and target** (added next, at the user's choice): a Reset button
+  starts the readings again, playing or not. Under Integrated the strip
+  shows the Export panel's loudness target (Off, Web -14 or Broadcast
+  -23) and how far integrated is from it: "On target" in green within
+  1 LU, otherwise the signed gap in LU in amber. Export's own gain still
+  decides the final level; the gap tells you how far it will move the mix.
+- **Open:** loudness range (LRA).

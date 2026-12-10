@@ -151,6 +151,11 @@ impl MixPlayback {
         self.session.meters().snapshot()
     }
 
+    /// Starts the loudness readings again.
+    pub(super) fn reset_loudness(&self) {
+        self.session.reset_loudness();
+    }
+
     /// Whether the device has stopped calling back while playing.
     pub(super) fn stalled(&self) -> bool {
         let callbacks = self.clock.callbacks();

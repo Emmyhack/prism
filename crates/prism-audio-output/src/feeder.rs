@@ -75,6 +75,7 @@ impl PlaybackPlan {
 pub(crate) enum Message {
     Plan(PlaybackPlan),
     Seek(i64),
+    ResetLoudness,
     Stop,
 }
 
@@ -150,6 +151,10 @@ impl Feeder {
                 Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Message::Plan(plan)) => self.set_plan(plan),
                 Ok(Message::Seek(frame)) => self.seek(frame),
+                Ok(Message::ResetLoudness) => {
+                    self.loudness.reset();
+                    self.meters.publish_loudness(self.loudness.levels());
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.prefetch();

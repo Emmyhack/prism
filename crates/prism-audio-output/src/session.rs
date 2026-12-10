@@ -100,6 +100,11 @@ impl PlaybackSession {
         let _ = self.messages.send(Message::Seek(frame));
     }
 
+    /// Starts the loudness readings again from silence.
+    pub fn reset_loudness(&self) {
+        let _ = self.messages.send(Message::ResetLoudness);
+    }
+
     /// Starts or resumes output (ramping in).
     pub fn play(&self) {
         self.shared.playing.store(true, Ordering::Release);

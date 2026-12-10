@@ -74,6 +74,12 @@ impl MeterBank {
         }
         self.track_count.store(count, Ordering::Relaxed);
         self.master.store(levels.master);
+        self.publish_loudness(loudness);
+        self.frame.store(frame, Ordering::Release);
+    }
+
+    /// Replaces the loudness readings alone, as after a reset.
+    pub(crate) fn publish_loudness(&self, loudness: LoudnessLevels) {
         for (slot, value) in
             self.loudness
                 .iter()
@@ -81,7 +87,6 @@ impl MeterBank {
         {
             slot.store(value.to_bits(), Ordering::Relaxed);
         }
-        self.frame.store(frame, Ordering::Release);
     }
 
     /// The latest published levels.
