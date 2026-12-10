@@ -1,7 +1,7 @@
 //! Loudness normalisation on export (`docs/QUESTIONS.md`, "Loudness
 //! matching"): the rendered mix is measured to EBU R128 and turned up or
-//! down as a whole to reach a target, never so far that a sample peak passes
-//! the ceiling.
+//! down as a whole to reach a target, never so far that its true peak
+//! (BS.1770, between samples) passes the ceiling.
 
 use super::mix_export::{MixAudioFile, render_blocks};
 use super::{
@@ -22,26 +22,27 @@ const BUFFER_SAMPLES: usize = 1 << 16;
 pub struct LoudnessTarget {
     /// Integrated loudness to reach, -40 to -5 LUFS.
     pub lufs: f32,
-    /// Highest sample peak allowed after the gain, -12 to 0 dBFS.
-    pub peak_ceiling_dbfs: f32,
+    /// Highest true peak allowed after the gain, -12 to 0 dBTP. True peak
+    /// rather than sample peak, so the ceiling holds through AAC encoding.
+    pub true_peak_ceiling_dbtp: f32,
 }
 
 impl LoudnessTarget {
-    /// Streaming and podcast platforms: -14 LUFS, peaks at -1 dBFS.
+    /// Streaming and podcast platforms: -14 LUFS, true peaks at -1 dBTP.
     pub const WEB: Self = Self {
         lufs: -14.0,
-        peak_ceiling_dbfs: -1.0,
+        true_peak_ceiling_dbtp: -1.0,
     };
-    /// EBU R128 broadcast: -23 LUFS, peaks at -1 dBFS.
+    /// EBU R128 broadcast: -23 LUFS, true peaks at -1 dBTP.
     pub const BROADCAST: Self = Self {
         lufs: -23.0,
-        peak_ceiling_dbfs: -1.0,
+        true_peak_ceiling_dbtp: -1.0,
     };
 
     /// Whether both values are finite and in range.
     #[must_use]
     pub fn is_valid(self) -> bool {
-        (-40.0..=-5.0).contains(&self.lufs) && (-12.0..=0.0).contains(&self.peak_ceiling_dbfs)
+        (-40.0..=-5.0).contains(&self.lufs) && (-12.0..=0.0).contains(&self.true_peak_ceiling_dbtp)
     }
 }
 
@@ -50,8 +51,8 @@ impl LoudnessTarget {
 pub struct LoudnessReport {
     /// Integrated loudness before the gain; negative infinity for silence.
     pub measured_lufs: f64,
-    /// Sample peak before the gain in dBFS; negative infinity for silence.
-    pub sample_peak_dbfs: f32,
+    /// True peak before the gain in dBTP; negative infinity for silence.
+    pub true_peak_dbtp: f32,
     /// Gain applied to the whole mix in dB.
     pub gain_db: f32,
     /// Whether the peak ceiling held the gain below what the target needed.
@@ -59,11 +60,11 @@ pub struct LoudnessReport {
 }
 
 impl LoudnessReport {
-    /// The report for a mix measuring `lufs` with sample peak `peak`
+    /// The report for a mix measuring `lufs` with true peak `peak`
     /// (linear): the gain that reaches `target` without passing its ceiling.
     #[allow(clippy::cast_possible_truncation)]
     fn plan(lufs: f64, peak: f32, target: LoudnessTarget) -> Self {
-        let sample_peak_dbfs = if peak > 0.0 {
+        let true_peak_dbtp = if peak > 0.0 {
             20.0 * peak.log10()
         } else {
             f32::NEG_INFINITY
@@ -71,16 +72,16 @@ impl LoudnessReport {
         if !lufs.is_finite() {
             return Self {
                 measured_lufs: lufs,
-                sample_peak_dbfs,
+                true_peak_dbtp,
                 gain_db: 0.0,
                 peak_limited: false,
             };
         }
         let wanted = (f64::from(target.lufs) - lufs) as f32;
-        let room = target.peak_ceiling_dbfs - sample_peak_dbfs;
+        let room = target.true_peak_ceiling_dbtp - true_peak_dbtp;
         Self {
             measured_lufs: lufs,
-            sample_peak_dbfs,
+            true_peak_dbtp,
             gain_db: wanted.min(room),
             peak_limited: wanted > room,
         }
@@ -130,7 +131,7 @@ impl MixAudioFile {
                 .push(&samples)
                 .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
         }
-        let report = LoudnessReport::plan(meter.integrated().lufs, meter.sample_peak(), target);
+        let report = LoudnessReport::plan(meter.integrated().lufs, meter.true_peak(), target);
         if report.gain_db.abs() < 0.001 {
             return Ok(report);
         }
@@ -180,7 +181,7 @@ fn read_samples(
 }
 
 /// Measures what a sequence export would encode: its integrated loudness and
-/// sample peak, or None when no audible track has clips.
+/// true peak, or None when no audible track has clips.
 ///
 /// # Errors
 ///
@@ -211,7 +212,7 @@ pub fn measure_sequence_loudness(
                 .map_err(|error| ExportError::AudioDecode(error.to_string()))
         },
     )?;
-    Ok(audible.then(|| LoudnessReport::plan(meter.integrated().lufs, meter.sample_peak(), target)))
+    Ok(audible.then(|| LoudnessReport::plan(meter.integrated().lufs, meter.true_peak(), target)))
 }
 
 impl BasicMp4Exporter {

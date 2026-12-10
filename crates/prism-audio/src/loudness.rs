@@ -6,7 +6,7 @@
 //! 100 ms step, so an hour of audio needs about 300 KB rather than the whole
 //! programme in memory.
 
-use super::AudioError;
+use super::{AudioError, TruePeak};
 
 pub(crate) const BLOCK_STEPS: usize = 4;
 pub(crate) const STEP_FRAMES: usize = 4_800;
@@ -63,6 +63,7 @@ pub struct LoudnessMeter {
     /// Summed K-weighted energy of each whole 100 ms step.
     steps: Vec<f64>,
     peak: f32,
+    true_peak: TruePeak,
 }
 
 impl LoudnessMeter {
@@ -79,6 +80,7 @@ impl LoudnessMeter {
         if samples.iter().any(|sample| !sample.is_finite()) {
             return Err(AudioError::NonFiniteSample);
         }
+        self.true_peak.push(samples);
         for frame in samples.chunks_exact(2) {
             self.peak = self.peak.max(frame[0].abs()).max(frame[1].abs());
             let left = self.left.process(f64::from(frame[0]));
@@ -98,6 +100,13 @@ impl LoudnessMeter {
     #[must_use]
     pub const fn sample_peak(&self) -> f32 {
         self.peak
+    }
+
+    /// Largest magnitude between samples so far (BS.1770 true peak, 4x
+    /// oversampled), linear.
+    #[must_use]
+    pub const fn true_peak(&self) -> f32 {
+        self.true_peak.peak()
     }
 
     /// Gated loudness of everything pushed so far.

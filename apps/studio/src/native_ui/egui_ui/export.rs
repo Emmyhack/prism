@@ -256,7 +256,7 @@ impl Studio {
         }
         text(
             ui,
-            "The whole mix is turned up or down to the target, never past a -1 dBFS peak.",
+            "The whole mix is turned up or down to the target, never past a -1 dBTP true peak.",
             theme::font(11.0),
             theme::TEXT_FAINT,
         );

@@ -75,17 +75,17 @@ pub(super) fn describe(report: Option<LoudnessReport>, target: LoudnessTarget) -
     };
     let held = if report.peak_limited {
         format!(
-            ", to {:.1} LUFS: the {:.0} dBFS peak ceiling stops it short of {:.0}",
+            ", to {:.1} LUFS: the {:.0} dBTP true-peak ceiling stops it short of {:.0}",
             report.output_lufs(),
-            target.peak_ceiling_dbfs,
+            target.true_peak_ceiling_dbtp,
             target.lufs
         )
     } else {
         format!(" to {:.1} LUFS", report.output_lufs())
     };
     format!(
-        "Measured {:.1} LUFS, peak {:.1} dBFS; {change}{held}",
-        report.measured_lufs, report.sample_peak_dbfs
+        "Measured {:.1} LUFS, true peak {:.1} dBTP; {change}{held}",
+        report.measured_lufs, report.true_peak_dbtp
     )
 }
 
