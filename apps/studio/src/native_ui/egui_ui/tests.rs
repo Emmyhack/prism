@@ -163,6 +163,7 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
         .set_export_preflight("Ready to export 00:00:10:00".into());
     studio.ui.set_export_progress(40);
     studio.ui.set_feedback("Saved".into());
+    studio.ui.set_export_loudness_index(3);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "EXPORT");
@@ -174,6 +175,22 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
 
     click(&mut screen, &studio, 1377.0, 841.0 - MENU)?;
     assert_eq!(commands.borrow().as_slice(), ["export.queue"]);
+    // Dragging the Custom level right raises it, ceiling unchanged.
+    drag(
+        &mut screen,
+        &studio,
+        (254.0, 614.0 - MENU),
+        (284.0, 614.0 - MENU),
+    )?;
+    let custom = commands.borrow().last().cloned().unwrap_or_default();
+    let values: Vec<f32> = custom
+        .strip_prefix("export.loudness_custom ")
+        .ok_or(format!("unexpected command {custom}"))?
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<_, _>>()?;
+    assert!(values[0] > -16.0 && values[0] <= -5.0, "{custom}");
+    assert!((values[1] + 1.0).abs() < 1e-6, "{custom}");
     click(&mut screen, &studio, 1422.0, 885.0 - MENU)?;
     assert!(
         studio.ui.get_feedback().is_empty(),

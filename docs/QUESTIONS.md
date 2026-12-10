@@ -1833,9 +1833,9 @@ Resolved 2026-12-10; the user chose loudness matching next:
   (tested with real FFmpeg: a Web export decodes to -14 ±0.3 LUFS, and a
   capped export's decoded true peak sits at its ceiling).
 - **Silent or audio-free sequences** are left alone.
-- **Open:** custom targets in Studio (the export API takes any target
-  from -40 to -5 LUFS with a ceiling from -12 to 0 dBTP) and true peak in
-  the Mixer's live meter. Script exports take loudness targets: see
+- **Custom targets** (added later, at the user's choice): see "Custom
+  export target".
+- **Open:** true peak in the Mixer's live meter. Script exports take loudness targets: see
   "Loudness in scripts".
 
 ## Mixer loudness meter
@@ -1943,3 +1943,20 @@ Resolved 2026-12-10; the user chose loudness for CLI exports next:
   and the result, and says when the ceiling held the gain back.
 - Tested through the binary on real media: `--loudness -20 --true-peak -2`
   decodes within 0.3 LU of -20 LUFS.
+
+## Custom export target
+
+Resolved 2026-12-10; the user chose a custom target in Studio next:
+
+- **A fourth Loudness choice, Custom,** after Off, Web -14 and Broadcast
+  -23 in the Export panel. It shows two fields: the integrated loudness
+  (-40 to -5 LUFS, default -16, the common podcast level) and the
+  true-peak ceiling (-12 to 0 dBTP, default -1), dragged or typed in 0.1
+  steps. The ceiling text under the choices follows the target in use.
+- **Changing either value** drops any measurement in progress or shown,
+  as changing the target does. Values outside the ranges are refused.
+- **Remembered per project** with the rest of the view (Off is the
+  default; older view files load with Off and the default Custom values).
+  The custom values stay while another target is chosen.
+- **The Mixer's Loudness strip** names it "Target Custom -16" and measures
+  the gap from the custom level.
