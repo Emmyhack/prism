@@ -32,26 +32,37 @@ pub(super) struct PathOverlay {
     /// A point is keyframed: edits set keyframes at the playhead, and
     /// points cannot be added or removed.
     pub(super) keyframed: bool,
-    /// Each shape's points, as ranges of `points`; one range for a path of
-    /// one shape. A path of several keeps its number of points.
-    pub(super) shapes: Vec<std::ops::Range<usize>>,
+    /// Each shape's number of points and mode, in order; one shape of
+    /// every point unless the path holds several.
+    pub(super) shapes: super::path_shapes::Shapes,
 }
 
 impl PathOverlay {
     /// Whether points may be added or removed on the monitor.
     #[must_use]
     pub(super) fn can_change_count(&self) -> bool {
-        !self.keyframed && self.shapes.len() == 1
+        !self.keyframed
+    }
+
+    /// Each shape's points, as ranges of `points`.
+    #[must_use]
+    pub(super) fn ranges(&self) -> Vec<std::ops::Range<usize>> {
+        super::path_shapes::ranges(&self.shapes)
     }
 
     /// The range of the shape point `index` is in.
     #[must_use]
     pub(super) fn shape_of(&self, index: usize) -> std::ops::Range<usize> {
-        self.shapes
-            .iter()
+        self.ranges()
+            .into_iter()
             .find(|shape| shape.contains(&index))
-            .cloned()
             .unwrap_or(0..self.points.len())
+    }
+
+    /// The clip and the mask's place in its effects.
+    #[must_use]
+    pub(super) fn target(&self) -> (ClipRef, usize) {
+        (self.clip, self.effect)
     }
 }
 
@@ -335,11 +346,7 @@ impl NativeExportRuntime {
                 .keyed
                 .iter()
                 .any(|setting| *setting >= prism_project::PATH_MASK_SETTINGS),
-            shapes: shapes
-                .shapes()
-                .into_iter()
-                .map(|(range, _)| range)
-                .collect(),
+            shapes: super::path_shapes::shape_list(shapes),
         })
     }
 

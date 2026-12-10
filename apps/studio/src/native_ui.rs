@@ -1381,6 +1381,7 @@ mod transcription_ui;
 mod workspaces;
 use snapping::Drag;
 mod media_drop;
+mod path_shapes;
 mod playback_resolution;
 mod preview;
 mod preview_dissolve;
