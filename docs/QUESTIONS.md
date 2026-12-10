@@ -1800,3 +1800,30 @@ Resolved 2026-12-10; the user chose hum removal next:
   change. Scripting: `{"type": "humRemoval", "frequencyHz", "harmonics",
   "reductionDb"}`, each optional, in all three SDKs.
 - **Open:** finding the hum frequency automatically.
+
+## Loudness matching
+
+Resolved 2026-12-10; the user chose loudness matching next:
+
+- **On export, for the whole mix.** The Export panel's Loudness row offers
+  Off (the default; the mix is exported as it is), Web (-14 LUFS, for
+  streaming and podcast platforms) and Broadcast (-23 LUFS, EBU R128). With
+  a target chosen, export renders the mix, measures its integrated
+  loudness (BS.1770 / EBU R128, gated) and sample peak, and scales every
+  sample by one gain to reach the target. Nothing in the mix changes shape:
+  no limiter or compressor is added.
+- **Peak ceiling.** The gain never lifts a sample peak above -1 dBFS. A
+  mix too peaky to reach the target is exported as loud as the ceiling
+  allows, and the measurement says so.
+- **Measure.** The panel's Measure button runs the same measurement on a
+  worker thread and shows the loudness, the peak and the gain export will
+  apply. A measurement is dropped when the target changes, and reports
+  "measure again" when the sequence was edited while it ran.
+- **Same samples as export.** Measuring renders the mix through the shared
+  renderer exactly as export does, so the gain shown is the gain applied
+  (tested with real FFmpeg: a Web export decodes to -14 ±0.3 LUFS, and a
+  capped export peaks at its ceiling).
+- **Silent or audio-free sequences** are left alone.
+- **Open:** a true-peak (oversampled) ceiling, custom targets in Studio
+  (the export API takes any target from -40 to -5 LUFS with a ceiling
+  from -12 to 0 dBFS), and loudness targets in script exports.

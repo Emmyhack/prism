@@ -24,7 +24,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) media_browser: RefCell<super::media_browser::MediaBrowser>,
     pub(super) controller: RefCell<ExportController>,
     pub(super) worker: RefCell<Option<ExportWorker>>,
-    pub(super) queued_export: RefCell<Option<(Project, ExportPreset, prism_export::CaptionExport)>>,
+    pub(super) queued_export:
+        RefCell<Option<(Project, ExportPreset, prism_export::SequenceExportOptions)>>,
     pub(super) program_preview: PreviewWorker,
     pub(super) program_title_draft: RefCell<Option<super::program_titles::ProgramTitleDraft>>,
     pub(super) source_preview: PreviewWorker,
@@ -89,6 +90,7 @@ pub(super) struct NativeExportRuntime {
     /// The mask being tracked, if any.
     pub(super) mask_tracking: RefCell<Option<super::mask_tracking::MaskTracking>>,
     pub(super) transcription: RefCell<Option<super::transcription_ui::TranscriptionJob>>,
+    pub(super) loudness_job: RefCell<Option<super::loudness_ui::LoudnessJob>>,
     pub(super) speech_model: RefCell<Option<PathBuf>>,
     pub(super) speech_model_store: RefCell<Option<PathBuf>>,
 }
@@ -177,6 +179,7 @@ impl NativeExportRuntime {
             frame_sizes: RefCell::default(),
             mask_tracking: RefCell::default(),
             transcription: RefCell::new(None),
+            loudness_job: RefCell::new(None),
             speech_model: RefCell::new(if cfg!(test) {
                 None
             } else {
@@ -741,6 +744,9 @@ impl NativeExportRuntime {
             "project.clear_recent" => self.clear_recent(ui),
             "recovery.recover_latest" => self.recover_latest(ui),
             "project.import_media" => self.import_media(ui),
+            loudness if loudness.starts_with("export.loudness_") => {
+                self.loudness_command(loudness, ui)
+            }
             "export.queue" => self.queue(ui),
             "export.cancel" => {
                 if let Some(worker) = self.worker.borrow().as_ref() {
@@ -835,7 +841,11 @@ impl NativeExportRuntime {
                 prism_export::sidecar_path(&output).display()
             ));
         }
-        *self.queued_export.borrow_mut() = Some((project.clone(), preset, captions));
+        let options = prism_export::SequenceExportOptions {
+            captions,
+            loudness: super::loudness_ui::chosen_target(ui),
+        };
+        *self.queued_export.borrow_mut() = Some((project.clone(), preset, options));
         let mut controller = self.controller.borrow_mut();
         controller.queue(output.clone());
         launch_default_export(
@@ -843,7 +853,7 @@ impl NativeExportRuntime {
             &mut self.worker.borrow_mut(),
             &project,
             output,
-            (preset, captions),
+            (preset, options),
         )
     }
 
@@ -851,7 +861,7 @@ impl NativeExportRuntime {
         if self.worker.borrow().is_some() {
             return Err("Wait for the current export worker to finish".to_owned());
         }
-        let (project, preset, captions) = self
+        let (project, preset, options) = self
             .queued_export
             .borrow()
             .clone()
@@ -867,7 +877,7 @@ impl NativeExportRuntime {
             &mut self.worker.borrow_mut(),
             &project,
             output,
-            (preset, captions),
+            (preset, options),
         )
     }
 

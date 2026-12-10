@@ -8,6 +8,11 @@ mod blend_export;
 mod captions;
 mod codec;
 mod inputs;
+mod loudness_export;
+pub use loudness_export::{
+    LoudnessReport, LoudnessTarget, SequenceExport, SequenceExportOptions,
+    measure_sequence_loudness,
+};
 mod mix_export;
 mod nest_export;
 mod queue;
@@ -300,6 +305,10 @@ pub enum ExportError {
     /// Requested sequence was absent from the project.
     #[error("export sequence does not exist")]
     SequenceNotFound,
+    /// A loudness target outside -40 to -5 LUFS, or a peak ceiling outside
+    /// -12 to 0 dBFS.
+    #[error("loudness target must be -40 to -5 LUFS with a ceiling of -12 to 0 dBFS")]
+    InvalidLoudnessTarget,
     /// Requested track was absent from the selected sequence.
     #[error("export track does not exist in the sequence")]
     TrackNotFound,
