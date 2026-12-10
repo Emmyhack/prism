@@ -206,6 +206,7 @@ impl Studio {
                 self.ui.set_export_caption_sidecar(sidecar);
             }
         });
+        self.export_loudness(ui, busy);
         divider(ui);
         text(ui, "Summary", theme::bold(12.0), theme::TEXT_STRONG);
         let colour = if self.ui.get_can_export() {
@@ -219,6 +220,64 @@ impl Studio {
             theme::font(11.0),
             colour,
         );
+    }
+
+    /// The loudness target and the Measure action.
+    fn export_loudness(&self, ui: &mut Ui, busy: bool) {
+        use super::super::loudness_ui::{MEASURING, TARGETS};
+        text(ui, "Loudness", theme::bold(12.0), theme::TEXT_STRONG);
+        let current = self.ui.get_export_loudness_index();
+        let width = ui.available_width();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            #[allow(clippy::cast_precision_loss)]
+            let each = (width - 8.0) / TARGETS.len() as f32;
+            for (index, (label, _)) in (0..).zip(TARGETS) {
+                if Action::new(label)
+                    .active(current == index)
+                    .enabled(!busy)
+                    .size(each, 28.0)
+                    .show(ui, &self.icons)
+                    .clicked()
+                {
+                    self.ui
+                        .invoke_command_invoked(format!("export.loudness_{index}").into());
+                }
+            }
+        });
+        if current == 0 {
+            text(
+                ui,
+                "The mix is exported as it is.",
+                theme::font(11.0),
+                theme::TEXT_FAINT,
+            );
+            return;
+        }
+        text(
+            ui,
+            "The whole mix is turned up or down to the target, never past a -1 dBFS peak.",
+            theme::font(11.0),
+            theme::TEXT_FAINT,
+        );
+        let report = self.ui.get_export_loudness_text();
+        let label = if report.as_str() == MEASURING {
+            "Cancel"
+        } else {
+            "Measure"
+        };
+        if Action::new(label)
+            .enabled(!busy)
+            .size(120.0, 28.0)
+            .show(ui, &self.icons)
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("export.loudness_measure".into());
+        }
+        if !report.is_empty() {
+            text(ui, &report, theme::font(11.0), theme::TEXT_DIM);
+        }
     }
 
     fn export_preview(&self, ui: &mut Ui, rect: Rect) {

@@ -1375,6 +1375,7 @@ pub(crate) mod toolkit;
 // Kept one item per line; `rustfmt` would triple its length.
 #[rustfmt::skip]
 mod egui_state;
+mod loudness_ui;
 mod toolkit_plain;
 mod track_layout;
 mod transcription_ui;
@@ -1452,6 +1453,8 @@ mod journey_social_tests;
 mod journey_tests;
 #[cfg(test)]
 mod link_edit_tests;
+#[cfg(test)]
+mod loudness_ui_tests;
 #[cfg(test)]
 mod marquee_tests;
 #[cfg(test)]

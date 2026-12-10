@@ -213,7 +213,7 @@ pub fn render_sequence_speech_wav(
 /// Renders the mix one chunk-sized block at a time, decoding the chunks each
 /// block reads first, and hands every block to `sink`. Returns whether any
 /// audible track has clips (if not, `sink` is never called).
-fn render_blocks(
+pub(super) fn render_blocks(
     tools: (&Path, &Path),
     project: &Project,
     sequence_id: SequenceId,

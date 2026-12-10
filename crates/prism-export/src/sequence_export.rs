@@ -501,57 +501,30 @@ impl BasicMp4Exporter {
         self.export_sequence_with_control(project, sequence_id, request, None, |_| {})
     }
 
-    /// Complete sequence export with cancellation and monotonic stage progress.
-    ///
-    /// Progress reports planning (0), validated inputs (10), encoded output
-    /// (90), and finalized output (100). Encoder-level progress remains a future
-    /// refinement; values never move backwards.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::export_sequence`].
-    pub fn export_sequence_with_control<F>(
-        &self,
-        project: &Project,
-        sequence_id: SequenceId,
-        request: &SequenceMp4ExportRequest,
-        cancellation: Option<&ExportCancellation>,
-        progress: F,
-    ) -> Result<ExportReport, ExportError>
-    where
-        F: Fn(u8),
-    {
-        self.export_sequence_with_captions(
-            project,
-            sequence_id,
-            request,
-            super::CaptionExport::default(),
-            cancellation,
-            progress,
-        )
-    }
-
-    /// Complete sequence export that also burns in the sequence's captions
-    /// and/or writes them beside the video as an `.srt` (see
-    /// [`super::sidecar_path`]).
+    /// Complete sequence export with captions and loudness options (see
+    /// [`super::SequenceExportOptions`]).
     ///
     /// # Errors
     ///
     /// Returns the same errors as [`Self::export_sequence`], plus
     /// [`ExportError::SidecarExists`] before any work when the sidecar would
-    /// replace a file.
-    pub fn export_sequence_with_captions<F>(
+    /// replace a file, and [`ExportError::InvalidLoudnessTarget`].
+    pub fn export_sequence_with_options<F>(
         &self,
         project: &Project,
         sequence_id: SequenceId,
         request: &SequenceMp4ExportRequest,
-        captions: super::CaptionExport,
+        options: super::SequenceExportOptions,
         cancellation: Option<&ExportCancellation>,
         progress: F,
-    ) -> Result<ExportReport, ExportError>
+    ) -> Result<super::SequenceExport, ExportError>
     where
         F: Fn(u8),
     {
+        let captions = options.captions;
+        if options.loudness.is_some_and(|target| !target.is_valid()) {
+            return Err(ExportError::InvalidLoudnessTarget);
+        }
         progress(0);
         validate_sequence_request(request)?;
         validate_output_path(&request.output)?;
@@ -594,6 +567,10 @@ impl BasicMp4Exporter {
             guard.path(),
             cancellation,
         )?;
+        let loudness = match (options.loudness, &mix_audio) {
+            (Some(target), Some(mix)) => Some(mix.normalise(target)?),
+            _ => None,
+        };
         let arguments = build_arguments(
             project,
             &plan,
@@ -623,7 +600,7 @@ impl BasicMp4Exporter {
             super::captions::write_sidecar(project.captions(sequence_id), &request.output)?;
         }
         progress(100);
-        Ok(report)
+        Ok(super::SequenceExport { report, loudness })
     }
 }
 

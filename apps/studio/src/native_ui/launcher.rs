@@ -564,7 +564,7 @@ pub(super) fn launch_default_export(
     worker: &mut Option<ExportWorker>,
     project: &Project,
     output: PathBuf,
-    (preset, captions): (ExportPreset, prism_export::CaptionExport),
+    (preset, options): (ExportPreset, prism_export::SequenceExportOptions),
 ) -> Result<(), String> {
     controller.start().map_err(|error| error.to_string())?;
     let target = project
@@ -591,7 +591,7 @@ pub(super) fn launch_default_export(
             audio_bitrate_kbps: preset.audio_bitrate_kbps(),
             output,
         },
-        captions,
+        options,
     ));
     Ok(())
 }

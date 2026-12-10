@@ -1,0 +1,107 @@
+//! Loudness matching in the Export panel. Runs inside the offscreen
+//! workspace test. The measurement itself is tested in `prism-export`
+//! (`tests/loudness.rs`); this checks what Studio does with its result.
+
+use super::loudness_ui::{LoudnessJob, chosen_target, describe};
+use super::{NativeExportRuntime, PrismStudio};
+use prism_export::{ExportError, LoudnessReport, LoudnessTarget};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const QUIET: LoudnessReport = LoudnessReport {
+    measured_lufs: -24.0,
+    sample_peak_dbfs: -12.0,
+    gain_db: 10.0,
+    peak_limited: false,
+};
+
+pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let (project, revision) = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("no project")?;
+        (project.id, project.revision())
+    };
+
+    // Off: nothing to measure, and export leaves the mix alone.
+    ui.invoke_command_invoked("export.loudness_0".into());
+    assert_eq!(chosen_target(ui), None);
+    assert!(
+        runtime
+            .loudness_command("export.loudness_measure", ui)
+            .is_err()
+    );
+    assert!(runtime.loudness_command("export.loudness_9", ui).is_err());
+
+    ui.invoke_command_invoked("export.loudness_1".into());
+    assert_eq!(chosen_target(ui), Some(LoudnessTarget::WEB));
+    let finish = |result| {
+        *runtime.loudness_job.borrow_mut() = Some(LoudnessJob::finished(result, project, revision));
+        runtime.poll_loudness(ui);
+        assert!(runtime.loudness_job.borrow().is_none());
+    };
+    finish(Ok(Some(QUIET)));
+    assert_eq!(
+        ui.get_export_loudness_text().as_str(),
+        "Measured -24.0 LUFS, peak -12.0 dBFS; export turns it up 10.0 dB to -14.0 LUFS"
+    );
+
+    // Choosing another target forgets the old measurement.
+    ui.invoke_command_invoked("export.loudness_2".into());
+    assert_eq!(chosen_target(ui), Some(LoudnessTarget::BROADCAST));
+    assert!(ui.get_export_loudness_text().is_empty());
+
+    finish(Ok(None));
+    assert_eq!(
+        ui.get_export_loudness_text().as_str(),
+        "The sequence has no audio to measure"
+    );
+    finish(Err(ExportError::AudioDecode("bad file".to_owned())));
+    assert!(
+        ui.get_export_loudness_text()
+            .starts_with("Could not measure:")
+    );
+    *runtime.loudness_job.borrow_mut() = Some(LoudnessJob::finished(
+        Ok(Some(QUIET)),
+        project,
+        revision + 1,
+    ));
+    runtime.poll_loudness(ui);
+    assert_eq!(
+        ui.get_export_loudness_text().as_str(),
+        "The sequence changed; measure again"
+    );
+    ui.invoke_command_invoked("export.loudness_0".into());
+    Ok(())
+}
+
+#[test]
+fn the_panel_explains_the_gain() {
+    let limited = LoudnessReport {
+        measured_lufs: -30.0,
+        sample_peak_dbfs: -6.0,
+        gain_db: 5.0,
+        peak_limited: true,
+    };
+    assert_eq!(
+        describe(Some(limited), LoudnessTarget::WEB),
+        "Measured -30.0 LUFS, peak -6.0 dBFS; export turns it up 5.0 dB, to -25.0 LUFS: \
+         the -1 dBFS peak ceiling stops it short of -14"
+    );
+    let loud = LoudnessReport {
+        measured_lufs: -10.0,
+        sample_peak_dbfs: -0.5,
+        gain_db: -13.0,
+        peak_limited: false,
+    };
+    assert!(describe(Some(loud), LoudnessTarget::BROADCAST).contains("turns it down 13.0 dB"));
+    let silent = LoudnessReport {
+        measured_lufs: f64::NEG_INFINITY,
+        sample_peak_dbfs: f32::NEG_INFINITY,
+        gain_db: 0.0,
+        peak_limited: false,
+    };
+    assert_eq!(
+        describe(Some(silent), LoudnessTarget::WEB),
+        "The mix is silent; export leaves it as it is"
+    );
+}
