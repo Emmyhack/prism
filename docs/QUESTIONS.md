@@ -1503,9 +1503,9 @@ panel checklist:
   in Effect Controls (the Amount then follows the effect's main setting).
   Unticking a control bypasses its effect rather than deleting it, so
   turning it back on keeps its place in the stack.
-- **Open:** automatic ducking of music under dialogue, and loudness
-  matching to a target (needs a loudness measurement). Dialogue now also
-  has Reduce Noise (see "Noise reduction").
+- **Open:** loudness matching to a target (needs a loudness measurement).
+  Dialogue now also has Reduce Noise (see "Noise reduction"), and music
+  can duck under voice tracks from the mixer (see "Auto-ducking").
 
 ## Sequence tabs
 
@@ -1730,3 +1730,44 @@ Resolved 2026-12-10; the user chose noise reduction next:
   optional, in all three SDKs.
 - **Open:** spectral noise reduction with a learned profile, and removing
   clicks and hum at mains frequency (50/60 Hz and harmonics).
+
+## Auto-ducking
+
+Resolved 2026-12-10; the user chose auto-ducking next:
+
+- **Set per track, in the mixer.** A track is marked Voice, or set to Duck
+  under voice, in its strip's FX menu. Ducking acts on whole tracks
+  because music and dialogue normally sit on their own tracks, and it
+  needs no clip typing first. The Sound panel's Dialogue type does not
+  mark a track; a voice-marked track counts wherever its clips came from.
+  A track cannot be both, since it would duck under itself.
+- **Three settings.** Depth, how far the track is turned down while speech
+  plays (1 to 40 dB, default 12); Threshold, the voice level that counts
+  as speech (-70 to -10 dBFS RMS over 10 ms, default -40); and Fade, how
+  long the level takes to fall and to rise (10 to 2000 ms, default 250).
+- **What counts as speech.** The voice tracks are summed before their
+  faders (after their clip effects, stereo width and polarity) and
+  measured as mean power over 10 ms ticks aligned to the timeline. So a
+  voice track with its fader down still ducks the music, which lets an
+  editor hear the bed alone as it will sound under the voice. A muted
+  voice track does not duck anything. Soloing a ducking track keeps the
+  voice tracks working as keys, silent, so the solo sounds as it does in
+  the mix; export of a single track does the same.
+- **The shape.** The level starts falling one Fade before speech, so the
+  first syllable is already over a lowered bed; it stays down through
+  speech and for 250 ms after it, so pauses between words do not make the
+  bed pump; then it rises over one Fade. The attenuation in dB follows
+  that ramp linearly. Each frame's gain depends only on the voice from
+  250 ms plus one Fade before it to one Fade after it, so, like the track
+  limiter, playback and export give the same samples however the mix is
+  split into blocks.
+- **Where in the chain.** After the track limiter and before the track
+  fader and pan.
+- **Stored** in `track_audio` (schema v38: `voice` and three nullable
+  `duck_*` columns; older projects open with no voice tracks and no
+  ducking). Scripting: `setTrackDucking` with `voice` and `ducking`
+  (`depthDb`, `thresholdDb`, `fadeMs`, each optional), in all three SDKs;
+  snapshots carry `voice` and `ducking` when set.
+- **Open:** choosing which voice tracks key which ducking tracks (every
+  voice track keys every ducking track now), ducking under a bus, and
+  writing the ducked level into editable gain keyframes.

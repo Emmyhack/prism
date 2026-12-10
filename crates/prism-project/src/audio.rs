@@ -28,6 +28,51 @@ pub struct TrackAudio {
     pub invert_polarity: bool,
     /// Peak limiter ceiling in dBFS. None bypasses the limiter.
     pub limiter_db: Option<f32>,
+    /// Whether the track carries speech that other tracks duck under.
+    pub voice: bool,
+    /// Turns this track down while a voice track is speaking. A voice track
+    /// cannot duck.
+    pub ducking: Option<Ducking>,
+}
+
+/// How far and how quickly a track ducks under voice tracks
+/// (`docs/QUESTIONS.md`, "Auto-ducking").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ducking {
+    /// Attenuation while speech plays, in dB.
+    pub depth_db: f32,
+    /// Voice level, in dBFS RMS over 10 ms, that counts as speech.
+    pub threshold_db: f32,
+    /// Time the level takes to fall before speech and to rise after it, in
+    /// milliseconds.
+    pub fade_ms: f32,
+}
+
+impl Ducking {
+    /// Accepted depth range in dB.
+    pub const DEPTH_DB: std::ops::RangeInclusive<f32> = 1.0..=40.0;
+    /// Accepted threshold range in dBFS.
+    pub const THRESHOLD_DB: std::ops::RangeInclusive<f32> = -70.0..=-10.0;
+    /// Accepted fade range in milliseconds.
+    pub const FADE_MS: std::ops::RangeInclusive<f32> = 10.0..=2_000.0;
+
+    /// Returns whether every setting is in range.
+    #[must_use]
+    pub fn is_valid(self) -> bool {
+        Self::DEPTH_DB.contains(&self.depth_db)
+            && Self::THRESHOLD_DB.contains(&self.threshold_db)
+            && Self::FADE_MS.contains(&self.fade_ms)
+    }
+}
+
+impl Default for Ducking {
+    fn default() -> Self {
+        Self {
+            depth_db: 12.0,
+            threshold_db: -40.0,
+            fade_ms: 250.0,
+        }
+    }
 }
 
 impl Default for TrackAudio {
@@ -39,6 +84,8 @@ impl Default for TrackAudio {
             stereo_width: 1.0,
             invert_polarity: false,
             limiter_db: None,
+            voice: false,
+            ducking: None,
         }
     }
 }
@@ -51,6 +98,8 @@ impl TrackAudio {
             && (-1.0..=1.0).contains(&self.pan)
             && (0.0..=2.0).contains(&self.stereo_width)
             && self.limiter_db.is_none_or(|db| (-40.0..=0.0).contains(&db))
+            && self.ducking.is_none_or(Ducking::is_valid)
+            && !(self.voice && self.ducking.is_some())
     }
 }
 
@@ -234,7 +283,7 @@ impl Project {
             }
             if !controls.is_valid() {
                 return Err(fail(
-                    "track gain, pan, stereo width or limiter ceiling is out of range",
+                    "track gain, pan, stereo width, limiter or ducking is out of range",
                 ));
             }
         }

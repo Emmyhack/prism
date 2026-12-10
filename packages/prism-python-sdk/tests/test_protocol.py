@@ -2,7 +2,7 @@ import unittest
 
 from prism import (
     AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
-    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
+    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
 
@@ -466,6 +466,13 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(SetTrackLimiter("s", "t", None).as_dict()["ceilingDb"])
         with self.assertRaises(ValueError):
             SetTrackLimiter("s", "t", float("nan")).as_dict()
+        self.assertEqual(SetTrackDucking("s", "t", ducking=Ducking(depth_db=18)).as_dict()["ducking"],
+                         {"depthDb": 18.0, "thresholdDb": -40.0, "fadeMs": 250.0})
+        self.assertIsNone(SetTrackDucking("s", "t", voice=True).as_dict()["ducking"])
+        with self.assertRaises(ValueError):
+            SetTrackDucking("s", "t", voice=True, ducking=Ducking()).as_dict()
+        with self.assertRaises(ValueError):
+            SetTrackDucking("s", "t", ducking=Ducking(fade_ms=5)).as_dict()
         self.assertEqual(SetTrackEffects("s", "t", 1.5, True).as_dict()["stereoWidth"], 1.5)
         with self.assertRaises(ValueError):
             SetTrackEffects("s", "t", 3, False).as_dict()

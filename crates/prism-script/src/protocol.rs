@@ -1,6 +1,6 @@
 use super::audio_dtos::{
-    ClipFadesDto, MasterGainDto, TrackEffectsDto, TrackGainDto, TrackLimiterDto, TrackPanDto,
-    TrackSoloDto,
+    ClipFadesDto, MasterGainDto, TrackDuckingDto, TrackEffectsDto, TrackGainDto, TrackLimiterDto,
+    TrackPanDto, TrackSoloDto,
 };
 use super::audio_type_dtos::ClipAudioTypeDto;
 use super::blend_dtos::ClipBlendModeDto;
@@ -536,6 +536,8 @@ pub enum Operation {
     SetTrackEffects(TrackEffectsDto),
     /// Set or bypass a track peak limiter.
     SetTrackLimiter(TrackLimiterDto),
+    /// Mark a voice track, or set how a track ducks under voice tracks.
+    SetTrackDucking(TrackDuckingDto),
     /// Set an audio clip's fades.
     SetClipFades(ClipFadesDto),
     /// Set a sequence's master gain.
@@ -1348,6 +1350,7 @@ impl Operation {
             Self::SetTrackSolo(dto) => dto.into_command(),
             Self::SetTrackEffects(dto) => dto.into_command(),
             Self::SetTrackLimiter(dto) => dto.into_command(),
+            Self::SetTrackDucking(dto) => dto.into_command(),
             Self::SetClipFades(dto) => dto.into_command()?,
             Self::SetMasterGain(dto) => dto.into_command(),
             Self::AddClipMarker(dto) => dto.into_command()?,

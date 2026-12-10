@@ -7,8 +7,10 @@
 //! bit-identical output.
 //!
 //! Signal order per clip: source samples, clip effects (see
-//! `clip_effects`), clip gain automation, fade-in and fade-out. Per track: stereo width, polarity and peak limiting, then gain and pan. Tracks
-//! sum into the master bus, then master gain applies.
+//! `clip_effects`), clip gain automation, fade-in and fade-out. Per track:
+//! stereo width, polarity, peak limiting and ducking under voice tracks
+//! (see `ducking`), then gain and pan. Tracks sum into the master bus, then
+//! master gain applies.
 //! Mute and solo are resolved when the plan is built: a plan lists only
 //! audible tracks.
 
@@ -80,6 +82,10 @@ pub struct MixTrack {
     pub invert_polarity: bool,
     /// Peak limiter ceiling in dBFS. None bypasses the limiter.
     pub limiter_db: Option<f32>,
+    /// Whether ducking tracks listen to this track.
+    pub voice: bool,
+    /// How this track ducks under the voice tracks; None for not at all.
+    pub ducking: Option<super::MixDucking>,
     /// Clips ordered by timeline start.
     pub clips: Vec<MixClip>,
 }
@@ -106,9 +112,11 @@ pub struct MixScratch {
     clip: Vec<f32>,
     track: Vec<f32>,
     effects: super::clip_effects::EffectCache,
-    /// Each limited track's recent signal before the limiter, by track.
-    limiter: Vec<super::limiter::History>,
+    /// The recent signal of each limited or voice track, before the
+    /// limiter and fader, by track.
+    histories: Vec<super::limiter::History>,
     gains: Vec<f32>,
+    speech: super::ducking::Speech,
 }
 
 /// Peak and RMS of one stereo signal over one rendered block.
@@ -284,22 +292,41 @@ fn accumulate(
     Ok((audible, missing))
 }
 
-/// Renders a limited track's block into `scratch.track`: the signal from
-/// `RELEASE_FRAMES` before the block to `LOOKAHEAD_FRAMES` after it is kept
-/// in the track's history, so contiguous blocks render each frame once.
-fn render_limited(
-    track: (usize, &MixTrack),
-    ceiling: f32,
-    source: &mut impl MixSource,
+/// Frames from which to `to` a track's signal is kept beyond the block
+/// [`start`, `end`): the limiter's attack and release, and for voice tracks
+/// the reach of every ducking track. None renders the block alone.
+fn track_window(
+    track: &MixTrack,
     (start, end): (i64, i64),
-    scratch: &mut MixScratch,
-) -> Result<(bool, u64), AudioError> {
-    use super::limiter::{LOOKAHEAD_FRAMES, RELEASE_FRAMES, limit};
-    let (from, to) = (start - RELEASE_FRAMES, end + LOOKAHEAD_FRAMES);
-    if scratch.limiter.len() <= track.0 {
-        scratch.limiter.resize_with(track.0 + 1, Default::default);
+    reach: Option<(i64, i64)>,
+) -> Option<(i64, i64)> {
+    use super::ducking::{tick_ceil, tick_floor};
+    use super::limiter::{LOOKAHEAD_FRAMES, RELEASE_FRAMES};
+    let limited = track
+        .limiter_db
+        .map(|_| (start - RELEASE_FRAMES, end + LOOKAHEAD_FRAMES));
+    let voice = reach
+        .filter(|_| track.voice)
+        .map(|(before, after)| (tick_floor(start - before), tick_ceil(end + after)));
+    match (limited, voice) {
+        (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.max(b.1))),
+        (window, None) | (None, window) => window,
     }
-    let history = &mut scratch.limiter[track.0];
+}
+
+/// Brings a track's history up to the window [`from`, `to`): frames it
+/// already holds are kept, so contiguous blocks render each frame once.
+/// Returns how many fresh frames had no source data.
+fn render_window(
+    track: (usize, &MixTrack),
+    source: &mut impl MixSource,
+    (from, to): (i64, i64),
+    scratch: &mut MixScratch,
+) -> Result<u64, AudioError> {
+    if scratch.histories.len() <= track.0 {
+        scratch.histories.resize_with(track.0 + 1, Default::default);
+    }
+    let history = &mut scratch.histories[track.0];
     let next = history.keep_from(from, to);
     let fresh = usize::try_from(to - next).map_err(|_| AudioError::SampleCountOverflow)? * 2;
     let kept = history.samples.len();
@@ -316,22 +343,85 @@ fn render_limited(
         &mut history.samples[kept..],
     )?;
     process_track_effects(track.1, &mut history.samples[kept..]);
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    let offset = RELEASE_FRAMES as usize * 2;
-    let block = scratch.track.len();
-    scratch
-        .track
-        .copy_from_slice(&history.samples[offset..offset + block]);
-    limit(
-        &history.samples,
-        ceiling,
-        &mut scratch.track,
-        &mut scratch.gains,
-    );
-    let audible = track.1.clips.iter().any(|clip| {
-        clip.timeline_start < end && clip.timeline_start.saturating_add(clip.frames) > start
-    });
+    Ok(missing)
+}
+
+/// Renders one track's block into `scratch.track`, limited and ducked as
+/// its settings ask. Returns whether any clip sounded and how many frames
+/// had no source data.
+fn render_track(
+    track: (usize, &MixTrack),
+    ceiling: Option<f32>,
+    source: &mut impl MixSource,
+    (start, end): (i64, i64),
+    scratch: &mut MixScratch,
+    reach: Option<(i64, i64)>,
+) -> Result<(bool, u64), AudioError> {
+    let (audible, missing) = if let Some(window) = track_window(track.1, (start, end), reach) {
+        let missing = render_window(track, source, window, scratch)?;
+        let history = &scratch.histories[track.0];
+        let at = |frame: i64| usize::try_from(frame - history.start).unwrap_or(0) * 2;
+        let block = scratch.track.len();
+        scratch
+            .track
+            .copy_from_slice(&history.samples[at(start)..at(start) + block]);
+        if let Some(ceiling) = ceiling {
+            use super::limiter::{LOOKAHEAD_FRAMES, RELEASE_FRAMES, limit};
+            limit(
+                &history.samples[at(start - RELEASE_FRAMES)..at(end + LOOKAHEAD_FRAMES)],
+                ceiling,
+                &mut scratch.track,
+                &mut scratch.gains,
+            );
+        }
+        let audible = track.1.clips.iter().any(|clip| {
+            clip.timeline_start < end && clip.timeline_start.saturating_add(clip.frames) > start
+        });
+        (audible, missing)
+    } else {
+        let mut buffers = Buffers {
+            clip: &mut scratch.clip,
+            effects: &mut scratch.effects,
+        };
+        let rendered = accumulate(track, source, &mut buffers, start, &mut scratch.track)?;
+        process_track_effects(track.1, &mut scratch.track);
+        rendered
+    };
+    if let (Some(ducking), Some(_)) = (track.1.ducking, reach) {
+        scratch.speech.apply(ducking, start, &mut scratch.track);
+    }
     Ok((audible, missing))
+}
+
+/// Renders every voice track's window and measures speech around the
+/// block. Returns how many fresh frames had no source data.
+fn measure_speech(
+    plan: &MixPlan,
+    source: &mut impl MixSource,
+    (start, end): (i64, i64),
+    scratch: &mut MixScratch,
+    reach: (i64, i64),
+) -> Result<u64, AudioError> {
+    let mut missing = 0;
+    for (index, track) in plan.tracks.iter().enumerate() {
+        if let Some(window) = track_window(track, (start, end), Some(reach))
+            && track.voice
+        {
+            missing += render_window((index, track), source, window, scratch)?;
+        }
+    }
+    let range = (
+        super::ducking::tick_floor(start - reach.0),
+        super::ducking::tick_ceil(end + reach.1),
+    );
+    let voices = plan
+        .tracks
+        .iter()
+        .zip(&scratch.histories)
+        .filter(|(track, _)| track.voice)
+        .map(|(_, history)| history);
+    scratch.speech.measure(range, voices);
+    Ok(missing)
 }
 
 /// Renders the mix for timeline frames [`start_frame`, `start_frame +
@@ -394,6 +484,11 @@ fn render(
         .ok_or(AudioError::SampleCountOverflow)?;
     scratch.track.resize(out.len(), 0.0);
     let mut report = MixReport::default();
+    let reach = super::ducking::reach(&plan.tracks);
+    if let Some(reach) = reach {
+        report.missing_frames +=
+            measure_speech(plan, source, (start_frame, end_frame), scratch, reach)?;
+    }
     if let Some(levels) = levels.as_deref_mut() {
         levels.tracks.clear();
         levels
@@ -418,29 +513,14 @@ fn render(
             })
             .transpose()?;
         scratch.track.fill(0.0);
-        let (audible, missing) = if let Some(ceiling) = ceiling {
-            render_limited(
-                (track_index, track),
-                ceiling,
-                source,
-                (start_frame, end_frame),
-                scratch,
-            )?
-        } else {
-            let mut buffers = Buffers {
-                clip: &mut scratch.clip,
-                effects: &mut scratch.effects,
-            };
-            let rendered = accumulate(
-                (track_index, track),
-                source,
-                &mut buffers,
-                start_frame,
-                &mut scratch.track,
-            )?;
-            process_track_effects(track, &mut scratch.track);
-            rendered
-        };
+        let (audible, missing) = render_track(
+            (track_index, track),
+            ceiling,
+            source,
+            (start_frame, end_frame),
+            scratch,
+            reach,
+        )?;
         report.missing_frames += missing;
         if !audible {
             continue;

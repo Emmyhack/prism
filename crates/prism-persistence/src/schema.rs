@@ -143,7 +143,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::blend_modes::TABLE)?;
     connection.execute_batch(super::audio_types::TABLE)?;
     connection.execute_batch(super::time_remap::TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 37;")?;
+    connection.execute_batch("PRAGMA user_version = 38;")?;
     Ok(())
 }
 
@@ -435,6 +435,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // changes.
         connection.execute_batch("PRAGMA user_version = 37;")?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 37 {
+        // Auto-ducking: no track is voice and none ducks.
+        add_audio_effect_columns(connection)?;
+        connection.execute_batch("PRAGMA user_version = 38;")?;
+    }
     Ok(())
 }
 
@@ -448,6 +454,22 @@ fn add_audio_effect_columns(connection: &Connection) -> Result<(), PersistenceEr
         (
             "stereo_width",
             "ALTER TABLE track_audio ADD COLUMN stereo_width REAL NOT NULL DEFAULT 1.0;",
+        ),
+        (
+            "voice",
+            "ALTER TABLE track_audio ADD COLUMN voice INTEGER NOT NULL DEFAULT 0 CHECK(voice IN (0, 1));",
+        ),
+        (
+            "duck_depth_db",
+            "ALTER TABLE track_audio ADD COLUMN duck_depth_db REAL;",
+        ),
+        (
+            "duck_threshold_db",
+            "ALTER TABLE track_audio ADD COLUMN duck_threshold_db REAL;",
+        ),
+        (
+            "duck_fade_ms",
+            "ALTER TABLE track_audio ADD COLUMN duck_fade_ms REAL;",
         ),
         (
             "invert_polarity",

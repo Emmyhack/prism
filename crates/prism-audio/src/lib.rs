@@ -8,10 +8,12 @@ use std::f32::consts::FRAC_PI_4;
 
 mod clip_effects;
 mod denoise;
+mod ducking;
 mod limiter;
 mod mix;
 
 pub use clip_effects::{ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
+pub use ducking::MixDucking;
 pub use mix::{
     BlockLevels, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixLevels, MixPlan, MixReport,
     MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,

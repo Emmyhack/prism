@@ -114,6 +114,9 @@ export function reframe(options: ReframeOptions): Reframed {
       if (track.pan !== 0) operations.push({ type: "setTrackPan", sequenceId, trackId, pan: track.pan });
       if (track.solo) operations.push({ type: "setTrackSolo", sequenceId, trackId, solo: true });
       if (track.limiterDb !== undefined) operations.push({ type: "setTrackLimiter", sequenceId, trackId, ceilingDb: track.limiterDb });
+      if (track.voice || track.ducking !== undefined) {
+        operations.push({ type: "setTrackDucking", sequenceId, trackId, voice: track.voice ?? false, ducking: track.ducking ?? null });
+      }
       if (track.stereoWidth !== undefined || track.invertPolarity) {
         operations.push({ type: "setTrackEffects", sequenceId, trackId, stereoWidth: track.stereoWidth ?? 1, invertPolarity: track.invertPolarity ?? false });
       }

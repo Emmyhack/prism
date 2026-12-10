@@ -521,6 +521,14 @@ rejected. Gains are linear amplitude factors from 0 to 4, and pan runs from -1
   (-40 to 0 dBFS, or null to bypass). The stereo-linked look-ahead peak limiter
   (5 ms look-ahead, linear attack, 100 ms linear release from full attenuation;
   sample peaks, not true peaks) runs before track gain and pan. Enabled tracks include `limiterDb` in snapshots.
+- `setTrackDucking` takes `sequenceId`, `trackId`, `voice` (boolean,
+  default false) and `ducking` (null, the default, or an object with
+  `depthDb` 1 to 40, `thresholdDb` -70 to -10 dBFS and `fadeMs` 10 to 2000,
+  each optional with defaults 12, -40 and 250). A track with `ducking` turns
+  down while any unmuted voice track is speaking, measured before the voice
+  faders; it starts falling `fadeMs` before speech, holds 250 ms after it
+  and rises over `fadeMs`. A voice track cannot also duck, and is rejected.
+  Snapshots include `voice: true` on voice tracks and `ducking` when set.
 - `setClipFades` sets exact `fadeIn` and `fadeOut` lengths on an audio clip.
   Both must be non-negative and together fit inside the clip, and the clip's
   track must be unlocked. Later trims keep the stored fades.

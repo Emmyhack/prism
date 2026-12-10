@@ -1357,6 +1357,40 @@ class SetTrackLimiter:
 
 
 @dataclass(frozen=True)
+class Ducking:
+    """How a track ducks under voice tracks."""
+
+    depth_db: float = 12.0
+    threshold_db: float = -40.0
+    fade_ms: float = 250.0
+
+    def as_dict(self) -> dict[str, Any]:
+        values = {"depthDb": (self.depth_db, 1, 40), "thresholdDb": (self.threshold_db, -70, -10),
+                  "fadeMs": (self.fade_ms, 10, 2000)}
+        for name, (value, low, high) in values.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise ValueError(f"{name} must be from {low} to {high}")
+        return {name: float(value) for name, (value, _, _) in values.items()}
+
+
+@dataclass(frozen=True)
+class SetTrackDucking:
+    """Mark a voice track, or set how a track ducks under voice tracks."""
+
+    sequence_id: str
+    track_id: str
+    voice: bool = False
+    ducking: Ducking | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.voice and self.ducking is not None:
+            raise ValueError("a voice track cannot duck")
+        return {"type": "setTrackDucking", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "voice": bool(self.voice),
+                "ducking": None if self.ducking is None else self.ducking.as_dict()}
+
+
+@dataclass(frozen=True)
 class SetTrackEffects:
     """Set an audio track's stereo width (0 to 2) and polarity."""
 

@@ -75,6 +75,76 @@ impl TrackLimiterDto {
     }
 }
 
+/// Ducking settings in the `setTrackDucking` operation; omitted fields take
+/// their defaults.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DuckingDto {
+    /// Attenuation while speech plays, 1 to 40 dB.
+    #[serde(default = "default_depth")]
+    pub depth_db: f32,
+    /// Voice level counting as speech, -70 to -10 dBFS.
+    #[serde(default = "default_threshold")]
+    pub threshold_db: f32,
+    /// Fall and rise time, 10 to 2000 ms.
+    #[serde(default = "default_fade")]
+    pub fade_ms: f32,
+}
+
+fn default_depth() -> f32 {
+    prism_project::Ducking::default().depth_db
+}
+
+fn default_threshold() -> f32 {
+    prism_project::Ducking::default().threshold_db
+}
+
+fn default_fade() -> f32 {
+    prism_project::Ducking::default().fade_ms
+}
+
+impl From<prism_project::Ducking> for DuckingDto {
+    fn from(ducking: prism_project::Ducking) -> Self {
+        Self {
+            depth_db: ducking.depth_db,
+            threshold_db: ducking.threshold_db,
+            fade_ms: ducking.fade_ms,
+        }
+    }
+}
+
+/// The `setTrackDucking` operation: mark a voice track, or set how a track
+/// ducks under voice tracks.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackDuckingDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Audio track to update.
+    pub track_id: Uuid,
+    /// Whether the track carries speech other tracks duck under.
+    #[serde(default)]
+    pub voice: bool,
+    /// Ducking settings, or null for none. Not with `voice`.
+    #[serde(default)]
+    pub ducking: Option<DuckingDto>,
+}
+
+impl TrackDuckingDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Audio(AudioCommand::SetTrackDucking {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            track_id: TrackId::from_uuid(self.track_id),
+            voice: self.voice,
+            ducking: self.ducking.map(|ducking| prism_project::Ducking {
+                depth_db: ducking.depth_db,
+                threshold_db: ducking.threshold_db,
+                fade_ms: ducking.fade_ms,
+            }),
+        })
+    }
+}
+
 /// The `setTrackSolo` operation.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

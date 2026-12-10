@@ -132,6 +132,12 @@ pub struct TrackSnapshotDto {
     /// Peak limiter ceiling in dBFS, omitted when bypassed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limiter_db: Option<f32>,
+    /// Present and true on voice tracks that ducking listens to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice: Option<bool>,
+    /// How the track ducks under voice tracks, omitted when it does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ducking: Option<super::DuckingDto>,
     /// Clips in time order.
     pub clips: Vec<ClipSnapshotDto>,
 }
@@ -287,6 +293,8 @@ fn track_snapshot(project: &Project, track: &prism_project::Track) -> TrackSnaps
             .then_some(controls.stereo_width),
         invert_polarity: controls.invert_polarity.then_some(true),
         limiter_db: controls.limiter_db,
+        voice: controls.voice.then_some(true),
+        ducking: controls.ducking.map(Into::into),
         clips: track
             .clips
             .iter()

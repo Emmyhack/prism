@@ -459,3 +459,56 @@ fn duplicate_and_paste_copy_fades_and_delete_drops_them() -> TestResult {
     assert_eq!(result.err(), Some(CommandError::InvalidClipboard));
     Ok(())
 }
+
+#[test]
+fn ducking_is_set_on_audio_tracks_and_a_voice_track_cannot_duck() -> TestResult {
+    let mut f = fixture()?;
+    let (sequence_id, music, voice) = (f.sequence_id, f.audio, f.spare);
+    let ducking = prism_project::Ducking::default();
+    let set = |track_id, voice, ducking| AudioCommand::SetTrackDucking {
+        sequence_id,
+        track_id,
+        voice,
+        ducking,
+    };
+    run(&mut f.project, set(voice, true, None))?;
+    run(&mut f.project, set(music, false, Some(ducking)))?;
+    assert!(f.project.track_audio(voice).voice);
+    assert_eq!(f.project.track_audio(music).ducking, Some(ducking));
+    let refused = [
+        set(voice, true, Some(ducking)),
+        set(
+            music,
+            false,
+            Some(prism_project::Ducking {
+                depth_db: 0.0,
+                ..ducking
+            }),
+        ),
+        set(
+            music,
+            false,
+            Some(prism_project::Ducking {
+                fade_ms: f32::NAN,
+                ..ducking
+            }),
+        ),
+    ];
+    for command in refused {
+        assert!(matches!(
+            run(&mut f.project, command),
+            Err(CommandError::InvalidAudio(_))
+        ));
+    }
+    assert!(matches!(
+        run(&mut f.project, set(f.video, true, None)),
+        Err(CommandError::InvalidAudio(_))
+    ));
+    run(&mut f.project, set(music, false, None))?;
+    run(&mut f.project, set(voice, false, None))?;
+    assert!(
+        f.project.audio().tracks.is_empty(),
+        "neutral stores nothing"
+    );
+    Ok(())
+}

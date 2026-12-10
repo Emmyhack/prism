@@ -18,7 +18,7 @@ export interface RationalTime { readonly value: number; readonly timescale: numb
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
-  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetClipFadesOperation | SetMasterGainOperation
+  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
@@ -452,6 +452,9 @@ export function transaction(requestId: string, expectedRevision: number, label: 
 export interface SetTrackGainOperation { readonly type: "setTrackGain"; readonly sequenceId: string; readonly trackId: string; readonly gain: number; }
 export interface SetTrackPanOperation { readonly type: "setTrackPan"; readonly sequenceId: string; readonly trackId: string; readonly pan: number; }
 export interface SetTrackLimiterOperation { readonly type: "setTrackLimiter"; readonly sequenceId: string; readonly trackId: string; readonly ceilingDb: number | null; }
+export interface Ducking { readonly depthDb: number; readonly thresholdDb: number; readonly fadeMs: number; }
+/** Marks a voice track, or sets how a track ducks under voice tracks. A voice track cannot duck. */
+export interface SetTrackDuckingOperation { readonly type: "setTrackDucking"; readonly sequenceId: string; readonly trackId: string; readonly voice: boolean; readonly ducking: Ducking | null; }
 export interface SetTrackEffectsOperation { readonly type: "setTrackEffects"; readonly sequenceId: string; readonly trackId: string; readonly stereoWidth: number; readonly invertPolarity: boolean; }
 export interface SetTrackSoloOperation { readonly type: "setTrackSolo"; readonly sequenceId: string; readonly trackId: string; readonly solo: boolean; }
 export interface SetClipFadesOperation { readonly type: "setClipFades"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly fadeIn: RationalTime; readonly fadeOut: RationalTime; }
@@ -469,6 +472,11 @@ export function setTrackPan(sequenceId: string, trackId: string, pan: number): S
 }
 export function setTrackLimiter(sequenceId: string, trackId: string, ceilingDb: number | null): SetTrackLimiterOperation {
   return { type: "setTrackLimiter", sequenceId, trackId, ceilingDb };
+}
+
+export function setTrackDucking(sequenceId: string, trackId: string, voice: boolean, ducking: Ducking | null): SetTrackDuckingOperation {
+  if (voice && ducking !== null) throw new RangeError("a voice track cannot duck");
+  return { type: "setTrackDucking", sequenceId, trackId, voice, ducking };
 }
 
 export function setTrackEffects(sequenceId: string, trackId: string, stereoWidth: number, invertPolarity: boolean): SetTrackEffectsOperation {
