@@ -15,6 +15,8 @@ mod freeform;
 mod graphics;
 mod header;
 mod home;
+#[cfg(test)]
+mod home_tests;
 mod icons;
 mod import;
 mod keyboard;

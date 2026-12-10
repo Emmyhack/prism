@@ -400,15 +400,24 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
     ui.set_ruler_labels(super::toolkit::list(labels));
     ui.set_project_summary(
         format!(
-            "{} media · {} sequences · {} tracks · {} clips · revision {}",
+            "{} media · {} · {} · {} · revision {}",
             summary.media_count,
-            summary.sequence_count,
-            summary.track_count,
-            summary.clip_count,
+            counted(summary.sequence_count, "sequence"),
+            counted(summary.track_count, "track"),
+            counted(summary.clip_count, "clip"),
             summary.revision
         )
         .into(),
     );
+}
+
+/// `count` and `noun`, plural unless one.
+fn counted(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
 }
 
 pub(super) fn load_project_into_ui(
