@@ -235,6 +235,7 @@ _AUDIO_EFFECTS: dict[str, dict[str, tuple[float, float, float | None]]] = {
     "equalizer": {"lowDb": (-15.0, 15.0, 0.0), "midDb": (-15.0, 15.0, 0.0), "highDb": (-15.0, 15.0, 0.0)},
     "compressor": {"thresholdDb": (-60.0, 0.0, None), "ratio": (1.0, 20.0, None), "makeupDb": (0.0, 24.0, 0.0)},
     "noiseReduction": {"reductionDb": (0.0, 40.0, 12.0), "sensitivityDb": (0.0, 20.0, 6.0)},
+    "humRemoval": {"frequencyHz": (40.0, 70.0, 50.0), "harmonics": (1.0, 8.0, 4.0), "reductionDb": (0.0, 60.0, 30.0)},
 }
 
 
@@ -244,7 +245,8 @@ class AudioEffect:
     (lowDb, midDb, highDb, each -15 to 15, default 0), compressor
     (thresholdDb -60 to 0, ratio 1-20, makeupDb 0-24, default 0) or
     noiseReduction (reductionDb 0-40, default 12; sensitivityDb 0-20,
-    default 6).
+    default 6) or humRemoval (frequencyHz 40-70, default 50; harmonics 1-8,
+    default 4; reductionDb 0-60, default 30).
     `enabled=False` bypasses it but keeps its settings."""
 
     type: str

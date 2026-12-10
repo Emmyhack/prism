@@ -1,6 +1,7 @@
 //! Audio clip effects in the mix (`docs/QUESTIONS.md`, "Audio clip
 //! effects"): a high-pass filter and a three-band equalizer (RBJ biquads) and
-//! a stereo-linked compressor, and noise reduction ([`super::denoise`]),
+//! a stereo-linked compressor, noise reduction ([`super::denoise`]) and
+//! hum removal (notches at mains frequency and its harmonics),
 //! applied to a clip's source samples before its
 //! gain and fades.
 //!
@@ -69,6 +70,38 @@ pub enum ClipEffect {
         /// How far above its floor a band is still taken for noise, in dB.
         sensitivity_db: f32,
     },
+    /// Narrow cuts at a mains frequency and its harmonics.
+    HumRemoval {
+        /// Mains frequency in hertz.
+        frequency_hz: f32,
+        /// Notches at the frequency and its multiples (rounded, 1 to 8).
+        harmonics: f32,
+        /// Cut at the centre of each notch, in dB.
+        reduction_db: f32,
+    },
+}
+
+/// Most hum notches; `ranges` in the project caps Harmonics at the same.
+const HUM_NOTCHES: usize = 8;
+/// Width of each hum notch in hertz, 3 dB down. Constant, since every
+/// harmonic of mains hum is as steady as the fundamental.
+const HUM_WIDTH_HZ: f32 = 4.0;
+
+/// The notch for harmonic `index` (0 for the fundamental); flat past the
+/// harmonics asked for.
+#[allow(clippy::cast_precision_loss)]
+fn hum_notch(index: usize, [frequency, harmonics, reduction]: [f32; 3]) -> Coefficients {
+    let centre = frequency * (index + 1) as f32;
+    let cut = if (index as f32) < harmonics.round() {
+        -reduction
+    } else {
+        0.0
+    };
+    // A cut bell's poles are wider than its Q by 1 / A, so its skirts would
+    // reach far past the notch. Narrowing Q by A puts the poles, and so the
+    // -3 dB width, at HUM_WIDTH_HZ at any depth.
+    let a = 10.0_f32.powf(cut / 40.0);
+    Coefficients::bell(centre, cut, centre / HUM_WIDTH_HZ / a)
 }
 
 impl ClipEffect {
@@ -89,6 +122,11 @@ impl ClipEffect {
                 reduction_db,
                 sensitivity_db,
             } => [reduction_db, sensitivity_db, 0.0],
+            Self::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            } => [frequency_hz, harmonics, reduction_db],
         }
     }
 }
@@ -254,6 +292,22 @@ impl Stage {
                 reduction_db,
                 sensitivity_db,
             } => Self::Denoise(Denoiser::new(reduction_db, sensitivity_db)),
+            ClipEffect::HumRemoval { harmonics, .. } => {
+                // A fixed stack needs only the notches in use; an automated
+                // one keeps all, since the count may change.
+                let count = if animated {
+                    HUM_NOTCHES
+                } else {
+                    (0_u8..8)
+                        .take_while(|&index| f32::from(index) < harmonics.round())
+                        .count()
+                };
+                Self::Filters(
+                    (0..count)
+                        .map(|index| Biquad::new(hum_notch(index, effect.values())))
+                        .collect(),
+                )
+            }
         }
     }
 
@@ -286,6 +340,11 @@ impl Stage {
                 ClipEffect::NoiseReduction { .. },
                 [reduction, sensitivity, _],
             ) => denoiser.set(reduction, sensitivity),
+            (Self::Filters(filters), ClipEffect::HumRemoval { .. }, values) => {
+                for (index, filter) in filters.iter_mut().enumerate() {
+                    filter.c = hum_notch(index, values);
+                }
+            }
             _ => {}
         }
     }

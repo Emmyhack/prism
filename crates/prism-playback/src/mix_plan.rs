@@ -312,6 +312,15 @@ fn clip_effects(
                 reduction_db,
                 sensitivity_db,
             },
+            AudioEffectKind::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            } => ClipEffect::HumRemoval {
+                frequency_hz,
+                harmonics,
+                reduction_db,
+            },
         });
         for setting in 0..effect.kind.ranges().len() {
             let points: Vec<_> = project

@@ -101,6 +101,11 @@ fn all_three() -> Vec<ClipEffect> {
             reduction_db: 18.0,
             sensitivity_db: 6.0,
         },
+        ClipEffect::HumRemoval {
+            frequency_hz: 60.0,
+            harmonics: 3.0,
+            reduction_db: 30.0,
+        },
     ]
 }
 
@@ -394,5 +399,63 @@ fn noise_reduction_quiets_the_gaps_and_keeps_the_tone() -> Result<(), Box<dyn st
         .zip(&dry)
         .fold(0.0_f32, |most, (a, b)| most.max((a - b).abs()));
     assert!(error < 1e-5, "{error}");
+    Ok(())
+}
+
+fn hum(frequency_hz: f32) -> ClipEffect {
+    ClipEffect::HumRemoval {
+        frequency_hz,
+        harmonics: 4.0,
+        reduction_db: 30.0,
+    }
+}
+
+#[test]
+fn hum_removal_cuts_the_harmonics_and_leaves_the_rest() -> Result<(), Box<dyn std::error::Error>> {
+    let change = |effect, frequency| change_db(vec![effect], vec![(frequency, 0.2)], 24_000, false);
+    for (effect, frequency) in [(hum(50.0), 50.0), (hum(50.0), 150.0), (hum(60.0), 240.0)] {
+        let db = change(effect, frequency)?;
+        assert!(db < -25.0, "{frequency} Hz hum changed {db} dB");
+    }
+    for (frequency, most) in [(250.0, 0.1), (75.0, 1.0), (1000.0, 0.05), (440.0, 0.1)] {
+        let db = change(hum(50.0), frequency)?;
+        assert!(db.abs() < most, "{frequency} Hz changed {db} dB");
+    }
+    let none = ClipEffect::HumRemoval {
+        frequency_hz: 50.0,
+        harmonics: 4.0,
+        reduction_db: 0.0,
+    };
+    assert!(change(none, 50.0)?.abs() < 1e-4, "no reduction, no change");
+    Ok(())
+}
+
+#[test]
+fn automated_hum_harmonics_add_notches() -> Result<(), Box<dyn std::error::Error>> {
+    use super::{EffectAutomation, GainPoint, GainShape};
+    let mut plan = plan(vec![hum(50.0)], 2 * 48_000);
+    plan.tracks[0].clips[0].effect_automation = vec![EffectAutomation {
+        stage: 0,
+        setting: 1,
+        points: vec![
+            GainPoint {
+                frame: 0.0,
+                value: 1.0,
+                shape: GainShape::Hold,
+            },
+            GainPoint {
+                frame: 48_000.0,
+                value: 4.0,
+                shape: GainShape::Hold,
+            },
+        ],
+    }];
+    let mut sines = Sines(vec![vec![(150.0, 0.2)]]);
+    let wet = render(&plan, &mut sines, 0, 2 * 48_000, 1_000)?;
+    let first = rms(&wet[24_000 * 2..48_000 * 2]);
+    let last = rms(&wet[72_000 * 2..]);
+    // The centre pan law leaves 0.2 / 2 RMS.
+    assert!(first > 0.099, "one notch leaves 150 Hz: {first}");
+    assert!(last < 0.01, "four notches cut it: {last}");
     Ok(())
 }
