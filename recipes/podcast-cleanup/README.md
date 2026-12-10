@@ -17,7 +17,9 @@ Silence detection uses FFmpeg's `silencedetect` at `thresholdDb` (default
 Everything happens in one undoable transaction. If `output` is set, the
 cleaned sequence is also exported with `preset` (default `youtube-1080p`);
 with `normaliseExport` set to `true` the exported mix is turned up or down as
-a whole to `targetLufs`, never past a -1 dBTP true peak.
+a whole to `targetLufs`, never past a -1 dBTP true peak, and
+`loudnessReport` (with `normaliseExport`) writes `<name>.loudness.txt` beside
+the export with the measured loudness, true peak, range and gain.
 It needs every clip at normal speed and refuses a sequence with re-timed clips.
 
 Permissions: `project.read`, `project.write`, `media.read`, `export.create`.
