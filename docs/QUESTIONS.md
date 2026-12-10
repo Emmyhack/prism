@@ -1996,5 +1996,10 @@ Resolved 2026-12-10; the user chose a loudness report for exports next:
 - Tested: the report's text (including held and silent mixes) and when it
   is written or refused; real `FFmpeg` exports through the library, the
   CLI binary and the Studio vertical-short journey.
-- **Open:** recipe exports (`exports` with `loudness`) do not write a
-  report yet.
+- **Recipe exports** (added next, at the user's choice): an export may set
+  `"loudnessReport": true` beside its `loudness` (SDK `export_request(...,
+  loudness_report=True)` / `exportRequest({..., loudnessReport: true})`).
+  It is checked before the transaction applies: without a target, or with
+  a report file already there, the run changes nothing. Podcast Cleanup
+  gains a `loudnessReport` input (with `normaliseExport`); tested on real
+  media, its report names the export and the -20 LUFS target.

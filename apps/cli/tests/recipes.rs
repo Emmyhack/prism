@@ -474,6 +474,7 @@ fn podcast_cleanup_can_export_at_its_loudness_target() -> TestResult {
         &project_path,
         &serde_json::json!({
             "output": output, "targetLufs": -20, "normaliseExport": true,
+            "loudnessReport": true,
         }),
         ("--python", &runtime("python")?),
     )?;
@@ -491,6 +492,12 @@ fn podcast_cleanup_can_export_at_its_loudness_target() -> TestResult {
         .collect();
     let lufs = prism_audio::measure_integrated_loudness(&stereo, 48_000)?.lufs;
     assert!((lufs + 20.0).abs() < 0.5, "exported at {lufs} LUFS");
+    let report = std::fs::read_to_string(tools.directory.join("episode.loudness.txt"))?;
+    assert!(report.contains("File: episode.mp4\n"), "{report}");
+    assert!(
+        report.contains("Target: -20.0 LUFS integrated, true-peak ceiling -1.0 dBTP\n"),
+        "{report}"
+    );
     Ok(())
 }
 

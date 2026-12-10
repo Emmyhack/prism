@@ -47,4 +47,7 @@ test("export requests carry a checked loudness target", () => {
   assert.throws(() => exportRequest({ ...base, loudness: "loud" }), RangeError);
   assert.throws(() => exportRequest({ ...base, loudness: { lufs: -2 } }), RangeError);
   assert.throws(() => exportRequest({ ...base, loudness: { lufs: -16, truePeakDbtp: 1 } }), RangeError);
+  assert.equal(exportRequest({ ...base, loudness: "web" }).loudnessReport, undefined);
+  assert.equal(exportRequest({ ...base, loudness: "web", loudnessReport: true }).loudnessReport, true);
+  assert.throws(() => exportRequest({ ...base, loudnessReport: true }), RangeError);
 });

@@ -118,6 +118,9 @@ struct RecipeExportRequest {
     /// Loudness to normalise the mix to; absent leaves it as mixed.
     #[serde(default)]
     loudness: Option<recipe_loudness::RecipeLoudness>,
+    /// Write a loudness report beside the output; needs `loudness`.
+    #[serde(default)]
+    loudness_report: bool,
 }
 
 /// What each recipe export encodes, validated before the transaction.
@@ -193,6 +196,7 @@ fn recipe_export_runtime(
                 .as_ref()
                 .map(recipe_loudness::RecipeLoudness::target)
                 .transpose()?;
+            recipe_loudness::check_report(export.loudness_report, loudness, &export.output)?;
             Ok((ExportPreset::parse(&export.preset)?, loudness))
         })
         .collect::<Result<Vec<_>, CliError>>()?;

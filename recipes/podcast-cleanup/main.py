@@ -214,6 +214,9 @@ if not operations:
 output = params.get("output") or ""
 # The whole mix, normalised to the speakers' target with a -1 dBTP ceiling.
 loudness = {"lufs": target_lufs} if params.get("normaliseExport") else None
+# A report beside the export, when normalising.
+report = bool(params.get("loudnessReport")) and loudness is not None
 emit(operations, "Podcast Cleanup",
-     export_request(sequence_id, output, params.get("preset") or "youtube-1080p", loudness)
+     export_request(sequence_id, output, params.get("preset") or "youtube-1080p", loudness,
+                    loudness_report=report)
      if output else None)

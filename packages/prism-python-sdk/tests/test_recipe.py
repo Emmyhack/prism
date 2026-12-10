@@ -64,6 +64,11 @@ class RecipeHelperTests(unittest.TestCase):
         for bad in ("loud", {"lufs": -2}, {"lufs": -16, "truePeakDbtp": 1}):
             with self.assertRaises(ValueError):
                 recipe.export_request("s", "o.mp4", "youtube-1080p", bad)
+        self.assertNotIn("loudnessReport", recipe.export_request("s", "o.mp4", "youtube-1080p", "web"))
+        self.assertTrue(recipe.export_request("s", "o.mp4", "youtube-1080p", "web",
+                                              loudness_report=True)["loudnessReport"])
+        with self.assertRaises(ValueError):
+            recipe.export_request("s", "o.mp4", "youtube-1080p", loudness_report=True)
 
 
 if __name__ == "__main__":

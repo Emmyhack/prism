@@ -4,6 +4,7 @@
 use super::CliError;
 use prism_export::LoudnessTarget;
 use serde::Deserialize;
+use std::path::Path;
 
 /// A recipe export's `loudness` field.
 #[derive(Debug, Deserialize, PartialEq)]
@@ -56,9 +57,34 @@ impl RecipeLoudness {
     }
 }
 
+/// Checks a `loudnessReport` before the transaction applies: it needs a
+/// target, and its file must not exist yet.
+pub(super) fn check_report(
+    asked: bool,
+    target: Option<LoudnessTarget>,
+    output: &Path,
+) -> Result<(), CliError> {
+    if !asked {
+        return Ok(());
+    }
+    if target.is_none() {
+        return Err(CliError::Command(
+            "loudnessReport needs a loudness target".to_owned(),
+        ));
+    }
+    let path = prism_export::loudness_report_path(output);
+    if path.exists() {
+        return Err(CliError::Command(format!(
+            "{} already exists; Prism does not replace files",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::RecipeLoudness;
+    use super::{RecipeLoudness, check_report};
     use prism_export::LoudnessTarget;
 
     fn parse(json: &str) -> Result<RecipeLoudness, serde_json::Error> {
@@ -91,6 +117,27 @@ mod tests {
                 .is_err()
         );
         assert!(parse(r#"{"truePeakDbtp": -1}"#).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_report_needs_a_target_and_a_free_name() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "prism-recipe-report-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&folder)?;
+        let output = folder.join("Episode.mp4");
+        check_report(false, None, &output)?;
+        check_report(true, Some(LoudnessTarget::WEB), &output)?;
+        assert!(check_report(true, None, &output).is_err());
+        std::fs::write(folder.join("Episode.loudness.txt"), "earlier")?;
+        assert!(check_report(true, Some(LoudnessTarget::WEB), &output).is_err());
+        check_report(false, Some(LoudnessTarget::WEB), &output)?;
+        std::fs::remove_dir_all(folder)?;
         Ok(())
     }
 }

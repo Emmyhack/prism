@@ -98,9 +98,12 @@ transaction applies. The SDK `emit` helpers write the list form. Each export is
 mix (`docs/QUESTIONS.md`, "Loudness in scripts"): `"web"` (-14 LUFS),
 `"broadcast"` (-23 LUFS) or `{"lufs": -40 to -5, "truePeakDbtp": -12 to 0,
 default -1}`; an unknown or out-of-range target is refused before the
-transaction applies. Python `export_request(sequence_id, output, preset,
-loudness=None)`, JavaScript and TypeScript `exportRequest({sequenceId, output,
-preset, loudness})` build and check one. The TypeScript
+transaction applies. `"loudnessReport": true` (it needs `loudness`) also writes
+`<name>.loudness.txt` beside the output (`docs/QUESTIONS.md`, "Export loudness
+report"); an existing report is refused before the transaction applies.
+Python `export_request(sequence_id, output, preset, loudness=None,
+loudness_report=False)`, JavaScript and TypeScript `exportRequest({sequenceId,
+output, preset, loudness, loudnessReport})` build and check one. The TypeScript
 SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
 
 First-party recipes live in `recipes/`, each with a manifest, entry and short

@@ -118,9 +118,14 @@ export function probe(path) {
 
 /** One export for `emit`. `loudness` normalises the mix: "web" (-14 LUFS),
  * "broadcast" (-23 LUFS), or { lufs: -40 to -5, truePeakDbtp: -12 to 0
- * (default -1) }. */
-export function exportRequest({ sequenceId, output, preset, loudness = null }) {
+ * (default -1) }. `loudnessReport` also writes `<name>.loudness.txt` beside
+ * the output; it needs `loudness`. */
+export function exportRequest({ sequenceId, output, preset, loudness = null, loudnessReport = false }) {
   const request = { sequenceId, output, preset };
+  if (loudnessReport) {
+    if (loudness === null) throw new RangeError("loudnessReport needs a loudness target");
+    request.loudnessReport = true;
+  }
   if (loudness === null) return request;
   if (typeof loudness === "string") {
     if (loudness !== "web" && loudness !== "broadcast") {
