@@ -265,7 +265,8 @@ impl Studio {
             .on_hover_text(
                 "EBU R128 loudness of what is playing. Momentary covers the last 0.4 s, \
                  short-term the last 3 s, and integrated everything since playback \
-                 started or jumped. Readings stay after playback stops.",
+                 started or jumped; range is how much the 3 s loudness varies \
+                 (EBU loudness range). Readings stay after playback stops.",
             );
         let inner = rect.shrink(6.0);
         painter.text(
@@ -282,7 +283,7 @@ impl Studio {
             ("Integrated", readings[2]),
         ];
         for (index, (label, lufs)) in (0_u8..).zip(rows) {
-            let top = inner.top() + 30.0 + f32::from(index) * 48.0;
+            let top = inner.top() + 26.0 + f32::from(index) * 42.0;
             painter.text(
                 pos2(inner.left(), top),
                 Align2::LEFT_TOP,
@@ -302,6 +303,21 @@ impl Studio {
                 },
             );
         }
+        let top = inner.top() + 152.0;
+        painter.text(
+            pos2(inner.left(), top),
+            Align2::LEFT_TOP,
+            "Range",
+            theme::font(10.0),
+            theme::TEXT_DIM,
+        );
+        painter.text(
+            pos2(inner.left(), top + 14.0),
+            Align2::LEFT_TOP,
+            crate::native_ui::mixer::range_text(self.ui.master_loudness_range(), readings[2]),
+            theme::bold(14.0),
+            theme::TEXT_STRONG,
+        );
         self.loudness_target(ui, inner, readings[2]);
         if Action::new("Reset")
             .hint("Start the loudness readings again")
@@ -332,39 +348,27 @@ impl Studio {
     fn loudness_target(&self, ui: &Ui, inner: Rect, integrated: f32) {
         use crate::native_ui::loudness_ui::TARGETS;
         let painter = ui.painter();
-        let top = inner.top() + 174.0;
-        painter.text(
-            pos2(inner.left(), top),
-            Align2::LEFT_TOP,
-            "Export target",
-            theme::font(10.0),
-            theme::TEXT_DIM,
-        );
+        let top = inner.top() + 190.0;
         let target = usize::try_from(self.ui.get_export_loudness_index())
             .ok()
             .and_then(|index| TARGETS.get(index))
             .and_then(|(label, target)| Some((*label, (*target)?)));
-        let Some((label, target)) = target else {
-            painter.text(
-                pos2(inner.left(), top + 14.0),
-                Align2::LEFT_TOP,
-                "Off",
-                theme::font(12.0),
-                theme::TEXT_FAINT,
-            );
-            return;
-        };
+        let label = target.map_or_else(
+            || "Target off".to_owned(),
+            |(label, _)| format!("Target {label}"),
+        );
         painter.text(
-            pos2(inner.left(), top + 14.0),
+            pos2(inner.left(), top),
             Align2::LEFT_TOP,
             label,
-            theme::font(12.0),
-            theme::TEXT_STRONG,
+            theme::font(10.0),
+            theme::TEXT_DIM,
         );
-        if let Some((gap, on_target)) = crate::native_ui::mixer::target_gap(integrated, target.lufs)
+        if let Some((gap, on_target)) = target
+            .and_then(|(_, target)| crate::native_ui::mixer::target_gap(integrated, target.lufs))
         {
             painter.text(
-                pos2(inner.left(), top + 32.0),
+                pos2(inner.left(), top + 14.0),
                 Align2::LEFT_TOP,
                 gap,
                 theme::bold(12.0),

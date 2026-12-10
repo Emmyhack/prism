@@ -1,25 +1,26 @@
 //! Loudness of audio as it plays (`docs/QUESTIONS.md`, "Mixer loudness
 //! meter"): EBU R128 momentary (400 ms), short-term (3 s) and integrated
-//! loudness, updated every 100 ms without allocating.
+//! loudness, and loudness range (EBU Tech 3342), updated every 100 ms
+//! without allocating.
 //!
-//! Integrated loudness keeps the gated 400 ms blocks in a histogram of
-//! 0.1 LU bins, as broadcast meters do, so it needs fixed memory however
-//! long playback runs. The relative gate is applied per bin, which keeps it
-//! within 0.05 LU of an exact measurement (see the tests).
+//! Integrated loudness keeps the gated 400 ms blocks, and loudness range the
+//! gated 3 s windows, in histograms of 0.1 LU bins, as broadcast meters do,
+//! so they need fixed memory however long playback runs. Gates and
+//! percentiles are applied per bin, which keeps both within 0.1 LU of an
+//! exact measurement (see the tests).
 
 use super::loudness::{
-    ABSOLUTE_GATE, BLOCK_FRAMES, BLOCK_STEPS, KWeighting, STEP_FRAMES, energy_to_lufs,
+    ABSOLUTE_GATE, BLOCK_FRAMES, BLOCK_STEPS, KWeighting, SHORT_TERM_STEPS, STEP_FRAMES,
+    energy_to_lufs,
 };
-
-/// Steps in the 3 s short-term window.
-const SHORT_TERM_STEPS: usize = 30;
 /// Histogram bins per LU.
 const BINS_PER_LU: f64 = 10.0;
 /// Bins from the absolute gate (-70 LUFS) to +10 LUFS.
 const BINS: usize = 800;
 
-/// Momentary, short-term and integrated loudness in LUFS; negative
-/// infinity while there is not yet enough audio, or only silence.
+/// Momentary, short-term and integrated loudness in LUFS (negative
+/// infinity while there is not yet enough audio, or only silence), and
+/// loudness range in LU.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoudnessLevels {
     /// Mean over the last 400 ms.
@@ -28,6 +29,10 @@ pub struct LoudnessLevels {
     pub short_term: f32,
     /// Gated loudness of everything since the start or the last reset.
     pub integrated: f32,
+    /// Loudness range since the start or the last reset: the spread of 3 s
+    /// loudness between its 10th and 95th percentiles; 0 until 3 s have
+    /// played.
+    pub range: f32,
 }
 
 impl Default for LoudnessLevels {
@@ -36,7 +41,96 @@ impl Default for LoudnessLevels {
             momentary: f32::NEG_INFINITY,
             short_term: f32::NEG_INFINITY,
             integrated: f32::NEG_INFINITY,
+            range: 0.0,
         }
+    }
+}
+
+/// Gated loudness values counted in 0.1 LU bins from -70 to +10 LUFS, with
+/// the energy each bin holds.
+#[derive(Clone, Debug)]
+struct Histogram(Box<[(u32, f64)]>);
+
+impl Default for Histogram {
+    fn default() -> Self {
+        Self(vec![(0, 0.0); BINS].into_boxed_slice())
+    }
+}
+
+impl Histogram {
+    /// Counts `energy` when it passes the absolute gate.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn add(&mut self, energy: f64) {
+        let lufs = energy_to_lufs(energy);
+        if lufs >= ABSOLUTE_GATE {
+            let bin = ((lufs - ABSOLUTE_GATE) * BINS_PER_LU) as usize;
+            let slot = &mut self.0[bin.min(BINS - 1)];
+            slot.0 = slot.0.saturating_add(1);
+            slot.1 += energy;
+        }
+    }
+
+    fn clear(&mut self) {
+        self.0.fill((0, 0.0));
+    }
+
+    /// Count and mean energy of the bins from `from`.
+    fn mean(&self, from: usize) -> Option<(u64, f64)> {
+        let (count, energy) = self.0[from..]
+            .iter()
+            .fold((0_u64, 0.0), |(count, energy), bin| {
+                (count + u64::from(bin.0), energy + bin.1)
+            });
+        #[allow(clippy::cast_precision_loss)]
+        (count > 0).then(|| (count, energy / count as f64))
+    }
+
+    /// The first bin whose centre passes a gate `below` LU under the mean
+    /// of all.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss
+    )]
+    fn relative_gate(&self, below: f64) -> Option<usize> {
+        let (_, absolute) = self.mean(0)?;
+        let gate = energy_to_lufs(absolute) - below;
+        let first = ((gate - ABSOLUTE_GATE) * BINS_PER_LU - 0.5)
+            .ceil()
+            .clamp(0.0, (BINS - 1) as f64) as usize;
+        Some(first)
+    }
+
+    /// Gated mean loudness, with the relative gate 10 LU down (BS.1770).
+    fn integrated(&self) -> f64 {
+        self.relative_gate(10.0)
+            .and_then(|first| self.mean(first))
+            .map_or(f64::NEG_INFINITY, |(_, energy)| energy_to_lufs(energy))
+    }
+
+    /// Loudness range: the 95th minus the 10th percentile of the values at
+    /// or above the relative gate 20 LU down (EBU Tech 3342).
+    #[allow(clippy::cast_precision_loss)]
+    fn range(&self) -> f64 {
+        let Some(first) = self.relative_gate(20.0) else {
+            return 0.0;
+        };
+        let Some((count, _)) = self.mean(first) else {
+            return 0.0;
+        };
+        let centre = |bin: usize| ABSOLUTE_GATE + (bin as f64 + 0.5) / BINS_PER_LU;
+        let percentile = |fraction: f64| -> f64 {
+            let wanted = (fraction * (count - 1) as f64).round();
+            let mut seen = 0_u64;
+            for (index, bin) in self.0.iter().enumerate().skip(first) {
+                seen += u64::from(bin.0);
+                if seen as f64 > wanted {
+                    return centre(index);
+                }
+            }
+            centre(BINS - 1)
+        };
+        percentile(0.95) - percentile(0.10)
     }
 }
 
@@ -53,8 +147,10 @@ pub struct LiveLoudness {
     steps: usize,
     /// Where the next step goes in `recent`.
     next: usize,
-    /// Count and summed energy of the gated blocks in each 0.1 LU bin.
-    bins: Box<[(u32, f64)]>,
+    /// The gated 400 ms blocks, for integrated loudness.
+    blocks: Histogram,
+    /// The gated 3 s windows, for loudness range.
+    windows: Histogram,
     levels: LoudnessLevels,
 }
 
@@ -68,7 +164,8 @@ impl Default for LiveLoudness {
             recent: [0.0; SHORT_TERM_STEPS],
             steps: 0,
             next: 0,
-            bins: vec![(0, 0.0); BINS].into_boxed_slice(),
+            blocks: Histogram::default(),
+            windows: Histogram::default(),
             levels: LoudnessLevels::default(),
         }
     }
@@ -106,7 +203,8 @@ impl LiveLoudness {
         self.recent = [0.0; SHORT_TERM_STEPS];
         self.steps = 0;
         self.next = 0;
-        self.bins.fill((0, 0.0));
+        self.blocks.clear();
+        self.windows.clear();
         self.levels = LoudnessLevels::default();
     }
 
@@ -138,46 +236,17 @@ impl LiveLoudness {
         let block = latest(BLOCK_STEPS) / BLOCK_FRAMES;
         let held = self.steps.min(SHORT_TERM_STEPS);
         let short = latest(held) / (held * STEP_FRAMES) as f64;
-        let momentary = energy_to_lufs(block);
-        if momentary >= ABSOLUTE_GATE {
-            let bin = ((momentary - ABSOLUTE_GATE) * BINS_PER_LU) as usize;
-            let slot = &mut self.bins[bin.min(BINS - 1)];
-            slot.0 = slot.0.saturating_add(1);
-            slot.1 += block;
+        self.blocks.add(block);
+        // Range counts only whole 3 s windows.
+        if self.steps >= SHORT_TERM_STEPS {
+            self.windows.add(short);
         }
         self.levels = LoudnessLevels {
-            momentary: momentary as f32,
+            momentary: energy_to_lufs(block) as f32,
             short_term: energy_to_lufs(short) as f32,
-            integrated: self.integrated() as f32,
+            integrated: self.blocks.integrated() as f32,
+            range: self.windows.range() as f32,
         };
-    }
-
-    /// Gated mean of the histogram: the absolute-gated mean, then the mean
-    /// of the bins at or above 10 LU below it.
-    fn integrated(&self) -> f64 {
-        let mean = |from: usize| -> Option<f64> {
-            let (count, energy) = self.bins[from..]
-                .iter()
-                .fold((0_u64, 0.0), |(count, energy), bin| {
-                    (count + u64::from(bin.0), energy + bin.1)
-                });
-            #[allow(clippy::cast_precision_loss)]
-            (count > 0).then(|| energy / count as f64)
-        };
-        let Some(absolute) = mean(0) else {
-            return f64::NEG_INFINITY;
-        };
-        let gate = energy_to_lufs(absolute) - 10.0;
-        // A bin is kept when its centre passes the gate.
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_precision_loss,
-            clippy::cast_sign_loss
-        )]
-        let first = ((gate - ABSOLUTE_GATE) * BINS_PER_LU - 0.5)
-            .ceil()
-            .clamp(0.0, BINS as f64) as usize;
-        mean(first.min(BINS - 1)).map_or(f64::NEG_INFINITY, energy_to_lufs)
     }
 }
 
@@ -251,5 +320,53 @@ mod tests {
         assert!(levels.integrated - quiet.integrated < 0.5);
         live.reset();
         assert!(live.levels().integrated.is_infinite());
+    }
+
+    /// Tech 3342 style: `seconds` of a 1 kHz-ish stereo sine at each LUFS
+    /// level in turn (a stereo sine's loudness is its peak level).
+    #[allow(clippy::cast_precision_loss)]
+    fn steps_of(levels: &[(f32, usize)]) -> Vec<f32> {
+        let mut out = Vec::new();
+        let mut frame = 0_usize;
+        for &(lufs, seconds) in levels {
+            let amplitude = 10.0_f32.powf(lufs / 20.0);
+            for _ in 0..seconds * 48_000 {
+                let t = frame as f32 / 48_000.0;
+                let value = amplitude * (std::f32::consts::TAU * 1000.0 * t).sin();
+                out.extend([value, value]);
+                frame += 1;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn loudness_range_follows_tech_3342() -> Result<(), crate::AudioError> {
+        // 20 s at -20 then 20 s at -30 LUFS: a range of 10 LU.
+        for (levels, expected) in [
+            (vec![(-20.0, 20), (-30.0, 20)], 10.0),
+            // A louder second half: 5 LU; a steady level: none.
+            (vec![(-20.0, 20), (-15.0, 20)], 5.0),
+            (vec![(-23.0, 10)], 0.0),
+        ] {
+            let samples = steps_of(&levels);
+            let mut exact = LoudnessMeter::default();
+            exact.push(&samples)?;
+            let range = exact.loudness_range();
+            assert!((range - expected).abs() < 1.0, "{levels:?}: {range} LU");
+            let mut live = LiveLoudness::default();
+            for piece in samples.chunks(2 * 4_096) {
+                live.push(piece);
+            }
+            let measured = f64::from(live.levels().range);
+            assert!(
+                (measured - range).abs() < 0.2,
+                "{levels:?}: live {measured} vs {range}"
+            );
+        }
+        let mut short = LoudnessMeter::default();
+        short.push(&steps_of(&[(-20.0, 2)]))?;
+        assert!(short.loudness_range().abs() < f64::EPSILON, "under 3 s");
+        Ok(())
     }
 }

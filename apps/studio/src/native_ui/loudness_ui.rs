@@ -84,8 +84,8 @@ pub(super) fn describe(report: Option<LoudnessReport>, target: LoudnessTarget) -
         format!(" to {:.1} LUFS", report.output_lufs())
     };
     format!(
-        "Measured {:.1} LUFS, true peak {:.1} dBTP; {change}{held}",
-        report.measured_lufs, report.true_peak_dbtp
+        "Measured {:.1} LUFS, true peak {:.1} dBTP, range {:.1} LU; {change}{held}",
+        report.measured_lufs, report.true_peak_dbtp, report.loudness_range_lu
     )
 }
 

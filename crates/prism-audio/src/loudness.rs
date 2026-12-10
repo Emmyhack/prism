@@ -8,6 +8,8 @@
 
 use super::{AudioError, TruePeak};
 
+/// Steps in a 3 s short-term window.
+pub(crate) const SHORT_TERM_STEPS: usize = 30;
 pub(crate) const BLOCK_STEPS: usize = 4;
 pub(crate) const STEP_FRAMES: usize = 4_800;
 pub(crate) const BLOCK_FRAMES: f64 = 19_200.0;
@@ -107,6 +109,40 @@ impl LoudnessMeter {
     #[must_use]
     pub const fn true_peak(&self) -> f32 {
         self.true_peak.peak()
+    }
+
+    /// Loudness range in LU (EBU Tech 3342): 3 s windows every 100 ms,
+    /// gated at -70 LUFS and 20 LU under their mean, then the 95th minus
+    /// the 10th percentile; 0 for less than 3 s or silence.
+    #[must_use]
+    pub fn loudness_range(&self) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let window_frames = (SHORT_TERM_STEPS * STEP_FRAMES) as f64;
+        let windows: Vec<f64> = self
+            .steps
+            .windows(SHORT_TERM_STEPS)
+            .map(|window| window.iter().sum::<f64>() / window_frames)
+            .filter(|energy| energy_to_lufs(*energy) >= ABSOLUTE_GATE)
+            .collect();
+        if windows.is_empty() {
+            return 0.0;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let mean = windows.iter().sum::<f64>() / windows.len() as f64;
+        let gate = energy_to_lufs(mean) - 20.0;
+        let mut kept: Vec<f64> = windows
+            .into_iter()
+            .map(energy_to_lufs)
+            .filter(|lufs| *lufs >= gate)
+            .collect();
+        kept.sort_by(f64::total_cmp);
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss
+        )]
+        let at = |fraction: f64| kept[(fraction * (kept.len() - 1) as f64).round() as usize];
+        at(0.95) - at(0.10)
     }
 
     /// Gated loudness of everything pushed so far.
