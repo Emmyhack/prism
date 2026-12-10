@@ -1827,3 +1827,25 @@ Resolved 2026-12-10; the user chose loudness matching next:
 - **Open:** a true-peak (oversampled) ceiling, custom targets in Studio
   (the export API takes any target from -40 to -5 LUFS with a ceiling
   from -12 to 0 dBFS), and loudness targets in script exports.
+
+## Mixer loudness meter
+
+Resolved 2026-12-10; the user chose a mixer loudness meter next:
+
+- **A Loudness strip beside the Mix strip** in the Audio Track Mixer shows
+  the EBU R128 loudness of what is playing, in LUFS: momentary (the last
+  0.4 s), short-term (the last 3 s, or all of it while less has played)
+  and integrated (gated, since playback started or last jumped). A dash
+  means silence or not yet enough audio.
+- **What is measured.** The output exactly as it goes to the speakers,
+  after master gain, measured on the playback thread every 100 ms without
+  allocating. Readings run up to about 85 ms ahead of what is heard, like
+  the level meters.
+- **Integrated** keeps the 400 ms blocks in a fixed histogram of 0.1 LU
+  bins, as broadcast meters do, so memory stays fixed however long
+  playback runs; it agrees with the exact export measurement within
+  0.05 LU (tested). It starts again when playback starts or jumps.
+- **Readings stay** after playback stops, so a play-through can be read
+  afterwards.
+- **Open:** a reset button, a target marker matching the Export panel's
+  loudness target, and loudness range (LRA).

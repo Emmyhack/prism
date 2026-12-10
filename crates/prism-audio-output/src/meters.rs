@@ -6,7 +6,7 @@
 //! recently rendered block, which is ahead of what is audible by at most the
 //! output ring's depth (about 85 ms).
 
-use prism_audio::{BlockLevels, MixLevels};
+use prism_audio::{BlockLevels, LoudnessLevels, MixLevels};
 use std::sync::atomic::{AtomicI64, AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,7 @@ pub struct MeterBank {
     tracks: Vec<AtomicLevels>,
     track_count: AtomicUsize,
     master: AtomicLevels,
+    loudness: [AtomicU32; 3],
     frame: AtomicI64,
 }
 
@@ -59,19 +60,27 @@ impl Default for MeterBank {
                 .collect(),
             track_count: AtomicUsize::new(0),
             master: AtomicLevels::default(),
+            loudness: [f32::NEG_INFINITY; 3].map(|value| AtomicU32::new(value.to_bits())),
             frame: AtomicI64::new(0),
         }
     }
 }
 
 impl MeterBank {
-    pub(crate) fn publish(&self, levels: &MixLevels, frame: i64) {
+    pub(crate) fn publish(&self, levels: &MixLevels, loudness: LoudnessLevels, frame: i64) {
         let count = levels.tracks.len().min(MAX_METERED_TRACKS);
         for (slot, track) in self.tracks.iter().zip(&levels.tracks) {
             slot.store(*track);
         }
         self.track_count.store(count, Ordering::Relaxed);
         self.master.store(levels.master);
+        for (slot, value) in
+            self.loudness
+                .iter()
+                .zip([loudness.momentary, loudness.short_term, loudness.integrated])
+        {
+            slot.store(value.to_bits(), Ordering::Relaxed);
+        }
         self.frame.store(frame, Ordering::Release);
     }
 
@@ -87,6 +96,15 @@ impl MeterBank {
                 .map(AtomicLevels::load)
                 .collect(),
             master: self.master.load(),
+            loudness: {
+                let value =
+                    |index: usize| f32::from_bits(self.loudness[index].load(Ordering::Relaxed));
+                LoudnessLevels {
+                    momentary: value(0),
+                    short_term: value(1),
+                    integrated: value(2),
+                }
+            },
         }
     }
 }
@@ -100,6 +118,8 @@ pub struct MeterSnapshot {
     pub tracks: Vec<BlockLevels>,
     /// Master bus levels.
     pub master: BlockLevels,
+    /// Loudness of the output since playback started or last sought.
+    pub loudness: LoudnessLevels,
 }
 
 /// Holds the highest peak for [`PEAK_HOLD`], then follows the level down.
@@ -126,7 +146,7 @@ impl PeakHold {
 #[cfg(test)]
 mod tests {
     use super::{MeterBank, PEAK_HOLD, PeakHold};
-    use prism_audio::{BlockLevels, MixLevels};
+    use prism_audio::{BlockLevels, LoudnessLevels, MixLevels};
     use std::time::{Duration, Instant};
 
     #[test]
@@ -143,9 +163,15 @@ mod tests {
                 tracks: vec![track, BlockLevels::default()],
                 master: track,
             },
+            LoudnessLevels {
+                momentary: -18.0,
+                short_term: -19.5,
+                integrated: -21.25,
+            },
             4_096,
         );
         let snapshot = bank.snapshot();
+        assert!((snapshot.loudness.integrated + 21.25).abs() < f32::EPSILON);
         assert_eq!(snapshot.frame, 4_096);
         assert_eq!(snapshot.tracks, vec![track, BlockLevels::default()]);
         assert_eq!(snapshot.master, track);

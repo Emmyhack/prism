@@ -1,6 +1,6 @@
 //! Playback sessions driven by a hand-stepped device at exact virtual times.
 
-use prism_audio::{MixClip, MixPlan, MixScratch, MixSource, MixTrack, render_mix};
+use prism_audio::{LoudnessMeter, MixClip, MixPlan, MixScratch, MixSource, MixTrack, render_mix};
 use prism_audio_output::{
     OutputConsumer, PlaybackPlan, PlaybackSession, RAMP_FRAMES, SessionConfig,
 };
@@ -203,6 +203,18 @@ fn plays_sample_exact_mix_and_reports_the_audible_frame() -> TestResult {
     let skip = FADE.max(RAMP_FRAMES as usize) * 2;
     assert_eq!(bits(&harness.played[skip..]), bits(&expected[skip..]));
     assert_eq!(clock.underrun_frames(), 0);
+    // The meters measure the output's loudness as it plays; the output
+    // thread renders a little ahead of the device, so allow 0.5 LU.
+    let mut exact = LoudnessMeter::default();
+    exact.push(&expected)?;
+    let loudness = harness.session.meters().snapshot().loudness;
+    let expected = exact.integrated().lufs;
+    assert!(
+        (f64::from(loudness.integrated) - expected).abs() < 0.5,
+        "{} vs {expected}",
+        loudness.integrated
+    );
+    assert!(loudness.momentary > -70.0 && loudness.short_term > -70.0);
     Ok(())
 }
 

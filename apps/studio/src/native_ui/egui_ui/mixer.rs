@@ -45,6 +45,8 @@ impl Studio {
                     }
                     let (rect, _) = ui.allocate_exact_size(vec2(STRIP, height), Sense::hover());
                     self.mix_strip(ui, rect);
+                    let (rect, _) = ui.allocate_exact_size(vec2(STRIP, height), Sense::hover());
+                    self.loudness_strip(ui, rect);
                 });
             });
     }
@@ -253,6 +255,60 @@ impl Studio {
             ("Raise the mix by 1 dB", "Lower the mix by 1 dB"),
         );
         self.gain_and_name(ui, inner, -1, &self.ui.get_master_gain_db(), "Mix");
+    }
+
+    /// Momentary, short-term and integrated loudness of the playing mix.
+    fn loudness_strip(&self, ui: &mut Ui, rect: Rect) {
+        let painter = ui.painter();
+        painter.rect_filled(rect, 2.0, theme::RAISED);
+        ui.interact(rect, ui.id().with("mixer-loudness"), Sense::hover())
+            .on_hover_text(
+                "EBU R128 loudness of what is playing. Momentary covers the last 0.4 s, \
+                 short-term the last 3 s, and integrated everything since playback \
+                 started or jumped. Readings stay after playback stops.",
+            );
+        let inner = rect.shrink(6.0);
+        painter.text(
+            pos2(inner.center().x, inner.top() + 8.0),
+            Align2::CENTER_CENTER,
+            "Loudness",
+            theme::bold(11.0),
+            theme::TEXT_STRONG,
+        );
+        let readings = self.ui.master_loudness();
+        let rows = [
+            ("Momentary", readings[0]),
+            ("Short-term", readings[1]),
+            ("Integrated", readings[2]),
+        ];
+        for (index, (label, lufs)) in (0_u8..).zip(rows) {
+            let top = inner.top() + 30.0 + f32::from(index) * 48.0;
+            painter.text(
+                pos2(inner.left(), top),
+                Align2::LEFT_TOP,
+                label,
+                theme::font(10.0),
+                theme::TEXT_DIM,
+            );
+            painter.text(
+                pos2(inner.left(), top + 14.0),
+                Align2::LEFT_TOP,
+                crate::native_ui::mixer::loudness_text(lufs),
+                theme::bold(17.0),
+                if index == 2 {
+                    theme::ACCENT
+                } else {
+                    theme::TEXT_STRONG
+                },
+            );
+        }
+        painter.text(
+            pos2(inner.center().x, inner.bottom() - 9.0),
+            Align2::CENTER_CENTER,
+            "LUFS",
+            theme::font(12.0),
+            theme::TEXT_STRONG,
+        );
     }
 
     /// The meter with +1 dB above and −1 dB below beside it.

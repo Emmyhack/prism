@@ -10,11 +10,13 @@ mod clip_effects;
 mod denoise;
 mod ducking;
 mod limiter;
+mod live_loudness;
 mod loudness;
 mod mix;
 
 pub use clip_effects::{ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
 pub use ducking::MixDucking;
+pub use live_loudness::{LiveLoudness, LoudnessLevels};
 pub use loudness::{IntegratedLoudness, LoudnessMeter, measure_integrated_loudness};
 pub use mix::{
     BlockLevels, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixLevels, MixPlan, MixReport,
