@@ -215,6 +215,13 @@ fn plays_sample_exact_mix_and_reports_the_audible_frame() -> TestResult {
         loudness.integrated
     );
     assert!(loudness.momentary > -70.0 && loudness.short_term > -70.0);
+    // The highest true peak so far is the played signal's.
+    let peak = 20.0 * exact.true_peak().log10();
+    assert!(
+        (loudness.true_peak - peak).abs() < 0.5,
+        "{} vs {peak} dBTP",
+        loudness.true_peak
+    );
     // A reset reaches the output thread and clears the readings; new ones
     // need 400 ms more audio (40 device blocks).
     harness.session.reset_loudness();

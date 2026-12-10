@@ -176,6 +176,16 @@ pub(super) fn range_text(range: f32, integrated: f32) -> String {
     }
 }
 
+/// The highest true peak, and whether it passed `ceiling_dbtp` (the export
+/// target's ceiling); a dash for silence.
+pub(super) fn true_peak_text(dbtp: f32, ceiling_dbtp: f32) -> (String, bool) {
+    if dbtp.is_finite() && dbtp >= -70.0 {
+        (format!("{dbtp:.1}"), dbtp > ceiling_dbtp)
+    } else {
+        ("—".to_owned(), false)
+    }
+}
+
 /// How far integrated loudness is from the export target: "On target"
 /// within 1 LU, else the signed gap; None without a reading.
 pub(super) fn target_gap(integrated: f32, target_lufs: f32) -> Option<(String, bool)> {
@@ -419,6 +429,7 @@ impl NativeExportRuntime {
             let loudness = snapshot.loudness;
             ui.set_master_loudness([loudness.momentary, loudness.short_term, loudness.integrated]);
             ui.set_master_loudness_range(loudness.range);
+            ui.set_master_true_peak(loudness.true_peak);
         }
     }
 
@@ -429,6 +440,7 @@ impl NativeExportRuntime {
         }
         ui.set_master_loudness([f32::NEG_INFINITY; 3]);
         ui.set_master_loudness_range(0.0);
+        ui.set_master_true_peak(f32::NEG_INFINITY);
     }
 
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
@@ -681,13 +693,20 @@ fn step_or_parse_gain(current: f32, action: &str, value: &str) -> Result<f32, St
 mod tests {
     use super::{
         gain_db_text, loudness_text, meter_position, pan_text, parse_gain_db, parse_pan,
-        range_text, step_or_parse_gain, target_gap,
+        range_text, step_or_parse_gain, target_gap, true_peak_text,
     };
 
     #[test]
     fn the_range_reads_once_there_is_loudness() {
         assert_eq!(range_text(6.25, -18.0), "6.2 LU");
         assert_eq!(range_text(0.0, f32::NEG_INFINITY), "—");
+        assert_eq!(true_peak_text(-3.04, -1.0), ("-3.0".to_owned(), false));
+        assert_eq!(true_peak_text(-0.5, -1.0), ("-0.5".to_owned(), true));
+        assert_eq!(true_peak_text(0.4, 0.0), ("0.4".to_owned(), true));
+        assert_eq!(
+            true_peak_text(f32::NEG_INFINITY, -1.0),
+            ("—".to_owned(), false)
+        );
     }
 
     #[test]

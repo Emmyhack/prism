@@ -45,7 +45,9 @@ impl Studio {
                     }
                     let (rect, _) = ui.allocate_exact_size(vec2(STRIP, height), Sense::hover());
                     self.mix_strip(ui, rect);
-                    let (rect, _) = ui.allocate_exact_size(vec2(STRIP, height), Sense::hover());
+                    // Wider, for Range and True peak side by side.
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(STRIP * 1.5, height), Sense::hover());
                     self.loudness_strip(ui, rect);
                 });
             });
@@ -266,7 +268,9 @@ impl Studio {
                 "EBU R128 loudness of what is playing. Momentary covers the last 0.4 s, \
                  short-term the last 3 s, and integrated everything since playback \
                  started or jumped; range is how much the 3 s loudness varies \
-                 (EBU loudness range). Readings stay after playback stops.",
+                 (EBU loudness range), and true peak the highest peak between \
+                 samples, in dBTP (amber above the export ceiling). Readings stay \
+                 after playback stops.",
             );
         let inner = rect.shrink(6.0);
         painter.text(
@@ -303,21 +307,7 @@ impl Studio {
                 },
             );
         }
-        let top = inner.top() + 152.0;
-        painter.text(
-            pos2(inner.left(), top),
-            Align2::LEFT_TOP,
-            "Range",
-            theme::font(10.0),
-            theme::TEXT_DIM,
-        );
-        painter.text(
-            pos2(inner.left(), top + 14.0),
-            Align2::LEFT_TOP,
-            crate::native_ui::mixer::range_text(self.ui.master_loudness_range(), readings[2]),
-            theme::bold(14.0),
-            theme::TEXT_STRONG,
-        );
+        self.range_and_true_peak(&painter, inner, readings[2]);
         self.loudness_target(ui, inner, readings[2]);
         if Action::new("Reset")
             .hint("Start the loudness readings again")
@@ -342,6 +332,59 @@ impl Studio {
             theme::font(12.0),
             theme::TEXT_STRONG,
         );
+    }
+
+    /// Loudness range beside the highest true peak, amber above the export
+    /// target's ceiling (-1 dBTP with no target).
+    fn range_and_true_peak(&self, painter: &egui::Painter, inner: Rect, integrated: f32) {
+        let top = inner.top() + 152.0;
+        let right = inner.left() + inner.width() / 2.0;
+        let ceiling = crate::native_ui::loudness_ui::chosen_target(&self.ui)
+            .map_or(-1.0, |target| target.true_peak_ceiling_dbtp);
+        let (peak, over) =
+            crate::native_ui::mixer::true_peak_text(self.ui.master_true_peak(), ceiling);
+        for (left, label, value, unit, colour) in [
+            (
+                inner.left(),
+                "Range",
+                crate::native_ui::mixer::range_text(self.ui.master_loudness_range(), integrated),
+                "",
+                theme::TEXT_STRONG,
+            ),
+            (
+                right,
+                "True peak",
+                peak,
+                "dBTP",
+                if over {
+                    theme::WARNING
+                } else {
+                    theme::TEXT_STRONG
+                },
+            ),
+        ] {
+            painter.text(
+                pos2(left, top),
+                Align2::LEFT_TOP,
+                label,
+                theme::font(10.0),
+                theme::TEXT_DIM,
+            );
+            let shown = painter.text(
+                pos2(left, top + 14.0),
+                Align2::LEFT_TOP,
+                value,
+                theme::bold(14.0),
+                colour,
+            );
+            painter.text(
+                pos2(shown.right() + 3.0, shown.bottom() - 2.0),
+                Align2::LEFT_BOTTOM,
+                unit,
+                theme::font(9.0),
+                theme::TEXT_DIM,
+            );
+        }
     }
 
     /// The Export panel's loudness target and how far integrated is from it.

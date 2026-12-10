@@ -1,7 +1,7 @@
 //! Loudness of audio as it plays (`docs/QUESTIONS.md`, "Mixer loudness
 //! meter"): EBU R128 momentary (400 ms), short-term (3 s) and integrated
-//! loudness, and loudness range (EBU Tech 3342), updated every 100 ms
-//! without allocating.
+//! loudness, loudness range (EBU Tech 3342) and the highest BS.1770 true
+//! peak, updated every 100 ms without allocating.
 //!
 //! Integrated loudness keeps the gated 400 ms blocks, and loudness range the
 //! gated 3 s windows, in histograms of 0.1 LU bins, as broadcast meters do,
@@ -9,6 +9,7 @@
 //! percentiles are applied per bin, which keeps both within 0.1 LU of an
 //! exact measurement (see the tests).
 
+use super::TruePeak;
 use super::loudness::{
     ABSOLUTE_GATE, BLOCK_FRAMES, BLOCK_STEPS, KWeighting, SHORT_TERM_STEPS, STEP_FRAMES,
     energy_to_lufs,
@@ -33,6 +34,9 @@ pub struct LoudnessLevels {
     /// loudness between its 10th and 95th percentiles; 0 until 3 s have
     /// played.
     pub range: f32,
+    /// Highest BS.1770 true peak since the start or the last reset, in
+    /// dBTP; negative infinity for silence.
+    pub true_peak: f32,
 }
 
 impl Default for LoudnessLevels {
@@ -42,6 +46,7 @@ impl Default for LoudnessLevels {
             short_term: f32::NEG_INFINITY,
             integrated: f32::NEG_INFINITY,
             range: 0.0,
+            true_peak: f32::NEG_INFINITY,
         }
     }
 }
@@ -151,6 +156,7 @@ pub struct LiveLoudness {
     blocks: Histogram,
     /// The gated 3 s windows, for loudness range.
     windows: Histogram,
+    true_peak: TruePeak,
     levels: LoudnessLevels,
 }
 
@@ -166,6 +172,7 @@ impl Default for LiveLoudness {
             next: 0,
             blocks: Histogram::default(),
             windows: Histogram::default(),
+            true_peak: TruePeak::default(),
             levels: LoudnessLevels::default(),
         }
     }
@@ -176,6 +183,7 @@ impl LiveLoudness {
     /// A non-finite sample counts as silence; a trailing half frame is
     /// ignored.
     pub fn push(&mut self, samples: &[f32]) {
+        self.true_peak.push(samples);
         for frame in samples.chunks_exact(2) {
             let finite = |value: f32| {
                 if value.is_finite() {
@@ -205,6 +213,7 @@ impl LiveLoudness {
         self.next = 0;
         self.blocks.clear();
         self.windows.clear();
+        self.true_peak.reset();
         self.levels = LoudnessLevels::default();
     }
 
@@ -225,6 +234,7 @@ impl LiveLoudness {
         self.steps = (self.steps + 1).min(SHORT_TERM_STEPS * 2);
         self.partial = 0.0;
         self.partial_frames = 0;
+        self.levels.true_peak = self.true_peak.dbtp();
         let latest = |count: usize| -> f64 {
             (1..=count)
                 .map(|back| self.recent[(self.next + SHORT_TERM_STEPS - back) % SHORT_TERM_STEPS])
@@ -246,6 +256,7 @@ impl LiveLoudness {
             short_term: energy_to_lufs(short) as f32,
             integrated: self.blocks.integrated() as f32,
             range: self.windows.range() as f32,
+            true_peak: self.levels.true_peak,
         };
     }
 }
@@ -338,6 +349,38 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn true_peak_holds_the_highest_and_resets() {
+        // A quarter-rate tone sampled off its crests: samples at 0.354, the
+        // true peak at 0.5 (-6 dBTP). Pushed in odd-sized pieces.
+        #[allow(clippy::cast_precision_loss)]
+        let tone: Vec<f32> = (0..48_000)
+            .flat_map(|frame| {
+                let t = frame as f32 / 48_000.0;
+                let value = 0.5
+                    * (std::f32::consts::TAU * 12_000.0 * t + std::f32::consts::FRAC_PI_4).sin();
+                [value, value]
+            })
+            .collect();
+        let mut live = LiveLoudness::default();
+        assert!(live.levels().true_peak.is_infinite());
+        for piece in tone.chunks(2 * 997) {
+            live.push(piece);
+        }
+        let held = live.levels().true_peak;
+        assert!((held + 6.02).abs() < 0.3, "{held} dBTP");
+        // Quieter audio afterwards keeps the highest.
+        live.push(&vec![0.1; 2 * 9_600]);
+        assert!((live.levels().true_peak - held).abs() < f32::EPSILON);
+        live.reset();
+        assert!(live.levels().true_peak.is_infinite());
+        live.push(&vec![0.1; 2 * 9_600]);
+        // A step from silence to 0.1 (-20 dBFS) overshoots a little
+        // between samples, as a reconstructed step does.
+        let after = live.levels().true_peak;
+        assert!((-20.0..-18.5).contains(&after), "{after} dBTP after reset");
     }
 
     #[test]
