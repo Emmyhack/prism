@@ -19,6 +19,20 @@ fn main() -> ExitCode {
             );
             ExitCode::SUCCESS
         }
+        Ok(prism_cli::CliOutcome::ExportedSequence(export)) => {
+            let report = &export.report;
+            println!(
+                "Exported {} bytes to {} (duration {}/{})",
+                report.byte_length,
+                report.output.display(),
+                report.duration.value(),
+                report.duration.timescale()
+            );
+            if let Some(loudness) = export.loudness {
+                println!("{}", prism_cli::loudness_summary(&loudness));
+            }
+            ExitCode::SUCCESS
+        }
         Ok(prism_cli::CliOutcome::ExportedMany(reports)) => {
             for report in reports {
                 println!(

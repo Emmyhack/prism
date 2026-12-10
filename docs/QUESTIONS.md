@@ -1923,4 +1923,23 @@ next:
 - **Podcast Cleanup** gains `normaliseExport` (default off): its export is
   normalised to its `targetLufs`, the level it already sets each speaker
   to. Tested on real media: an export at -20 LUFS decodes within 0.5 LU.
-- **Open:** loudness for the single-sequence CLI `export` command.
+- **CLI** (added next, at the user's choice): see "CLI export loudness".
+
+## CLI export loudness
+
+Resolved 2026-12-10; the user chose loudness for CLI exports next:
+
+- **A new `export-sequence` command.** The CLI's existing export commands
+  write one track (`export-track`, `export-preset-track`) or one video and
+  one audio track (`export-video-audio`); none exported a whole sequence,
+  so loudness had nowhere to go. `export-sequence --project --sequence
+  --preset --output --ffmpeg --ffprobe` runs the complete-sequence exporter
+  that Studio and recipes use.
+- **`--loudness web|broadcast|<LUFS>`** normalises the mix as Studio's
+  Export panel does, and **`--true-peak <dBTP>`** sets the ceiling (default
+  -1; it needs `--loudness`). Out-of-range or non-numeric values are
+  refused before anything is read.
+- **It reports** the measured loudness, true peak, loudness range, the gain
+  and the result, and says when the ceiling held the gain back.
+- Tested through the binary on real media: `--loudness -20 --true-peak -2`
+  decodes within 0.3 LU of -20 LUFS.
