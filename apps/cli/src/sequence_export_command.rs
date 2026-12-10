@@ -1,0 +1,251 @@
+//! `export-sequence`: the complete-sequence export (every visible video
+//! track, the full mix) with a named preset, optionally normalised to a
+//! loudness target (`docs/QUESTIONS.md`, "CLI export loudness").
+
+use super::export_commands::{parse_uuid, required};
+use super::{CliError, CliOutcome};
+use prism_core::SequenceId;
+use prism_export::{
+    BasicMp4Exporter, ExportPreset, LoudnessTarget, SequenceExportOptions, SequenceMp4ExportRequest,
+};
+use prism_persistence::load;
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+/// Parsed `export-sequence` command.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExportSequenceArgs {
+    /// Project to read.
+    pub project: PathBuf,
+    /// Sequence to export.
+    pub sequence_id: SequenceId,
+    /// Named preset.
+    pub preset: ExportPreset,
+    /// New MP4 path.
+    pub output: PathBuf,
+    /// Loudness the mix is normalised to; None leaves it as mixed.
+    pub loudness: Option<LoudnessTarget>,
+    /// Encoder executable.
+    pub ffmpeg: PathBuf,
+    /// Validation-probe executable.
+    pub ffprobe: PathBuf,
+}
+
+#[derive(Default)]
+struct Values {
+    project: Option<OsString>,
+    sequence: Option<OsString>,
+    preset: Option<OsString>,
+    output: Option<OsString>,
+    loudness: Option<OsString>,
+    true_peak: Option<OsString>,
+    ffmpeg: Option<OsString>,
+    ffprobe: Option<OsString>,
+}
+
+fn text(value: OsString, option: &'static str) -> Result<String, CliError> {
+    value
+        .into_string()
+        .map_err(|_| CliError::NonUtf8Value(option))
+}
+
+fn number(value: &str, option: &'static str) -> Result<f32, CliError> {
+    value
+        .parse::<f32>()
+        .ok()
+        .filter(|number| number.is_finite())
+        .ok_or_else(|| CliError::InvalidValue {
+            option,
+            value: value.to_owned(),
+        })
+}
+
+/// `--loudness web|broadcast|<LUFS>` and `--true-peak <dBTP>` as a target.
+fn loudness(
+    loudness: Option<OsString>,
+    true_peak: Option<OsString>,
+) -> Result<Option<LoudnessTarget>, CliError> {
+    let Some(loudness) = loudness else {
+        return match true_peak {
+            Some(_) => Err(CliError::MissingOption("--loudness")),
+            None => Ok(None),
+        };
+    };
+    let loudness = text(loudness, "--loudness")?;
+    let mut target = match loudness.as_str() {
+        "web" => LoudnessTarget::WEB,
+        "broadcast" => LoudnessTarget::BROADCAST,
+        lufs => LoudnessTarget {
+            lufs: number(lufs, "--loudness")?,
+            ..LoudnessTarget::WEB
+        },
+    };
+    if let Some(true_peak) = true_peak {
+        let true_peak = text(true_peak, "--true-peak")?;
+        target.true_peak_ceiling_dbtp = number(&true_peak, "--true-peak")?;
+        if !target.is_valid() {
+            return Err(CliError::InvalidValue {
+                option: "--true-peak",
+                value: true_peak,
+            });
+        }
+    }
+    if !target.is_valid() {
+        return Err(CliError::InvalidValue {
+            option: "--loudness",
+            value: loudness,
+        });
+    }
+    Ok(Some(target))
+}
+
+/// Parses `export-sequence`.
+///
+/// # Errors
+///
+/// Returns [`CliError`] for missing, duplicate, unknown, or malformed
+/// options, including a loudness outside -40 to -5 LUFS or a true-peak
+/// ceiling outside -12 to 0 dBTP.
+pub fn parse_export_sequence(
+    arguments: impl IntoIterator<Item = OsString>,
+) -> Result<ExportSequenceArgs, CliError> {
+    let mut arguments = arguments.into_iter();
+    if arguments.next().as_deref() != Some(std::ffi::OsStr::new("export-sequence")) {
+        return Err(CliError::Usage);
+    }
+    let mut values = Values::default();
+    while let Some(flag) = arguments.next() {
+        let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
+        let value = arguments
+            .next()
+            .ok_or(CliError::MissingOption("option value"))?;
+        let destination = match flag {
+            "--project" => &mut values.project,
+            "--sequence" => &mut values.sequence,
+            "--preset" => &mut values.preset,
+            "--output" => &mut values.output,
+            "--loudness" => &mut values.loudness,
+            "--true-peak" => &mut values.true_peak,
+            "--ffmpeg" => &mut values.ffmpeg,
+            "--ffprobe" => &mut values.ffprobe,
+            _ => return Err(CliError::InvalidOption(flag.to_owned())),
+        };
+        if destination.replace(value).is_some() {
+            return Err(CliError::InvalidOption(flag.to_owned()));
+        }
+    }
+    let preset = text(required(values.preset, "--preset")?, "--preset")?;
+    Ok(ExportSequenceArgs {
+        project: PathBuf::from(required(values.project, "--project")?),
+        sequence_id: SequenceId::from_uuid(parse_uuid(
+            required(values.sequence, "--sequence")?,
+            "--sequence",
+        )?),
+        preset: ExportPreset::parse(&preset).map_err(|_| CliError::InvalidValue {
+            option: "--preset",
+            value: preset,
+        })?,
+        output: PathBuf::from(required(values.output, "--output")?),
+        loudness: loudness(values.loudness, values.true_peak)?,
+        ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
+        ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
+    })
+}
+
+pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome, CliError> {
+    let parsed = parse_export_sequence(arguments)?;
+    let project = load(&parsed.project)?;
+    let export = BasicMp4Exporter::new(&parsed.ffmpeg, &parsed.ffprobe)
+        .export_sequence_with_options(
+            &project,
+            parsed.sequence_id,
+            &SequenceMp4ExportRequest::from_preset(parsed.preset, parsed.output),
+            SequenceExportOptions {
+                loudness: parsed.loudness,
+                ..SequenceExportOptions::default()
+            },
+            None,
+            |_| {},
+        )?;
+    Ok(CliOutcome::ExportedSequence(export))
+}
+
+/// One line on what normalising did, for the terminal.
+#[must_use]
+pub fn loudness_summary(report: &prism_export::LoudnessReport) -> String {
+    if !report.measured_lufs.is_finite() {
+        return "Loudness: the mix is silent; left as it is".to_owned();
+    }
+    let held = if report.peak_limited {
+        " (held by the true-peak ceiling)"
+    } else {
+        ""
+    };
+    format!(
+        "Loudness: measured {:.1} LUFS, true peak {:.1} dBTP, range {:.1} LU; gain {:+.1} dB to {:.1} LUFS{held}",
+        report.measured_lufs,
+        report.true_peak_dbtp,
+        report.loudness_range_lu,
+        report.gain_db,
+        report.output_lufs()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_export_sequence;
+    use crate::CliError;
+    use prism_export::LoudnessTarget;
+    use std::ffi::OsString;
+
+    fn parse(extra: &[&str]) -> Result<Option<LoudnessTarget>, CliError> {
+        let mut arguments: Vec<OsString> = [
+            "export-sequence",
+            "--project",
+            "edit.prism",
+            "--sequence",
+            "11111111-1111-4111-8111-111111111111",
+            "--preset",
+            "youtube-1080p",
+            "--output",
+            "out.mp4",
+            "--ffmpeg",
+            "ffmpeg",
+            "--ffprobe",
+            "ffprobe",
+        ]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+        arguments.extend(extra.iter().map(OsString::from));
+        parse_export_sequence(arguments).map(|parsed| parsed.loudness)
+    }
+
+    #[test]
+    fn loudness_options_parse_and_validate() -> Result<(), CliError> {
+        assert_eq!(parse(&[])?, None);
+        assert_eq!(parse(&["--loudness", "web"])?, Some(LoudnessTarget::WEB));
+        assert_eq!(
+            parse(&["--loudness", "broadcast"])?,
+            Some(LoudnessTarget::BROADCAST)
+        );
+        assert_eq!(
+            parse(&["--loudness", "-16", "--true-peak", "-2"])?,
+            Some(LoudnessTarget {
+                lufs: -16.0,
+                true_peak_ceiling_dbtp: -2.0
+            })
+        );
+        for bad in [
+            &["--loudness", "loud"][..],
+            &["--loudness", "-2"],
+            &["--loudness", "NaN"],
+            &["--loudness", "web", "--true-peak", "1"],
+            &["--true-peak", "-1"],
+            &["--loudness", "web", "--loudness", "web"],
+        ] {
+            assert!(parse(bad).is_err(), "{bad:?}");
+        }
+        Ok(())
+    }
+}

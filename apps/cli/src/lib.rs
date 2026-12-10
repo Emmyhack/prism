@@ -217,6 +217,9 @@ pub enum CliOutcome {
     Exported(ExportReport),
     /// Several finalized exports from one recipe run, in order.
     ExportedMany(Vec<ExportReport>),
+    /// A finalized complete-sequence export, with its loudness
+    /// normalisation when one was asked for.
+    ExportedSequence(prism_export::SequenceExport),
     /// A finalized proxy artifact.
     ProxyGenerated {
         /// Finalized proxy path.
@@ -412,7 +415,7 @@ pub enum CliOutcome {
 pub enum CliError {
     /// No supported subcommand was supplied.
     #[error(
-        "usage: prism-cli <create-project|inspect|create-video-sequence|add-video-clip|add-audio-clip|move-video-clip|trim-video-clip|split-video-clip|delete-video-clip|duplicate-video-clip|ripple-delete-video-clip|add-transition|delete-transition|generate-proxy|set-track-locked|set-track-visible|set-track-muted|reorder-track|add-marker|delete-marker|script-transaction|run-python-script|run-javascript-script|run-typescript-script|validate-recipe|run-recipe|backup-project|autosave-project|list-autosaves|recover-autosave|export-track|export-preset-track|export-video-audio> ..."
+        "usage: prism-cli <create-project|inspect|create-video-sequence|add-video-clip|add-audio-clip|move-video-clip|trim-video-clip|split-video-clip|delete-video-clip|duplicate-video-clip|ripple-delete-video-clip|add-transition|delete-transition|generate-proxy|set-track-locked|set-track-visible|set-track-muted|reorder-track|add-marker|delete-marker|script-transaction|run-python-script|run-javascript-script|run-typescript-script|validate-recipe|run-recipe|backup-project|autosave-project|list-autosaves|recover-autosave|export-track|export-preset-track|export-video-audio|export-sequence> ..."
     )]
     Usage,
     /// A flag was unknown or repeated.
@@ -485,6 +488,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<CliOutcome, 
         Some("export-track") => run_export_track(arguments),
         Some("export-preset-track") => run_export_preset_track(arguments),
         Some("export-video-audio") => run_export_video_audio(arguments),
+        Some("export-sequence") => sequence_export_command::run_export_sequence(arguments),
         Some("inspect") => run_inspect(&arguments),
         Some("create-project") => run_create_project(&arguments),
         Some("create-video-sequence") => run_create_video_sequence(&arguments),
@@ -524,6 +528,7 @@ mod export_commands;
 mod project_commands;
 mod recipe_loudness;
 mod script_commands;
+mod sequence_export_command;
 
 use edit_commands::{
     run_add_audio_clip, run_add_video_clip, run_create_project, run_create_video_sequence,
@@ -547,6 +552,7 @@ use project_commands::{
 use script_commands::{
     run_javascript_script, run_python_script, run_script_transaction, run_typescript_script,
 };
+pub use sequence_export_command::{ExportSequenceArgs, loudness_summary, parse_export_sequence};
 
 #[cfg(test)]
 use export_commands::ProjectInspection;

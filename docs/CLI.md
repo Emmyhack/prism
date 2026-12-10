@@ -357,6 +357,24 @@ cargo run -p prism-cli -- export-preset-track \
   --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
 ```
 
+Export a complete sequence (every visible video track and the full mix)
+with a named preset, optionally normalised to a loudness target: `web`
+(-14 LUFS), `broadcast` (-23 LUFS) or a number of LUFS from -40 to -5, with
+`--true-peak` setting the ceiling (-12 to 0 dBTP, default -1):
+
+```sh
+cargo run -p prism-cli -- export-sequence \
+  --project ./edit.prism \
+  --sequence 11111111-1111-4111-8111-111111111111 \
+  --preset youtube-1080p --loudness -16 --true-peak -1.5 \
+  --output ./episode.mp4 \
+  --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
+```
+
+With `--loudness` it prints a second line, for example `Loudness: measured
+-23.4 LUFS, true peak -6.1 dBTP, range 5.2 LU; gain +7.4 dB to -16.0 LUFS`,
+noting when the true-peak ceiling held the gain back.
+
 `export-track` emits H.264 High Profile video in an MP4 container. It does not
 mix audio. The synchronized `export-video-audio` command below emits the same
 H.264 video with one AAC audio track, preserving trims and explicit silence
