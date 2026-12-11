@@ -261,13 +261,15 @@ impl NativeExportRuntime {
             }
             // History and Progress are tabs of the Project group; the rest share
             // the Source monitor's group.
-            "view.history" | "view.jobs" | "view.events" => {
+            "view.history" | "view.jobs" | "view.events" | "view.sequence_index" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_browser_tab(
                     if command == "view.history" {
                         "History"
                     } else if command == "view.events" {
                         "Events"
+                    } else if command == "view.sequence_index" {
+                        "Sequence Index"
                     } else {
                         "Jobs"
                     }
@@ -533,6 +535,11 @@ impl NativeExportRuntime {
             }
             "timeline.select_title" => {
                 self.update_title_inspector(ui);
+                Ok(())
+            }
+            command if command.starts_with("timeline.select_clip.") => {
+                let index = command.strip_prefix("timeline.select_clip.").and_then(|value| value.parse::<i32>().ok()).ok_or_else(|| "Invalid clip index".to_owned())?;
+                self.select_clip(ui, index);
                 Ok(())
             }
             "timeline.apply_title" => self.apply_title(ui),

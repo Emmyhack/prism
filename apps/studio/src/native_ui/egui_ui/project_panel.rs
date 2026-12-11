@@ -230,6 +230,7 @@ impl Studio {
                 hint: "Every edit, reversible",
             },
             Tab { id: "Events", label: "Events".into(), hint: "Warnings, errors and information events" },
+            Tab { id: "Sequence Index", label: "Sequence Index".into(), hint: "Navigate clips in the active timeline sequence" },
             Tab {
                 id: "Jobs",
                 label: "Progress".into(),
@@ -275,6 +276,7 @@ impl Studio {
             "Info" => self.project_info(&mut panel, body),
             "History" => self.history_list(&mut panel, body),
             "Events" => self.events_list(&mut panel, body),
+            "Sequence Index" => self.sequence_index(&mut panel, body),
             _ => self.jobs(&mut panel, body),
         }
     }
@@ -627,6 +629,13 @@ impl Studio {
     fn markers_list(&self, ui: &mut Ui, body: Rect) {
         let markers = self.ui.get_timeline_markers();
         let clip_markers = self.ui.get_clip_markers();
+        let search_id = ui.id().with("marker-search");
+        let mut query = ui.data(|data| data.get_temp::<String>(search_id)).unwrap_or_default();
+        let search_rect = Rect::from_min_size(body.min, vec2(body.width(), 30.0));
+        let mut search_ui = ui.new_child(egui::UiBuilder::new().max_rect(search_rect.shrink(3.0)));
+        let response = search_ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find markers by name or comment").desired_width(search_rect.width()));
+        if response.changed() { ui.data_mut(|data| data.insert_temp(search_id, query.clone())); }
+        let body = Rect::from_min_max(pos2(body.left(), search_rect.bottom()), body.max);
         let selected = self.ui.get_selected_marker_index();
         let clip_selected = self.ui.get_selected_clip_marker_index() >= 0;
         // The rename row for a sequence marker, and the colour swatches for
@@ -652,7 +661,8 @@ impl Studio {
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                if markers.row_count() == 0 && clip_markers.row_count() == 0 {
+                let visible_markers = markers.iter().filter(|marker| query.is_empty() || marker.label.to_lowercase().contains(&query.to_lowercase()) || marker.comment.to_lowercase().contains(&query.to_lowercase())).collect::<Vec<_>>();
+                if visible_markers.is_empty() && clip_markers.row_count() == 0 {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
                     empty_state(
@@ -662,7 +672,7 @@ impl Studio {
                         "Press M to add a marker at the playhead, or on the selected clip.",
                     );
                 }
-                for (index, marker) in markers.iter().enumerate() {
+                for (index, marker) in markers.iter().enumerate().filter(|(_, marker)| query.is_empty() || marker.label.to_lowercase().contains(&query.to_lowercase()) || marker.comment.to_lowercase().contains(&query.to_lowercase())) {
                     let index = i32::try_from(index).unwrap_or(-1);
                     let (rect, response) = list_row(ui, 28.0, selected == index);
                     let painter = ui.painter();
@@ -1139,5 +1149,29 @@ impl Studio {
         if Action::new("Clear events").quiet().size(92.0, 26.0).show_at(ui, &self.icons, Rect::from_min_size(pos2(footer.right() - 100.0, footer.top() + 2.0), vec2(96.0, 28.0))).clicked() {
             self.ui.clear_event_items();
         }
+    }
+
+    fn sequence_index(&self, ui: &mut Ui, body: Rect) {
+        use crate::native_ui::active_sequence::ActiveSequence;
+        let project = self.runtime.project.borrow();
+        let Some(sequence) = project.as_ref().and_then(ActiveSequence::active_sequence) else {
+            empty_state(ui, body, "No active sequence", "Open a sequence to browse its clips.");
+            return;
+        };
+        let active = self.ui.get_selected_clip_index();
+        let clips = sequence.tracks.iter().flat_map(|track| track.clips.iter().map(move |clip| (track, clip))).collect::<Vec<_>>();
+        let (header, list, _, _) = list_frame(ui, body, &format!("{} clips · {}", clips.len(), sequence.name), 0.0);
+        column_header(ui, header, "Clip", "Track");
+        let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical().id_salt("project_sequence-index").auto_shrink(false).show(&mut rows, |ui| {
+            for (index, (track, clip)) in clips.iter().enumerate() {
+                let selected = i32::try_from(index).ok() == Some(active);
+                let (rect, response) = list_row(ui, 28.0, selected);
+                let media_name = project.as_ref().and_then(|p| p.media.get(&clip.media_id)).map_or("Offline media", |media| media.source_path.rsplit('/').next().unwrap_or(&media.source_path));
+                text_elided(ui.painter(), rect.left() + 8.0, rect.center().y, media_name, theme::font(11.0), theme::TEXT, rect.width() - 65.0);
+                ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, format!("{}{}", if track.kind == prism_project::TrackKind::Audio { "A" } else { "V" }, track.clips.iter().position(|candidate| candidate.id == clip.id).map_or(0, |row| row + 1)), theme::font(10.0), theme::TEXT_DIM);
+                if response.clicked() { self.ui.invoke_command_invoked(format!("timeline.select_clip.{index}").into()); }
+            }
+        });
     }
 }
