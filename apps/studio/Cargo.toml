@@ -28,6 +28,7 @@ serde_json.workspace = true
 sha2.workspace = true
 eframe = { version = "0.35.0", default-features = false, features = ["accesskit", "wgpu", "wayland", "x11"] }
 egui = { version = "0.35.0", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 # Draws Studio's SVG icons (docs/decisions/ADR-015-egui.md).
 resvg = { version = "0.48.1", default-features = false }
 thiserror.workspace = true

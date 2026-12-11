@@ -819,14 +819,20 @@ impl Studio {
         let Ok(media_id) = self.runtime.selected_media_id(&self.ui) else {
             return;
         };
-        let (project_id, saved) = {
+        let (project_id, saved, schema_fields) = {
             let project = self.runtime.project.borrow();
             let Some(project) = project.as_ref() else {
                 return;
             };
+            let fields = project
+                .media_logs()
+                .values()
+                .flat_map(|log| log.custom_fields.keys().cloned())
+                .collect::<std::collections::BTreeSet<_>>();
             (
                 project.id,
                 project.media_log(media_id).cloned().unwrap_or_default(),
+                fields,
             )
         };
         let draft_id = ui.id().with("media-log");
@@ -841,6 +847,9 @@ impl Studio {
                 saved: saved.clone(),
                 edited: saved,
             });
+        for field in &schema_fields {
+            draft.edited.custom_fields.entry(field.clone()).or_default();
+        }
         ui.push_id((project_id, media_id), |ui| {
             ui.label(egui::RichText::new("Logging").font(theme::bold(12.0)));
             for (label, text) in [
@@ -859,7 +868,8 @@ impl Studio {
                     .labelled_by(label_id);
             }
             ui.add_space(4.0);
-            ui.label(egui::RichText::new("Custom metadata fields").font(theme::bold(11.0)));
+            ui.label(egui::RichText::new("Project custom schema").font(theme::bold(11.0)));
+            ui.small("Fields created on one asset are available on every asset in this project.");
             let keys = draft
                 .edited
                 .custom_fields

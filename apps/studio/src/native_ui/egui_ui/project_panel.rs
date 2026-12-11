@@ -20,6 +20,7 @@ struct CommonsItem {
     creator: String,
     license: String,
     license_url: String,
+    thumbnail: crate::native_ui::toolkit::Image,
 }
 enum CommonsMessage {
     Search(Result<CommonsSearch, String>, bool),
@@ -1484,11 +1485,18 @@ impl Studio {
             .show(&mut panel, |ui| {
                 for item in state.items.clone() {
                     ui.group(|ui| {
-                        ui.label(egui::RichText::new(&item.title).font(theme::bold(11.0)));
-                        ui.label(format!(
-                            "Creator: {} · License: {}",
-                            item.creator, item.license
-                        ));
+                        ui.horizontal_top(|ui| {
+                            let (preview, _) =
+                                ui.allocate_exact_size(vec2(132.0, 76.0), Sense::hover());
+                            if !self.textures.contain(ui, &item.thumbnail, preview) {
+                                ui.painter().rect_filled(preview, 2.0, theme::RAISED);
+                            }
+                            ui.vertical(|ui| {
+                                ui.label(egui::RichText::new(&item.title).font(theme::bold(11.0)));
+                                ui.label(format!("Creator: {}", item.creator));
+                                ui.label(format!("License: {}", item.license));
+                            });
+                        });
                         ui.horizontal(|ui| {
                             ui.hyperlink_to("Source", &item.page_url);
                             if !item.license_url.is_empty() {
@@ -1669,6 +1677,10 @@ fn search_commons(
             "--data-urlencode",
             "iiprop=url|extmetadata",
             "--data-urlencode",
+            "iiurlwidth=180",
+            "--data-urlencode",
+            "iiextmetadatafilter=Artist|LicenseShortName|LicenseUrl",
+            "--data-urlencode",
             "format=json",
             "--data-urlencode",
             "formatversion=2",
@@ -1702,6 +1714,10 @@ fn search_commons(
                 .map(clean_html)
                 .unwrap_or_default()
         };
+        let thumbnail = info["thumburl"]
+            .as_str()
+            .map(download_commons_thumbnail)
+            .unwrap_or_default();
         let item = CommonsItem {
             title: page["title"]
                 .as_str()
@@ -1718,6 +1734,7 @@ fn search_commons(
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
+            thumbnail,
         };
         if !item.download_url.is_empty() && !item.page_url.is_empty() {
             items.push(item);
@@ -1759,6 +1776,37 @@ fn clean_html(value: &str) -> String {
         .replace("&quot;", "\"")
         .trim()
         .to_owned()
+}
+
+fn download_commons_thumbnail(url: &str) -> crate::native_ui::toolkit::Image {
+    if !url.starts_with("https://upload.wikimedia.org/") {
+        return Default::default();
+    }
+    let Ok(output) = std::process::Command::new("curl")
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "8",
+            "--max-filesize",
+            "1048576",
+            "-A",
+            "Prism Studio/1.0 (https://github.com/Emmyhack/prism)",
+        ])
+        .arg(url)
+        .output()
+    else {
+        return Default::default();
+    };
+    if !output.status.success() {
+        return Default::default();
+    }
+    let Ok(decoded) = image::load_from_memory(&output.stdout) else {
+        return Default::default();
+    };
+    let rgba = decoded.to_rgba8();
+    crate::native_ui::toolkit::Image::from_rgba(&rgba, rgba.width(), rgba.height())
 }
 
 fn commons_attribution_csv(runtime: &super::NativeExportRuntime) -> String {
