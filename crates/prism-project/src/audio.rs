@@ -150,10 +150,46 @@ pub fn is_valid_gain(gain: f32) -> bool {
 pub struct ProjectAudio {
     /// Non-neutral track controls.
     pub tracks: BTreeMap<TrackId, TrackAudio>,
+    /// Named submix buses. Bus zero is the implicit master bus.
+    pub submixes: BTreeMap<u8, AudioSubmix>,
+    /// Audio track routing; tracks absent from this map feed the master bus.
+    pub track_submixes: BTreeMap<TrackId, u8>,
     /// Non-zero clip fades.
     pub clip_fades: BTreeMap<ClipId, ClipFades>,
     /// Non-unity sequence master gains.
     pub master_gains: BTreeMap<SequenceId, f32>,
+}
+
+/// Persisted controls for a named audio submix.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AudioSubmix {
+    /// User-visible bus name.
+    pub name: String,
+    /// Linear gain from 0 to [`MAX_AUDIO_GAIN`].
+    pub gain: f32,
+    /// Stereo pan from -1 (left) to 1 (right).
+    pub pan: f32,
+}
+
+impl Default for AudioSubmix {
+    fn default() -> Self {
+        Self {
+            name: "Submix".to_owned(),
+            gain: 1.0,
+            pan: 0.0,
+        }
+    }
+}
+
+impl AudioSubmix {
+    /// Returns whether the bus name and controls are valid.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        !self.name.trim().is_empty()
+            && self.name.len() <= 80
+            && is_valid_gain(self.gain)
+            && (-1.0..=1.0).contains(&self.pan)
+    }
 }
 
 impl Project {
@@ -180,6 +216,33 @@ impl Project {
         } else {
             self.audio.tracks.insert(track_id, controls);
         }
+    }
+
+    /// Creates or replaces one submix bus.
+    pub fn set_audio_submix(&mut self, id: u8, bus: Option<AudioSubmix>) {
+        if let Some(bus) = bus {
+            self.audio.submixes.insert(id, bus);
+        } else {
+            self.audio.submixes.remove(&id);
+            self.audio.track_submixes.retain(|_, routed| *routed != id);
+        }
+    }
+
+    /// Routes an audio track to a submix, or to master when `None`.
+    pub fn set_track_submix(&mut self, track_id: TrackId, submix: Option<u8>) {
+        if let Some(submix) = submix {
+            if self.audio.submixes.contains_key(&submix) {
+                self.audio.track_submixes.insert(track_id, submix);
+            }
+        } else {
+            self.audio.track_submixes.remove(&track_id);
+        }
+    }
+
+    /// Submix assigned to `track_id`, if any.
+    #[must_use]
+    pub fn track_submix(&self, track_id: TrackId) -> Option<u8> {
+        self.audio.track_submixes.get(&track_id).copied()
     }
 
     /// Fades of one clip; zero when none are stored.

@@ -124,9 +124,58 @@ impl Studio {
         {
             self.mixer_action(row, "pan", "C");
         }
+        let bus_slot = at(0.0, 52.0, inner.width(), 22.0);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(bus_slot), |ui| {
+            egui::ComboBox::from_id_salt(("mixer-submix", row))
+                .width(inner.width())
+                .selected_text(track.submix_name.as_str())
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(track.submix_id == 0, "Master")
+                        .clicked()
+                    {
+                        self.mixer_action(row, "submix-route", "0");
+                    }
+                    for raw_id in track
+                        .submix_ids
+                        .split(',')
+                        .filter(|value| !value.is_empty())
+                    {
+                        if let Ok(id) = raw_id.parse::<i32>() {
+                            let label = format!("Submix {id}");
+                            if ui.selectable_label(track.submix_id == id, label).clicked() {
+                                self.mixer_action(row, "submix-route", raw_id);
+                            }
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("New Submix…").clicked() {
+                        self.mixer_action(row, "submix-create", "");
+                    }
+                    if track.submix_id != 0 {
+                        ui.separator();
+                        ui.label(format!("{} · Gain", track.submix_name));
+                        let edit = value_field(
+                            ui,
+                            &format!("submix-gain-{row}"),
+                            &track.submix_gain_db,
+                            true,
+                        );
+                        if edit.accepted {
+                            self.mixer_action(row, "submix-gain", &edit.text.unwrap_or_default());
+                        }
+                        ui.label("Bus pan");
+                        let edit =
+                            value_field(ui, &format!("submix-pan-{row}"), &track.submix_pan, true);
+                        if edit.accepted {
+                            self.mixer_action(row, "submix-pan", &edit.text.unwrap_or_default());
+                        }
+                    }
+                });
+        });
         self.fader(
             ui,
-            Rect::from_min_max(inner.min + vec2(0.0, 52.0), inner.max - vec2(0.0, 48.0)),
+            Rect::from_min_max(inner.min + vec2(0.0, 78.0), inner.max - vec2(0.0, 48.0)),
             row,
             (track.level, track.hold, track.clipped),
             ("Raise gain by 1 dB", "Lower gain by 1 dB"),

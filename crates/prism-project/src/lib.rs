@@ -26,7 +26,9 @@ mod time_remap;
 mod title_style;
 mod titles;
 
-pub use audio::{ClipFades, Ducking, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
+pub use audio::{
+    AudioSubmix, ClipFades, Ducking, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain,
+};
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use audio_types::AudioClipType;
 pub use blend_modes::ClipBlendMode;
@@ -537,6 +539,39 @@ impl Project {
         }
         for (sequence_key, sequence) in &self.sequences {
             validate_sequence(*sequence_key, sequence, &self.media, &mut ids)?;
+        }
+        if self
+            .audio
+            .submixes
+            .iter()
+            .any(|(id, bus)| !(1..=8).contains(id) || !bus.is_valid())
+            || self
+                .audio
+                .submixes
+                .values()
+                .map(|bus| bus.name.to_lowercase())
+                .collect::<BTreeSet<_>>()
+                .len()
+                != self.audio.submixes.len()
+        {
+            return Err(ProjectValidationError::InvalidAudio {
+                reason: "submix names or controls are invalid",
+            }
+            .into());
+        }
+        for (track_id, submix_id) in &self.audio.track_submixes {
+            let audio_track_exists = self.sequences.values().any(|sequence| {
+                sequence
+                    .tracks
+                    .iter()
+                    .any(|track| track.id == *track_id && track.kind == TrackKind::Audio)
+            });
+            if !audio_track_exists || !self.audio.submixes.contains_key(submix_id) {
+                return Err(ProjectValidationError::InvalidAudio {
+                    reason: "submix route is orphaned",
+                }
+                .into());
+            }
         }
         self.validate_keyframes()?;
         if self

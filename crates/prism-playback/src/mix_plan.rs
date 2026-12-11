@@ -157,9 +157,17 @@ pub fn build_mix_plan(
             });
         }
         let controls = project.track_audio(track.id);
+        // Bus gain and pan are linear post-fader operations. Fold their
+        // constant-power channel gains into the track processor so playback
+        // and export share the bus result without allocating another buffer.
+        let (bus_gain, bus_pan) = project
+            .track_submix(track.id)
+            .and_then(|id| project.audio().submixes.get(&id))
+            .map_or((1.0, 0.0), |bus| (bus.gain, bus.pan));
+        let (gain, pan) = combine_faders(controls.gain, controls.pan, bus_gain, bus_pan);
         tracks.push(MixTrack {
-            gain: if heard { controls.gain } else { 0.0 },
-            pan: controls.pan,
+            gain: if heard { gain } else { 0.0 },
+            pan,
             stereo_width: controls.stereo_width,
             invert_polarity: controls.invert_polarity,
             limiter_db: controls.limiter_db,
@@ -179,6 +187,24 @@ pub fn build_mix_plan(
         },
         table,
     ))
+}
+
+fn combine_faders(track_gain: f32, track_pan: f32, bus_gain: f32, bus_pan: f32) -> (f32, f32) {
+    let coefficient = |gain: f32, pan: f32| {
+        let angle = (pan + 1.0) * std::f32::consts::FRAC_PI_4;
+        (gain * angle.cos(), gain * angle.sin())
+    };
+    let (track_left, track_right) = coefficient(track_gain, track_pan);
+    let (bus_left, bus_right) = coefficient(bus_gain, bus_pan);
+    let left = track_left * bus_left;
+    let right = track_right * bus_right;
+    let gain = left.hypot(right);
+    let pan = if gain == 0.0 {
+        0.0
+    } else {
+        ((right.atan2(left) / std::f32::consts::FRAC_PI_4) - 1.0).clamp(-1.0, 1.0)
+    };
+    (gain, pan)
 }
 
 /// The chunks [`prism_audio::render_mix`] reads for timeline frames

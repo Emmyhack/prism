@@ -5,7 +5,7 @@
 
 use super::{PersistenceError, Project, Transaction, parse_uuid, read_time};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{ClipFades, Ducking, ProjectAudio, TrackAudio};
+use prism_project::{AudioSubmix, ClipFades, Ducking, ProjectAudio, TrackAudio};
 use rusqlite::{Connection, params};
 
 /// Tables shared by fresh databases and the v13 to v14 migration.
@@ -25,6 +25,16 @@ pub(super) const AUDIO_TABLES: &str = "CREATE TABLE IF NOT EXISTS track_audio (
  CREATE TABLE IF NOT EXISTS sequence_audio (
      sequence_id TEXT PRIMARY KEY REFERENCES sequence(id) ON DELETE CASCADE,
      master_gain REAL NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS audio_submix (
+     id INTEGER PRIMARY KEY CHECK(id BETWEEN 1 AND 8),
+     name TEXT NOT NULL,
+     gain REAL NOT NULL,
+     pan REAL NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS track_submix (
+     track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+     submix_id INTEGER NOT NULL REFERENCES audio_submix(id) ON DELETE CASCADE
  );";
 
 pub(super) fn write_audio(
@@ -32,6 +42,23 @@ pub(super) fn write_audio(
     project: &Project,
 ) -> Result<(), PersistenceError> {
     let audio = project.audio();
+    for (id, bus) in &audio.submixes {
+        transaction.execute(
+            "INSERT INTO audio_submix(id, name, gain, pan) VALUES(?1, ?2, ?3, ?4)",
+            params![
+                i64::from(*id),
+                bus.name,
+                f64::from(bus.gain),
+                f64::from(bus.pan)
+            ],
+        )?;
+    }
+    for (track_id, submix_id) in &audio.track_submixes {
+        transaction.execute(
+            "INSERT INTO track_submix(track_id, submix_id) VALUES(?1, ?2)",
+            params![track_id.as_uuid().to_string(), i64::from(*submix_id)],
+        )?;
+    }
     for (track_id, controls) in &audio.tracks {
         transaction.execute(
             "INSERT INTO track_audio(track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db, voice, duck_depth_db, duck_threshold_db, duck_fade_ms)
@@ -76,6 +103,43 @@ pub(super) fn write_audio(
 #[allow(clippy::cast_possible_truncation)]
 pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, PersistenceError> {
     let mut audio = ProjectAudio::default();
+    let mut statement = connection.prepare("SELECT id, name, gain, pan FROM audio_submix")?;
+    for row in statement.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, f64>(2)?,
+            row.get::<_, f64>(3)?,
+        ))
+    })? {
+        let (id, name, gain, pan) = row?;
+        let id = u8::try_from(id).map_err(|_| PersistenceError::InvalidEnum {
+            field: "audio_submix.id",
+            value: id.to_string(),
+        })?;
+        audio.submixes.insert(
+            id,
+            AudioSubmix {
+                name,
+                gain: gain as f32,
+                pan: pan as f32,
+            },
+        );
+    }
+    let mut statement = connection.prepare("SELECT track_id, submix_id FROM track_submix")?;
+    for row in statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })? {
+        let (track_id, submix_id) = row?;
+        let submix_id = u8::try_from(submix_id).map_err(|_| PersistenceError::InvalidEnum {
+            field: "track_submix.submix_id",
+            value: submix_id.to_string(),
+        })?;
+        audio.track_submixes.insert(
+            TrackId::from_uuid(parse_uuid("track_submix.track_id", &track_id)?),
+            submix_id,
+        );
+    }
     let mut statement = connection.prepare(
         "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db, voice,
          duck_depth_db, duck_threshold_db, duck_fade_ms FROM track_audio",

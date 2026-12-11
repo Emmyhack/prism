@@ -293,6 +293,8 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
         .into_iter()
         .map(|(row, track)| {
             let controls = project.track_audio(track.id);
+            let submix_id = project.track_submix(track.id);
+            let submix = submix_id.and_then(|id| project.audio().submixes.get(&id));
             MixerTrackItem {
                 track_index: i32::try_from(row).unwrap_or(-1),
                 name: names
@@ -304,6 +306,24 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                     .into(),
                 gain_db: gain_db_text(controls.gain).into(),
                 pan: pan_text(controls.pan).into(),
+                submix_ids: project
+                    .audio()
+                    .submixes
+                    .keys()
+                    .map(u8::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+                    .into(),
+                submix_id: submix_id.map_or(0, i32::from),
+                submix_name: submix
+                    .map_or_else(|| "Master".to_owned(), |bus| bus.name.clone())
+                    .into(),
+                submix_gain_db: submix
+                    .map_or_else(|| "0.0 dB".to_owned(), |bus| gain_db_text(bus.gain))
+                    .into(),
+                submix_pan: submix
+                    .map_or_else(|| "C".to_owned(), |bus| pan_text(bus.pan))
+                    .into(),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
                 limiter_db: controls.limiter_db,
@@ -455,6 +475,39 @@ impl NativeExportRuntime {
         action: &str,
         value: &str,
     ) -> Result<(), String> {
+        if action == "submix-create" {
+            let (sequence_id, track_id, submix_id) = {
+                let project = self.project.borrow();
+                let project = project.as_ref().ok_or("Open a project first")?;
+                let sequence_id = *project
+                    .active_sequence_key()
+                    .ok_or("Open a sequence first")?;
+                let tracks = audio_tracks(project);
+                let track = tracks
+                    .get(usize::try_from(row).map_err(|error| error.to_string())?)
+                    .map(|(_, track)| track)
+                    .ok_or("Audio track unavailable")?;
+                let submix_id = (1..=8)
+                    .find(|id| !project.audio().submixes.contains_key(id))
+                    .ok_or("All eight submix buses are in use")?;
+                (sequence_id, track.id, submix_id)
+            };
+            return self.commit_commands(
+                ui,
+                vec![
+                    Command::Audio(AudioCommand::CreateSubmix {
+                        sequence_id,
+                        submix_id,
+                    }),
+                    Command::Audio(AudioCommand::SetTrackSubmix {
+                        sequence_id,
+                        track_id,
+                        submix_id: Some(submix_id),
+                    }),
+                ],
+                &format!("Create Submix {submix_id}"),
+            );
+        }
         let (command, label) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -476,6 +529,46 @@ impl NativeExportRuntime {
                 let track_id = track.id;
                 let controls = project.track_audio(track_id);
                 match action {
+                    "submix-route" => {
+                        let submix_id = if value == "0" {
+                            None
+                        } else {
+                            Some(value.parse::<u8>().map_err(|_| "Invalid submix")?)
+                        };
+                        (
+                            Command::Audio(AudioCommand::SetTrackSubmix {
+                                sequence_id,
+                                track_id,
+                                submix_id,
+                            }),
+                            "Route Track",
+                        )
+                    }
+                    "submix-gain" | "submix-pan" => {
+                        let id = project
+                            .track_submix(track_id)
+                            .ok_or("Route this track to a submix first")?;
+                        let mut bus = project
+                            .audio()
+                            .submixes
+                            .get(&id)
+                            .cloned()
+                            .ok_or("Submix unavailable")?;
+                        if action == "submix-gain" {
+                            bus.gain = step_or_parse_gain(bus.gain, "gain", value)?;
+                        } else {
+                            bus.pan = parse_pan(value)?;
+                        }
+                        (
+                            Command::Audio(AudioCommand::SetSubmixControls {
+                                sequence_id,
+                                submix_id: id,
+                                gain: bus.gain,
+                                pan: bus.pan,
+                            }),
+                            "Submix Controls",
+                        )
+                    }
                     "mute" => (
                         Command::SetTrackMuted {
                             sequence_id,

@@ -92,6 +92,33 @@ pub enum AudioCommand {
         /// New linear gain.
         gain: f32,
     },
+    /// Creates a named project submix bus (IDs 1 through 8; master is implicit).
+    CreateSubmix {
+        /// Sequence providing the command context.
+        sequence_id: SequenceId,
+        /// Unused bus number, from 1 to 8.
+        submix_id: u8,
+    },
+    /// Routes an audio track to a submix, or back to master.
+    SetTrackSubmix {
+        /// Sequence containing the track.
+        sequence_id: SequenceId,
+        /// Audio track to route.
+        track_id: TrackId,
+        /// Bus number, or `None` for the master bus.
+        submix_id: Option<u8>,
+    },
+    /// Sets a submix fader and pan.
+    SetSubmixControls {
+        /// Sequence providing the command context.
+        sequence_id: SequenceId,
+        /// Bus to change.
+        submix_id: u8,
+        /// Linear gain from 0 to 4.
+        gain: f32,
+        /// Stereo pan from -1 to 1.
+        pan: f32,
+    },
 }
 
 /// The outcome of an [`AudioCommand`], wrapped by [`Event::AudioChanged`].
@@ -115,6 +142,16 @@ pub enum AudioEvent {
     MasterGainChanged {
         /// Updated sequence.
         sequence_id: SequenceId,
+    },
+    /// A submix bus was created or its controls changed.
+    SubmixChanged {
+        /// Updated bus.
+        submix_id: u8,
+    },
+    /// A track was routed to another bus.
+    TrackSubmixChanged {
+        /// Updated track.
+        track_id: TrackId,
     },
 }
 
@@ -319,6 +356,61 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
         }
         AudioCommand::SetMasterGain { sequence_id, gain } => {
             set_master_gain(project, sequence_id, gain)?
+        }
+        AudioCommand::CreateSubmix {
+            sequence_id,
+            submix_id,
+        } => {
+            if !project.sequences.contains_key(&sequence_id) {
+                return Err(CommandError::SequenceNotFound);
+            }
+            if !(1..=8).contains(&submix_id) || project.audio().submixes.contains_key(&submix_id) {
+                return Err(CommandError::InvalidAudio(
+                    "submix ID must be unused and from 1 to 8",
+                ));
+            }
+            project.set_audio_submix(
+                submix_id,
+                Some(prism_project::AudioSubmix {
+                    name: format!("Submix {submix_id}"),
+                    ..prism_project::AudioSubmix::default()
+                }),
+            );
+            AudioEvent::SubmixChanged { submix_id }
+        }
+        AudioCommand::SetTrackSubmix {
+            sequence_id,
+            track_id,
+            submix_id,
+        } => {
+            audio_track_mut(project, sequence_id, track_id)?;
+            if submix_id.is_some_and(|id| !project.audio().submixes.contains_key(&id)) {
+                return Err(CommandError::InvalidAudio("choose an existing submix"));
+            }
+            project.set_track_submix(track_id, submix_id);
+            AudioEvent::TrackSubmixChanged { track_id }
+        }
+        AudioCommand::SetSubmixControls {
+            sequence_id,
+            submix_id,
+            gain,
+            pan,
+        } => {
+            if !project.sequences.contains_key(&sequence_id) {
+                return Err(CommandError::SequenceNotFound);
+            }
+            let Some(mut bus) = project.audio().submixes.get(&submix_id).cloned() else {
+                return Err(CommandError::InvalidAudio("submix is unavailable"));
+            };
+            if !is_valid_gain(gain) || !pan.is_finite() || !(-1.0..=1.0).contains(&pan) {
+                return Err(CommandError::InvalidAudio(
+                    "submix gain or pan is out of range",
+                ));
+            }
+            bus.gain = gain;
+            bus.pan = pan;
+            project.set_audio_submix(submix_id, Some(bus));
+            AudioEvent::SubmixChanged { submix_id }
         }
     };
     Ok(Event::AudioChanged(event))

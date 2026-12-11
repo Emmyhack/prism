@@ -21,6 +21,7 @@ impl Project {
         self.audio.master_gains.remove(&sequence_id);
         for track in &sequence.tracks {
             self.set_track_audio(track.id, TrackAudio::default());
+            self.set_track_submix(track.id, None);
             self.set_sync_locked(track.id, true);
             for clip in &track.clips {
                 self.remove_clip_keyframes(clip.id);
@@ -179,6 +180,9 @@ impl Project {
             let new = derived(track.id, key);
             let controls = self.track_audio(track.id);
             self.set_track_audio(new, controls);
+            if let Some(submix) = self.track_submix(track.id) {
+                self.set_track_submix(new, Some(submix));
+            }
             let locked = self.is_sync_locked(track.id);
             self.set_sync_locked(new, locked);
             track.id = new;
