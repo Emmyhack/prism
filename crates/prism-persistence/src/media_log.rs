@@ -9,14 +9,16 @@ pub(super) const TABLE: &str = "CREATE TABLE IF NOT EXISTS media_log (
     description TEXT NOT NULL,
     scene TEXT NOT NULL,
     take TEXT NOT NULL,
-    notes TEXT NOT NULL
+    notes TEXT NOT NULL,
+    custom_fields_json TEXT NOT NULL DEFAULT '{}'
 );";
 
 pub(super) fn read(
     connection: &Connection,
 ) -> Result<BTreeMap<MediaAssetId, MediaLog>, PersistenceError> {
-    let mut statement =
-        connection.prepare("SELECT media_id, description, scene, take, notes, custom_fields_json FROM media_log")?;
+    let mut statement = connection.prepare(
+        "SELECT media_id, description, scene, take, notes, custom_fields_json FROM media_log",
+    )?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -25,8 +27,16 @@ pub(super) fn read(
                 scene: row.get(2)?,
                 take: row.get(3)?,
                 notes: row.get(4)?,
-                custom_fields: serde_json::from_str::<BTreeMap<String, String>>(&row.get::<_, String>(5)?)
-                    .map_err(|error| rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(error)))?,
+                custom_fields: serde_json::from_str::<BTreeMap<String, String>>(
+                    &row.get::<_, String>(5)?,
+                )
+                .map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        5,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?,
             },
         ))
     })?;
@@ -54,7 +64,8 @@ pub(super) fn write(
             log.scene,
             log.take,
             log.notes,
-            serde_json::to_string(&log.custom_fields).map_err(|error| PersistenceError::Integrity(error.to_string()))?
+            serde_json::to_string(&log.custom_fields)
+                .map_err(|error| PersistenceError::Integrity(error.to_string()))?
         ])?;
     }
     Ok(())

@@ -164,7 +164,20 @@ pub fn build_mix_plan(
             .track_submix(track.id)
             .and_then(|id| project.audio().submixes.get(&id))
             .map_or((1.0, 0.0), |bus| (bus.gain, bus.pan));
-        let (gain, pan) = combine_faders(controls.gain, controls.pan, bus_gain, bus_pan);
+        let automation = project
+            .track_gain_keyframes(track.id)
+            .iter()
+            .map(|point| GainPoint {
+                frame: exact_frame(point.time),
+                value: point.value,
+                shape: shape(point.interpolation),
+            })
+            .collect::<Vec<_>>();
+        let (gain, pan) = if automation.is_empty() {
+            combine_faders(controls.gain, controls.pan, bus_gain, bus_pan)
+        } else {
+            combine_faders(1.0, controls.pan, bus_gain, bus_pan)
+        };
         tracks.push(MixTrack {
             gain: if heard { gain } else { 0.0 },
             pan,
@@ -177,6 +190,7 @@ pub fn build_mix_plan(
                 threshold_db: ducking.threshold_db,
                 fade_frames: ms_to_frames(ducking.fade_ms),
             }),
+            automation,
             clips,
         });
     }
@@ -194,8 +208,14 @@ fn combine_faders(track_gain: f32, track_pan: f32, bus_gain: f32, bus_pan: f32) 
         let angle = (pan + 1.0) * std::f32::consts::FRAC_PI_4;
         (gain * angle.cos(), gain * angle.sin())
     };
+    if bus_pan == 0.0 {
+        return (track_gain * bus_gain, track_pan);
+    }
     let (track_left, track_right) = coefficient(track_gain, track_pan);
-    let (bus_left, bus_right) = coefficient(bus_gain, bus_pan);
+    // The bus pan is a balance control: unity at centre, so routing a track
+    // to a centred bus at unity gain leaves its level unchanged.
+    let bus_left = bus_gain * (1.0 - bus_pan).min(1.0);
+    let bus_right = bus_gain * (1.0 + bus_pan).min(1.0);
     let left = track_left * bus_left;
     let right = track_right * bus_right;
     let gain = left.hypot(right);

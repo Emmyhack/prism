@@ -119,6 +119,35 @@ pub enum AudioCommand {
         /// Stereo pan from -1 to 1.
         pan: f32,
     },
+    /// Selects a track fader automation mode.
+    SetTrackAutomationMode {
+        /// Sequence containing the track.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// New read/touch/latch/write mode.
+        mode: prism_project::TrackAutomationMode,
+    },
+    /// Records an absolute-time track fader automation point.
+    SetTrackGainKeyframe {
+        /// Sequence containing the track.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// Sequence time for the fader point.
+        time: RationalTime,
+        /// Linear gain from 0 to 4.
+        gain: f32,
+        /// Interpolation toward the next point.
+        interpolation: prism_effects::KeyframeInterpolation,
+    },
+    /// Removes every recorded track fader automation point.
+    ClearTrackGainAutomation {
+        /// Sequence containing the track.
+        sequence_id: SequenceId,
+        /// Audio track to clear.
+        track_id: TrackId,
+    },
 }
 
 /// The outcome of an [`AudioCommand`], wrapped by [`Event::AudioChanged`].
@@ -150,6 +179,11 @@ pub enum AudioEvent {
     },
     /// A track was routed to another bus.
     TrackSubmixChanged {
+        /// Updated track.
+        track_id: TrackId,
+    },
+    /// A track's automation mode or gain points changed.
+    TrackAutomationChanged {
         /// Updated track.
         track_id: TrackId,
     },
@@ -329,89 +363,204 @@ pub(super) fn apply(project: &mut Project, command: AudioCommand) -> Result<Even
             clip_id,
             fade_in,
             fade_out,
-        } => {
-            let track = audio_track_mut(project, sequence_id, track_id)?;
-            if track.locked {
-                return Err(CommandError::TrackLocked);
-            }
-            let duration = track
-                .clips
-                .iter()
-                .find(|clip| clip.id == clip_id)
-                .ok_or(CommandError::ClipNotFound)?
-                .timeline_duration()
-                .map_err(|error| CommandError::Commit(error.to_string()))?;
-            let fades = ClipFades { fade_in, fade_out };
-            if !fades.fits(duration) {
-                return Err(CommandError::InvalidAudio(
-                    "fades must be non-negative and fit inside the clip",
-                ));
-            }
-            project.set_clip_fades(clip_id, fades);
-            AudioEvent::ClipFadesChanged {
-                clip_id,
-                fade_in,
-                fade_out,
-            }
-        }
+        } => set_clip_fades(
+            project,
+            (sequence_id, track_id, clip_id),
+            ClipFades { fade_in, fade_out },
+        )?,
         AudioCommand::SetMasterGain { sequence_id, gain } => {
             set_master_gain(project, sequence_id, gain)?
         }
+        command @ (AudioCommand::CreateSubmix { .. }
+        | AudioCommand::SetTrackSubmix { .. }
+        | AudioCommand::SetSubmixControls { .. }
+        | AudioCommand::SetTrackAutomationMode { .. }
+        | AudioCommand::SetTrackGainKeyframe { .. }
+        | AudioCommand::ClearTrackGainAutomation { .. }) => apply_routing(project, command)?,
+    };
+    Ok(Event::AudioChanged(event))
+}
+
+/// Applies submix routing and track automation commands.
+fn apply_routing(project: &mut Project, command: AudioCommand) -> Result<AudioEvent, CommandError> {
+    let event = match command {
         AudioCommand::CreateSubmix {
             sequence_id,
             submix_id,
-        } => {
-            if !project.sequences.contains_key(&sequence_id) {
-                return Err(CommandError::SequenceNotFound);
-            }
-            if !(1..=8).contains(&submix_id) || project.audio().submixes.contains_key(&submix_id) {
-                return Err(CommandError::InvalidAudio(
-                    "submix ID must be unused and from 1 to 8",
-                ));
-            }
-            project.set_audio_submix(
-                submix_id,
-                Some(prism_project::AudioSubmix {
-                    name: format!("Submix {submix_id}"),
-                    ..prism_project::AudioSubmix::default()
-                }),
-            );
-            AudioEvent::SubmixChanged { submix_id }
-        }
+        } => create_submix(project, sequence_id, submix_id)?,
         AudioCommand::SetTrackSubmix {
             sequence_id,
             track_id,
             submix_id,
-        } => {
-            audio_track_mut(project, sequence_id, track_id)?;
-            if submix_id.is_some_and(|id| !project.audio().submixes.contains_key(&id)) {
-                return Err(CommandError::InvalidAudio("choose an existing submix"));
-            }
-            project.set_track_submix(track_id, submix_id);
-            AudioEvent::TrackSubmixChanged { track_id }
-        }
+        } => set_track_submix(project, sequence_id, track_id, submix_id)?,
         AudioCommand::SetSubmixControls {
             sequence_id,
             submix_id,
             gain,
             pan,
+        } => set_submix_controls(project, sequence_id, submix_id, gain, pan)?,
+        AudioCommand::SetTrackAutomationMode {
+            sequence_id,
+            track_id,
+            mode,
         } => {
-            if !project.sequences.contains_key(&sequence_id) {
-                return Err(CommandError::SequenceNotFound);
-            }
-            let Some(mut bus) = project.audio().submixes.get(&submix_id).cloned() else {
-                return Err(CommandError::InvalidAudio("submix is unavailable"));
-            };
-            if !is_valid_gain(gain) || !pan.is_finite() || !(-1.0..=1.0).contains(&pan) {
-                return Err(CommandError::InvalidAudio(
-                    "submix gain or pan is out of range",
-                ));
-            }
-            bus.gain = gain;
-            bus.pan = pan;
-            project.set_audio_submix(submix_id, Some(bus));
-            AudioEvent::SubmixChanged { submix_id }
+            audio_track_mut(project, sequence_id, track_id)?;
+            project.set_track_automation_mode(track_id, mode);
+            AudioEvent::TrackAutomationChanged { track_id }
+        }
+        AudioCommand::SetTrackGainKeyframe {
+            sequence_id,
+            track_id,
+            time,
+            gain,
+            interpolation,
+        } => set_track_gain_keyframe(
+            project,
+            (sequence_id, track_id),
+            (time, gain),
+            interpolation,
+        )?,
+        AudioCommand::ClearTrackGainAutomation {
+            sequence_id,
+            track_id,
+        } => {
+            audio_track_mut(project, sequence_id, track_id)?;
+            project.clear_track_gain_keyframes(track_id);
+            AudioEvent::TrackAutomationChanged { track_id }
+        }
+        _ => {
+            return Err(CommandError::InvalidAudio(
+                "command is not a routing or automation change",
+            ));
         }
     };
-    Ok(Event::AudioChanged(event))
+    Ok(event)
+}
+
+fn set_clip_fades(
+    project: &mut Project,
+    (sequence_id, track_id, clip_id): (SequenceId, TrackId, ClipId),
+    fades: ClipFades,
+) -> Result<AudioEvent, CommandError> {
+    let track = audio_track_mut(project, sequence_id, track_id)?;
+    if track.locked {
+        return Err(CommandError::TrackLocked);
+    }
+    let duration = track
+        .clips
+        .iter()
+        .find(|clip| clip.id == clip_id)
+        .ok_or(CommandError::ClipNotFound)?
+        .timeline_duration()
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
+    if !fades.fits(duration) {
+        return Err(CommandError::InvalidAudio(
+            "fades must be non-negative and fit inside the clip",
+        ));
+    }
+    project.set_clip_fades(clip_id, fades);
+    Ok(AudioEvent::ClipFadesChanged {
+        clip_id,
+        fade_in: fades.fade_in,
+        fade_out: fades.fade_out,
+    })
+}
+
+fn set_track_submix(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    submix_id: Option<u8>,
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    if submix_id.is_some_and(|id| !project.audio().submixes.contains_key(&id)) {
+        return Err(CommandError::InvalidAudio("choose an existing submix"));
+    }
+    project.set_track_submix(track_id, submix_id);
+    Ok(AudioEvent::TrackSubmixChanged { track_id })
+}
+
+fn create_submix(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    submix_id: u8,
+) -> Result<AudioEvent, CommandError> {
+    if !project.sequences.contains_key(&sequence_id) {
+        return Err(CommandError::SequenceNotFound);
+    }
+    if !(1..=8).contains(&submix_id) || project.audio().submixes.contains_key(&submix_id) {
+        return Err(CommandError::InvalidAudio(
+            "submix ID must be unused and from 1 to 8",
+        ));
+    }
+    project.set_audio_submix(
+        submix_id,
+        Some(prism_project::AudioSubmix {
+            name: format!("Submix {submix_id}"),
+            ..prism_project::AudioSubmix::default()
+        }),
+    );
+    Ok(AudioEvent::SubmixChanged { submix_id })
+}
+
+fn set_submix_controls(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    submix_id: u8,
+    gain: f32,
+    pan: f32,
+) -> Result<AudioEvent, CommandError> {
+    if !project.sequences.contains_key(&sequence_id) {
+        return Err(CommandError::SequenceNotFound);
+    }
+    let Some(mut bus) = project.audio().submixes.get(&submix_id).cloned() else {
+        return Err(CommandError::InvalidAudio("submix is unavailable"));
+    };
+    if !is_valid_gain(gain) || !pan.is_finite() || !(-1.0..=1.0).contains(&pan) {
+        return Err(CommandError::InvalidAudio(
+            "submix gain or pan is out of range",
+        ));
+    }
+    bus.gain = gain;
+    bus.pan = pan;
+    project.set_audio_submix(submix_id, Some(bus));
+    Ok(AudioEvent::SubmixChanged { submix_id })
+}
+
+fn set_track_gain_keyframe(
+    project: &mut Project,
+    (sequence_id, track_id): (SequenceId, TrackId),
+    (time, gain): (RationalTime, f32),
+    interpolation: prism_effects::KeyframeInterpolation,
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    let sequence = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let duration = sequence
+        .duration()
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
+    if !time.is_non_negative()
+        || time > duration
+        || !is_valid_gain(gain)
+        || !matches!(
+            interpolation,
+            prism_effects::KeyframeInterpolation::Hold
+                | prism_effects::KeyframeInterpolation::Linear
+        )
+    {
+        return Err(CommandError::InvalidAudio(
+            "track automation time, gain or interpolation is out of range",
+        ));
+    }
+    project.set_track_gain_keyframe(
+        track_id,
+        prism_project::TrackGainKeyframe {
+            time,
+            value: gain,
+            interpolation,
+        },
+    );
+    Ok(AudioEvent::TrackAutomationChanged { track_id })
 }

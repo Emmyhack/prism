@@ -3,7 +3,7 @@
 use super::operations::{ensure_range_available, ensure_track_editable, move_clip};
 use super::{CommandError, Event};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{Project, TrackAudio};
+use prism_project::Project;
 use prism_timeline::RationalTime;
 use std::collections::BTreeSet;
 
@@ -37,8 +37,7 @@ pub(super) fn delete_track(
         project.remove_clip_keyframes(*clip_id);
         project.detach_clip_from_link(*clip_id);
     }
-    project.set_track_audio(track_id, TrackAudio::default());
-    project.set_track_submix(track_id, None);
+    project.clear_track_audio_state(track_id);
     project.set_sync_locked(track_id, true);
     Ok(Event::TrackDeleted {
         sequence_id,

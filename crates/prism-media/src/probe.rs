@@ -821,7 +821,10 @@ impl TryFrom<ProbeOutput> for MediaMetadata {
             .as_ref()
             .map(|format| camera_metadata(&format.tags))
             .unwrap_or_default();
-        let tags = raw.format.as_ref().map_or_else(Default::default, |format| format.tags.clone());
+        let tags = raw
+            .format
+            .as_ref()
+            .map_or_else(Default::default, |format| format.tags.clone());
         let duration = raw
             .format
             .and_then(|format| format.duration)

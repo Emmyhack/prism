@@ -216,6 +216,25 @@ impl Studio {
                         }
                     }
                 });
+                ui.separator();
+                ui.label("Fader automation");
+                for mode in ["Read", "Touch", "Latch", "Write"] {
+                    if ui
+                        .selectable_label(track.automation_mode == mode, mode)
+                        .clicked()
+                    {
+                        self.mixer_action(row, "automation-mode", mode);
+                    }
+                }
+                if ui
+                    .add_enabled(
+                        track.has_automation,
+                        egui::Button::new("Clear recorded automation"),
+                    )
+                    .clicked()
+                {
+                    self.mixer_action(row, "clear-automation", "");
+                }
                 let mut invert = track.invert_polarity;
                 if ui.checkbox(&mut invert, "Invert polarity").changed() {
                     self.mixer_action(row, "polarity", "");

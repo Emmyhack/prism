@@ -89,6 +89,8 @@ pub struct MixTrack {
     pub voice: bool,
     /// How this track ducks under the voice tracks; None for not at all.
     pub ducking: Option<super::MixDucking>,
+    /// Absolute timeline-frame fader automation, empty for a static fader.
+    pub automation: Vec<GainPoint>,
     /// Clips ordered by timeline start.
     pub clips: Vec<MixClip>,
 }
@@ -551,6 +553,13 @@ fn render(
         report.missing_frames += missing;
         if !audible {
             continue;
+        }
+        for (frame_index, samples) in scratch.track.chunks_exact_mut(2).enumerate() {
+            let offset = i64::try_from(frame_index).unwrap_or(i64::MAX);
+            let absolute = start_frame.saturating_add(offset) as f64;
+            let gain = gain_at(&track.automation, absolute);
+            samples[0] *= gain;
+            samples[1] *= gain;
         }
         if let Some(levels) = levels.as_deref_mut() {
             levels.tracks[track_index] = BlockLevels::measure(&scratch.track, left, right);

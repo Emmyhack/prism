@@ -145,7 +145,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::time_remap::TABLE)?;
     connection.execute_batch(super::keyframe_ease::TABLE)?;
     connection.execute_batch(super::title_styles::TABLE)?;
-    connection.execute_batch("ALTER TABLE media_log ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'; PRAGMA user_version = 41;")?;
+    connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
 
@@ -458,11 +458,25 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     }
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == 40 {
-        connection.execute_batch("ALTER TABLE media_log ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'; PRAGMA user_version = 41;")?;
+        let has_custom_fields: bool = connection.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('media_log') WHERE name = 'custom_fields_json'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_custom_fields {
+            connection.execute_batch(
+                "ALTER TABLE media_log ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'",
+            )?;
+        }
+        connection.execute_batch("PRAGMA user_version = 41;")?;
     }
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == 41 {
         connection.execute_batch("CREATE TABLE IF NOT EXISTS audio_submix (id INTEGER PRIMARY KEY CHECK(id BETWEEN 1 AND 8), name TEXT NOT NULL, gain REAL NOT NULL, pan REAL NOT NULL); CREATE TABLE IF NOT EXISTS track_submix (track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE, submix_id INTEGER NOT NULL REFERENCES audio_submix(id) ON DELETE CASCADE); PRAGMA user_version = 42;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 42 {
+        connection.execute_batch("CREATE TABLE IF NOT EXISTS track_audio_automation_mode (track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE, mode TEXT NOT NULL CHECK(mode IN ('touch', 'latch', 'write'))); CREATE TABLE IF NOT EXISTS track_gain_keyframe (track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE, time_value INTEGER NOT NULL CHECK(time_value >= 0), time_scale INTEGER NOT NULL CHECK(time_scale > 0), gain REAL NOT NULL, interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear')), PRIMARY KEY(track_id, time_value, time_scale)); PRAGMA user_version = 43;")?;
     }
     Ok(())
 }

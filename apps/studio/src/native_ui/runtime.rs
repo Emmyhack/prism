@@ -538,7 +538,10 @@ impl NativeExportRuntime {
                 Ok(())
             }
             command if command.starts_with("timeline.select_clip.") => {
-                let index = command.strip_prefix("timeline.select_clip.").and_then(|value| value.parse::<i32>().ok()).ok_or_else(|| "Invalid clip index".to_owned())?;
+                let index = command
+                    .strip_prefix("timeline.select_clip.")
+                    .and_then(|value| value.parse::<i32>().ok())
+                    .ok_or_else(|| "Invalid clip index".to_owned())?;
                 self.select_clip(ui, index);
                 Ok(())
             }
