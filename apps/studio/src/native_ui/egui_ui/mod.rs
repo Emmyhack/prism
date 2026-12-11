@@ -83,6 +83,7 @@ struct Studio {
     /// A path mask being drawn on the Program monitor.
     pen: std::cell::RefCell<Option<program_pen::Pen>>,
     stock: std::cell::RefCell<project_panel::CommonsState>,
+    libraries: std::cell::RefCell<project_panel::LibrariesState>,
 }
 
 impl Studio {
@@ -186,6 +187,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 probe: std::cell::RefCell::default(),
                 pen: std::cell::RefCell::default(),
                 stock: std::cell::RefCell::default(),
+                libraries: std::cell::RefCell::default(),
             }))
         }),
     )

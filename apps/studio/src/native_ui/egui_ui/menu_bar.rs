@@ -627,10 +627,26 @@ impl Studio {
                 browser.as_str() == "History",
                 Act::Browser("History"),
             ),
-            ("Events", browser.as_str() == "Events", Act::Browser("Events")),
-            ("Sequence Index", browser.as_str() == "Sequence Index", Act::Browser("Sequence Index")),
-            ("Prism Stock", browser.as_str() == "Prism Stock", Act::Browser("Prism Stock")),
-            ("Libraries", browser.as_str() == "Libraries", Act::Browser("Libraries")),
+            (
+                "Events",
+                browser.as_str() == "Events",
+                Act::Browser("Events"),
+            ),
+            (
+                "Sequence Index",
+                browser.as_str() == "Sequence Index",
+                Act::Browser("Sequence Index"),
+            ),
+            (
+                "Prism Stock",
+                browser.as_str() == "Prism Stock",
+                Act::Browser("Prism Stock"),
+            ),
+            (
+                "Libraries",
+                browser.as_str() == "Libraries",
+                Act::Browser("Libraries"),
+            ),
             ("Progress", browser.as_str() == "Jobs", Act::Browser("Jobs")),
         ];
         entries.extend(

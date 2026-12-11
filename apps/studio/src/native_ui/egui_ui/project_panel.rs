@@ -13,10 +13,46 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 #[derive(Clone, Default)]
-struct CommonsItem { title: String, download_url: String, page_url: String, creator: String, license: String, license_url: String }
-enum CommonsMessage { Search(Result<Vec<CommonsItem>, String>), Download(Result<PathBuf, String>, CommonsItem) }
+struct CommonsItem {
+    title: String,
+    download_url: String,
+    page_url: String,
+    creator: String,
+    license: String,
+    license_url: String,
+}
+enum CommonsMessage {
+    Search(Result<Vec<CommonsItem>, String>),
+    Download(Result<PathBuf, String>, CommonsItem),
+}
 #[derive(Default)]
-pub(super) struct CommonsState { query: String, items: Vec<CommonsItem>, receiver: Option<Receiver<CommonsMessage>>, status: String }
+pub(super) struct CommonsState {
+    query: String,
+    items: Vec<CommonsItem>,
+    receiver: Option<Receiver<CommonsMessage>>,
+    status: String,
+}
+#[derive(Clone)]
+struct DavEntry {
+    name: String,
+    href: String,
+    folder: bool,
+    size: u64,
+}
+enum LibraryMessage {
+    Listed(Result<Vec<DavEntry>, String>),
+    Downloaded(Result<PathBuf, String>),
+}
+#[derive(Default)]
+pub(super) struct LibrariesState {
+    server: String,
+    username: String,
+    password: String,
+    current_url: String,
+    entries: Vec<DavEntry>,
+    receiver: Option<Receiver<LibraryMessage>>,
+    status: String,
+}
 
 const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
 
@@ -237,10 +273,26 @@ impl Studio {
                 label: "History".into(),
                 hint: "Every edit, reversible",
             },
-            Tab { id: "Events", label: "Events".into(), hint: "Warnings, errors and information events" },
-            Tab { id: "Sequence Index", label: "Sequence Index".into(), hint: "Navigate clips in the active timeline sequence" },
-            Tab { id: "Prism Stock", label: "Prism Stock".into(), hint: "Find free media on Wikimedia Commons with item-level licenses" },
-            Tab { id: "Libraries", label: "Libraries".into(), hint: "Browse local, NAS, or synced shared asset folders" },
+            Tab {
+                id: "Events",
+                label: "Events".into(),
+                hint: "Warnings, errors and information events",
+            },
+            Tab {
+                id: "Sequence Index",
+                label: "Sequence Index".into(),
+                hint: "Navigate clips in the active timeline sequence",
+            },
+            Tab {
+                id: "Prism Stock",
+                label: "Prism Stock".into(),
+                hint: "Find free media on Wikimedia Commons with item-level licenses",
+            },
+            Tab {
+                id: "Libraries",
+                label: "Libraries".into(),
+                hint: "Browse local, NAS, or synced shared asset folders",
+            },
             Tab {
                 id: "Jobs",
                 label: "Progress".into(),
@@ -642,11 +694,19 @@ impl Studio {
         let markers = self.ui.get_timeline_markers();
         let clip_markers = self.ui.get_clip_markers();
         let search_id = ui.id().with("marker-search");
-        let mut query = ui.data(|data| data.get_temp::<String>(search_id)).unwrap_or_default();
+        let mut query = ui
+            .data(|data| data.get_temp::<String>(search_id))
+            .unwrap_or_default();
         let search_rect = Rect::from_min_size(body.min, vec2(body.width(), 30.0));
         let mut search_ui = ui.new_child(egui::UiBuilder::new().max_rect(search_rect.shrink(3.0)));
-        let response = search_ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find markers by name or comment").desired_width(search_rect.width()));
-        if response.changed() { ui.data_mut(|data| data.insert_temp(search_id, query.clone())); }
+        let response = search_ui.add(
+            egui::TextEdit::singleline(&mut query)
+                .hint_text("Find markers by name or comment")
+                .desired_width(search_rect.width()),
+        );
+        if response.changed() {
+            ui.data_mut(|data| data.insert_temp(search_id, query.clone()));
+        }
         let body = Rect::from_min_max(pos2(body.left(), search_rect.bottom()), body.max);
         let selected = self.ui.get_selected_marker_index();
         let clip_selected = self.ui.get_selected_clip_marker_index() >= 0;
@@ -673,7 +733,17 @@ impl Studio {
             .auto_shrink(false)
             .show(&mut rows, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let visible_markers = markers.iter().filter(|marker| query.is_empty() || marker.label.to_lowercase().contains(&query.to_lowercase()) || marker.comment.to_lowercase().contains(&query.to_lowercase())).collect::<Vec<_>>();
+                let visible_markers = markers
+                    .iter()
+                    .filter(|marker| {
+                        query.is_empty()
+                            || marker.label.to_lowercase().contains(&query.to_lowercase())
+                            || marker
+                                .comment
+                                .to_lowercase()
+                                .contains(&query.to_lowercase())
+                    })
+                    .collect::<Vec<_>>();
                 if visible_markers.is_empty() && clip_markers.row_count() == 0 {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
@@ -684,7 +754,14 @@ impl Studio {
                         "Press M to add a marker at the playhead, or on the selected clip.",
                     );
                 }
-                for (index, marker) in markers.iter().enumerate().filter(|(_, marker)| query.is_empty() || marker.label.to_lowercase().contains(&query.to_lowercase()) || marker.comment.to_lowercase().contains(&query.to_lowercase())) {
+                for (index, marker) in markers.iter().enumerate().filter(|(_, marker)| {
+                    query.is_empty()
+                        || marker.label.to_lowercase().contains(&query.to_lowercase())
+                        || marker
+                            .comment
+                            .to_lowercase()
+                            .contains(&query.to_lowercase())
+                }) {
                     let index = i32::try_from(index).unwrap_or(-1);
                     let (rect, response) = list_row(ui, 28.0, selected == index);
                     let painter = ui.painter();
@@ -1144,21 +1221,60 @@ impl Studio {
         let rows = self.ui.get_event_items();
         let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
         let list = Rect::from_min_max(body.min, pos2(body.right(), footer.top() - 1.0));
-        ui.painter().hline(body.x_range(), footer.top() - 0.5, Stroke::new(1.0, theme::DIVIDER));
+        ui.painter().hline(
+            body.x_range(),
+            footer.top() - 0.5,
+            Stroke::new(1.0, theme::DIVIDER),
+        );
         let mut content = ui.new_child(egui::UiBuilder::new().max_rect(list));
-        egui::ScrollArea::vertical().id_salt("project_panel-events").auto_shrink(false).stick_to_bottom(true).show(&mut content, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if rows.row_count() == 0 {
-                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 90.0), Sense::hover());
-                empty_state(ui, rect, "No events", "Warnings, errors and status information will appear here.");
-            }
-            for row in rows.iter().rev() {
-                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-                let colour = if row.contains("  Error  ") { theme::ERROR } else { theme::TEXT_DIM };
-                text_elided(ui.painter(), rect.left() + 8.0, rect.center().y, &row, theme::font(11.0), colour, rect.width() - 16.0);
-            }
-        });
-        if Action::new("Clear events").quiet().size(92.0, 26.0).show_at(ui, &self.icons, Rect::from_min_size(pos2(footer.right() - 100.0, footer.top() + 2.0), vec2(96.0, 28.0))).clicked() {
+        egui::ScrollArea::vertical()
+            .id_salt("project_panel-events")
+            .auto_shrink(false)
+            .stick_to_bottom(true)
+            .show(&mut content, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if rows.row_count() == 0 {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 90.0), Sense::hover());
+                    empty_state(
+                        ui,
+                        rect,
+                        "No events",
+                        "Warnings, errors and status information will appear here.",
+                    );
+                }
+                for row in rows.iter().rev() {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+                    let colour = if row.contains("  Error  ") {
+                        theme::ERROR
+                    } else {
+                        theme::TEXT_DIM
+                    };
+                    text_elided(
+                        ui.painter(),
+                        rect.left() + 8.0,
+                        rect.center().y,
+                        &row,
+                        theme::font(11.0),
+                        colour,
+                        rect.width() - 16.0,
+                    );
+                }
+            });
+        if Action::new("Clear events")
+            .quiet()
+            .size(92.0, 26.0)
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(
+                    pos2(footer.right() - 100.0, footer.top() + 2.0),
+                    vec2(96.0, 28.0),
+                ),
+            )
+            .clicked()
+        {
             self.ui.clear_event_items();
         }
     }
@@ -1167,127 +1283,381 @@ impl Studio {
         use crate::native_ui::active_sequence::ActiveSequence;
         let project = self.runtime.project.borrow();
         let Some(sequence) = project.as_ref().and_then(ActiveSequence::active_sequence) else {
-            empty_state(ui, body, "No active sequence", "Open a sequence to browse its clips.");
+            empty_state(
+                ui,
+                body,
+                "No active sequence",
+                "Open a sequence to browse its clips.",
+            );
             return;
         };
         let active = self.ui.get_selected_clip_index();
-        let clips = sequence.tracks.iter().flat_map(|track| track.clips.iter().map(move |clip| (track, clip))).collect::<Vec<_>>();
-        let (header, list, _, _) = list_frame(ui, body, &format!("{} clips · {}", clips.len(), sequence.name), 0.0);
+        let clips = sequence
+            .tracks
+            .iter()
+            .flat_map(|track| track.clips.iter().map(move |clip| (track, clip)))
+            .collect::<Vec<_>>();
+        let (header, list, _, _) = list_frame(
+            ui,
+            body,
+            &format!("{} clips · {}", clips.len(), sequence.name),
+            0.0,
+        );
         column_header(ui, header, "Clip", "Track");
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
-        egui::ScrollArea::vertical().id_salt("project_sequence-index").auto_shrink(false).show(&mut rows, |ui| {
-            for (index, (track, clip)) in clips.iter().enumerate() {
-                let selected = i32::try_from(index).ok() == Some(active);
-                let (rect, response) = list_row(ui, 28.0, selected);
-                let media_name = project.as_ref().and_then(|p| p.media.get(&clip.media_id)).map_or("Offline media", |media| media.source_path.rsplit('/').next().unwrap_or(&media.source_path));
-                text_elided(ui.painter(), rect.left() + 8.0, rect.center().y, media_name, theme::font(11.0), theme::TEXT, rect.width() - 65.0);
-                ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, format!("{}{}", if track.kind == prism_project::TrackKind::Audio { "A" } else { "V" }, track.clips.iter().position(|candidate| candidate.id == clip.id).map_or(0, |row| row + 1)), theme::font(10.0), theme::TEXT_DIM);
-                if response.clicked() { self.ui.invoke_command_invoked(format!("timeline.select_clip.{index}").into()); }
-            }
-        });
+        egui::ScrollArea::vertical()
+            .id_salt("project_sequence-index")
+            .auto_shrink(false)
+            .show(&mut rows, |ui| {
+                for (index, (track, clip)) in clips.iter().enumerate() {
+                    let selected = i32::try_from(index).ok() == Some(active);
+                    let (rect, response) = list_row(ui, 28.0, selected);
+                    let media_name = project
+                        .as_ref()
+                        .and_then(|p| p.media.get(&clip.media_id))
+                        .map_or("Offline media", |media| {
+                            media
+                                .source_path
+                                .rsplit('/')
+                                .next()
+                                .unwrap_or(&media.source_path)
+                        });
+                    text_elided(
+                        ui.painter(),
+                        rect.left() + 8.0,
+                        rect.center().y,
+                        media_name,
+                        theme::font(11.0),
+                        theme::TEXT,
+                        rect.width() - 65.0,
+                    );
+                    ui.painter().text(
+                        pos2(rect.right() - 8.0, rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        format!(
+                            "{}{}",
+                            if track.kind == prism_project::TrackKind::Audio {
+                                "A"
+                            } else {
+                                "V"
+                            },
+                            track
+                                .clips
+                                .iter()
+                                .position(|candidate| candidate.id == clip.id)
+                                .map_or(0, |row| row + 1)
+                        ),
+                        theme::font(10.0),
+                        theme::TEXT_DIM,
+                    );
+                    if response.clicked() {
+                        self.ui
+                            .invoke_command_invoked(format!("timeline.select_clip.{index}").into());
+                    }
+                }
+            });
     }
 
     fn prism_stock(&self, ui: &mut Ui, body: Rect) {
         let rect = body.shrink(12.0);
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-        panel.label(egui::RichText::new("Free media from Wikimedia Commons").font(theme::bold(13.0)));
+        panel.label(
+            egui::RichText::new("Free media from Wikimedia Commons").font(theme::bold(13.0)),
+        );
         let mut state = self.stock.borrow_mut();
-        if let Some(message) = state.receiver.as_ref().and_then(|receiver| receiver.try_recv().ok()) {
+        if let Some(message) = state
+            .receiver
+            .as_ref()
+            .and_then(|receiver| receiver.try_recv().ok())
+        {
             state.receiver = None;
             match message {
-                CommonsMessage::Search(Ok(items)) => { state.status = format!("{} results", items.len()); state.items = items; }
-                CommonsMessage::Search(Err(error)) => state.status = format!("Search failed: {error}"),
+                CommonsMessage::Search(Ok(items)) => {
+                    state.status = format!("{} results", items.len());
+                    state.items = items;
+                }
+                CommonsMessage::Search(Err(error)) => {
+                    state.status = format!("Search failed: {error}")
+                }
                 CommonsMessage::Download(Ok(path), item) => {
                     state.status = format!("Imported {}", item.title);
                     drop(state);
-                    match self.runtime.import_selected_paths(&self.ui, &[path.clone()]) {
+                    match self
+                        .runtime
+                        .import_selected_paths(&self.ui, &[path.clone()])
+                    {
                         Ok(()) => {
-                            let media_id = self.runtime.project.borrow().as_ref().and_then(|project| project.media.values().find(|asset| asset.source_path == path.to_string_lossy()).map(|asset| asset.id));
+                            let media_id =
+                                self.runtime.project.borrow().as_ref().and_then(|project| {
+                                    project
+                                        .media
+                                        .values()
+                                        .find(|asset| asset.source_path == path.to_string_lossy())
+                                        .map(|asset| asset.id)
+                                });
                             if let Some(id) = media_id {
-                                let mut log = self.runtime.project.borrow().as_ref().and_then(|project| project.media_log(id)).cloned().unwrap_or_default();
-                                log.custom_fields.insert("stock:provider".into(), "Wikimedia Commons".into());
-                                log.custom_fields.insert("stock:creator".into(), item.creator.clone());
-                                log.custom_fields.insert("stock:license".into(), item.license.clone());
-                                log.custom_fields.insert("stock:license_url".into(), item.license_url.clone());
-                                log.custom_fields.insert("stock:source_url".into(), item.page_url.clone());
-                                if let Err(error) = self.runtime.commit(&self.ui, prism_commands::Command::SetMediaLog { id, log }, "Record stock attribution") { self.ui.set_feedback(error.into()); }
+                                let mut log = self
+                                    .runtime
+                                    .project
+                                    .borrow()
+                                    .as_ref()
+                                    .and_then(|project| project.media_log(id))
+                                    .cloned()
+                                    .unwrap_or_default();
+                                log.custom_fields
+                                    .insert("stock:provider".into(), "Wikimedia Commons".into());
+                                log.custom_fields
+                                    .insert("stock:creator".into(), item.creator.clone());
+                                log.custom_fields
+                                    .insert("stock:license".into(), item.license.clone());
+                                log.custom_fields
+                                    .insert("stock:license_url".into(), item.license_url.clone());
+                                log.custom_fields
+                                    .insert("stock:source_url".into(), item.page_url.clone());
+                                if let Err(error) = self.runtime.commit(
+                                    &self.ui,
+                                    prism_commands::Command::SetMediaLog { id, log },
+                                    "Record stock attribution",
+                                ) {
+                                    self.ui.set_feedback(error.into());
+                                }
                             }
                         }
                         Err(error) => self.ui.set_feedback(error.into()),
                     }
                     return;
                 }
-                CommonsMessage::Download(Err(error), _) => state.status = format!("Download failed: {error}"),
+                CommonsMessage::Download(Err(error), _) => {
+                    state.status = format!("Download failed: {error}")
+                }
             }
         }
         panel.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut state.query).hint_text("Search images, video, or audio").desired_width(ui.available_width() - 90.0));
-            if ui.add_enabled(state.receiver.is_none() && !state.query.trim().is_empty(), egui::Button::new("Search")).clicked() {
+            ui.add(
+                egui::TextEdit::singleline(&mut state.query)
+                    .hint_text("Search images, video, or audio")
+                    .desired_width(ui.available_width() - 90.0),
+            );
+            if ui
+                .add_enabled(
+                    state.receiver.is_none() && !state.query.trim().is_empty(),
+                    egui::Button::new("Search"),
+                )
+                .clicked()
+            {
                 let query = state.query.trim().to_owned();
                 let (sender, receiver) = std::sync::mpsc::channel();
                 state.receiver = Some(receiver);
                 state.status = "Searching Wikimedia Commons…".into();
-                std::thread::spawn(move || { let _ = sender.send(CommonsMessage::Search(search_commons(&query))); });
-            }
-        });
-        if state.receiver.is_some() { panel.spinner(); panel.ctx().request_repaint_after(std::time::Duration::from_millis(150)); }
-        if !state.status.is_empty() { panel.label(&state.status); }
-        egui::ScrollArea::vertical().id_salt("commons-results").auto_shrink(false).show(&mut panel, |ui| {
-            for item in state.items.clone() {
-                ui.group(|ui| {
-                    ui.label(egui::RichText::new(&item.title).font(theme::bold(11.0)));
-                    ui.label(format!("Creator: {} · License: {}", item.creator, item.license));
-                    ui.horizontal(|ui| {
-                        ui.hyperlink_to("Source", &item.page_url);
-                        if !item.license_url.is_empty() { ui.hyperlink_to("License", &item.license_url); }
-                        if ui.add_enabled(state.receiver.is_none(), egui::Button::new("Download and Import")).clicked() {
-                            let name = item.title.strip_prefix("File:").unwrap_or(&item.title);
-                            if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
-                                let (sender, receiver) = std::sync::mpsc::channel();
-                                state.receiver = Some(receiver);
-                                state.status = format!("Downloading {}…", item.title);
-                                std::thread::spawn(move || { let _ = sender.send(CommonsMessage::Download(download_commons(&item.download_url, &path).map(|()| path), item)); });
-                            }
-                        }
-                    });
+                std::thread::spawn(move || {
+                    let _ = sender.send(CommonsMessage::Search(search_commons(&query)));
                 });
             }
         });
+        if state.receiver.is_some() {
+            panel.spinner();
+            panel
+                .ctx()
+                .request_repaint_after(std::time::Duration::from_millis(150));
+        }
+        if !state.status.is_empty() {
+            panel.label(&state.status);
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("commons-results")
+            .auto_shrink(false)
+            .show(&mut panel, |ui| {
+                for item in state.items.clone() {
+                    ui.group(|ui| {
+                        ui.label(egui::RichText::new(&item.title).font(theme::bold(11.0)));
+                        ui.label(format!(
+                            "Creator: {} · License: {}",
+                            item.creator, item.license
+                        ));
+                        ui.horizontal(|ui| {
+                            ui.hyperlink_to("Source", &item.page_url);
+                            if !item.license_url.is_empty() {
+                                ui.hyperlink_to("License", &item.license_url);
+                            }
+                            if ui
+                                .add_enabled(
+                                    state.receiver.is_none(),
+                                    egui::Button::new("Download and Import"),
+                                )
+                                .clicked()
+                            {
+                                let name = item.title.strip_prefix("File:").unwrap_or(&item.title);
+                                if let Some(path) =
+                                    rfd::FileDialog::new().set_file_name(name).save_file()
+                                {
+                                    let (sender, receiver) = std::sync::mpsc::channel();
+                                    state.receiver = Some(receiver);
+                                    state.status = format!("Downloading {}…", item.title);
+                                    std::thread::spawn(move || {
+                                        let _ = sender.send(CommonsMessage::Download(
+                                            download_commons(&item.download_url, &path)
+                                                .map(|()| path),
+                                            item,
+                                        ));
+                                    });
+                                }
+                            }
+                        });
+                    });
+                }
+            });
         panel.label("License and creator are recorded in custom metadata when imported. Check each item’s terms before use.");
     }
 
     fn shared_libraries(&self, ui: &mut Ui, body: Rect) {
-        let note = Rect::from_min_size(body.min, vec2(body.width(), 38.0));
-        ui.put(note.shrink(5.0), egui::Label::new("Browse a local folder, NAS/SMB mount, or folder synced by a free self-hosted Nextcloud client."));
-        self.media_browser(ui, Rect::from_min_max(pos2(body.left(), note.bottom()), body.max));
+        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
+        egui::CollapsingHeader::new("Connect to a Nextcloud or WebDAV library").default_open(true).show(&mut panel, |ui| {
+            let mut state = self.libraries.borrow_mut();
+            if let Some(message) = state.receiver.as_ref().and_then(|receiver| receiver.try_recv().ok()) {
+                state.receiver = None;
+                match message {
+                    LibraryMessage::Listed(Ok(entries)) => { state.entries = entries; state.status = format!("{} items · encrypted WebDAV", state.entries.len()); }
+                    LibraryMessage::Listed(Err(error)) => state.status = format!("Could not browse library: {error}"),
+                    LibraryMessage::Downloaded(Ok(path)) => {
+                        state.status = format!("Downloaded {}", path.file_name().and_then(|name| name.to_str()).unwrap_or("asset"));
+                        drop(state);
+                        if let Err(error) = self.runtime.import_selected_paths(&self.ui, &[path]) { self.ui.set_feedback(error.into()); }
+                        return;
+                    }
+                    LibraryMessage::Downloaded(Err(error)) => state.status = format!("Download failed: {error}"),
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut state.server).hint_text("https://cloud.example/remote.php/dav/files/user/").desired_width(ui.available_width() - 90.0));
+                if ui.add_enabled(state.receiver.is_none() && state.server.starts_with("https://"), egui::Button::new("Connect")).clicked() {
+                    state.current_url = ensure_trailing_slash(&state.server);
+                    spawn_dav_list(&mut state);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut state.username).hint_text("Username").desired_width(120.0));
+                ui.add(egui::TextEdit::singleline(&mut state.password).password(true).hint_text("App password").desired_width(170.0));
+                if state.receiver.is_some() { ui.spinner(); }
+            });
+            ui.small("Uses a free self-hosted Nextcloud/WebDAV server. Credentials stay in memory and are sent only over HTTPS.");
+            if !state.status.is_empty() { ui.label(&state.status); }
+            if !state.current_url.is_empty() {
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(state.receiver.is_none() && state.current_url != ensure_trailing_slash(&state.server), egui::Button::new("Up")).clicked() {
+                        if let Some(parent) = dav_parent(&state.current_url) { state.current_url = parent; spawn_dav_list(&mut state); }
+                    }
+                    ui.label(&state.current_url);
+                    if ui.add_enabled(state.receiver.is_none(), egui::Button::new("Refresh")).clicked() { spawn_dav_list(&mut state); }
+                });
+                egui::ScrollArea::vertical().max_height(220.0).id_salt("webdav-library").show(ui, |ui| {
+                    for entry in state.entries.clone() {
+                        ui.horizontal(|ui| {
+                            if entry.folder {
+                                if ui.button(format!("📁 {}", entry.name)).clicked() { state.current_url = entry.href.clone(); spawn_dav_list(&mut state); }
+                            } else {
+                                ui.label(format!("{} · {} bytes", entry.name, entry.size));
+                                if ui.add_enabled(state.receiver.is_none(), egui::Button::new("Download and Import")).clicked() {
+                                    if let Some(path) = rfd::FileDialog::new().set_file_name(&entry.name).save_file() {
+                                        let (sender, receiver) = std::sync::mpsc::channel();
+                                        let url = entry.href.clone(); let username = state.username.clone(); let password = state.password.clone();
+                                        state.receiver = Some(receiver); state.status = format!("Downloading {}…", entry.name);
+                                        std::thread::spawn(move || { let result = download_webdav(&url, &username, &password, &path).map(|()| path); let _ = sender.send(LibraryMessage::Downloaded(result)); });
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        egui::CollapsingHeader::new("Browse local, NAS, or synced folders")
+            .default_open(false)
+            .show(&mut panel, |ui| {
+                let rect = ui.available_rect_before_wrap();
+                self.media_browser(ui, rect);
+                ui.allocate_rect(rect, Sense::hover());
+            });
     }
 }
 
 fn search_commons(query: &str) -> Result<Vec<CommonsItem>, String> {
     let output = std::process::Command::new("curl")
-        .args(["--fail", "--silent", "--show-error", "--max-time", "20", "--get", "-A", "Prism Studio/1.0 (https://github.com/Emmyhack/prism)"])
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "20",
+            "--get",
+            "-A",
+            "Prism Studio/1.0 (https://github.com/Emmyhack/prism)",
+        ])
         .arg("https://commons.wikimedia.org/w/api.php")
-        .args(["--data-urlencode", "action=query", "--data-urlencode", "generator=search", "--data-urlencode"])
+        .args([
+            "--data-urlencode",
+            "action=query",
+            "--data-urlencode",
+            "generator=search",
+            "--data-urlencode",
+        ])
         .arg(format!("gsrsearch={query}"))
-        .args(["--data-urlencode", "gsrnamespace=6", "--data-urlencode", "gsrlimit=24", "--data-urlencode", "prop=imageinfo", "--data-urlencode", "iiprop=url|extmetadata", "--data-urlencode", "format=json", "--data-urlencode", "formatversion=2"])
-        .output().map_err(|error| format!("Could not start curl: {error}"))?;
-    if !output.status.success() { return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()); }
-    let root: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| format!("Invalid Commons response: {error}"))?;
-    let pages = root.pointer("/query/pages").and_then(serde_json::Value::as_array).ok_or_else(|| "Commons returned no file results".to_owned())?;
+        .args([
+            "--data-urlencode",
+            "gsrnamespace=6",
+            "--data-urlencode",
+            "gsrlimit=24",
+            "--data-urlencode",
+            "prop=imageinfo",
+            "--data-urlencode",
+            "iiprop=url|extmetadata",
+            "--data-urlencode",
+            "format=json",
+            "--data-urlencode",
+            "formatversion=2",
+        ])
+        .output()
+        .map_err(|error| format!("Could not start curl: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let root: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Invalid Commons response: {error}"))?;
+    let pages = root
+        .pointer("/query/pages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "Commons returned no file results".to_owned())?;
     let mut items = Vec::new();
     for page in pages {
-        let Some(info) = page.pointer("/imageinfo/0") else { continue };
+        let Some(info) = page.pointer("/imageinfo/0") else {
+            continue;
+        };
         let metadata = &info["extmetadata"];
-        let read = |key: &str| metadata[key]["value"].as_str().map(clean_html).unwrap_or_default();
+        let read = |key: &str| {
+            metadata[key]["value"]
+                .as_str()
+                .map(clean_html)
+                .unwrap_or_default()
+        };
         let item = CommonsItem {
-            title: page["title"].as_str().unwrap_or("Untitled media").to_owned(),
+            title: page["title"]
+                .as_str()
+                .unwrap_or("Untitled media")
+                .to_owned(),
             download_url: info["url"].as_str().unwrap_or_default().to_owned(),
-            page_url: info["descriptionurl"].as_str().unwrap_or_default().to_owned(),
+            page_url: info["descriptionurl"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
             creator: read("Artist"),
             license: read("LicenseShortName"),
-            license_url: metadata["LicenseUrl"]["value"].as_str().unwrap_or_default().to_owned(),
+            license_url: metadata["LicenseUrl"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
         };
-        if !item.download_url.is_empty() && !item.page_url.is_empty() { items.push(item); }
+        if !item.download_url.is_empty() && !item.page_url.is_empty() {
+            items.push(item);
+        }
     }
     Ok(items)
 }
@@ -1303,17 +1673,238 @@ fn clean_html(value: &str) -> String {
             _ => {}
         }
     }
-    output.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").trim().to_owned()
+    output
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .trim()
+        .to_owned()
 }
 
 fn download_commons(url: &str, path: &std::path::Path) -> Result<(), String> {
-    if !(url.starts_with("https://upload.wikimedia.org/") || url.starts_with("https://commons.wikimedia.org/")) {
+    if !(url.starts_with("https://upload.wikimedia.org/")
+        || url.starts_with("https://commons.wikimedia.org/"))
+    {
         return Err("Commons returned an unexpected download host".to_owned());
     }
     let output = std::process::Command::new("curl")
-        .args(["--fail", "--location", "--silent", "--show-error", "--max-time", "300", "--max-filesize", "2147483648", "-A", "Prism Studio/1.0 (https://github.com/Emmyhack/prism)", "--output"])
-        .arg(path).arg(url).output().map_err(|error| format!("Could not start curl: {error}"))?;
-    if output.status.success() && path.metadata().is_ok_and(|metadata| metadata.len() > 0) { Ok(()) } else {
+        .args([
+            "--fail",
+            "--location",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "300",
+            "--max-filesize",
+            "2147483648",
+            "-A",
+            "Prism Studio/1.0 (https://github.com/Emmyhack/prism)",
+            "--output",
+        ])
+        .arg(path)
+        .arg(url)
+        .output()
+        .map_err(|error| format!("Could not start curl: {error}"))?;
+    if output.status.success() && path.metadata().is_ok_and(|metadata| metadata.len() > 0) {
+        Ok(())
+    } else {
+        let _ = std::fs::remove_file(path);
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+    }
+}
+
+fn ensure_trailing_slash(value: &str) -> String {
+    format!("{}/", value.trim().trim_end_matches('/'))
+}
+
+fn spawn_dav_list(state: &mut LibrariesState) {
+    let url = state.current_url.clone();
+    let username = state.username.clone();
+    let password = state.password.clone();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    state.receiver = Some(receiver);
+    state.status = "Loading shared library…".into();
+    std::thread::spawn(move || {
+        let _ = sender.send(LibraryMessage::Listed(webdav_list(
+            &url, &username, &password,
+        )));
+    });
+}
+
+fn dav_parent(current: &str) -> Option<String> {
+    let trimmed = current.trim_end_matches('/');
+    let parent = trimmed.rsplit_once('/')?.0;
+    let origin_and_path = current.split_once("//")?.1;
+    let origin = format!(
+        "{}//{}",
+        &current[..current.find("://")?],
+        origin_and_path.split('/').next()?
+    );
+    (parent.starts_with(&origin)).then(|| ensure_trailing_slash(parent))
+}
+
+fn curl_config(username: &str, password: &str) -> String {
+    let escape = |value: &str| {
+        value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace(['\r', '\n'], "")
+    };
+    format!("user = \"{}:{}\"\n", escape(username), escape(password))
+}
+
+fn webdav_list(url: &str, username: &str, password: &str) -> Result<Vec<DavEntry>, String> {
+    if !url.starts_with("https://") {
+        return Err("WebDAV requires HTTPS".into());
+    }
+    let body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>";
+    let mut child = std::process::Command::new("curl")
+        .args([
+            "--config",
+            "-",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "30",
+            "--request",
+            "PROPFIND",
+            "--header",
+            "Depth: 1",
+            "--header",
+            "Content-Type: application/xml",
+            "--data",
+            body,
+            "-A",
+            "Prism Studio/1.0 (https://github.com/Emmyhack/prism)",
+        ])
+        .arg(url)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not start curl: {error}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
+            .map_err(|error| error.to_string())?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let xml = std::str::from_utf8(&output.stdout).map_err(|error| error.to_string())?;
+    let document = roxmltree::Document::parse(xml)
+        .map_err(|error| format!("Invalid WebDAV response: {error}"))?;
+    let origin = url
+        .split_once("//")
+        .map(|(_, rest)| {
+            format!(
+                "{}//{}",
+                &url[..url.find("://").unwrap_or(0)],
+                rest.split('/').next().unwrap_or_default()
+            )
+        })
+        .unwrap_or_default();
+    let mut entries = Vec::new();
+    for response in document
+        .descendants()
+        .filter(|node| node.tag_name().name() == "response")
+    {
+        let Some(href) = response
+            .children()
+            .find(|node| node.tag_name().name() == "href")
+            .and_then(|node| node.text())
+        else {
+            continue;
+        };
+        let full_href = if href.starts_with("https://") {
+            href.to_owned()
+        } else {
+            format!("{origin}{href}")
+        };
+        if full_href.trim_end_matches('/') == url.trim_end_matches('/') {
+            continue;
+        }
+        if !full_href.starts_with(&origin) {
+            continue;
+        }
+        let folder = response
+            .descendants()
+            .any(|node| node.tag_name().name() == "collection");
+        let size = response
+            .descendants()
+            .find(|node| node.tag_name().name() == "getcontentlength")
+            .and_then(|node| node.text())
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        let name = full_href
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .replace("%20", " ");
+        entries.push(DavEntry {
+            name,
+            href: if folder {
+                ensure_trailing_slash(&full_href)
+            } else {
+                full_href
+            },
+            folder,
+            size,
+        });
+    }
+    entries.sort_by(|left, right| {
+        right
+            .folder
+            .cmp(&left.folder)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+    Ok(entries)
+}
+
+fn download_webdav(
+    url: &str,
+    username: &str,
+    password: &str,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("WebDAV downloads require HTTPS".into());
+    }
+    let mut child = std::process::Command::new("curl")
+        .args([
+            "--config",
+            "-",
+            "--fail",
+            "--location",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "300",
+            "--max-filesize",
+            "2147483648",
+            "--output",
+        ])
+        .arg(path)
+        .arg(url)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Could not start curl: {error}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
+            .map_err(|error| error.to_string())?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() && path.metadata().is_ok_and(|metadata| metadata.len() > 0) {
+        Ok(())
+    } else {
         let _ = std::fs::remove_file(path);
         Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
     }
