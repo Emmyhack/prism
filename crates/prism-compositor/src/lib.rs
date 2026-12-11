@@ -363,10 +363,13 @@ fn composite_channel(
             }
         }
     };
-    ((1.0 - foreground_alpha) * background_alpha * background
+    (((1.0 - foreground_alpha) * background_alpha * background
         + (1.0 - background_alpha) * foreground_alpha * foreground
         + foreground_alpha * background_alpha * blended)
-        / output_alpha
+        / output_alpha)
+        // Rounding can land a hair outside 0..=1 (white over half-covered
+        // white gives 1.0000001).
+        .clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -533,6 +536,17 @@ mod tests {
             one.apply_to(&mut []),
             Err(CompositorError::MaskSizeMismatch)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn white_over_partly_covered_white_stays_in_range() -> Result<(), CompositorError> {
+        for coverage in [0.1_f32, 0.25, 0.3, 0.6, 0.7, 0.9] {
+            let background = Rgba::new(1.0, 1.0, 1.0, coverage)?;
+            let foreground = Rgba::new(1.0, 1.0, 1.0, 1.0 - coverage / 3.0)?;
+            let result = composite_over(background, foreground, BlendMode::Normal)?;
+            assert!(result.red <= 1.0 && result.alpha <= 1.0);
+        }
         Ok(())
     }
 }

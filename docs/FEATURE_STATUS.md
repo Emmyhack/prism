@@ -188,6 +188,38 @@ playhead. Gain edits set a keyframe there. Titles show text and appearance
 controls. Selecting source media shows its metadata.
 The panel can be saved in a workspace.
 
+A title also shows a Layers list of the sequence's titles, a Text Style
+section (italic, all caps, underline, tracking, leading, offset and a drop
+shadow, drawn the same in preview and export), Find and Replace across
+titles and captions as one undoable step, and Spelling, checked on this
+computer against the system word list and your own dictionary
+(`docs/QUESTIONS.md`, "Title text styles and layers").
+
+### Effect library
+
+The Effects browser lists 32 video effects in groups (Blur & Sharpen,
+Distort & Transform, Stylize, Masks, Colour), including Invert, Posterize,
+Mosaic, Directional Blur, Tint, Flip, Crop, Find Edges, Emboss, Lens
+Distortion, Gamma Correction, Corner Pin, Vibrance and Chromatic
+Aberration. Each renders the same in preview and export
+(`docs/QUESTIONS.md`, "Effect library").
+
+### Keyframe graphs
+
+Effect Controls draws the chosen property's value and velocity graphs, and
+a bezier ease editor whose handles drag to give a keyframe a custom ease
+(stored from schema v39, evaluated the same in playback and export). A
+filter narrows the effect stack to matching or animated settings
+(`docs/QUESTIONS.md`, "Keyframe graphs").
+
+### Mask refinement and following
+
+Refine Edge chokes, spreads, softens or hardens the edge left by the masks
+and keys above it; Luma Mask and Colour Mask keep a brightness range or the
+colours near a key (picked from the Program monitor). "Follow Mask Below"
+in Motion keyframes the selected clip to move with the tracked mask on the
+clip beneath it (`docs/QUESTIONS.md`, "Masks, step 12").
+
 ### Multiline captions
 
 In Captions, Return adds a line break to the selected caption. Apply saves

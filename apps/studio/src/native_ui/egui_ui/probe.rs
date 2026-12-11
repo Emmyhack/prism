@@ -31,6 +31,22 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The last of your own presets in the Effects browser.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(super) own_preset_row: Option<Rect>,
+    /// Effect Controls' value graph, its ease's outgoing handle, and the
+    /// settings filter.
+    #[cfg(test)]
+    pub(in crate::native_ui) graph_value: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) graph_ease_out: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) property_filter: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) follow_mask: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) find_text: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) replace_all: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) add_word: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]
     pub(super) video_transitions_tab: Option<Rect>,

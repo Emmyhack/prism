@@ -160,6 +160,13 @@ struct Properties {
     export_loudness_limiter: Cell<bool>,
     sound_match_targets: Cell<[f32; 5]>,
     colour_picking: Cell<bool>,
+    colour_pick_effect: Cell<Option<usize>>,
+    keyframe_ease: Cell<prism_project::BezierEase>,
+    graph_filter: RefCell<String>,
+    graph_animated_only: Cell<bool>,
+    title_style_draft: Cell<prism_project::TitleStyle>,
+    title_shadow_color: RefCell<String>,
+    text_match_case: Cell<bool>,
     own_presets: RefCell<Vec<crate::saved_presets::SavedPreset>>,
     sound_match_text: RefCell<SharedString>,
     sound_hum_text: RefCell<SharedString>,
@@ -488,6 +495,13 @@ impl PrismStudio {
                 export_loudness_limiter: Cell::new(false),
                 sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
                 colour_picking: Cell::new(false),
+                colour_pick_effect: Cell::new(None),
+                keyframe_ease: Cell::new(prism_project::BezierEase::SMOOTH),
+                graph_filter: RefCell::new(String::new()),
+                graph_animated_only: Cell::new(false),
+                title_style_draft: Cell::new(prism_project::TitleStyle::DEFAULT),
+                title_shadow_color: RefCell::new("#000000C0".to_owned()),
+                text_match_case: Cell::new(true),
                 own_presets: RefCell::new(Vec::new()),
                 sound_match_text: RefCell::new(Default::default()),
                 sound_hum_text: RefCell::new(Default::default()),
@@ -918,6 +932,27 @@ impl PrismStudio {
     /// Secondary key colour.
     pub(super) fn colour_picking(&self) -> bool { self.0.properties.colour_picking.get() }
     pub(super) fn set_colour_picking(&self, value: bool) { self.0.properties.colour_picking.set(value); }
+    /// The Colour Mask the eyedropper picks for; none for HSL Secondary.
+    pub(super) fn colour_pick_effect(&self) -> Option<usize> { self.0.properties.colour_pick_effect.get() }
+    pub(super) fn set_colour_pick_effect(&self, value: Option<usize>) { self.0.properties.colour_pick_effect.set(value); }
+    /// The custom ease shown and set for the chosen keyframe.
+    pub(super) fn keyframe_ease(&self) -> prism_project::BezierEase { self.0.properties.keyframe_ease.get() }
+    pub(super) fn set_keyframe_ease(&self, value: prism_project::BezierEase) { self.0.properties.keyframe_ease.set(value); }
+    /// Effect Controls' property filter: words a setting's name must contain.
+    pub(super) fn property_filter(&self) -> String { self.0.properties.graph_filter.borrow().clone() }
+    pub(super) fn set_property_filter(&self, value: String) { *self.0.properties.graph_filter.borrow_mut() = value; }
+    /// Whether Effect Controls shows only settings that have keyframes.
+    pub(super) fn animated_only(&self) -> bool { self.0.properties.graph_animated_only.get() }
+    pub(super) fn set_animated_only(&self, value: bool) { self.0.properties.graph_animated_only.set(value); }
+    /// The chosen title's text style as edited, applied by Apply Title.
+    pub(super) fn title_style_draft(&self) -> prism_project::TitleStyle { self.0.properties.title_style_draft.get() }
+    pub(super) fn set_title_style_draft(&self, value: prism_project::TitleStyle) { self.0.properties.title_style_draft.set(value); }
+    /// The shadow colour as typed, #RRGGBBAA.
+    pub(super) fn title_shadow_color(&self) -> String { self.0.properties.title_shadow_color.borrow().clone() }
+    pub(super) fn set_title_shadow_color(&self, value: String) { *self.0.properties.title_shadow_color.borrow_mut() = value; }
+    /// Whether Replace All matches letters' case.
+    pub(super) fn text_match_case(&self) -> bool { self.0.properties.text_match_case.get() }
+    pub(super) fn set_text_match_case(&self, value: bool) { self.0.properties.text_match_case.set(value); }
     /// Your own effect presets, newest first.
     pub(super) fn own_presets(&self) -> Vec<crate::saved_presets::SavedPreset> { self.0.properties.own_presets.borrow().clone() }
     pub(super) fn set_own_presets(&self, value: Vec<crate::saved_presets::SavedPreset>) { *self.0.properties.own_presets.borrow_mut() = value; }

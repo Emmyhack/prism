@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle } from "../src/index.js";
+import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, bezierEase } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -101,6 +101,17 @@ test("emits validated title operations", () => {
   assert.throws(() => addTitle({ sequenceId: "s", title: { ...title, fontSize: 0 } }), /fontSize/);
 });
 
+test("emits validated title style operations", () => {
+  const plain = setTitleStyle({ sequenceId: "s", titleId: "x", style: {} });
+  assert.deepEqual(plain.style, { italic: false, allCaps: false, underline: false, tracking: 0, leading: 1, offset: [0, 0] });
+  const shadow = { color: { red: 0, green: 0, blue: 0, alpha: 0.75 }, distance: 6, angle: 45 };
+  const styled = setTitleStyle({ sequenceId: "s", titleId: "x", style: { italic: true, tracking: 0.1, shadow } });
+  assert.equal(styled.type, "setTitleStyle");
+  assert.equal(styled.style.shadow.softness, 0);
+  assert.throws(() => setTitleStyle({ sequenceId: "s", titleId: "x", style: { leading: 4 } }), /leading/);
+  assert.throws(() => setTitleStyle({ sequenceId: "s", titleId: "x", style: { shadow: { ...shadow, distance: 500 } } }), /distance/);
+});
+
 test("emits duplicate clip operation", () => {
   assert.equal(duplicateClip({ sequenceId: "s", trackId: "t", clipId: "c", newClipId: "d", timelineStart: new RationalTime(4, 1) }).type, "duplicateClip");
 });
@@ -121,6 +132,10 @@ test("emits validated keyframe operations", () => {
   assert.equal(setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time, value: 0.5, interpolation: "easeInOut" }).interpolation, "easeInOut");
   assert.equal(deleteClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time }).type, "deleteClipKeyframe");
   assert.throws(() => setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "bad", time, value: 1 }), /property/);
+  const eased = setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time, value: 0.5, interpolation: bezierEase(0.6, 0.1, 0.3, 0.9) });
+  assert.deepEqual(eased.interpolation, { bezier: { outX: 0.6, outY: 0.1, inX: 0.3, inY: 0.9 } });
+  assert.throws(() => bezierEase(1.5, 0, 0, 1), RangeError);
+  assert.throws(() => setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: "opacity", time, value: 1, interpolation: { bezier: { outX: 2 } } }), RangeError);
   assert.deepEqual(setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: effectProperty(1, 0), time, value: 0.5 }).property, { effect: { index: 1, setting: 0 } });
   assert.throws(() => effectProperty(-1, 0), RangeError);
   assert.throws(() => setClipKeyframe({ sequenceId: "s", trackId: "t", clipId: "c", property: { other: 1 }, time, value: 1 }), /property/);
@@ -296,6 +311,12 @@ test("emits clip effect operations", () => {
   assert.deepEqual(videoEffect("hslSecondary", { keyHue: 240, hue: 30 }), { type: "hslSecondary", enabled: true, keyHue: 240, hue: 30 });
   assert.throws(() => videoEffect("hslSecondary", { range: 0 }), RangeError);
   assert.deepEqual(videoEffect("antiFlicker", { amount: 0.5 }), { type: "antiFlicker", enabled: true, amount: 0.5 });
+  assert.deepEqual(videoEffect("cornerPin", { corners: [0, 0, 1, 0, 0, 1, 0.9, 0.9] }), { type: "cornerPin", enabled: true, corners: [0, 0, 1, 0, 0, 1, 0.9, 0.9] });
+  assert.deepEqual(videoEffect("tint", { white: [1, 0.8, 0.6] }), { type: "tint", enabled: true, white: [1, 0.8, 0.6] });
+  assert.deepEqual(videoEffect("crop", { left: 0.25 }), { type: "crop", enabled: true, left: 0.25 });
+  assert.deepEqual(videoEffect("emboss"), { type: "emboss", enabled: true });
+  assert.throws(() => videoEffect("cornerPin", { corners: [0, 0] }), /8 numbers/);
+  assert.throws(() => videoEffect("posterize", { levels: 1 }), /from 2 to 32/);
   assert.deepEqual(videoEffect("colourMatch", { gain: [2, 1, 1] }), { type: "colourMatch", enabled: true, gain: [2, 1, 1] });
   assert.throws(() => videoEffect("colourMatch", { gain: [9, 1, 1] }), RangeError);
   assert.throws(() => videoEffect("colourMatch", { offset: [0, 0] }), TypeError);

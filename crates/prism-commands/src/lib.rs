@@ -94,6 +94,16 @@ pub enum Command {
         /// Complete replacement with the same stable identifier.
         title: Title,
     },
+    /// Styles a title's text and places it (`docs/QUESTIONS.md`, "Title
+    /// text styles and layers"); the default style removes the styling.
+    SetTitleStyle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Title to style.
+        title_id: TitleId,
+        /// The new style.
+        style: prism_project::TitleStyle,
+    },
     /// Removes a timed text overlay.
     DeleteTitle {
         /// Owning sequence.
@@ -882,6 +892,11 @@ impl CommandEngine {
                 sequence_id,
                 title_id,
             } => delete_title(project, sequence_id, title_id),
+            Command::SetTitleStyle {
+                sequence_id,
+                title_id,
+                style,
+            } => operations::set_title_style(project, sequence_id, title_id, style),
             Command::SetSequenceFrameRate {
                 sequence_id,
                 frame_rate,
@@ -1020,7 +1035,9 @@ impl CommandEngine {
                 project.create_media_bin(path);
                 Ok(Event::MediaBinsChanged)
             }
-            Command::RenameMediaBin { path, name } => rename_media_bin(project, &path, &name),
+            Command::RenameMediaBin { path, name } => {
+                media_bins::rename_media_bin(project, &path, &name)
+            }
             Command::RemoveMediaBin { path } => {
                 if !project.media_bins().folders.contains(&path) {
                     return Err(CommandError::MediaBinNotFound);
@@ -1367,25 +1384,6 @@ impl CommandEngine {
     }
 }
 
-fn rename_media_bin(project: &mut Project, path: &str, name: &str) -> Result<Event, CommandError> {
-    if !project.media_bins().folders.contains(path) {
-        return Err(CommandError::MediaBinNotFound);
-    }
-    if name.contains('/') || !prism_project::valid_bin_path(name) {
-        return Err(CommandError::InvalidMediaBinName);
-    }
-    let destination = path
-        .rsplit_once('/')
-        .map_or_else(|| name.to_owned(), |(parent, _)| format!("{parent}/{name}"));
-    if destination != path {
-        if project.media_bins().folders.contains(&destination) {
-            return Err(CommandError::DuplicateMediaBin);
-        }
-        project.rename_media_bin(path, &destination);
-    }
-    Ok(Event::MediaBinsChanged)
-}
-
 mod audio;
 mod captions;
 mod clipboard;
@@ -1399,6 +1397,7 @@ mod linked_edit;
 mod links;
 mod luts;
 mod marker_colors;
+mod media_bins;
 mod ripple;
 mod ripple_delete;
 mod source_markers;

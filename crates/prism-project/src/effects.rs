@@ -159,7 +159,119 @@ pub enum VideoEffectKind {
         /// How much of the LUT's look applies, 0 (none) to 1 (all).
         intensity: f32,
     },
+    /// Inverts the colours, mixed with the original by `amount`.
+    Invert {
+        /// 0 (unchanged) to 1 (fully inverted).
+        amount: f32,
+    },
+    /// Reduces each channel to a few levels.
+    Posterize {
+        /// Levels per channel, 2 to 32 (rounded).
+        levels: f32,
+    },
+    /// Large square blocks of averaged colour.
+    Mosaic {
+        /// Block size in sequence-frame pixels, 2 to 200.
+        size: f32,
+    },
+    /// A blur along one direction, like fast motion.
+    DirectionalBlur {
+        /// Direction in degrees, 0 to 360.
+        angle: f32,
+        /// Blur length in sequence-frame pixels, 0 to 100.
+        length: f32,
+    },
+    /// Maps dark tones to one colour and light tones to another.
+    Tint {
+        /// The colour black becomes: red, green and blue, 0 to 1.
+        black: [f32; 3],
+        /// The colour white becomes: red, green and blue, 0 to 1.
+        white: [f32; 3],
+        /// How much of the tint applies, 0 to 1.
+        amount: f32,
+    },
+    /// Mirrors the picture.
+    Flip {
+        /// 1 flips left to right; below 0.5 does not.
+        horizontal: f32,
+        /// 1 flips top to bottom; below 0.5 does not.
+        vertical: f32,
+    },
+    /// Hides the picture's edges so the tracks beneath show there.
+    Crop {
+        /// Fraction hidden from the left, 0 to 1.
+        left: f32,
+        /// Fraction hidden from the top, 0 to 1.
+        top: f32,
+        /// Fraction hidden from the right, 0 to 1.
+        right: f32,
+        /// Fraction hidden from the bottom, 0 to 1.
+        bottom: f32,
+    },
+    /// Draws the picture's edges as lines.
+    FindEdges,
+    /// Grey relief, as if pressed into metal.
+    Emboss,
+    /// Bends the picture like a wide (positive) or long (negative) lens.
+    LensDistortion {
+        /// Curvature, -1 to 1.
+        curvature: f32,
+    },
+    /// Brightens (above 1) or darkens (below 1) the midtones.
+    Gamma {
+        /// Gamma, 0.1 to 10; 1 is unchanged.
+        gamma: f32,
+    },
+    /// Moves the picture's four corners, for screens and signs.
+    CornerPin {
+        /// Top-left, top-right, bottom-left and bottom-right corners as x, y
+        /// pairs in fractions of the picture, -1 to 2.
+        corners: [f32; 8],
+    },
+    /// Raises the saturation of muted colours more than vivid ones.
+    Vibrance {
+        /// -2 to 2; 0 is unchanged.
+        amount: f32,
+    },
+    /// Splits red and blue apart at the edges, like a cheap lens.
+    ChromaticAberration {
+        /// Separation in sequence-frame pixels, 0 to 50.
+        amount: f32,
+    },
+    /// Refine Edge: tidies the transparent edge left by the masks and keys
+    /// above it in the stack.
+    RefineEdge {
+        /// Shrinks (positive) or spreads (negative) the edge, in
+        /// sequence-frame pixels, -20 to 20.
+        choke: f32,
+        /// Softens the edge, in sequence-frame pixels, 0 to 30.
+        soften: f32,
+        /// Hardens a soft edge, 0 (unchanged) to 1.
+        contrast: f32,
+    },
+    /// Luma Mask: the clip shows only where its brightness is in a range.
+    LumaMask {
+        /// Darkest brightness kept, 0 to 1.
+        low: f32,
+        /// Brightest brightness kept, 0 to 1, at least `low`.
+        high: f32,
+        /// How gradually brightness outside the range fades, 0 to 1.
+        softness: f32,
+        /// 0 keeps the range, 1 everything else; between mixes the two.
+        invert: f32,
+    },
+    /// Colour Mask: the clip shows only where its colour is near a key
+    /// colour, chosen as HSL Secondary's is.
+    ColourMask {
+        /// The key colour and how far from it a colour still counts.
+        key: SecondaryKey,
+        /// 0 keeps the colour, 1 everything else; between mixes the two.
+        invert: f32,
+    },
 }
+
+/// Corner Pin's corners when nothing is moved.
+pub const UNPINNED_CORNERS: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 
 /// One colour wheel: a push toward `hue` by `amount`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -210,7 +322,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 15] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 32] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -271,6 +383,52 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 15] = [
         invert: 0.0,
         shapes: super::MaskShapes::one(4),
     },
+    VideoEffectKind::Invert { amount: 1.0 },
+    VideoEffectKind::Posterize { levels: 6.0 },
+    VideoEffectKind::Mosaic { size: 20.0 },
+    VideoEffectKind::DirectionalBlur {
+        angle: 0.0,
+        length: 10.0,
+    },
+    VideoEffectKind::Tint {
+        black: [0.0; 3],
+        white: [1.0; 3],
+        amount: 1.0,
+    },
+    VideoEffectKind::Flip {
+        horizontal: 1.0,
+        vertical: 0.0,
+    },
+    VideoEffectKind::Crop {
+        left: 0.0,
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+    },
+    VideoEffectKind::FindEdges,
+    VideoEffectKind::Emboss,
+    VideoEffectKind::LensDistortion { curvature: 0.2 },
+    VideoEffectKind::Gamma { gamma: 1.0 },
+    VideoEffectKind::CornerPin {
+        corners: UNPINNED_CORNERS,
+    },
+    VideoEffectKind::Vibrance { amount: 0.5 },
+    VideoEffectKind::ChromaticAberration { amount: 5.0 },
+    VideoEffectKind::RefineEdge {
+        choke: 0.0,
+        soften: 2.0,
+        contrast: 0.0,
+    },
+    VideoEffectKind::LumaMask {
+        low: 0.5,
+        high: 1.0,
+        softness: 0.1,
+        invert: 0.0,
+    },
+    VideoEffectKind::ColourMask {
+        key: SecondaryKey::DEFAULT,
+        invert: 0.0,
+    },
 ];
 
 /// The colour HSL Secondary selects, as hue, saturation and lightness.
@@ -290,6 +448,18 @@ pub struct SecondaryKey {
 }
 
 impl SecondaryKey {
+    /// Whether every setting is finite and in range.
+    #[must_use]
+    pub fn is_valid(self) -> bool {
+        let within =
+            |value: f32, low: f32, high: f32| value.is_finite() && (low..=high).contains(&value);
+        within(self.hue, 0.0, 360.0)
+            && within(self.saturation, 0.0, 1.0)
+            && within(self.lightness, 0.0, 1.0)
+            && within(self.range, 0.01, 1.0)
+            && within(self.softness, 0.0, 1.0)
+    }
+
     /// A mid red with a moderate range.
     pub const DEFAULT: Self = Self {
         hue: 0.0,
@@ -365,6 +535,23 @@ impl VideoEffectKind {
             Self::Curves { .. } => "Curves",
             Self::Tone { .. } => "Tone",
             Self::Lut { .. } => "LUT",
+            Self::Invert { .. } => "Invert",
+            Self::Posterize { .. } => "Posterize",
+            Self::Mosaic { .. } => "Mosaic",
+            Self::DirectionalBlur { .. } => "Directional Blur",
+            Self::Tint { .. } => "Tint",
+            Self::Flip { .. } => "Flip",
+            Self::Crop { .. } => "Crop",
+            Self::FindEdges => "Find Edges",
+            Self::Emboss => "Emboss",
+            Self::LensDistortion { .. } => "Lens Distortion",
+            Self::Gamma { .. } => "Gamma Correction",
+            Self::CornerPin { .. } => "Corner Pin",
+            Self::Vibrance { .. } => "Vibrance",
+            Self::ChromaticAberration { .. } => "Chromatic Aberration",
+            Self::RefineEdge { .. } => "Refine Edge",
+            Self::LumaMask { .. } => "Luma Mask",
+            Self::ColourMask { .. } => "Colour Mask",
         }
     }
 
@@ -451,11 +638,7 @@ impl VideoEffectKind {
                 saturation,
                 brightness,
             } => {
-                within(key.hue, 0.0, 360.0)
-                    && within(key.saturation, 0.0, 1.0)
-                    && within(key.lightness, 0.0, 1.0)
-                    && within(key.range, 0.01, 1.0)
-                    && within(key.softness, 0.0, 1.0)
+                key.is_valid()
                     && within(hue, -180.0, 180.0)
                     && within(saturation, -1.0, 1.0)
                     && within(brightness, -1.0, 1.0)
@@ -474,6 +657,7 @@ impl VideoEffectKind {
                 .iter()
                 .flatten()
                 .all(|&point| within(point, 0.0, 1.0)),
+            _ => self.library_is_valid(),
         }
     }
 
@@ -564,6 +748,7 @@ impl VideoEffectKind {
                 .chain(wheels.iter().map(|wheel| wheel.lightness))
                 .collect(),
             Self::Curves { curves } => curves.iter().flatten().copied().collect(),
+            _ => self.library_values(),
         }
     }
 
@@ -663,6 +848,7 @@ impl VideoEffectKind {
                 curves: [0, 1, 2, 3]
                     .map(|curve| [0, 1, 2, 3, 4].map(|point| values[curve * 5 + point])),
             },
+            _ => self.library_with_values(values)?,
         })
     }
 }

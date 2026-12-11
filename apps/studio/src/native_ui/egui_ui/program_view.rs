@@ -144,8 +144,9 @@ impl Studio {
 }
 
 impl Studio {
-    /// While the Colour panel's eyedropper is armed: a crosshair over the
-    /// picture, and a click there sets the HSL Secondary key colour.
+    /// While an eyedropper is armed: a crosshair over the picture, and a
+    /// click there sets the HSL Secondary key colour, or the Colour Mask's
+    /// the eyedropper was armed for.
     fn pick_colour(&self, response: &egui::Response, shown: Rect) {
         let Some(at) = response.hover_pos().filter(|at| shown.contains(*at)) else {
             return;
@@ -164,10 +165,19 @@ impl Studio {
             .pixels()
             .and_then(|image| crate::native_ui::colour_ui::key_at(image, uv))
         {
-            self.ui.invoke_command_invoked(
-                format!("colour.set.secondary.0={hue:.1},1={saturation:.3},2={lightness:.3}")
-                    .into(),
-            );
+            if let Some(index) = self.ui.colour_pick_effect() {
+                if let Err(error) =
+                    self.runtime
+                        .set_effect_key(&self.ui, index, [hue, saturation, lightness])
+                {
+                    self.ui.set_feedback(error.into());
+                }
+            } else {
+                self.ui.invoke_command_invoked(
+                    format!("colour.set.secondary.0={hue:.1},1={saturation:.3},2={lightness:.3}")
+                        .into(),
+                );
+            }
         }
     }
 }

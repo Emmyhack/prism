@@ -83,6 +83,7 @@ const fn shape(interpolation: KeyframeInterpolation) -> GainShape {
         KeyframeInterpolation::EaseIn => GainShape::EaseIn,
         KeyframeInterpolation::EaseOut => GainShape::EaseOut,
         KeyframeInterpolation::EaseInOut => GainShape::EaseInOut,
+        KeyframeInterpolation::Bezier(ease) => GainShape::Bezier(ease.thousandths()),
     }
 }
 

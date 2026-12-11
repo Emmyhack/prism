@@ -1414,6 +1414,7 @@ mod sound_ui;
 mod source_bounds;
 mod source_match;
 mod source_playback;
+mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
 
@@ -1454,6 +1455,8 @@ mod journey_more_tests;
 mod journey_social_tests;
 #[cfg(test)]
 mod journey_tests;
+#[cfg(test)]
+mod keyframe_graph_tests;
 #[cfg(test)]
 mod link_edit_tests;
 #[cfg(test)]

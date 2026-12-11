@@ -19,12 +19,13 @@ const VIDEO_KEYFRAMES: [[(&str, &str); 3]; 2] = [
         ("opacity", "Opacity"),
     ],
 ];
-const EASINGS: [(&str, &str); 5] = [
+const EASINGS: [(&str, &str); 6] = [
     ("linear", "Linear"),
     ("hold", "Hold"),
     ("easeIn", "Ease In"),
     ("easeOut", "Ease Out"),
     ("easeInOut", "Ease In/Out"),
+    ("bezier", "Custom"),
 ];
 
 /// An indented block, as the old `padding-left: 38px` layouts.

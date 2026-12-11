@@ -40,6 +40,55 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         }
         VideoEffectKind::Curves { .. } => "Master and red, green, blue tone curves",
         VideoEffectKind::Lut { .. } => "A look from a .cube or .3dl file",
+        VideoEffectKind::Invert { .. } => "Inverts the colours, like a negative",
+        VideoEffectKind::Posterize { .. } => "Reduces each colour to a few flat levels",
+        VideoEffectKind::Mosaic { .. } => "Large blocks of colour, to hide faces or plates",
+        VideoEffectKind::DirectionalBlur { .. } => "Blurs along one direction, like fast motion",
+        VideoEffectKind::Tint { .. } => "Maps dark and light tones to two colours",
+        VideoEffectKind::Flip { .. } => "Mirrors the picture left to right or top to bottom",
+        VideoEffectKind::Crop { .. } => "Hides the edges; the tracks beneath show there",
+        VideoEffectKind::FindEdges => "Draws the picture's edges as lines",
+        VideoEffectKind::Emboss => "Grey relief, as if pressed into metal",
+        VideoEffectKind::LensDistortion { .. } => "Bends the picture like a wide or long lens",
+        VideoEffectKind::Gamma { .. } => "Brightens or darkens the midtones",
+        VideoEffectKind::CornerPin { .. } => "Moves the four corners onto a screen or sign",
+        VideoEffectKind::Vibrance { .. } => "Saturates muted colours more than vivid ones",
+        VideoEffectKind::ChromaticAberration { .. } => "Splits red and blue apart at the edges",
+        VideoEffectKind::RefineEdge { .. } => {
+            "Chokes, softens or hardens the edge of the masks and keys above it"
+        }
+        VideoEffectKind::LumaMask { .. } => {
+            "Shows the clip only where its brightness is in a range"
+        }
+        VideoEffectKind::ColourMask { .. } => "Shows the clip only where its colour is near a key",
+    }
+}
+
+/// The family an effect belongs to, as editors group them; searchable.
+pub(super) const fn group(kind: &VideoEffectKind) -> &'static str {
+    match kind {
+        VideoEffectKind::GaussianBlur { .. }
+        | VideoEffectKind::Sharpen { .. }
+        | VideoEffectKind::DirectionalBlur { .. }
+        | VideoEffectKind::AntiFlicker { .. } => "Blur & Sharpen",
+        VideoEffectKind::LensDistortion { .. }
+        | VideoEffectKind::CornerPin { .. }
+        | VideoEffectKind::Flip { .. }
+        | VideoEffectKind::Crop { .. } => "Distort & Transform",
+        VideoEffectKind::Invert { .. }
+        | VideoEffectKind::Posterize { .. }
+        | VideoEffectKind::Mosaic { .. }
+        | VideoEffectKind::FindEdges
+        | VideoEffectKind::Emboss
+        | VideoEffectKind::ChromaticAberration { .. }
+        | VideoEffectKind::Vignette { .. }
+        | VideoEffectKind::ShapedVignette { .. } => "Stylize",
+        VideoEffectKind::Mask { .. }
+        | VideoEffectKind::PathMask { .. }
+        | VideoEffectKind::RefineEdge { .. }
+        | VideoEffectKind::LumaMask { .. }
+        | VideoEffectKind::ColourMask { .. } => "Masks",
+        _ => "Colour",
     }
 }
 
@@ -59,7 +108,8 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
         .iter()
         .enumerate()
         .filter(|(_, kind)| {
-            effect_search_matches(query, "Video Effects", kind.name(), detail(kind))
+            let category = format!("Video Effects {}", group(kind));
+            effect_search_matches(query, &category, kind.name(), detail(kind))
         })
         .map(|(index, kind)| EffectCatalogItem {
             index: i32::try_from(index).unwrap_or(-1),
@@ -177,6 +227,71 @@ pub(super) fn ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
                 [0, 25, 50, 75, 100].map(|input| (format!("{name} {input}%"), 0.0, 1.0))
             })
             .collect(),
+        _ => library_ranges(kind),
+    }
+}
+
+/// The settings of the effects added to widen the library.
+fn library_ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
+    match kind {
+        VideoEffectKind::Invert { .. } => labelled(&[("Amount", 0.0, 1.0)]),
+        VideoEffectKind::Posterize { .. } => labelled(&[("Levels", 2.0, 32.0)]),
+        VideoEffectKind::Mosaic { .. } => labelled(&[("Block size", 2.0, 200.0)]),
+        VideoEffectKind::DirectionalBlur { .. } => {
+            labelled(&[("Direction", 0.0, 360.0), ("Length", 0.0, 100.0)])
+        }
+        VideoEffectKind::Tint { .. } => labelled(&[
+            ("Black red", 0.0, 1.0),
+            ("Black green", 0.0, 1.0),
+            ("Black blue", 0.0, 1.0),
+            ("White red", 0.0, 1.0),
+            ("White green", 0.0, 1.0),
+            ("White blue", 0.0, 1.0),
+            ("Amount", 0.0, 1.0),
+        ]),
+        VideoEffectKind::Flip { .. } => {
+            labelled(&[("Horizontal", 0.0, 1.0), ("Vertical", 0.0, 1.0)])
+        }
+        VideoEffectKind::Crop { .. } => labelled(&[
+            ("Left", 0.0, 1.0),
+            ("Top", 0.0, 1.0),
+            ("Right", 0.0, 1.0),
+            ("Bottom", 0.0, 1.0),
+        ]),
+        VideoEffectKind::LensDistortion { .. } => labelled(&[("Curvature", -1.0, 1.0)]),
+        VideoEffectKind::Gamma { .. } => labelled(&[("Gamma", 0.1, 10.0)]),
+        VideoEffectKind::CornerPin { .. } => labelled(&[
+            ("Top left X", -1.0, 2.0),
+            ("Top left Y", -1.0, 2.0),
+            ("Top right X", -1.0, 2.0),
+            ("Top right Y", -1.0, 2.0),
+            ("Bottom left X", -1.0, 2.0),
+            ("Bottom left Y", -1.0, 2.0),
+            ("Bottom right X", -1.0, 2.0),
+            ("Bottom right Y", -1.0, 2.0),
+        ]),
+        VideoEffectKind::Vibrance { .. } => labelled(&[("Amount", -2.0, 2.0)]),
+        VideoEffectKind::ChromaticAberration { .. } => labelled(&[("Amount", 0.0, 50.0)]),
+        VideoEffectKind::RefineEdge { .. } => labelled(&[
+            ("Choke", -20.0, 20.0),
+            ("Soften", 0.0, 30.0),
+            ("Contrast", 0.0, 1.0),
+        ]),
+        VideoEffectKind::LumaMask { .. } => labelled(&[
+            ("Low", 0.0, 1.0),
+            ("High", 0.0, 1.0),
+            ("Softness", 0.0, 1.0),
+            ("Invert", 0.0, 1.0),
+        ]),
+        VideoEffectKind::ColourMask { .. } => labelled(&[
+            ("Key hue", 0.0, 360.0),
+            ("Key saturation", 0.0, 1.0),
+            ("Key lightness", 0.0, 1.0),
+            ("Range", 0.01, 1.0),
+            ("Softness", 0.0, 1.0),
+            ("Invert", 0.0, 1.0),
+        ]),
+        _ => Vec::new(),
     }
 }
 
@@ -544,6 +659,35 @@ impl NativeExportRuntime {
         Ok(())
     }
 
+    /// Sets Colour Mask `index`'s key on the selected clip to a colour
+    /// picked from the Program picture, as one undoable step.
+    pub(super) fn set_effect_key(
+        &self,
+        ui: &PrismStudio,
+        index: usize,
+        [hue, saturation, lightness]: [f32; 3],
+    ) -> Result<(), String> {
+        let command = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = first_sequence(project)?;
+            let clip = selection::clip_at(project, ui.get_selected_clip_index())
+                .filter(|clip| is_video(project, sequence_id, *clip))
+                .ok_or("Select a video clip first")?;
+            let mut effects = project.clip_effects(clip.clip_id).to_vec();
+            let effect = effects
+                .get_mut(index)
+                .filter(|effect| matches!(effect.kind, VideoEffectKind::ColourMask { .. }))
+                .ok_or("That Colour Mask is no longer on the clip")?;
+            effect.kind =
+                with_settings(&effect.kind, &[(0, hue), (1, saturation), (2, lightness)])?;
+            set(sequence_id, clip, effects)
+        };
+        let result = self.commit(ui, command, "Pick key colour");
+        self.update_inspector(ui);
+        result
+    }
+
     /// Changes setting `setting` of effect `index` on the selected clip.
     pub(super) fn edit_effect(
         &self,
@@ -606,20 +750,22 @@ mod tests {
                 .map(|item| item.name.to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names("BLUR"), ["Gaussian Blur"]);
         assert_eq!(
-            names("colour"),
+            names("BLUR"),
             [
-                "Basic Colour",
-                "Black & White",
-                "Colour Wheels",
-                "Hue/Saturation",
-                "HSL Secondary",
-                "Colour Match"
+                "Gaussian Blur",
+                "Sharpen",
+                "Anti-flicker",
+                "Directional Blur"
             ]
         );
+        assert_eq!(
+            names("distort"),
+            ["Flip", "Crop", "Lens Distortion", "Corner Pin"]
+        );
+        assert_eq!(names("stylize mosaic"), ["Mosaic"]);
         assert_eq!(names("curve"), ["Curves"]);
-        assert_eq!(names("picture BLUR video"), ["Gaussian Blur"]);
+        assert_eq!(names("softens picture BLUR video"), ["Gaussian Blur"]);
         assert_eq!(names("compressor AUDIO"), ["Compressor"]);
         assert!(effect_search_matches(
             "out audio fade",

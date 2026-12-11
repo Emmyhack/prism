@@ -158,6 +158,20 @@ impl NativeExportRuntime {
             }
             ui.set_title_start(timing_text(title.start));
             ui.set_title_duration(timing_text(title.duration));
+            let style = project
+                .as_ref()
+                .map(|project| project.title_style(title.id))
+                .unwrap_or_default();
+            ui.set_title_style_draft(style);
+            ui.set_title_shadow_color(format_title_color(style.shadow.map_or(
+                prism_project::RgbaColor {
+                    red: 0.0,
+                    green: 0.0,
+                    blue: 0.0,
+                    alpha: 0.75,
+                },
+                |shadow| shadow.color,
+            )));
         } else {
             ui.set_selected_title_index(-1);
         }
@@ -221,9 +235,23 @@ impl NativeExportRuntime {
         if !title.is_valid() {
             return Err("Title text, timing, typography, or colors are invalid".to_owned());
         }
-        self.commit(
+        let mut style = ui.title_style_draft();
+        if let Some(shadow) = &mut style.shadow {
+            shadow.color = parse_title_color(&ui.title_shadow_color())?;
+        }
+        if !style.is_valid() {
+            return Err("Title spacing, offset, or shadow is out of range".to_owned());
+        }
+        self.commit_commands(
             ui,
-            Command::UpdateTitle { sequence_id, title },
+            vec![
+                Command::UpdateTitle { sequence_id, title },
+                Command::SetTitleStyle {
+                    sequence_id,
+                    title_id: id,
+                    style,
+                },
+            ],
             "Update title",
         )?;
         self.update_title_inspector(ui);

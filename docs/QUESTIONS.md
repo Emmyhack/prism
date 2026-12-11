@@ -1507,6 +1507,49 @@ Resolved 2026-12-09, as the second part of step 10:
   mode, removing or adding a shape) stores the points and shapes together
   as one undo step.
 
+### Masks, step 12: refining edges, luma and colour masks, following a track
+
+Resolved 2026-12-11; the user asked for object tracking, refine-edge
+workflows and HSL/luminance mask integration:
+
+- **Refine Edge.** A Masks effect that tidies the transparent edge the
+  masks and keys above it in the stack leave: Choke (-20 to 20 sequence
+  pixels; positive shrinks the edge one pixel a pass, negative spreads it),
+  Soften (0 to 30 pixels of blur on the edge) and Contrast (0 to 1, which
+  steepens a soft edge about half coverage). It works on the clip's alpha
+  only, so it refines any mask, path mask or key above it, and a neutral
+  setting adds no filters.
+- **Luma Mask.** Keeps the clip only where its brightness is from Low to
+  High (0 to 1), fading over Softness either side; Invert keeps everything
+  else, and values between mix the two, as Mask's Invert does.
+- **Colour Mask.** HSL Secondary's selection as a mask: the clip shows only
+  near the key colour (hue, saturation, lightness, range and softness, as
+  HSL Secondary's key). Its Effect Controls row has "Pick from Program",
+  which arms the Program monitor's eyedropper for that effect, so the next
+  click on the picture sets its key colour in one undoable step.
+- **They combine.** Each of the three multiplies the clip's existing alpha
+  (Refine Edge replaces it with the refined one), so they stack with Mask
+  and Path Mask in either order: a luma mask limited to a shape is a Mask
+  followed by a Luma Mask.
+- **Following a tracked mask.** Motion in Effect Controls has "Follow Mask
+  Below": the selected clip gets position keyframes that move it with the
+  tracked mask on the nearest overlapping clip on a lower video track (the
+  mask must have keyframes, such as Track Forward leaves). It keeps where
+  the clip sits relative to the object at the playhead (or at the first
+  tracked frame when the playhead is outside the track), keys every
+  tracked time while the clip is on screen, replaces its position
+  keyframes in that span, and is one undoable step. A label, sticker or
+  blurred copy stays on the subject this way.
+- **Stored and scriptable.** The three effects are stored like the other
+  effects (`refine_edge`, `luma_mask`, `colour_mask`; no schema change) and
+  are `refineEdge`, `lumaMask` and `colourMask` in the protocol and SDKs.
+- Tested: the filters each effect compiles to; real exports where a 20
+  pixel choke moves a hard mask's edge in and a -20 choke moves it out, a
+  luma mask clears dark blue (and keeps it inverted) and a blue colour mask
+  keeps blue (and clears it inverted); Follow Mask keyframes a clip half
+  the frame to the right as the mask beneath moves, refuses a clip with no
+  tracked mask beneath, and replaces its own keyframes when run again.
+
 ## Sound panel
 
 Resolved 2026-12-09 under the standing instruction to work through the
@@ -2261,3 +2304,95 @@ asked for work to continue without choosing:
 - **Tested** in the offscreen workspace journey: L, L reaches 2× and moves
   the playhead forward; two more presses reach 8×
   and a fifth is refused; J turns round; J again plays backward at 2×.
+
+## Effect library
+
+Resolved 2026-12-11; the user asked for a broader effect library:
+
+- **Fourteen more video effects**, grouped in the Effects browser as
+  editors group them (Blur & Sharpen, Distort & Transform, Stylize, Masks,
+  Colour) so a search for a group finds its members: Invert, Posterize,
+  Mosaic, Directional Blur, Tint, Flip, Crop, Find Edges, Emboss, Lens
+  Distortion, Gamma Correction, Corner Pin, Vibrance and Chromatic
+  Aberration. With the three mask effects of "Masks, step 12" the browser
+  lists 32.
+- **One renderer.** Each compiles to FFmpeg filters shared by preview,
+  playback and export, scaled by the picture's pixel scale where a setting
+  is in pixels. Crop and Corner Pin leave transparency where the picture
+  was, so the tracks beneath show through.
+- **Settings and keyframes as before.** Every setting has a range, shows in
+  Effect Controls, can be keyframed and is stored in the existing effect
+  table (no schema change).
+- Tested: every effect round-trips through storage and the protocol with
+  its defaults; a real export of a moving test pattern where each effect
+  changes the frame (the smallest change, Posterize, is still clear).
+
+## Keyframe graphs
+
+Resolved 2026-12-11; the user asked for bezier and velocity graphs and
+property filtering in Effect Controls:
+
+- **Custom eases.** A keyframe's outgoing ease can be a bezier curve with
+  two handles, each 0 to 1 of the segment's time and value change and kept
+  to thousandths. Playback, export and audio gain evaluate it the same way.
+  It is stored beside the keyframe (schema v39); older projects keep their
+  built-in eases, and an older Prism reading a newer project sees Ease In
+  and Out.
+- **The Graph section.** Under the keyframes in Effect Controls: the chosen
+  property's value across the clip with its keyframes (a click picks one),
+  its velocity, and an ease editor whose two handles drag. Releasing a
+  handle saves the ease as one undoable step; the ease list offers
+  "Custom".
+- **Filtering.** A filter field narrows the effect stack to settings whose
+  effect or name contains the words typed, and "Animated only" to settings
+  with keyframes.
+- **Scriptable.** `{"bezier": {"outX", "outY", "inX", "inY"}}` wherever an
+  interpolation is taken (`docs/SCRIPTING_API.md`).
+- Tested: the curve's ends and shape; storage round trips and the v38
+  migration; the protocol; the offscreen workspace, where dragging the
+  outgoing handle gives the first opacity keyframe a custom ease in one
+  undo step.
+
+## Title text styles and layers
+
+Resolved 2026-12-11; the user asked for full text-style controls, graphics
+layers, find and replace, and spell check in the Properties panel:
+
+- **Text Style.** A title's Properties gain Italic, All Caps and
+  Underline; Tracking (letter spacing, -0.2 to 1 em, shown in thousandths);
+  Leading (0.5 to 3 times the line height); an Offset from the usual place
+  (each -100% to 100% of the frame); and a drop Shadow with colour,
+  distance (0 to 200 px), angle and softness (0 to 50 px). Apply Title
+  saves text and style together as one undoable step. The style is stored
+  beside the title (schema v40) and removed with it.
+- **Drawn the same everywhere.** Preview, Program title editing and export
+  draw styled titles with one renderer: one coverage mask for the whole
+  title, the shadow (shifted and blurred) first, then any stroke, then the
+  fill. Preview at reduced resolution scales the shadow with the picture.
+- **Layers.** The Title section lists the sequence's titles, top of the
+  list drawing on top, with those at the playhead marked; a click chooses
+  one to edit.
+- **Find and Replace in Properties.** The Text panel's Replace All, here
+  too, across every title and caption as one undoable step, with Match
+  Case (on by default, as Replace All has always matched case).
+- **Spelling, on this computer.** Words in titles and captions are checked
+  against the system word list (`/usr/share/dict/words`) and your own
+  dictionary (`spelling-dictionary.txt` beside the recent projects list).
+  Plain forms count ("titles", "fading", "stopped", "cities"), as do
+  contractions; words in capitals are skipped as acronyms. Unknown words
+  are listed with where they are and "Add to Dictionary". Without a system
+  word list, spell check says it is unavailable rather than flag every
+  word. Nothing leaves the computer.
+- **Scriptable.** `setTitleStyle` (`docs/SCRIPTING_API.md`).
+- Tested: the renderer (each style moves or marks what it should, and an
+  export where a styled title's violet shadow appears and the plain one has
+  none); storage round trip and the v38 migration; the protocol and SDKs;
+  and the offscreen workspace, where a style applies with the text in one
+  step, an out-of-range style is refused, Add to Dictionary clears a word
+  and Replace All without matching case fixes a typo in one undoable step.
+- **Found on the way.** Compositing white over partly covered white could
+  round to just above 1 and be refused; the compositor now clamps rounding.
+  And each line used to be drawn whole (background, outline, letters)
+  before the next, so a lower line's background box dimmed the bottom of
+  the line above; every background is now drawn first. The title export
+  golden frame changed by those few pixels.

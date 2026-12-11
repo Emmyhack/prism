@@ -768,9 +768,11 @@ fn exports_command_applied_title_with_preview_equivalence() -> Result<(), Box<dy
     let decoder = FfmpegReferenceDecoder::new(&ffmpeg);
     let timeline_time = RationalTime::new(1, 4)?;
     let exported = decoder.decode_video_frame_rgba(&output, 0, timeline_time, 320, 180)?;
+    // Every line's background is drawn before any text, so the second
+    // line's box no longer dims the bottom of the first line's letters.
     assert_eq!(
         exported.sha256(),
-        "65187dda0079bc1108a37c390d822f99ab6a532153c3021b449a586dd3b3e4c3"
+        "467569f11157afbdc779cd9c6b4a12dcfbf716c3625b03774b0ec8bb2425da0d"
     );
 
     let source_time = RationalTime::new(7, 20)?;

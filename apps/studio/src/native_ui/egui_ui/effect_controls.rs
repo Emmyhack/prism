@@ -138,6 +138,7 @@ impl Studio {
         self.clip_timing(ui, !locked);
         self.time_remap_section(ui, !locked);
         self.clip_keyframes(ui, !locked);
+        self.keyframe_graph(ui, !locked);
         self.clip_edits(ui, !locked);
         self.linked_av(ui);
         self.precision_edits(ui, !locked);
@@ -205,6 +206,26 @@ impl Studio {
                     enabled,
                     APPLY
                 );
+            });
+            row(ui, "Follow", |ui| {
+                let follow = Action::new("Follow Mask Below")
+                    .quiet()
+                    .enabled(enabled)
+                    .height(24.0)
+                    .show(ui, &self.icons)
+                    .on_hover_text(
+                        "Move this clip with the tracked mask on the clip beneath it, keeping \
+                         where it sits now",
+                    );
+                #[cfg(test)]
+                {
+                    self.probe.borrow_mut().follow_mask = Some(follow.rect);
+                }
+                if follow.clicked()
+                    && let Err(error) = self.runtime.follow_mask(&self.ui)
+                {
+                    self.ui.set_feedback(error.into());
+                }
             });
         }
         self.opacity_and_crop(ui, enabled);
@@ -420,9 +441,83 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
-        for (index, effect) in effects.iter().enumerate() {
-            self.effect_row(ui, index, count, &effect, enabled);
+        if count > 0 {
+            self.property_filter_row(ui);
         }
+        let keyed = self.keyed_settings();
+        let filter = self.ui.property_filter();
+        let animated_only = self.ui.animated_only();
+        for (index, effect) in effects.iter().enumerate() {
+            let shown: Vec<usize> = (0..effect.params.row_count())
+                .filter(|&setting| {
+                    let label = effect
+                        .params
+                        .row_data(setting)
+                        .map(|param| param.label.to_string())
+                        .unwrap_or_default();
+                    setting_shown(
+                        &filter,
+                        &effect.name,
+                        &label,
+                        keyed.contains(&(index, setting)),
+                        animated_only,
+                    )
+                })
+                .collect();
+            let filtering = animated_only || !filter.trim().is_empty();
+            if filtering && shown.is_empty() {
+                continue;
+            }
+            self.effect_row(ui, index, count, &effect, enabled, &shown);
+        }
+    }
+
+    /// Effect Controls' filter: words a setting must match, and whether to
+    /// show only settings with keyframes.
+    fn property_filter_row(&self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let mut filter = self.ui.property_filter();
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut filter)
+                    .hint_text("Filter settings")
+                    .desired_width(ui.available_width() - 120.0),
+            );
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().property_filter = Some(field.rect);
+            }
+            if field.changed() {
+                self.ui.set_property_filter(filter);
+            }
+            let mut animated = self.ui.animated_only();
+            if ui
+                .checkbox(&mut animated, "Animated only")
+                .on_hover_text("Show only settings that have keyframes")
+                .changed()
+            {
+                self.ui.set_animated_only(animated);
+            }
+        });
+    }
+
+    /// The (effect, setting) pairs of the selected clip that have keyframes.
+    fn keyed_settings(&self) -> Vec<(usize, usize)> {
+        let index = self.ui.get_selected_clip_index();
+        usize::try_from(index)
+            .ok()
+            .and_then(|row| self.ui.get_timeline_clips().row_data(row))
+            .map(|item| {
+                item.keyframes
+                    .iter()
+                    .filter_map(|key| match key.keyframe.property {
+                        prism_project::AnimatedProperty::Effect { effect, setting } => {
+                            Some((usize::from(effect), usize::from(setting)))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// One effect: its header row, then its settings when open.
@@ -433,6 +528,7 @@ impl Studio {
         count: usize,
         effect: &crate::native_ui::EffectItem,
         enabled: bool,
+        shown: &[usize],
     ) {
         let (header, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
@@ -483,7 +579,12 @@ impl Studio {
             ui.ctx().data_mut(|data| data.insert_temp(open_id, !open));
         }
         if open {
-            for (setting, param) in effect.params.iter().enumerate() {
+            for (setting, param) in effect
+                .params
+                .iter()
+                .enumerate()
+                .filter(|(setting, _)| shown.contains(setting))
+            {
                 row(ui, &param.label, |ui| {
                     let edit = value_field(
                         ui,
@@ -501,7 +602,33 @@ impl Studio {
                     }
                 });
             }
+            if effect.name.as_str() == "Colour Mask" {
+                self.colour_mask_pick(ui, index, enabled);
+            }
         }
+    }
+
+    /// Arms the eyedropper for a Colour Mask: the next click on the Program
+    /// picture sets its key colour.
+    fn colour_mask_pick(&self, ui: &mut Ui, index: usize, enabled: bool) {
+        let picking = self.ui.colour_picking() && self.ui.colour_pick_effect() == Some(index);
+        row(ui, "Key colour", |ui| {
+            let response = Action::new(if picking {
+                "Click Program…"
+            } else {
+                "Pick from Program"
+            })
+            .quiet()
+            .active(picking)
+            .enabled(enabled && self.ui.get_has_program_frame())
+            .height(24.0)
+            .show(ui, &self.icons)
+            .on_hover_text("Set the key colour from a point on the Program picture");
+            if response.clicked() {
+                self.ui.set_colour_pick_effect((!picking).then_some(index));
+                self.ui.set_colour_picking(!picking);
+            }
+        });
     }
 
     /// The bypass, order, reset and remove buttons in an effect's header.
@@ -570,5 +697,45 @@ impl Studio {
             command = Some("remove");
         }
         command
+    }
+}
+
+/// Whether a setting shows under Effect Controls' filter: every word of
+/// `filter` is in its effect's name or its label, and, with `animated_only`,
+/// it has keyframes.
+pub(super) fn setting_shown(
+    filter: &str,
+    effect: &str,
+    label: &str,
+    animated: bool,
+    animated_only: bool,
+) -> bool {
+    if animated_only && !animated {
+        return false;
+    }
+    let searchable = format!("{effect} {label}").to_lowercase();
+    filter
+        .split_whitespace()
+        .all(|word| searchable.contains(&word.to_lowercase()))
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::setting_shown;
+
+    #[test]
+    fn the_filter_matches_words_and_keyframes() {
+        assert!(setting_shown("", "Crop", "Left", false, false));
+        assert!(setting_shown("crop LEFT", "Crop", "Left", false, false));
+        assert!(!setting_shown("crop top", "Crop", "Left", false, false));
+        assert!(setting_shown(
+            "blur",
+            "Gaussian Blur",
+            "Radius",
+            false,
+            false
+        ));
+        assert!(!setting_shown("", "Crop", "Left", false, true));
+        assert!(setting_shown("", "Crop", "Left", true, true));
     }
 }

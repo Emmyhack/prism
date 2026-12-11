@@ -40,7 +40,9 @@ impl Studio {
                 None => {}
             }
         }
+        self.title_layers(ui);
         if selected < 0 {
+            self.text_tools(ui);
             return;
         }
         if section(ui, &self.icons, "Text", &Open::Local(true), true, None).0 {
@@ -73,7 +75,9 @@ impl Studio {
                 |choice| self.ui.set_title_alignment(choice.into()),
             );
         }
+        self.title_style_controls(ui);
         self.title_appearance(ui);
+        self.text_tools(ui);
     }
 
     fn title_text_editor(&self, ui: &mut Ui, index: i32) {

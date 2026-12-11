@@ -399,7 +399,7 @@ fn program_playback_decodes_at_each_selected_resolution() -> Result<(), Box<dyn 
         .ok_or("missing playback target")?;
         #[allow(clippy::cast_precision_loss)]
         let factor = 1.0 / divisor as f32;
-        assert!((target.titles[0].font_size - 24.0 * factor).abs() < f32::EPSILON);
+        assert!((target.titles[0].0.font_size - 24.0 * factor).abs() < f32::EPSILON);
         assert!((target.static_transform.position_x - 24.0 * factor).abs() < f32::EPSILON);
         let look = target.static_look();
         worker.request_playback(

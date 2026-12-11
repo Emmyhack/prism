@@ -9,7 +9,7 @@
 use crate::CpuFrame;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use prism_compositor::{BlendMode, Rgba, composite_over};
-use prism_project::{RgbaColor, Title, TitleAlignment, TitleFontWeight};
+use prism_project::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStyle};
 use prism_timeline::RationalTime;
 use thiserror::Error;
 
@@ -49,12 +49,34 @@ pub fn render_titles(
     titles: &[Title],
     time: RationalTime,
 ) -> Result<(), TitleRenderError> {
+    let plain: Vec<(&Title, TitleStyle)> = titles
+        .iter()
+        .map(|title| (title, TitleStyle::DEFAULT))
+        .collect();
+    render_styled_titles(frame, &plain, time)
+}
+
+/// Renders titles active at `time`, each with its style (`TitleStyle`):
+/// italic, capitals, underline, letter and line spacing, a drop shadow and
+/// an offset from the usual place. [`render_titles`] is this with every
+/// style the default.
+///
+/// # Errors
+///
+/// As [`render_titles`], and [`TitleRenderError::InvalidInput`] for a style
+/// out of range.
+pub fn render_styled_titles(
+    frame: &mut CpuFrame,
+    titles: &[(&Title, TitleStyle)],
+    time: RationalTime,
+) -> Result<(), TitleRenderError> {
     if frame.width == 0 || frame.height == 0 || !time.is_non_negative() {
         return Err(TitleRenderError::InvalidInput);
     }
-    for title in titles {
+    for &(title, style) in titles {
         let maximum_dimension = frame.width.max(frame.height) as f32;
         if !title.is_valid()
+            || !style.is_valid()
             || title.font_size > maximum_dimension * 2.0
             || title
                 .stroke
@@ -67,7 +89,7 @@ pub fn render_titles(
             .checked_add(title.duration)
             .map_err(|_| TitleRenderError::InvalidTiming)?;
         if time >= title.start && time < end {
-            render_title(frame, title)?;
+            render_title(frame, title, &style)?;
         }
     }
     Ok(())
@@ -86,6 +108,25 @@ pub fn render_titles_rgba8(
     width: u32,
     height: u32,
     titles: &[Title],
+    time: RationalTime,
+) -> Result<(), TitleRenderError> {
+    let plain: Vec<(&Title, TitleStyle)> = titles
+        .iter()
+        .map(|title| (title, TitleStyle::DEFAULT))
+        .collect();
+    render_styled_titles_rgba8(rgba, width, height, &plain, time)
+}
+
+/// [`render_titles_rgba8`] with each title's style.
+///
+/// # Errors
+///
+/// As [`render_titles_rgba8`].
+pub fn render_styled_titles_rgba8(
+    rgba: &mut [u8],
+    width: u32,
+    height: u32,
+    titles: &[(&Title, TitleStyle)],
     time: RationalTime,
 ) -> Result<(), TitleRenderError> {
     let width = usize::try_from(width).map_err(|_| TitleRenderError::InvalidInput)?;
@@ -107,7 +148,7 @@ pub fn render_titles_rgba8(
         .collect();
     let mut frame =
         CpuFrame::new(width, height, pixels).map_err(|_| TitleRenderError::InvalidInput)?;
-    render_titles(&mut frame, titles, time)?;
+    render_styled_titles(&mut frame, titles, time)?;
     for (destination, pixel) in rgba.chunks_exact_mut(4).zip(frame.pixels.iter()) {
         destination[0] = normalized_u8(pixel.red);
         destination[1] = normalized_u8(pixel.green);
@@ -121,7 +162,26 @@ fn normalized_u8(value: f32) -> u8 {
     (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-fn render_title(frame: &mut CpuFrame, title: &Title) -> Result<(), TitleRenderError> {
+/// Where one line of a title goes and how its letters are spaced.
+struct LineLayout {
+    left: f32,
+    top: f32,
+    line_height: f32,
+    tracking: f32,
+    italic: bool,
+}
+
+/// How far italic letters lean: this much across per pixel up.
+const ITALIC_SLANT: f32 = 0.2;
+/// The underline's thickness and its depth below the baseline, in ems.
+const UNDERLINE_THICKNESS_EM: f32 = 0.06;
+const UNDERLINE_DEPTH_EM: f32 = 0.12;
+
+fn render_title(
+    frame: &mut CpuFrame,
+    title: &Title,
+    style: &TitleStyle,
+) -> Result<(), TitleRenderError> {
     let bytes = match title.font_weight {
         TitleFontWeight::Regular => REGULAR_FONT,
         TitleFontWeight::Bold => BOLD_FONT,
@@ -129,19 +189,27 @@ fn render_title(frame: &mut CpuFrame, title: &Title) -> Result<(), TitleRenderEr
     let font = FontRef::try_from_slice(bytes).map_err(|_| TitleRenderError::InvalidFallbackFont)?;
     let scale = PxScale::from(title.font_size);
     let scaled = font.as_scaled(scale);
-    let line_height = scaled.height() + scaled.line_gap();
+    let line_height = (scaled.height() + scaled.line_gap()) * style.leading;
     if !line_height.is_finite() || line_height <= 0.0 {
         return Err(TitleRenderError::InvalidInput);
     }
-    let lines = title.text.split('\n').collect::<Vec<_>>();
+    let text = style.shown_text(&title.text);
+    let lines = text.split('\n').collect::<Vec<_>>();
     let total_height = line_height * lines.len() as f32;
-    let safe_left = frame.width as f32 * SAFE_INSET;
-    let safe_right = frame.width as f32 * (1.0 - SAFE_INSET);
-    let safe_bottom = frame.height as f32 * (1.0 - SAFE_INSET);
+    let shift_x = style.offset[0] * frame.width as f32;
+    let shift_y = style.offset[1] * frame.height as f32;
+    let safe_left = frame.width as f32 * SAFE_INSET + shift_x;
+    let safe_right = frame.width as f32 * (1.0 - SAFE_INSET) + shift_x;
+    let safe_bottom = frame.height as f32 * (1.0 - SAFE_INSET) + shift_y;
     let top = safe_bottom - total_height;
-
+    let tracking = style.tracking * title.font_size;
+    let pixel_count = frame
+        .width
+        .checked_mul(frame.height)
+        .ok_or(TitleRenderError::InvalidInput)?;
+    let mut fill = vec![0.0_f32; pixel_count];
     for (line_index, line) in lines.iter().enumerate() {
-        let width = line_advance(&scaled, line);
+        let width = line_advance(&scaled, line, tracking);
         let left = match title.alignment {
             TitleAlignment::Left => safe_left,
             TitleAlignment::Center => (safe_left + safe_right - width) * 0.5,
@@ -159,27 +227,42 @@ fn render_title(frame: &mut CpuFrame, title: &Title) -> Result<(), TitleRenderEr
                 color,
             );
         }
-        rasterize_line(
-            frame,
-            &font,
-            scale,
-            line,
+        let layout = LineLayout {
             left,
-            line_top,
+            top: line_top,
             line_height,
-            title,
-        )?;
+            tracking,
+            italic: style.italic,
+        };
+        let baseline = rasterize_line(&mut fill, frame.width, &font, scale, line, &layout);
+        if style.underline && width > 0.0 {
+            let depth = baseline + title.font_size * UNDERLINE_DEPTH_EM;
+            let thickness = (title.font_size * UNDERLINE_THICKNESS_EM).max(1.0);
+            mark_rectangle(
+                &mut fill,
+                frame.width,
+                [left, depth, left + width, depth + thickness],
+            );
+        }
     }
-    Ok(())
+    if let Some(shadow) = style.shadow {
+        let mask = crate::title_shadow::shadow_mask(&fill, frame.width, frame.height, &shadow);
+        composite_mask(frame, &mask, shadow.color)?;
+    }
+    if let Some(stroke) = title.stroke {
+        let stroke_mask = dilate_mask(&fill, frame.width, frame.height, stroke.width);
+        composite_mask(frame, &stroke_mask, stroke.color)?;
+    }
+    composite_mask(frame, &fill, title.fill)
 }
 
-fn line_advance<F: Font>(font: &ab_glyph::PxScaleFont<&F>, line: &str) -> f32 {
+fn line_advance<F: Font>(font: &ab_glyph::PxScaleFont<&F>, line: &str, tracking: f32) -> f32 {
     let mut width = 0.0;
     let mut previous = None;
     for character in line.chars() {
         let glyph = font.glyph_id(character);
         if let Some(prior) = previous {
-            width += font.kern(prior, glyph);
+            width += font.kern(prior, glyph) + tracking;
         }
         width += font.h_advance(glyph);
         previous = Some(glyph);
@@ -187,56 +270,67 @@ fn line_advance<F: Font>(font: &ab_glyph::PxScaleFont<&F>, line: &str) -> f32 {
     width
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Fully covers `[left, top, right, bottom]` in a mask `width` wide.
+fn mark_rectangle(mask: &mut [f32], width: usize, [left, top, right, bottom]: [f32; 4]) {
+    if width == 0 {
+        return;
+    }
+    let height = mask.len() / width;
+    let start_x = left.floor().max(0.0) as usize;
+    let start_y = top.floor().max(0.0) as usize;
+    let end_x = (right.ceil().max(0.0) as usize).min(width);
+    let end_y = (bottom.ceil().max(0.0) as usize).min(height);
+    for y in start_y..end_y {
+        for x in start_x..end_x {
+            mask[y * width + x] = 1.0;
+        }
+    }
+}
+
+/// Draws one line's letters into `mask` (`width` pixels across); returns
+/// the line's baseline.
 fn rasterize_line(
-    frame: &mut CpuFrame,
+    mask: &mut [f32],
+    width: usize,
     font: &FontRef<'_>,
     scale: PxScale,
     line: &str,
-    left: f32,
-    top: f32,
-    line_height: f32,
-    title: &Title,
-) -> Result<(), TitleRenderError> {
+    layout: &LineLayout,
+) -> f32 {
     let scaled = font.as_scaled(scale);
-    let baseline = top + scaled.ascent() + (line_height - scaled.height()) * 0.5;
-    let mut cursor = left;
+    let baseline = layout.top + scaled.ascent() + (layout.line_height - scaled.height()) * 0.5;
+    let height = if width == 0 { 0 } else { mask.len() / width };
+    let mut cursor = layout.left;
     let mut previous = None;
-    let pixel_count = frame
-        .width
-        .checked_mul(frame.height)
-        .ok_or(TitleRenderError::InvalidInput)?;
-    let mut fill = vec![0.0_f32; pixel_count];
     for character in line.chars() {
         let glyph_id = scaled.glyph_id(character);
         if let Some(prior) = previous {
-            cursor += scaled.kern(prior, glyph_id);
+            cursor += scaled.kern(prior, glyph_id) + layout.tracking;
         }
         let glyph = glyph_id.with_scale_and_position(scale, point(cursor, baseline));
         if let Some(outlined) = font.outline_glyph(glyph) {
             let bounds = outlined.px_bounds();
             outlined.draw(|x, y, coverage| {
-                let px = bounds.min.x as i64 + i64::from(x);
                 let py = bounds.min.y as i64 + i64::from(y);
-                if px >= 0 && py >= 0 {
-                    let (Ok(px), Ok(py)) = (usize::try_from(px), usize::try_from(py)) else {
-                        return;
-                    };
-                    if px < frame.width && py < frame.height {
-                        let index = py * frame.width + px;
-                        fill[index] = fill[index].max(coverage);
-                    }
+                let lean = if layout.italic {
+                    ((baseline - py as f32) * ITALIC_SLANT).round() as i64
+                } else {
+                    0
+                };
+                let px = bounds.min.x as i64 + i64::from(x) + lean;
+                let (Ok(px), Ok(py)) = (usize::try_from(px), usize::try_from(py)) else {
+                    return;
+                };
+                if px < width && py < height {
+                    let index = py * width + px;
+                    mask[index] = mask[index].max(coverage);
                 }
             });
         }
         cursor += scaled.h_advance(glyph_id);
         previous = Some(glyph_id);
     }
-    if let Some(stroke) = title.stroke {
-        let stroke_mask = dilate_mask(&fill, frame.width, frame.height, stroke.width);
-        composite_mask(frame, &stroke_mask, stroke.color)?;
-    }
-    composite_mask(frame, &fill, title.fill)
+    baseline
 }
 
 fn dilate_mask(mask: &[f32], width: usize, height: usize, radius: f32) -> Vec<f32> {
@@ -299,8 +393,10 @@ fn composite_mask(
         return Err(TitleRenderError::InvalidInput);
     }
     for (index, coverage) in mask.iter().copied().enumerate() {
+        // Overlaps (an underline through descenders, slanted neighbours)
+        // can add up past full coverage.
         if coverage > 0.0 {
-            let foreground = rgba(color, coverage);
+            let foreground = rgba(color, coverage.min(1.0));
             frame.pixels[index] =
                 composite_over(frame.pixels[index], foreground, BlendMode::Normal)
                     .map_err(|_| TitleRenderError::InvalidInput)?;
@@ -383,6 +479,79 @@ mod tests {
                 width * height
             ],
         )
+    }
+
+    /// The rows and columns a style's drawing covers: (top, bottom, left,
+    /// right) of every non-transparent pixel.
+    fn drawn_bounds(style: TitleStyle) -> Result<[usize; 4], Box<dyn std::error::Error>> {
+        let plain = Title {
+            stroke: None,
+            background: None,
+            ..title()
+        };
+        let mut frame = transparent_frame(320, 180)?;
+        render_styled_titles(
+            &mut frame,
+            &[(&plain, style)],
+            RationalTime::from_integer(2),
+        )?;
+        let mut bounds = [usize::MAX, 0, usize::MAX, 0];
+        for (index, pixel) in frame.pixels.iter().enumerate() {
+            if pixel.alpha > 0.0 {
+                let (x, y) = (index % 320, index / 320);
+                bounds = [
+                    bounds[0].min(y),
+                    bounds[1].max(y),
+                    bounds[2].min(x),
+                    bounds[3].max(x),
+                ];
+            }
+        }
+        Ok(bounds)
+    }
+
+    #[test]
+    fn styles_change_where_the_text_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
+        let plain = drawn_bounds(TitleStyle::DEFAULT)?;
+        let wide = drawn_bounds(TitleStyle {
+            tracking: 0.5,
+            ..TitleStyle::DEFAULT
+        })?;
+        assert!(
+            wide[3] - wide[2] > plain[3] - plain[2] + 40,
+            "letters spread"
+        );
+        let raised = drawn_bounds(TitleStyle {
+            offset: [0.0, -0.5],
+            ..TitleStyle::DEFAULT
+        })?;
+        assert_eq!(plain[0] - raised[0], 90, "half the frame higher");
+        let underlined = drawn_bounds(TitleStyle {
+            underline: true,
+            ..TitleStyle::DEFAULT
+        })?;
+        assert!(underlined[1] > plain[1], "a line below the letters");
+        let leaning = drawn_bounds(TitleStyle {
+            italic: true,
+            ..TitleStyle::DEFAULT
+        })?;
+        assert_ne!(leaning, plain);
+        let shadowed = drawn_bounds(TitleStyle {
+            shadow: Some(prism_project::TitleShadow {
+                color: RgbaColor {
+                    red: 0.0,
+                    green: 0.0,
+                    blue: 0.0,
+                    alpha: 0.8,
+                },
+                distance: 6.0,
+                angle: 45.0,
+                softness: 0.0,
+            }),
+            ..TitleStyle::DEFAULT
+        })?;
+        assert!(shadowed[1] >= plain[1] + 4 && shadowed[3] >= plain[3] + 4);
+        Ok(())
     }
 
     #[test]

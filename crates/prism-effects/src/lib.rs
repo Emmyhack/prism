@@ -6,6 +6,9 @@
 use prism_timeline::{RationalTime, TimeError};
 use thiserror::Error;
 
+mod bezier;
+pub use bezier::BezierEase;
+
 /// Interpolation applied from one keyframe to the next.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum KeyframeInterpolation {
@@ -20,6 +23,25 @@ pub enum KeyframeInterpolation {
     EaseOut,
     /// Accelerate and decelerate using cubic smoothstep.
     EaseInOut,
+    /// A custom ease through two bezier handles, as drawn in a graph.
+    Bezier(BezierEase),
+}
+
+impl KeyframeInterpolation {
+    /// How far the value has moved, 0 to 1, at `progress` (0 to 1) through
+    /// the segment's time.
+    #[must_use]
+    pub fn fraction(self, progress: f32) -> f32 {
+        match self {
+            Self::Hold => 0.0,
+            Self::Linear => progress,
+            Self::EaseIn => progress * progress,
+            Self::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
+            Self::EaseInOut => progress * progress * (3.0 - 2.0 * progress),
+            #[allow(clippy::cast_possible_truncation)]
+            Self::Bezier(ease) => ease.progress(f64::from(progress)) as f32,
+        }
+    }
 }
 
 /// One keyframe for a scalar effect parameter.
@@ -130,13 +152,7 @@ impl AutomationCurve {
         let elapsed = seconds_between(left.time, time);
         let span = seconds_between(left.time, right.time);
         let progress = elapsed / span;
-        let fraction = match left.interpolation {
-            KeyframeInterpolation::Hold => 0.0,
-            KeyframeInterpolation::Linear => progress,
-            KeyframeInterpolation::EaseIn => progress * progress,
-            KeyframeInterpolation::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
-            KeyframeInterpolation::EaseInOut => progress * progress * (3.0 - 2.0 * progress),
-        };
+        let fraction = left.interpolation.fraction(progress);
         Some(left.value + (right.value - left.value) * fraction)
     }
 }

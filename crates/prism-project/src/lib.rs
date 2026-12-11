@@ -5,6 +5,7 @@ mod audio_effects;
 mod audio_types;
 mod blend_modes;
 mod captions;
+mod effect_library;
 mod effects;
 mod holds;
 mod links;
@@ -22,6 +23,7 @@ mod source_markers;
 mod srt;
 mod sync_lock;
 mod time_remap;
+mod title_style;
 mod titles;
 
 pub use audio::{ClipFades, Ducking, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, is_valid_gain};
@@ -31,7 +33,8 @@ pub use blend_modes::ClipBlendMode;
 pub use captions::Caption;
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
-    SecondaryKey, ToneCurve, VIDEO_EFFECTS, VideoEffect, VideoEffectKind, WHEEL_NAMES,
+    SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect, VideoEffectKind,
+    WHEEL_NAMES,
 };
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};
@@ -43,11 +46,12 @@ pub use path_mask::{
     MIN_MASK_POINTS, MaskPoint, MaskPoints, MaskShapes, PATH_MASK_SETTINGS, ShapeMode,
     flatten_path, mask_points,
 };
-pub use prism_effects::KeyframeInterpolation;
+pub use prism_effects::{BezierEase, KeyframeInterpolation};
 pub use sequences::DuplicateSequenceError;
 pub use source_markers::SourceMarker;
 pub use srt::{SrtError, read_srt, read_webvtt, write_srt};
 pub use time_remap::{MAX_TIME_REMAP_POINTS, time_remap_problem};
+pub use title_style::{TitleShadow, TitleStyle};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 
 use prism_core::{
@@ -190,6 +194,7 @@ pub struct Project {
     clip_holds: BTreeMap<ClipId, RationalTime>,
     clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
+    title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
@@ -223,6 +228,7 @@ impl Project {
             clip_holds: BTreeMap::new(),
             clip_time_remaps: BTreeMap::new(),
             clip_blend_modes: BTreeMap::new(),
+            title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
             captions: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
@@ -266,6 +272,7 @@ impl Project {
             clip_holds: state.clip_holds,
             clip_time_remaps: state.clip_time_remaps,
             clip_blend_modes: state.clip_blend_modes,
+            title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
             captions: state.captions,
             clip_effects: state.clip_effects,
@@ -548,6 +555,7 @@ impl Project {
         self.validate_time_remaps()?;
         self.validate_nests()?;
         self.validate_clip_blend_modes()?;
+        self.validate_title_styles()?;
         self.validate_clip_audio_types()?;
         self.validate_clip_effects()?;
         self.validate_luts()?;
@@ -829,6 +837,8 @@ pub struct RestoredProject {
     pub clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     /// Blend modes other than Normal, keyed by video clip (schema v34).
     pub clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
+    /// Title styles other than the default, keyed by title (schema v40).
+    pub title_styles: BTreeMap<TitleId, TitleStyle>,
     /// Audio clip types, keyed by audio clip (schema v35).
     pub clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     /// Captions keyed by sequence, in time order.

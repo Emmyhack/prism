@@ -72,6 +72,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) workspace_store: RefCell<Option<PathBuf>>,
     /// Where your own effect presets are remembered; None in tests.
     pub(super) preset_store: RefCell<Option<PathBuf>>,
+    /// Spell check's word list, loaded when first used.
+    pub(super) speller: RefCell<super::text_tools::WordList>,
     /// Probed source lengths by file path (`None`: a still, or unreadable).
     pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
     /// The Metadata panel's file inspections.
@@ -179,6 +181,7 @@ impl NativeExportRuntime {
             preset_store: RefCell::new(outside_tests(None, || {
                 crate::saved_presets::default_store()
             })),
+            speller: RefCell::default(),
             source_lengths: RefCell::new(BTreeMap::new()),
             metadata: super::metadata::MetadataState::default(),
             source_playback: RefCell::new(None),

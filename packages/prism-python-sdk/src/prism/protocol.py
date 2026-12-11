@@ -412,6 +412,71 @@ class UpdateTitle:
         return {"type": "updateTitle", "sequenceId": self.sequence_id, "title": self.title.as_dict()}
 
 
+def _within(value: Any, low: float, high: float, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+            or not low <= value <= high:
+        raise ValueError(f"{what} must be from {low} to {high}")
+    return value
+
+
+@dataclass(frozen=True)
+class TitleShadow:
+    """A title's drop shadow: distance 0 to 200 px, angle 0 to 360 degrees
+    clockwise from right, softness 0 to 50 px."""
+
+    color: RgbaColor
+    distance: float
+    angle: float
+    softness: float = 0.0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"color": self.color.as_dict(),
+                "distance": _within(self.distance, 0, 200, "shadow distance"),
+                "angle": _within(self.angle, 0, 360, "shadow angle"),
+                "softness": _within(self.softness, 0, 50, "shadow softness")}
+
+
+@dataclass(frozen=True)
+class TitleStyle:
+    """A title's text style (docs/QUESTIONS.md, "Title text styles and
+    layers"): tracking -0.2 to 1 em, leading 0.5 to 3, offset each -1 to 1 of
+    the frame."""
+
+    italic: bool = False
+    all_caps: bool = False
+    underline: bool = False
+    tracking: float = 0.0
+    leading: float = 1.0
+    offset: tuple[float, float] = (0.0, 0.0)
+    shadow: TitleShadow | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        if len(self.offset) != 2:
+            raise ValueError("offset must be (x, y)")
+        style: dict[str, Any] = {
+            "italic": bool(self.italic), "allCaps": bool(self.all_caps), "underline": bool(self.underline),
+            "tracking": _within(self.tracking, -0.2, 1, "tracking"),
+            "leading": _within(self.leading, 0.5, 3, "leading"),
+            "offset": [_within(part, -1, 1, "offset") for part in self.offset],
+        }
+        if self.shadow is not None:
+            style["shadow"] = self.shadow.as_dict()
+        return style
+
+
+@dataclass(frozen=True)
+class SetTitleStyle:
+    """Styles a title's text; the default style removes it."""
+
+    sequence_id: str
+    title_id: str
+    style: TitleStyle = TitleStyle()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "setTitleStyle", "sequenceId": self.sequence_id, "titleId": self.title_id,
+                "style": self.style.as_dict()}
+
+
 @dataclass(frozen=True)
 class DeleteTitle:
     sequence_id: str
@@ -858,6 +923,24 @@ def _check_keyframe_property(value: Any) -> None:
     raise ValueError("unsupported keyframe property")
 
 
+def bezier_ease(out_x: float, out_y: float, in_x: float, in_y: float) -> dict[str, Any]:
+    """A custom keyframe ease (docs/QUESTIONS.md, "Keyframe graphs"): the
+    curve leaves through (out_x, out_y) and arrives through (in_x, in_y), each
+    a fraction 0 to 1 of the segment's time and value change."""
+    handles = [_within(value, 0, 1, "bezier handle") for value in (out_x, out_y, in_x, in_y)]
+    return {"bezier": {"outX": handles[0], "outY": handles[1], "inX": handles[2], "inY": handles[3]}}
+
+
+def _check_interpolation(value: Any) -> None:
+    if isinstance(value, str) and value in {"hold", "linear", "easeIn", "easeOut", "easeInOut"}:
+        return
+    if isinstance(value, dict) and set(value) == {"bezier"} and isinstance(value["bezier"], dict):
+        handles = value["bezier"]
+        bezier_ease(handles.get("outX"), handles.get("outY"), handles.get("inX"), handles.get("inY"))
+        return
+    raise ValueError("unsupported keyframe interpolation")
+
+
 @dataclass(frozen=True)
 class SetClipKeyframe:
     sequence_id: str
@@ -866,17 +949,15 @@ class SetClipKeyframe:
     property: Any
     time: "RationalTime"
     value: float
-    interpolation: str = "linear"
+    interpolation: Any = "linear"
 
     def as_dict(self) -> dict[str, Any]:
-        interpolations = {"hold", "linear", "easeIn", "easeOut", "easeInOut"}
         _check_keyframe_property(self.property)
         if not isinstance(self.time, RationalTime):
             raise TypeError("time must be RationalTime")
         if not isinstance(self.value, (int, float)) or not math.isfinite(self.value):
             raise ValueError("keyframe value must be finite")
-        if self.interpolation not in interpolations:
-            raise ValueError("unsupported keyframe interpolation")
+        _check_interpolation(self.interpolation)
         return {"type": "setClipKeyframe", "sequenceId": self.sequence_id, "trackId": self.track_id,
                 "clipId": self.clip_id, "property": self.property, "time": self.time.as_dict(),
                 "value": self.value, "interpolation": self.interpolation}

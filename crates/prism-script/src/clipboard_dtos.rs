@@ -336,6 +336,15 @@ pub(super) fn keyframe(value: PropertyKeyframe) -> KeyframeDto {
             KeyframeInterpolation::EaseIn => KeyframeInterpolationDto::EaseIn,
             KeyframeInterpolation::EaseOut => KeyframeInterpolationDto::EaseOut,
             KeyframeInterpolation::EaseInOut => KeyframeInterpolationDto::EaseInOut,
+            KeyframeInterpolation::Bezier(ease) => {
+                let [out_x, out_y, in_x, in_y] = ease.fractions();
+                KeyframeInterpolationDto::Bezier {
+                    out_x,
+                    out_y,
+                    in_x,
+                    in_y,
+                }
+            }
         },
     }
 }

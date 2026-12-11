@@ -32,7 +32,38 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
     "lut": {},
     "hueSaturation": {},
     "colourMatch": {},
+    "invert": {"amount": (0.0, 1.0)},
+    "posterize": {"levels": (2.0, 32.0)},
+    "mosaic": {"size": (2.0, 200.0)},
+    "directionalBlur": {"angle": (0.0, 360.0), "length": (0.0, 100.0)},
+    "tint": {"amount": (0.0, 1.0)},
+    "flip": {"horizontal": (0.0, 1.0), "vertical": (0.0, 1.0)},
+    "crop": {"left": (0.0, 1.0), "top": (0.0, 1.0), "right": (0.0, 1.0), "bottom": (0.0, 1.0)},
+    "findEdges": {},
+    "emboss": {},
+    "lensDistortion": {"curvature": (-1.0, 1.0)},
+    "gamma": {"gamma": (0.1, 10.0)},
+    "cornerPin": {},
+    "vibrance": {"amount": (-2.0, 2.0)},
+    "chromaticAberration": {"amount": (0.0, 50.0)},
+    "refineEdge": {"choke": (-20.0, 20.0), "soften": (0.0, 30.0), "contrast": (0.0, 1.0)},
+    "lumaMask": {"low": (0.0, 1.0), "high": (0.0, 1.0), "softness": (0.0, 1.0), "invert": (0.0, 1.0)},
+    "colourMask": {"keyHue": (0.0, 360.0), "keySaturation": (0.0, 1.0), "keyLightness": (0.0, 1.0),
+                   "range": (0.01, 1.0), "softness": (0.0, 1.0), "invert": (0.0, 1.0)},
 }
+
+# Settings that are lists of numbers: their length and each number's range.
+_VIDEO_EFFECT_LISTS: dict[str, dict[str, tuple[int, float, float]]] = {
+    "tint": {"black": (3, 0.0, 1.0), "white": (3, 0.0, 1.0)},
+    "cornerPin": {"corners": (8, -1.0, 2.0)},
+}
+
+# Effects whose every setting has a default, so any may be left out.
+_OPTIONAL_SETTINGS = (
+    "basicColor", "tone", "shapedVignette", "hslSecondary", "mask", "invert", "posterize", "mosaic",
+    "directionalBlur", "tint", "flip", "crop", "lensDistortion", "gamma", "vibrance", "chromaticAberration",
+    "refineEdge", "lumaMask", "colourMask",
+)
 
 # Colour Wheels' wheels and Curves' curves; any left out are neutral.
 COLOR_WHEELS = ("shadows", "midtones", "highlights")
@@ -141,13 +172,20 @@ class VideoEffect:
             return {"type": self.type, "enabled": self.enabled, **_hue_ranges(self.settings)}
         if self.type in ("colorWheels", "curves"):
             return {"type": self.type, "enabled": self.enabled, **_wheels_and_curves(self.type, self.settings)}
-        unknown = sorted(set(self.settings) - set(ranges))
+        lists = _VIDEO_EFFECT_LISTS.get(self.type, {})
+        unknown = sorted(set(self.settings) - set(ranges) - set(lists))
         if unknown:
             raise ValueError(f"{self.type} has no setting {unknown[0]!r}")
-        values: dict[str, float] = {}
+        values: dict[str, Any] = {}
+        for name, (length, low, high) in lists.items():
+            if name in self.settings:
+                value = self.settings[name]
+                if not isinstance(value, (list, tuple)) or len(value) != length:
+                    raise ValueError(f"{self.type} {name} needs {length} numbers")
+                values[name] = [_number(part, low, high, f"{self.type} {name}") for part in value]
         for name, (low, high) in ranges.items():
             if name not in self.settings:
-                if self.type in ("basicColor", "tone", "shapedVignette", "hslSecondary", "mask"):
+                if self.type in _OPTIONAL_SETTINGS:
                     continue
                 raise ValueError(f"{self.type} needs {name!r}")
             value = self.settings[name]
