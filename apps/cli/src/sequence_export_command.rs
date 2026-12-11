@@ -65,7 +65,7 @@ fn number(value: &str, option: &'static str) -> Result<f32, CliError> {
 }
 
 /// `--loudness web|broadcast|<LUFS>` and `--true-peak <dBTP>` as a target.
-fn loudness(
+pub(super) fn loudness(
     loudness: Option<OsString>,
     true_peak: Option<OsString>,
 ) -> Result<Option<LoudnessTarget>, CliError> {

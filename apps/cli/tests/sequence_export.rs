@@ -1,6 +1,7 @@
 //! Opt-in check of `export-sequence --loudness` through the CLI binary
 //! (`docs/QUESTIONS.md`, "CLI export loudness"): a quiet tone exports at the
-//! asked loudness and the command reports what it did.
+//! asked loudness and the command reports what it did; `measure-loudness`
+//! reads the same measurement without exporting.
 
 use prism_audio::measure_integrated_loudness;
 use prism_commands::{Command, CommandEngine};
@@ -151,6 +152,33 @@ fn export_sequence_normalises_to_the_asked_loudness() -> TestResult {
         .collect();
     let lufs = measure_integrated_loudness(&stereo, 48_000)?.lufs;
     assert!((lufs + 20.0).abs() < 0.3, "exported at {lufs} LUFS");
+    // `measure-loudness` reads the same mix without exporting it.
+    let measured = stdout
+        .split("Loudness: measured ")
+        .nth(1)
+        .and_then(|rest| rest.split(" LUFS").next())
+        .ok_or("no measurement")?;
+    let result = Process::new(env!("CARGO_BIN_EXE_prism-cli"))
+        .arg("measure-loudness")
+        .arg("--project")
+        .arg(&project_path)
+        .args(["--sequence", &sequence_id.as_uuid().to_string()])
+        .args(["--loudness", "-20", "--true-peak", "-2"])
+        .arg("--ffmpeg")
+        .arg(&ffmpeg)
+        .arg("--ffprobe")
+        .arg(&ffprobe)
+        .output()?;
+    let text = String::from_utf8_lossy(&result.stdout);
+    assert!(result.status.success(), "{text}");
+    assert!(
+        text.starts_with(&format!("Loudness: {measured} LUFS integrated, true peak ")),
+        "{text}"
+    );
+    assert!(
+        text.contains("To reach -20.0 LUFS (ceiling -2.0 dBTP): gain +"),
+        "{text}"
+    );
     fs::remove_dir_all(&directory)?;
     Ok(())
 }

@@ -9,15 +9,18 @@ use std::f32::consts::FRAC_PI_4;
 mod clip_effects;
 mod denoise;
 mod ducking;
+mod hum;
 mod limiter;
 mod live_loudness;
 mod loudness;
 mod mix;
+mod reverb;
 mod true_peak;
 mod true_peak_limiter;
 
 pub use clip_effects::{ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
 pub use ducking::MixDucking;
+pub use hum::{Hum, HumDetector, MAX_SECONDS as HUM_SECONDS};
 pub use live_loudness::{LiveLoudness, LoudnessLevels};
 pub use loudness::{IntegratedLoudness, LoudnessMeter, measure_integrated_loudness};
 pub use mix::{

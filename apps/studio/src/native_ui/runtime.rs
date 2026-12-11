@@ -70,6 +70,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) recent_store: RefCell<Option<PathBuf>>,
     /// Where saved workspaces live (none in tests).
     pub(super) workspace_store: RefCell<Option<PathBuf>>,
+    /// Where your own effect presets are remembered; None in tests.
+    pub(super) preset_store: RefCell<Option<PathBuf>>,
     /// Probed source lengths by file path (`None`: a still, or unreadable).
     pub(super) source_lengths: RefCell<BTreeMap<String, Option<RationalTime>>>,
     /// The Metadata panel's file inspections.
@@ -79,8 +81,8 @@ pub(super) struct NativeExportRuntime {
     /// Sequence In and Out marks (view state, not saved).
     pub(super) sequence_in: Cell<Option<RationalTime>>,
     pub(super) sequence_out: Cell<Option<RationalTime>>,
-    /// J shuttle: when reverse playback started and from where.
-    pub(super) reverse_playback: Cell<Option<(Instant, RationalTime)>>,
+    /// A picture-only J/L shuttle: backward, or forward at 2× or faster.
+    pub(super) shuttle: Cell<Option<shuttle::Shuttle>>,
     /// A frame export rendering in the background.
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
@@ -91,8 +93,13 @@ pub(super) struct NativeExportRuntime {
     pub(super) mask_tracking: RefCell<Option<super::mask_tracking::MaskTracking>>,
     pub(super) transcription: RefCell<Option<super::transcription_ui::TranscriptionJob>>,
     pub(super) loudness_job: RefCell<Option<super::loudness_ui::LoudnessJob>>,
+    pub(super) match_job: RefCell<Option<super::sound_ui::match_loudness::MatchJob>>,
+    pub(super) hum_job: RefCell<Option<super::sound_ui::find_hum::HumJob>>,
     pub(super) speech_model: RefCell<Option<PathBuf>>,
     pub(super) speech_model_store: RefCell<Option<PathBuf>>,
+    /// Transcribe's language: a whisper code, or `auto`.
+    pub(super) speech_language: RefCell<String>,
+    pub(super) speech_language_store: RefCell<Option<PathBuf>>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -106,6 +113,12 @@ impl Drop for NativeExportRuntime {
         }
         self.mix_playback.get_mut().take();
     }
+}
+
+/// `real()` in the app, `test` in tests, so tests never touch the user's
+/// config folder.
+fn outside_tests<T>(test: T, real: impl FnOnce() -> T) -> T {
+    if cfg!(test) { test } else { real() }
 }
 
 impl NativeExportRuntime {
@@ -157,22 +170,21 @@ impl NativeExportRuntime {
             autosave_preferences: Cell::new(AutosavePreferences::default()),
             cache_eviction: RefCell::new(None),
             clipboard: RefCell::new(None),
-            recent_store: RefCell::new(if cfg!(test) {
-                None
-            } else {
+            recent_store: RefCell::new(outside_tests(None, || {
                 crate::recent_projects::default_store()
-            }),
-            workspace_store: RefCell::new(if cfg!(test) {
-                None
-            } else {
+            })),
+            workspace_store: RefCell::new(outside_tests(None, || {
                 crate::saved_workspaces::default_store()
-            }),
+            })),
+            preset_store: RefCell::new(outside_tests(None, || {
+                crate::saved_presets::default_store()
+            })),
             source_lengths: RefCell::new(BTreeMap::new()),
             metadata: super::metadata::MetadataState::default(),
             source_playback: RefCell::new(None),
             sequence_in: Cell::new(None),
             sequence_out: Cell::new(None),
-            reverse_playback: Cell::new(None),
+            shuttle: Cell::new(None),
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
             nest_previews: RefCell::default(),
@@ -180,18 +192,24 @@ impl NativeExportRuntime {
             mask_tracking: RefCell::default(),
             transcription: RefCell::new(None),
             loudness_job: RefCell::new(None),
-            speech_model: RefCell::new(if cfg!(test) {
-                None
-            } else {
+            match_job: RefCell::new(None),
+            hum_job: RefCell::new(None),
+            speech_model: RefCell::new(outside_tests(None, || {
                 super::transcription_ui::saved_model(
                     super::transcription_ui::default_model_store().as_deref(),
                 )
-            }),
-            speech_model_store: RefCell::new(if cfg!(test) {
-                None
-            } else {
+            })),
+            speech_model_store: RefCell::new(outside_tests(None, || {
                 super::transcription_ui::default_model_store()
-            }),
+            })),
+            speech_language: RefCell::new(outside_tests("auto".to_owned(), || {
+                super::transcription_ui::saved_language(
+                    super::transcription_ui::default_language_store().as_deref(),
+                )
+            })),
+            speech_language_store: RefCell::new(outside_tests(None, || {
+                super::transcription_ui::default_language_store()
+            })),
         }
     }
 
@@ -562,6 +580,9 @@ impl NativeExportRuntime {
             "caption.transcribe" | "caption.speech_model" => {
                 self.transcription_command(command, ui)
             }
+            language if language.starts_with("caption.language.") => {
+                self.transcription_command(command, ui)
+            }
             caption if caption.starts_with("caption.") => self.caption_command(caption, ui),
             effect if effect.starts_with("effect.") => self.effect_command(effect, ui),
             lut if lut.starts_with("colour.lut.") => self.lut_command(lut, ui),
@@ -618,7 +639,7 @@ impl NativeExportRuntime {
             "playback.forward" => self.shuttle_forward(ui),
             "playback.reverse" => self.shuttle_reverse(ui),
             "playback.stop" => {
-                self.stop_reverse(ui);
+                self.stop_shuttle(ui);
                 let retain_picture = ui.get_has_program_frame();
                 self.stop_playback(ui);
                 self.seek_time(ui, self.playhead.get());
@@ -648,8 +669,8 @@ impl NativeExportRuntime {
             "sequence.lift" | "sequence.extract" => {
                 self.lift_or_extract(ui, command == "sequence.extract")
             }
-            "playback.play_pause" if self.reverse_playback.get().is_some() => {
-                self.stop_reverse(ui);
+            "playback.play_pause" if self.shuttle.get().is_some() => {
+                self.stop_shuttle(ui);
                 Ok(())
             }
             "playback.play_pause" => {

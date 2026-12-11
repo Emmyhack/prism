@@ -77,6 +77,27 @@ pub enum AudioEffectKindDto {
         #[serde(default = "default_de_ess_reduction")]
         reduction_db: f32,
     },
+    /// Reverb: size 0 to 1 (default 0.5), damping 0 to 1 (default 0.5), mix
+    /// 0 to 100 % (default 20).
+    Reverb {
+        /// Room size: how long the tail lasts.
+        #[serde(default = "half")]
+        size: f32,
+        /// How quickly the tail loses its highs.
+        #[serde(default = "half")]
+        damping: f32,
+        /// How much of the room is heard, in percent.
+        #[serde(default = "default_reverb_mix")]
+        mix: f32,
+    },
+}
+
+const fn half() -> f32 {
+    0.5
+}
+
+const fn default_reverb_mix() -> f32 {
+    20.0
 }
 
 const fn default_de_ess_frequency() -> f32 {
@@ -174,6 +195,9 @@ impl From<AudioEffectDto> for AudioEffect {
                 threshold_db,
                 reduction_db,
             },
+            AudioEffectKindDto::Reverb { size, damping, mix } => {
+                AudioEffectKind::Reverb { size, damping, mix }
+            }
         };
         Self {
             enabled: value.enabled,
@@ -229,6 +253,9 @@ impl From<AudioEffect> for AudioEffectDto {
                 threshold_db,
                 reduction_db,
             },
+            AudioEffectKind::Reverb { size, damping, mix } => {
+                AudioEffectKindDto::Reverb { size, damping, mix }
+            }
         };
         Self {
             enabled: value.enabled,
@@ -282,7 +309,8 @@ mod tests {
                     {"type": "compressor", "thresholdDb": -20, "ratio": 4},
                     {"type": "noiseReduction", "sensitivityDb": 3},
                     {"type": "humRemoval", "frequencyHz": 60},
-                    {"type": "deEsser", "thresholdDb": -24}
+                    {"type": "deEsser", "thresholdDb": -24},
+                    {"type": "reverb", "size": 0.8}
                 ]}
         }))?;
         let Command::SetClipAudioEffects { effects, .. } = request.into_command()? else {
@@ -319,6 +347,11 @@ mod tests {
                     threshold_db: -24.0,
                     reduction_db: 8.0
                 }),
+                AudioEffect::new(AudioEffectKind::Reverb {
+                    size: 0.8,
+                    damping: 0.5,
+                    mix: 20.0
+                }),
             ]
         );
         let wire = serde_json::to_value(super::AudioEffectDto::from(effects[2]))?;
@@ -340,6 +373,11 @@ mod tests {
         assert_eq!(
             wire,
             serde_json::json!({"enabled": true, "type": "deEsser", "frequencyHz": 6000.0, "thresholdDb": -24.0, "reductionDb": 8.0})
+        );
+        let wire = serde_json::to_value(super::AudioEffectDto::from(effects[6]))?;
+        assert_eq!(
+            wire,
+            serde_json::json!({"enabled": true, "type": "reverb", "size": 0.8_f32, "damping": 0.5, "mix": 20.0})
         );
         Ok(())
     }

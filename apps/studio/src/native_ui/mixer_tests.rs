@@ -266,7 +266,11 @@ pub(super) fn exercise(
     runtime.update_inspector(ui);
     assert_eq!(ui.get_clip_fade_out(), "1/4");
     super::effects_ui_tests::audio_effects(ui, runtime, clip_id)?;
+    ui.set_selected_clip_index(i32::try_from(index)?);
+    super::effects_ui_tests::own_presets(ui, runtime, clip_id)?;
     super::sound_ui::runtime_tests::exercise(ui, runtime, clip_id)?;
+    super::sound_ui::runtime_tests::match_loudness(ui, runtime, clip_id)?;
+    super::sound_ui::runtime_tests::find_hum(ui, runtime, clip_id)?;
 
     // Meters move while the mix plays (simulated device in tests).
     ui.set_selected_clip_index(-1);

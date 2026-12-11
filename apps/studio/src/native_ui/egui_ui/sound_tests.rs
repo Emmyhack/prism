@@ -23,12 +23,36 @@ fn the_sound_panel_offers_types_then_controls() -> TestResult {
         music.center().y - MENU,
     )?;
     assert_eq!(commands.borrow().as_slice(), ["sound.type.music"]);
+    // Match Loudness, under the types, for any audio clip.
+    let matching = studio.probe.borrow().sound_match.ok_or("no Match button")?;
+    click(
+        &mut screen,
+        &studio,
+        matching.center().x,
+        matching.center().y - MENU,
+    )?;
+    let hum = studio
+        .probe
+        .borrow()
+        .sound_hum
+        .ok_or("no Find Hum button")?;
+    click(&mut screen, &studio, hum.center().x, hum.center().y - MENU)?;
+    assert_eq!(
+        commands.borrow().as_slice(),
+        ["sound.type.music", "sound.match", "sound.find_hum"]
+    );
 
     // Typed Dialogue with Reduce Rumble on: its slider appears.
     studio.ui.set_sound_type("dialogue".into());
     studio
         .ui
         .set_sound_controls(toolkit::list(vec![5.0, -1.0, -1.0]));
+    studio
+        .ui
+        .set_sound_match_text("Matched 2 clips to -23.0 LUFS".into());
+    studio
+        .ui
+        .set_sound_hum_text("Removed 50.0 Hz hum from 1 clip".into());
     let typed = settle(&mut screen, &studio, 3)?;
     snapshot(&typed, "SOUND_DIALOGUE");
     assert_ne!(untyped.pixels, typed.pixels, "the controls are drawn");

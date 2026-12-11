@@ -728,7 +728,7 @@ resume next.
 - **Where do your own workspaces live?** Resolved: in `workspaces.json` beside the recent-projects list in the config folder, not in the project, so they are offered in every project. The file is versioned (1), written atomically, and a newer version is refused rather than overwritten.
 - **Can a saved workspace take a preset's name?** Resolved: no, so the menus never show two entries with the same name; a saved name used again (any case) replaces that workspace.
 - **How many?** Resolved: 20, enough for the menu to stay readable.
-- **Open:** exporting and importing workspaces to share them between machines or people.
+- **Sharing workspaces** (resolved): Window › Workspaces › Export Current Workspace and Import Workspace exchange layouts as versioned JSON; an imported name already in use gets a numbered suffix.
 
 ## Colour panel
 
@@ -753,7 +753,9 @@ done items:
 - **Storage.** Schema v22 adds `clip_effect.params` (space-separated
   numbers) for kinds with more than five values.
 - **LUTs.** Resolved below ("LUTs").
-- **Open:** per-range brightness on the wheels, and HSL secondaries.
+- Built since: the wheels have separate shadows, midtones and highlights
+  brightness, and HSL secondaries are their own section (see "Colour
+  panel: HSL Secondary").
 
 ## LUTs
 
@@ -799,8 +801,8 @@ Resolved 2026-12-04:
   timeline video clip is added to that clip alone, as one undoable step.
   Audio clips do not accept the drop, and the target clip is outlined while
   the pointer is over it.
-- **Open:** showing log fields as columns in the Project panel, and
-  searching by them.
+- Built since: the Project list's header menu shows the four log fields
+  as columns, and its search matches their values.
 
 ## Effect presets
 
@@ -818,8 +820,25 @@ Resolved 2026-12-04:
   there shows as missing and can be relinked from the Colour panel.
 - **Paste Attributes.** Its new Effects option replaces each target
   video clip's stack with the copied clip's, LUTs included.
-- **Open:** a presets list in the Effects browser (presets are opened as
-  files for now), and presets for audio effects.
+- Built since: the Effects browser lists built-in presets (Contrast
+  Monochrome for video, Dialogue Cleanup for audio), and preset files hold
+  audio effect stacks too (file version 2), applied to audio clips.
+- **Your presets in the Effects browser** (resolved 2026-12-11, picked as
+  the recommended next step while the user asked for work to continue
+  without choosing). Every preset file you save or apply is remembered in
+  `effect-presets.json` beside the recent-projects list (versioned, written
+  atomically, up to 20, newest first; using one again moves it up), so the
+  Presets tab lists them under "Your presets" in every project. The files
+  stay where you put them: the list only points at them. A click applies
+  one to the selected clips of its kind, as Apply Preset… does; right-click
+  › Remove from list forgets it without touching the file; a file that has
+  been moved or deleted is taken off the list with a message when clicked.
+  Search matches names and paths. Tested: naming, ordering, the limit and
+  storage; applying, a missing file and forgetting in the runtime; and the
+  rendered list and a click offscreen.
+- **Dragging** (resolved the same day): your presets drag onto a timeline
+  clip of their kind like the built-in ones, applying to that clip alone;
+  tested in the runtime with nothing selected.
 
 ## Track stereo width and polarity
 
@@ -833,8 +852,9 @@ Resolved 2026-12-04:
   `setTrackEffects`. Saved in storage schema v25; neutral settings are not
   stored or reported in snapshots.
 - **Each change is one undoable step.**
-- **Open:** these are track settings, not clip effects; audio effects on
-  clips (EQ, compression, noise reduction) are still to come.
+- These are track settings, not clip effects; audio effects on clips
+  (EQ, compression, noise reduction and more) are built (see "Audio clip
+  effects").
 
 ## Track peak ceiling
 
@@ -921,8 +941,8 @@ follow-ups; recorded before the mix changes so they can be reviewed:
   mix applies them, playback and export alike, with real-media tests;
   (3) Studio (Effects browser and Effect Controls for audio clips);
   (4) scripting; (5) keyframes on audio effect settings.
-- **Open:** de-essing and reverb; presets for audio effects. Noise
-  reduction is built (see "Noise reduction").
+- Noise reduction, de-essing, reverb and audio effect presets are built
+  (see "Noise reduction", "De-esser", "Reverb" and "Effect presets").
 
 ## Panel parity batch (PRs #254 to #260)
 
@@ -1084,8 +1104,18 @@ items:
   matched. A neutral correction adds nothing.
 - **In the Colour panel** it is a slider section with a swatch of the key
   colour; double-click restores each slider's default.
-- **Open:** picking the key colour from the Program monitor (an
-  eyedropper), a matte view of the selection, and corrections beyond hue,
+- **Eyedropper** (resolved 2026-12-11, picked as the recommended next
+  step while the user asked for work to continue without choosing). Pick
+  from Program, beside the key swatch, arms it; the next click on the
+  Program picture sets Key hue, saturation and lightness to the mean colour
+  of the 5 by 5 preview pixels there, as one undoable step, and stands it
+  down (clicking the button again also does). The cursor is a crosshair
+  over the picture while armed. It reads the picture as shown, after the
+  clip's effects, so pick before correcting the clip heavily. Tested: the
+  colour maths (pure, muted and grey colours, a stray pixel in the patch,
+  points off the picture), and offscreen clicks picking red and blue
+  halves of a frame, an unarmed click picking nothing and standing down.
+- **Open:** a matte view of the selection, and corrections beyond hue,
   saturation and brightness (temperature, tint, contrast, sharpening).
 
 ## Colour panel: Colour Match
@@ -1503,8 +1533,8 @@ panel checklist:
   in Effect Controls (the Amount then follows the effect's main setting).
   Unticking a control bypasses its effect rather than deleting it, so
   turning it back on keeps its place in the stack.
-- **Open:** loudness matching to a target (needs a loudness measurement).
-  Dialogue now also has Reduce Noise (see "Noise reduction"), and music
+- Loudness matching to a target is now Match Loudness (see "Match
+  loudness"), with a target per audio type. Dialogue now also has Reduce Noise (see "Noise reduction"), and music
   can duck under voice tracks from the mixer (see "Auto-ducking").
 
 ## Sequence tabs
@@ -1622,11 +1652,22 @@ for me"):
   markers such as `[BLANK_AUDIO]`. A real test checks that speech starting
   2 s in gets a cue at about 2 s.
 - **Result.** The cues replace the sequence's captions in one undoable step,
-  like importing an SRT. Language is detected automatically.
+  like importing an SRT.
+- **Choosing the language** (resolved 2026-12-11, picked as the
+  recommended next step while the user asked for work to continue without
+  choosing). Right-click Transcribe › Language offers Detect automatically
+  (the default) and 17 common languages, from English to Yoruba; the choice
+  is passed to whisper.cpp (`-l`) and remembered in `speech-language.txt`
+  beside the model setting (an unknown saved value reads as automatic).
+  The tooltip names it. whisper.cpp's English-only models (`*.en.bin`)
+  cannot hear other languages, so with one of those and another language
+  chosen, Transcribe refuses before starting and says to choose a
+  multilingual model. Tested in the runtime: the list, the message, the
+  refusal and reading the saved choice.
 - **Open:** a word-level transcript view that edits the timeline, speaker
-  labels, choosing the language, transcribing one clip or a source file
-  rather than the sequence, and packaging `whisper-cli` with Prism (it
-  needs the same audit as FFmpeg).
+  labels, more languages than the menu lists, transcribing one clip or a
+  source file rather than the sequence, and packaging `whisper-cli` with
+  Prism (it needs the same audit as FFmpeg).
 
 ## Capture and Review panels
 
@@ -1799,7 +1840,8 @@ Resolved 2026-12-10; the user chose hum removal next:
 - **Stored** as `hum_removal` in the audio effect table, with no schema
   change. Scripting: `{"type": "humRemoval", "frequencyHz", "harmonics",
   "reductionDb"}`, each optional, in all three SDKs.
-- **Open:** finding the hum frequency automatically.
+- Finding the hum frequency automatically is Find Hum in the Sound panel
+  (see "Hum detection").
 
 ## Loudness matching
 
@@ -1884,6 +1926,15 @@ Resolved 2026-12-10; the user chose a mixer loudness meter next:
   Tested: a quarter-rate tone sampled off its crests reads its -6 dBTP
   peak, quieter audio keeps it, Reset clears it, and a hand-stepped
   playback session reports the played samples' true peak within 0.5 dB.
+- **Loudness graph** (added next, at the user's choice): beside the
+  Loudness strip, "Last minute" plots short-term (3 s) loudness every
+  0.1 s of playback over the last 60 s, newest at the right, on a -50 to
+  -5 LUFS scale with lines every 10 LU, and the Export panel's loudness
+  target as a dashed amber line with its name. Readings follow playback
+  frames, not the clock: pausing adds nothing, and a seek or jump of more
+  than 2 s leaves a gap. Reset clears it. Tested: readings per 100 ms of
+  playback from ~30 polls a second, pauses, gaps, the 60 s window, Reset,
+  and the Mixer render.
 - **Open:** a loudness-range target in export (it would need compression,
   not a single gain).
 
@@ -1914,6 +1965,45 @@ Resolved 2026-12-10; the user chose a de-esser next:
   change. Scripting: `{"type": "deEsser", "frequencyHz", "thresholdDb",
   "reductionDb"}`, each optional, in all three SDKs.
 - **Open:** listening to only the sibilance (a monitor of the detector).
+
+## Reverb
+
+Resolved 2026-12-11; picked as the recommended next step (the open item of
+"Audio clip effects") while the user asked for work to continue without
+choosing:
+
+- **A seventh audio clip effect.** Reverb puts a clip in a room: the dry
+  sound with a tail mixed under it, for voice-over that sounds too close or
+  a sound effect that needs a space.
+- **How it works.** Freeverb's design (Schroeder and Moorer): per channel
+  eight comb filters with a low-pass in their feedback, in parallel, then
+  four allpass filters in series, the right channel's delays 23 samples
+  longer for width; delays are Freeverb's 44.1 kHz tuning scaled to 48 kHz.
+  Both channels hear the sum of left and right.
+- **Rooms, not halls.** Clip effects restart every 2 s after a 1 s
+  pre-roll so a sample depends only on its position (see "Audio clip
+  effects"); a tail longer than the pre-roll would step at each restart.
+  Size is therefore capped: the tail falls 60 dB in about 0.4 s at size 0
+  and 0.9 s at size 1, and a second on the largest is 72 dB down. Halls
+  and plates would need a longer pre-roll or a different restart scheme.
+- **Three settings.** Size (0 to 1, default 0.5), Damping (0 to 1, default
+  0.5; how fast the tail loses its highs) and Mix (0 to 100 %, default 20;
+  0 leaves the sound exactly as it was). All three keyframe.
+- **The tail stops at the clip's end**, like every clip effect: the room
+  rings on inside the clip, not past it. Extend the clip over silence for
+  a longer ring-out.
+- **Not in the Sound panel**: a room is a creative choice rather than a
+  clean-up. It is in the Effects browser and Effect Controls.
+- **Stored** as `reverb` in the audio effect table, with no schema change.
+  Scripting: `{"type": "reverb", "size", "damping", "mix"}`, each optional,
+  in all three SDKs.
+- Tested: the largest room falls over 70 dB within the pre-roll and a
+  smaller room sooner; Mix 0 is bit-exact dry; damping darkens the tail;
+  a burst rings on after it stops and is gone a second later; the full
+  chain with the largest room gives identical samples for any block split
+  or seek and an inaudible restart; a real export rings on after a tone;
+  the protocol and SDKs parse and refuse settings.
+- **Open:** a ring-out past the clip's end, and longer spaces.
 
 ## Loudness in scripts
 
@@ -2040,3 +2130,134 @@ next:
   the transaction applies (it needs a target). Podcast Cleanup gains a
   `limitPeaks` input (with `normaliseExport`); its real-media test exports
   with it on and still decodes within 0.5 LU of -20 LUFS.
+
+## CLI loudness measurement
+
+Resolved 2026-12-11; picked as the recommended next step while the user
+asked for work to continue without choosing:
+
+- **`measure-loudness`**, a separate command rather than an
+  `export-sequence --dry-run`, since it takes no preset or output. It
+  takes `--project`, `--sequence`, `--ffmpeg` and `--ffprobe`, renders the
+  full mix through the export renderer (`measure_sequence_loudness`) and
+  prints integrated loudness, true peak and loudness range. It writes
+  nothing.
+- **Optional target.** `--loudness`, `--true-peak` and `--limit` take the
+  same values as `export-sequence` and add a second line: the gain an
+  export to that target would apply and the loudness it reaches, noting
+  when the ceiling holds it back or the limiter turns peaks down.
+- Tested: option parsing (duplicates, unknown options, `--limit` or
+  `--true-peak` without `--loudness`, out-of-range targets), the printed
+  text, and with real FFmpeg that it reports the same measurement as
+  `export-sequence --loudness` on the same project.
+
+## Hum detection
+
+Resolved 2026-12-11; picked as the recommended next step (the open item
+of "Hum removal") while the user asked for work to continue without
+choosing:
+
+- **Find Hum in the Sound panel**, under Match Loudness, for any selected
+  unlocked audio clip, typed or not. Hum Removal stays out of the typed
+  controls, since hum comes from where a clip was recorded, but finding it
+  is a one-click job a beginner can do.
+- **What it listens to.** Each clip's source as the mix decodes it, with
+  its gain but without its effects (so a Hum Removal already on it does not
+  hide the hum) and without track or master controls, for up to its first
+  30 seconds (`prism_export::detect_clip_hum`), on a worker thread.
+- **How** (`prism_audio::HumDetector`). The audio is mixed to mono and
+  averaged down to 2 kHz, Hann-windowed, and Goertzel filters read the power
+  at the first four harmonics. For each of 50 and 60 Hz the exact line is
+  searched 1.5 Hz either side in 0.05 Hz steps (recordings whose clock ran
+  slightly off hum slightly off), scoring each harmonic against the level a
+  few hertz around it; the family standing higher wins. Hum is found when
+  at least two harmonics stand 10 dB above their neighbours: one alone
+  could be a held note. Under a second of audio is not judged.
+- **What it does.** A clip with hum gets a Hum Removal at the end of its
+  stack, at the found frequency (to 0.05 Hz), at least 4 harmonics (more if
+  more were heard) and 30 dB. A clip that already has one has it retuned
+  and turned on, keeping its reduction. A keyframed frequency or harmonics
+  is left alone, as is a clip with no room for another effect, and the
+  panel says so. All the changes are one "Remove Hum" step; a result for a
+  project that changed meanwhile is not applied.
+- Tested: the detector on synthetic speech-like noise (50, 60, 49.6 and
+  60.4 Hz found within 0.06 Hz; clean, short and silent audio have none);
+  real decoding (60.3 and 50 Hz found, the latter through a 60 dB Hum
+  Removal already on the clip; clean audio has none); the panel's add,
+  retune, keyframed, full, stale and undo paths; its render and button;
+  and the podcast journey, where neither speaker has hum although the
+  host's voice sits on 120 Hz, a 60 Hz harmonic.
+- **Open:** listening to what was removed, and finding other steady tones
+  (a whine at a fixed frequency).
+
+## Match loudness
+
+Resolved 2026-12-11; picked as the recommended next step while the user
+asked for work to continue without choosing:
+
+- **In the Sound panel, for any audio clip.** "Match Loudness" sits under
+  the type buttons: a target (-40 to -5 LUFS, default -23, EBU R128's level
+  and a common one for dialogue before the mix) and a Match button. It
+  works on every selected unlocked audio clip, typed or not.
+- **Each clip on its own.** A clip is measured as it plays by itself: its
+  source through its effects, gain automation and fades, through the same
+  renderer as export, but without track gain, pan, master gain, ducking,
+  mute or solo (`prism_export::measure_clip_loudness`). Other clips do not
+  leak in, even when they overlap it.
+- **Clip gain does the matching.** A clip without gain keyframes gets one
+  gain at its start; a clip with gain keyframes has every one scaled by
+  the same amount, so its automation keeps its shape. Gains stop at the
+  4x (+12 dB) audio gain limit, and the panel says when one did. Silent
+  clips are left alone.
+- **On a worker thread, one undoable step.** Measuring decodes media, so
+  it runs in the background (Match turns into Cancel); the result applies
+  only if the project did not change meanwhile ("The clips changed; match
+  again"). All the gains land as one "Match Loudness" step.
+- Tested: the measurement on real media (two overlapping tones 18.06 dB
+  apart, unaffected by track gain, master gain, mute and another track's
+  solo, and 6.02 dB down at half clip gain); the panel's commands, gain
+  scaling, the +12 dB limit, silent clips, stale results and undo; the
+  Sound panel render; and the podcast journey, where the guest's clip is
+  matched to -20 LUFS and measures within 0.5 LU of it.
+- **A target per audio type** (resolved 2026-12-11, also picked as the
+  recommended next step). Each type keeps its own target, starting where
+  those sounds commonly sit in a mix: Dialogue -23 LUFS, Music -27 (beds
+  under the voice), SFX -25, Ambience -30 (room tone well under it), and
+  untyped clips -23. The panel's field shows and edits the target for the
+  type the panel is showing, named beside the Match button. Matching a
+  mixed selection takes each clip to its own type's target, and the panel
+  then says "Matched N clips to their types' targets". The targets are
+  saved with the project view (`matchTargets`, each -40 to -5 LUFS;
+  older views get the defaults).
+- Tested also: editing one type's target leaves the others alone and
+  survives saving and reopening the view; invalid saved targets are
+  refused; the mixed-target summary.
+- **Target presets** (resolved 2026-12-11, the recommended next step).
+  A "Targets" row under the field offers Broadcast (the defaults above,
+  dialogue at EBU R128's -23) and Web (every type 7 LU louder: dialogue
+  -16, Music -20, SFX -18, Ambience -23, as streaming and podcasts commonly
+  play). Choosing one sets all five targets (`sound.match_preset.<name>`);
+  the row highlights the preset the targets currently equal, so after a
+  hand edit neither is lit. Tested: unknown names are refused, Web sets
+  every target and Broadcast restores the defaults.
+- **Open:** user-saved target presets.
+
+## Faster shuttle
+
+Resolved 2026-12-11, picked as the recommended next step while the user
+asked for work to continue without choosing:
+
+- **Doubling, as in other editors.** Pressing L while playing forward, or J
+  while playing backward, doubles the speed: 1×, 2×, 4×, 8×. A further
+  press says "Already at the fastest shuttle speed (8×)". J while going
+  forward, or L while going backward, turns round at normal speed; K stops.
+- **Picture only above normal speed.** The mix engine plays forward at
+  normal speed, so forward 2× and faster, like backward play, moves the
+  playhead on the clock and asks for each frame once the previous one has
+  arrived, without sound. Pitch-corrected fast audio would be a separate
+  change in the mix engine.
+- **Ends.** A shuttle stops at the start or end of the sequence; starting
+  one there is refused ("Already at the start" or "Already at the end").
+- **Tested** in the offscreen workspace journey: L, L reaches 2× and moves
+  the playhead forward; two more presses reach 8×
+  and a fifth is refused; J turns round; J again plays backward at 2×.

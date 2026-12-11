@@ -9,7 +9,7 @@ use super::widgets::{Action, field, text_elided};
 use super::{Studio, theme};
 use crate::native_ui::MixerTrackItem;
 use crate::native_ui::toolkit::Model;
-use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
+use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 const STRIP: f32 = 96.0;
 
@@ -49,6 +49,9 @@ impl Studio {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(STRIP * 1.5, height), Sense::hover());
                     self.loudness_strip(ui, rect);
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(STRIP * 2.5, height), Sense::hover());
+                    self.loudness_graph(ui, rect);
                 });
             });
     }
@@ -329,6 +332,95 @@ impl Studio {
             pos2(inner.center().x, inner.bottom() - 9.0),
             Align2::CENTER_CENTER,
             "LUFS",
+            theme::font(12.0),
+            theme::TEXT_STRONG,
+        );
+    }
+
+    /// Short-term loudness over the last minute of playback, with the
+    /// export target as a dashed line.
+    fn loudness_graph(&self, ui: &Ui, rect: Rect) {
+        use crate::native_ui::mixer::history::READINGS;
+        // The scale, in LUFS.
+        const TOP: f32 = -5.0;
+        const BOTTOM: f32 = -50.0;
+        let painter = ui.painter();
+        painter.rect_filled(rect, 2.0, theme::RAISED);
+        ui.interact(rect, ui.id().with("mixer-loudness-graph"), Sense::hover())
+            .on_hover_text(
+                "Short-term (3 s) loudness every 0.1 s over the last minute of playback. \
+                 Gaps are silence, seeks and resets. The dashed line is the Export \
+                 panel's loudness target.",
+            );
+        let inner = rect.shrink(6.0);
+        painter.text(
+            pos2(inner.center().x, inner.top() + 8.0),
+            Align2::CENTER_CENTER,
+            "Last minute",
+            theme::bold(11.0),
+            theme::TEXT_STRONG,
+        );
+        let plot = Rect::from_min_max(
+            pos2(inner.left() + 24.0, inner.top() + 22.0),
+            pos2(inner.right(), inner.bottom() - 20.0),
+        );
+        painter.rect_filled(plot, 2.0, theme::SUNKEN);
+        let y = |lufs: f32| {
+            let share = ((lufs - BOTTOM) / (TOP - BOTTOM)).clamp(0.0, 1.0);
+            plot.bottom() - share * plot.height()
+        };
+        for lufs in [-10.0_f32, -20.0, -30.0, -40.0] {
+            painter.line_segment(
+                [pos2(plot.left(), y(lufs)), pos2(plot.right(), y(lufs))],
+                Stroke::new(1.0, theme::BORDER),
+            );
+            painter.text(
+                pos2(plot.left() - 4.0, y(lufs)),
+                Align2::RIGHT_CENTER,
+                format!("{lufs:.0}"),
+                theme::font(9.0),
+                theme::TEXT_FAINT,
+            );
+        }
+        if let Some((label, target)) = crate::native_ui::loudness_ui::target_label(&self.ui) {
+            let at = y(target.lufs);
+            painter.extend(egui::Shape::dashed_line(
+                &[pos2(plot.left(), at), pos2(plot.right(), at)],
+                Stroke::new(1.0, theme::WARNING),
+                4.0,
+                3.0,
+            ));
+            painter.text(
+                pos2(plot.left() + 4.0, at - 2.0),
+                Align2::LEFT_BOTTOM,
+                label,
+                theme::font(9.0),
+                theme::WARNING,
+            );
+        }
+        // Newest at the right edge; a reading every READINGS-th of the width.
+        let readings = self.ui.master_loudness_history();
+        #[allow(clippy::cast_precision_loss)]
+        let step = plot.width() / (READINGS - 1) as f32;
+        #[allow(clippy::cast_precision_loss)]
+        let start = plot.right() - step * readings.len().saturating_sub(1) as f32;
+        let mut stretch: Vec<egui::Pos2> = Vec::new();
+        let stroke = Stroke::new(1.5, theme::ACCENT);
+        for (index, lufs) in readings.iter().enumerate() {
+            if lufs.is_finite() && *lufs >= -70.0 {
+                #[allow(clippy::cast_precision_loss)]
+                stretch.push(pos2(start + step * index as f32, y(*lufs)));
+            } else if !stretch.is_empty() {
+                painter.add(egui::Shape::line(std::mem::take(&mut stretch), stroke));
+            }
+        }
+        if !stretch.is_empty() {
+            painter.add(egui::Shape::line(stretch, stroke));
+        }
+        painter.text(
+            pos2(inner.center().x, inner.bottom() - 9.0),
+            Align2::CENTER_CENTER,
+            "Short-term LUFS",
             theme::font(12.0),
             theme::TEXT_STRONG,
         );

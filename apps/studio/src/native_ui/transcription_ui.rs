@@ -45,6 +45,59 @@ impl Drop for TranscriptionJob {
     }
 }
 
+/// The languages Transcribe offers, as (whisper code, name): `auto` lets
+/// the model detect it. whisper.cpp knows more; these are the common ones.
+pub(super) const LANGUAGES: [(&str, &str); 18] = [
+    ("auto", "Detect automatically"),
+    ("en", "English"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("it", "Italian"),
+    ("pt", "Portuguese"),
+    ("nl", "Dutch"),
+    ("pl", "Polish"),
+    ("ru", "Russian"),
+    ("uk", "Ukrainian"),
+    ("tr", "Turkish"),
+    ("ar", "Arabic"),
+    ("hi", "Hindi"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("zh", "Chinese"),
+    ("yo", "Yoruba"),
+];
+
+/// The name of language `code`, if Transcribe offers it.
+pub(super) fn language_name(code: &str) -> Option<&'static str> {
+    LANGUAGES
+        .iter()
+        .find(|(each, _)| *each == code)
+        .map(|(_, name)| *name)
+}
+
+/// Where the chosen language is kept between sessions.
+pub(crate) fn default_language_store() -> Option<PathBuf> {
+    Some(crate::recent_projects::default_store()?.with_file_name("speech-language.txt"))
+}
+
+/// The language chosen before, else `auto`.
+pub(super) fn saved_language(store: Option<&Path>) -> String {
+    store
+        .and_then(|store| std::fs::read_to_string(store).ok())
+        .map(|text| text.trim().to_owned())
+        .filter(|code| language_name(code).is_some())
+        .unwrap_or_else(|| "auto".to_owned())
+}
+
+/// Whether `model` is one of whisper.cpp's English-only models
+/// (`ggml-base.en.bin` and the like), which cannot hear other languages.
+fn english_only(model: &Path) -> bool {
+    model
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().to_lowercase().ends_with(".en.bin"))
+}
+
 /// Where the chosen model's path is kept between sessions.
 pub(crate) fn default_model_store() -> Option<PathBuf> {
     Some(crate::recent_projects::default_store()?.with_file_name("speech-model.txt"))
@@ -90,8 +143,9 @@ fn choose_model() -> Option<PathBuf> {
 }
 
 impl NativeExportRuntime {
-    /// `caption.transcribe` (start, or cancel one running) and
-    /// `caption.speech_model` (choose the model file).
+    /// `caption.transcribe` (start, or cancel one running),
+    /// `caption.speech_model` (choose the model file) and
+    /// `caption.language.<code>` (choose the language).
     pub(super) fn transcription_command(
         &self,
         command: &str,
@@ -117,8 +171,29 @@ impl NativeExportRuntime {
                 }
                 self.start_transcription(ui)
             }
+            language if language.starts_with("caption.language.") => {
+                self.set_speech_language(ui, &language["caption.language.".len()..])
+            }
             _ => Err("Unknown transcription action".to_owned()),
         }
+    }
+
+    /// Transcribes in language `code` from now on, and remembers it.
+    pub(super) fn set_speech_language(&self, ui: &PrismStudio, code: &str) -> Result<(), String> {
+        let name = language_name(code).ok_or_else(|| format!("Unknown language {code}"))?;
+        if let Some(store) = self.speech_language_store.borrow().as_ref() {
+            if let Some(folder) = store.parent() {
+                std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+            }
+            std::fs::write(store, code).map_err(|error| error.to_string())?;
+        }
+        code.clone_into(&mut self.speech_language.borrow_mut());
+        ui.set_feedback(if code == "auto" {
+            "Transcribe will detect the language".into()
+        } else {
+            format!("Transcribe will listen for {name}").into()
+        });
+        Ok(())
     }
 
     /// Uses `path` as the speech model from now on and remembers it.
@@ -146,6 +221,17 @@ impl NativeExportRuntime {
             .borrow()
             .clone()
             .ok_or("Choose a speech model first (Captions › Speech Model…)")?;
+        let language = self.speech_language.borrow().clone();
+        if !matches!(language.as_str(), "auto" | "en") && english_only(&model) {
+            return Err(format!(
+                "{} only knows English; choose a multilingual model (one without .en) to \
+                 transcribe {}",
+                model
+                    .file_name()
+                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+                language_name(&language).unwrap_or("that language")
+            ));
+        }
         let (project, sequence) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -176,7 +262,7 @@ impl NativeExportRuntime {
                         transcriber.transcribe(
                             &project,
                             sequence,
-                            "auto",
+                            &language,
                             &work,
                             &worker_cancellation,
                         )

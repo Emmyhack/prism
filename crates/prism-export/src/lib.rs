@@ -6,6 +6,10 @@
 
 mod blend_export;
 mod captions;
+mod clip_hum;
+mod clip_loudness;
+pub use clip_hum::detect_clip_hum;
+pub use clip_loudness::measure_clip_loudness;
 mod codec;
 mod inputs;
 mod loudness_export;

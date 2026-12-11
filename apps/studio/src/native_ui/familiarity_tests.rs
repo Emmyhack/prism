@@ -630,8 +630,7 @@ fn sequence_in_out_lift_extract(
     Ok(())
 }
 
-/// J plays backward (picture only), K stops, L plays forward; pressing L
-/// again says faster speeds are not built.
+/// J plays backward (picture only), K stops, L plays forward and faster.
 fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     let start = prism_timeline::RationalTime::new(4, 5)?;
     runtime.seek_time(ui, start);
@@ -656,14 +655,51 @@ fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     );
     assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
     assert!(ui.get_playing());
+    faster_shuttle(ui, runtime)?;
+    assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
+    assert!(!ui.get_playing());
+    Ok(())
+}
+
+/// Pressing L again doubles the speed, picture only, up to 8×; J turns
+/// round and J again doubles backward.
+fn faster_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
+    runtime.seek_time(ui, prism_timeline::RationalTime::ZERO);
+    for _ in 0..2 {
+        assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
+    }
+    assert_eq!(ui.get_feedback(), "Playing forward 2× · picture only");
+    assert_eq!(runtime.shuttle.get().map(|shuttle| shuttle.rate), Some(2));
+    let from = runtime.playhead.get();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let step = prism_timeline::RationalTime::new(1, 5)?;
+    while runtime.playhead.get() < from.checked_add(step)? {
+        runtime.poll(ui);
+        if std::time::Instant::now() > deadline {
+            return Err(format!("2× never moved the playhead: {}", ui.get_timecode()).into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
+    runtime.seek_time(ui, prism_timeline::RationalTime::ZERO);
+    for _ in 0..4 {
+        assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
+    }
+    assert_eq!(ui.get_feedback(), "Playing forward 8× · picture only");
     assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
     assert!(
-        ui.get_feedback().contains("faster shuttle"),
+        ui.get_feedback().contains("fastest"),
         "{}",
         ui.get_feedback()
     );
-    assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
-    assert!(!ui.get_playing());
+    runtime.seek_time(ui, prism_timeline::RationalTime::new(4, 5)?);
+    assert!(ui.invoke_edit_shortcut("j".into(), false, false, false));
+    assert_eq!(ui.get_feedback(), "Playing backward · picture only");
+    assert!(ui.invoke_edit_shortcut("j".into(), false, false, false));
+    assert_eq!(ui.get_feedback(), "Playing backward 2× · picture only");
+    assert_eq!(runtime.shuttle.get().map(|shuttle| shuttle.rate), Some(-2));
+    assert!(ui.get_playing());
     Ok(())
 }
 

@@ -330,6 +330,9 @@ fn clip_effects(
                 threshold_db,
                 reduction_db,
             },
+            AudioEffectKind::Reverb { size, damping, mix } => {
+                ClipEffect::Reverb { size, damping, mix }
+            }
         });
         for setting in 0..effect.kind.ranges().len() {
             let points: Vec<_> = project

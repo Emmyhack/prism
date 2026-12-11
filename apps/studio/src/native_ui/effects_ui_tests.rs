@@ -441,3 +441,80 @@ pub(super) fn audio_effects(
     assert!(stack(runtime).is_empty());
     Ok(())
 }
+
+/// Your own presets in the Effects browser: one applies from the list and
+/// moves up, a vanished file is taken off with a message, and Remove from
+/// list forgets one without touching its file.
+pub(super) fn own_presets(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    clip_id: prism_core::ClipId,
+) -> TestResult {
+    use crate::saved_presets::SavedPreset;
+    let folder = std::env::temp_dir().join(format!(
+        "prism-own-presets-{}",
+        prism_core::ClipId::new().as_uuid()
+    ));
+    std::fs::create_dir_all(&folder)?;
+    let room = folder.join("Small room.prism-effects.json");
+    std::fs::write(
+        &room,
+        br#"{"version":2,"effects":[],"audioEffects":[{"type":"reverb","size":0.3}]}"#,
+    )?;
+    let gone = folder.join("Gone.prism-effects.json");
+    ui.set_own_presets(vec![
+        SavedPreset::new(&gone, false),
+        SavedPreset::new(&room, true),
+    ]);
+    let depth = runtime.undo.borrow().len();
+    runtime.handle("effect.preset.own.1", ui)?;
+    let stack = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .map(|project| project.clip_audio_effects(clip_id).to_vec())
+        .unwrap_or_default();
+    assert_eq!(
+        stack.last().map(|effect| effect.kind),
+        Some(prism_project::AudioEffectKind::Reverb {
+            size: 0.3,
+            damping: 0.5,
+            mix: 20.0
+        })
+    );
+    let names = || {
+        ui.own_presets()
+            .into_iter()
+            .map(|preset| preset.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["Small room", "Gone"], "applied moves up");
+    // Dropped on the clip, with nothing selected, it applies there.
+    let target = ui.get_selected_clip_index();
+    ui.set_selected_clip_index(-1);
+    runtime.handle(&format!("effect.preset.owndrop.{target}.0"), ui)?;
+    ui.set_selected_clip_index(target);
+    let count = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .map_or(0, |project| project.clip_audio_effects(clip_id).len());
+    assert_eq!(count, stack.len() + 1, "{}", ui.get_feedback());
+    assert!(runtime.handle("effect.preset.owndrop.x.0", ui).is_err());
+    let refused = runtime.handle("effect.preset.own.1", ui);
+    assert!(
+        refused.is_err_and(|error| error.contains("no longer there")),
+        "a missing file"
+    );
+    assert_eq!(names(), ["Small room"]);
+    runtime.handle("effect.preset.forget.0", ui)?;
+    assert!(names().is_empty());
+    assert!(room.is_file(), "forgetting keeps the file");
+    assert!(runtime.handle("effect.preset.own.0", ui).is_err());
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}

@@ -6,6 +6,8 @@
 //! a -60 to 0 dBFS scale with a one-second peak hold; they rest at zero when
 //! nothing plays.
 
+pub(super) mod history;
+
 use super::preview::{parse_timing, timing_text};
 use super::runtime::NativeExportRuntime;
 use super::toolkit::Model;
@@ -430,6 +432,7 @@ impl NativeExportRuntime {
             ui.set_master_loudness([loudness.momentary, loudness.short_term, loudness.integrated]);
             ui.set_master_loudness_range(loudness.range);
             ui.set_master_true_peak(loudness.true_peak);
+            ui.record_master_loudness(snapshot.frame, loudness.short_term);
         }
     }
 
@@ -441,6 +444,7 @@ impl NativeExportRuntime {
         ui.set_master_loudness([f32::NEG_INFINITY; 3]);
         ui.set_master_loudness_range(0.0);
         ui.set_master_true_peak(f32::NEG_INFINITY);
+        ui.clear_master_loudness_history();
     }
 
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.

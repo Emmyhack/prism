@@ -134,6 +134,7 @@ export type AudioEffect = { readonly enabled?: boolean } & (
   | { readonly type: "noiseReduction"; readonly reductionDb?: number; readonly sensitivityDb?: number }
   | { readonly type: "humRemoval"; readonly frequencyHz?: number; readonly harmonics?: number; readonly reductionDb?: number }
   | { readonly type: "deEsser"; readonly frequencyHz?: number; readonly thresholdDb?: number; readonly reductionDb?: number }
+  | { readonly type: "reverb"; readonly size?: number; readonly damping?: number; readonly mix?: number }
 );
 /** Replaces an audio clip's effects, in the order they apply; `[]` removes them. */
 export interface SetClipAudioEffectsOperation { readonly type: "setClipAudioEffects"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly effects: readonly AudioEffect[]; }

@@ -115,6 +115,7 @@ impl Studio {
             self.ui.set_focused_panel("program".into());
         }
         let (texture, size) = texture.zip(size)?;
+        let picking = self.ui.colour_picking();
         let movement = if can_pan {
             response.drag_delta()
         } else {
@@ -125,10 +126,12 @@ impl Studio {
             view.pan = pan;
             view.write(ui);
         }
-        if can_pan {
+        let shown = Rect::from_center_size(bounds.center() + pan, size);
+        if picking {
+            self.pick_colour(&response, shown);
+        } else if can_pan {
             response.on_hover_cursor(egui::CursorIcon::Grab);
         }
-        let shown = Rect::from_center_size(bounds.center() + pan, size);
         ui.painter().with_clip_rect(bounds).image(
             texture.id(),
             shown,
@@ -137,6 +140,35 @@ impl Studio {
         );
         self.probe.borrow_mut().program_image = Some(shown);
         Some(shown)
+    }
+}
+
+impl Studio {
+    /// While the Colour panel's eyedropper is armed: a crosshair over the
+    /// picture, and a click there sets the HSL Secondary key colour.
+    fn pick_colour(&self, response: &egui::Response, shown: Rect) {
+        let Some(at) = response.hover_pos().filter(|at| shown.contains(*at)) else {
+            return;
+        };
+        response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        if !response.clicked() {
+            return;
+        }
+        self.ui.set_colour_picking(false);
+        let frame = self.ui.get_program_frame();
+        let uv = pos2(
+            (at.x - shown.left()) / shown.width(),
+            (at.y - shown.top()) / shown.height(),
+        );
+        if let Some([hue, saturation, lightness]) = frame
+            .pixels()
+            .and_then(|image| crate::native_ui::colour_ui::key_at(image, uv))
+        {
+            self.ui.invoke_command_invoked(
+                format!("colour.set.secondary.0={hue:.1},1={saturation:.3},2={lightness:.3}")
+                    .into(),
+            );
+        }
     }
 }
 
