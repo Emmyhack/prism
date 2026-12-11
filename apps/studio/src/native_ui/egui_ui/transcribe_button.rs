@@ -13,11 +13,17 @@ impl Studio {
             path.file_name()
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
         });
+        let language = self.runtime.speech_language.borrow().clone();
+        let heard = match crate::native_ui::transcription_ui::language_name(&language) {
+            Some(name) if language != "auto" => format!(" in {name}"),
+            _ => String::new(),
+        };
         let hint = match (running, model) {
             (true, _) => "Stop transcribing".to_owned(),
             (false, Some(model)) => format!(
-                "Transcribe the sequence on this computer with {model} and replace its \
-                 captions (undoable); right-click to choose another speech model"
+                "Transcribe the sequence{heard} on this computer with {model} and replace \
+                 its captions (undoable); right-click to choose the language or another \
+                 speech model"
             ),
             (false, None) => "Transcribe the sequence on this computer; first choose a \
                               whisper.cpp speech model file"
@@ -37,6 +43,15 @@ impl Studio {
                     .invoke_command_invoked("caption.speech_model".into());
                 ui.close();
             }
+            ui.menu_button("Language", |ui| {
+                for (code, name) in crate::native_ui::transcription_ui::LANGUAGES {
+                    if ui.radio(language == code, name).clicked() {
+                        self.ui
+                            .invoke_command_invoked(format!("caption.language.{code}").into());
+                        ui.close();
+                    }
+                }
+            });
         });
         response
     }

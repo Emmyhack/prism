@@ -112,6 +112,12 @@ fn all_three() -> Vec<ClipEffect> {
             threshold_db: -40.0,
             reduction_db: 10.0,
         },
+        // The largest room: its tail is the longest state a restart drops.
+        ClipEffect::Reverb {
+            size: 1.0,
+            damping: 0.3,
+            mix: 40.0,
+        },
     ]
 }
 
@@ -526,4 +532,45 @@ fn amplitude_at(samples: &[f32], frequency: f64) -> f32 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let amplitude = (2.0 * sine.hypot(cosine) / frames as f64) as f32;
     amplitude
+}
+
+/// A source that plays `frames` of a 500 Hz tone, then silence.
+struct Burst(i64);
+
+impl MixSource for Burst {
+    fn read(&mut self, _source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        for (frame, pair) in (start_frame..).zip(out.chunks_exact_mut(2)) {
+            #[allow(clippy::cast_precision_loss)]
+            let value = if (0..self.0).contains(&frame) {
+                0.5 * (std::f32::consts::TAU * 500.0 * frame as f32 / 48_000.0).sin()
+            } else {
+                0.0
+            };
+            pair.fill(value);
+        }
+        out.len() / 2
+    }
+}
+
+#[test]
+fn the_reverb_rings_on_after_the_sound_and_dies_away() -> Result<(), Box<dyn std::error::Error>> {
+    let reverb = |size: f32| ClipEffect::Reverb {
+        size,
+        damping: 0.5,
+        mix: 50.0,
+    };
+    let tail = |effects: Vec<ClipEffect>, from: usize, to: usize| {
+        let plan = plan(effects, 3 * 48_000);
+        let out = render(&plan, &mut Burst(24_000), 0, 2 * 48_000, 4_096)?;
+        Ok::<_, Box<dyn std::error::Error>>(rms(&out[from * 2..to * 2]))
+    };
+    // 100 ms after a half-second tone stops: silent dry, ringing wet.
+    assert!(tail(Vec::new(), 28_800, 33_600)? < 1e-6);
+    let small = tail(vec![reverb(0.0)], 28_800, 33_600)?;
+    let large = tail(vec![reverb(1.0)], 28_800, 33_600)?;
+    assert!(small > 1e-3, "small room {small}");
+    assert!(large > small, "large {large} small {small}");
+    // A second after the tone, the largest room is gone.
+    assert!(tail(vec![reverb(1.0)], 72_000, 96_000)? < large * 1e-3);
+    Ok(())
 }

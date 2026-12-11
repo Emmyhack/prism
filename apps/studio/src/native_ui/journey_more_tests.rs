@@ -127,6 +127,8 @@ pub(super) fn podcast(ui: &PrismStudio) -> TestResult {
         ui.set_clip_fade_out(if at < 20 { "1/20" } else { "0" }.into());
         run(ui, "timeline.apply_fades")?;
     }
+    match_guest(ui, &runtime, (&ffmpeg, &ffprobe))?;
+    no_hum(ui, &runtime)?;
     ui.invoke_mixer_action(strip(ui, "A2")?, "gain".into(), "+6".into());
     assert!(
         ui.get_mixer_tracks()
@@ -142,6 +144,62 @@ pub(super) fn podcast(ui: &PrismStudio) -> TestResult {
     runtime.autosave_scheduler.borrow_mut().take();
     drop(runtime);
     std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// Matches the guest's clip after the cut to -20 LUFS from the Sound
+/// panel; measured again on its own, it plays there.
+fn match_guest(
+    ui: &PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    tools: (&std::path::Path, &std::path::Path),
+) -> TestResult {
+    select(ui, clip_at(runtime, "A2", seconds(21))?);
+    let (sequence, clip) = runtime
+        .selected_audio_clip(ui)
+        .ok_or("the guest clip is not selected")?;
+    run(ui, "sound.match_lufs.-20")?;
+    run(ui, "sound.match")?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while ui.sound_match_text().as_str() == super::sound_ui::match_loudness::MATCHING {
+        runtime.poll(ui);
+        if Instant::now() > deadline {
+            return Err("matching never finished".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        ui.sound_match_text().as_str(),
+        "Matched 1 clip to -20.0 LUFS"
+    );
+    let project = runtime.project.borrow();
+    let project = project.as_ref().ok_or("no project")?;
+    let lufs = prism_export::measure_clip_loudness(tools, project, sequence, clip.clip_id, None)?
+        .ok_or("the guest clip measured silent")?;
+    assert!((lufs + 20.0).abs() < 0.5, "matched to {lufs} LUFS");
+    Ok(())
+}
+
+/// Find Hum hears none in either speaker, though the host's voice sits on
+/// 120 Hz, a 60 Hz harmonic: one line alone is not hum.
+fn no_hum(ui: &PrismStudio, runtime: &super::NativeExportRuntime) -> TestResult {
+    select(ui, clip_at(runtime, "A1", seconds(21))?);
+    let guest = clip_at(runtime, "A2", seconds(21))?;
+    assert!(super::selection::toggle(
+        ui,
+        runtime.project.borrow().as_ref(),
+        guest
+    ));
+    run(ui, "sound.find_hum")?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while ui.sound_hum_text().as_str() == super::sound_ui::find_hum::FINDING {
+        runtime.poll(ui);
+        if Instant::now() > deadline {
+            return Err("finding hum never finished".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(ui.sound_hum_text().as_str(), "No hum to remove");
     Ok(())
 }
 

@@ -423,7 +423,7 @@ pub enum CliOutcome {
 pub enum CliError {
     /// No supported subcommand was supplied.
     #[error(
-        "usage: prism-cli <create-project|inspect|create-video-sequence|add-video-clip|add-audio-clip|move-video-clip|trim-video-clip|split-video-clip|delete-video-clip|duplicate-video-clip|ripple-delete-video-clip|add-transition|delete-transition|generate-proxy|set-track-locked|set-track-visible|set-track-muted|reorder-track|add-marker|delete-marker|script-transaction|run-python-script|run-javascript-script|run-typescript-script|validate-recipe|run-recipe|backup-project|autosave-project|list-autosaves|recover-autosave|export-track|export-preset-track|export-video-audio|export-sequence> ..."
+        "usage: prism-cli <create-project|inspect|create-video-sequence|add-video-clip|add-audio-clip|move-video-clip|trim-video-clip|split-video-clip|delete-video-clip|duplicate-video-clip|ripple-delete-video-clip|add-transition|delete-transition|generate-proxy|set-track-locked|set-track-visible|set-track-muted|reorder-track|add-marker|delete-marker|script-transaction|run-python-script|run-javascript-script|run-typescript-script|validate-recipe|run-recipe|backup-project|autosave-project|list-autosaves|recover-autosave|export-track|export-preset-track|export-video-audio|export-sequence|measure-loudness> ..."
     )]
     Usage,
     /// A flag was unknown or repeated.
@@ -497,6 +497,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<CliOutcome, 
         Some("export-preset-track") => run_export_preset_track(arguments),
         Some("export-video-audio") => run_export_video_audio(arguments),
         Some("export-sequence") => sequence_export_command::run_export_sequence(arguments),
+        Some("measure-loudness") => loudness_command::run_measure_loudness(arguments),
         Some("inspect") => run_inspect(&arguments),
         Some("create-project") => run_create_project(&arguments),
         Some("create-video-sequence") => run_create_video_sequence(&arguments),
@@ -533,6 +534,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<CliOutcome, 
 
 mod edit_commands;
 mod export_commands;
+mod loudness_command;
 mod project_commands;
 mod recipe_loudness;
 mod script_commands;
@@ -551,6 +553,7 @@ use export_commands::{
     parse_bool, parse_exact_time, parse_u32, parse_usize, parse_uuid, run_export_preset_track,
     run_export_track, run_export_video_audio, run_inspect,
 };
+pub use loudness_command::{MeasureLoudnessArgs, measurement_text, parse_measure_loudness};
 use project_commands::{
     run_add_marker, run_add_transition, run_autosave_project, run_backup_project,
     run_delete_marker, run_delete_transition, run_generate_proxy, run_list_autosaves, run_recipe,

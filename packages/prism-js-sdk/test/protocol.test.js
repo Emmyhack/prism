@@ -317,7 +317,7 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("pathMask", { points: holed, shapes: [{ points: 3, mode: "subtract" }, { points: 3, mode: "add" }] }), TypeError);
   assert.throws(() => videoEffect("pathMask", { points: holed, shapes: [{ points: 3, mode: "add" }, { points: 3, mode: "xor" }] }), TypeError);
   assert.deepEqual(setClipAudioEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [audioEffect("highPass", { cutoffHz: 90 }), audioEffect("equalizer", { lowDb: 3 }, { enabled: false })] }).effects, [{ type: "highPass", enabled: true, cutoffHz: 90 }, { type: "equalizer", enabled: false, lowDb: 3, midDb: 0, highDb: 0 }]);
-  assert.throws(() => audioEffect("reverb"), TypeError);
+  assert.throws(() => audioEffect("chorus"), TypeError);
   assert.throws(() => audioEffect("highPass"), TypeError);
   assert.throws(() => audioEffect("compressor", { thresholdDb: -10, ratio: 50 }), RangeError);
   assert.deepEqual(audioEffect("noiseReduction"), { type: "noiseReduction", enabled: true, reductionDb: 12, sensitivityDb: 6 });
@@ -326,6 +326,8 @@ test("emits clip effect operations", () => {
   assert.throws(() => audioEffect("humRemoval", { harmonics: 9 }), RangeError);
   assert.deepEqual(audioEffect("deEsser", { thresholdDb: -24 }), { type: "deEsser", enabled: true, frequencyHz: 6000, thresholdDb: -24, reductionDb: 8 });
   assert.throws(() => audioEffect("deEsser", { frequencyHz: 12000 }), RangeError);
+  assert.deepEqual(audioEffect("reverb", { size: 0.8 }), { type: "reverb", enabled: true, size: 0.8, damping: 0.5, mix: 20 });
+  assert.throws(() => audioEffect("reverb", { mix: 120 }), RangeError);
   assert.deepEqual(videoEffect("colorWheels", { shadows: { hue: 240, amount: 0.25 } }), { type: "colorWheels", enabled: true, shadows: { hue: 240, amount: 0.25 } });
   assert.deepEqual(videoEffect("curves", { master: [0, 0.2, 0.5, 0.8, 1] }), { type: "curves", enabled: true, master: [0, 0.2, 0.5, 0.8, 1] });
   assert.throws(() => videoEffect("colorWheels", { shadows: { hue: 400 } }), RangeError);

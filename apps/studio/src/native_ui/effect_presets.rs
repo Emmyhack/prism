@@ -242,6 +242,7 @@ impl NativeExportRuntime {
             .save_file()
         {
             preset.save(&path)?;
+            self.remember_preset(ui, &path, !preset.audio_effects.is_empty());
             ui.set_feedback("Saved effect preset".into());
         }
         Ok(())
@@ -253,17 +254,88 @@ impl NativeExportRuntime {
             .add_filter("Prism effect preset", &["json"])
             .pick_file()
         {
-            let preset = EffectPreset::load(&path)?;
-            let name = path.file_name().map_or_else(
-                || "effect preset".to_owned(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            if preset.audio_effects.is_empty() {
-                self.apply_video_stack(ui, &name, &preset.effects, &preset.luts, None)?;
-            } else {
-                self.apply_audio_stack(ui, &name, &preset.audio_effects, None)?;
-            }
+            self.apply_preset_file(ui, &path, None)?;
         }
+        Ok(())
+    }
+
+    /// Applies the preset file at `path` to the selected clips of its kind,
+    /// or the clip it was dropped on, then lists it first among your presets.
+    fn apply_preset_file(
+        &self,
+        ui: &PrismStudio,
+        path: &Path,
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
+        let preset = EffectPreset::load(path)?;
+        let name = path.file_name().map_or_else(
+            || "effect preset".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let audio = !preset.audio_effects.is_empty();
+        if audio {
+            self.apply_audio_stack(ui, &name, &preset.audio_effects, drop_target)?;
+        } else {
+            self.apply_video_stack(ui, &name, &preset.effects, &preset.luts, drop_target)?;
+        }
+        self.remember_preset(ui, path, audio);
+        Ok(())
+    }
+
+    /// Shows the remembered presets in the Effects browser.
+    pub(super) fn refresh_own_presets(&self, ui: &PrismStudio) {
+        if let Some(store) = self.preset_store.borrow().as_deref() {
+            ui.set_own_presets(crate::saved_presets::load(store).unwrap_or_default());
+        }
+    }
+
+    /// Lists `path` first among your presets, and keeps the list.
+    fn remember_preset(&self, ui: &PrismStudio, path: &Path, audio: bool) {
+        let list = crate::saved_presets::remembered(
+            ui.own_presets(),
+            crate::saved_presets::SavedPreset::new(path, audio),
+        );
+        self.keep_own_presets(ui, list);
+    }
+
+    fn keep_own_presets(&self, ui: &PrismStudio, list: Vec<crate::saved_presets::SavedPreset>) {
+        if let Some(store) = self.preset_store.borrow().as_deref() {
+            // The list is a convenience: failing to keep it loses nothing.
+            let _ = crate::saved_presets::save(store, &list);
+        }
+        ui.set_own_presets(list);
+    }
+
+    /// `effect.preset.own.<n>`: applies your preset `index` (to the clip it
+    /// was dropped on, if any). A file that has gone is taken off the list.
+    pub(super) fn apply_own_preset(
+        &self,
+        ui: &PrismStudio,
+        index: usize,
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
+        let list = ui.own_presets();
+        let preset = list.get(index).ok_or("Unknown preset")?;
+        let path = std::path::PathBuf::from(&preset.path);
+        if !path.is_file() {
+            let name = preset.name.clone();
+            self.forget_own_preset(ui, index)?;
+            return Err(format!(
+                "The preset file for {name} is no longer there; it was taken off the list"
+            ));
+        }
+        self.apply_preset_file(ui, &path, drop_target)
+    }
+
+    /// `effect.preset.forget.<n>`: takes your preset `index` off the list;
+    /// the file stays.
+    pub(super) fn forget_own_preset(&self, ui: &PrismStudio, index: usize) -> Result<(), String> {
+        let mut list = ui.own_presets();
+        if index >= list.len() {
+            return Err("Unknown preset".to_owned());
+        }
+        list.remove(index);
+        self.keep_own_presets(ui, list);
         Ok(())
     }
 }

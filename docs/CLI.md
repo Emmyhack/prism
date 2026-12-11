@@ -382,6 +382,26 @@ the target, the measured loudness, true peak and range, the gain and the
 result. Like caption sidecars it never replaces a file; an existing report
 stops the export before it starts.
 
+To check a sequence's loudness without exporting it, `measure-loudness`
+renders the same full mix, measures it and prints one line. With
+`--loudness` (and optionally `--true-peak` and `--limit`, as above) it adds
+the gain an export normalised to that target would apply:
+
+```sh
+cargo run -p prism-cli -- measure-loudness \
+  --project ./edit.prism \
+  --sequence 11111111-1111-4111-8111-111111111111 \
+  --loudness broadcast \
+  --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
+```
+
+```text
+Loudness: -18.2 LUFS integrated, true peak -2.4 dBTP, range 6.1 LU
+To reach -23.0 LUFS (ceiling -1.0 dBTP): gain -4.8 dB to -23.0 LUFS
+```
+
+A silent mix prints `Loudness: the mix is silent`. Nothing is written.
+
 `export-track` emits H.264 High Profile video in an MP4 container. It does not
 mix audio. The synchronized `export-video-audio` command below emits the same
 H.264 video with one AAC audio track, preserving trims and explicit silence

@@ -158,6 +158,11 @@ struct Properties {
     export_loudness_custom: Cell<prism_export::LoudnessTarget>,
     export_loudness_report: Cell<bool>,
     export_loudness_limiter: Cell<bool>,
+    sound_match_targets: Cell<[f32; 5]>,
+    colour_picking: Cell<bool>,
+    own_presets: RefCell<Vec<crate::saved_presets::SavedPreset>>,
+    sound_match_text: RefCell<SharedString>,
+    sound_hum_text: RefCell<SharedString>,
     caption_background: Cell<bool>,
     caption_alignment: Cell<u8>,
     timeline_zoom: RefCell<f32>,
@@ -274,6 +279,7 @@ struct Properties {
     master_loudness: Cell<[f32; 3]>,
     master_loudness_range: Cell<f32>,
     master_true_peak: Cell<f32>,
+    master_loudness_history: RefCell<super::mixer::history::LoudnessHistory>,
     effect_catalog: RefCell<ModelRc<EffectCatalogItem>>,
     clip_effects: RefCell<ModelRc<EffectItem>>,
     colour_lut: RefCell<SharedString>,
@@ -480,6 +486,11 @@ impl PrismStudio {
                 export_loudness_custom: Cell::new(super::loudness_ui::DEFAULT_CUSTOM),
                 export_loudness_report: Cell::new(false),
                 export_loudness_limiter: Cell::new(false),
+                sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
+                colour_picking: Cell::new(false),
+                own_presets: RefCell::new(Vec::new()),
+                sound_match_text: RefCell::new(Default::default()),
+                sound_hum_text: RefCell::new(Default::default()),
                 caption_background: Cell::new(true),
                 caption_alignment: Cell::new(1),
                 timeline_zoom: RefCell::new(1.0_f32),
@@ -596,6 +607,7 @@ impl PrismStudio {
                 master_loudness: Cell::new([f32::NEG_INFINITY; 3]),
                 master_loudness_range: Cell::new(0.0),
                 master_true_peak: Cell::new(f32::NEG_INFINITY),
+                master_loudness_history: RefCell::new(Default::default()),
                 effect_catalog: RefCell::new(Default::default()),
                 clip_effects: RefCell::new(Default::default()),
                 colour_lut: RefCell::new(Default::default()),
@@ -900,6 +912,24 @@ impl PrismStudio {
     pub(super) fn set_export_loudness_report(&self, value: bool) { self.0.properties.export_loudness_report.set(value); }
     pub(super) fn export_loudness_limiter(&self) -> bool { self.0.properties.export_loudness_limiter.get() }
     pub(super) fn set_export_loudness_limiter(&self, value: bool) { self.0.properties.export_loudness_limiter.set(value); }
+    pub(super) fn sound_match_targets(&self) -> [f32; 5] { self.0.properties.sound_match_targets.get() }
+    pub(super) fn set_sound_match_targets(&self, value: [f32; 5]) { self.0.properties.sound_match_targets.set(value); }
+    /// Whether the next click on the Program picture picks the HSL
+    /// Secondary key colour.
+    pub(super) fn colour_picking(&self) -> bool { self.0.properties.colour_picking.get() }
+    pub(super) fn set_colour_picking(&self, value: bool) { self.0.properties.colour_picking.set(value); }
+    /// Your own effect presets, newest first.
+    pub(super) fn own_presets(&self) -> Vec<crate::saved_presets::SavedPreset> { self.0.properties.own_presets.borrow().clone() }
+    pub(super) fn set_own_presets(&self, value: Vec<crate::saved_presets::SavedPreset>) { *self.0.properties.own_presets.borrow_mut() = value; }
+    /// The Match Loudness target for the Sound panel's current type.
+    pub(super) fn sound_match_lufs(&self) -> f32 {
+        let kind = prism_project::AudioClipType::from_name(self.get_sound_type().as_str());
+        self.sound_match_targets()[super::sound_ui::match_loudness::slot(kind)]
+    }
+    pub(super) fn sound_match_text(&self) -> SharedString { self.0.properties.sound_match_text.borrow().clone() }
+    pub(super) fn set_sound_match_text(&self, value: SharedString) { *self.0.properties.sound_match_text.borrow_mut() = value; }
+    pub(super) fn sound_hum_text(&self) -> SharedString { self.0.properties.sound_hum_text.borrow().clone() }
+    pub(super) fn set_sound_hum_text(&self, value: SharedString) { *self.0.properties.sound_hum_text.borrow_mut() = value; }
     pub(super) fn set_export_loudness_custom(&self, value: prism_export::LoudnessTarget) { self.0.properties.export_loudness_custom.set(value); }
     pub(super) fn show_program_captions(&self) -> bool { self.0.properties.show_program_captions.get() }
     pub(super) fn set_show_program_captions(&self, value: bool) { self.0.properties.show_program_captions.set(value); }
@@ -1137,6 +1167,9 @@ impl PrismStudio {
     pub(super) fn set_master_loudness_range(&self, range: f32) { self.0.properties.master_loudness_range.set(range); }
     pub(super) fn master_true_peak(&self) -> f32 { self.0.properties.master_true_peak.get() }
     pub(super) fn set_master_true_peak(&self, dbtp: f32) { self.0.properties.master_true_peak.set(dbtp); }
+    pub(super) fn record_master_loudness(&self, frame: i64, short_term: f32) { self.0.properties.master_loudness_history.borrow_mut().record(frame, short_term); }
+    pub(super) fn clear_master_loudness_history(&self) { self.0.properties.master_loudness_history.borrow_mut().clear(); }
+    pub(super) fn master_loudness_history(&self) -> Vec<f32> { self.0.properties.master_loudness_history.borrow().readings().collect() }
     pub fn get_effect_catalog(&self) -> ModelRc<EffectCatalogItem> { self.0.properties.effect_catalog.borrow().clone() }
     pub fn set_effect_catalog(&self, value: ModelRc<EffectCatalogItem>) { *self.0.properties.effect_catalog.borrow_mut() = value; }
     pub fn get_clip_effects(&self) -> ModelRc<EffectItem> { self.0.properties.clip_effects.borrow().clone() }

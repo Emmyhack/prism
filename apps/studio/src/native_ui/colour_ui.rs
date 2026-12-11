@@ -19,6 +19,52 @@ const SECTIONS: [(&str, usize); 8] = [
     ("match", 11),
 ];
 
+/// The HSL Secondary key (hue in degrees, saturation and lightness 0 to 1)
+/// for the colour around `uv` (0 to 1 across and down) in `image`: the mean
+/// of up to 5 by 5 pixels, so one noisy pixel does not decide it.
+pub(super) fn key_at(image: &egui::ColorImage, uv: egui::Pos2) -> Option<[f32; 3]> {
+    let [width, height] = image.size;
+    if width == 0 || height == 0 || !(0.0..=1.0).contains(&uv.x) || !(0.0..=1.0).contains(&uv.y) {
+        return None;
+    }
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let (x, y) = (
+        ((uv.x * width as f32) as usize).min(width - 1),
+        ((uv.y * height as f32) as usize).min(height - 1),
+    );
+    let mut sum = [0.0_f32; 3];
+    let mut count = 0.0_f32;
+    for row in y.saturating_sub(2)..(y + 3).min(height) {
+        for column in x.saturating_sub(2)..(x + 3).min(width) {
+            let pixel = image.pixels[row * width + column];
+            for (total, channel) in sum.iter_mut().zip([pixel.r(), pixel.g(), pixel.b()]) {
+                *total += f32::from(channel) / 255.0;
+            }
+            count += 1.0;
+        }
+    }
+    let [red, green, blue] = sum.map(|total| total / count);
+    let (high, low) = (red.max(green).max(blue), red.min(green).min(blue));
+    let lightness = f32::midpoint(high, low);
+    let chroma = high - low;
+    if chroma < 1e-4 {
+        return Some([0.0, 0.0, lightness]);
+    }
+    let saturation = (chroma / (1.0 - (2.0 * lightness - 1.0).abs())).min(1.0);
+    let sector = if (high - red).abs() < f32::EPSILON {
+        ((green - blue) / chroma).rem_euclid(6.0)
+    } else if (high - green).abs() < f32::EPSILON {
+        (blue - red) / chroma + 2.0
+    } else {
+        (red - green) / chroma + 4.0
+    };
+    Some([(sector * 60.0).rem_euclid(360.0), saturation, lightness])
+}
+
 /// The effect kind section `name` edits.
 fn section_kind(name: &str) -> Option<VideoEffectKind> {
     SECTIONS
@@ -204,7 +250,55 @@ pub(super) fn match_parameters(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_changes, section_kind, sliders};
+    use super::{key_at, parse_changes, section_kind, sliders};
+
+    #[test]
+    fn the_key_is_the_mean_colour_around_the_point() {
+        let image = |colours: &dyn Fn(usize, usize) -> [u8; 3]| {
+            let pixels = (0..100)
+                .map(|index| {
+                    let [r, g, b] = colours(index % 10, index / 10);
+                    egui::Color32::from_rgb(r, g, b)
+                })
+                .collect();
+            egui::ColorImage::new([10, 10], pixels)
+        };
+        let key = |image: &egui::ColorImage, x: f32, y: f32| key_at(image, egui::pos2(x, y));
+        let close = |found: Option<[f32; 3]>, wanted: [f32; 3]| {
+            found.is_some_and(|found| {
+                found
+                    .iter()
+                    .zip(wanted)
+                    .all(|(found, wanted)| (found - wanted).abs() < 0.01)
+            })
+        };
+        let red = image(&|_, _| [255, 0, 0]);
+        assert!(close(key(&red, 0.5, 0.5), [0.0, 1.0, 0.5]));
+        assert!(close(
+            key(&image(&|_, _| [0, 255, 0]), 0.0, 1.0),
+            [120.0, 1.0, 0.5]
+        ));
+        assert!(close(
+            key(&image(&|_, _| [64, 64, 192]), 0.5, 0.5),
+            [240.0, 0.5, 0.502]
+        ));
+        assert!(close(
+            key(&image(&|_, _| [128, 128, 128]), 0.5, 0.5),
+            [0.0, 0.0, 0.502]
+        ));
+        // One stray pixel in the 5 by 5 patch barely moves the key.
+        let speck = image(&|x, y| {
+            if (x, y) == (5, 5) {
+                [0, 0, 255]
+            } else {
+                [255, 0, 0]
+            }
+        });
+        let found = key(&speck, 0.55, 0.55).unwrap_or_default();
+        assert!(found[0] > 350.0 || found[0] < 1.0, "{found:?}");
+        assert!(key(&red, 1.5, 0.5).is_none());
+        assert!(key(&egui::ColorImage::new([0, 0], Vec::new()), 0.5, 0.5).is_none());
+    }
 
     #[test]
     fn sections_edit_the_matching_effects_and_changes_parse() {

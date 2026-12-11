@@ -27,6 +27,7 @@ const fn kind_name(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::NoiseReduction { .. } => "noise_reduction",
         AudioEffectKind::HumRemoval { .. } => "hum_removal",
         AudioEffectKind::DeEsser { .. } => "de_esser",
+        AudioEffectKind::Reverb { .. } => "reverb",
     }
 }
 

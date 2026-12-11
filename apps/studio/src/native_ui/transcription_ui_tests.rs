@@ -97,5 +97,47 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     );
     assert_eq!(caption_texts(runtime), before);
     assert_eq!(runtime.undo.borrow().len(), depth);
+    language(ui, runtime)
+}
+
+/// The language is chosen from a fixed list, and an English-only model is
+/// refused for any other language before anything starts.
+fn language(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    assert_eq!(runtime.speech_language.borrow().as_str(), "auto");
+    assert!(runtime.handle("caption.language.xx", ui).is_err());
+    runtime.handle("caption.language.fr", ui)?;
+    assert_eq!(runtime.speech_language.borrow().as_str(), "fr");
+    assert_eq!(
+        ui.get_feedback().as_str(),
+        "Transcribe will listen for French"
+    );
+    let folder = std::env::temp_dir().join(format!("prism-speech-{}", CaptionId::new().as_uuid()));
+    std::fs::create_dir_all(&folder)?;
+    let english = folder.join("ggml-tiny.en.bin");
+    std::fs::write(&english, b"not really a model")?;
+    runtime.set_speech_model(ui, &english)?;
+    let refused = runtime.handle("caption.transcribe", ui);
+    assert!(
+        refused.is_err_and(|error| error.contains("only knows English")),
+        "an English-only model for French"
+    );
+    assert!(runtime.transcription.borrow().is_none());
+    runtime.handle("caption.language.auto", ui)?;
+    assert_eq!(
+        ui.get_feedback().as_str(),
+        "Transcribe will detect the language"
+    );
+    *runtime.speech_model.borrow_mut() = None;
+    // A saved choice comes back; anything else reads as automatic.
+    let store = folder.join("speech-language.txt");
+    std::fs::write(&store, "de\n")?;
+    assert_eq!(super::transcription_ui::saved_language(Some(&store)), "de");
+    std::fs::write(&store, "klingon")?;
+    assert_eq!(
+        super::transcription_ui::saved_language(Some(&store)),
+        "auto"
+    );
+    assert_eq!(super::transcription_ui::saved_language(None), "auto");
+    std::fs::remove_dir_all(folder)?;
     Ok(())
 }

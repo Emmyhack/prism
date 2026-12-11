@@ -48,7 +48,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Persistent Link/Unlink and grouping | Partial | Imported and appended A/V pairs are saved as link groups and edit together; Clip › Link and Unlink (Ctrl/Cmd+L) create and dissolve groups. Timeline clips display a link badge. Grouping clips on the same track remains open. |
 | Track lock, visibility, mute and reorder | Available | More complete header controls, audio solo, targeting and track management remain pending. |
 | Track creation/deletion, track height and channel configuration | Partial | Model/command foundations; complete native track configuration workflow pending. |
-| J/K/L shuttle, reverse and variable speed | Partial | J plays backward (picture only), K stops, L plays forward, Space toggles; faster shuttle speeds not built and Studio says so. |
+| J/K/L shuttle, reverse and variable speed | Partial | J plays backward (picture only), K stops, L plays forward, Space toggles; J or L again doubles the speed up to 8×, picture only above normal forward speed. No scrubbing audio while shuttling. |
 | Frame and edit navigation | Partial | Native frame/edit/start/end commands; targeted-track and full modifier semantics pending. |
 | Program Match Frame | Available | F chooses visible video beneath playhead, resolves source offset and rejects gaps. |
 | Reverse Match Frame, match across sequences | Partial | Reverse Match Frame cycles through matching occurrences of the current Source time in the active sequence. Matching across sequences remains open. |

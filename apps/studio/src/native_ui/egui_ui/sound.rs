@@ -40,6 +40,8 @@ impl Studio {
             .show(&mut ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 self.sound_type_row(ui);
+                self.sound_match_row(ui);
+                self.sound_hum_row(ui);
                 let kind = AudioClipType::from_name(self.ui.get_sound_type().as_str());
                 let Some(kind) = kind else {
                     ui.label(
@@ -121,6 +123,124 @@ impl Studio {
                     .invoke_command_invoked(format!("sound.type.{}", kind.name()).into());
             }
         }
+    }
+
+    /// Match Loudness: a target and the action that sets the selected
+    /// clips' gain to reach it.
+    fn sound_match_row(&self, ui: &mut Ui) {
+        use crate::native_ui::sound_ui::match_loudness::MATCHING;
+        ui.add_space(6.0);
+        ui.label(
+            egui::RichText::new("Match Loudness")
+                .font(theme::bold(12.0))
+                .color(theme::TEXT_STRONG),
+        )
+        .on_hover_text(
+            "Measures each selected audio clip on its own (after its effects, before \
+             track and master controls) and sets its clip gain so it plays at the target.",
+        );
+        let text = self.ui.sound_match_text();
+        let running = text.as_str() == MATCHING;
+        ui.horizontal(|ui| {
+            let mut target = self.ui.sound_match_lufs();
+            let field = ui.add_enabled(
+                !running,
+                egui::DragValue::new(&mut target)
+                    .range(-40.0..=-5.0)
+                    .speed(0.1)
+                    .fixed_decimals(1)
+                    .suffix(" LUFS"),
+            );
+            if field.changed() {
+                self.ui
+                    .invoke_command_invoked(format!("sound.match_lufs.{target:.1}").into());
+            }
+            let kind = AudioClipType::from_name(self.ui.get_sound_type().as_str());
+            ui.label(
+                egui::RichText::new(
+                    kind.map_or_else(|| "untyped".to_owned(), |kind| kind.label().to_lowercase()),
+                )
+                .font(theme::font(11.0))
+                .color(theme::TEXT_DIM),
+            )
+            .on_hover_text(
+                "Each audio type keeps its own target; every clip is matched to its own \
+                 type's target.",
+            );
+            let label = if running { "Cancel" } else { "Match" };
+            let response = Action::new(label)
+                .hint("Set the selected clips' gain to the target")
+                .size(88.0, 26.0)
+                .show(ui, &self.icons);
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().sound_match = Some(response.rect);
+            }
+            if response.clicked() {
+                self.ui.invoke_command_invoked("sound.match".into());
+            }
+        });
+        ui.horizontal(|ui| {
+            use crate::native_ui::sound_ui::match_loudness::PRESETS;
+            ui.label(
+                egui::RichText::new("Targets")
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
+            let current = self.ui.sound_match_targets();
+            for (name, label, targets) in PRESETS {
+                let chosen = targets
+                    .iter()
+                    .zip(current)
+                    .all(|(a, b)| (a - b).abs() < 0.05);
+                let response = ui
+                    .add_enabled(!running, egui::Button::selectable(chosen, label))
+                    .on_hover_text("Set every audio type's target from this preset");
+                if response.clicked() {
+                    self.ui
+                        .invoke_command_invoked(format!("sound.match_preset.{name}").into());
+                }
+            }
+        });
+        if !text.is_empty() {
+            ui.label(
+                egui::RichText::new(text.as_str())
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
+        }
+    }
+
+    /// Find Hum: checks the selected clips for mains hum and removes it.
+    fn sound_hum_row(&self, ui: &mut Ui) {
+        use crate::native_ui::sound_ui::find_hum::FINDING;
+        let text = self.ui.sound_hum_text();
+        let running = text.as_str() == FINDING;
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            let label = if running { "Cancel" } else { "Find Hum" };
+            let response = Action::new(label)
+                .hint(
+                    "Listen for 50 or 60 Hz mains hum in the selected clips and add a \
+                     Hum Removal tuned to it",
+                )
+                .size(88.0, 26.0)
+                .show(ui, &self.icons);
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().sound_hum = Some(response.rect);
+            }
+            if response.clicked() {
+                self.ui.invoke_command_invoked("sound.find_hum".into());
+            }
+            if !text.is_empty() {
+                ui.label(
+                    egui::RichText::new(text.as_str())
+                        .font(theme::font(11.0))
+                        .color(theme::TEXT_DIM),
+                );
+            }
+        });
     }
 
     /// One control: a checkbox that adds or bypasses its effect, and its

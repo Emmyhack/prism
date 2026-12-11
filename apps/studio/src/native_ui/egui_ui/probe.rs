@@ -25,6 +25,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) source_picture: Option<Rect>,
     pub(in crate::native_ui) marker_comment: Option<Rect>,
     pub(in crate::native_ui) program_image: Option<Rect>,
+    /// The Colour panel's Pick from Program button.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) colour_pick: Option<Rect>,
+    /// The last of your own presets in the Effects browser.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) own_preset_row: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]
     pub(super) video_transitions_tab: Option<Rect>,
@@ -51,6 +57,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The Sound panel's Dialogue, Music, SFX and Ambience buttons.
     #[cfg(test)]
     pub(super) sound_types: [Option<Rect>; 4],
+    /// The Sound panel's Match Loudness button.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) sound_match: Option<Rect>,
+    /// The Sound panel's Find Hum button.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) sound_hum: Option<Rect>,
     #[cfg(test)]
     pub(super) text_mark_range: Option<Rect>,
     #[cfg(test)]

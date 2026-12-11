@@ -275,8 +275,8 @@ impl Studio {
             }
             .rgb();
             let (swatch, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
-            let chip = Rect::from_min_size(swatch.min, vec2(36.0, 18.0));
+                ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+            let chip = Rect::from_min_size(swatch.min + vec2(0.0, 4.0), vec2(36.0, 18.0));
             ui.painter()
                 .rect_filled(chip, 3.0, Color32::from_rgb(red, green, blue));
             ui.painter().text(
@@ -286,6 +286,31 @@ impl Studio {
                 theme::font(11.0),
                 theme::TEXT_DIM,
             );
+            self.pick_button(
+                ui,
+                Rect::from_min_size(pos2(chip.right() + 84.0, swatch.min.y), vec2(150.0, 26.0)),
+            );
+        }
+    }
+
+    /// Arms the eyedropper: the next click on the Program picture sets the
+    /// key colour. Clicking again while armed stands it down.
+    fn pick_button(&self, ui: &mut Ui, slot: Rect) {
+        let picking = self.ui.colour_picking();
+        let response = Action::new(if picking {
+            "Click Program…"
+        } else {
+            "Pick from Program"
+        })
+        .enabled(self.ui.get_has_program_frame())
+        .hint("Set the key colour from a point on the Program picture")
+        .show_at(ui, &self.icons, slot);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().colour_pick = Some(response.rect);
+        }
+        if response.clicked() {
+            self.ui.set_colour_picking(!picking);
         }
     }
 

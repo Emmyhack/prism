@@ -219,26 +219,49 @@ pub(super) fn render_blocks(
     sequence_id: SequenceId,
     duration: RationalTime,
     cancellation: Option<&ExportCancellation>,
+    sink: impl FnMut(&[f32]) -> Result<(), ExportError>,
+) -> Result<bool, ExportError> {
+    let total = duration.to_ticks(MIX_SAMPLE_RATE, RoundingMode::NearestTiesAway)?;
+    render_range(
+        tools,
+        project,
+        sequence_id,
+        (0, total),
+        |_| {},
+        cancellation,
+        sink,
+    )
+}
+
+/// Renders mix frames `start..end` (48 kHz) through `sink`, after `adjust`
+/// has had the plan; false when nothing is audible.
+pub(super) fn render_range(
+    tools: (&Path, &Path),
+    project: &Project,
+    sequence_id: SequenceId,
+    (first, total): (i64, i64),
+    adjust: impl FnOnce(&mut prism_audio::MixPlan),
+    cancellation: Option<&ExportCancellation>,
     mut sink: impl FnMut(&[f32]) -> Result<(), ExportError>,
 ) -> Result<bool, ExportError> {
     let (ffmpeg, ffprobe) = tools;
     let sources = resolve_sources(ffprobe, project, sequence_id, cancellation)?;
-    let (plan, keys) = build_mix_plan(project, sequence_id, &sources)
+    let (mut plan, keys) = build_mix_plan(project, sequence_id, &sources)
         .map_err(|error| ExportError::AudioDecode(error.to_string()))?;
     if plan.tracks.iter().all(|track| track.clips.is_empty()) {
         return Ok(false);
     }
+    adjust(&mut plan);
     let by_key: BTreeMap<&AudioSourceKey, &AudioSource> = sources
         .values()
         .map(|source| (&source.key, source))
         .collect();
-    let total = duration.to_ticks(MIX_SAMPLE_RATE, RoundingMode::NearestTiesAway)?;
     let mut cache = AudioChunkCache::new(EXPORT_CACHE_BYTES);
     let mut decoder = FfmpegChunkDecoder::new(FfmpegReferenceDecoder::new(ffmpeg), TOOL_TIMEOUT);
     let mut scratch = MixScratch::default();
     let block = i64::try_from(CHUNK_FRAMES).map_err(|_| ExportError::InvalidRange)?;
     let mut samples = vec![0.0_f32; CHUNK_FRAMES * 2];
-    let mut start = 0_i64;
+    let mut start = first;
     while start < total {
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);

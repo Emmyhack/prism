@@ -106,6 +106,8 @@ pub(crate) struct ViewPreferences {
     pub loudness_report: bool,
     /// Limit true peaks so normalised exports reach their target.
     pub loudness_limiter: bool,
+    /// Match Loudness targets in LUFS: untyped, Dialogue, Music, SFX, Ambience.
+    pub match_targets: [f32; 5],
     /// The sequence open in the Timeline, as a canonical UUID string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_sequence: Option<String>,
@@ -142,10 +144,17 @@ impl Default for ViewPreferences {
             custom_true_peak_dbtp: -1.0,
             loudness_report: false,
             loudness_limiter: false,
+            match_targets: DEFAULT_MATCH_TARGETS,
             open_sequence: None,
         }
     }
 }
+
+/// Match Loudness's starting targets in LUFS for untyped clips, then
+/// Dialogue, Music, SFX and Ambience: dialogue at EBU R128's -23, music beds
+/// 4 LU under it, effects 2 LU under and room tone 7 LU under, as mixes
+/// commonly sit.
+pub const DEFAULT_MATCH_TARGETS: [f32; 5] = [-23.0, -23.0, -27.0, -25.0, -30.0];
 
 /// Whether `text` is a lowercase hyphenated UUID, as track IDs are written.
 fn is_canonical_uuid(text: &str) -> bool {
@@ -208,6 +217,10 @@ impl ViewPreferences {
                 true_peak_ceiling_dbtp: self.custom_true_peak_dbtp,
             })
             .is_valid()
+            || !self
+                .match_targets
+                .iter()
+                .all(|lufs| (-40.0..=-5.0).contains(lufs))
             || self.workspace.trim().is_empty()
             || self.workspace.chars().count() > 40
             || !["Premiere", "Prism"].contains(&self.keyboard_preset.as_str())
@@ -305,6 +318,7 @@ mod tests {
             custom_true_peak_dbtp: -2.0,
             loudness_report: true,
             loudness_limiter: true,
+            match_targets: [-20.0, -21.0, -26.5, -24.0, -32.0],
             targeted_tracks: vec!["67e55044-10b1-426f-9247-bb680e5fe0c8".into()],
             program_buttons: Some(vec![
                 "playback.play_pause".into(),
@@ -333,6 +347,10 @@ mod tests {
         assert_eq!(legacy.export_loudness, 0, "older files export as mixed");
         assert!(!legacy.loudness_report);
         assert!(!legacy.loudness_limiter);
+        assert_eq!(
+            legacy.match_targets.map(f32::to_bits),
+            DEFAULT_MATCH_TARGETS.map(f32::to_bits)
+        );
         assert_eq!(
             (legacy.custom_lufs, legacy.custom_true_peak_dbtp),
             (-16.0, -1.0)
@@ -391,6 +409,18 @@ mod tests {
                     export_loudness,
                     custom_lufs,
                     custom_true_peak_dbtp,
+                    ..Default::default()
+                }
+                .validate()
+                .is_err()
+            );
+        }
+        for lufs in [-41.0, -4.0, f32::NAN] {
+            let mut match_targets = DEFAULT_MATCH_TARGETS;
+            match_targets[2] = lufs;
+            assert!(
+                ViewPreferences {
+                    match_targets,
                     ..Default::default()
                 }
                 .validate()

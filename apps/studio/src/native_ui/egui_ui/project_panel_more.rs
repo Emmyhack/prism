@@ -12,6 +12,11 @@ use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 pub(super) enum EffectDrag {
     Effect(i32),
     Preset(&'static BuiltInPreset),
+    /// One of your own presets, by its place in the list.
+    Own {
+        index: usize,
+        audio: bool,
+    },
 }
 
 impl EffectDrag {
@@ -21,6 +26,7 @@ impl EffectDrag {
                 index >= crate::native_ui::audio_effects_ui::AUDIO_CATALOG_OFFSET
             }),
             Self::Preset(preset) => preset.is_audio(),
+            Self::Own { audio, .. } => *audio,
         }
     }
 
@@ -28,6 +34,7 @@ impl EffectDrag {
         match self {
             Self::Effect(index) => format!("effect.drop.{target}.{index}"),
             Self::Preset(preset) => format!("effect.preset.drop.{target}.{}", preset.id),
+            Self::Own { index, .. } => format!("effect.preset.owndrop.{target}.{index}"),
         }
     }
 }
@@ -589,6 +596,7 @@ impl Studio {
                     .invoke_command_invoked(format!("effect.preset.builtin.{}", preset.id).into());
             }
         }
+        self.own_preset_rows(&mut rows, query);
         rows.separator();
         let apply = Action::new("Apply Preset…")
             .primary()
@@ -608,6 +616,53 @@ impl Studio {
         #[cfg(test)]
         {
             self.probe.borrow_mut().effect_preset_apply = Some(apply.rect);
+        }
+    }
+
+    /// Your own presets (files you saved or applied), newest first.
+    fn own_preset_rows(&self, rows: &mut Ui, query: &str) {
+        let presets = self.ui.own_presets();
+        let shown: Vec<_> = presets
+            .iter()
+            .enumerate()
+            .filter(|(_, preset)| {
+                effect_search_matches(query, "Presets", &preset.name, &preset.path)
+            })
+            .collect();
+        if shown.is_empty() {
+            return;
+        }
+        rows.label(
+            egui::RichText::new("Your presets")
+                .font(theme::font(11.0))
+                .color(theme::TEXT_DIM),
+        );
+        for (index, preset) in shown {
+            let kind = if preset.audio { "Audio" } else { "Video" };
+            let row = rows
+                .add(egui::Button::new(preset.name.as_str()).sense(Sense::click_and_drag()))
+                .on_hover_text(format!(
+                    "{kind} · {}. Click to apply or drag onto a matching clip.",
+                    preset.path
+                ));
+            row.dnd_set_drag_payload(EffectDrag::Own {
+                index,
+                audio: preset.audio,
+            });
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().own_preset_row = Some(row.rect);
+            }
+            if row.clicked() {
+                self.ui
+                    .invoke_command_invoked(format!("effect.preset.own.{index}").into());
+            }
+            row.context_menu(|menu| {
+                if menu.button("Remove from list").clicked() {
+                    self.ui
+                        .invoke_command_invoked(format!("effect.preset.forget.{index}").into());
+                }
+            });
         }
     }
 

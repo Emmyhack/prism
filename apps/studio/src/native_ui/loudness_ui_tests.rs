@@ -122,15 +122,28 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     ui.invoke_command_invoked("export.loudness_0".into());
     assert!(target_label(ui).is_none());
 
-    // The Mixer's Reset clears the loudness readings, playing or not.
+    reset_clears_the_readings(ui);
+    Ok(())
+}
+
+/// The Mixer's Reset clears the loudness readings, playing or not.
+fn reset_clears_the_readings(ui: &PrismStudio) {
     ui.set_master_loudness([-14.0, -15.0, -16.0]);
     ui.set_master_loudness_range(6.0);
     ui.set_master_true_peak(-0.4);
+    // Earlier playback in this test filled some history already.
+    ui.clear_master_loudness_history();
+    ui.record_master_loudness(0, -20.0);
+    ui.record_master_loudness(48_000, -20.0);
+    assert_eq!(ui.master_loudness_history().len(), 10);
     ui.invoke_command_invoked("audio.reset_loudness".into());
     assert!(ui.master_loudness().iter().all(|lufs| lufs.is_infinite()));
     assert!(ui.master_loudness_range().abs() < f32::EPSILON);
     assert!(ui.master_true_peak().is_infinite());
-    Ok(())
+    assert!(
+        ui.master_loudness_history().is_empty(),
+        "Reset clears the graph"
+    );
 }
 
 #[test]

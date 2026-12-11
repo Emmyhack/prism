@@ -360,20 +360,43 @@ pub(super) fn restore_effect_luts<'a>(
 }
 
 impl NativeExportRuntime {
+    /// `<target>.<rest>` of a preset drop.
+    fn preset_drop(text: &str) -> Result<(i32, &str), String> {
+        text.split_once('.')
+            .and_then(|(target, rest)| Some((target.parse::<i32>().ok()?, rest)))
+            .ok_or_else(|| "Unknown preset drop target".to_owned())
+    }
+
+    /// Runs one of the `effect.preset.*` commands, `command` without that
+    /// prefix.
+    fn preset_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        let index = |text: &str| {
+            text.parse::<usize>()
+                .map_err(|_| "Unknown preset".to_owned())
+        };
+        let (action, rest) = command.split_once('.').unwrap_or((command, ""));
+        match action {
+            "save" => self.save_effect_preset(ui),
+            "open" => self.open_effect_preset(ui),
+            "own" => self.apply_own_preset(ui, index(rest)?, None),
+            "owndrop" => {
+                let (target, rest) = Self::preset_drop(rest)?;
+                self.apply_own_preset(ui, index(rest)?, Some(target))
+            }
+            "forget" => self.forget_own_preset(ui, index(rest)?),
+            "builtin" => self.apply_builtin_effect_preset(ui, rest, None),
+            "drop" => {
+                let (target, id) = Self::preset_drop(rest)?;
+                self.apply_builtin_effect_preset(ui, id, Some(target))
+            }
+            _ => Err("Unknown preset action".to_owned()),
+        }
+    }
+
     /// Runs one of the `effect.*` commands.
     pub(super) fn effect_command(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
-        match command {
-            "effect.preset.save" => return self.save_effect_preset(ui),
-            "effect.preset.open" => return self.open_effect_preset(ui),
-            _ => {}
-        }
-        if let Some(id) = command.strip_prefix("effect.preset.builtin.") {
-            return self.apply_builtin_effect_preset(ui, id, None);
-        }
-        if let Some(drop) = command.strip_prefix("effect.preset.drop.") {
-            let (target, id) = drop.split_once('.').ok_or("Unknown preset drop target")?;
-            let target = target.parse().map_err(|_| "Unknown preset drop target")?;
-            return self.apply_builtin_effect_preset(ui, id, Some(target));
+        if let Some(preset) = command.strip_prefix("effect.preset.") {
+            return self.preset_command(preset, ui);
         }
         let (action, index) = command
             .strip_prefix("effect.")

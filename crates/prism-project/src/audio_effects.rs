@@ -66,10 +66,20 @@ pub enum AudioEffectKind {
         /// Most the band is turned down, 0 to 24 dB.
         reduction_db: f32,
     },
+    /// Puts the sound in a small to medium room (`docs/QUESTIONS.md`,
+    /// "Reverb"): a tail of up to about 0.9 s mixed under the dry sound.
+    Reverb {
+        /// Room size, 0 to 1: how long the tail lasts.
+        size: f32,
+        /// How quickly the tail loses its highs, 0 to 1.
+        damping: f32,
+        /// How much of the room is heard, 0 to 100 %.
+        mix: f32,
+    },
 }
 
 /// The audio effects the browser offers, with their default parameters.
-pub const AUDIO_EFFECTS: [AudioEffectKind; 6] = [
+pub const AUDIO_EFFECTS: [AudioEffectKind; 7] = [
     AudioEffectKind::HighPass { cutoff_hz: 80.0 },
     AudioEffectKind::Equalizer {
         low_db: 0.0,
@@ -95,6 +105,11 @@ pub const AUDIO_EFFECTS: [AudioEffectKind; 6] = [
         threshold_db: -30.0,
         reduction_db: 8.0,
     },
+    AudioEffectKind::Reverb {
+        size: 0.5,
+        damping: 0.5,
+        mix: 20.0,
+    },
 ];
 
 impl AudioEffectKind {
@@ -108,6 +123,7 @@ impl AudioEffectKind {
             Self::NoiseReduction { .. } => "Noise Reduction",
             Self::HumRemoval { .. } => "Hum Removal",
             Self::DeEsser { .. } => "De-esser",
+            Self::Reverb { .. } => "Reverb",
         }
     }
 
@@ -150,6 +166,11 @@ impl AudioEffectKind {
                 ("Threshold (dB)", -60.0, 0.0),
                 ("Reduction (dB)", 0.0, 24.0),
             ],
+            Self::Reverb { .. } => &[
+                ("Size", 0.0, 1.0),
+                ("Damping", 0.0, 1.0),
+                ("Mix (%)", 0.0, 100.0),
+            ],
         }
     }
 
@@ -182,6 +203,7 @@ impl AudioEffectKind {
                 threshold_db,
                 reduction_db,
             } => vec![frequency_hz, threshold_db, reduction_db],
+            Self::Reverb { size, damping, mix } => vec![size, damping, mix],
         }
     }
 
@@ -218,6 +240,7 @@ impl AudioEffectKind {
                 threshold_db,
                 reduction_db,
             },
+            (Self::Reverb { .. }, &[size, damping, mix]) => Self::Reverb { size, damping, mix },
             _ => return None,
         })
     }

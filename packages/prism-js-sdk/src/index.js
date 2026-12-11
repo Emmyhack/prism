@@ -309,14 +309,17 @@ const AUDIO_EFFECTS = {
   noiseReduction: { reductionDb: [0, 40, 12], sensitivityDb: [0, 20, 6] },
   humRemoval: { frequencyHz: [40, 70, 50], harmonics: [1, 8, 4], reductionDb: [0, 60, 30] },
   deEsser: { frequencyHz: [3000, 10000, 6000], thresholdDb: [-60, 0, -30], reductionDb: [0, 24, 8] },
+  reverb: { size: [0, 1, 0.5], damping: [0, 1, 0.5], mix: [0, 100, 20] },
 };
 
 /** One audio clip effect: highPass (cutoffHz), equalizer (lowDb, midDb, highDb,
  * default 0), compressor (thresholdDb, ratio, makeupDb default 0) or
  * noiseReduction (reductionDb 0-40, default 12; sensitivityDb 0-20, default 6) or
  * humRemoval (frequencyHz 40-70, default 50; harmonics 1-8, default 4;
- * reductionDb 0-60, default 30) or deEsser (frequencyHz 3000-10000, default
- * 6000; thresholdDb -60-0, default -30; reductionDb 0-24, default 8).
+ * reductionDb 0-60, default 30), deEsser (frequencyHz 3000-10000, default
+ * 6000; thresholdDb -60-0, default -30; reductionDb 0-24, default 8) or
+ * reverb (size 0-1, default 0.5; damping 0-1, default 0.5; mix 0-100 %,
+ * default 20).
  * `enabled: false` bypasses it but keeps its settings. */
 export function audioEffect(type, settings = {}, { enabled = true } = {}) {
   if (!Object.hasOwn(AUDIO_EFFECTS, type)) throw new TypeError(`unknown audio effect ${JSON.stringify(type)}`);

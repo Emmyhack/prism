@@ -70,6 +70,7 @@ pub(super) fn capture_view(ui: &PrismStudio, view: &mut crate::view_preferences:
     view.custom_true_peak_dbtp = custom.true_peak_ceiling_dbtp;
     view.loudness_report = ui.export_loudness_report();
     view.loudness_limiter = ui.export_loudness_limiter();
+    view.match_targets = ui.sound_match_targets();
 }
 
 /// Restores the Export panel's loudness settings from the project view.
@@ -82,6 +83,7 @@ pub(super) fn apply_view(ui: &PrismStudio, view: &crate::view_preferences::ViewP
     ui.set_export_loudness_text("".into());
     ui.set_export_loudness_report(view.loudness_report);
     ui.set_export_loudness_limiter(view.loudness_limiter);
+    ui.set_sound_match_targets(view.match_targets);
 }
 
 /// What the panel says while a measurement runs.

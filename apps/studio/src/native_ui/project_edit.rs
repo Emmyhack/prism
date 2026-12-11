@@ -758,6 +758,7 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
     }
     export_runtime.refresh_recent(&ui);
     export_runtime.refresh_saved_workspaces(&ui);
+    export_runtime.refresh_own_presets(&ui);
     if export_runtime.project.borrow().is_some()
         && let Some(path) = export_runtime.project_path.borrow().as_deref()
     {

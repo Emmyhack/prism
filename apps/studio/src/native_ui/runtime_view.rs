@@ -12,7 +12,7 @@ impl NativeExportRuntime {
         self.project_panel.replace(ProjectPanelLayout::default());
         self.stop_playback(ui);
         self.stop_source_playback(ui);
-        self.reverse_playback.set(None);
+        self.shuttle.set(None);
         self.sequence_in.set(None);
         self.sequence_out.set(None);
         self.show_sequence_marks(ui);

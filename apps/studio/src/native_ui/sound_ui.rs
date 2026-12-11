@@ -5,6 +5,9 @@
 //! has none, through one Amount from 0 to 10. Every change is one undoable
 //! step and shows in Effect Controls.
 
+pub(super) mod find_hum;
+pub(super) mod match_loudness;
+
 use super::effects_ui::first_sequence;
 use super::{NativeExportRuntime, PrismStudio, selection};
 use prism_commands::{ClipRef, Command};
@@ -203,6 +206,12 @@ impl NativeExportRuntime {
         let rest = command
             .strip_prefix("sound.")
             .ok_or("Unknown sound action")?;
+        if rest == "find_hum" {
+            return self.find_hum_command(ui);
+        }
+        if rest == "match" || rest.starts_with("match_lufs.") || rest.starts_with("match_preset.") {
+            return self.match_command(command, ui);
+        }
         let (action, rest) = rest.split_once('.').ok_or("Unknown sound action")?;
         if action == "type" {
             return self.set_sound_type(ui, rest);

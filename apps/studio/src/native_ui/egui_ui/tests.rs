@@ -468,6 +468,16 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     studio.ui.set_master_loudness([-16.4, -17.9, -11.7]);
     studio.ui.set_master_loudness_range(6.3);
     studio.ui.set_master_true_peak(-0.4);
+    // Forty seconds of history: a quiet start, then near the target.
+    for step in 0..=400_i64 {
+        #[allow(clippy::cast_precision_loss)]
+        let lufs = if step < 150 {
+            -24.0
+        } else {
+            -14.5 + (step as f32 / 9.0).sin()
+        };
+        studio.ui.record_master_loudness(step * 4_800, lufs);
+    }
     studio.ui.set_export_loudness_index(1);
     let commands = recorded_commands(&studio.ui);
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
@@ -1414,3 +1424,9 @@ fn the_colour_panel_drags_a_wheel_a_curve_and_a_slider() -> TestResult {
 
 #[path = "sound_tests.rs"]
 mod sound;
+
+#[path = "colour_pick_tests.rs"]
+mod colour_pick;
+
+#[path = "own_presets_tests.rs"]
+mod own_presets;
