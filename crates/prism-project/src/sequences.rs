@@ -1,7 +1,7 @@
 //! Removing and duplicating whole sequences (`docs/QUESTIONS.md`, "Sequence
 //! tabs").
 
-use super::{Caption, ClipLink, Project, Sequence, TrackAudio};
+use super::{Caption, ClipLink, Project, Sequence};
 use prism_core::{ClipId, Id, MarkerId, SequenceId};
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -20,8 +20,7 @@ impl Project {
         self.captions.remove(&sequence_id);
         self.audio.master_gains.remove(&sequence_id);
         for track in &sequence.tracks {
-            self.set_track_audio(track.id, TrackAudio::default());
-            self.set_track_submix(track.id, None);
+            self.clear_track_audio_state(track.id);
             self.set_sync_locked(track.id, true);
             for clip in &track.clips {
                 self.remove_clip_keyframes(clip.id);
@@ -182,6 +181,11 @@ impl Project {
             self.set_track_audio(new, controls);
             if let Some(submix) = self.track_submix(track.id) {
                 self.set_track_submix(new, Some(submix));
+            }
+            let mode = self.track_automation_mode(track.id);
+            self.set_track_automation_mode(new, mode);
+            for point in self.track_gain_keyframes(track.id).to_vec() {
+                self.set_track_gain_keyframe(new, point);
             }
             let locked = self.is_sync_locked(track.id);
             self.set_sync_locked(new, locked);

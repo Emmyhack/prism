@@ -1279,5 +1279,7 @@ fn media_matches_query(item: &MediaCard, query: &str) -> bool {
         ]
         .iter()
         .any(|value| value.to_lowercase().contains(query))
-        || item.log.custom_fields.iter().any(|(key, value)| key.to_lowercase().contains(query) || value.to_lowercase().contains(query))
+        || item.log.custom_fields.iter().any(|(key, value)| {
+            key.to_lowercase().contains(query) || value.to_lowercase().contains(query)
+        })
 }

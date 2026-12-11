@@ -125,10 +125,17 @@ pub(super) fn metadata_rows(
             StreamKind::Other { .. } => {}
         }
     }
-    let xmp = metadata.tags.iter().filter(|(key, _)| {
-        let key = key.to_ascii_lowercase();
-        key.contains("xmp") || key.starts_with("dc:") || key.starts_with("iptc:") || key.starts_with("photoshop:")
-    }).collect::<Vec<_>>();
+    let xmp = metadata
+        .tags
+        .iter()
+        .filter(|(key, _)| {
+            let key = key.to_ascii_lowercase();
+            key.contains("xmp")
+                || key.starts_with("dc:")
+                || key.starts_with("iptc:")
+                || key.starts_with("photoshop:")
+        })
+        .collect::<Vec<_>>();
     if !xmp.is_empty() {
         rows.push(heading("XMP"));
         rows.extend(xmp.into_iter().map(|(key, value)| row(key, value.clone())));

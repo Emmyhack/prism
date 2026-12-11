@@ -295,6 +295,16 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
             let controls = project.track_audio(track.id);
             let submix_id = project.track_submix(track.id);
             let submix = submix_id.and_then(|id| project.audio().submixes.get(&id));
+            let displayed_gain = project
+                .track_gain_keyframes(track.id)
+                .last()
+                .map_or(controls.gain, |point| point.value);
+            let automation_mode = match project.track_automation_mode(track.id) {
+                prism_project::TrackAutomationMode::Read => "Read",
+                prism_project::TrackAutomationMode::Touch => "Touch",
+                prism_project::TrackAutomationMode::Latch => "Latch",
+                prism_project::TrackAutomationMode::Write => "Write",
+            };
             MixerTrackItem {
                 track_index: i32::try_from(row).unwrap_or(-1),
                 name: names
@@ -304,7 +314,7 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                         |placement| placement.name.clone(),
                     )
                     .into(),
-                gain_db: gain_db_text(controls.gain).into(),
+                gain_db: gain_db_text(displayed_gain).into(),
                 pan: pan_text(controls.pan).into(),
                 submix_ids: project
                     .audio()
@@ -324,6 +334,8 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                 submix_pan: submix
                     .map_or_else(|| "C".to_owned(), |bus| pan_text(bus.pan))
                     .into(),
+                automation_mode: automation_mode.into(),
+                has_automation: !project.track_gain_keyframes(track.id).is_empty(),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
                 limiter_db: controls.limiter_db,
@@ -475,6 +487,48 @@ impl NativeExportRuntime {
         action: &str,
         value: &str,
     ) -> Result<(), String> {
+        if row >= 0 && matches!(action, "gain" | "gain-step") && ui.get_playing() {
+            let (sequence_id, track_id, gain, interpolation) = {
+                let project = self.project.borrow();
+                let project = project.as_ref().ok_or("Open a project first")?;
+                let sequence_id = *project
+                    .active_sequence_key()
+                    .ok_or("Open a sequence first")?;
+                let tracks = audio_tracks(project);
+                let (_, track) = tracks
+                    .get(usize::try_from(row).map_err(|error| error.to_string())?)
+                    .ok_or("Audio track unavailable")?;
+                let mode = project.track_automation_mode(track.id);
+                if mode == prism_project::TrackAutomationMode::Read {
+                    (sequence_id, track.id, None, None)
+                } else {
+                    let current = project
+                        .track_gain_keyframes(track.id)
+                        .last()
+                        .map_or(project.track_audio(track.id).gain, |point| point.value);
+                    let gain = step_or_parse_gain(current, action, value)?;
+                    let interpolation = if mode == prism_project::TrackAutomationMode::Latch {
+                        prism_effects::KeyframeInterpolation::Hold
+                    } else {
+                        prism_effects::KeyframeInterpolation::Linear
+                    };
+                    (sequence_id, track.id, Some(gain), Some(interpolation))
+                }
+            };
+            if let (Some(gain), Some(interpolation)) = (gain, interpolation) {
+                return self.commit(
+                    ui,
+                    Command::Audio(AudioCommand::SetTrackGainKeyframe {
+                        sequence_id,
+                        track_id,
+                        time: self.playhead.get(),
+                        gain,
+                        interpolation,
+                    }),
+                    "Record Track Automation",
+                );
+            }
+        }
         if action == "submix-create" {
             let (sequence_id, track_id, submix_id) = {
                 let project = self.project.borrow();
@@ -529,6 +583,30 @@ impl NativeExportRuntime {
                 let track_id = track.id;
                 let controls = project.track_audio(track_id);
                 match action {
+                    "clear-automation" => (
+                        Command::Audio(AudioCommand::ClearTrackGainAutomation {
+                            sequence_id,
+                            track_id,
+                        }),
+                        "Clear Track Automation",
+                    ),
+                    "automation-mode" => {
+                        let mode = match value.to_ascii_lowercase().as_str() {
+                            "read" => prism_project::TrackAutomationMode::Read,
+                            "touch" => prism_project::TrackAutomationMode::Touch,
+                            "latch" => prism_project::TrackAutomationMode::Latch,
+                            "write" => prism_project::TrackAutomationMode::Write,
+                            _ => return Err("Choose Read, Touch, Latch or Write".to_owned()),
+                        };
+                        (
+                            Command::Audio(AudioCommand::SetTrackAutomationMode {
+                                sequence_id,
+                                track_id,
+                                mode,
+                            }),
+                            "Track Automation Mode",
+                        )
+                    }
                     "submix-route" => {
                         let submix_id = if value == "0" {
                             None

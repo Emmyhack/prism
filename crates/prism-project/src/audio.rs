@@ -5,8 +5,9 @@
 //! keyframes and link groups. Neutral values are never stored, so projects
 //! without audio edits are unchanged. Gains are linear amplitude factors.
 
-use super::{Project, ProjectError, ProjectValidationError};
+use super::{Project, ProjectError, ProjectValidationError, TrackKind};
 use prism_core::{ClipId, SequenceId, TrackId};
+use prism_effects::KeyframeInterpolation;
 use prism_timeline::RationalTime;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -154,10 +155,39 @@ pub struct ProjectAudio {
     pub submixes: BTreeMap<u8, AudioSubmix>,
     /// Audio track routing; tracks absent from this map feed the master bus.
     pub track_submixes: BTreeMap<TrackId, u8>,
+    /// Non-default fader automation modes.
+    pub track_automation_modes: BTreeMap<TrackId, TrackAutomationMode>,
+    /// Absolute-time fader automation points.
+    pub track_gain_keyframes: BTreeMap<TrackId, Vec<TrackGainKeyframe>>,
     /// Non-zero clip fades.
     pub clip_fades: BTreeMap<ClipId, ClipFades>,
     /// Non-unity sequence master gains.
     pub master_gains: BTreeMap<SequenceId, f32>,
+}
+
+/// Track fader automation behavior while playback is running.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TrackAutomationMode {
+    /// Play saved automation and edit the static fader value.
+    #[default]
+    Read,
+    /// Save fader changes with linear interpolation.
+    Touch,
+    /// Save fader changes as held values until another point is written.
+    Latch,
+    /// Save fader changes with linear interpolation.
+    Write,
+}
+
+/// One absolute-time track gain automation point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrackGainKeyframe {
+    /// Sequence time of this point.
+    pub time: RationalTime,
+    /// Linear gain from 0 to [`MAX_AUDIO_GAIN`].
+    pub value: f32,
+    /// Interpolation toward the next point.
+    pub interpolation: KeyframeInterpolation,
 }
 
 /// Persisted controls for a named audio submix.
@@ -243,6 +273,58 @@ impl Project {
     #[must_use]
     pub fn track_submix(&self, track_id: TrackId) -> Option<u8> {
         self.audio.track_submixes.get(&track_id).copied()
+    }
+
+    /// Automation mode of `track_id`, defaulting to Read.
+    #[must_use]
+    pub fn track_automation_mode(&self, track_id: TrackId) -> TrackAutomationMode {
+        self.audio
+            .track_automation_modes
+            .get(&track_id)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Sets a track's automation mode, omitting the default value.
+    pub fn set_track_automation_mode(&mut self, track_id: TrackId, mode: TrackAutomationMode) {
+        if mode == TrackAutomationMode::Read {
+            self.audio.track_automation_modes.remove(&track_id);
+        } else {
+            self.audio.track_automation_modes.insert(track_id, mode);
+        }
+    }
+
+    /// Clears track-scoped audio settings when a track is deleted.
+    pub fn clear_track_audio_state(&mut self, track_id: TrackId) {
+        self.audio.tracks.remove(&track_id);
+        self.audio.track_submixes.remove(&track_id);
+        self.audio.track_automation_modes.remove(&track_id);
+        self.audio.track_gain_keyframes.remove(&track_id);
+    }
+
+    /// Ordered gain automation points for one track.
+    #[must_use]
+    pub fn track_gain_keyframes(&self, track_id: TrackId) -> &[TrackGainKeyframe] {
+        self.audio
+            .track_gain_keyframes
+            .get(&track_id)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Replaces or inserts one track gain point at its exact time.
+    pub fn set_track_gain_keyframe(&mut self, track_id: TrackId, keyframe: TrackGainKeyframe) {
+        let points = self.audio.track_gain_keyframes.entry(track_id).or_default();
+        if let Some(existing) = points.iter_mut().find(|point| point.time == keyframe.time) {
+            *existing = keyframe;
+        } else {
+            points.push(keyframe);
+            points.sort_by_key(|point| point.time);
+        }
+    }
+
+    /// Removes all recorded gain automation from one track.
+    pub fn clear_track_gain_keyframes(&mut self, track_id: TrackId) {
+        self.audio.track_gain_keyframes.remove(&track_id);
     }
 
     /// Fades of one clip; zero when none are stored.
@@ -369,6 +451,86 @@ impl Project {
             }
             if !is_valid_gain(*gain) {
                 return Err(fail("master gain is out of range"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Project {
+    /// Submix buses are numbered 1 to 8 with unique names and valid
+    /// controls, routes, automation modes and recorded gain keyframes belong
+    /// to audio tracks, and the keyframes are in time order with valid gains.
+    pub(crate) fn validate_track_automation(&self) -> Result<(), ProjectError> {
+        if self
+            .audio
+            .submixes
+            .iter()
+            .any(|(id, bus)| !(1..=8).contains(id) || !bus.is_valid())
+            || self
+                .audio
+                .submixes
+                .values()
+                .map(|bus| bus.name.to_lowercase())
+                .collect::<BTreeSet<_>>()
+                .len()
+                != self.audio.submixes.len()
+        {
+            return Err(ProjectValidationError::InvalidAudio {
+                reason: "submix names or controls are invalid",
+            }
+            .into());
+        }
+        for (track_id, submix_id) in &self.audio.track_submixes {
+            let audio_track_exists = self.sequences.values().any(|sequence| {
+                sequence
+                    .tracks
+                    .iter()
+                    .any(|track| track.id == *track_id && track.kind == TrackKind::Audio)
+            });
+            if !audio_track_exists || !self.audio.submixes.contains_key(submix_id) {
+                return Err(ProjectValidationError::InvalidAudio {
+                    reason: "submix route is orphaned",
+                }
+                .into());
+            }
+        }
+        let audio_track_exists = |track_id: &TrackId| {
+            self.sequences.values().any(|sequence| {
+                sequence
+                    .tracks
+                    .iter()
+                    .any(|track| track.id == *track_id && track.kind == TrackKind::Audio)
+            })
+        };
+        if self
+            .audio
+            .track_automation_modes
+            .keys()
+            .any(|id| !audio_track_exists(id))
+        {
+            return Err(ProjectValidationError::InvalidAudio {
+                reason: "track automation mode is orphaned",
+            }
+            .into());
+        }
+        for (track_id, points) in &self.audio.track_gain_keyframes {
+            if !audio_track_exists(track_id)
+                || points.is_empty()
+                || points.iter().any(|point| {
+                    !point.time.is_non_negative()
+                        || !is_valid_gain(point.value)
+                        || !matches!(
+                            point.interpolation,
+                            KeyframeInterpolation::Hold | KeyframeInterpolation::Linear
+                        )
+                })
+                || points.windows(2).any(|pair| pair[0].time >= pair[1].time)
+            {
+                return Err(ProjectValidationError::InvalidAudio {
+                    reason: "track gain automation is orphaned or invalid",
+                }
+                .into());
             }
         }
         Ok(())

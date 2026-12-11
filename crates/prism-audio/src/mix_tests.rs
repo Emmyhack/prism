@@ -71,6 +71,7 @@ fn track(clips: Vec<MixClip>) -> MixTrack {
         limiter_db: None,
         voice: false,
         ducking: None,
+        automation: Vec::new(),
         clips,
     }
 }

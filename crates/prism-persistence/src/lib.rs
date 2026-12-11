@@ -48,7 +48,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 42;
+const STORAGE_SCHEMA_VERSION: u32 = 43;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -303,6 +303,8 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM track_sync_off;
          DELETE FROM clip_fade;
          DELETE FROM track_audio;
+         DELETE FROM track_gain_keyframe;
+         DELETE FROM track_audio_automation_mode;
          DELETE FROM track_submix;
          DELETE FROM audio_submix;
          DELETE FROM sequence_audio;

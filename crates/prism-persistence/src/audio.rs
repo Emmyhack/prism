@@ -5,7 +5,9 @@
 
 use super::{PersistenceError, Project, Transaction, parse_uuid, read_time};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{AudioSubmix, ClipFades, Ducking, ProjectAudio, TrackAudio};
+use prism_project::{
+    AudioSubmix, ClipFades, Ducking, KeyframeInterpolation, ProjectAudio, TrackAudio,
+};
 use rusqlite::{Connection, params};
 
 /// Tables shared by fresh databases and the v13 to v14 migration.
@@ -35,6 +37,18 @@ pub(super) const AUDIO_TABLES: &str = "CREATE TABLE IF NOT EXISTS track_audio (
  CREATE TABLE IF NOT EXISTS track_submix (
      track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
      submix_id INTEGER NOT NULL REFERENCES audio_submix(id) ON DELETE CASCADE
+ );
+ CREATE TABLE IF NOT EXISTS track_audio_automation_mode (
+     track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+     mode TEXT NOT NULL CHECK(mode IN ('touch', 'latch', 'write'))
+ );
+ CREATE TABLE IF NOT EXISTS track_gain_keyframe (
+     track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+     time_value INTEGER NOT NULL CHECK(time_value >= 0),
+     time_scale INTEGER NOT NULL CHECK(time_scale > 0),
+     gain REAL NOT NULL,
+     interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear')),
+     PRIMARY KEY(track_id, time_value, time_scale)
  );";
 
 pub(super) fn write_audio(
@@ -58,6 +72,30 @@ pub(super) fn write_audio(
             "INSERT INTO track_submix(track_id, submix_id) VALUES(?1, ?2)",
             params![track_id.as_uuid().to_string(), i64::from(*submix_id)],
         )?;
+    }
+    for (track_id, mode) in &audio.track_automation_modes {
+        let value = match mode {
+            prism_project::TrackAutomationMode::Read => continue,
+            prism_project::TrackAutomationMode::Touch => "touch",
+            prism_project::TrackAutomationMode::Latch => "latch",
+            prism_project::TrackAutomationMode::Write => "write",
+        };
+        transaction.execute(
+            "INSERT INTO track_audio_automation_mode(track_id, mode) VALUES(?1, ?2)",
+            params![track_id.as_uuid().to_string(), value],
+        )?;
+    }
+    for (track_id, points) in &audio.track_gain_keyframes {
+        for point in points {
+            let interpolation = match point.interpolation {
+                KeyframeInterpolation::Hold => "hold",
+                _ => "linear",
+            };
+            transaction.execute(
+                "INSERT INTO track_gain_keyframe(track_id, time_value, time_scale, gain, interpolation) VALUES(?1, ?2, ?3, ?4, ?5)",
+                params![track_id.as_uuid().to_string(), point.time.value(), i64::from(point.time.timescale()), f64::from(point.value), interpolation],
+            )?;
+        }
     }
     for (track_id, controls) in &audio.tracks {
         transaction.execute(
@@ -103,43 +141,8 @@ pub(super) fn write_audio(
 #[allow(clippy::cast_possible_truncation)]
 pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, PersistenceError> {
     let mut audio = ProjectAudio::default();
-    let mut statement = connection.prepare("SELECT id, name, gain, pan FROM audio_submix")?;
-    for row in statement.query_map([], |row| {
-        Ok((
-            row.get::<_, i64>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, f64>(2)?,
-            row.get::<_, f64>(3)?,
-        ))
-    })? {
-        let (id, name, gain, pan) = row?;
-        let id = u8::try_from(id).map_err(|_| PersistenceError::InvalidEnum {
-            field: "audio_submix.id",
-            value: id.to_string(),
-        })?;
-        audio.submixes.insert(
-            id,
-            AudioSubmix {
-                name,
-                gain: gain as f32,
-                pan: pan as f32,
-            },
-        );
-    }
-    let mut statement = connection.prepare("SELECT track_id, submix_id FROM track_submix")?;
-    for row in statement.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-    })? {
-        let (track_id, submix_id) = row?;
-        let submix_id = u8::try_from(submix_id).map_err(|_| PersistenceError::InvalidEnum {
-            field: "track_submix.submix_id",
-            value: submix_id.to_string(),
-        })?;
-        audio.track_submixes.insert(
-            TrackId::from_uuid(parse_uuid("track_submix.track_id", &track_id)?),
-            submix_id,
-        );
-    }
+    read_submixes(connection, &mut audio)?;
+    read_track_automation(connection, &mut audio)?;
     let mut statement = connection.prepare(
         "SELECT track_id, gain, pan, solo, stereo_width, invert_polarity, limiter_db, voice,
          duck_depth_db, duck_threshold_db, duck_fade_ms FROM track_audio",
@@ -226,4 +229,117 @@ pub(super) fn read_audio(connection: &Connection) -> Result<ProjectAudio, Persis
         );
     }
     Ok(audio)
+}
+
+/// Reads submix buses and the tracks routed to them.
+#[allow(clippy::cast_possible_truncation)]
+fn read_submixes(
+    connection: &Connection,
+    audio: &mut ProjectAudio,
+) -> Result<(), PersistenceError> {
+    let mut statement = connection.prepare("SELECT id, name, gain, pan FROM audio_submix")?;
+    for row in statement.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, f64>(2)?,
+            row.get::<_, f64>(3)?,
+        ))
+    })? {
+        let (id, name, gain, pan) = row?;
+        let id = u8::try_from(id).map_err(|_| PersistenceError::InvalidEnum {
+            field: "audio_submix.id",
+            value: id.to_string(),
+        })?;
+        audio.submixes.insert(
+            id,
+            AudioSubmix {
+                name,
+                gain: gain as f32,
+                pan: pan as f32,
+            },
+        );
+    }
+    let mut statement = connection.prepare("SELECT track_id, submix_id FROM track_submix")?;
+    for row in statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })? {
+        let (track_id, submix_id) = row?;
+        let submix_id = u8::try_from(submix_id).map_err(|_| PersistenceError::InvalidEnum {
+            field: "track_submix.submix_id",
+            value: submix_id.to_string(),
+        })?;
+        audio.track_submixes.insert(
+            TrackId::from_uuid(parse_uuid("track_submix.track_id", &track_id)?),
+            submix_id,
+        );
+    }
+    Ok(())
+}
+
+/// Reads track automation modes and recorded fader keyframes.
+#[allow(clippy::cast_possible_truncation)]
+fn read_track_automation(
+    connection: &Connection,
+    audio: &mut ProjectAudio,
+) -> Result<(), PersistenceError> {
+    let mut statement =
+        connection.prepare("SELECT track_id, mode FROM track_audio_automation_mode")?;
+    for row in statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })? {
+        let (track_id, mode) = row?;
+        let mode = match mode.as_str() {
+            "touch" => prism_project::TrackAutomationMode::Touch,
+            "latch" => prism_project::TrackAutomationMode::Latch,
+            "write" => prism_project::TrackAutomationMode::Write,
+            other => {
+                return Err(PersistenceError::InvalidEnum {
+                    field: "track_audio_automation_mode.mode",
+                    value: other.to_owned(),
+                });
+            }
+        };
+        audio.track_automation_modes.insert(
+            TrackId::from_uuid(parse_uuid(
+                "track_audio_automation_mode.track_id",
+                &track_id,
+            )?),
+            mode,
+        );
+    }
+    let mut statement = connection.prepare("SELECT track_id, time_value, time_scale, gain, interpolation FROM track_gain_keyframe ORDER BY track_id, time_value, time_scale")?;
+    for row in statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, f64>(3)?,
+            row.get::<_, String>(4)?,
+        ))
+    })? {
+        let (track_id, value, scale, gain, interpolation) = row?;
+        let interpolation = match interpolation.as_str() {
+            "hold" => KeyframeInterpolation::Hold,
+            "linear" => KeyframeInterpolation::Linear,
+            other => {
+                return Err(PersistenceError::InvalidEnum {
+                    field: "track_gain_keyframe.interpolation",
+                    value: other.to_owned(),
+                });
+            }
+        };
+        let track_id = TrackId::from_uuid(parse_uuid("track_gain_keyframe.track_id", &track_id)?);
+        let point = prism_project::TrackGainKeyframe {
+            time: read_time(value, scale, "track_gain_keyframe.time_scale")?,
+            value: gain as f32,
+            interpolation,
+        };
+        audio
+            .track_gain_keyframes
+            .entry(track_id)
+            .or_default()
+            .push(point);
+    }
+    Ok(())
 }

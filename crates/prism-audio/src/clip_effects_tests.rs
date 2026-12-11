@@ -36,6 +36,7 @@ fn plan(effects: Vec<ClipEffect>, frames: i64) -> MixPlan {
             limiter_db: None,
             voice: false,
             ducking: None,
+            automation: Vec::new(),
             clips: vec![MixClip {
                 source: 0,
                 timeline_start: 0,
