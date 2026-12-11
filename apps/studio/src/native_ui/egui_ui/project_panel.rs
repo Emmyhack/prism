@@ -22,7 +22,7 @@ struct CommonsItem {
     license_url: String,
 }
 enum CommonsMessage {
-    Search(Result<Vec<CommonsItem>, String>),
+    Search(Result<CommonsSearch, String>, bool),
     Download(Result<PathBuf, String>, CommonsItem),
 }
 #[derive(Default)]
@@ -31,6 +31,11 @@ pub(super) struct CommonsState {
     items: Vec<CommonsItem>,
     receiver: Option<Receiver<CommonsMessage>>,
     status: String,
+    continuation: Option<Vec<(String, String)>>,
+}
+struct CommonsSearch {
+    items: Vec<CommonsItem>,
+    continuation: Option<Vec<(String, String)>>,
 }
 #[derive(Clone)]
 struct DavEntry {
@@ -1372,11 +1377,16 @@ impl Studio {
         {
             state.receiver = None;
             match message {
-                CommonsMessage::Search(Ok(items)) => {
-                    state.status = format!("{} results", items.len());
-                    state.items = items;
+                CommonsMessage::Search(Ok(result), append) => {
+                    if append {
+                        state.items.extend(result.items);
+                    } else {
+                        state.items = result.items;
+                    }
+                    state.continuation = result.continuation;
+                    state.status = format!("{} results", state.items.len());
                 }
-                CommonsMessage::Search(Err(error)) => {
+                CommonsMessage::Search(Err(error), _) => {
                     state.status = format!("Search failed: {error}")
                 }
                 CommonsMessage::Download(Ok(path), item) => {
@@ -1449,8 +1459,11 @@ impl Studio {
                 let (sender, receiver) = std::sync::mpsc::channel();
                 state.receiver = Some(receiver);
                 state.status = "Searching Wikimedia Commons…".into();
+                state.items.clear();
+                state.continuation = None;
                 std::thread::spawn(move || {
-                    let _ = sender.send(CommonsMessage::Search(search_commons(&query)));
+                    let _ =
+                        sender.send(CommonsMessage::Search(search_commons(&query, None), false));
                 });
             }
         });
@@ -1463,9 +1476,11 @@ impl Studio {
         if !state.status.is_empty() {
             panel.label(&state.status);
         }
+        let results_height = (panel.available_height() - 60.0).max(100.0);
         egui::ScrollArea::vertical()
             .id_salt("commons-results")
             .auto_shrink(false)
+            .max_height(results_height)
             .show(&mut panel, |ui| {
                 for item in state.items.clone() {
                     ui.group(|ui| {
@@ -1506,6 +1521,45 @@ impl Studio {
                     });
                 }
             });
+        if state.continuation.is_some() {
+            panel.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        state.receiver.is_none(),
+                        egui::Button::new("Load more results"),
+                    )
+                    .clicked()
+                {
+                    let query = state.query.trim().to_owned();
+                    let continuation = state.continuation.clone();
+                    let (sender, receiver) = std::sync::mpsc::channel();
+                    state.receiver = Some(receiver);
+                    state.status = "Loading more Commons results…".into();
+                    std::thread::spawn(move || {
+                        let _ = sender.send(CommonsMessage::Search(
+                            search_commons(&query, continuation.as_deref()),
+                            true,
+                        ));
+                    });
+                }
+            });
+        }
+        if panel.button("Export attribution report…").clicked() {
+            let csv = commons_attribution_csv(&self.runtime);
+            if let Some(path) = rfd::FileDialog::new()
+                .set_file_name("prism-stock-attribution.csv")
+                .save_file()
+            {
+                match std::fs::write(path, csv) {
+                    Ok(()) => self
+                        .ui
+                        .set_feedback("Exported stock attribution report".into()),
+                    Err(error) => self.ui.set_feedback(
+                        format!("Could not export attribution report: {error}").into(),
+                    ),
+                }
+            }
+        }
         panel.label("License and creator are recorded in custom metadata when imported. Check each item’s terms before use.");
     }
 
@@ -1580,8 +1634,12 @@ impl Studio {
     }
 }
 
-fn search_commons(query: &str) -> Result<Vec<CommonsItem>, String> {
-    let output = std::process::Command::new("curl")
+fn search_commons(
+    query: &str,
+    continuation: Option<&[(String, String)]>,
+) -> Result<CommonsSearch, String> {
+    let mut command = std::process::Command::new("curl");
+    command
         .args([
             "--fail",
             "--silent",
@@ -1614,7 +1672,13 @@ fn search_commons(query: &str) -> Result<Vec<CommonsItem>, String> {
             "format=json",
             "--data-urlencode",
             "formatversion=2",
-        ])
+        ]);
+    if let Some(continuation) = continuation {
+        for (key, value) in continuation {
+            command.args(["--data-urlencode", key]).arg(value);
+        }
+    }
+    let output = command
         .output()
         .map_err(|error| format!("Could not start curl: {error}"))?;
     if !output.status.success() {
@@ -1659,7 +1723,23 @@ fn search_commons(query: &str) -> Result<Vec<CommonsItem>, String> {
             items.push(item);
         }
     }
-    Ok(items)
+    let continuation = root
+        .get("continue")
+        .and_then(serde_json::Value::as_object)
+        .map(|values| {
+            values
+                .iter()
+                .filter(|(key, _)| key.as_str() != "continue")
+                .filter_map(|(key, value)| {
+                    value.as_str().map(|value| (key.clone(), value.to_owned()))
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|values| !values.is_empty());
+    Ok(CommonsSearch {
+        items,
+        continuation,
+    })
 }
 
 fn clean_html(value: &str) -> String {
@@ -1679,6 +1759,37 @@ fn clean_html(value: &str) -> String {
         .replace("&quot;", "\"")
         .trim()
         .to_owned()
+}
+
+fn commons_attribution_csv(runtime: &super::NativeExportRuntime) -> String {
+    let mut csv = String::from("file,creator,license,license_url,source_url\n");
+    let project = runtime.project.borrow();
+    let Some(project) = project.as_ref() else {
+        return csv;
+    };
+    for asset in project.media.values() {
+        let Some(log) = project.media_log(asset.id) else {
+            continue;
+        };
+        let fields = &log.custom_fields;
+        if fields.get("stock:provider").map(String::as_str) != Some("Wikimedia Commons") {
+            continue;
+        }
+        let values = [
+            asset.source_path.as_str(),
+            fields.get("stock:creator").map_or("", String::as_str),
+            fields.get("stock:license").map_or("", String::as_str),
+            fields.get("stock:license_url").map_or("", String::as_str),
+            fields.get("stock:source_url").map_or("", String::as_str),
+        ];
+        csv.push_str(&values.map(csv_cell).join(","));
+        csv.push('\n');
+    }
+    csv
+}
+
+fn csv_cell(value: &str) -> String {
+    format!("\"{}\"", value.replace('"', "\"\""))
 }
 
 fn download_commons(url: &str, path: &std::path::Path) -> Result<(), String> {
