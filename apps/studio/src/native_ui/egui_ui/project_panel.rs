@@ -9,6 +9,14 @@ use super::{Studio, theme};
 use crate::native_ui::toolkit::Model;
 use crate::view_preferences::{MediaColumns, ProjectMediaView, ThumbnailSize};
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+
+#[derive(Clone, Default)]
+struct CommonsItem { title: String, download_url: String, page_url: String, creator: String, license: String, license_url: String }
+enum CommonsMessage { Search(Result<Vec<CommonsItem>, String>), Download(Result<PathBuf, String>, CommonsItem) }
+#[derive(Default)]
+pub(super) struct CommonsState { query: String, items: Vec<CommonsItem>, receiver: Option<Receiver<CommonsMessage>>, status: String }
 
 const VIDEO_CLIP: Color32 = Color32::from_rgb(0x4f, 0x43, 0x6a);
 
@@ -1183,26 +1191,130 @@ impl Studio {
         let rect = body.shrink(12.0);
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         panel.label(egui::RichText::new("Free media from Wikimedia Commons").font(theme::bold(13.0)));
-        panel.label("Search opens Commons in your browser. Check each file’s license and attribution before downloading or using it.");
-        let id = ui.id().with("commons-search");
-        let mut query = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
+        let mut state = self.stock.borrow_mut();
+        if let Some(message) = state.receiver.as_ref().and_then(|receiver| receiver.try_recv().ok()) {
+            state.receiver = None;
+            match message {
+                CommonsMessage::Search(Ok(items)) => { state.status = format!("{} results", items.len()); state.items = items; }
+                CommonsMessage::Search(Err(error)) => state.status = format!("Search failed: {error}"),
+                CommonsMessage::Download(Ok(path), item) => {
+                    state.status = format!("Imported {}", item.title);
+                    drop(state);
+                    match self.runtime.import_selected_paths(&self.ui, &[path.clone()]) {
+                        Ok(()) => {
+                            let media_id = self.runtime.project.borrow().as_ref().and_then(|project| project.media.values().find(|asset| asset.source_path == path.to_string_lossy()).map(|asset| asset.id));
+                            if let Some(id) = media_id {
+                                let mut log = self.runtime.project.borrow().as_ref().and_then(|project| project.media_log(id)).cloned().unwrap_or_default();
+                                log.custom_fields.insert("stock:provider".into(), "Wikimedia Commons".into());
+                                log.custom_fields.insert("stock:creator".into(), item.creator.clone());
+                                log.custom_fields.insert("stock:license".into(), item.license.clone());
+                                log.custom_fields.insert("stock:license_url".into(), item.license_url.clone());
+                                log.custom_fields.insert("stock:source_url".into(), item.page_url.clone());
+                                if let Err(error) = self.runtime.commit(&self.ui, prism_commands::Command::SetMediaLog { id, log }, "Record stock attribution") { self.ui.set_feedback(error.into()); }
+                            }
+                        }
+                        Err(error) => self.ui.set_feedback(error.into()),
+                    }
+                    return;
+                }
+                CommonsMessage::Download(Err(error), _) => state.status = format!("Download failed: {error}"),
+            }
+        }
         panel.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut query).hint_text("Search images, video, or audio").desired_width(ui.available_width() - 90.0));
-            if ui.button("Search Commons").clicked() && !query.trim().is_empty() {
-                let encoded = query.trim().bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect::<String>();
-                let url = format!("https://commons.wikimedia.org/wiki/Special:MediaSearch?search={encoded}");
-                if let Err(error) = webbrowser::open(&url) { self.ui.set_feedback(format!("Could not open Wikimedia Commons: {error}").into()); }
+            ui.add(egui::TextEdit::singleline(&mut state.query).hint_text("Search images, video, or audio").desired_width(ui.available_width() - 90.0));
+            if ui.add_enabled(state.receiver.is_none() && !state.query.trim().is_empty(), egui::Button::new("Search")).clicked() {
+                let query = state.query.trim().to_owned();
+                let (sender, receiver) = std::sync::mpsc::channel();
+                state.receiver = Some(receiver);
+                state.status = "Searching Wikimedia Commons…".into();
+                std::thread::spawn(move || { let _ = sender.send(CommonsMessage::Search(search_commons(&query))); });
             }
         });
-        ui.data_mut(|data| data.insert_temp(id, query));
-        panel.add_space(10.0);
-        panel.hyperlink_to("Wikimedia Commons API and reuse information", "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia");
-        panel.label("Commons media uses different licenses. Prism keeps the source file with your imports; record the file’s author, license, and source in its custom metadata fields.");
+        if state.receiver.is_some() { panel.spinner(); panel.ctx().request_repaint_after(std::time::Duration::from_millis(150)); }
+        if !state.status.is_empty() { panel.label(&state.status); }
+        egui::ScrollArea::vertical().id_salt("commons-results").auto_shrink(false).show(&mut panel, |ui| {
+            for item in state.items.clone() {
+                ui.group(|ui| {
+                    ui.label(egui::RichText::new(&item.title).font(theme::bold(11.0)));
+                    ui.label(format!("Creator: {} · License: {}", item.creator, item.license));
+                    ui.horizontal(|ui| {
+                        ui.hyperlink_to("Source", &item.page_url);
+                        if !item.license_url.is_empty() { ui.hyperlink_to("License", &item.license_url); }
+                        if ui.add_enabled(state.receiver.is_none(), egui::Button::new("Download and Import")).clicked() {
+                            let name = item.title.strip_prefix("File:").unwrap_or(&item.title);
+                            if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+                                let (sender, receiver) = std::sync::mpsc::channel();
+                                state.receiver = Some(receiver);
+                                state.status = format!("Downloading {}…", item.title);
+                                std::thread::spawn(move || { let _ = sender.send(CommonsMessage::Download(download_commons(&item.download_url, &path).map(|()| path), item)); });
+                            }
+                        }
+                    });
+                });
+            }
+        });
+        panel.label("License and creator are recorded in custom metadata when imported. Check each item’s terms before use.");
     }
 
     fn shared_libraries(&self, ui: &mut Ui, body: Rect) {
         let note = Rect::from_min_size(body.min, vec2(body.width(), 38.0));
         ui.put(note.shrink(5.0), egui::Label::new("Browse a local folder, NAS/SMB mount, or folder synced by a free self-hosted Nextcloud client."));
         self.media_browser(ui, Rect::from_min_max(pos2(body.left(), note.bottom()), body.max));
+    }
+}
+
+fn search_commons(query: &str) -> Result<Vec<CommonsItem>, String> {
+    let output = std::process::Command::new("curl")
+        .args(["--fail", "--silent", "--show-error", "--max-time", "20", "--get", "-A", "Prism Studio/1.0 (https://github.com/Emmyhack/prism)"])
+        .arg("https://commons.wikimedia.org/w/api.php")
+        .args(["--data-urlencode", "action=query", "--data-urlencode", "generator=search", "--data-urlencode"])
+        .arg(format!("gsrsearch={query}"))
+        .args(["--data-urlencode", "gsrnamespace=6", "--data-urlencode", "gsrlimit=24", "--data-urlencode", "prop=imageinfo", "--data-urlencode", "iiprop=url|extmetadata", "--data-urlencode", "format=json", "--data-urlencode", "formatversion=2"])
+        .output().map_err(|error| format!("Could not start curl: {error}"))?;
+    if !output.status.success() { return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()); }
+    let root: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| format!("Invalid Commons response: {error}"))?;
+    let pages = root.pointer("/query/pages").and_then(serde_json::Value::as_array).ok_or_else(|| "Commons returned no file results".to_owned())?;
+    let mut items = Vec::new();
+    for page in pages {
+        let Some(info) = page.pointer("/imageinfo/0") else { continue };
+        let metadata = &info["extmetadata"];
+        let read = |key: &str| metadata[key]["value"].as_str().map(clean_html).unwrap_or_default();
+        let item = CommonsItem {
+            title: page["title"].as_str().unwrap_or("Untitled media").to_owned(),
+            download_url: info["url"].as_str().unwrap_or_default().to_owned(),
+            page_url: info["descriptionurl"].as_str().unwrap_or_default().to_owned(),
+            creator: read("Artist"),
+            license: read("LicenseShortName"),
+            license_url: metadata["LicenseUrl"]["value"].as_str().unwrap_or_default().to_owned(),
+        };
+        if !item.download_url.is_empty() && !item.page_url.is_empty() { items.push(item); }
+    }
+    Ok(items)
+}
+
+fn clean_html(value: &str) -> String {
+    let mut output = String::with_capacity(value.len());
+    let mut in_tag = false;
+    for character in value.chars() {
+        match character {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => output.push(character),
+            _ => {}
+        }
+    }
+    output.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").trim().to_owned()
+}
+
+fn download_commons(url: &str, path: &std::path::Path) -> Result<(), String> {
+    if !(url.starts_with("https://upload.wikimedia.org/") || url.starts_with("https://commons.wikimedia.org/")) {
+        return Err("Commons returned an unexpected download host".to_owned());
+    }
+    let output = std::process::Command::new("curl")
+        .args(["--fail", "--location", "--silent", "--show-error", "--max-time", "300", "--max-filesize", "2147483648", "-A", "Prism Studio/1.0 (https://github.com/Emmyhack/prism)", "--output"])
+        .arg(path).arg(url).output().map_err(|error| format!("Could not start curl: {error}"))?;
+    if output.status.success() && path.metadata().is_ok_and(|metadata| metadata.len() > 0) { Ok(()) } else {
+        let _ = std::fs::remove_file(path);
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
     }
 }

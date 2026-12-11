@@ -82,6 +82,7 @@ struct Studio {
     probe: std::cell::RefCell<probe::LayoutProbe>,
     /// A path mask being drawn on the Program monitor.
     pen: std::cell::RefCell<Option<program_pen::Pen>>,
+    stock: std::cell::RefCell<project_panel::CommonsState>,
 }
 
 impl Studio {
@@ -184,6 +185,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 textures: textures::Textures::default(),
                 probe: std::cell::RefCell::default(),
                 pen: std::cell::RefCell::default(),
+                stock: std::cell::RefCell::default(),
             }))
         }),
     )
