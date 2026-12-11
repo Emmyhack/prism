@@ -3,6 +3,7 @@
 pub(crate) enum Target {
     Command(&'static str),
     Tool(&'static str),
+    #[allow(dead_code)]
     Missing(&'static str),
 }
 #[derive(Clone, Copy)]
@@ -33,7 +34,7 @@ fn binding(
 }
 #[allow(clippy::too_many_lines)]
 pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
-    use Target::{Command as C, Missing as M, Tool as T};
+    use Target::{Command as C, Tool as T};
     let mut rows = vec![
         binding(
             "v",
@@ -419,8 +420,16 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 false,
                 "Pen tool",
-                M("The Pen tool and editable keyframes are not implemented yet"),
-                "Reserved for the actual tool",
+                T("P"),
+                "Draw a Bezier path mask on the selected clip in Program",
+            ),
+            binding(
+                "z",
+                false,
+                false,
+                "Zoom tool",
+                T("Z"),
+                "Click a timeline clip or empty lane to zoom in at that point",
             ),
             binding(
                 "j",

@@ -37,6 +37,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) audio_sources: RefCell<super::mix_playback::SourceTable>,
     pub(super) meter_holds: RefCell<super::mixer::MeterHolds>,
     pub(super) source_position: Cell<RationalTime>,
+    pub(super) source_before_gang: Cell<Option<(RationalTime, RationalTime)>>,
     pub(super) source_duration: Cell<RationalTime>,
     pub(super) source_in: Cell<RationalTime>,
     pub(super) source_out: Cell<RationalTime>,
@@ -143,6 +144,7 @@ impl NativeExportRuntime {
             audio_sources: RefCell::new(super::mix_playback::SourceTable::default()),
             meter_holds: RefCell::new(super::mixer::MeterHolds::default()),
             source_position: Cell::new(RationalTime::ZERO),
+            source_before_gang: Cell::new(None),
             source_duration: Cell::new(RationalTime::ZERO),
             source_in: Cell::new(RationalTime::ZERO),
             source_out: Cell::new(RationalTime::ZERO),
@@ -305,7 +307,7 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "tool.V" | "tool.A" | "tool.C" | "tool.T" | "tool.B" | "tool.Y" | "tool.U"
-            | "tool.R" | "tool.H" => {
+            | "tool.R" | "tool.H" | "tool.P" | "tool.Z" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_active_tool(command.trim_start_matches("tool.").into());
                 Ok(())
@@ -678,6 +680,7 @@ impl NativeExportRuntime {
                 self.playing.set(playing);
                 ui.set_playing(playing);
                 if playing {
+                    ui.set_dropped_video_frames(0);
                     self.stop_source_playback(ui);
                     self.start_program_playback(ui);
                 } else {
@@ -700,8 +703,34 @@ impl NativeExportRuntime {
                 }
                 Ok(())
             }
+            command if command.starts_with("source.playback.resolution.") => {
+                let protocol = command.replace("source.playback.", "playback.");
+                let (resolution, _, _) = super::playback_resolution::PlaybackResolution::CHOICES
+                    .into_iter()
+                    .find(|(_, _, id)| *id == protocol)
+                    .ok_or("Unknown Source playback resolution")?;
+                ui.set_source_playback_resolution(resolution);
+                self.seek_source_time(ui, self.source_position.get());
+                Ok(())
+            }
             "playback.loop" => {
                 ui.set_program_loop(!ui.get_program_loop());
+                Ok(())
+            }
+            "playback.gang_source" => {
+                let gang = !ui.get_program_ganged_source();
+                ui.set_program_ganged_source(gang);
+                if gang {
+                    self.source_before_gang.set(Some((
+                        self.source_position.get(),
+                        self.source_duration.get(),
+                    )));
+                } else if let Some((time, duration)) = self.source_before_gang.take() {
+                    self.source_duration.set(duration);
+                    self.seek_source_time(ui, time.min(self.source_last_frame()));
+                    ui.set_source_detail(ui.get_selected_source_path());
+                }
+                self.seek_time(ui, self.playhead.get());
                 Ok(())
             }
             "timeline.fit" => {
@@ -1133,7 +1162,11 @@ impl NativeExportRuntime {
             } else {
                 &asset.source_path
             };
-            self.source_preview.request(PathBuf::from(path), time);
+            self.source_preview.request(
+                PathBuf::from(path),
+                time,
+                ui.get_source_playback_resolution(),
+            );
         }
         ui.set_inspector_open(true);
         ui.set_inspector_tab("Properties".into());
@@ -1245,6 +1278,9 @@ impl NativeExportRuntime {
                 ui.set_has_program_frame(false);
                 ui.set_preview_status(self.nest_preview_status().into());
                 return;
+            }
+            if ui.get_program_ganged_source() {
+                self.update_ganged_source(ui, &target);
             }
             let draft_preview = !self.playing.get()
                 && project

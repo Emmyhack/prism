@@ -29,6 +29,7 @@ pub(super) struct PreviewRequest {
     pub(super) effects: String,
     pub(super) titles: Vec<prism_project::Title>,
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
+    pub(super) resolution: PlaybackResolution,
     /// Inside a dissolve: the incoming frame to blend over this one.
     pub(super) blend: Option<super::preview_dissolve::PreviewBlend>,
     /// A paused frame stacked from several layers, bottom first; when set
@@ -188,6 +189,7 @@ pub(super) struct PreviewWorker {
     pub(super) generation: Cell<u64>,
     pub(super) busy: Cell<bool>,
     pub(super) requested_at: Cell<Option<Instant>>,
+    last_decode_elapsed: Cell<Option<Duration>>,
     pub(super) stream_control: StreamControl,
 }
 
@@ -398,6 +400,7 @@ impl PreviewWorker {
             generation: Cell::new(0),
             busy: Cell::new(false),
             requested_at: Cell::new(None),
+            last_decode_elapsed: Cell::new(None),
             stream_control,
         }
     }
@@ -410,7 +413,12 @@ impl PreviewWorker {
         *self.pending.borrow_mut() = None;
     }
 
-    pub(super) fn request(&self, path: PathBuf, time: RationalTime) {
+    pub(super) fn request(
+        &self,
+        path: PathBuf,
+        time: RationalTime,
+        resolution: PlaybackResolution,
+    ) {
         self.invalidate();
         self.busy.set(true);
         self.requested_at.set(Some(Instant::now()));
@@ -426,6 +434,7 @@ impl PreviewWorker {
             effects: String::new(),
             titles: Vec::new(),
             canvas: None,
+            resolution,
             blend: None,
             layers: Vec::new(),
             cancelled: self.stream_control.request_token(),
@@ -473,6 +482,7 @@ impl PreviewWorker {
             effects: look.effects,
             titles,
             canvas: Some(canvas),
+            resolution: PlaybackResolution::Full,
             blend,
             layers: Vec::new(),
             cancelled: self.stream_control.request_token(),
@@ -507,6 +517,7 @@ impl PreviewWorker {
             effects: String::new(),
             titles,
             canvas: Some(canvas),
+            resolution: PlaybackResolution::Full,
             blend: None,
             layers,
             cancelled: self.stream_control.request_token(),
@@ -570,6 +581,7 @@ impl PreviewWorker {
                 effects: look.effects,
                 titles,
                 canvas: Some(canvas),
+                resolution: PlaybackResolution::Full,
                 blend,
                 layers: Vec::new(),
                 cancelled: self.stream_control.request_token(),
@@ -594,6 +606,7 @@ impl PreviewWorker {
             effects: String::new(),
             titles: Vec::new(),
             canvas: None,
+            resolution: PlaybackResolution::Full,
             blend: None,
             layers: Vec::new(),
             cancelled: self.stream_control.request_token(),
@@ -634,12 +647,19 @@ impl PreviewWorker {
         let mut result = None;
         while let Ok((generation, frame)) = self.receiver.try_recv() {
             if generation == self.generation.get() {
+                if let Some(started) = self.requested_at.get() {
+                    self.last_decode_elapsed.set(Some(started.elapsed()));
+                }
                 self.busy.set(false);
                 self.requested_at.set(None);
                 result = Some(frame);
             }
         }
         result
+    }
+
+    pub(super) fn take_decode_elapsed(&self) -> Option<Duration> {
+        self.last_decode_elapsed.take()
     }
 }
 
@@ -697,6 +717,7 @@ fn decode_program_frame(
             request.transform,
             &request.effects,
             request.canvas,
+            request.resolution,
             &request.cancelled,
         );
     };
@@ -776,6 +797,7 @@ pub(super) fn decode_preview(
     transform: Option<prism_project::ClipTransform>,
     effects: &str,
     canvas: Option<prism_project::SequenceCanvas>,
+    resolution: PlaybackResolution,
     cancelled: &AtomicBool,
 ) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
     let metadata = FfprobeInspector::new(media_tool("ffprobe"))
@@ -798,9 +820,13 @@ pub(super) fn decode_preview(
     let (Some(source_width), Some(source_height)) = (video.width, video.height) else {
         return Err("Video dimensions unavailable".to_owned());
     };
-    let (width, height) = canvas.map_or((source_width, source_height), |canvas| {
-        (canvas.width, canvas.height)
+    let canvas = canvas.unwrap_or_else(|| {
+        resolution.canvas(prism_project::SequenceCanvas {
+            width: source_width,
+            height: source_height,
+        })
     });
+    let (width, height) = (canvas.width, canvas.height);
     let decoder = FfmpegReferenceDecoder::new(media_tool("ffmpeg"));
     let control = prism_media::MediaProcessControl {
         timeout: Duration::from_secs(5),
@@ -822,8 +848,13 @@ pub(super) fn decode_preview(
         decoder.decode_video_frame_rgba_filtered_with_control(
             path, time, width, height, &graph, "program", control,
         )
-    } else {
+    } else if (width, height) == (source_width, source_height) {
         decoder.decode_video_frame_rgba_with_control(path, 0, time, width, height, control)
+    } else {
+        let filter = format!("[0:v:0]scale={width}:{height}:flags=bilinear[preview]");
+        decoder.decode_video_frame_rgba_filtered_with_control(
+            path, time, width, height, &filter, "preview", control,
+        )
     }
     .map_err(|e| e.to_string())?;
     Ok((frame, metadata.duration.unwrap_or(RationalTime::ZERO)))

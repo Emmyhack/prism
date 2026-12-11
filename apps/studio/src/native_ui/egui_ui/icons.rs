@@ -121,6 +121,7 @@ const ICONS: &[(&str, &[u8])] = &[
         "overwrite",
         include_bytes!("../../../../../assets/icons/overwrite.svg"),
     ),
+    ("pen", include_bytes!("../../../../../assets/icons/pen.svg")),
     (
         "play",
         include_bytes!("../../../../../assets/icons/play.svg"),
@@ -200,6 +201,10 @@ const ICONS: &[(&str, &[u8])] = &[
     (
         "track-select",
         include_bytes!("../../../../../assets/icons/track-select.svg"),
+    ),
+    (
+        "text",
+        include_bytes!("../../../../../assets/icons/text.svg"),
     ),
     (
         "trim",

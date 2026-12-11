@@ -188,7 +188,14 @@ impl Studio {
                 continue;
             }
             self.probe.borrow_mut().clip(index, rect);
-            self.timeline_clip(ui, lanes, rect, i32::try_from(index).unwrap_or(-1), &clip);
+            self.timeline_clip(
+                ui,
+                lanes,
+                rect,
+                view,
+                i32::try_from(index).unwrap_or(-1),
+                &clip,
+            );
         }
         self.transitions(&painter, area, view, tracks);
         if self.ui.get_clip_count() == 0 {
@@ -341,6 +348,10 @@ impl Studio {
         if response.clicked() {
             self.ui.set_focused_panel("timeline".into());
             if let Some(pos) = response.interact_pointer_pos() {
+                if tool.as_str() == "Z" {
+                    zoom_at(&self.ui, view, pos.x);
+                    return;
+                }
                 self.ui.invoke_seek(view.ratio(pos.x));
             }
         }
@@ -418,6 +429,7 @@ impl Studio {
         ui: &mut Ui,
         lanes: Rect,
         rect: Rect,
+        view: View,
         index: i32,
         clip: &TimelineClipItem,
     ) {
@@ -480,7 +492,7 @@ impl Studio {
         } else {
             response
         };
-        self.clip_body(ui, &response, body, rect, index, clip);
+        self.clip_body(ui, &response, body, rect, view, index, clip);
         self.effect_drop(ui, lanes.intersect(rect), index, clip);
 
         for start in [true, false] {
@@ -732,6 +744,7 @@ Drag to move",
         response: &Response,
         body: Rect,
         rect: Rect,
+        view: View,
         index: i32,
         clip: &TimelineClipItem,
     ) {
@@ -746,6 +759,12 @@ Drag to move",
         }
         if response.clicked() {
             self.ui.set_focused_panel("timeline".into());
+            if tool.as_str() == "Z"
+                && let Some(pos) = response.interact_pointer_pos()
+            {
+                zoom_at(&self.ui, view, pos.x);
+                return;
+            }
             if tool.as_str() == "A" {
                 return;
             }
@@ -924,6 +943,15 @@ Drag to move",
             self.ui.set_dragging_media(-1);
         }
     }
+}
+
+fn zoom_at(ui: &crate::native_ui::PrismStudio, view: View, x: f32) {
+    let zoom = (view.zoom * 2.0).min(8.0);
+    let local = ((x - view.left) / view.width).clamp(0.0, 1.0);
+    let offset = (view.ratio(x) - local / zoom).clamp(0.0, 1.0 - 1.0 / zoom);
+    ui.set_timeline_zoom(zoom);
+    ui.set_timeline_offset(offset);
+    ui.invoke_view_changed();
 }
 
 #[cfg(test)]

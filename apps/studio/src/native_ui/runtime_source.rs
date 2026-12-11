@@ -4,6 +4,71 @@
 use super::*;
 
 impl NativeExportRuntime {
+    pub(super) fn update_ganged_source(
+        &self,
+        ui: &PrismStudio,
+        target: &super::preview::ProgramPreviewTarget,
+    ) {
+        self.source_position.set(target.source_time);
+        let target_path = target.path.to_string_lossy().into_owned();
+        let duration = self.project.borrow().as_ref().and_then(|project| {
+            project
+                .media
+                .values()
+                .find(|asset| {
+                    asset.source_path == target_path
+                        || asset.proxy_path.as_deref() == Some(target_path.as_str())
+                })
+                .and_then(|asset| media_stream_summary(project, asset.id).2)
+        });
+        if let Some(duration) = duration {
+            self.source_duration.set(duration);
+            ui.set_source_duration_label(self.display_timecode(duration).into());
+            #[allow(clippy::cast_possible_truncation)]
+            let ratio = if duration.is_positive() {
+                (target.source_time.as_seconds_f64() / duration.as_seconds_f64()) as f32
+            } else {
+                0.0
+            };
+            ui.set_source_ratio(ratio.clamp(0.0, 1.0));
+            ui.set_source_in_ratio(0.0);
+            ui.set_source_out_ratio(1.0);
+            ui.set_source_range_label("—".into());
+        }
+        ui.set_source_timecode(self.display_timecode(target.source_time).into());
+        ui.set_source_detail(
+            format!(
+                "Ganged Source · {}",
+                target
+                    .path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("Timeline clip")
+            )
+            .into(),
+        );
+        if self.playing.get() {
+            if let Ok(canvas) = prism_project::SequenceCanvas::new(1920, 1080) {
+                let canvas = ui.get_source_playback_resolution().canvas(canvas);
+                self.source_preview.request_playback(
+                    target.path.clone(),
+                    target.source_time,
+                    super::preview::source_frame_rate(self.frame_rate(), target.speed),
+                    prism_project::ClipTransform::default(),
+                    target.timeline_time,
+                    Vec::new(),
+                    canvas,
+                );
+            }
+        } else {
+            self.source_preview.request(
+                target.path.clone(),
+                target.source_time,
+                ui.get_source_playback_resolution(),
+            );
+        }
+    }
+
     pub(super) fn update_ruler(&self, ui: &PrismStudio) {
         let duration = self
             .project
@@ -69,7 +134,7 @@ impl NativeExportRuntime {
         self.seek_source_time(ui, time.min(self.source_last_frame()));
     }
 
-    fn source_last_frame(&self) -> RationalTime {
+    pub(super) fn source_last_frame(&self) -> RationalTime {
         self.source_duration
             .get()
             .checked_sub(self.frame_duration())
@@ -114,7 +179,11 @@ impl NativeExportRuntime {
                 } else {
                     &asset.source_path
                 };
-                self.source_preview.request(PathBuf::from(path), time);
+                self.source_preview.request(
+                    PathBuf::from(path),
+                    time,
+                    ui.get_source_playback_resolution(),
+                );
             }
         }
     }

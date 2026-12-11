@@ -1135,6 +1135,20 @@ impl NativeExportRuntime {
             }
         }
         if let Some(frame) = self.program_preview.poll_decoded() {
+            if frame.as_ref().is_ok()
+                && self.playing.get()
+                && let Some(elapsed) = self.program_preview.take_decode_elapsed()
+            {
+                let frame_seconds = self.frame_duration().as_seconds_f64();
+                if frame_seconds > 0.0 {
+                    let late_frames = (elapsed.as_secs_f64() / frame_seconds).floor();
+                    if late_frames > 1.0 {
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        let dropped = late_frames as u64 - 1;
+                        ui.add_dropped_video_frames(dropped);
+                    }
+                }
+            }
             match frame {
                 Ok((frame, _, _, _)) => {
                     ui.set_program_luma_scope(super::toolkit::list(luma_scope(
@@ -1193,6 +1207,20 @@ impl NativeExportRuntime {
             );
         }
         if let Some(frame) = self.source_preview.poll() {
+            if frame.as_ref().is_ok()
+                && ui.get_source_playing()
+                && let Some(elapsed) = self.source_preview.take_decode_elapsed()
+            {
+                let frame_seconds = self.frame_duration().as_seconds_f64();
+                if frame_seconds > 0.0 {
+                    let late_frames = (elapsed.as_secs_f64() / frame_seconds).floor();
+                    if late_frames > 1.0 {
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        let dropped = late_frames as u64 - 1;
+                        ui.add_dropped_source_frames(dropped);
+                    }
+                }
+            }
             match frame {
                 Ok((frame, duration)) => {
                     let size = frame.size();
@@ -1214,13 +1242,18 @@ impl NativeExportRuntime {
                     ui.set_has_source_frame(true);
                     // During playback the decoder reports frame times, not the length.
                     if self.source_playback.borrow().is_none()
+                        && !ui.get_program_ganged_source()
                         && self.source_duration.get() != duration
                     {
                         self.source_duration.set(duration);
                         self.source_out.set(duration);
                     }
                     ui.set_source_ready(duration.is_positive());
-                    self.update_source_labels(ui);
+                    if !ui.get_program_ganged_source() {
+                        self.update_source_labels(ui);
+                    } else {
+                        ui.set_source_timecode(self.display_timecode(duration).into());
+                    }
                 }
                 Err(error) => {
                     ui.set_has_source_frame(false);

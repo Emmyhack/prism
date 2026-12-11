@@ -448,6 +448,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "tool.P",
+            "Pen tool",
+            "Draw an editable path mask on the selected clip in Program",
+            "P",
+            true,
+        ),
+        (
+            "tool.Z",
+            "Zoom tool",
+            "Click in the timeline to zoom in around that point",
+            "Z",
+            true,
+        ),
+        (
             "tool.T",
             "Trim tool",
             "Drag the nearest clip edge",

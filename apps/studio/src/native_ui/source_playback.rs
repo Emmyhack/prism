@@ -115,6 +115,7 @@ impl NativeExportRuntime {
             origin,
             path,
         });
+        ui.set_dropped_source_frames(0);
         ui.set_source_playing(true);
         Ok(())
     }
@@ -163,7 +164,8 @@ impl NativeExportRuntime {
         self.source_position.set(position);
         self.update_source_labels(ui);
         if let Some(path) = path {
-            let canvas = SequenceCanvas::new(1920, 1080);
+            let canvas = SequenceCanvas::new(1920, 1080)
+                .map(|canvas| ui.get_source_playback_resolution().canvas(canvas));
             if let Ok(canvas) = canvas {
                 self.source_preview.request_playback(
                     path,

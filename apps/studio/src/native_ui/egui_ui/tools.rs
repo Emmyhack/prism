@@ -7,7 +7,7 @@ use super::{Studio, theme};
 use egui::{Align2, Color32, Rect, Sense, Ui, pos2, vec2};
 
 /// Tool id, label, icon, and hints for the standard and Prism layouts.
-const TOOLS: [(&str, &str, &str, &str, &str); 10] = [
+const TOOLS: [(&str, &str, &str, &str, &str); 13] = [
     (
         "V",
         "Selection Tool",
@@ -60,6 +60,27 @@ const TOOLS: [(&str, &str, &str, &str, &str); 10] = [
         "Hand Tool · H: drag the timeline to pan it",
         "",
     ),
+    (
+        "P",
+        "Pen Tool",
+        "pen",
+        "Pen Tool · draw an editable path mask on the selected clip in Program",
+        "",
+    ),
+    (
+        "Text",
+        "Text Tool",
+        "text",
+        "Text Tool · add a title at the playhead",
+        "",
+    ),
+    (
+        "Z",
+        "Zoom Tool",
+        "zoom-in",
+        "Zoom Tool · click a timeline clip or empty lane to zoom in at that point",
+        "",
+    ),
 ];
 
 /// dB labels beside the meters and where they sit, 0 to 1.
@@ -73,7 +94,7 @@ impl Studio {
         #[allow(clippy::cast_precision_loss)]
         for (index, (id, label, icon, hint, prism_hint)) in TOOLS.into_iter().enumerate() {
             let slot = Rect::from_min_size(
-                pos2(rect.left() + 3.0, rect.top() + 8.0 + index as f32 * 30.0),
+                pos2(rect.left() + 3.0, rect.top() + 6.0 + index as f32 * 27.0),
                 vec2(26.0, 26.0),
             );
             let hint = if standard || prism_hint.is_empty() {
@@ -89,7 +110,15 @@ impl Studio {
                 .show_at(ui, &self.icons, slot)
                 .clicked()
             {
-                self.ui.set_active_tool(id.into());
+                if id == "Text" {
+                    self.ui.set_focused_panel("program".into());
+                    self.ui.invoke_command_invoked("timeline.add_title".into());
+                } else {
+                    self.ui.set_active_tool(id.into());
+                }
+                if id == "P" {
+                    self.ui.set_focused_panel("program".into());
+                }
             }
         }
     }

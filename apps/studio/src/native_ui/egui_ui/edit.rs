@@ -255,9 +255,7 @@ impl Studio {
         let painter = ui.painter().clone();
         painter.rect_filled(well, 0.0, theme::WELL);
         let well = self.source_comparison(ui, well, times);
-        if !(self.ui.get_has_source_frame()
-            && self.textures.contain(ui, &self.ui.get_source_frame(), well))
-        {
+        if !self.source_view(ui, well) {
             let galley = painter.layout(
                 self.ui.get_source_detail().to_string(),
                 theme::font(11.0),
@@ -275,18 +273,37 @@ impl Studio {
             self.ui.set_focused_panel("upper".into());
         }
         source.context_menu(|ui| {
-            if ui
-                .add_enabled(
-                    self.ui.get_source_ready(),
-                    egui::Button::new("Reverse Match Frame"),
-                )
-                .clicked()
-            {
-                self.ui
-                    .invoke_command_invoked("source.reverse_match_frame".into());
-                ui.close();
+            for (label, command) in [
+                ("Mark In", "source.mark_in"),
+                ("Mark Out", "source.mark_out"),
+                ("Clear In and Out", "source.clear_marks"),
+                ("Reverse Match Frame", "source.reverse_match_frame"),
+                ("Play/Stop Source", "source.play_pause"),
+                ("Export Source Frame", "source.export_frame"),
+            ] {
+                if ui
+                    .add_enabled(self.ui.get_source_ready(), egui::Button::new(label))
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
             }
         });
+        let dropped = self.ui.get_dropped_source_frames();
+        if self.ui.get_source_playing() || dropped > 0 {
+            painter.text(
+                well.left_top() + egui::vec2(8.0, 8.0),
+                Align2::LEFT_TOP,
+                format!("Dropped frames: {dropped}"),
+                theme::font(9.0),
+                if dropped == 0 {
+                    theme::TEXT_DIM
+                } else {
+                    theme::ERROR
+                },
+            );
+        }
         painter.text(
             pos2(times.left() + 10.0, times.center().y),
             Align2::LEFT_CENTER,

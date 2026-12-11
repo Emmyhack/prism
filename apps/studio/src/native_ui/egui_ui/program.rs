@@ -72,8 +72,34 @@ impl Studio {
 
     fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
         use crate::native_ui::playback_resolution::PlaybackResolution;
-        let settings = Rect::from_center_size(times.center(), vec2(316.0, 22.0));
-        let loop_button = Rect::from_min_size(settings.min, vec2(48.0, settings.height()));
+        let settings = Rect::from_center_size(times.center(), vec2(432.0, 22.0));
+        let back_nudge = Rect::from_min_size(settings.min, vec2(28.0, settings.height()));
+        let forward_nudge = Rect::from_min_size(
+            pos2(back_nudge.right() + 2.0, settings.top()),
+            back_nudge.size(),
+        );
+        for (rect, label, command) in [
+            (back_nudge, "‹", "timeline.move_left"),
+            (forward_nudge, "›", "timeline.move_right"),
+        ] {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                if ui
+                    .add(egui::Button::new(label).frame(false))
+                    .on_hover_text(if command == "timeline.move_left" {
+                        "Nudge selected clip one frame earlier"
+                    } else {
+                        "Nudge selected clip one frame later"
+                    })
+                    .clicked()
+                {
+                    self.ui.invoke_command_invoked(command.into());
+                }
+            });
+        }
+        let loop_button = Rect::from_min_size(
+            pos2(forward_nudge.right() + 4.0, settings.top()),
+            vec2(48.0, settings.height()),
+        );
         if Action::new("Loop")
             .hint("Loop forward playback between sequence marks or repeat the whole sequence")
             .quiet()
@@ -84,13 +110,28 @@ impl Studio {
         {
             self.ui.invoke_command_invoked("playback.loop".into());
         }
+        let gang_rect = Rect::from_min_size(
+            pos2(loop_button.right() + 4.0, settings.top()),
+            vec2(42.0, settings.height()),
+        );
+        if Action::new("Gang")
+            .hint("Keep the Source monitor on the clip under Program's playhead")
+            .quiet()
+            .active(self.ui.get_program_ganged_source())
+            .enabled(has_clips)
+            .show_at(ui, &self.icons, gang_rect)
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("playback.gang_source".into());
+        }
         let current = self.ui.get_playback_resolution();
         let label = PlaybackResolution::CHOICES
             .into_iter()
             .find(|(value, _, _)| *value == current)
             .map_or("Full", |(_, label, _)| label);
         let resolution_rect = Rect::from_min_size(
-            pos2(loop_button.right() + 4.0, settings.top()),
+            pos2(gang_rect.right() + 4.0, settings.top()),
             vec2(52.0, settings.height()),
         );
         let zoom_rect = Rect::from_min_size(
@@ -165,6 +206,20 @@ impl Studio {
                     .with_clip_rect(well)
                     .rect_stroke(inset, 0.0, guide, StrokeKind::Inside);
             }
+        }
+        let dropped = self.ui.get_dropped_video_frames();
+        if self.ui.get_playing() || dropped > 0 {
+            painter.text(
+                well.left_top() + vec2(8.0, 8.0),
+                egui::Align2::LEFT_TOP,
+                format!("Dropped frames: {dropped}"),
+                theme::font(9.0),
+                if dropped == 0 {
+                    theme::TEXT_DIM
+                } else {
+                    theme::ERROR
+                },
+            );
         }
         let histogram: Vec<f32> = self.ui.get_program_luma_scope().iter().collect();
         if self.ui.get_show_monitor_scope() && picture.is_some() && !histogram.is_empty() {

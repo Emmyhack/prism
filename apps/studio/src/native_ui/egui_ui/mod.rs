@@ -47,6 +47,7 @@ mod property_list;
 mod reference;
 mod sound;
 mod source_comparison;
+mod source_view;
 #[cfg(test)]
 pub(super) mod test_window;
 #[cfg(test)]

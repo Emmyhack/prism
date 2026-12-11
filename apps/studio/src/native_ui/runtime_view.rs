@@ -43,6 +43,8 @@ impl NativeExportRuntime {
         self.update_cache_state(ui);
         self.source_duration.set(RationalTime::ZERO);
         self.source_position.set(RationalTime::ZERO);
+        self.source_before_gang.set(None);
+        ui.set_program_ganged_source(false);
         self.source_in.set(RationalTime::ZERO);
         self.source_out.set(RationalTime::ZERO);
         ui.set_source_ready(false);
@@ -317,8 +319,11 @@ impl NativeExportRuntime {
         } else {
             &asset.source_path
         };
-        self.source_preview
-            .request(PathBuf::from(preview_path), RationalTime::ZERO);
+        self.source_preview.request(
+            PathBuf::from(preview_path),
+            RationalTime::ZERO,
+            ui.get_source_playback_resolution(),
+        );
     }
 
     pub(super) fn proxy_is_available(&self, asset: &MediaAsset) -> bool {

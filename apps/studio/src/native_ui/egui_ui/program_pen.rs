@@ -68,6 +68,17 @@ impl Studio {
         if let Some(mut pen) = pen {
             let finished = self.pen_draw(ui, well, picture, &target, &mut pen);
             *self.pen.borrow_mut() = (!finished).then_some(pen);
+        } else if self.ui.get_active_tool().as_str() == "P"
+            && target.refusal().is_none()
+            && target.add_refusal().is_none()
+        {
+            *self.pen.borrow_mut() = Some(Pen {
+                clip: target.clip,
+                points: Vec::new(),
+                pressed: None,
+                adding: target.path.is_some(),
+                finished: false,
+            });
         } else {
             *self.pen.borrow_mut() = None;
             self.pen_button(ui, picture, &target);
