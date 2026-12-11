@@ -564,7 +564,7 @@ impl Studio {
         }
         entries.push(S);
         // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 21] = [
+        let panels: [(&str, bool, Act); 23] = [
             (
                 "Project",
                 browser.as_str() == "Media",
@@ -629,6 +629,8 @@ impl Studio {
             ),
             ("Events", browser.as_str() == "Events", Act::Browser("Events")),
             ("Sequence Index", browser.as_str() == "Sequence Index", Act::Browser("Sequence Index")),
+            ("Prism Stock", browser.as_str() == "Prism Stock", Act::Browser("Prism Stock")),
+            ("Libraries", browser.as_str() == "Libraries", Act::Browser("Libraries")),
             ("Progress", browser.as_str() == "Jobs", Act::Browser("Jobs")),
         ];
         entries.extend(

@@ -231,6 +231,8 @@ impl Studio {
             },
             Tab { id: "Events", label: "Events".into(), hint: "Warnings, errors and information events" },
             Tab { id: "Sequence Index", label: "Sequence Index".into(), hint: "Navigate clips in the active timeline sequence" },
+            Tab { id: "Prism Stock", label: "Prism Stock".into(), hint: "Find free media on Wikimedia Commons with item-level licenses" },
+            Tab { id: "Libraries", label: "Libraries".into(), hint: "Browse local, NAS, or synced shared asset folders" },
             Tab {
                 id: "Jobs",
                 label: "Progress".into(),
@@ -277,6 +279,8 @@ impl Studio {
             "History" => self.history_list(&mut panel, body),
             "Events" => self.events_list(&mut panel, body),
             "Sequence Index" => self.sequence_index(&mut panel, body),
+            "Prism Stock" => self.prism_stock(&mut panel, body),
+            "Libraries" => self.shared_libraries(&mut panel, body),
             _ => self.jobs(&mut panel, body),
         }
     }
@@ -1173,5 +1177,32 @@ impl Studio {
                 if response.clicked() { self.ui.invoke_command_invoked(format!("timeline.select_clip.{index}").into()); }
             }
         });
+    }
+
+    fn prism_stock(&self, ui: &mut Ui, body: Rect) {
+        let rect = body.shrink(12.0);
+        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        panel.label(egui::RichText::new("Free media from Wikimedia Commons").font(theme::bold(13.0)));
+        panel.label("Search opens Commons in your browser. Check each file’s license and attribution before downloading or using it.");
+        let id = ui.id().with("commons-search");
+        let mut query = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
+        panel.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut query).hint_text("Search images, video, or audio").desired_width(ui.available_width() - 90.0));
+            if ui.button("Search Commons").clicked() && !query.trim().is_empty() {
+                let encoded = query.trim().bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }).collect::<String>();
+                let url = format!("https://commons.wikimedia.org/wiki/Special:MediaSearch?search={encoded}");
+                if let Err(error) = webbrowser::open(&url) { self.ui.set_feedback(format!("Could not open Wikimedia Commons: {error}").into()); }
+            }
+        });
+        ui.data_mut(|data| data.insert_temp(id, query));
+        panel.add_space(10.0);
+        panel.hyperlink_to("Wikimedia Commons API and reuse information", "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia");
+        panel.label("Commons media uses different licenses. Prism keeps the source file with your imports; record the file’s author, license, and source in its custom metadata fields.");
+    }
+
+    fn shared_libraries(&self, ui: &mut Ui, body: Rect) {
+        let note = Rect::from_min_size(body.min, vec2(body.width(), 38.0));
+        ui.put(note.shrink(5.0), egui::Label::new("Browse a local folder, NAS/SMB mount, or folder synced by a free self-hosted Nextcloud client."));
+        self.media_browser(ui, Rect::from_min_max(pos2(body.left(), note.bottom()), body.max));
     }
 }
