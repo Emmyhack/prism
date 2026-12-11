@@ -4,7 +4,7 @@
 #![allow(dead_code, clippy::all, clippy::pedantic, missing_docs)]
 
 #[allow(unused_imports)]
-use super::toolkit::{Color, Image, ModelRc, PlatformError, SharedString, Window};
+use super::toolkit::{Color, Image, Model, ModelRc, PlatformError, SharedString, Window};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak as RcWeak};
 
@@ -181,6 +181,7 @@ struct Properties {
     can_undo: RefCell<bool>,
     can_redo: RefCell<bool>,
     history_items: RefCell<ModelRc<HistoryItem>>,
+    event_items: RefCell<ModelRc<SharedString>>,
     sequence_name: RefCell<SharedString>,
     sequence_tab_names: RefCell<ModelRc<SharedString>>,
     sequence_tab: RefCell<i32>,
@@ -520,6 +521,7 @@ impl PrismStudio {
                 can_undo: RefCell::new(false),
                 can_redo: RefCell::new(false),
                 history_items: RefCell::new(Default::default()),
+                event_items: RefCell::new(Default::default()),
                 sequence_name: RefCell::new(SharedString::from("Main sequence")),
                 sequence_tab_names: RefCell::new(Default::default()),
                 sequence_tab: RefCell::new(0),
@@ -858,7 +860,15 @@ impl PrismStudio {
     pub fn get_project_summary(&self) -> SharedString { self.0.properties.project_summary.borrow().clone() }
     pub fn set_project_summary(&self, value: SharedString) { *self.0.properties.project_summary.borrow_mut() = value; }
     pub fn get_feedback(&self) -> SharedString { self.0.properties.feedback.borrow().clone() }
-    pub fn set_feedback(&self, value: SharedString) { *self.0.properties.feedback.borrow_mut() = value; }
+    pub fn set_feedback(&self, value: SharedString) {
+        let message = value.as_str();
+        if !message.is_empty() {
+            let lower = message.to_ascii_lowercase();
+            let severity = if ["failed", "could not", "error", "unavailable", "stopped unexpectedly"].iter().any(|needle| lower.contains(needle)) { "Error" } else { "Info" };
+            self.log_event(severity, message);
+        }
+        *self.0.properties.feedback.borrow_mut() = value;
+    }
     pub fn get_media_count(&self) -> i32 { self.0.properties.media_count.borrow().clone() }
     pub fn set_media_count(&self, value: i32) { *self.0.properties.media_count.borrow_mut() = value; }
     pub fn get_clip_count(&self) -> i32 { self.0.properties.clip_count.borrow().clone() }
@@ -999,6 +1009,17 @@ impl PrismStudio {
     pub fn set_can_redo(&self, value: bool) { *self.0.properties.can_redo.borrow_mut() = value; }
     pub fn get_history_items(&self) -> ModelRc<HistoryItem> { self.0.properties.history_items.borrow().clone() }
     pub fn set_history_items(&self, value: ModelRc<HistoryItem>) { *self.0.properties.history_items.borrow_mut() = value; }
+    pub fn get_event_items(&self) -> ModelRc<SharedString> { self.0.properties.event_items.borrow().clone() }
+    pub fn clear_event_items(&self) { *self.0.properties.event_items.borrow_mut() = Default::default(); }
+    pub fn log_event(&self, severity: &str, message: &str) {
+        if message.is_empty() { return; }
+        let mut rows = self.get_event_items().iter().map(|row| row.to_string().into()).collect::<Vec<SharedString>>();
+        let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let stamp = format!("{:02}:{:02}:{:02}", (seconds / 3600) % 24, (seconds / 60) % 60, seconds % 60);
+        rows.push(format!("{stamp}  {severity}  {message}").into());
+        if rows.len() > 200 { rows.drain(..rows.len() - 200); }
+        *self.0.properties.event_items.borrow_mut() = super::toolkit::list(rows);
+    }
     pub fn get_sequence_name(&self) -> SharedString { self.0.properties.sequence_name.borrow().clone() }
     pub fn set_sequence_name(&self, value: SharedString) { *self.0.properties.sequence_name.borrow_mut() = value; }
     pub fn get_sequence_tab_names(&self) -> ModelRc<SharedString> { self.0.properties.sequence_tab_names.borrow().clone() }

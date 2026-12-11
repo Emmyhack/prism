@@ -261,11 +261,13 @@ impl NativeExportRuntime {
             }
             // History and Progress are tabs of the Project group; the rest share
             // the Source monitor's group.
-            "view.history" | "view.jobs" => {
+            "view.history" | "view.jobs" | "view.events" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_browser_tab(
                     if command == "view.history" {
                         "History"
+                    } else if command == "view.events" {
+                        "Events"
                     } else {
                         "Jobs"
                     }

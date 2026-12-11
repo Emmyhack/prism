@@ -229,6 +229,7 @@ impl Studio {
                 label: "History".into(),
                 hint: "Every edit, reversible",
             },
+            Tab { id: "Events", label: "Events".into(), hint: "Warnings, errors and information events" },
             Tab {
                 id: "Jobs",
                 label: "Progress".into(),
@@ -273,6 +274,7 @@ impl Studio {
             "Metadata" => self.metadata_panel(&mut panel, body),
             "Info" => self.project_info(&mut panel, body),
             "History" => self.history_list(&mut panel, body),
+            "Events" => self.events_list(&mut panel, body),
             _ => self.jobs(&mut panel, body),
         }
     }
@@ -1005,6 +1007,21 @@ impl Studio {
         );
         wrap(&mut ui, "Location", 11.0, theme::TEXT);
         wrap(&mut ui, &self.ui.get_project_path(), 11.0, theme::TEXT_DIM);
+        if self.ui.get_selected_clip_index() >= 0 {
+            ui.add_space(8.0);
+            wrap(&mut ui, "Selected clip", 12.0, theme::TEXT_STRONG);
+            for line in [
+                format!("Name: {}", self.ui.get_inspector_name()),
+                format!("Track: {}", self.ui.get_inspector_track()),
+                format!("Timeline start: {}", self.ui.get_clip_start()),
+                format!("Source in: {}", self.ui.get_clip_source_in()),
+                format!("Duration: {}", self.ui.get_clip_duration()),
+                format!("Speed: {}", self.ui.get_clip_speed()),
+                format!("Source: {}", self.ui.get_inspector_path()),
+            ] {
+                wrap(&mut ui, &line, 11.0, theme::TEXT_DIM);
+            }
+        }
     }
 
     fn history_list(&self, ui: &mut Ui, body: Rect) {
@@ -1039,9 +1056,20 @@ impl Studio {
                         "Every edit appears here and can be undone.",
                     );
                 }
-                for item in items.iter() {
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+                let applied_count = items.iter().take_while(|item| item.applied).count();
+                for (index, item) in items.iter().enumerate() {
+                    let (rect, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+                    if response.clicked() {
+                        let target = if item.applied { index + 1 } else { index };
+                        let current = applied_count;
+                        for _ in target..current {
+                            self.ui.invoke_command_invoked("edit.undo".into());
+                        }
+                        for _ in current..target {
+                            self.ui.invoke_command_invoked("edit.redo".into());
+                        }
+                    }
                     if !item.applied {
                         ui.painter()
                             .rect_filled(rect, 0.0, Color32::from_black_alpha(0x40));
@@ -1087,6 +1115,29 @@ impl Studio {
             .clicked()
         {
             self.ui.invoke_command_invoked("edit.redo".into());
+        }
+    }
+
+    fn events_list(&self, ui: &mut Ui, body: Rect) {
+        let rows = self.ui.get_event_items();
+        let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
+        let list = Rect::from_min_max(body.min, pos2(body.right(), footer.top() - 1.0));
+        ui.painter().hline(body.x_range(), footer.top() - 0.5, Stroke::new(1.0, theme::DIVIDER));
+        let mut content = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        egui::ScrollArea::vertical().id_salt("project_panel-events").auto_shrink(false).stick_to_bottom(true).show(&mut content, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if rows.row_count() == 0 {
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 90.0), Sense::hover());
+                empty_state(ui, rect, "No events", "Warnings, errors and status information will appear here.");
+            }
+            for row in rows.iter().rev() {
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+                let colour = if row.contains("  Error  ") { theme::ERROR } else { theme::TEXT_DIM };
+                text_elided(ui.painter(), rect.left() + 8.0, rect.center().y, &row, theme::font(11.0), colour, rect.width() - 16.0);
+            }
+        });
+        if Action::new("Clear events").quiet().size(92.0, 26.0).show_at(ui, &self.icons, Rect::from_min_size(pos2(footer.right() - 100.0, footer.top() + 2.0), vec2(96.0, 28.0))).clicked() {
+            self.ui.clear_event_items();
         }
     }
 }
