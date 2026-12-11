@@ -595,7 +595,7 @@ impl FfprobeInspector {
                 "-v",
                 "error",
                 "-show_entries",
-                "format=format_name,duration:format_tags=creation_time,make,model,encoder,location,com.apple.quicktime.make,com.apple.quicktime.model,com.apple.quicktime.software,com.apple.quicktime.location.ISO6709,com.android.manufacturer,com.android.model,com.android.version:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries:stream_tags=rotate,timecode",
+                "format=format_name,duration:format_tags:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries:stream_tags=rotate,timecode",
                 "-of",
                 "json",
             ])
@@ -821,6 +821,7 @@ impl TryFrom<ProbeOutput> for MediaMetadata {
             .as_ref()
             .map(|format| camera_metadata(&format.tags))
             .unwrap_or_default();
+        let tags = raw.format.as_ref().map_or_else(Default::default, |format| format.tags.clone());
         let duration = raw
             .format
             .and_then(|format| format.duration)
@@ -836,6 +837,7 @@ impl TryFrom<ProbeOutput> for MediaMetadata {
             duration,
             streams,
             camera,
+            tags,
         })
     }
 }

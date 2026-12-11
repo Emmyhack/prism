@@ -125,6 +125,14 @@ pub(super) fn metadata_rows(
             StreamKind::Other { .. } => {}
         }
     }
+    let xmp = metadata.tags.iter().filter(|(key, _)| {
+        let key = key.to_ascii_lowercase();
+        key.contains("xmp") || key.starts_with("dc:") || key.starts_with("iptc:") || key.starts_with("photoshop:")
+    }).collect::<Vec<_>>();
+    if !xmp.is_empty() {
+        rows.push(heading("XMP"));
+        rows.extend(xmp.into_iter().map(|(key, value)| row(key, value.clone())));
+    }
     let camera = &metadata.camera;
     let details = [
         ("Make", &camera.make),
@@ -275,6 +283,7 @@ mod tests {
                 recorded: Some("2026-11-30T10:20:30.000000Z".to_owned()),
                 ..prism_media::CameraMetadata::default()
             },
+            tags: Default::default(),
         };
         let rows = metadata_rows("/footage/interview.mp4", Some(2_048), Some(&Ok(metadata)));
         let find = |label: &str| {

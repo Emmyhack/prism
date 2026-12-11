@@ -743,15 +743,28 @@ impl Studio {
             );
             return;
         }
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
+        let set_id = ui.id().with("metadata-set");
+        let mut selected_set = ui.data(|data| data.get_temp::<String>(set_id)).unwrap_or_else(|| "All".to_owned());
+        let mut controls = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(body.min, vec2(body.width(), 30.0))));
+        controls.horizontal(|ui| {
+            for label in ["All", "Camera", "XMP", "Logging"] {
+                if ui.selectable_label(selected_set == label, label).clicked() { selected_set = label.to_owned(); }
+            }
+        });
+        ui.data_mut(|data| data.insert_temp(set_id, selected_set.clone()));
+        let content = Rect::from_min_max(pos2(body.left(), body.top() + 30.0), body.max);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(content.shrink(10.0)));
         egui::ScrollArea::vertical()
             .id_salt("metadata")
             .auto_shrink(false)
             .show(&mut ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                self.media_log_editor(ui);
+                if selected_set == "All" || selected_set == "Logging" { self.media_log_editor(ui); }
+                let mut section = String::new();
                 for row in rows.iter() {
                     if row.heading {
+                        section = row.label.to_string();
+                        if selected_set != "All" && selected_set != "Logging" && section != selected_set { continue; }
                         ui.add_space(6.0);
                         ui.label(
                             egui::RichText::new(row.label.as_str())
@@ -760,6 +773,7 @@ impl Studio {
                         );
                         continue;
                     }
+                    if selected_set != "All" && selected_set != "Logging" && section != selected_set { continue; }
                     ui.horizontal_top(|ui| {
                         let (label, _) = ui.allocate_exact_size(vec2(110.0, 18.0), Sense::hover());
                         ui.painter().text(
@@ -827,6 +841,30 @@ impl Studio {
                 ui.add(edit.desired_width(ui.available_width()))
                     .labelled_by(label_id);
             }
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new("Custom metadata fields").font(theme::bold(11.0)));
+            let keys = draft.edited.custom_fields.keys().cloned().collect::<Vec<_>>();
+            for key in keys {
+                ui.horizontal(|ui| {
+                    ui.label(&key);
+                    if let Some(value) = draft.edited.custom_fields.get_mut(&key) {
+                        ui.text_edit_singleline(value);
+                    }
+                    if ui.small_button("×").on_hover_text("Remove metadata field").clicked() {
+                        draft.edited.custom_fields.remove(&key);
+                    }
+                });
+            }
+            let key_id = ui.id().with("custom-metadata-key");
+            let mut new_key = ui.data(|data| data.get_temp::<String>(key_id)).unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut new_key).hint_text("Schema field, for example client:shot"));
+                if ui.small_button("Add field").clicked() && !new_key.trim().is_empty() {
+                    draft.edited.custom_fields.entry(new_key.trim().to_owned()).or_default();
+                    new_key.clear();
+                }
+            });
+            ui.data_mut(|data| data.insert_temp(key_id, new_key));
             let dirty = draft.edited != draft.saved;
             ui.horizontal(|ui| {
                 if Action::new("Apply")

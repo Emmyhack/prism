@@ -16,7 +16,7 @@ pub(super) fn read(
     connection: &Connection,
 ) -> Result<BTreeMap<MediaAssetId, MediaLog>, PersistenceError> {
     let mut statement =
-        connection.prepare("SELECT media_id, description, scene, take, notes FROM media_log")?;
+        connection.prepare("SELECT media_id, description, scene, take, notes, custom_fields_json FROM media_log")?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -25,6 +25,8 @@ pub(super) fn read(
                 scene: row.get(2)?,
                 take: row.get(3)?,
                 notes: row.get(4)?,
+                custom_fields: serde_json::from_str::<BTreeMap<String, String>>(&row.get::<_, String>(5)?)
+                    .map_err(|error| rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(error)))?,
             },
         ))
     })?;
@@ -43,7 +45,7 @@ pub(super) fn write(
     project: &Project,
 ) -> Result<(), PersistenceError> {
     let mut statement = transaction.prepare(
-        "INSERT INTO media_log(media_id, description, scene, take, notes) VALUES(?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO media_log(media_id, description, scene, take, notes, custom_fields_json) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     for (id, log) in project.media_logs() {
         statement.execute(params![
@@ -51,7 +53,8 @@ pub(super) fn write(
             log.description,
             log.scene,
             log.take,
-            log.notes
+            log.notes,
+            serde_json::to_string(&log.custom_fields).map_err(|error| PersistenceError::Integrity(error.to_string()))?
         ])?;
     }
     Ok(())
@@ -84,6 +87,7 @@ mod tests {
             scene: "12A".into(),
             take: "003".into(),
             notes: "First line\nSecond line".into(),
+            ..MediaLog::default()
         };
         CommandEngine::execute(
             &mut project,

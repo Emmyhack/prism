@@ -187,6 +187,8 @@ pub struct MediaMetadata {
     pub streams: Vec<StreamMetadata>,
     /// Camera and recording details from the container's tags, when present.
     pub camera: CameraMetadata,
+    /// Raw format-level metadata tags, including XMP fields exposed by the container.
+    pub tags: std::collections::BTreeMap<String, String>,
 }
 
 /// Camera and recording details a container may carry (phones and cameras

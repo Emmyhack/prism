@@ -10,6 +10,7 @@ prism-core = { path = "../prism-core" }
 prism-project = { path = "../prism-project" }
 prism-timeline = { path = "../prism-timeline" }
 rusqlite.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 

@@ -145,7 +145,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::time_remap::TABLE)?;
     connection.execute_batch(super::keyframe_ease::TABLE)?;
     connection.execute_batch(super::title_styles::TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 40;")?;
+    connection.execute_batch("ALTER TABLE media_log ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'; PRAGMA user_version = 41;")?;
     Ok(())
 }
 
@@ -455,6 +455,10 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Title styles: every existing title is plain; the table starts empty.
         connection.execute_batch(super::title_styles::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 40;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 40 {
+        connection.execute_batch("ALTER TABLE media_log ADD COLUMN custom_fields_json TEXT NOT NULL DEFAULT '{}'; PRAGMA user_version = 41;")?;
     }
     Ok(())
 }

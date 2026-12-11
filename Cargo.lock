@@ -3030,6 +3030,7 @@ dependencies = [
  "prism-project",
  "prism-timeline",
  "rusqlite",
+ "serde_json",
  "thiserror 2.0.21",
  "uuid",
 ]

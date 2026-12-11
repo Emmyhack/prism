@@ -15,6 +15,8 @@ pub struct MediaLog {
     pub take: String,
     /// Editorial notes.
     pub notes: String,
+    /// User-defined metadata fields, keyed by schema field name.
+    pub custom_fields: BTreeMap<String, String>,
 }
 
 impl Project {
