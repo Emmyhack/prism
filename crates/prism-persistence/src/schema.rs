@@ -143,7 +143,9 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::blend_modes::TABLE)?;
     connection.execute_batch(super::audio_types::TABLE)?;
     connection.execute_batch(super::time_remap::TABLE)?;
-    connection.execute_batch("PRAGMA user_version = 38;")?;
+    connection.execute_batch(super::keyframe_ease::TABLE)?;
+    connection.execute_batch(super::title_styles::TABLE)?;
+    connection.execute_batch("PRAGMA user_version = 40;")?;
     Ok(())
 }
 
@@ -440,6 +442,19 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Auto-ducking: no track is voice and none ducks.
         add_audio_effect_columns(connection)?;
         connection.execute_batch("PRAGMA user_version = 38;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 38 {
+        // Custom keyframe eases: every existing keyframe keeps its built-in
+        // ease; the table starts empty.
+        connection.execute_batch(super::keyframe_ease::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 39;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 39 {
+        // Title styles: every existing title is plain; the table starts empty.
+        connection.execute_batch(super::title_styles::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 40;")?;
     }
     Ok(())
 }

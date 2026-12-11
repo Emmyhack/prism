@@ -9,19 +9,19 @@ use super::clipboard_dtos::PasteClipsDto;
 use super::edit_dtos::{self, EditPlacementDto, RangeDto, SplitLinkIdDto};
 use super::effect_dtos::ClipEffectsDto;
 use super::hold_dtos::ClipHoldDto;
+pub use super::keyframe_dtos::KeyframeInterpolationDto;
 use super::marker_dtos::{
     AddClipMarkerDto, DeleteClipMarkerDto, MarkerColorChangeDto, MarkerCommentChangeDto,
     MarkerDurationChangeDto, RenameClipMarkerDto,
 };
 use super::source_dtos::ClipSourceDto;
 use super::time_remap_dtos::ClipTimeRemapDto;
-use super::title_dtos::TitleDto;
+use super::title_dtos::{TitleDto, TitleStyleDto};
 use super::{
     API_VERSION, AnimatedProperty, ClipEdge, ClipId, ClipRef, ClipTransform, Command, Deserialize,
-    Error, KeyframeInterpolation, LinkId, LinkedClipId, MarkerId, MediaAssetId,
-    ProtocolTransaction, ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest,
-    RecipePermission, Request, SequenceCanvas, SequenceId, Serialize, TitleId, TrackId, TrackKind,
-    TransactionRequest, Uuid,
+    Error, LinkId, LinkedClipId, MarkerId, MediaAssetId, ProtocolTransaction,
+    ProxySourceFingerprint, RationalTime, RecipeError, RecipeManifest, RecipePermission, Request,
+    SequenceCanvas, SequenceId, Serialize, TitleId, TrackId, TrackKind, TransactionRequest, Uuid,
 };
 
 /// Recipe invocation received by the script worker boundary.
@@ -151,6 +151,15 @@ pub enum Operation {
         sequence_id: Uuid,
         /// Complete replacement title value.
         title: TitleDto,
+    },
+    /// Style a title's text and place it; the default style removes it.
+    SetTitleStyle {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Title identifier.
+        title_id: Uuid,
+        /// The style; settings left out are the defaults.
+        style: TitleStyleDto,
     },
     /// Delete a timed text overlay.
     DeleteTitle {
@@ -727,22 +736,6 @@ pub enum AnimatedPropertyDto {
     },
 }
 
-/// Serialized outgoing keyframe interpolation.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum KeyframeInterpolationDto {
-    /// Preserve the outgoing value.
-    Hold,
-    /// Constant velocity.
-    Linear,
-    /// Quadratic acceleration.
-    EaseIn,
-    /// Quadratic deceleration.
-    EaseOut,
-    /// Cubic smoothstep acceleration/deceleration.
-    EaseInOut,
-}
-
 /// Serialized track kind.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -978,6 +971,15 @@ impl Operation {
             Self::UpdateTitle { sequence_id, title } => Command::UpdateTitle {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 title: title.try_into()?,
+            },
+            Self::SetTitleStyle {
+                sequence_id,
+                title_id,
+                style,
+            } => Command::SetTitleStyle {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                title_id: TitleId::from_uuid(title_id),
+                style: style.into(),
             },
             Self::DeleteTitle {
                 sequence_id,
@@ -1428,18 +1430,6 @@ impl From<AnimatedPropertyDto> for AnimatedProperty {
                 effect: index,
                 setting,
             },
-        }
-    }
-}
-
-impl From<KeyframeInterpolationDto> for KeyframeInterpolation {
-    fn from(value: KeyframeInterpolationDto) -> Self {
-        match value {
-            KeyframeInterpolationDto::Hold => Self::Hold,
-            KeyframeInterpolationDto::Linear => Self::Linear,
-            KeyframeInterpolationDto::EaseIn => Self::EaseIn,
-            KeyframeInterpolationDto::EaseOut => Self::EaseOut,
-            KeyframeInterpolationDto::EaseInOut => Self::EaseInOut,
         }
     }
 }

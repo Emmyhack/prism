@@ -125,7 +125,37 @@ const VIDEO_EFFECTS = {
   lut: {},
   hueSaturation: {},
   colourMatch: {},
+  invert: { amount: [0, 1] },
+  posterize: { levels: [2, 32] },
+  mosaic: { size: [2, 200] },
+  directionalBlur: { angle: [0, 360], length: [0, 100] },
+  tint: { amount: [0, 1] },
+  flip: { horizontal: [0, 1], vertical: [0, 1] },
+  crop: { left: [0, 1], top: [0, 1], right: [0, 1], bottom: [0, 1] },
+  findEdges: {},
+  emboss: {},
+  lensDistortion: { curvature: [-1, 1] },
+  gamma: { gamma: [0.1, 10] },
+  cornerPin: {},
+  vibrance: { amount: [-2, 2] },
+  chromaticAberration: { amount: [0, 50] },
+  refineEdge: { choke: [-20, 20], soften: [0, 30], contrast: [0, 1] },
+  lumaMask: { low: [0, 1], high: [0, 1], softness: [0, 1], invert: [0, 1] },
+  colourMask: { keyHue: [0, 360], keySaturation: [0, 1], keyLightness: [0, 1], range: [0.01, 1], softness: [0, 1], invert: [0, 1] },
 };
+
+// Settings that are lists of numbers: their length and each number's range.
+const VIDEO_EFFECT_LISTS = {
+  tint: { black: [3, 0, 1], white: [3, 0, 1] },
+  cornerPin: { corners: [8, -1, 2] },
+};
+
+// Effects whose every setting has a default, so any may be left out.
+const OPTIONAL_SETTINGS = [
+  "basicColor", "tone", "shapedVignette", "hslSecondary", "mask", "invert", "posterize", "mosaic",
+  "directionalBlur", "tint", "flip", "crop", "lensDistortion", "gamma", "vibrance", "chromaticAberration",
+  "refineEdge", "lumaMask", "colourMask",
+];
 
 /** Colour Wheels' wheels and Curves' curves; any left out are neutral. */
 export const COLOR_WHEELS = Object.freeze(["shadows", "midtones", "highlights"]);
@@ -225,14 +255,21 @@ export function videoEffect(type, settings = {}, { enabled = true } = {}) {
     if (Object.hasOwn(settings, "intensity")) effect.intensity = checkedNumber(settings.intensity, 0, 1, "lut intensity");
     return effect;
   }
+  const lists = VIDEO_EFFECT_LISTS[type] ?? {};
   for (const name of Object.keys(settings)) {
-    if (!Object.hasOwn(ranges, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
+    if (!Object.hasOwn(ranges, name) && !Object.hasOwn(lists, name)) throw new TypeError(`${type} has no setting ${JSON.stringify(name)}`);
   }
   if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
   const effect = { type, enabled };
+  for (const [name, [length, low, high]] of Object.entries(lists)) {
+    if (!Object.hasOwn(settings, name)) continue;
+    const value = settings[name];
+    if (!Array.isArray(value) || value.length !== length) throw new TypeError(`${type} ${name} needs ${length} numbers`);
+    effect[name] = value.map((part) => checkedNumber(part, low, high, `${type} ${name}`));
+  }
   for (const [name, [low, high]] of Object.entries(ranges)) {
     if (!Object.hasOwn(settings, name)) {
-      if (["basicColor", "tone", "shapedVignette", "hslSecondary", "mask"].includes(type)) continue;
+      if (OPTIONAL_SETTINGS.includes(type)) continue;
       throw new TypeError(`${type} needs ${name}`);
     }
     const value = settings[name];
@@ -510,6 +547,45 @@ export function addTitle({ sequenceId, title }) { return { type: "addTitle", seq
 export function updateTitle({ sequenceId, title }) { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
 export function deleteTitle({ sequenceId, titleId }) { return { type: "deleteTitle", sequenceId, titleId }; }
 
+function checkedRange(value, low, high, what) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high) {
+    throw new RangeError(`${what} must be from ${low} to ${high}`);
+  }
+  return value;
+}
+
+/** A title's text style (docs/QUESTIONS.md, "Title text styles and layers"):
+ * italic, allCaps and underline; tracking -0.2 to 1 em; leading 0.5 to 3;
+ * offset [x, y] each -1 to 1 of the frame; and an optional shadow with a
+ * colour, distance 0 to 200 px, angle 0 to 360 degrees and softness 0 to 50 px.
+ * Settings left out are the defaults; the default style removes it. */
+export function titleStyleValue({ italic = false, allCaps = false, underline = false, tracking = 0, leading = 1, offset = [0, 0], shadow = null } = {}) {
+  for (const [name, flag] of Object.entries({ italic, allCaps, underline })) {
+    if (typeof flag !== "boolean") throw new TypeError(`${name} must be a boolean`);
+  }
+  if (!Array.isArray(offset) || offset.length !== 2) throw new TypeError("offset must be [x, y]");
+  const style = {
+    italic, allCaps, underline,
+    tracking: checkedRange(tracking, -0.2, 1, "tracking"),
+    leading: checkedRange(leading, 0.5, 3, "leading"),
+    offset: offset.map((part) => checkedRange(part, -1, 1, "offset")),
+  };
+  if (shadow !== null) {
+    const { color, distance, angle, softness = 0 } = shadow;
+    style.shadow = {
+      color: normalizedColor(color, "shadow.color"),
+      distance: checkedRange(distance, 0, 200, "shadow distance"),
+      angle: checkedRange(angle, 0, 360, "shadow angle"),
+      softness: checkedRange(softness, 0, 50, "shadow softness"),
+    };
+  }
+  return style;
+}
+
+export function setTitleStyle({ sequenceId, titleId, style }) {
+  return { type: "setTitleStyle", sequenceId, titleId, style: titleStyleValue(style) };
+}
+
 /** Adds optional linked-clip IDs ({ clipId, newClipId } entries) and a new link ID. */
 function withLinkedIds(operation, linkedIds, newLinkId) {
   const entries = linkedIds ?? [];
@@ -734,11 +810,29 @@ function checkKeyframeProperty(property) {
 }
 const KEYFRAME_INTERPOLATIONS = new Set(["hold", "linear", "easeIn", "easeOut", "easeInOut"]);
 
+/** A custom keyframe ease (docs/QUESTIONS.md, "Keyframe graphs"): the curve
+ * leaves through (outX, outY) and arrives through (inX, inY), each a fraction
+ * 0 to 1 of the segment's time and value change. */
+export function bezierEase(outX, outY, inX, inY) {
+  const handles = [outX, outY, inX, inY].map((value) => checkedRange(value, 0, 1, "bezier handle"));
+  return { bezier: { outX: handles[0], outY: handles[1], inX: handles[2], inY: handles[3] } };
+}
+
+function checkInterpolation(interpolation) {
+  if (typeof interpolation === "string" && KEYFRAME_INTERPOLATIONS.has(interpolation)) return;
+  const bezier = interpolation?.bezier;
+  if (bezier && Object.keys(interpolation).length === 1) {
+    bezierEase(bezier.outX, bezier.outY, bezier.inX, bezier.inY);
+    return;
+  }
+  throw new TypeError("unsupported keyframe interpolation");
+}
+
 export function setClipKeyframe({ sequenceId, trackId, clipId, property, time, value, interpolation = "linear" }) {
   checkKeyframeProperty(property);
   if (!(time instanceof RationalTime)) throw new TypeError("time must be a RationalTime");
   if (!Number.isFinite(value)) throw new TypeError("keyframe value must be finite");
-  if (!KEYFRAME_INTERPOLATIONS.has(interpolation)) throw new TypeError("unsupported keyframe interpolation");
+  checkInterpolation(interpolation);
   return { type: "setClipKeyframe", sequenceId, trackId, clipId, property, time: time.toJSON(), value, interpolation };
 }
 

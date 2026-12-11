@@ -448,6 +448,7 @@ mod clipboard_dtos;
 mod edit_dtos;
 mod effect_dtos;
 mod hold_dtos;
+mod keyframe_dtos;
 mod marker_dtos;
 mod protocol;
 mod runtime;

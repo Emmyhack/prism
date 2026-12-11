@@ -9,6 +9,9 @@
 //! [`PictureMap`] follows the same steps as the renderer's transform filter, so
 //! the outline lands on the masked edge.
 
+#[path = "mask_follow.rs"]
+mod follow;
+
 use super::effects_ui::{first_sequence, is_video};
 use super::{NativeExportRuntime, PrismStudio, media_tool, selection};
 use crate::native_ui::active_sequence::ActiveSequence as _;

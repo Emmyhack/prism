@@ -2,6 +2,7 @@
 //! Export, the paused Program preview and playback all use this compiler,
 //! so they agree.
 
+use crate::mask_refine::mask_or_stylize;
 use prism_core::LutId;
 use prism_project::{
     CURVE_INPUTS, ColorWheel, IDENTITY_CURVE, ToneCurve, VideoEffect, VideoEffectKind,
@@ -246,6 +247,8 @@ fn compile_effects<'a>(
                     );
                 }
             }
+            // The library's effects.
+            _ => mask_or_stylize(&mut chain, &effect.kind, pixel_scale, (scope, position)),
         }
     }
     chain
@@ -547,7 +550,10 @@ mod tests {
                         | VideoEffectKind::AntiFlicker { .. }
                         | VideoEffectKind::Mask { .. }
                         | VideoEffectKind::PathMask { .. }
-                )
+                        | VideoEffectKind::RefineEdge { .. }
+                        | VideoEffectKind::LumaMask { .. }
+                        | VideoEffectKind::ColourMask { .. }
+                ) && !crate::stylize::stylize(&mut String::new(), kind, 1.0)
             })
             .map(|kind| VideoEffect::new(kind.reset()))
             .collect();

@@ -182,8 +182,8 @@ fn verify_caption_visibility(runtime: &NativeExportRuntime) -> TestResult {
         )?
         .titles
         .into_iter()
-        .find(|title| title.text == "Hello there\nSecond line")
-        .map(|title| title.font_size)
+        .find(|(title, _)| title.text == "Hello there\nSecond line")
+        .map(|(title, _)| title.font_size)
     };
     assert!(at(None).is_none());
     let small = at(Some(prism_export::CaptionStyle {

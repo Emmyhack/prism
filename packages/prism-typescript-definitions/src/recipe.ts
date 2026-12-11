@@ -25,7 +25,7 @@ export interface ClipSnapshot {
 }
 export interface KeyframeSnapshot {
   readonly property: "positionX" | "positionY" | "scaleX" | "scaleY" | "rotation" | "opacity" | "audioGain";
-  readonly time: RationalTime; readonly value: number; readonly interpolation: "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut";
+  readonly time: RationalTime; readonly value: number; readonly interpolation: "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut" | { readonly bezier: { readonly outX: number; readonly outY: number; readonly inX: number; readonly inY: number } };
 }
 export interface TrackSnapshot {
   readonly id: string; readonly kind: "video" | "audio"; readonly locked: boolean; readonly syncLocked: boolean; readonly visible: boolean;

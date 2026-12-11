@@ -181,6 +181,29 @@ pub(super) fn update_title(
     Ok(Event::TitleUpdated { sequence_id, id })
 }
 
+pub(super) fn set_title_style(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    title_id: TitleId,
+    style: prism_project::TitleStyle,
+) -> Result<Event, CommandError> {
+    if !style.is_valid() {
+        return Err(CommandError::InvalidTitle);
+    }
+    let sequence = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    if !sequence.titles.iter().any(|title| title.id == title_id) {
+        return Err(CommandError::TitleNotFound);
+    }
+    project.set_title_style(title_id, style);
+    Ok(Event::TitleUpdated {
+        sequence_id,
+        id: title_id,
+    })
+}
+
 pub(super) fn delete_title(
     project: &mut Project,
     sequence_id: SequenceId,
@@ -196,6 +219,7 @@ pub(super) fn delete_title(
         .position(|title| title.id == title_id)
         .ok_or(CommandError::TitleNotFound)?;
     sequence.titles.remove(position);
+    project.retain_live_title_styles();
     Ok(Event::TitleDeleted {
         sequence_id,
         id: title_id,

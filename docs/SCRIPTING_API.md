@@ -283,6 +283,32 @@ an optional `effects`. Python: `VideoEffect`, `SetClipEffects`, `AddLut`, `Relin
 `addLut`, `relinkLut`, `COLOR_WHEELS`, `CURVES`; TypeScript: `VideoEffect`,
 `ColorWheel`, `ToneCurve`, `setClipEffects`, `addLut` and `relinkLut` (the reframe helper keeps each clip's effects).
 
+The wider effect library (`docs/QUESTIONS.md`, "Effect library") adds these
+`setClipEffects` types; every setting may be left out for its default:
+`invert` (`amount` 0 to 1, default 1), `posterize` (`levels` 2 to 32,
+default 6), `mosaic` (`size` 2 to 200 sequence pixels, default 20),
+`directionalBlur` (`angle` 0 to 360 degrees, default 0; `length` 0 to 100
+pixels, default 10), `tint` (`black` and `white`, three values 0 to 1 each,
+default black and white; `amount` 0 to 1, default 1), `flip` (`horizontal`
+and `vertical`, 0 or 1 in effect, default 1 and 0), `crop` (`left`, `top`,
+`right`, `bottom`, 0 to 1 of the picture, default 0; cropped areas are
+transparent), `findEdges`, `emboss`, `lensDistortion` (`curvature` -1 to 1,
+default 0.2), `gamma` (`gamma` 0.1 to 10, default 1), `cornerPin`
+(`corners`, eight values -1 to 2: top-left, top-right, bottom-left and
+bottom-right x, y pairs as picture fractions, default the picture's own
+corners), `vibrance` (`amount` -2 to 2, default 0.5) and
+`chromaticAberration` (`amount` 0 to 50 pixels, default 5).
+
+Three mask effects work on the clip's transparency and combine with the
+masks above them in the stack (`docs/QUESTIONS.md`, "Masks, step 12"):
+`refineEdge` (`choke` -20 to 20 sequence pixels, positive shrinking the
+edge and negative spreading it, default 0; `soften` 0 to 30 pixels,
+default 2; `contrast` 0 to 1, default 0), `lumaMask` (`low` and `high` 0 to
+1 with `low` at most `high`, default 0.5 and 1; `softness` 0 to 1, default
+0.1; `invert` 0 to 1, default 0) and `colourMask` (`keyHue`,
+`keySaturation`, `keyLightness`, `range` and `softness` as `hslSecondary`'s
+key, then `invert` 0 to 1, default 0).
+
 Clip markers live on source media at an exact source time, so they show on
 every clip that uses that footage and survive splits, trims and speed
 changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a
@@ -319,6 +345,19 @@ size, `regular` or `bold` weight, horizontal alignment, normalized RGBA fill,
 optional positive-width stroke, optional background, and exact rational start
 and duration. SDK validation provides early feedback; the command engine remains
 the authoritative validation and undo boundary.
+
+`setTitleStyle` (`sequenceId`, `titleId`, `style`) styles a title's text
+(`docs/QUESTIONS.md`, "Title text styles and layers"). Every style setting
+may be left out for its default: `italic`, `allCaps` and `underline`
+(booleans, default false), `tracking` (extra letter spacing, -0.2 to 1 em,
+default 0), `leading` (line height multiple, 0.5 to 3, default 1), `offset`
+(`[x, y]`, each -1 to 1 of the frame, default `[0, 0]`) and `shadow`
+(`{color, distance, angle, softness}`: normalized RGBA, 0 to 200 output
+pixels, 0 to 360 degrees clockwise from right, and 0 to 50 pixels, default
+0). The default style removes the stored one; deleting a title removes its
+style. Python: `SetTitleStyle`, `TitleStyle`, `TitleShadow`; JavaScript:
+`setTitleStyle`, `titleStyleValue`; TypeScript: `setTitleStyle`,
+`TitleStyle`, `TitleShadow`.
 
 Sequences are renamed with `renameSequence` (`sequenceId`, a non-empty
 `name`) and removed with `deleteSequence` (`sequenceId`). Deleting removes the
@@ -364,7 +403,12 @@ stack position `E`, settings in the order the effect lists them (Python
 Its value must be in the setting's range; keyframes on an effect are removed
 when that effect is removed or another kind takes its position. Interpolation belongs to the
 outgoing key and is one of `hold`, `linear`, `easeIn`, `easeOut`, or
-`easeInOut`. Setting the same property and time replaces that key atomically.
+`easeInOut`, or a custom ease `{"bezier": {"outX", "outY", "inX", "inY"}}`:
+the curve leaves through (`outX`, `outY`) and arrives through (`inX`,
+`inY`), each a fraction 0 to 1 of the segment's time and value change, kept
+to thousandths (`docs/QUESTIONS.md`, "Keyframe graphs"; Python
+`bezier_ease`, JavaScript and TypeScript `bezierEase`). Setting the same
+property and time replaces that key atomically.
 Deleting a missing key is rejected. Both operations use the command engine and
 therefore participate in transaction validation, undo, redo, persistence, and
 dry-run behavior.

@@ -1,6 +1,7 @@
 import unittest
 
 from prism import (
+    RgbaColor, SetTitleStyle, TitleShadow, TitleStyle, bezier_ease,
     AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
@@ -165,6 +166,19 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ClipTransform(scale_x=0).as_dict()
 
+    def test_emits_validated_title_style_operations(self) -> None:
+        plain = SetTitleStyle("s", "x").as_dict()
+        self.assertEqual(plain["style"], {"italic": False, "allCaps": False, "underline": False,
+                                          "tracking": 0.0, "leading": 1.0, "offset": [0.0, 0.0]})
+        shadow = TitleShadow(RgbaColor(0, 0, 0, 0.75), 6, 45)
+        styled = SetTitleStyle("s", "x", TitleStyle(italic=True, tracking=0.1, shadow=shadow)).as_dict()
+        self.assertEqual(styled["type"], "setTitleStyle")
+        self.assertEqual(styled["style"]["shadow"]["softness"], 0.0)
+        with self.assertRaises(ValueError):
+            SetTitleStyle("s", "x", TitleStyle(leading=4)).as_dict()
+        with self.assertRaises(ValueError):
+            SetTitleStyle("s", "x", TitleStyle(shadow=TitleShadow(RgbaColor(0, 0, 0, 1), 500, 0))).as_dict()
+
     def test_emits_validated_keyframe_operations(self) -> None:
         time = RationalTime(1, 2)
         operation = SetClipKeyframe("s", "t", "c", "opacity", time, 0.5, "easeInOut").as_dict()
@@ -172,6 +186,12 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(DeleteClipKeyframe("s", "t", "c", "opacity", time).as_dict()["type"], "deleteClipKeyframe")
         with self.assertRaises(ValueError):
             SetClipKeyframe("s", "t", "c", "bad", time, 1).as_dict()
+        eased = SetClipKeyframe("s", "t", "c", "opacity", time, 0.5, bezier_ease(0.6, 0.1, 0.3, 0.9)).as_dict()
+        self.assertEqual(eased["interpolation"], {"bezier": {"outX": 0.6, "outY": 0.1, "inX": 0.3, "inY": 0.9}})
+        with self.assertRaises(ValueError):
+            bezier_ease(1.5, 0, 0, 1)
+        with self.assertRaises(ValueError):
+            SetClipKeyframe("s", "t", "c", "opacity", time, 1, {"bezier": {"outX": 2}}).as_dict()
         keyed = SetClipKeyframe("s", "t", "c", effect_property(1, 0), time, 0.5).as_dict()
         self.assertEqual(keyed["property"], {"effect": {"index": 1, "setting": 0}})
         for bad in ({"effect": {"index": -1, "setting": 0}}, {"effect": {"index": 0}}, {"other": 1}):
@@ -296,6 +316,14 @@ class ProtocolTests(unittest.TestCase):
             {"type": "hueSaturation", "enabled": True, "reds": {"hue": 0.0, "saturation": -1.0, "luminance": 0.0}},
         )
         self.assertEqual(VideoEffect("antiFlicker", {"amount": 0.5}).as_dict(), {"type": "antiFlicker", "enabled": True, "amount": 0.5})
+        self.assertEqual(VideoEffect("cornerPin", {"corners": [0, 0, 1, 0, 0, 1, 0.9, 0.9]}).as_dict()["corners"], [0, 0, 1, 0, 0, 1, 0.9, 0.9])
+        self.assertEqual(VideoEffect("tint", {"white": [1, 0.8, 0.6]}).as_dict(), {"type": "tint", "enabled": True, "white": [1.0, 0.8, 0.6]})
+        self.assertEqual(VideoEffect("crop", {"left": 0.25}).as_dict(), {"type": "crop", "enabled": True, "left": 0.25})
+        self.assertEqual(VideoEffect("emboss").as_dict(), {"type": "emboss", "enabled": True})
+        with self.assertRaisesRegex(ValueError, "8 numbers"):
+            VideoEffect("cornerPin", {"corners": [0, 0]}).as_dict()
+        with self.assertRaisesRegex(ValueError, "from 2 to 32"):
+            VideoEffect("posterize", {"levels": 1}).as_dict()
         self.assertEqual(VideoEffect("colourMatch", {"gain": (2, 1, 1)}).as_dict(), {"type": "colourMatch", "enabled": True, "gain": [2.0, 1.0, 1.0]})
         for bad in (VideoEffect("colourMatch", {"gain": (9, 1, 1)}), VideoEffect("colourMatch", {"offset": (0, 0)})):
             with self.assertRaises(ValueError):

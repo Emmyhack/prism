@@ -96,16 +96,24 @@ fn set_text(project: &Project, line: &TextLine, text: &str) -> Option<Command> {
     })
 }
 
-/// Replacing `find` with `replace` in every line that contains it: the
-/// commands and how many lines change.
-pub(super) fn replace_all(project: &Project, find: &str, replace: &str) -> (Vec<Command>, usize) {
+/// Replacing `find` with `replace` in every line that contains it, matching
+/// letters' case only with `match_case`: the commands and how many lines
+/// change.
+pub(super) fn replace_all(
+    project: &Project,
+    find: &str,
+    replace: &str,
+    match_case: bool,
+) -> (Vec<Command>, usize) {
     if find.is_empty() {
         return (Vec::new(), 0);
     }
     let commands: Vec<Command> = text_lines(project)
         .iter()
-        .filter(|(_, _, text)| text.contains(find))
-        .filter_map(|(line, _, text)| set_text(project, line, &text.replace(find, replace)))
+        .filter_map(|(line, _, text)| {
+            let (changed, count) = super::text_tools::replace_in(text, find, replace, match_case);
+            (count > 0).then(|| set_text(project, line, &changed))?
+        })
         .collect();
     let count = commands.len();
     (commands, count)
@@ -223,6 +231,7 @@ impl NativeExportRuntime {
                 project.as_ref().ok_or("Open a project first")?,
                 &find,
                 &replace,
+                ui.text_match_case(),
             )
         };
         if count == 0 {
@@ -314,7 +323,7 @@ mod tests {
                 (TextLine::Title(0), "Chapter two".to_owned()),
             ]
         );
-        let (commands, count) = replace_all(&project, "hapter", "HAPTER");
+        let (commands, count) = replace_all(&project, "hapter", "HAPTER", true);
         assert_eq!(count, 3);
         CommandEngine::execute_transaction(&mut project, "Replace", commands)?;
         let texts: Vec<String> = text_lines(&project)
@@ -325,9 +334,11 @@ mod tests {
             texts,
             ["CHAPTER one", "In cHAPTER one we cook", "CHAPTER two"]
         );
-        assert_eq!(replace_all(&project, "missing", "x").1, 0);
+        assert_eq!(replace_all(&project, "missing", "x", true).1, 0);
+        assert_eq!(replace_all(&project, "cHAPTER", "Part", true).1, 1);
+        assert_eq!(replace_all(&project, "cHAPTER", "Part", false).1, 3);
         assert_eq!(
-            replace_all(&project, "", "x").1,
+            replace_all(&project, "", "x", true).1,
             0,
             "an empty search changes nothing"
         );

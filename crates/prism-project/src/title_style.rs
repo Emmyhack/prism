@@ -1,0 +1,195 @@
+//! Title text styles beyond the basics (`docs/QUESTIONS.md`, "Title text
+//! styles and layers"): italic, capitals, underline, letter and line
+//! spacing, a drop shadow, and an offset that places the title as a layer.
+//! Kept beside the titles by ID, like clip effects, so a title without one
+//! looks as it always did.
+
+use super::{Project, ProjectError, ProjectValidationError, RgbaColor};
+use prism_core::TitleId;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A shadow cast by a title's letters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitleShadow {
+    /// The shadow's colour and opacity.
+    pub color: RgbaColor,
+    /// How far the shadow falls, in output pixels, 0 to 200.
+    pub distance: f32,
+    /// The direction it falls, in degrees clockwise from right, 0 to 360.
+    pub angle: f32,
+    /// How soft its edge is, in output pixels, 0 to 50.
+    pub softness: f32,
+}
+
+/// How a title's text is styled and placed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitleStyle {
+    /// Slanted letters.
+    pub italic: bool,
+    /// Every letter as a capital.
+    pub all_caps: bool,
+    /// A line under each line of text.
+    pub underline: bool,
+    /// Extra space between letters, in ems, -0.2 to 1.
+    pub tracking: f32,
+    /// Line height as a multiple of the font's, 0.5 to 3.
+    pub leading: f32,
+    /// Where the title sits, moved from its usual place at the bottom of
+    /// the title-safe area, in fractions of the frame, each -1 to 1.
+    pub offset: [f32; 2],
+    /// An optional drop shadow.
+    pub shadow: Option<TitleShadow>,
+}
+
+impl TitleStyle {
+    /// Plain text where titles always sat.
+    pub const DEFAULT: Self = Self {
+        italic: false,
+        all_caps: false,
+        underline: false,
+        tracking: 0.0,
+        leading: 1.0,
+        offset: [0.0, 0.0],
+        shadow: None,
+    };
+
+    /// Whether every setting is finite and in range.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let within =
+            |value: f32, low: f32, high: f32| value.is_finite() && (low..=high).contains(&value);
+        within(self.tracking, -0.2, 1.0)
+            && within(self.leading, 0.5, 3.0)
+            && self.offset.iter().all(|&value| within(value, -1.0, 1.0))
+            && self.shadow.is_none_or(|shadow| {
+                shadow.color.is_valid()
+                    && within(shadow.distance, 0.0, 200.0)
+                    && within(shadow.angle, 0.0, 360.0)
+                    && within(shadow.softness, 0.0, 50.0)
+            })
+    }
+
+    /// The text as drawn: in capitals when `all_caps` is set.
+    #[must_use]
+    pub fn shown_text(&self, text: &str) -> String {
+        if self.all_caps {
+            text.to_uppercase()
+        } else {
+            text.to_owned()
+        }
+    }
+}
+
+impl Default for TitleStyle {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl Project {
+    /// A title's style; the default when none is set.
+    #[must_use]
+    pub fn title_style(&self, title_id: TitleId) -> TitleStyle {
+        self.title_styles
+            .get(&title_id)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Every title with a style other than the default.
+    #[must_use]
+    pub const fn title_styles(&self) -> &BTreeMap<TitleId, TitleStyle> {
+        &self.title_styles
+    }
+
+    /// Sets a title's style; the default removes it. Commands validate first.
+    pub fn set_title_style(&mut self, title_id: TitleId, style: TitleStyle) {
+        if style == TitleStyle::DEFAULT {
+            self.title_styles.remove(&title_id);
+        } else {
+            self.title_styles.insert(title_id, style);
+        }
+    }
+
+    /// Drops styles of titles no sequence has any longer.
+    pub fn retain_live_title_styles(&mut self) {
+        let live: BTreeSet<TitleId> = self
+            .sequences
+            .values()
+            .flat_map(|sequence| &sequence.titles)
+            .map(|title| title.id)
+            .collect();
+        self.title_styles
+            .retain(|title_id, _| live.contains(title_id));
+    }
+
+    pub(super) fn validate_title_styles(&self) -> Result<(), ProjectError> {
+        let live: BTreeSet<TitleId> = self
+            .sequences
+            .values()
+            .flat_map(|sequence| &sequence.titles)
+            .map(|title| title.id)
+            .collect();
+        for (title_id, style) in &self.title_styles {
+            if !live.contains(title_id) || !style.is_valid() {
+                return Err(ProjectValidationError::InvalidClipEffects {
+                    reason: "a title style references a missing title or is out of range",
+                }
+                .into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn styles_check_their_ranges() {
+        assert!(TitleStyle::DEFAULT.is_valid());
+        let shadow = TitleShadow {
+            color: RgbaColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 0.6,
+            },
+            distance: 6.0,
+            angle: 45.0,
+            softness: 4.0,
+        };
+        let styled = TitleStyle {
+            italic: true,
+            tracking: 0.1,
+            leading: 1.4,
+            offset: [0.0, -0.4],
+            shadow: Some(shadow),
+            ..TitleStyle::DEFAULT
+        };
+        assert!(styled.is_valid());
+        assert!(
+            !TitleStyle {
+                leading: 0.1,
+                ..styled
+            }
+            .is_valid()
+        );
+        assert!(
+            !TitleStyle {
+                shadow: Some(TitleShadow {
+                    angle: 400.0,
+                    ..shadow
+                }),
+                ..styled
+            }
+            .is_valid()
+        );
+        let caps = TitleStyle {
+            all_caps: true,
+            ..TitleStyle::DEFAULT
+        };
+        assert_eq!(caps.shown_text("Hello, ça va"), "HELLO, ÇA VA");
+    }
+}

@@ -28,6 +28,7 @@ mod captions;
 mod effect_keyframes;
 mod effects;
 mod holds;
+mod keyframe_ease;
 mod links;
 mod marker_colors;
 mod media_bins;
@@ -36,6 +37,7 @@ mod schema;
 mod source_markers;
 mod sync_lock;
 mod time_remap;
+mod title_styles;
 
 pub use autosave::{
     AutosaveCandidate, AutosaveResult, AutosaveRetentionReport, AutosaveScheduler, AutosaveSubmit,
@@ -46,7 +48,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 38;
+const STORAGE_SCHEMA_VERSION: u32 = 40;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -164,6 +166,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     read_clips(connection, &mut sequences, &media)?;
     let mut clip_keyframes = read_keyframes(connection)?;
     effect_keyframes::read_into(connection, &mut clip_keyframes)?;
+    keyframe_ease::apply(connection, &mut clip_keyframes)?;
     let clip_links = links::read_links(connection)?;
     let audio = audio::read_audio(connection)?;
     let sync_off_tracks = sync_lock::read_sync_off(connection)?;
@@ -177,6 +180,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
+    let title_styles = title_styles::read(connection)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -204,6 +208,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_blend_modes,
         clip_audio_types,
         clip_time_remaps,
+        title_styles,
     })
     .map_err(PersistenceError::from)
 }
@@ -394,6 +399,8 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     blend_modes::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;
+    keyframe_ease::write(transaction, project)?;
+    title_styles::write(transaction, project)?;
     media_log::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())
@@ -1143,7 +1150,9 @@ const fn interpolation_name(interpolation: KeyframeInterpolation) -> &'static st
         KeyframeInterpolation::Linear => "linear",
         KeyframeInterpolation::EaseIn => "ease_in",
         KeyframeInterpolation::EaseOut => "ease_out",
-        KeyframeInterpolation::EaseInOut => "ease_in_out",
+        // The ease itself is in `clip_keyframe_ease`; older copies of Prism
+        // read the nearest built-in ease.
+        KeyframeInterpolation::EaseInOut | KeyframeInterpolation::Bezier(_) => "ease_in_out",
     }
 }
 
@@ -1245,6 +1254,8 @@ fn to_u64(value: i64, field: &'static str) -> Result<u64, PersistenceError> {
 
 #[cfg(test)]
 mod audio_tests;
+#[cfg(test)]
+mod ease_style_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]

@@ -171,6 +171,155 @@ pub enum VideoEffectKindDto {
     },
     /// Removes all colour.
     BlackAndWhite,
+    /// Inverts the colours; `amount` 0 to 1, default 1.
+    Invert {
+        /// How much.
+        #[serde(default = "full")]
+        amount: f32,
+    },
+    /// Few levels per channel; `levels` 2 to 32, default 6.
+    Posterize {
+        /// Levels per channel.
+        #[serde(default = "six")]
+        levels: f32,
+    },
+    /// Square blocks; `size` 2 to 200 sequence pixels, default 20.
+    Mosaic {
+        /// Block size.
+        #[serde(default = "twenty")]
+        size: f32,
+    },
+    /// A blur along one direction; `angle` 0 to 360 (default 0), `length` 0 to 100 sequence pixels (default 10).
+    DirectionalBlur {
+        /// Direction in degrees.
+        #[serde(default)]
+        angle: f32,
+        /// Blur length.
+        #[serde(default = "ten")]
+        length: f32,
+    },
+    /// Maps black to `black` and white to `white` (red, green, blue, each 0 to 1; defaults black and white) by `amount` 0 to 1 (default 1).
+    Tint {
+        /// The colour black becomes.
+        #[serde(default)]
+        black: [f32; 3],
+        /// The colour white becomes.
+        #[serde(default = "white")]
+        white: [f32; 3],
+        /// How much.
+        #[serde(default = "full")]
+        amount: f32,
+    },
+    /// Mirrors the picture; `horizontal` and `vertical` 0 or 1 (defaults 1 and 0).
+    Flip {
+        /// Left to right.
+        #[serde(default = "full")]
+        horizontal: f32,
+        /// Top to bottom.
+        #[serde(default)]
+        vertical: f32,
+    },
+    /// Hides the edges; `left`, `top`, `right`, `bottom` fractions 0 to 1, default 0.
+    Crop {
+        /// From the left.
+        #[serde(default)]
+        left: f32,
+        /// From the top.
+        #[serde(default)]
+        top: f32,
+        /// From the right.
+        #[serde(default)]
+        right: f32,
+        /// From the bottom.
+        #[serde(default)]
+        bottom: f32,
+    },
+    /// Draws the edges as lines.
+    FindEdges,
+    /// Grey relief.
+    Emboss,
+    /// Wide or long lens bend; `curvature` -1 to 1, default 0.2.
+    LensDistortion {
+        /// Curvature.
+        #[serde(default = "curvature")]
+        curvature: f32,
+    },
+    /// Midtone brightness; `gamma` 0.1 to 10, default 1.
+    Gamma {
+        /// Gamma.
+        #[serde(default = "full")]
+        gamma: f32,
+    },
+    /// Moves the four corners; `corners` eight numbers -1 to 2 (top-left, top-right, bottom-left, bottom-right x, y pairs), default the picture's own corners.
+    CornerPin {
+        /// The corners.
+        #[serde(default = "unpinned")]
+        corners: [f32; 8],
+    },
+    /// Saturates muted colours more; `amount` -2 to 2, default 0.5.
+    Vibrance {
+        /// How much.
+        #[serde(default = "half")]
+        amount: f32,
+    },
+    /// Splits red and blue apart; `amount` 0 to 50 sequence pixels, default 5.
+    ChromaticAberration {
+        /// Separation.
+        #[serde(default = "five")]
+        amount: f32,
+    },
+    /// Tidies the transparent edge masks and keys above it left: `choke`
+    /// -20 to 20 sequence pixels (positive shrinks), `soften` 0 to 30
+    /// (default 2), `contrast` 0 to 1.
+    RefineEdge {
+        /// Shrinks or spreads the edge.
+        #[serde(default)]
+        choke: f32,
+        /// Softens the edge.
+        #[serde(default = "two")]
+        soften: f32,
+        /// Hardens a soft edge.
+        #[serde(default)]
+        contrast: f32,
+    },
+    /// Keeps a brightness range: `low` (default 0.5) to `high` (default 1),
+    /// fading over `softness` (default 0.1); `invert` 0 to 1.
+    LumaMask {
+        /// Darkest kept.
+        #[serde(default = "half")]
+        low: f32,
+        /// Brightest kept.
+        #[serde(default = "full")]
+        high: f32,
+        /// Fade either side.
+        #[serde(default = "key_softness")]
+        softness: f32,
+        /// Keeps everything else instead.
+        #[serde(default)]
+        invert: f32,
+    },
+    /// Keeps the colours near a key colour, chosen as HSL Secondary's is;
+    /// `invert` 0 to 1.
+    ColourMask {
+        /// Key hue, 0 to 360.
+        #[serde(default)]
+        key_hue: f32,
+        /// Key saturation, 0 to 1.
+        #[serde(default = "key_saturation")]
+        key_saturation: f32,
+        /// Key lightness, 0 to 1.
+        #[serde(default = "half")]
+        key_lightness: f32,
+        /// How far from the key a colour still counts, 0.01 to 1.
+        #[serde(default = "key_range")]
+        range: f32,
+        /// How gradual the selection's edge is, 0 to 1.
+        #[serde(default = "key_softness")]
+        softness: f32,
+        /// Keeps everything else instead.
+        #[serde(default)]
+        invert: f32,
+    },
     /// Darkens the corners, 0 to 1.
     Vignette {
         /// Strength.
@@ -491,6 +640,38 @@ const fn mask_feather() -> f32 {
     0.1
 }
 
+const fn six() -> f32 {
+    6.0
+}
+
+const fn twenty() -> f32 {
+    20.0
+}
+
+const fn ten() -> f32 {
+    10.0
+}
+
+const fn two() -> f32 {
+    2.0
+}
+
+const fn five() -> f32 {
+    5.0
+}
+
+const fn white() -> [f32; 3] {
+    [1.0; 3]
+}
+
+const fn curvature() -> f32 {
+    0.2
+}
+
+const fn unpinned() -> [f32; 8] {
+    prism_project::UNPINNED_CORNERS
+}
+
 const fn half() -> f32 {
     0.5
 }
@@ -597,6 +778,87 @@ impl From<VideoEffectDto> for VideoEffect {
             VideoEffectKindDto::GaussianBlur { radius } => VideoEffectKind::GaussianBlur { radius },
             VideoEffectKindDto::Sharpen { amount } => VideoEffectKind::Sharpen { amount },
             VideoEffectKindDto::BlackAndWhite => VideoEffectKind::BlackAndWhite,
+            VideoEffectKindDto::Invert { amount } => VideoEffectKind::Invert { amount },
+            VideoEffectKindDto::Posterize { levels } => VideoEffectKind::Posterize { levels },
+            VideoEffectKindDto::Mosaic { size } => VideoEffectKind::Mosaic { size },
+            VideoEffectKindDto::DirectionalBlur { angle, length } => {
+                VideoEffectKind::DirectionalBlur { angle, length }
+            }
+            VideoEffectKindDto::Tint {
+                black,
+                white,
+                amount,
+            } => VideoEffectKind::Tint {
+                black,
+                white,
+                amount,
+            },
+            VideoEffectKindDto::Flip {
+                horizontal,
+                vertical,
+            } => VideoEffectKind::Flip {
+                horizontal,
+                vertical,
+            },
+            VideoEffectKindDto::Crop {
+                left,
+                top,
+                right,
+                bottom,
+            } => VideoEffectKind::Crop {
+                left,
+                top,
+                right,
+                bottom,
+            },
+            VideoEffectKindDto::FindEdges => VideoEffectKind::FindEdges,
+            VideoEffectKindDto::Emboss => VideoEffectKind::Emboss,
+            VideoEffectKindDto::LensDistortion { curvature } => {
+                VideoEffectKind::LensDistortion { curvature }
+            }
+            VideoEffectKindDto::Gamma { gamma } => VideoEffectKind::Gamma { gamma },
+            VideoEffectKindDto::CornerPin { corners } => VideoEffectKind::CornerPin { corners },
+            VideoEffectKindDto::Vibrance { amount } => VideoEffectKind::Vibrance { amount },
+            VideoEffectKindDto::ChromaticAberration { amount } => {
+                VideoEffectKind::ChromaticAberration { amount }
+            }
+            VideoEffectKindDto::RefineEdge {
+                choke,
+                soften,
+                contrast,
+            } => VideoEffectKind::RefineEdge {
+                choke,
+                soften,
+                contrast,
+            },
+            VideoEffectKindDto::LumaMask {
+                low,
+                high,
+                softness,
+                invert,
+            } => VideoEffectKind::LumaMask {
+                low,
+                high,
+                softness,
+                invert,
+            },
+            VideoEffectKindDto::ColourMask {
+                key_hue,
+                key_saturation,
+                key_lightness,
+                range,
+                softness,
+                invert,
+            } => VideoEffectKind::ColourMask {
+                key: prism_project::SecondaryKey {
+                    hue: key_hue,
+                    saturation: key_saturation,
+                    lightness: key_lightness,
+                    range,
+                    softness,
+                },
+                invert,
+            },
             VideoEffectKindDto::Vignette { amount } => VideoEffectKind::Vignette { amount },
             VideoEffectKindDto::ColorWheels {
                 shadows,
@@ -744,6 +1006,78 @@ impl From<VideoEffect> for VideoEffectDto {
             VideoEffectKind::GaussianBlur { radius } => VideoEffectKindDto::GaussianBlur { radius },
             VideoEffectKind::Sharpen { amount } => VideoEffectKindDto::Sharpen { amount },
             VideoEffectKind::BlackAndWhite => VideoEffectKindDto::BlackAndWhite,
+            VideoEffectKind::Invert { amount } => VideoEffectKindDto::Invert { amount },
+            VideoEffectKind::Posterize { levels } => VideoEffectKindDto::Posterize { levels },
+            VideoEffectKind::Mosaic { size } => VideoEffectKindDto::Mosaic { size },
+            VideoEffectKind::DirectionalBlur { angle, length } => {
+                VideoEffectKindDto::DirectionalBlur { angle, length }
+            }
+            VideoEffectKind::Tint {
+                black,
+                white,
+                amount,
+            } => VideoEffectKindDto::Tint {
+                black,
+                white,
+                amount,
+            },
+            VideoEffectKind::Flip {
+                horizontal,
+                vertical,
+            } => VideoEffectKindDto::Flip {
+                horizontal,
+                vertical,
+            },
+            VideoEffectKind::Crop {
+                left,
+                top,
+                right,
+                bottom,
+            } => VideoEffectKindDto::Crop {
+                left,
+                top,
+                right,
+                bottom,
+            },
+            VideoEffectKind::FindEdges => VideoEffectKindDto::FindEdges,
+            VideoEffectKind::Emboss => VideoEffectKindDto::Emboss,
+            VideoEffectKind::LensDistortion { curvature } => {
+                VideoEffectKindDto::LensDistortion { curvature }
+            }
+            VideoEffectKind::Gamma { gamma } => VideoEffectKindDto::Gamma { gamma },
+            VideoEffectKind::CornerPin { corners } => VideoEffectKindDto::CornerPin { corners },
+            VideoEffectKind::Vibrance { amount } => VideoEffectKindDto::Vibrance { amount },
+            VideoEffectKind::ChromaticAberration { amount } => {
+                VideoEffectKindDto::ChromaticAberration { amount }
+            }
+            VideoEffectKind::RefineEdge {
+                choke,
+                soften,
+                contrast,
+            } => VideoEffectKindDto::RefineEdge {
+                choke,
+                soften,
+                contrast,
+            },
+            VideoEffectKind::LumaMask {
+                low,
+                high,
+                softness,
+                invert,
+            } => VideoEffectKindDto::LumaMask {
+                low,
+                high,
+                softness,
+                invert,
+            },
+            VideoEffectKind::ColourMask { key, invert } => VideoEffectKindDto::ColourMask {
+                key_hue: key.hue,
+                key_saturation: key.saturation,
+                key_lightness: key.lightness,
+                range: key.range,
+                softness: key.softness,
+                invert,
+            },
             VideoEffectKind::Vignette { amount } => VideoEffectKindDto::Vignette { amount },
             VideoEffectKind::ColorWheels {
                 wheels: [shadows, midtones, highlights],
@@ -828,9 +1162,34 @@ impl LutDto {
 
 #[cfg(test)]
 mod tests {
+    use super::VideoEffectDto;
     use crate::{API_VERSION, Request};
     use prism_commands::Command;
     use prism_project::AnimatedProperty;
+    use prism_project::VideoEffect;
+
+    /// Each effect added to widen the library reads with only its type, as the
+    /// catalogue's default, and survives a round trip.
+    #[test]
+    fn library_effects_default_and_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+        for kind in prism_project::VIDEO_EFFECTS.iter().skip(15) {
+            let dto = VideoEffectDto::from(VideoEffect::new(*kind));
+            let json = serde_json::to_value(&dto)?;
+            let kind_name = json["type"].as_str().ok_or("no type")?.to_owned();
+            let bare: VideoEffectDto =
+                serde_json::from_value(serde_json::json!({ "type": kind_name }))?;
+            assert_eq!(VideoEffect::from(bare).kind, *kind, "{kind_name}");
+            let back: VideoEffectDto = serde_json::from_value(json)?;
+            assert_eq!(VideoEffect::from(back).kind, *kind);
+        }
+        let crop: VideoEffectDto = serde_json::from_value(
+            serde_json::json!({"type": "crop", "left": 0.25, "enabled": false}),
+        )?;
+        let effect = VideoEffect::from(crop);
+        assert!(!effect.enabled);
+        assert_eq!(effect.kind.values(), vec![0.25, 0.0, 0.0, 0.0]);
+        Ok(())
+    }
 
     #[test]
     fn set_clip_keyframe_can_name_an_effect_setting() -> Result<(), Box<dyn std::error::Error>> {

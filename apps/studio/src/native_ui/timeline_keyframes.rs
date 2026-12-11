@@ -4,7 +4,9 @@ use super::preview::timing_text;
 use super::toolkit::{ModelRc, list};
 use super::{NativeExportRuntime, PrismStudio, TimelineKeyframe, selection};
 use prism_commands::Command;
-use prism_project::{AnimatedProperty, Clip, KeyframeInterpolation, Project, PropertyKeyframe};
+use prism_project::{
+    AnimatedProperty, BezierEase, Clip, KeyframeInterpolation, Project, PropertyKeyframe,
+};
 use prism_timeline::RationalTime;
 
 pub(super) fn property_id(property: AnimatedProperty) -> String {
@@ -21,6 +23,20 @@ pub(super) fn property_id(property: AnimatedProperty) -> String {
         }
     }
     .to_owned()
+}
+
+/// The property a [`property_id`] names.
+pub(super) fn parse_property_id(id: &str) -> Option<AnimatedProperty> {
+    Some(match id {
+        "positionX" => AnimatedProperty::PositionX,
+        "positionY" => AnimatedProperty::PositionY,
+        "scaleX" => AnimatedProperty::ScaleX,
+        "scaleY" => AnimatedProperty::ScaleY,
+        "rotation" => AnimatedProperty::Rotation,
+        "opacity" => AnimatedProperty::Opacity,
+        "audioGain" => AnimatedProperty::AudioGain,
+        other => return super::runtime_timeline::effect_property(other),
+    })
 }
 
 #[allow(clippy::cast_possible_truncation)]
@@ -41,13 +57,14 @@ pub(super) fn clip_keyframes(project: &Project, clip: &Clip) -> ModelRc<Timeline
     )
 }
 
-fn interpolation_id(interpolation: KeyframeInterpolation) -> &'static str {
+pub(super) fn interpolation_id(interpolation: KeyframeInterpolation) -> &'static str {
     match interpolation {
         KeyframeInterpolation::Hold => "hold",
         KeyframeInterpolation::Linear => "linear",
         KeyframeInterpolation::EaseIn => "easeIn",
         KeyframeInterpolation::EaseOut => "easeOut",
         KeyframeInterpolation::EaseInOut => "easeInOut",
+        KeyframeInterpolation::Bezier(_) => "bezier",
     }
 }
 
@@ -140,11 +157,63 @@ impl NativeExportRuntime {
         ui.set_keyframe_time(timing_text(time));
         ui.set_keyframe_value(keyframe.value.to_string().into());
         ui.set_keyframe_interpolation(interpolation_id(keyframe.interpolation).into());
+        if let KeyframeInterpolation::Bezier(ease) = keyframe.interpolation {
+            ui.set_keyframe_ease(ease);
+        }
         self.seek_time(
             ui,
             start.checked_add(time).map_err(|error| error.to_string())?,
         );
         Ok(())
+    }
+}
+
+impl NativeExportRuntime {
+    /// Gives `keyframe` of the clip at `index` the custom ease `ease`, in one
+    /// undoable step, and shows it as the chosen keyframe.
+    pub(super) fn set_keyframe_ease(
+        &self,
+        ui: &PrismStudio,
+        index: i32,
+        keyframe: PropertyKeyframe,
+        ease: BezierEase,
+    ) -> Result<(), String> {
+        let (sequence_id, reference) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = super::effects_ui::first_sequence(project)?;
+            let reference = selection::clip_at(project, index).ok_or("Clip unavailable")?;
+            if !project
+                .clip_keyframes(reference.clip_id)
+                .contains(&keyframe)
+            {
+                return Err("Keyframe unavailable".to_owned());
+            }
+            (sequence_id, reference)
+        };
+        let interpolation = KeyframeInterpolation::Bezier(ease);
+        self.commit_commands(
+            ui,
+            vec![Command::SetClipKeyframe {
+                sequence_id,
+                track_id: reference.track_id,
+                clip_id: reference.clip_id,
+                property: keyframe.property,
+                time: keyframe.time,
+                value: keyframe.value,
+                interpolation,
+            }],
+            "Keyframe ease",
+        )?;
+        self.use_timeline_keyframe(
+            ui,
+            index,
+            PropertyKeyframe {
+                interpolation,
+                ..keyframe
+            },
+            None,
+        )
     }
 }
 

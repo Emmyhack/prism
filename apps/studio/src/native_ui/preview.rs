@@ -27,7 +27,7 @@ pub(super) struct PreviewRequest {
     pub(super) transform: Option<prism_project::ClipTransform>,
     /// The clip's compiled effect filters (empty for none).
     pub(super) effects: String,
-    pub(super) titles: Vec<prism_project::Title>,
+    pub(super) titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
     pub(super) resolution: PlaybackResolution,
     /// Inside a dissolve: the incoming frame to blend over this one.
@@ -50,7 +50,7 @@ pub(super) struct ProgramPreviewTarget {
     /// Transform with keyframes evaluated at the clip-local playhead, as export
     /// evaluates it for the same output frame.
     pub(super) evaluated_transform: prism_project::ClipTransform,
-    pub(super) titles: Vec<prism_project::Title>,
+    pub(super) titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
     pub(super) canvas: prism_project::SequenceCanvas,
     /// The clip's speed; continuous playback reads its source at
     /// [`source_frame_rate`].
@@ -143,17 +143,20 @@ pub(super) fn program_preview_target(
                 titles: sequence
                     .titles
                     .iter()
-                    .cloned()
+                    .map(|title| (title.clone(), project.title_style(title.id)))
                     .chain(caption_style.into_iter().flat_map(|style| {
                         project.captions(sequence.id).iter().map(move |caption| {
-                            prism_export::caption_title_with_style(
-                                caption,
-                                usize::try_from(original.height).unwrap_or(1080),
-                                style,
+                            (
+                                prism_export::caption_title_with_style(
+                                    caption,
+                                    usize::try_from(original.height).unwrap_or(1080),
+                                    style,
+                                ),
+                                prism_project::TitleStyle::DEFAULT,
                             )
                         })
                     }))
-                    .map(|title| scale.title(title))
+                    .map(|(title, style)| (scale.title(title), scale.title_style(style)))
                     .collect(),
                 canvas,
                 speed,
@@ -347,11 +350,11 @@ impl PreviewWorker {
                         }) {
                             incoming_stream.take();
                         }
-                        prism_render::render_titles_rgba8(
+                        prism_render::render_styled_titles_rgba8(
                             &mut frame.rgba,
                             frame.width,
                             frame.height,
-                            &request.titles,
+                            &styled_titles(&request.titles),
                             request.timeline_time,
                         )
                         .map_err(|error| error.to_string())?;
@@ -359,11 +362,11 @@ impl PreviewWorker {
                     })()
                 } else {
                     decode_program_frame(&request).and_then(|(mut frame, duration)| {
-                        prism_render::render_titles_rgba8(
+                        prism_render::render_styled_titles_rgba8(
                             &mut frame.rgba,
                             frame.width,
                             frame.height,
-                            &request.titles,
+                            &styled_titles(&request.titles),
                             request.timeline_time,
                         )
                         .map_err(|error| error.to_string())?;
@@ -448,7 +451,7 @@ impl PreviewWorker {
         time: RationalTime,
         transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
-        titles: Vec<prism_project::Title>,
+        titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
         canvas: prism_project::SequenceCanvas,
     ) {
         self.request_program_blend(path, time, transform, timeline_time, titles, canvas, None);
@@ -462,7 +465,7 @@ impl PreviewWorker {
         time: RationalTime,
         transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
-        titles: Vec<prism_project::Title>,
+        titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
         canvas: prism_project::SequenceCanvas,
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
@@ -495,7 +498,7 @@ impl PreviewWorker {
         &self,
         layers: Vec<super::preview_layers::PreviewLayer>,
         timeline_time: RationalTime,
-        titles: Vec<prism_project::Title>,
+        titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
         canvas: prism_project::SequenceCanvas,
     ) {
         let Some(top) = layers.last() else {
@@ -534,7 +537,7 @@ impl PreviewWorker {
         frame_rate: RationalTime,
         transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
-        titles: Vec<prism_project::Title>,
+        titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
         canvas: prism_project::SequenceCanvas,
     ) {
         self.request_playback_blend(
@@ -559,7 +562,7 @@ impl PreviewWorker {
         frame_rate: RationalTime,
         transform: impl Into<ClipLook>,
         timeline_time: RationalTime,
-        titles: Vec<prism_project::Title>,
+        titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
         canvas: prism_project::SequenceCanvas,
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
@@ -931,6 +934,16 @@ pub(super) fn parse_timing(text: &str) -> Result<RationalTime, String> {
         return Err(invalid());
     }
     Ok(time)
+}
+
+/// Titles paired with their styles, as the renderer takes them.
+fn styled_titles(
+    titles: &[(prism_project::Title, prism_project::TitleStyle)],
+) -> Vec<(&prism_project::Title, prism_project::TitleStyle)> {
+    titles
+        .iter()
+        .map(|(title, style)| (title, *style))
+        .collect()
 }
 
 #[cfg(test)]

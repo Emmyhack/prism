@@ -310,6 +310,7 @@ impl Studio {
             self.probe.borrow_mut().colour_pick = Some(response.rect);
         }
         if response.clicked() {
+            self.ui.set_colour_pick_effect(None);
             self.ui.set_colour_picking(!picking);
         }
     }

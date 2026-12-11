@@ -17,7 +17,7 @@ use prism_project::{
 };
 use prism_render::{
     CpuFrame, ffmpeg_clip_transform_filter, ffmpeg_effect_filters,
-    ffmpeg_timed_clip_transform_filter, render_titles,
+    ffmpeg_timed_clip_transform_filter, render_styled_titles,
 };
 use prism_timeline::RationalTime;
 use std::{
@@ -205,6 +205,8 @@ pub struct SequenceExportPlan {
     pub audio_tracks: Vec<SequenceAudioTrackPlan>,
     /// Sequence-level titles in authoritative render order.
     pub titles: Vec<Title>,
+    /// Text styles for those titles; a title without one is drawn plainly.
+    pub title_styles: std::collections::BTreeMap<prism_core::TitleId, prism_project::TitleStyle>,
     /// Captions burned in after the titles (empty unless burn-in is chosen).
     pub captions: Vec<prism_project::Caption>,
     /// The project's LUT files, for LUT effects.
@@ -260,6 +262,11 @@ pub fn plan_sequence_export(
         video_tracks,
         audio_tracks,
         titles: sequence.titles.clone(),
+        title_styles: sequence
+            .titles
+            .iter()
+            .filter_map(|title| Some((title.id, *project.title_styles().get(&title.id)?)))
+            .collect(),
         captions: Vec::new(),
         luts: project.luts().clone(),
     })
@@ -840,7 +847,12 @@ impl TitleLayerFiles {
             let path = temporary_output.with_extension(format!("title-{index}.pam"));
             let mut frame = CpuFrame::transparent(width, height)
                 .map_err(|_| ExportError::InvalidVideoSettings)?;
-            render_titles(&mut frame, std::slice::from_ref(title), title.start)?;
+            let style = plan
+                .title_styles
+                .get(&title.id)
+                .copied()
+                .unwrap_or_default();
+            render_styled_titles(&mut frame, &[(title, style)], title.start)?;
             write_pam(&path, &frame)?;
             paths.push(path);
         }

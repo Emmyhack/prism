@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -41,6 +41,11 @@ export interface TitleValue { readonly id: string; readonly text: string; readon
 export interface AddTitleOperation { readonly type: "addTitle"; readonly sequenceId: string; readonly title: TitleValue; }
 export interface UpdateTitleOperation { readonly type: "updateTitle"; readonly sequenceId: string; readonly title: TitleValue; }
 export interface DeleteTitleOperation { readonly type: "deleteTitle"; readonly sequenceId: string; readonly titleId: string; }
+/** A title's drop shadow: distance 0 to 200 px, angle 0 to 360 degrees, softness 0 to 50 px. */
+export interface TitleShadow { readonly color: RgbaColor; readonly distance: number; readonly angle: number; readonly softness?: number; }
+/** A title's text style; settings left out are the defaults. */
+export interface TitleStyle { readonly italic?: boolean; readonly allCaps?: boolean; readonly underline?: boolean; readonly tracking?: number; readonly leading?: number; readonly offset?: readonly [number, number]; readonly shadow?: TitleShadow; }
+export interface SetTitleStyleOperation { readonly type: "setTitleStyle"; readonly sequenceId: string; readonly titleId: string; readonly style: TitleStyle; }
 export interface DuplicateClipOperation { readonly type: "duplicateClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly newClipId: string; readonly timelineStart: RationalTime; readonly linkedIds?: readonly LinkedClipId[]; readonly newLinkId?: string; }
 export interface RippleDeleteOperation { readonly type: "rippleDelete"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
 /** Groups two or more clips on distinct tracks so they edit together. */
@@ -118,6 +123,23 @@ export type VideoEffect = { readonly enabled?: boolean } & (
   | { readonly type: "colorWheels"; readonly shadows?: ColorWheel; readonly midtones?: ColorWheel; readonly highlights?: ColorWheel }
   | { readonly type: "curves"; readonly master?: ToneCurve; readonly red?: ToneCurve; readonly green?: ToneCurve; readonly blue?: ToneCurve }
   | { readonly type: "lut"; readonly lutId: string; readonly intensity?: number }
+  | { readonly type: "invert"; readonly amount?: number }
+  | { readonly type: "posterize"; readonly levels?: number }
+  | { readonly type: "mosaic"; readonly size?: number }
+  | { readonly type: "directionalBlur"; readonly angle?: number; readonly length?: number }
+  | { readonly type: "tint"; readonly black?: readonly [number, number, number]; readonly white?: readonly [number, number, number]; readonly amount?: number }
+  | { readonly type: "flip"; readonly horizontal?: number; readonly vertical?: number }
+  | { readonly type: "crop"; readonly left?: number; readonly top?: number; readonly right?: number; readonly bottom?: number }
+  | { readonly type: "findEdges" }
+  | { readonly type: "emboss" }
+  | { readonly type: "lensDistortion"; readonly curvature?: number }
+  | { readonly type: "gamma"; readonly gamma?: number }
+  | { readonly type: "cornerPin"; readonly corners?: readonly [number, number, number, number, number, number, number, number] }
+  | { readonly type: "vibrance"; readonly amount?: number }
+  | { readonly type: "chromaticAberration"; readonly amount?: number }
+  | { readonly type: "refineEdge"; readonly choke?: number; readonly soften?: number; readonly contrast?: number }
+  | { readonly type: "lumaMask"; readonly low?: number; readonly high?: number; readonly softness?: number; readonly invert?: number }
+  | { readonly type: "colourMask"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly invert?: number }
 );
 /** One colour range's change in hueSaturation: hue -180 to 180, saturation and luminance -1 to 1. */
 export interface HueRange { readonly hue?: number; readonly saturation?: number; readonly luminance?: number; }
@@ -176,7 +198,9 @@ export type AnimatedProperty = "positionX" | "positionY" | "scaleX" | "scaleY" |
 export interface EffectProperty { readonly effect: { readonly index: number; readonly setting: number } }
 /** The keyframe property for an effect setting. */
 export function effectProperty(index: number, setting: number): EffectProperty { return { effect: { index, setting } }; }
-export type KeyframeInterpolation = "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut";
+/** A custom ease: the curve leaves through (outX, outY) and arrives through (inX, inY), each 0 to 1. */
+export interface BezierEase { readonly bezier: { readonly outX: number; readonly outY: number; readonly inX: number; readonly inY: number } }
+export type KeyframeInterpolation = "hold" | "linear" | "easeIn" | "easeOut" | "easeInOut" | BezierEase;
 export interface SetClipKeyframeOperation { readonly type: "setClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; readonly value: number; readonly interpolation: KeyframeInterpolation; }
 export interface DeleteClipKeyframeOperation { readonly type: "deleteClipKeyframe"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly property: AnimatedProperty; readonly time: RationalTime; }
 export interface SplitClipOperation { readonly type: "splitClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly rightClipId: string; readonly timelinePosition: RationalTime; readonly linkedIds?: readonly LinkedClipId[]; readonly newLinkId?: string; }
@@ -304,6 +328,8 @@ export function titleValue(value: Omit<TitleValue, "fill" | "stroke" | "backgrou
 export function addTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): AddTitleOperation { return { type: "addTitle", sequenceId, title: titleValue(title) }; }
 export function updateTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): UpdateTitleOperation { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
 export function deleteTitle(sequenceId: string, titleId: string): DeleteTitleOperation { return { type: "deleteTitle", sequenceId, titleId }; }
+export function setTitleStyle(sequenceId: string, titleId: string, style: TitleStyle): SetTitleStyleOperation { return { type: "setTitleStyle", sequenceId, titleId, style }; }
+export function bezierEase(outX: number, outY: number, inX: number, inY: number): BezierEase { return { bezier: { outX, outY, inX, inY } }; }
 function linkedFields(linkedIds: readonly LinkedClipId[], newLinkId: string | undefined): { linkedIds?: readonly LinkedClipId[]; newLinkId?: string } {
   const members = linkedIds.map((entry) => entry.clipId);
   if (new Set(members).size !== members.length) throw new RangeError("each linked clip may be named once");

@@ -72,6 +72,20 @@ impl PreviewScale {
         }
         title
     }
+
+    /// A title style at this scale: the shadow's distance and softness are
+    /// in output pixels.
+    #[allow(clippy::cast_possible_truncation)]
+    pub(super) fn title_style(
+        self,
+        mut style: prism_project::TitleStyle,
+    ) -> prism_project::TitleStyle {
+        if let Some(shadow) = &mut style.shadow {
+            shadow.distance *= self.y as f32;
+            shadow.softness *= self.y as f32;
+        }
+        style
+    }
 }
 
 #[cfg(test)]

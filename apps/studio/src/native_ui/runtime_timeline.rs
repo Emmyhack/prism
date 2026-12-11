@@ -303,17 +303,8 @@ impl NativeExportRuntime {
 
     pub(super) fn edit_keyframe(&self, ui: &PrismStudio, delete: bool) -> Result<(), String> {
         let time = parse_timing(ui.get_keyframe_time().as_str())?;
-        let property = match ui.get_keyframe_property().as_str() {
-            "positionX" => AnimatedProperty::PositionX,
-            "positionY" => AnimatedProperty::PositionY,
-            "scaleX" => AnimatedProperty::ScaleX,
-            "scaleY" => AnimatedProperty::ScaleY,
-            "rotation" => AnimatedProperty::Rotation,
-            "opacity" => AnimatedProperty::Opacity,
-            "audioGain" => AnimatedProperty::AudioGain,
-            other => effect_property(other)
-                .ok_or_else(|| "Choose a supported keyframe property".to_owned())?,
-        };
+        let property = super::timeline_keyframes::parse_property_id(&ui.get_keyframe_property())
+            .ok_or_else(|| "Choose a supported keyframe property".to_owned())?;
         let (sequence_id, track_id, clip_id) = {
             let project = self.project.borrow();
             let sequence = project
@@ -346,6 +337,7 @@ impl NativeExportRuntime {
                 "easeIn" => KeyframeInterpolation::EaseIn,
                 "easeOut" => KeyframeInterpolation::EaseOut,
                 "easeInOut" => KeyframeInterpolation::EaseInOut,
+                "bezier" => KeyframeInterpolation::Bezier(ui.keyframe_ease()),
                 _ => return Err("Choose a supported keyframe interpolation".to_owned()),
             };
             Command::SetClipKeyframe {

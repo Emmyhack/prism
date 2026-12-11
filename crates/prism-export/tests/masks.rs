@@ -86,7 +86,7 @@ fn track(clips: Vec<Clip>) -> Track {
 fn project(
     red: &Path,
     blue: &Path,
-    mask: impl Fn(f32) -> VideoEffectKind,
+    stack: impl Fn(f32) -> Vec<VideoEffectKind>,
 ) -> TestResult<(Project, SequenceId)> {
     let (red_id, blue_id, sequence_id) =
         (MediaAssetId::new(), MediaAssetId::new(), SequenceId::new());
@@ -106,7 +106,10 @@ fn project(
     base.source_duration = RationalTime::from_integer(2);
     let (inside, outside) = (clip(blue_id, 0), clip(blue_id, 1));
     for (id, invert) in [(inside.id, 0.0), (outside.id, 1.0)] {
-        project.set_clip_effects(id, vec![VideoEffect::new(mask(invert))]);
+        project.set_clip_effects(
+            id,
+            stack(invert).into_iter().map(VideoEffect::new).collect(),
+        );
     }
     project.sequences.insert(
         sequence_id,
@@ -135,13 +138,21 @@ fn is_blue([red, green, blue]: [u8; 3]) -> bool {
 /// Exports red under blue masked by `mask` into a new folder named `name`;
 /// the export and the folder.
 fn export(name: &str, mask: impl Fn(f32) -> VideoEffectKind) -> TestResult<(PathBuf, PathBuf)> {
+    export_stack(name, |invert| vec![mask(invert)])
+}
+
+/// As [`export`], with a stack of effects on the blue clip.
+fn export_stack(
+    name: &str,
+    stack: impl Fn(f32) -> Vec<VideoEffectKind>,
+) -> TestResult<(PathBuf, PathBuf)> {
     let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
     let folder = std::env::temp_dir().join(format!("prism-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     let (red, blue) = (folder.join("red.mp4"), folder.join("blue.mp4"));
     solid(&ffmpeg, "red", &red)?;
     solid(&ffmpeg, "blue", &blue)?;
-    let (project, sequence_id) = project(&red, &blue, mask)?;
+    let (project, sequence_id) = project(&red, &blue, stack)?;
     let output = folder.join("masked.mp4");
     BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_control(
         &project,
@@ -267,6 +278,78 @@ fn a_path_mask_of_two_shapes_cuts_a_hole() -> TestResult {
     let hole = pixel(&ffmpeg, &output, 1.5, 160, 90)?;
     assert!(is_red(ring), "inverted, the ring is clear: {ring:?}");
     assert!(is_blue(hole), "inverted, the hole shows the clip: {hole:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn refine_edge_chokes_and_spreads_a_mask() -> TestResult {
+    let ffmpeg = tool("PRISM_FFMPEG")?;
+    // A hard 160 x 90 rectangle (x 80 to 240), choked by 20 pixels in the
+    // first second and spread by 20 in the second.
+    let (output, folder) = export_stack("refine", |second| {
+        vec![
+            VideoEffectKind::Mask {
+                center_x: 0.5,
+                center_y: 0.5,
+                width: 0.5,
+                height: 0.5,
+                roundness: 0.0,
+                feather: 0.0,
+                invert: 0.0,
+            },
+            VideoEffectKind::RefineEdge {
+                choke: if second > 0.5 { -20.0 } else { 20.0 },
+                soften: 0.0,
+                contrast: 0.0,
+            },
+        ]
+    })?;
+    let centre = pixel(&ffmpeg, &output, 0.5, 160, 90)?;
+    let inner = pixel(&ffmpeg, &output, 0.5, 90, 90)?;
+    assert!(is_blue(centre), "the middle stays: {centre:?}");
+    assert!(is_red(inner), "choked, the edge moves in: {inner:?}");
+    let outer = pixel(&ffmpeg, &output, 1.5, 70, 90)?;
+    let far = pixel(&ffmpeg, &output, 1.5, 20, 90)?;
+    assert!(is_blue(outer), "spread, the edge moves out: {outer:?}");
+    assert!(is_red(far), "but no further: {far:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn luma_and_colour_masks_keep_by_brightness_and_colour() -> TestResult {
+    let ffmpeg = tool("PRISM_FFMPEG")?;
+    // Pure blue is dark, so a mask of the bright half clears it, and its
+    // inverse keeps it.
+    let (output, folder) = export("luma", |invert| VideoEffectKind::LumaMask {
+        low: 0.5,
+        high: 1.0,
+        softness: 0.05,
+        invert,
+    })?;
+    let kept = pixel(&ffmpeg, &output, 0.5, 160, 90)?;
+    let inverted = pixel(&ffmpeg, &output, 1.5, 160, 90)?;
+    assert!(is_red(kept), "dark blue is outside the range: {kept:?}");
+    assert!(is_blue(inverted), "inverted, it is kept: {inverted:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+    // A blue key keeps the blue clip; inverted, it clears it.
+    let (output, folder) = export("colour-mask", |invert| VideoEffectKind::ColourMask {
+        key: prism_project::SecondaryKey {
+            hue: 240.0,
+            saturation: 1.0,
+            lightness: 0.5,
+            range: 0.2,
+            softness: 0.05,
+        },
+        invert,
+    })?;
+    let kept = pixel(&ffmpeg, &output, 0.5, 160, 90)?;
+    let inverted = pixel(&ffmpeg, &output, 1.5, 160, 90)?;
+    assert!(is_blue(kept), "blue is the key: {kept:?}");
+    assert!(is_red(inverted), "inverted, it is cleared: {inverted:?}");
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }

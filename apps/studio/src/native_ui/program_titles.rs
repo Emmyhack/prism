@@ -37,11 +37,11 @@ impl ProgramTitleDraft {
         project: ProjectId,
         sequence: SequenceId,
         time: RationalTime,
-        titles: &mut [Title],
+        titles: &mut [(Title, prism_project::TitleStyle)],
     ) -> bool {
-        if let Some(title) = titles
+        if let Some((title, _)) = titles
             .iter_mut()
-            .find(|title| self.matches(project, sequence, title) && visible(title, time))
+            .find(|(title, _)| self.matches(project, sequence, title) && visible(title, time))
         {
             title.text.clone_from(&self.text);
             true
@@ -125,7 +125,7 @@ impl super::NativeExportRuntime {
         project: ProjectId,
         sequence: SequenceId,
         time: RationalTime,
-        titles: &mut [Title],
+        titles: &mut [(Title, prism_project::TitleStyle)],
     ) -> bool {
         self.program_title_draft
             .borrow()

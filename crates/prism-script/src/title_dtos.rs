@@ -177,3 +177,95 @@ impl From<&Title> for TitleDto {
         }
     }
 }
+
+/// A title's drop shadow on the wire.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleShadowDto {
+    /// Shadow colour.
+    pub color: RgbaColorDto,
+    /// Distance in output pixels, 0 to 200.
+    pub distance: f32,
+    /// Direction in degrees clockwise from right, 0 to 360.
+    pub angle: f32,
+    /// Edge softness in output pixels, 0 to 50.
+    #[serde(default)]
+    pub softness: f32,
+}
+
+/// A title's text style on the wire; every setting may be left out.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleStyleDto {
+    /// Slanted letters.
+    #[serde(default)]
+    pub italic: bool,
+    /// Every letter as a capital.
+    #[serde(default)]
+    pub all_caps: bool,
+    /// A line under the text.
+    #[serde(default)]
+    pub underline: bool,
+    /// Extra letter spacing in ems, -0.2 to 1.
+    #[serde(default)]
+    pub tracking: f32,
+    /// Line height multiple, 0.5 to 3; defaults to 1.
+    #[serde(default = "unit")]
+    pub leading: f32,
+    /// Offset from the usual place, in frame fractions, each -1 to 1.
+    #[serde(default)]
+    pub offset: [f32; 2],
+    /// Optional drop shadow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<TitleShadowDto>,
+}
+
+const fn unit() -> f32 {
+    1.0
+}
+
+impl From<TitleStyleDto> for prism_project::TitleStyle {
+    fn from(value: TitleStyleDto) -> Self {
+        Self {
+            italic: value.italic,
+            all_caps: value.all_caps,
+            underline: value.underline,
+            tracking: value.tracking,
+            leading: value.leading,
+            offset: value.offset,
+            shadow: value.shadow.map(|shadow| prism_project::TitleShadow {
+                color: shadow.color.into(),
+                distance: shadow.distance,
+                angle: shadow.angle,
+                softness: shadow.softness,
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod style_tests {
+    use super::TitleStyleDto;
+
+    #[test]
+    fn a_bare_style_is_the_default_and_settings_read() -> Result<(), serde_json::Error> {
+        let bare: TitleStyleDto = serde_json::from_str("{}")?;
+        assert_eq!(
+            prism_project::TitleStyle::from(bare),
+            prism_project::TitleStyle::DEFAULT
+        );
+        let styled: TitleStyleDto = serde_json::from_str(
+            r#"{"italic": true, "leading": 1.5, "offset": [0, -0.5],
+                "shadow": {"color": {"red": 0, "green": 0, "blue": 0, "alpha": 0.5},
+                           "distance": 4, "angle": 45}}"#,
+        )?;
+        let style = prism_project::TitleStyle::from(styled);
+        assert!(style.italic && style.is_valid());
+        assert_eq!(
+            style.offset.map(f32::to_bits),
+            [0.0, -0.5_f32].map(f32::to_bits)
+        );
+        assert_eq!(style.shadow.map(|shadow| shadow.softness), Some(0.0));
+        Ok(())
+    }
+}

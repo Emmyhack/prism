@@ -82,6 +82,23 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::AntiFlicker { .. } => "anti_flicker",
         VideoEffectKind::Mask { .. } => "mask",
         VideoEffectKind::PathMask { .. } => "path_mask",
+        VideoEffectKind::Invert { .. } => "invert",
+        VideoEffectKind::Posterize { .. } => "posterize",
+        VideoEffectKind::Mosaic { .. } => "mosaic",
+        VideoEffectKind::DirectionalBlur { .. } => "directional_blur",
+        VideoEffectKind::Tint { .. } => "tint",
+        VideoEffectKind::Flip { .. } => "flip",
+        VideoEffectKind::Crop { .. } => "crop",
+        VideoEffectKind::FindEdges => "find_edges",
+        VideoEffectKind::Emboss => "emboss",
+        VideoEffectKind::LensDistortion { .. } => "lens_distortion",
+        VideoEffectKind::Gamma { .. } => "gamma",
+        VideoEffectKind::CornerPin { .. } => "corner_pin",
+        VideoEffectKind::Vibrance { .. } => "vibrance",
+        VideoEffectKind::ChromaticAberration { .. } => "chromatic_aberration",
+        VideoEffectKind::RefineEdge { .. } => "refine_edge",
+        VideoEffectKind::LumaMask { .. } => "luma_mask",
+        VideoEffectKind::ColourMask { .. } => "colour_mask",
     }
 }
 
@@ -208,6 +225,9 @@ const fn uses_params(kind: &VideoEffectKind) -> bool {
             | VideoEffectKind::ColourMatch { .. }
             | VideoEffectKind::Mask { .. }
             | VideoEffectKind::PathMask { .. }
+            | VideoEffectKind::Tint { .. }
+            | VideoEffectKind::CornerPin { .. }
+            | VideoEffectKind::ColourMask { .. }
     )
 }
 
@@ -301,6 +321,34 @@ pub(super) fn read_clip_effects(
 mod tests {
     use super::kind;
     use prism_project::VideoEffectKind;
+
+    /// Every catalogued effect (but the LUT, which names a file, and the
+    /// path mask, stored by its own rules) reads back as it was written.
+    #[test]
+    fn every_effect_round_trips() -> Result<(), Box<dyn std::error::Error>> {
+        for effect in prism_project::VIDEO_EFFECTS.iter().filter(|effect| {
+            !matches!(
+                effect,
+                VideoEffectKind::Lut { .. } | VideoEffectKind::PathMask { .. }
+            )
+        }) {
+            let values = effect.values();
+            let (columns, params) = if super::uses_params(effect) {
+                let params: Vec<String> = values.iter().map(f32::to_string).collect();
+                ([0.0; 5], params.join(" "))
+            } else {
+                let mut columns = [0.0; 5];
+                columns[..values.len()].copy_from_slice(&values);
+                (columns, String::new())
+            };
+            assert!(
+                values.len() <= 5 || super::uses_params(effect),
+                "{effect:?}"
+            );
+            assert_eq!(kind(super::kind_name(effect), columns, &params)?, *effect);
+        }
+        Ok(())
+    }
 
     #[test]
     fn a_mask_is_stored_in_params_and_read_back() -> Result<(), Box<dyn std::error::Error>> {

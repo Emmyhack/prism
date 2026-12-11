@@ -46,7 +46,7 @@ pub(super) fn exercise(
     ui.invoke_clip_selected(0);
 
     // Search narrows the browser; Apply adds to the end of the stack.
-    ui.invoke_effect_search("blur".into());
+    ui.invoke_effect_search("gaussian".into());
     assert_eq!(ui.get_effect_catalog().row_count(), 1);
     ui.invoke_effect_search("".into());
     assert_eq!(
@@ -108,6 +108,7 @@ pub(super) fn exercise(
     assert_eq!(names(runtime), ["Gaussian Blur"]);
 
     effect_keyframes(ui, runtime);
+    super::keyframe_graph_tests::exercise(ui, runtime, window)?;
 
     let before_preset = runtime.undo.borrow().len();
     let before_stack = stack(runtime);

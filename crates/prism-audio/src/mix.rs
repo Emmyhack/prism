@@ -33,6 +33,9 @@ pub enum GainShape {
     EaseOut,
     /// Cubic smoothstep.
     EaseInOut,
+    /// A custom ease through two bezier handles in thousandths: out x, out
+    /// y, in x, in y (`prism_effects::BezierEase` evaluates the same curve).
+    Bezier([u16; 4]),
 }
 
 /// One clip gain automation point.
@@ -195,8 +198,32 @@ pub(super) fn gain_at(points: &[GainPoint], local: f64) -> f32 {
         GainShape::EaseIn => progress * progress,
         GainShape::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
         GainShape::EaseInOut => progress * progress * 2.0_f64.mul_add(-progress, 3.0),
+        GainShape::Bezier(handles) => bezier_progress(handles, progress),
     };
     left.value + (right.value - left.value) * fraction as f32
+}
+
+/// How far a bezier-eased segment has moved at `progress`, both 0 to 1: the
+/// same curve as `prism_effects::BezierEase::progress`, found by halving.
+fn bezier_progress(handles: [u16; 4], progress: f64) -> f64 {
+    let [out_x, out_y, in_x, in_y] = handles.map(|value| f64::from(value) / 1000.0);
+    let along = |a: f64, b: f64, t: f64| {
+        let rest = 1.0 - t;
+        3.0 * rest * rest * t * a + 3.0 * rest * t * t * b + t * t * t
+    };
+    if progress <= 0.0 || progress >= 1.0 {
+        return progress.clamp(0.0, 1.0);
+    }
+    let (mut low, mut high) = (0.0_f64, 1.0_f64);
+    for _ in 0..40 {
+        let middle = f64::midpoint(low, high);
+        if along(out_x, in_x, middle) < progress {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    along(out_y, in_y, f64::midpoint(low, high)).clamp(0.0, 1.0)
 }
 
 /// Linear fade envelope at clip-local frame `local`: the fade-in rises from

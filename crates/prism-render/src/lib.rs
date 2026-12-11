@@ -5,8 +5,11 @@
 
 mod clip_transform;
 mod effects;
+mod mask_refine;
 mod path_mask;
+mod stylize;
 mod title;
+mod title_shadow;
 
 pub use clip_transform::{
     ClipTransformFilterError, ffmpeg_clip_transform_filter,
@@ -15,7 +18,10 @@ pub use clip_transform::{
 pub use effects::{
     CubeLutKind, cube_lut_kind, ffmpeg_effect_filters, ffmpeg_preview_effect_filters,
 };
-pub use title::{TitleRenderError, render_titles, render_titles_rgba8};
+pub use title::{
+    TitleRenderError, render_styled_titles, render_styled_titles_rgba8, render_titles,
+    render_titles_rgba8,
+};
 
 use prism_compositor::{
     BlendMode, CompositorError, Rgba, TransitionKind, composite_over, transition_pixel,
