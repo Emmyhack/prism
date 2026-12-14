@@ -478,6 +478,21 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     if version == 42 {
         connection.execute_batch("CREATE TABLE IF NOT EXISTS track_audio_automation_mode (track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE, mode TEXT NOT NULL CHECK(mode IN ('touch', 'latch', 'write'))); CREATE TABLE IF NOT EXISTS track_gain_keyframe (track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE, time_value INTEGER NOT NULL CHECK(time_value >= 0), time_scale INTEGER NOT NULL CHECK(time_scale > 0), gain REAL NOT NULL, interpolation TEXT NOT NULL CHECK(interpolation IN ('hold', 'linear')), PRIMARY KEY(track_id, time_value, time_scale)); PRAGMA user_version = 43;")?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 43 {
+        // Media labels: every existing asset is unlabelled.
+        let has_label: bool = connection.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('media_log') WHERE name = 'label'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_label {
+            connection.execute_batch(
+                "ALTER TABLE media_log ADD COLUMN label TEXT CHECK(label IS NULL OR label IN ('amber', 'red', 'rose', 'violet', 'blue', 'cyan', 'green', 'yellow'))",
+            )?;
+        }
+        connection.execute_batch("PRAGMA user_version = 44;")?;
+    }
     Ok(())
 }
 
