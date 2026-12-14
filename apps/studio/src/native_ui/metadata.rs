@@ -44,6 +44,36 @@ fn frames_per_second(rate: RationalTime) -> String {
     format!("{text} fps")
 }
 
+/// The Video section's rows for one video stream.
+fn video_rows(rows: &mut Vec<MetadataRow>, codec: String, video: &prism_media::VideoMetadata) {
+    rows.push(heading("Video"));
+    rows.push(row("Codec", codec));
+    if let (Some(width), Some(height)) = (video.width, video.height) {
+        rows.push(row("Frame size", format!("{width} × {height}")));
+    }
+    if let Some(rate) = video.nominal_frame_rate.or(video.average_frame_rate) {
+        rows.push(row("Frame rate", frames_per_second(rate)));
+    }
+    if let Some(format) = &video.pixel_format {
+        rows.push(row("Pixel format", format.clone()));
+    }
+    if let Some(primaries) = &video.color_primaries {
+        rows.push(row("Colour primaries", primaries.clone()));
+    }
+    if let Some(transfer) = &video.color_transfer {
+        rows.push(row("Transfer", transfer.clone()));
+    }
+    if let Some(space) = &video.color_space {
+        rows.push(row("Colour matrix", space.clone()));
+    }
+    if let Some(degrees) = video.rotation_degrees.filter(|degrees| *degrees != 0) {
+        rows.push(row("Rotation", format!("{degrees}°")));
+    }
+    if let Some(timecode) = &video.timecode {
+        rows.push(row("Start timecode", timecode.clone()));
+    }
+}
+
 /// The rows the Metadata panel shows for a file at `path` of `size` bytes.
 pub(super) fn metadata_rows(
     path: &str,
@@ -80,34 +110,7 @@ pub(super) fn metadata_rows(
     for stream in &metadata.streams {
         let codec = stream.codec.clone().unwrap_or_else(|| "unknown".to_owned());
         match &stream.kind {
-            StreamKind::Video(video) => {
-                rows.push(heading("Video"));
-                rows.push(row("Codec", codec));
-                if let (Some(width), Some(height)) = (video.width, video.height) {
-                    rows.push(row("Frame size", format!("{width} × {height}")));
-                }
-                if let Some(rate) = video.nominal_frame_rate.or(video.average_frame_rate) {
-                    rows.push(row("Frame rate", frames_per_second(rate)));
-                }
-                if let Some(format) = &video.pixel_format {
-                    rows.push(row("Pixel format", format.clone()));
-                }
-                if let Some(primaries) = &video.color_primaries {
-                    rows.push(row("Colour primaries", primaries.clone()));
-                }
-                if let Some(transfer) = &video.color_transfer {
-                    rows.push(row("Transfer", transfer.clone()));
-                }
-                if let Some(space) = &video.color_space {
-                    rows.push(row("Colour matrix", space.clone()));
-                }
-                if let Some(degrees) = video.rotation_degrees.filter(|degrees| *degrees != 0) {
-                    rows.push(row("Rotation", format!("{degrees}°")));
-                }
-                if let Some(timecode) = &video.timecode {
-                    rows.push(row("Start timecode", timecode.clone()));
-                }
-            }
+            StreamKind::Video(video) => video_rows(&mut rows, codec, video),
             StreamKind::Audio(audio) => {
                 rows.push(heading("Audio"));
                 rows.push(row("Codec", codec));
@@ -290,7 +293,7 @@ mod tests {
                 recorded: Some("2026-11-30T10:20:30.000000Z".to_owned()),
                 ..prism_media::CameraMetadata::default()
             },
-            tags: Default::default(),
+            tags: std::collections::BTreeMap::default(),
         };
         let rows = metadata_rows("/footage/interview.mp4", Some(2_048), Some(&Ok(metadata)));
         let find = |label: &str| {

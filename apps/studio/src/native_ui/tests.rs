@@ -99,7 +99,11 @@ fn task0_measures_long_media_scrub_latency() -> Result<(), Box<dyn std::error::E
     let mut samples = Vec::new();
     for seconds in (0..600).step_by(60) {
         let started = std::time::Instant::now();
-        worker.request(path.clone(), RationalTime::from_integer(seconds));
+        worker.request(
+            path.clone(),
+            RationalTime::from_integer(seconds),
+            super::playback_resolution::PlaybackResolution::Full,
+        );
         let result = loop {
             if let Some(result) = worker.poll_decoded() {
                 break result;
@@ -134,6 +138,7 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         generation: Cell::new(0),
         busy: Cell::new(false),
         requested_at: Cell::new(None),
+        last_decode_elapsed: Cell::new(None),
         stream_control: super::StreamControl::default(),
     };
     let path = PathBuf::from("slow-video.mp4");
@@ -193,7 +198,11 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         prism_project::DEFAULT_SEQUENCE_CANVAS,
     );
     let second = requests.recv().unwrap();
-    worker.request(path, RationalTime::new(2, 1).unwrap());
+    worker.request(
+        path,
+        RationalTime::new(2, 1).unwrap(),
+        super::playback_resolution::PlaybackResolution::Full,
+    );
     let scrub = requests.recv().unwrap();
     assert_ne!(second.generation, scrub.generation);
     replies.send((second.generation, frame())).unwrap();

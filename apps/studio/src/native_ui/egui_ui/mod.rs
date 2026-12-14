@@ -46,6 +46,7 @@ mod project_panel;
 mod project_panel_more;
 mod property_list;
 mod reference;
+mod shared_media;
 mod sound;
 mod source_comparison;
 mod source_view;
@@ -82,8 +83,8 @@ struct Studio {
     probe: std::cell::RefCell<probe::LayoutProbe>,
     /// A path mask being drawn on the Program monitor.
     pen: std::cell::RefCell<Option<program_pen::Pen>>,
-    stock: std::cell::RefCell<project_panel::CommonsState>,
-    libraries: std::cell::RefCell<project_panel::LibrariesState>,
+    stock: std::cell::RefCell<shared_media::CommonsState>,
+    libraries: std::cell::RefCell<shared_media::LibrariesState>,
 }
 
 impl Studio {

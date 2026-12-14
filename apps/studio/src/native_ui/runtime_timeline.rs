@@ -1241,10 +1241,10 @@ impl NativeExportRuntime {
                         self.source_out.set(duration);
                     }
                     ui.set_source_ready(duration.is_positive());
-                    if !ui.get_program_ganged_source() {
-                        self.update_source_labels(ui);
-                    } else {
+                    if ui.get_program_ganged_source() {
                         ui.set_source_timecode(self.display_timecode(duration).into());
+                    } else {
+                        self.update_source_labels(ui);
                     }
                 }
                 Err(error) => {

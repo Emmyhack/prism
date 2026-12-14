@@ -124,10 +124,24 @@ impl Studio {
         {
             self.mixer_action(row, "pan", "C");
         }
-        let bus_slot = at(0.0, 52.0, inner.width(), 22.0);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bus_slot), |ui| {
+        self.submix_route(ui, at(0.0, 52.0, inner.width(), 22.0), row, track);
+        self.fader(
+            ui,
+            Rect::from_min_max(inner.min + vec2(0.0, 78.0), inner.max - vec2(0.0, 48.0)),
+            row,
+            (track.level, track.hold, track.clipped),
+            ("Raise gain by 1 dB", "Lower gain by 1 dB"),
+        );
+        self.gain_and_name(ui, inner, row, &track.gain_db, &track.name);
+        self.track_effects(ui, inner, row, track);
+    }
+
+    /// The track's output routing: Master or a submix, plus the routed
+    /// submix's gain and pan.
+    fn submix_route(&self, ui: &mut Ui, slot: Rect, row: i32, track: &MixerTrackItem) {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
             egui::ComboBox::from_id_salt(("mixer-submix", row))
-                .width(inner.width())
+                .width(slot.width())
                 .selected_text(track.submix_name.as_str())
                 .show_ui(ui, |ui| {
                     if ui
@@ -173,15 +187,6 @@ impl Studio {
                     }
                 });
         });
-        self.fader(
-            ui,
-            Rect::from_min_max(inner.min + vec2(0.0, 78.0), inner.max - vec2(0.0, 48.0)),
-            row,
-            (track.level, track.hold, track.clipped),
-            ("Raise gain by 1 dB", "Lower gain by 1 dB"),
-        );
-        self.gain_and_name(ui, inner, row, &track.gain_db, &track.name);
-        self.track_effects(ui, inner, row, track);
     }
 
     fn track_effects(&self, ui: &mut Ui, inner: Rect, row: i32, track: &MixerTrackItem) {

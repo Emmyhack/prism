@@ -492,7 +492,7 @@ impl Studio {
         } else {
             response
         };
-        self.clip_body(ui, &response, body, rect, view, index, clip);
+        self.clip_body(ui, &response, (body, rect), view, index, clip);
         self.effect_drop(ui, lanes.intersect(rect), index, clip);
 
         for start in [true, false] {
@@ -742,8 +742,7 @@ Drag to move",
         &self,
         ui: &Ui,
         response: &Response,
-        body: Rect,
-        rect: Rect,
+        (body, rect): (Rect, Rect),
         view: View,
         index: i32,
         clip: &TimelineClipItem,
