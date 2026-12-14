@@ -2396,3 +2396,39 @@ layers, find and replace, and spell check in the Properties panel:
   before the next, so a lower line's background box dimmed the bottom of
   the line above; every background is now drawn first. The title export
   golden frame changed by those few pixels.
+
+## Metadata sets
+
+Resolved 2026-12-14:
+
+- **Yours, in every project.** A metadata set is a name and a list of
+  Metadata panel fields, kept in `metadata-sets.json` beside the
+  recent-projects list (up to 20 sets of up to 64 fields). The built-in
+  All, Camera, XMP and Logging sets stay and their names cannot be reused.
+- **Fields by label.** A set names fields as the panel labels them: file
+  and stream details ("Codec", "Frame size"), the logging fields
+  (Description, Scene, Take, Notes, Label) and custom schema fields such as
+  `client:shot`. The Sets… editor offers the selected media's fields plus
+  every custom field in the project.
+- **A set only shows.** Choosing your own set lists its fields read-only, in
+  panel order with their section headings; logging fields are edited in the
+  Logging or All set.
+
+## Writing metadata to media
+
+Resolved 2026-12-14:
+
+- **Sidecars, never the media.** Prism does not rewrite media files. Write
+  XMP Sidecar saves the selected asset's applied logging fields as
+  `<name>.xmp` beside it, the sidecar Premiere, Bridge and Lightroom read.
+- **Standard properties first.** Description is `dc:description`, scene
+  `xmpDM:scene`, take `xmpDM:takeNumber` when it is a whole number (always
+  also `prism:take`, as typed), notes `xmpDM:logComment`, the label
+  `xmp:Label` (its colour name) and custom schema fields a bag in Prism's
+  `urn:prism-editor:xmp:1.0` namespace.
+- **Another app's sidecar is left alone.** Prism replaces only a sidecar it
+  wrote (one using its namespace), atomically; any other `.xmp` file there
+  is reported and kept.
+- **Read back for display.** The Metadata panel's XMP set lists the simple
+  properties of a sidecar it finds (up to 1 MB) under "XMP sidecar".
+  Importing sidecar values into the logging fields is not done.

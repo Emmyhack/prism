@@ -25,6 +25,7 @@ mod media_browser;
 mod media_grid;
 mod media_labels;
 mod menu_bar;
+mod metadata_panel;
 mod meters;
 mod mixer;
 #[cfg(test)]
