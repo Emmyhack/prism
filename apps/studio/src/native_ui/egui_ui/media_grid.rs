@@ -193,6 +193,13 @@ impl Studio {
             self.move_to_bin_menu(ui, card.index);
             self.media_label_menu(ui, card);
             item(ui, "Generate Proxy", !card.offline, "media.generate_proxy");
+            item(ui, "Analyse Media", !card.offline, "media.analyse");
+            item(
+                ui,
+                "Find Similar Visuals",
+                !card.offline,
+                "media.find_similar",
+            );
             ui.separator();
             item(ui, "Import…", true, "project.import_media");
         });

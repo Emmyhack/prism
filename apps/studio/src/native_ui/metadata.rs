@@ -4,11 +4,12 @@
 //! relinked file is inspected again.
 
 use super::{MetadataRow, NativeExportRuntime, PrismStudio, format_bytes, media_tool};
+use crate::metadata_sets::{self, MetadataSet};
 use prism_media::{FfprobeInspector, MediaMetadata, StreamKind};
 use prism_timeline::RationalTime;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 type Inspection = Result<MediaMetadata, String>;
@@ -166,7 +167,7 @@ pub(super) fn metadata_rows(
 
 impl NativeExportRuntime {
     /// The selected media's source path, if any.
-    fn selected_media_path(&self, ui: &PrismStudio) -> Option<String> {
+    pub(super) fn selected_media_path(&self, ui: &PrismStudio) -> Option<String> {
         let index = usize::try_from(ui.get_selected_media_index()).ok()?;
         let project = self.project.borrow();
         let asset = project.as_ref()?.media.values().nth(index)?;
@@ -228,14 +229,89 @@ impl NativeExportRuntime {
         }
     }
 
-    fn show_metadata(&self, ui: &PrismStudio, path: &str) {
+    pub(super) fn show_metadata(&self, ui: &PrismStudio, path: &str) {
         let size = std::fs::metadata(path).ok().map(|file| file.len());
         let cache = self.metadata.cache.borrow();
-        ui.set_metadata_rows(super::toolkit::list(metadata_rows(
-            path,
-            size,
-            cache.get(path),
-        )));
+        let mut rows = metadata_rows(path, size, cache.get(path));
+        let sidecar = super::xmp_sidecar::read_sidecar(Path::new(path));
+        if !sidecar.is_empty() {
+            rows.push(heading("XMP sidecar"));
+            rows.extend(sidecar.into_iter().map(|(key, value)| row(&key, value)));
+        }
+        if let Some(found) = self.insight(path) {
+            rows.push(heading("Media intelligence"));
+            let tags = found.tags().join(", ");
+            rows.push(row(
+                "Tags",
+                if tags.is_empty() {
+                    "None".to_owned()
+                } else {
+                    tags
+                },
+            ));
+            if found.transcribed {
+                let words = found.transcript.trim();
+                let shown = if words.is_empty() {
+                    "No speech heard".to_owned()
+                } else if words.chars().count() > 400 {
+                    format!("{}…", words.chars().take(400).collect::<String>())
+                } else {
+                    words.to_owned()
+                };
+                rows.push(row("Spoken words", shown));
+            }
+        }
+        ui.set_metadata_rows(super::toolkit::list(rows));
+    }
+
+    /// Your metadata sets, read from their file the first time.
+    pub(super) fn metadata_sets(&self) -> Vec<MetadataSet> {
+        let mut sets = self.metadata_sets.borrow_mut();
+        sets.get_or_insert_with(|| {
+            self.metadata_set_store
+                .borrow()
+                .as_deref()
+                .and_then(|store| metadata_sets::load(store).ok())
+                .unwrap_or_default()
+        })
+        .clone()
+    }
+
+    fn store_metadata_sets(&self, sets: Vec<MetadataSet>) -> Result<(), String> {
+        if let Some(store) = self.metadata_set_store.borrow().as_deref() {
+            metadata_sets::save(store, &sets).map_err(|error| error.to_string())?;
+        }
+        *self.metadata_sets.borrow_mut() = Some(sets);
+        Ok(())
+    }
+
+    /// Saves `set`, replacing one of the same name.
+    pub(super) fn save_metadata_set(&self, set: MetadataSet) -> Result<(), String> {
+        self.store_metadata_sets(metadata_sets::with_saved(self.metadata_sets(), set)?)
+    }
+
+    /// Deletes the set named `name`.
+    pub(super) fn delete_metadata_set(&self, name: &str) -> Result<(), String> {
+        self.store_metadata_sets(metadata_sets::without(self.metadata_sets(), name))
+    }
+
+    /// Writes the selected media's logging fields to its XMP sidecar.
+    pub(super) fn write_selected_sidecar(&self, ui: &PrismStudio) -> Result<PathBuf, String> {
+        let media_id = self.selected_media_id(ui)?;
+        let (path, log) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let asset = project.media.get(&media_id).ok_or("Media unavailable")?;
+            (
+                PathBuf::from(&asset.source_path),
+                project.media_log(media_id).cloned().unwrap_or_default(),
+            )
+        };
+        let label = log.label.map(super::marker_colors_ui::marker_color_label);
+        let written = super::xmp_sidecar::write_sidecar(&path, &log, label)
+            .map_err(|error| error.to_string())?;
+        self.show_metadata(ui, &path.to_string_lossy());
+        Ok(written)
     }
 }
 

@@ -197,6 +197,14 @@ impl SpeechActivity {
         Ok(Self::from_samples(&samples, rate))
     }
 
+    /// How many seconds have sound.
+    #[must_use]
+    pub fn active_seconds(&self) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let frames = self.frames.iter().filter(|&&frame| frame).count() as f64;
+        frames * FRAME_SECONDS
+    }
+
     /// The part of `start..end` (seconds) that has sound, padded slightly
     /// and kept inside `start..end`; `None` when it is all silence.
     #[must_use]

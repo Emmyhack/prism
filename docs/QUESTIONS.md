@@ -2396,3 +2396,97 @@ layers, find and replace, and spell check in the Properties panel:
   before the next, so a lower line's background box dimmed the bottom of
   the line above; every background is now drawn first. The title export
   golden frame changed by those few pixels.
+
+## Metadata sets
+
+Resolved 2026-12-14:
+
+- **Yours, in every project.** A metadata set is a name and a list of
+  Metadata panel fields, kept in `metadata-sets.json` beside the
+  recent-projects list (up to 20 sets of up to 64 fields). The built-in
+  All, Camera, XMP and Logging sets stay and their names cannot be reused.
+- **Fields by label.** A set names fields as the panel labels them: file
+  and stream details ("Codec", "Frame size"), the logging fields
+  (Description, Scene, Take, Notes, Label) and custom schema fields such as
+  `client:shot`. The Sets… editor offers the selected media's fields plus
+  every custom field in the project.
+- **A set only shows.** Choosing your own set lists its fields read-only, in
+  panel order with their section headings; logging fields are edited in the
+  Logging or All set.
+
+## Writing metadata to media
+
+Resolved 2026-12-14:
+
+- **Sidecars, never the media.** Prism does not rewrite media files. Write
+  XMP Sidecar saves the selected asset's applied logging fields as
+  `<name>.xmp` beside it, the sidecar Premiere, Bridge and Lightroom read.
+- **Standard properties first.** Description is `dc:description`, scene
+  `xmpDM:scene`, take `xmpDM:takeNumber` when it is a whole number (always
+  also `prism:take`, as typed), notes `xmpDM:logComment`, the label
+  `xmp:Label` (its colour name) and custom schema fields a bag in Prism's
+  `urn:prism-editor:xmp:1.0` namespace.
+- **Another app's sidecar is left alone.** Prism replaces only a sidecar it
+  wrote (one using its namespace), atomically; any other `.xmp` file there
+  is reported and kept.
+- **Read back for display.** The Metadata panel's XMP set lists the simple
+  properties of a sidecar it finds (up to 1 MB) under "XMP sidecar".
+  Importing sidecar values into the logging fields is not done.
+
+## Moving markers
+
+Resolved 2026-12-14:
+
+- **Drag a flag.** Dragging a sequence marker's flag along the timeline
+  ruler moves it to the frame under the pointer when it is let go; a violet
+  line shows where it will land, and the playhead follows the marker.
+- **Move to Playhead.** The Markers panel's Move to Playhead button, beside
+  Rename and Delete, moves the selected sequence marker to the playhead. A
+  clip marker moves on its source media to the source frame under the
+  playhead on the clip it was selected on; with the playhead off that clip
+  the move is refused, since the marker lives on the media, not the
+  sequence.
+- **One step, everything kept.** Each move is one undoable "Move marker"
+  step (`MarkerCommand::Move`). Name, comment, duration and colour stay
+  with the marker; sequence markers stay in time order.
+
+## Filtering markers
+
+Resolved 2026-12-14:
+
+- The Markers panel's search matches clip markers as well as sequence
+  markers, by name or comment.
+- Show lists all markers, sequence markers only or clip markers only, and
+  Colour lists only markers of one of the eight colours. Clear resets both.
+- The search and filters last while Studio runs and are not saved with the
+  project.
+
+## Media intelligence search
+
+Resolved 2026-12-14:
+
+- **On this computer only.** Analyse Media (media right-click menu or the
+  launcher) looks at the project's media with FFmpeg and, when a speech
+  model is chosen, whisper.cpp. Nothing is uploaded and no account is
+  needed, the same rule as transcription.
+- **What it finds.** For pictures, three frames (10%, 50% and 90% through)
+  reduced to 8 × 8 colour grids: the visual signature. From them come
+  "dark" or "bright", "colourful" or "monochrome", and the main colour (red,
+  orange, yellow, green, cyan, blue, purple or pink). For sound, the first
+  ten minutes: "sound" or "silent", and with a speech model the words said
+  and "speech".
+- **Search finds it.** The Project panel's search matches those words and
+  tags as well as names and logging fields, so "harbour" finds a clip where
+  someone says it and "blue" a clip that is mostly blue. The Metadata
+  panel's All set shows them under "Media intelligence".
+- **Find Similar Visuals** lists the media whose signatures are closest to
+  the selected media's (within 0.35 of the largest colour difference),
+  nearest first, until Show All.
+- **Kept beside Studio's settings.** Results are cached in
+  `media-insights.json` (up to 5,000 files) by path, size and change time;
+  a changed file is analysed again. Choosing a speech model later and
+  analysing again adds the words to files analysed without them. Analysis
+  runs in the background, one file at a time, and Analyse Media again
+  cancels it.
+- **Not done.** Recognising objects, faces or scenes by name would need a
+  vision model; Prism ships none, so those searches are not offered.

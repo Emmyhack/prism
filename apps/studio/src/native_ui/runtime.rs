@@ -27,6 +27,13 @@ pub(super) struct NativeExportRuntime {
     pub(super) queued_export:
         RefCell<Option<(Project, ExportPreset, prism_export::SequenceExportOptions)>>,
     pub(super) program_preview: PreviewWorker,
+    /// Where your metadata sets are kept, and the sets once read.
+    pub(super) metadata_set_store: RefCell<Option<PathBuf>>,
+    pub(super) metadata_sets: RefCell<Option<Vec<crate::metadata_sets::MetadataSet>>>,
+    pub(super) insights: RefCell<super::media_insight_ui::InsightState>,
+    pub(super) insight_store: RefCell<Option<PathBuf>>,
+    /// The open Trim mode session, if any.
+    pub(super) trim: RefCell<Option<super::trim_mode::TrimSession>>,
     pub(super) program_title_draft: RefCell<Option<super::program_titles::ProgramTitleDraft>>,
     pub(super) source_preview: PreviewWorker,
     pub(super) playhead: Cell<RationalTime>,
@@ -136,6 +143,7 @@ impl NativeExportRuntime {
             worker: RefCell::new(None),
             queued_export: RefCell::new(None),
             program_preview: PreviewWorker::new(),
+            trim: RefCell::new(None),
             program_title_draft: RefCell::new(None),
             source_preview: PreviewWorker::new(),
             playhead: Cell::new(RationalTime::ZERO),
@@ -183,6 +191,12 @@ impl NativeExportRuntime {
             preset_store: RefCell::new(outside_tests(None, || {
                 crate::saved_presets::default_store()
             })),
+            metadata_set_store: RefCell::new(outside_tests(None, || {
+                crate::metadata_sets::default_store()
+            })),
+            metadata_sets: RefCell::new(None),
+            insights: RefCell::default(),
+            insight_store: RefCell::new(outside_tests(None, crate::media_insights::default_store)),
             speller: RefCell::default(),
             source_lengths: RefCell::new(BTreeMap::new()),
             metadata: super::metadata::MetadataState::default(),
@@ -765,8 +779,12 @@ impl NativeExportRuntime {
                 self.seek_time(ui, target);
                 Ok(())
             }
-            command if command.starts_with("marker.color.") => {
-                self.marker_color_command(command, ui)
+            command if command.starts_with("marker.") => self.marker_command(command, ui),
+            "media.analyse" | "media.find_similar" | "media.clear_similar" => {
+                self.insight_command(command, ui)
+            }
+            command if command.starts_with("trim.") || command == "timeline.trim_mode" => {
+                self.trim_command(command, ui)
             }
             command if command.starts_with("text.") => self.text_command(command, ui),
             command if command.starts_with("workspace.") => self.workspace_command(command, ui),

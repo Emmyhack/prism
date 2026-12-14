@@ -1,6 +1,8 @@
 //! Desktop Prism Studio entry point.
 
 mod edit_shortcuts;
+mod media_insights;
+mod metadata_sets;
 // The runtime's submodules share their parent's imports with `use super::*`.
 // Tests may unwrap and panic; the normal build still denies both.
 #[allow(clippy::wildcard_imports)]

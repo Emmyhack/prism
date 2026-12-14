@@ -21,10 +21,12 @@ mod icons;
 mod import;
 mod keyboard;
 mod keyframe_graph;
+pub(in crate::native_ui) mod markers_panel;
 mod media_browser;
 mod media_grid;
 mod media_labels;
 mod menu_bar;
+mod metadata_panel;
 mod meters;
 mod mixer;
 #[cfg(test)]
@@ -41,6 +43,7 @@ mod program_path_mask;
 mod program_path_shapes;
 mod program_pen;
 mod program_titles;
+mod program_trim;
 mod program_view;
 mod project_bins;
 mod project_panel;
@@ -86,6 +89,7 @@ struct Studio {
     pen: std::cell::RefCell<Option<program_pen::Pen>>,
     stock: std::cell::RefCell<shared_media::CommonsState>,
     libraries: std::cell::RefCell<shared_media::LibrariesState>,
+    markers: std::cell::RefCell<markers_panel::MarkerFilter>,
 }
 
 impl Studio {
@@ -190,6 +194,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 pen: std::cell::RefCell::default(),
                 stock: std::cell::RefCell::default(),
                 libraries: std::cell::RefCell::default(),
+                markers: std::cell::RefCell::default(),
             }))
         }),
     )

@@ -48,6 +48,35 @@ pub(super) fn occurrences(project: &Project) -> Vec<(MarkerId, String, RationalT
     found
 }
 
+/// The source time under `playhead` on the clip where clip marker `id`
+/// appears at timeline time `at`; `None` when the playhead is off that clip.
+pub(super) fn source_time_under(
+    project: &Project,
+    id: MarkerId,
+    at: RationalTime,
+    playhead: RationalTime,
+) -> Option<RationalTime> {
+    let marker = project.source_marker(id)?;
+    let clip = project
+        .active_sequence()?
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|clip| {
+            clip.media_id == marker.media_id && timeline_time(clip, marker.time) == Some(at)
+        })?;
+    let end = clip.timeline_end().ok()?;
+    if playhead < clip.timeline_start || playhead >= end {
+        return None;
+    }
+    let offset = playhead
+        .checked_sub(clip.timeline_start)
+        .ok()?
+        .checked_mul_ratio(clip.speed, prism_project::NORMAL_SPEED)
+        .ok()?;
+    clip.source_start.checked_add(offset).ok()
+}
+
 /// The clip markers inside `clip`: where each sits (0 to 1 across the clip)
 /// and its colour.
 pub(super) fn clip_marker_flags(project: &Project, clip: &Clip) -> Vec<MarkerFlag> {

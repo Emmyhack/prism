@@ -307,6 +307,8 @@ pub enum Command {
     Audio(AudioCommand),
     /// Adds, renames or deletes a clip marker on source media.
     SourceMarker(SourceMarkerCommand),
+    /// Moves a sequence or clip marker.
+    Marker(MarkerCommand),
     /// Adds, updates, deletes or replaces captions.
     Caption(CaptionCommand),
     /// Lists a LUT file under `id` for LUT effects to use. A LUT no effect
@@ -1025,6 +1027,7 @@ impl CommandEngine {
             } => set_track_visible(project, sequence_id, track_id, visible),
             Command::Audio(command) => audio::apply(project, command),
             Command::SourceMarker(command) => source_markers::apply(project, command),
+            Command::Marker(command) => marker_moves::apply(project, command),
             Command::Caption(command) => captions::apply(project, command),
             Command::AddLut { id, source_path } => luts::add_lut(project, id, source_path),
             Command::RelinkLut { id, source_path } => luts::relink_lut(project, id, source_path),
@@ -1397,6 +1400,8 @@ mod linked_edit;
 mod links;
 mod luts;
 mod marker_colors;
+mod marker_moves;
+pub use marker_moves::MarkerCommand;
 mod media_bins;
 mod ripple;
 mod ripple_delete;

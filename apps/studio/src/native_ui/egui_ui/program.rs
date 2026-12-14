@@ -21,14 +21,18 @@ impl Studio {
             vec2(body.width(), 24.0),
         );
         let well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
-        let picture = self.program_picture(ui, well);
-        // While a path is drawn, the other mask controls stand aside.
-        let editable = picture.filter(|_| !self.pen_drawing());
-        self.program_mask_overlay(ui, well, editable);
-        self.program_path_overlay(ui, well, editable);
-        self.program_mask_track(ui, editable);
-        self.program_pen(ui, well, picture);
-        self.program_title_editor(ui, well);
+        if self.trim_active() {
+            self.program_trim(ui, well);
+        } else {
+            let picture = self.program_picture(ui, well);
+            // While a path is drawn, the other mask controls stand aside.
+            let editable = picture.filter(|_| !self.pen_drawing());
+            self.program_mask_overlay(ui, well, editable);
+            self.program_path_overlay(ui, well, editable);
+            self.program_mask_track(ui, editable);
+            self.program_pen(ui, well, picture);
+            self.program_title_editor(ui, well);
+        }
         let painter = ui.painter();
         painter.text(
             pos2(times.left() + 10.0, times.center().y),

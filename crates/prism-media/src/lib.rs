@@ -228,6 +228,7 @@ pub fn is_still_image(path: &Path) -> bool {
 
 mod catalog;
 mod h264;
+mod insight;
 mod probe;
 mod proxy;
 mod reverse;
@@ -240,6 +241,10 @@ pub use catalog::{
     decode_thumbnail_artifact, decode_waveform_artifact,
 };
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
+pub use insight::{
+    INSIGHT_VERSION, InsightRequest, MediaInsight, SIGNATURE_BYTES, analyse as analyse_media,
+    visual_distance, visual_tags,
+};
 pub use probe::{
     DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,
     MixAudioRequest, atempo_filter, fingerprint, fingerprint_with_control,

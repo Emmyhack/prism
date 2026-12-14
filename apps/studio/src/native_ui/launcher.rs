@@ -70,6 +70,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             clip || !ui.get_track_targets().is_empty(),
         ),
         (
+            "timeline.trim_mode",
+            "Trim Edit",
+            "Open or close Trim mode at the edit nearest the playhead",
+            "Shift T",
+            sequence,
+        ),
+        (
             "timeline.split",
             "Split selected clip",
             "Cut the selected clip at the playhead",
@@ -362,6 +369,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             "Cycle through clips that use the selected source",
             "",
             ui.get_selected_media_uses() > 0,
+        ),
+        (
+            "media.analyse",
+            "Analyse media",
+            "Find words, looks and sound in the project's media on this computer",
+            "",
+            ui.get_media_cards().row_count() > 0,
+        ),
+        (
+            "media.find_similar",
+            "Find similar visuals",
+            "List media that looks like the selected media",
+            "",
+            ui.get_selected_media_index() >= 0,
         ),
         (
             "media.relink_source",
