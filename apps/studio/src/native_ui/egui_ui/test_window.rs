@@ -32,6 +32,8 @@ impl TestWindow {
                 textures: Textures::default(),
                 probe: RefCell::default(),
                 pen: RefCell::default(),
+                stock: RefCell::default(),
+                libraries: RefCell::default(),
             },
             screen: RefCell::new(Offscreen::new(1440, 900, 1.0)?),
             size: Cell::new((1440, 900)),

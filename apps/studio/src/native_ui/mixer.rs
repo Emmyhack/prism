@@ -27,6 +27,82 @@ pub(super) enum FadeEdit {
     Resize(f32),
 }
 
+/// Track automation and submix routing edits for the Mixer.
+fn routing_command(
+    project: &Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    action: &str,
+    value: &str,
+) -> Result<(Command, &'static str), String> {
+    Ok(match action {
+        "clear-automation" => (
+            Command::Audio(AudioCommand::ClearTrackGainAutomation {
+                sequence_id,
+                track_id,
+            }),
+            "Clear Track Automation",
+        ),
+        "automation-mode" => {
+            let mode = match value.to_ascii_lowercase().as_str() {
+                "read" => prism_project::TrackAutomationMode::Read,
+                "touch" => prism_project::TrackAutomationMode::Touch,
+                "latch" => prism_project::TrackAutomationMode::Latch,
+                "write" => prism_project::TrackAutomationMode::Write,
+                _ => return Err("Choose Read, Touch, Latch or Write".to_owned()),
+            };
+            (
+                Command::Audio(AudioCommand::SetTrackAutomationMode {
+                    sequence_id,
+                    track_id,
+                    mode,
+                }),
+                "Track Automation Mode",
+            )
+        }
+        "submix-route" => {
+            let submix_id = if value == "0" {
+                None
+            } else {
+                Some(value.parse::<u8>().map_err(|_| "Invalid submix")?)
+            };
+            (
+                Command::Audio(AudioCommand::SetTrackSubmix {
+                    sequence_id,
+                    track_id,
+                    submix_id,
+                }),
+                "Route Track",
+            )
+        }
+        _ => {
+            let id = project
+                .track_submix(track_id)
+                .ok_or("Route this track to a submix first")?;
+            let mut bus = project
+                .audio()
+                .submixes
+                .get(&id)
+                .cloned()
+                .ok_or("Submix unavailable")?;
+            if action == "submix-gain" {
+                bus.gain = step_or_parse_gain(bus.gain, "gain", value)?;
+            } else {
+                bus.pan = parse_pan(value)?;
+            }
+            (
+                Command::Audio(AudioCommand::SetSubmixControls {
+                    sequence_id,
+                    submix_id: id,
+                    gain: bus.gain,
+                    pan: bus.pan,
+                }),
+                "Submix Controls",
+            )
+        }
+    })
+}
+
 fn track_effect_command(
     sequence_id: SequenceId,
     track_id: TrackId,
@@ -479,6 +555,95 @@ impl NativeExportRuntime {
         ui.clear_master_loudness_history();
     }
 
+    /// While playing, records a fader change as a gain keyframe on a track in
+    /// Touch, Latch or Write mode. Returns false in Read mode.
+    fn record_track_automation(
+        &self,
+        ui: &PrismStudio,
+        row: i32,
+        action: &str,
+        value: &str,
+    ) -> Result<bool, String> {
+        let (sequence_id, track_id, gain, interpolation) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = *project
+                .active_sequence_key()
+                .ok_or("Open a sequence first")?;
+            let tracks = audio_tracks(project);
+            let (_, track) = tracks
+                .get(usize::try_from(row).map_err(|error| error.to_string())?)
+                .ok_or("Audio track unavailable")?;
+            let mode = project.track_automation_mode(track.id);
+            if mode == prism_project::TrackAutomationMode::Read {
+                (sequence_id, track.id, None, None)
+            } else {
+                let current = project
+                    .track_gain_keyframes(track.id)
+                    .last()
+                    .map_or(project.track_audio(track.id).gain, |point| point.value);
+                let gain = step_or_parse_gain(current, action, value)?;
+                let interpolation = if mode == prism_project::TrackAutomationMode::Latch {
+                    prism_effects::KeyframeInterpolation::Hold
+                } else {
+                    prism_effects::KeyframeInterpolation::Linear
+                };
+                (sequence_id, track.id, Some(gain), Some(interpolation))
+            }
+        };
+        let (Some(gain), Some(interpolation)) = (gain, interpolation) else {
+            return Ok(false);
+        };
+        self.commit(
+            ui,
+            Command::Audio(AudioCommand::SetTrackGainKeyframe {
+                sequence_id,
+                track_id,
+                time: self.playhead.get(),
+                gain,
+                interpolation,
+            }),
+            "Record Track Automation",
+        )?;
+        Ok(true)
+    }
+
+    /// Creates the lowest free submix bus and routes the track at `row` to
+    /// it as one undoable edit.
+    fn create_submix_for_track(&self, ui: &PrismStudio, row: i32) -> Result<(), String> {
+        let (sequence_id, track_id, submix_id) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let sequence_id = *project
+                .active_sequence_key()
+                .ok_or("Open a sequence first")?;
+            let tracks = audio_tracks(project);
+            let track = tracks
+                .get(usize::try_from(row).map_err(|error| error.to_string())?)
+                .map(|(_, track)| track)
+                .ok_or("Audio track unavailable")?;
+            let submix_id = (1..=8)
+                .find(|id| !project.audio().submixes.contains_key(id))
+                .ok_or("All eight submix buses are in use")?;
+            (sequence_id, track.id, submix_id)
+        };
+        self.commit_commands(
+            ui,
+            vec![
+                Command::Audio(AudioCommand::CreateSubmix {
+                    sequence_id,
+                    submix_id,
+                }),
+                Command::Audio(AudioCommand::SetTrackSubmix {
+                    sequence_id,
+                    track_id,
+                    submix_id: Some(submix_id),
+                }),
+            ],
+            &format!("Create Submix {submix_id}"),
+        )
+    }
+
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
     pub(super) fn mixer_action(
         &self,
@@ -487,80 +652,15 @@ impl NativeExportRuntime {
         action: &str,
         value: &str,
     ) -> Result<(), String> {
-        if row >= 0 && matches!(action, "gain" | "gain-step") && ui.get_playing() {
-            let (sequence_id, track_id, gain, interpolation) = {
-                let project = self.project.borrow();
-                let project = project.as_ref().ok_or("Open a project first")?;
-                let sequence_id = *project
-                    .active_sequence_key()
-                    .ok_or("Open a sequence first")?;
-                let tracks = audio_tracks(project);
-                let (_, track) = tracks
-                    .get(usize::try_from(row).map_err(|error| error.to_string())?)
-                    .ok_or("Audio track unavailable")?;
-                let mode = project.track_automation_mode(track.id);
-                if mode == prism_project::TrackAutomationMode::Read {
-                    (sequence_id, track.id, None, None)
-                } else {
-                    let current = project
-                        .track_gain_keyframes(track.id)
-                        .last()
-                        .map_or(project.track_audio(track.id).gain, |point| point.value);
-                    let gain = step_or_parse_gain(current, action, value)?;
-                    let interpolation = if mode == prism_project::TrackAutomationMode::Latch {
-                        prism_effects::KeyframeInterpolation::Hold
-                    } else {
-                        prism_effects::KeyframeInterpolation::Linear
-                    };
-                    (sequence_id, track.id, Some(gain), Some(interpolation))
-                }
-            };
-            if let (Some(gain), Some(interpolation)) = (gain, interpolation) {
-                return self.commit(
-                    ui,
-                    Command::Audio(AudioCommand::SetTrackGainKeyframe {
-                        sequence_id,
-                        track_id,
-                        time: self.playhead.get(),
-                        gain,
-                        interpolation,
-                    }),
-                    "Record Track Automation",
-                );
-            }
+        if row >= 0
+            && matches!(action, "gain" | "gain-step")
+            && ui.get_playing()
+            && self.record_track_automation(ui, row, action, value)?
+        {
+            return Ok(());
         }
         if action == "submix-create" {
-            let (sequence_id, track_id, submix_id) = {
-                let project = self.project.borrow();
-                let project = project.as_ref().ok_or("Open a project first")?;
-                let sequence_id = *project
-                    .active_sequence_key()
-                    .ok_or("Open a sequence first")?;
-                let tracks = audio_tracks(project);
-                let track = tracks
-                    .get(usize::try_from(row).map_err(|error| error.to_string())?)
-                    .map(|(_, track)| track)
-                    .ok_or("Audio track unavailable")?;
-                let submix_id = (1..=8)
-                    .find(|id| !project.audio().submixes.contains_key(id))
-                    .ok_or("All eight submix buses are in use")?;
-                (sequence_id, track.id, submix_id)
-            };
-            return self.commit_commands(
-                ui,
-                vec![
-                    Command::Audio(AudioCommand::CreateSubmix {
-                        sequence_id,
-                        submix_id,
-                    }),
-                    Command::Audio(AudioCommand::SetTrackSubmix {
-                        sequence_id,
-                        track_id,
-                        submix_id: Some(submix_id),
-                    }),
-                ],
-                &format!("Create Submix {submix_id}"),
-            );
+            return self.create_submix_for_track(ui, row);
         }
         let (command, label) = {
             let project = self.project.borrow();
@@ -583,69 +683,9 @@ impl NativeExportRuntime {
                 let track_id = track.id;
                 let controls = project.track_audio(track_id);
                 match action {
-                    "clear-automation" => (
-                        Command::Audio(AudioCommand::ClearTrackGainAutomation {
-                            sequence_id,
-                            track_id,
-                        }),
-                        "Clear Track Automation",
-                    ),
-                    "automation-mode" => {
-                        let mode = match value.to_ascii_lowercase().as_str() {
-                            "read" => prism_project::TrackAutomationMode::Read,
-                            "touch" => prism_project::TrackAutomationMode::Touch,
-                            "latch" => prism_project::TrackAutomationMode::Latch,
-                            "write" => prism_project::TrackAutomationMode::Write,
-                            _ => return Err("Choose Read, Touch, Latch or Write".to_owned()),
-                        };
-                        (
-                            Command::Audio(AudioCommand::SetTrackAutomationMode {
-                                sequence_id,
-                                track_id,
-                                mode,
-                            }),
-                            "Track Automation Mode",
-                        )
-                    }
-                    "submix-route" => {
-                        let submix_id = if value == "0" {
-                            None
-                        } else {
-                            Some(value.parse::<u8>().map_err(|_| "Invalid submix")?)
-                        };
-                        (
-                            Command::Audio(AudioCommand::SetTrackSubmix {
-                                sequence_id,
-                                track_id,
-                                submix_id,
-                            }),
-                            "Route Track",
-                        )
-                    }
-                    "submix-gain" | "submix-pan" => {
-                        let id = project
-                            .track_submix(track_id)
-                            .ok_or("Route this track to a submix first")?;
-                        let mut bus = project
-                            .audio()
-                            .submixes
-                            .get(&id)
-                            .cloned()
-                            .ok_or("Submix unavailable")?;
-                        if action == "submix-gain" {
-                            bus.gain = step_or_parse_gain(bus.gain, "gain", value)?;
-                        } else {
-                            bus.pan = parse_pan(value)?;
-                        }
-                        (
-                            Command::Audio(AudioCommand::SetSubmixControls {
-                                sequence_id,
-                                submix_id: id,
-                                gain: bus.gain,
-                                pan: bus.pan,
-                            }),
-                            "Submix Controls",
-                        )
+                    "clear-automation" | "automation-mode" | "submix-route" | "submix-gain"
+                    | "submix-pan" => {
+                        routing_command(project, sequence_id, track_id, action, value)?
                     }
                     "mute" => (
                         Command::SetTrackMuted {

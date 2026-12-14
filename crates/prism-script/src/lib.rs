@@ -496,6 +496,8 @@ pub use title_dtos::{
 #[cfg(test)]
 mod clip_look_tests;
 #[cfg(test)]
+mod engine_round_trip_tests;
+#[cfg(test)]
 mod marker_tests;
 #[cfg(test)]
 mod tests;

@@ -84,51 +84,13 @@ impl Studio {
             Color32::WHITE,
         );
         if self.ui.get_show_safe_guides() {
-            let guide = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xbc, 0xb6, 0xd4, 0x80));
-            for margin in [0.05, 0.1] {
-                let inset = Rect::from_min_max(
-                    pos2(
-                        shown.left() + shown.width() * margin,
-                        shown.top() + shown.height() * margin,
-                    ),
-                    pos2(
-                        shown.right() - shown.width() * margin,
-                        shown.bottom() - shown.height() * margin,
-                    ),
-                );
-                ui.painter().with_clip_rect(bounds).rect_stroke(
-                    inset,
-                    0.0,
-                    guide,
-                    StrokeKind::Inside,
-                );
-            }
+            safe_guides(ui, bounds, shown);
         }
         let menu_rect =
             Rect::from_min_size(bounds.right_top() + vec2(-56.0, 5.0), vec2(50.0, 22.0));
         let quality_rect =
             Rect::from_min_size(bounds.right_top() + vec2(-112.0, 5.0), vec2(50.0, 22.0));
-        let resolution = self.ui.get_source_playback_resolution();
-        ui.scope_builder(egui::UiBuilder::new().max_rect(quality_rect), |ui| {
-            let label = super::super::playback_resolution::PlaybackResolution::CHOICES
-                .into_iter()
-                .find(|(value, _, _)| *value == resolution)
-                .map_or("Full", |(_, label, _)| label);
-            egui::ComboBox::from_id_salt("source-playback-resolution")
-                .width(quality_rect.width())
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    for (value, label, command) in
-                        super::super::playback_resolution::PlaybackResolution::CHOICES
-                    {
-                        if ui.selectable_label(value == resolution, label).clicked() {
-                            self.ui.invoke_command_invoked(
-                                command.replace("playback.", "source.playback.").into(),
-                            );
-                        }
-                    }
-                });
-        });
+        self.source_quality_menu(ui, quality_rect);
         ui.scope_builder(egui::UiBuilder::new().max_rect(menu_rect), |ui| {
             let label = LEVELS
                 .iter()
@@ -153,5 +115,41 @@ impl Studio {
         });
         view.write(ui);
         true
+    }
+
+    /// The Source monitor's playback resolution menu.
+    fn source_quality_menu(&self, ui: &mut Ui, quality_rect: Rect) {
+        let resolution = self.ui.get_source_playback_resolution();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(quality_rect), |ui| {
+            let label = super::super::playback_resolution::PlaybackResolution::CHOICES
+                .into_iter()
+                .find(|(value, _, _)| *value == resolution)
+                .map_or("Full", |(_, label, _)| label);
+            egui::ComboBox::from_id_salt("source-playback-resolution")
+                .width(quality_rect.width())
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    for (value, label, command) in
+                        super::super::playback_resolution::PlaybackResolution::CHOICES
+                    {
+                        if ui.selectable_label(value == resolution, label).clicked() {
+                            self.ui.invoke_command_invoked(
+                                command.replace("playback.", "source.playback.").into(),
+                            );
+                        }
+                    }
+                });
+        });
+    }
+}
+
+/// Action- and title-safe margins (5% and 10%) over the shown picture.
+fn safe_guides(ui: &Ui, bounds: Rect, shown: Rect) {
+    let guide = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xbc, 0xb6, 0xd4, 0x80));
+    for margin in [0.05, 0.1] {
+        let inset = shown.shrink2(shown.size() * margin);
+        ui.painter()
+            .with_clip_rect(bounds)
+            .rect_stroke(inset, 0.0, guide, StrokeKind::Inside);
     }
 }

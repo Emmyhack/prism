@@ -192,7 +192,7 @@ pub(super) struct PreviewWorker {
     pub(super) generation: Cell<u64>,
     pub(super) busy: Cell<bool>,
     pub(super) requested_at: Cell<Option<Instant>>,
-    last_decode_elapsed: Cell<Option<Duration>>,
+    pub(super) last_decode_elapsed: Cell<Option<Duration>>,
     pub(super) stream_control: StreamControl,
 }
 

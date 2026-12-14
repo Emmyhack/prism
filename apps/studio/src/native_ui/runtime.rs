@@ -1246,6 +1246,17 @@ impl NativeExportRuntime {
         }
     }
 
+    /// Scrolls the timeline when the playhead at `ratio` of the sequence has
+    /// left the visible span.
+    fn keep_playhead_visible(&self, ui: &PrismStudio, ratio: f32) {
+        let span = 1.0 / ui.get_timeline_zoom().clamp(1.0, 8.0);
+        let offset = ui.get_timeline_offset();
+        if ratio < offset || ratio > offset + span {
+            ui.set_timeline_offset((ratio - span * 0.15).clamp(0.0, 1.0 - span));
+            self.update_ruler(ui);
+        }
+    }
+
     pub(super) fn seek_time(&self, ui: &PrismStudio, time: RationalTime) {
         let project = self.project.borrow();
         let sequence = project.as_ref().and_then(|p| p.active_sequence());
@@ -1262,12 +1273,7 @@ impl NativeExportRuntime {
             0.0
         };
         ui.set_playhead_ratio(ratio);
-        let span = 1.0 / ui.get_timeline_zoom().clamp(1.0, 8.0);
-        let offset = ui.get_timeline_offset();
-        if ratio < offset || ratio > offset + span {
-            ui.set_timeline_offset((ratio - span * 0.15).clamp(0.0, 1.0 - span));
-            self.update_ruler(ui);
-        }
+        self.keep_playhead_visible(ui, ratio);
         let resolution = if self.playing.get() {
             ui.get_playback_resolution()
         } else {

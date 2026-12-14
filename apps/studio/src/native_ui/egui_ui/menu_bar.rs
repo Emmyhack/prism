@@ -89,6 +89,14 @@ const MARKER_COLOURS: [&str; 8] = [
     "marker.color.7",
 ];
 
+/// How a Window menu panel entry is shown: an inspector tab (`P`), a
+/// browser tab (`B`) or the Scopes toggle.
+enum Shows {
+    P(&'static str),
+    B(&'static str),
+    Scopes,
+}
+
 impl Studio {
     fn file_menu(&self) -> Vec<Entry> {
         let project = self.ui.get_has_project();
@@ -563,97 +571,39 @@ impl Studio {
             ));
         }
         entries.push(S);
-        // Panels: (label, shown when, how to show it).
-        let panels: [(&str, bool, Act); 23] = [
-            (
-                "Project",
-                browser.as_str() == "Media",
-                Act::Browser("Media"),
-            ),
-            (
-                "Effect Controls",
-                panel("Properties"),
-                Act::Panel("Properties"),
-            ),
-            (
-                "Properties",
-                panel("Selection Properties"),
-                Act::Panel("Selection Properties"),
-            ),
-            ("Audio Track Mixer", panel("Mixer"), Act::Panel("Mixer")),
-            (
-                "Audio Clip Mixer",
-                panel("Clip Mixer"),
-                Act::Panel("Clip Mixer"),
-            ),
-            (
-                "Effects",
-                browser.as_str() == "Effects",
-                Act::Browser("Effects"),
-            ),
-            ("Colour", panel("Colour"), Act::Panel("Colour")),
-            ("Scopes", panel("Scopes"), Act::Scopes),
-            ("Sound", panel("Sound"), Act::Panel("Sound")),
-            ("Timecode", panel("Timecode"), Act::Panel("Timecode")),
-            (
-                "Reference Monitor",
-                panel("Reference"),
-                Act::Panel("Reference"),
-            ),
-            (
-                "Markers",
-                browser.as_str() == "Markers",
-                Act::Browser("Markers"),
-            ),
-            (
-                "Metadata",
-                browser.as_str() == "Metadata",
-                Act::Browser("Metadata"),
-            ),
-            ("Text", browser.as_str() == "Text", Act::Browser("Text")),
-            (
-                "Media Browser",
-                browser.as_str() == "Media Browser",
-                Act::Browser("Media Browser"),
-            ),
-            (
-                "Graphics",
-                browser.as_str() == "Graphics",
-                Act::Browser("Graphics"),
-            ),
-            ("Info", browser.as_str() == "Info", Act::Browser("Info")),
-            (
-                "History",
-                browser.as_str() == "History",
-                Act::Browser("History"),
-            ),
-            (
-                "Events",
-                browser.as_str() == "Events",
-                Act::Browser("Events"),
-            ),
-            (
-                "Sequence Index",
-                browser.as_str() == "Sequence Index",
-                Act::Browser("Sequence Index"),
-            ),
-            (
-                "Prism Stock",
-                browser.as_str() == "Prism Stock",
-                Act::Browser("Prism Stock"),
-            ),
-            (
-                "Libraries",
-                browser.as_str() == "Libraries",
-                Act::Browser("Libraries"),
-            ),
-            ("Progress", browser.as_str() == "Jobs", Act::Browser("Jobs")),
+        let panels: [(&str, Shows); 23] = [
+            ("Project", Shows::B("Media")),
+            ("Effect Controls", Shows::P("Properties")),
+            ("Properties", Shows::P("Selection Properties")),
+            ("Audio Track Mixer", Shows::P("Mixer")),
+            ("Audio Clip Mixer", Shows::P("Clip Mixer")),
+            ("Effects", Shows::B("Effects")),
+            ("Colour", Shows::P("Colour")),
+            ("Scopes", Shows::Scopes),
+            ("Sound", Shows::P("Sound")),
+            ("Timecode", Shows::P("Timecode")),
+            ("Reference Monitor", Shows::P("Reference")),
+            ("Markers", Shows::B("Markers")),
+            ("Metadata", Shows::B("Metadata")),
+            ("Text", Shows::B("Text")),
+            ("Media Browser", Shows::B("Media Browser")),
+            ("Graphics", Shows::B("Graphics")),
+            ("Info", Shows::B("Info")),
+            ("History", Shows::B("History")),
+            ("Events", Shows::B("Events")),
+            ("Sequence Index", Shows::B("Sequence Index")),
+            ("Prism Stock", Shows::B("Prism Stock")),
+            ("Libraries", Shows::B("Libraries")),
+            ("Progress", Shows::B("Jobs")),
         ];
-        entries.extend(
-            panels
-                .into_iter()
-                .map(|(label, shown, act)| check(label, shown, true, act)),
-        );
+        entries.extend(panels.into_iter().map(|(label, shows)| {
+            let (shown, act) = match shows {
+                Shows::P(tab) => (panel(tab), Act::Panel(tab)),
+                Shows::B(tab) => (browser.as_str() == tab, Act::Browser(tab)),
+                Shows::Scopes => (panel("Scopes"), Act::Scopes),
+            };
+            check(label, shown, true, act)
+        }));
         entries
     }
 

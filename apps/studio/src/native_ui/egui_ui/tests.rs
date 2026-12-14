@@ -25,6 +25,8 @@ pub(super) fn studio() -> TestResult<Studio> {
         textures: super::textures::Textures::default(),
         probe: RefCell::default(),
         pen: RefCell::default(),
+        stock: RefCell::default(),
+        libraries: RefCell::default(),
     })
 }
 
@@ -911,7 +913,7 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
 
     click(&mut screen, &studio, 160.0, 394.0)?;
     assert_eq!(studio.ui.get_browser_tab().as_str(), "Markers");
-    click(&mut screen, &studio, 150.0, 445.0)?;
+    click(&mut screen, &studio, 150.0, 475.0)?;
     assert_eq!(seeks.borrow().as_slice(), [0.25]);
     assert_eq!(studio.ui.get_selected_marker_index(), 0);
 
@@ -1113,7 +1115,7 @@ fn the_timeline_selects_moves_and_drops_with_real_pointer_gestures() -> TestResu
     click(&mut screen, &studio, 1200.0, 475.0)?;
     let seek = seeks.borrow().last().copied().unwrap_or(-1.0);
     assert!((seek - (1200.0 - 559.4) / 824.6).abs() < 0.01, "{seek}");
-    click(&mut screen, &studio, 396.0, 580.0)?;
+    click(&mut screen, &studio, 396.0, 553.0)?;
     assert_eq!(studio.ui.get_active_tool().as_str(), "C");
 
     // A1's mute toggle.

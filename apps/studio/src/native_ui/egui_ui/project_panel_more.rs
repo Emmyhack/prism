@@ -754,7 +754,7 @@ impl Studio {
         controls.horizontal(|ui| {
             for label in ["All", "Camera", "XMP", "Logging"] {
                 if ui.selectable_label(selected_set == label, label).clicked() {
-                    selected_set = label.to_owned();
+                    label.clone_into(&mut selected_set);
                 }
             }
         });
@@ -867,49 +867,7 @@ impl Studio {
                 ui.add(edit.desired_width(ui.available_width()))
                     .labelled_by(label_id);
             }
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new("Project custom schema").font(theme::bold(11.0)));
-            ui.small("Fields created on one asset are available on every asset in this project.");
-            let keys = draft
-                .edited
-                .custom_fields
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>();
-            for key in keys {
-                ui.horizontal(|ui| {
-                    ui.label(&key);
-                    if let Some(value) = draft.edited.custom_fields.get_mut(&key) {
-                        ui.text_edit_singleline(value);
-                    }
-                    if ui
-                        .small_button("×")
-                        .on_hover_text("Remove metadata field")
-                        .clicked()
-                    {
-                        draft.edited.custom_fields.remove(&key);
-                    }
-                });
-            }
-            let key_id = ui.id().with("custom-metadata-key");
-            let mut new_key = ui
-                .data(|data| data.get_temp::<String>(key_id))
-                .unwrap_or_default();
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut new_key)
-                        .hint_text("Schema field, for example client:shot"),
-                );
-                if ui.small_button("Add field").clicked() && !new_key.trim().is_empty() {
-                    draft
-                        .edited
-                        .custom_fields
-                        .entry(new_key.trim().to_owned())
-                        .or_default();
-                    new_key.clear();
-                }
-            });
-            ui.data_mut(|data| data.insert_temp(key_id, new_key));
+            custom_schema_fields(ui, &mut draft.edited.custom_fields);
             let dirty = draft.edited != draft.saved;
             ui.horizontal(|ui| {
                 if Action::new("Apply")
@@ -1104,4 +1062,43 @@ impl Studio {
             }
         });
     }
+}
+
+/// The project's custom schema fields for one asset: edit or remove each
+/// value, and add a field that every asset in the project then offers.
+fn custom_schema_fields(ui: &mut Ui, fields: &mut std::collections::BTreeMap<String, String>) {
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new("Project custom schema").font(theme::bold(11.0)));
+    ui.small("Fields created on one asset are available on every asset in this project.");
+    let keys = fields.keys().cloned().collect::<Vec<_>>();
+    for key in keys {
+        ui.horizontal(|ui| {
+            ui.label(&key);
+            if let Some(value) = fields.get_mut(&key) {
+                ui.text_edit_singleline(value);
+            }
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove metadata field")
+                .clicked()
+            {
+                fields.remove(&key);
+            }
+        });
+    }
+    let key_id = ui.id().with("custom-metadata-key");
+    let mut new_key = ui
+        .data(|data| data.get_temp::<String>(key_id))
+        .unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut new_key)
+                .hint_text("Schema field, for example client:shot"),
+        );
+        if ui.small_button("Add field").clicked() && !new_key.trim().is_empty() {
+            fields.entry(new_key.trim().to_owned()).or_default();
+            new_key.clear();
+        }
+    });
+    ui.data_mut(|data| data.insert_temp(key_id, new_key));
 }
