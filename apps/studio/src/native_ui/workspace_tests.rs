@@ -1297,6 +1297,52 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
         ui.get_media_cards().row_data(0).map(|card| card.index),
         Some(0)
     );
+    // Labels sort in palette order with unlabelled media last, and search
+    // matches a label's name.
+    // Beta is the imported file (index 0), labelled through the undoable
+    // media log command; Gamma is a stand-in card labelled directly.
+    let beta = saved_cards[0]
+        .asset_id
+        .ok_or("imported media has no asset ID")?;
+    let beta_log = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.media_log(beta).cloned())
+        .unwrap_or_default();
+    runtime.commit(
+        &ui,
+        prism_commands::Command::SetMediaLog {
+            id: beta,
+            log: prism_project::MediaLog {
+                label: Some(prism_project::MarkerColor::Rose),
+                ..beta_log
+            },
+        },
+        "Label media",
+    )?;
+    for card in runtime.cards.borrow_mut().iter_mut() {
+        if card.name.as_str() == "Gamma" {
+            card.log.label = Some(prism_project::MarkerColor::Red);
+        }
+    }
+    ui.set_search("".into());
+    ui.set_media_sort(3);
+    runtime.filter_cards(&ui);
+    let order = (0..3)
+        .filter_map(|row| ui.get_media_cards().row_data(row).map(|card| card.index))
+        .collect::<Vec<_>>();
+    assert_eq!(order, [3, 0, 8], "Red, Rose, then unlabelled Alpha");
+    ui.set_search("ROSE".into());
+    runtime.filter_cards(&ui);
+    assert_eq!(ui.get_media_cards().row_count(), 1);
+    assert_eq!(
+        ui.get_media_cards().row_data(0).map(|card| card.index),
+        Some(0)
+    );
+    ui.set_media_sort(0);
+    runtime.apply_history(&ui, false)?;
+    runtime.redo.borrow_mut().clear();
     *runtime.cards.borrow_mut() = saved_cards;
     std::fs::write(path.with_extension("workspace.json"), br#"{"version":999}"#)?;
     runtime.restore_view(&ui);

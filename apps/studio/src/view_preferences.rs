@@ -208,7 +208,7 @@ impl ViewPreferences {
                 .open_sequence
                 .as_deref()
                 .is_some_and(|id| !is_canonical_uuid(id))
-            || !(0..=2).contains(&self.media_sort)
+            || !(0..=3).contains(&self.media_sort)
             || !(0..=3).contains(&self.media_filter)
             || !(0..=3).contains(&self.scope_mode)
             || !(0..=3).contains(&self.export_loudness)
@@ -391,7 +391,7 @@ mod tests {
         );
         assert!(
             ViewPreferences {
-                media_sort: 3,
+                media_sort: 4,
                 ..Default::default()
             }
             .validate()

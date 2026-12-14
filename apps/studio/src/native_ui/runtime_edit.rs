@@ -962,12 +962,7 @@ impl NativeExportRuntime {
                 _ => true,
             })
             .collect::<Vec<_>>();
-        if ui.get_media_sort() != 0 {
-            cards.sort_by_cached_key(|item| (item.name.to_lowercase(), item.index));
-            if ui.get_media_sort() == 2 {
-                cards.reverse();
-            }
-        }
+        sort_media_cards(&mut cards, ui.get_media_sort());
         ui.set_media_cards(super::toolkit::list(cards));
     }
 
@@ -1268,6 +1263,30 @@ pub(super) fn fit_dissolve(
     Err("The clips are too short for a dissolve".to_owned())
 }
 
+/// Orders the Project panel's cards: 0 keeps project order, 1 and 2 sort by
+/// name ascending and descending, 3 sorts by label in palette order with
+/// unlabelled media last.
+fn sort_media_cards(cards: &mut [MediaCard], sort: i32) {
+    match sort {
+        0 => {}
+        // By label in palette order, unlabelled last, then by name.
+        3 => cards.sort_by_cached_key(|item| {
+            (
+                item.log.label.is_none(),
+                item.log.label,
+                item.name.to_lowercase(),
+                item.index,
+            )
+        }),
+        sort => {
+            cards.sort_by_cached_key(|item| (item.name.to_lowercase(), item.index));
+            if sort == 2 {
+                cards.reverse();
+            }
+        }
+    }
+}
+
 fn media_matches_query(item: &MediaCard, query: &str) -> bool {
     query.is_empty()
         || item.name.to_lowercase().contains(query)
@@ -1281,5 +1300,10 @@ fn media_matches_query(item: &MediaCard, query: &str) -> bool {
         .any(|value| value.to_lowercase().contains(query))
         || item.log.custom_fields.iter().any(|(key, value)| {
             key.to_lowercase().contains(query) || value.to_lowercase().contains(query)
+        })
+        || item.log.label.is_some_and(|color| {
+            super::marker_colors_ui::marker_color_label(color)
+                .to_lowercase()
+                .contains(query)
         })
 }

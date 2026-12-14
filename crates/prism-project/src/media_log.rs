@@ -17,6 +17,8 @@ pub struct MediaLog {
     pub notes: String,
     /// User-defined metadata fields, keyed by schema field name.
     pub custom_fields: BTreeMap<String, String>,
+    /// Colour label shown beside the asset in the Project panel, if any.
+    pub label: Option<crate::MarkerColor>,
 }
 
 impl Project {

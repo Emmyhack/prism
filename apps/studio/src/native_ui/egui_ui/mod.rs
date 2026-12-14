@@ -23,6 +23,7 @@ mod keyboard;
 mod keyframe_graph;
 mod media_browser;
 mod media_grid;
+mod media_labels;
 mod menu_bar;
 mod meters;
 mod mixer;
