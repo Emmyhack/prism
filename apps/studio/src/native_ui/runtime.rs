@@ -27,6 +27,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) queued_export:
         RefCell<Option<(Project, ExportPreset, prism_export::SequenceExportOptions)>>,
     pub(super) program_preview: PreviewWorker,
+    /// The open Trim mode session, if any.
+    pub(super) trim: RefCell<Option<super::trim_mode::TrimSession>>,
     pub(super) program_title_draft: RefCell<Option<super::program_titles::ProgramTitleDraft>>,
     pub(super) source_preview: PreviewWorker,
     pub(super) playhead: Cell<RationalTime>,
@@ -136,6 +138,7 @@ impl NativeExportRuntime {
             worker: RefCell::new(None),
             queued_export: RefCell::new(None),
             program_preview: PreviewWorker::new(),
+            trim: RefCell::new(None),
             program_title_draft: RefCell::new(None),
             source_preview: PreviewWorker::new(),
             playhead: Cell::new(RationalTime::ZERO),
@@ -767,6 +770,9 @@ impl NativeExportRuntime {
             }
             command if command.starts_with("marker.color.") => {
                 self.marker_color_command(command, ui)
+            }
+            command if command.starts_with("trim.") || command == "timeline.trim_mode" => {
+                self.trim_command(command, ui)
             }
             command if command.starts_with("text.") => self.text_command(command, ui),
             command if command.starts_with("workspace.") => self.workspace_command(command, ui),

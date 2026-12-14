@@ -41,6 +41,7 @@ mod program_path_mask;
 mod program_path_shapes;
 mod program_pen;
 mod program_titles;
+mod program_trim;
 mod program_view;
 mod project_bins;
 mod project_panel;

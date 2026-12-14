@@ -1417,6 +1417,7 @@ mod source_playback;
 mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
+mod trim_mode;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
 use preview::{
@@ -1483,6 +1484,8 @@ mod tests;
 mod text_panel_tests;
 #[cfg(test)]
 mod transcription_ui_tests;
+#[cfg(test)]
+mod trim_mode_tests;
 #[cfg(test)]
 mod visual_pipeline_tests;
 #[cfg(test)]
