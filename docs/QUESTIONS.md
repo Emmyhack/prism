@@ -2432,3 +2432,31 @@ Resolved 2026-12-14:
 - **Read back for display.** The Metadata panel's XMP set lists the simple
   properties of a sidecar it finds (up to 1 MB) under "XMP sidecar".
   Importing sidecar values into the logging fields is not done.
+
+## Moving markers
+
+Resolved 2026-12-14:
+
+- **Drag a flag.** Dragging a sequence marker's flag along the timeline
+  ruler moves it to the frame under the pointer when it is let go; a violet
+  line shows where it will land, and the playhead follows the marker.
+- **Move to Playhead.** The Markers panel's Move to Playhead button, beside
+  Rename and Delete, moves the selected sequence marker to the playhead. A
+  clip marker moves on its source media to the source frame under the
+  playhead on the clip it was selected on; with the playhead off that clip
+  the move is refused, since the marker lives on the media, not the
+  sequence.
+- **One step, everything kept.** Each move is one undoable "Move marker"
+  step (`MarkerCommand::Move`). Name, comment, duration and colour stay
+  with the marker; sequence markers stay in time order.
+
+## Filtering markers
+
+Resolved 2026-12-14:
+
+- The Markers panel's search matches clip markers as well as sequence
+  markers, by name or comment.
+- Show lists all markers, sequence markers only or clip markers only, and
+  Colour lists only markers of one of the eight colours. Clear resets both.
+- The search and filters last while Studio runs and are not saved with the
+  project.

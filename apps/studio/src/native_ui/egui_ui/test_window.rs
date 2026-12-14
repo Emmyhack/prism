@@ -34,6 +34,7 @@ impl TestWindow {
                 pen: RefCell::default(),
                 stock: RefCell::default(),
                 libraries: RefCell::default(),
+                markers: RefCell::default(),
             },
             screen: RefCell::new(Offscreen::new(1440, 900, 1.0)?),
             size: Cell::new((1440, 900)),
@@ -66,6 +67,11 @@ impl TestWindow {
         let image = self.frame(Vec::new())?;
         snapshot(&image, &format!("{name}-{}", self.size.get().0));
         Ok(image)
+    }
+
+    /// Sets the Markers panel's search and filters.
+    pub(in crate::native_ui) fn filter_markers(&self, filter: super::markers_panel::MarkerFilter) {
+        *self.studio.markers.borrow_mut() = filter;
     }
 
     /// Where the last frame put the panels.

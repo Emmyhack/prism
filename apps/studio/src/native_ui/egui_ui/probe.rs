@@ -125,6 +125,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) timeline_source_edits: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) sequence_in_handle: Option<Rect>,
+    /// The Markers panel's listed rows: (clip marker, index in its list).
+    #[cfg(test)]
+    pub(in crate::native_ui) marker_rows: Vec<(bool, i32)>,
+    /// The ruler flag of the first sequence marker.
+    #[cfg(test)]
+    pub(in crate::native_ui) first_marker_flag: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) empty_fade_in_handle: Option<Rect>,
     /// Each timeline clip, by its index in `timeline-clips`.
