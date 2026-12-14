@@ -279,6 +279,12 @@ impl Studio {
                 self.ui.get_selected_clip_index() >= 0 || !self.ui.get_track_targets().is_empty(),
                 C("timeline.add_edit"),
             ),
+            keyed(
+                "Trim Edit",
+                "Shift T",
+                self.ui.get_clip_count() > 1,
+                C("timeline.trim_mode"),
+            ),
             item("Lift", marked, C("sequence.lift")),
             item("Extract", marked, C("sequence.extract")),
             keyed(

@@ -61,6 +61,9 @@ impl Studio {
             self.ui.set_speed_dialog_open(false);
             self.ui.set_paste_attributes_open(false);
             self.ui.set_workspace_save_open(false);
+            if self.trim_active() {
+                self.ui.invoke_command_invoked("trim.exit".into());
+            }
             return true;
         }
         if self.ui.get_paste_attributes_open() {

@@ -70,6 +70,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             clip || !ui.get_track_targets().is_empty(),
         ),
         (
+            "timeline.trim_mode",
+            "Trim Edit",
+            "Open or close Trim mode at the edit nearest the playhead",
+            "Shift T",
+            sequence,
+        ),
+        (
             "timeline.split",
             "Split selected clip",
             "Cut the selected clip at the playhead",

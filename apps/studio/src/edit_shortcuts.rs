@@ -37,6 +37,46 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
     use Target::{Command as C, Tool as T};
     let mut rows = vec![
         binding(
+            "t",
+            false,
+            true,
+            "Trim Edit",
+            C("timeline.trim_mode"),
+            "Open Trim mode at the edit nearest the playhead",
+        ),
+        binding(
+            "Left",
+            true,
+            false,
+            "Trim backward",
+            C("trim.backward"),
+            "In Trim mode, trim the chosen side one frame earlier",
+        ),
+        binding(
+            "Right",
+            true,
+            false,
+            "Trim forward",
+            C("trim.forward"),
+            "In Trim mode, trim the chosen side one frame later",
+        ),
+        binding(
+            "Left",
+            true,
+            true,
+            "Trim backward many",
+            C("trim.backward_many"),
+            "In Trim mode, trim the chosen side five frames earlier",
+        ),
+        binding(
+            "Right",
+            true,
+            true,
+            "Trim forward many",
+            C("trim.forward_many"),
+            "In Trim mode, trim the chosen side five frames later",
+        ),
+        binding(
             "v",
             false,
             false,

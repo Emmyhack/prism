@@ -833,6 +833,7 @@ pub(super) fn exercise(
     super::marquee_tests::exercise(ui, runtime, window)?;
     super::paste_attributes_tests::exercise(ui, runtime, window)?;
     super::sync_lock_tests::exercise(ui, runtime, window)?;
+    super::trim_mode_tests::exercise(ui, runtime, window)?;
     super::clip_markers_tests::exercise(ui, runtime, window)?;
     super::frame_hold_tests::exercise(ui, runtime)?;
     super::blend_ui_tests::exercise(ui, runtime)?;
