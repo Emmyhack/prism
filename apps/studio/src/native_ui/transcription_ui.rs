@@ -116,7 +116,7 @@ pub(super) fn saved_model(store: Option<&Path>) -> Option<PathBuf> {
 /// The `whisper-cli` executable: `PRISM_WHISPER`, one packaged with Prism,
 /// or a usual install location (apps opened from the Finder don't see the
 /// shell's `PATH`).
-fn whisper_executable() -> PathBuf {
+pub(super) fn whisper_executable() -> PathBuf {
     let found = media_tool("whisper-cli");
     if found.is_absolute() {
         return found;

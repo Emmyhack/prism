@@ -167,7 +167,7 @@ pub(super) fn metadata_rows(
 
 impl NativeExportRuntime {
     /// The selected media's source path, if any.
-    fn selected_media_path(&self, ui: &PrismStudio) -> Option<String> {
+    pub(super) fn selected_media_path(&self, ui: &PrismStudio) -> Option<String> {
         let index = usize::try_from(ui.get_selected_media_index()).ok()?;
         let project = self.project.borrow();
         let asset = project.as_ref()?.media.values().nth(index)?;
@@ -237,6 +237,29 @@ impl NativeExportRuntime {
         if !sidecar.is_empty() {
             rows.push(heading("XMP sidecar"));
             rows.extend(sidecar.into_iter().map(|(key, value)| row(&key, value)));
+        }
+        if let Some(found) = self.insight(path) {
+            rows.push(heading("Media intelligence"));
+            let tags = found.tags().join(", ");
+            rows.push(row(
+                "Tags",
+                if tags.is_empty() {
+                    "None".to_owned()
+                } else {
+                    tags
+                },
+            ));
+            if found.transcribed {
+                let words = found.transcript.trim();
+                let shown = if words.is_empty() {
+                    "No speech heard".to_owned()
+                } else if words.chars().count() > 400 {
+                    format!("{}…", words.chars().take(400).collect::<String>())
+                } else {
+                    words.to_owned()
+                };
+                rows.push(row("Spoken words", shown));
+            }
         }
         ui.set_metadata_rows(super::toolkit::list(rows));
     }

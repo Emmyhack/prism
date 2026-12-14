@@ -30,6 +30,8 @@ pub(super) struct NativeExportRuntime {
     /// Where your metadata sets are kept, and the sets once read.
     pub(super) metadata_set_store: RefCell<Option<PathBuf>>,
     pub(super) metadata_sets: RefCell<Option<Vec<crate::metadata_sets::MetadataSet>>>,
+    pub(super) insights: RefCell<super::media_insight_ui::InsightState>,
+    pub(super) insight_store: RefCell<Option<PathBuf>>,
     /// The open Trim mode session, if any.
     pub(super) trim: RefCell<Option<super::trim_mode::TrimSession>>,
     pub(super) program_title_draft: RefCell<Option<super::program_titles::ProgramTitleDraft>>,
@@ -193,6 +195,8 @@ impl NativeExportRuntime {
                 crate::metadata_sets::default_store()
             })),
             metadata_sets: RefCell::new(None),
+            insights: RefCell::default(),
+            insight_store: RefCell::new(outside_tests(None, crate::media_insights::default_store)),
             speller: RefCell::default(),
             source_lengths: RefCell::new(BTreeMap::new()),
             metadata: super::metadata::MetadataState::default(),
@@ -776,6 +780,9 @@ impl NativeExportRuntime {
                 Ok(())
             }
             command if command.starts_with("marker.") => self.marker_command(command, ui),
+            "media.analyse" | "media.find_similar" | "media.clear_similar" => {
+                self.insight_command(command, ui)
+            }
             command if command.starts_with("trim.") || command == "timeline.trim_mode" => {
                 self.trim_command(command, ui)
             }

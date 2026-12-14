@@ -2460,3 +2460,33 @@ Resolved 2026-12-14:
   Colour lists only markers of one of the eight colours. Clear resets both.
 - The search and filters last while Studio runs and are not saved with the
   project.
+
+## Media intelligence search
+
+Resolved 2026-12-14:
+
+- **On this computer only.** Analyse Media (media right-click menu or the
+  launcher) looks at the project's media with FFmpeg and, when a speech
+  model is chosen, whisper.cpp. Nothing is uploaded and no account is
+  needed, the same rule as transcription.
+- **What it finds.** For pictures, three frames (10%, 50% and 90% through)
+  reduced to 8 × 8 colour grids: the visual signature. From them come
+  "dark" or "bright", "colourful" or "monochrome", and the main colour (red,
+  orange, yellow, green, cyan, blue, purple or pink). For sound, the first
+  ten minutes: "sound" or "silent", and with a speech model the words said
+  and "speech".
+- **Search finds it.** The Project panel's search matches those words and
+  tags as well as names and logging fields, so "harbour" finds a clip where
+  someone says it and "blue" a clip that is mostly blue. The Metadata
+  panel's All set shows them under "Media intelligence".
+- **Find Similar Visuals** lists the media whose signatures are closest to
+  the selected media's (within 0.35 of the largest colour difference),
+  nearest first, until Show All.
+- **Kept beside Studio's settings.** Results are cached in
+  `media-insights.json` (up to 5,000 files) by path, size and change time;
+  a changed file is analysed again. Choosing a speech model later and
+  analysing again adds the words to files analysed without them. Analysis
+  runs in the background, one file at a time, and Analyse Media again
+  cancels it.
+- **Not done.** Recognising objects, faces or scenes by name would need a
+  vision model; Prism ships none, so those searches are not offered.

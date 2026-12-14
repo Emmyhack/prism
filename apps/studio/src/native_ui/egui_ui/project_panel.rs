@@ -427,14 +427,38 @@ impl Studio {
                 .max_rect(bar.shrink(4.0))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
-        field(
-            &mut bar_ui,
-            &self.icons,
-            &mut search,
-            "Search",
-            true,
-            bar.width() - 184.0,
-        );
+        let similar = self.runtime.insights.borrow().similar_to.clone();
+        if let Some((_, name)) = similar {
+            // Find Similar replaces the search until Show All.
+            let width = bar.width() - 268.0;
+            bar_ui.add_sized(
+                [width.max(40.0), 26.0],
+                egui::Label::new(
+                    egui::RichText::new(format!("Looks like {name}"))
+                        .font(theme::font(12.0))
+                        .color(theme::ACCENT_TEXT),
+                )
+                .truncate(),
+            );
+            if Action::new("Show All")
+                .hint("Show all media again")
+                .quiet()
+                .size(76.0, 26.0)
+                .show(&mut bar_ui, &self.icons)
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("media.clear_similar".into());
+            }
+        } else {
+            field(
+                &mut bar_ui,
+                &self.icons,
+                &mut search,
+                "Search names, logs, words and looks",
+                true,
+                bar.width() - 184.0,
+            );
+        }
         if search != self.ui.get_search().as_str() {
             self.ui.set_search(search.into());
             self.ui.invoke_filter_changed();
