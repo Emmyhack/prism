@@ -1418,6 +1418,7 @@ mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
 mod trim_mode;
+mod xmp_sidecar;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
 use preview::{

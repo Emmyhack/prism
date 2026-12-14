@@ -27,6 +27,9 @@ pub(super) struct NativeExportRuntime {
     pub(super) queued_export:
         RefCell<Option<(Project, ExportPreset, prism_export::SequenceExportOptions)>>,
     pub(super) program_preview: PreviewWorker,
+    /// Where your metadata sets are kept, and the sets once read.
+    pub(super) metadata_set_store: RefCell<Option<PathBuf>>,
+    pub(super) metadata_sets: RefCell<Option<Vec<crate::metadata_sets::MetadataSet>>>,
     /// The open Trim mode session, if any.
     pub(super) trim: RefCell<Option<super::trim_mode::TrimSession>>,
     pub(super) program_title_draft: RefCell<Option<super::program_titles::ProgramTitleDraft>>,
@@ -186,6 +189,10 @@ impl NativeExportRuntime {
             preset_store: RefCell::new(outside_tests(None, || {
                 crate::saved_presets::default_store()
             })),
+            metadata_set_store: RefCell::new(outside_tests(None, || {
+                crate::metadata_sets::default_store()
+            })),
+            metadata_sets: RefCell::new(None),
             speller: RefCell::default(),
             source_lengths: RefCell::new(BTreeMap::new()),
             metadata: super::metadata::MetadataState::default(),
