@@ -105,6 +105,16 @@ impl Studio {
             vec2(rect.width() - 12.0, rect.height() - 46.0),
         );
         painter.rect_filled(well, 0.0, theme::WELL);
+        if let Some(label) = super::media_labels::label_colour(card) {
+            painter.rect_filled(
+                egui::Rect::from_min_size(
+                    well.left_bottom() + vec2(0.0, 2.0),
+                    vec2(well.width(), 3.0),
+                ),
+                0.0,
+                label,
+            );
+        }
         if !(card.has_frame && self.textures.contain(ui, &card.frame, well)) {
             painter.text(
                 well.center(),
@@ -181,6 +191,7 @@ impl Studio {
             item(ui, "Find in Timeline", card.uses > 0, "media.find_timeline");
             item(ui, "Relink Media…", true, "media.relink_source");
             self.move_to_bin_menu(ui, card.index);
+            self.media_label_menu(ui, card);
             item(ui, "Generate Proxy", !card.offline, "media.generate_proxy");
             ui.separator();
             item(ui, "Import…", true, "project.import_media");

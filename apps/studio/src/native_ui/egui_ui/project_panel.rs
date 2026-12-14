@@ -166,19 +166,36 @@ fn paint_media_columns(
     }
 }
 
-fn media_columns_menu(response: &Response, current: &mut MediaColumns) {
-    response.context_menu(|ui| {
-        for (label, columns) in [
-            ("Compact Columns", MediaColumns::Compact),
-            ("Log Columns", MediaColumns::Logging),
-            ("File Columns", MediaColumns::File),
-        ] {
-            if ui.selectable_label(*current == columns, label).clicked() {
-                *current = columns;
+impl Studio {
+    /// The media list header's right-click menu: sort by label and the
+    /// column set. The column choice is copied out so no layout borrow is
+    /// held while the menu runs.
+    fn media_columns_menu(&self, response: &Response) {
+        let mut columns = self.runtime.project_panel.borrow().media_columns;
+        let before = columns;
+        response.context_menu(|ui| {
+            let by_label = self.ui.get_media_sort() == 3;
+            if ui.selectable_label(by_label, "Sort by Label").clicked() {
+                self.ui.set_media_sort(if by_label { 0 } else { 3 });
+                self.ui.invoke_filter_changed();
                 ui.close();
             }
+            ui.separator();
+            for (label, choice) in [
+                ("Compact Columns", MediaColumns::Compact),
+                ("Log Columns", MediaColumns::Logging),
+                ("File Columns", MediaColumns::File),
+            ] {
+                if ui.selectable_label(columns == choice, label).clicked() {
+                    columns = choice;
+                    ui.close();
+                }
+            }
+        });
+        if columns != before {
+            self.runtime.project_panel.borrow_mut().media_columns = columns;
         }
-    });
+    }
 }
 
 /// (id, label, hint) of the browser tabs after the Project tab.
@@ -373,16 +390,17 @@ impl Studio {
     /// Search and the media filter above the Media list.
     fn media_list_header(&self, ui: &Ui, header: Rect) {
         let sort = self.ui.get_media_sort();
-        let arrow = match sort {
-            1 => "  ▲",
-            2 => "  ▼",
-            _ => "",
+        let heading = match sort {
+            1 => "Name  ▲",
+            2 => "Name  ▼",
+            3 => "Name  · by label",
+            _ => "Name",
         };
         ui.painter().rect_filled(header, 0.0, theme::RAISED);
         ui.painter().text(
             pos2(header.left() + 30.0, header.center().y),
             Align2::LEFT_CENTER,
-            format!("Name{arrow}"),
+            heading,
             theme::font(11.0),
             theme::TEXT_DIM,
         );
@@ -395,11 +413,8 @@ impl Studio {
         );
         let sort_header = ui
             .interact(header, ui.id().with("media-sort"), Sense::click())
-            .on_hover_text("Sort by name. Right-click to choose columns.");
-        media_columns_menu(
-            &sort_header,
-            &mut self.runtime.project_panel.borrow_mut().media_columns,
-        );
+            .on_hover_text("Sort by name. Right-click to sort by label or choose columns.");
+        self.media_columns_menu(&sort_header);
         if sort_header.clicked() {
             self.ui.set_media_sort((sort + 1) % 3);
             self.ui.invoke_filter_changed();
@@ -518,10 +533,7 @@ impl Studio {
                     columns,
                     headers.iter().map(|(label, _, _)| *label),
                 );
-                media_columns_menu(
-                    &header_click,
-                    &mut self.runtime.project_panel.borrow_mut().media_columns,
-                );
+                self.media_columns_menu(&header_click);
                 if header_click.clicked() {
                     self.ui.set_media_sort((self.ui.get_media_sort() + 1) % 3);
                     self.ui.invoke_filter_changed();
@@ -550,7 +562,7 @@ impl Studio {
             if card.offline {
                 theme::WARNING
             } else {
-                VIDEO_CLIP
+                super::media_labels::label_colour(card).unwrap_or(VIDEO_CLIP)
             },
         );
         let thumb = Rect::from_min_size(rect.min + vec2(26.0, 3.0), vec2(36.0, 22.0));
