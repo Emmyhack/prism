@@ -977,6 +977,7 @@ impl NativeExportRuntime {
         self.poll_clip_reverse(ui);
         self.poll_nest_preview(ui);
         self.poll_transcription(ui);
+        self.poll_insights(ui);
         self.poll_loudness(ui);
         self.poll_match(ui);
         self.poll_hum(ui);

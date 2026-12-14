@@ -100,6 +100,12 @@ pub(crate) fn save(store: &Path, sets: &[MetadataSet]) -> Result<(), io::Error> 
         sets: sets.to_vec(),
     };
     let bytes = serde_json::to_vec_pretty(&list).map_err(io::Error::other)?;
+    write_atomic(store, &bytes)
+}
+
+/// Writes `bytes` to `store` through a temporary file, so readers see the
+/// old or the new contents, never part of either.
+pub(crate) fn write_atomic(store: &Path, bytes: &[u8]) -> Result<(), io::Error> {
     if let Some(folder) = store.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -113,7 +119,7 @@ pub(crate) fn save(store: &Path, sets: &[MetadataSet]) -> Result<(), io::Error> 
             .write(true)
             .create_new(true)
             .open(&temporary)?;
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
         fs::rename(&temporary, store)

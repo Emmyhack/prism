@@ -954,7 +954,9 @@ impl NativeExportRuntime {
                 }
                 item
             })
-            .filter(|item| media_matches_query(item, &query))
+            .filter(|item| {
+                media_matches_query(item, &query) || self.insight_matches(&item.source_path, &query)
+            })
             .filter(|item| match ui.get_media_filter() {
                 1 => item.uses > 0,
                 2 => item.uses == 0,
@@ -963,6 +965,7 @@ impl NativeExportRuntime {
             })
             .collect::<Vec<_>>();
         sort_media_cards(&mut cards, ui.get_media_sort());
+        self.order_by_similarity(&mut cards);
         ui.set_media_cards(super::toolkit::list(cards));
     }
 
