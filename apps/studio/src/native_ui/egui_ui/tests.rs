@@ -27,6 +27,7 @@ pub(super) fn studio() -> TestResult<Studio> {
         pen: RefCell::default(),
         stock: RefCell::default(),
         libraries: RefCell::default(),
+        markers: RefCell::default(),
     })
 }
 
@@ -913,7 +914,7 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
 
     click(&mut screen, &studio, 160.0, 394.0)?;
     assert_eq!(studio.ui.get_browser_tab().as_str(), "Markers");
-    click(&mut screen, &studio, 150.0, 475.0)?;
+    click(&mut screen, &studio, 150.0, 501.0)?; // Below the search and filter rows.
     assert_eq!(seeks.borrow().as_slice(), [0.25]);
     assert_eq!(studio.ui.get_selected_marker_index(), 0);
 

@@ -165,6 +165,151 @@ fn comments(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow
     Ok(())
 }
 
+/// The source marker's time and the sequence marker times, by ID.
+fn marker_times(runtime: &NativeExportRuntime) -> Vec<(prism_core::MarkerId, RationalTime)> {
+    runtime
+        .project
+        .borrow()
+        .as_ref()
+        .map_or_else(Vec::new, |project| {
+            let sequence = project.sequences.values().next().map(|s| s.markers.clone());
+            sequence
+                .unwrap_or_default()
+                .into_iter()
+                .map(|marker| (marker.id, marker.time))
+                .chain(
+                    project
+                        .source_markers()
+                        .into_iter()
+                        .map(|marker| (marker.id, marker.time)),
+                )
+                .collect()
+        })
+}
+
+/// Dragging a ruler flag and Move to Playhead move markers; Show and
+/// Colour filter the Markers panel.
+fn moves_and_filters(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
+    let before = marker_times(runtime);
+    let first = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| Some(project.sequences.values().next()?.markers.first()?.id))
+        .ok_or("no sequence marker")?;
+    ui.set_active_workspace("EDIT".into());
+    draw(window, "MARKER_FLAGS");
+    let probe = window.probe();
+    let flag = probe
+        .first_marker_flag
+        .ok_or("first marker flag not drawn")?;
+    let (_, view) = probe.lanes.ok_or("the timeline is not drawn")?;
+    super::familiarity_tests::drag(
+        window,
+        flag.center(),
+        egui::pos2(view.x(0.9), flag.center().y),
+    )?;
+    let moved = marker_times(runtime);
+    let time = |times: &[(prism_core::MarkerId, RationalTime)], id| {
+        times
+            .iter()
+            .find(|(found, _)| *found == id)
+            .map(|found| found.1)
+    };
+    let length = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .and_then(|project| project.sequences.values().next()?.duration().ok())
+        .ok_or("no sequence")?;
+    let landed = time(&moved, first).ok_or("marker lost")?;
+    assert!(
+        (landed.as_seconds_f64() / length.as_seconds_f64() - 0.9).abs() < 0.05,
+        "flag dragged to 90%: {landed:?} of {length:?} ({})",
+        ui.get_feedback()
+    );
+    assert_eq!(runtime.playhead.get(), landed, "the playhead follows");
+    assert_eq!(moved.len(), before.len());
+    runtime.apply_history(ui, false)?;
+    assert_eq!(marker_times(runtime), before, "undo puts it back");
+
+    // Move to Playhead: a clip marker moves in source time on its clip; off
+    // that clip it is refused.
+    let row = ui
+        .get_clip_markers()
+        .iter()
+        .position(|marker| marker.ratio > 0.5)
+        .ok_or("no clip marker on the second piece")?;
+    ui.set_selected_marker_index(-1);
+    ui.set_selected_clip_marker_index(i32::try_from(row)?);
+    ui.invoke_seek(0.25);
+    ui.invoke_command_invoked("marker.move_to_playhead".into());
+    assert_eq!(marker_times(runtime), before, "{}", ui.get_feedback());
+    ui.set_selected_clip_marker_index(i32::try_from(row)?);
+    ui.invoke_seek(0.9);
+    ui.invoke_command_invoked("marker.move_to_playhead".into());
+    let after = marker_times(runtime);
+    let changed: Vec<_> = after
+        .iter()
+        .filter(|entry| !before.contains(entry))
+        .collect();
+    assert_eq!(changed.len(), 1, "{}", ui.get_feedback());
+    assert!(
+        (changed[0].1.as_seconds_f64() - 0.9).abs() < 0.05,
+        "{changed:?}"
+    );
+    assert!(
+        ui.get_selected_clip_marker_index() >= 0,
+        "it stays selected"
+    );
+    runtime.apply_history(ui, false)?;
+    assert_eq!(marker_times(runtime), before);
+
+    filters(ui, window)
+}
+
+/// Show and Colour filter the Markers panel's lists.
+fn filters(ui: &PrismStudio, window: &TestWindow) -> TestResult {
+    use super::egui_ui::markers_panel::{MarkerFilter, MarkerKind};
+    let tab = ui.get_browser_tab();
+    ui.set_browser_tab("Markers".into());
+    let listed = |filter: MarkerFilter| -> TestResult<Vec<(bool, i32)>> {
+        window.filter_markers(filter);
+        window.draw("MARKER_FILTERS")?;
+        Ok(window.probe().marker_rows)
+    };
+    let all = listed(MarkerFilter::default())?;
+    assert!(
+        all.iter().any(|row| row.0) && all.iter().any(|row| !row.0),
+        "{all:?}"
+    );
+    let clips = listed(MarkerFilter {
+        kind: MarkerKind::Clip,
+        ..MarkerFilter::default()
+    })?;
+    assert!(
+        !clips.is_empty() && clips.iter().all(|row| row.0),
+        "{clips:?}"
+    );
+    let sequence = listed(MarkerFilter {
+        kind: MarkerKind::Sequence,
+        ..MarkerFilter::default()
+    })?;
+    assert!(!sequence.is_empty() && sequence.iter().all(|row| !row.0));
+    let none = listed(MarkerFilter {
+        colour: Some(prism_project::MarkerColor::Cyan),
+        ..MarkerFilter::default()
+    })?;
+    assert!(none.is_empty(), "no cyan markers: {none:?}");
+    window.filter_markers(MarkerFilter::default());
+    ui.set_browser_tab(tab);
+    Ok(())
+}
+
 pub(super) fn exercise(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
@@ -224,6 +369,7 @@ pub(super) fn exercise(
 
     comments(ui, runtime, window)?;
     colours(ui, runtime)?;
+    moves_and_filters(ui, runtime, window)?;
 
     // Rename and delete from the Markers panel; undo restores.
     ui.set_focused_panel("timeline".into());

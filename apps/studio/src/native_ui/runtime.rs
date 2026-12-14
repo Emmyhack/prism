@@ -775,9 +775,7 @@ impl NativeExportRuntime {
                 self.seek_time(ui, target);
                 Ok(())
             }
-            command if command.starts_with("marker.color.") => {
-                self.marker_color_command(command, ui)
-            }
+            command if command.starts_with("marker.") => self.marker_command(command, ui),
             command if command.starts_with("trim.") || command == "timeline.trim_mode" => {
                 self.trim_command(command, ui)
             }

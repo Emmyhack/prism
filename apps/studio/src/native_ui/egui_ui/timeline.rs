@@ -663,7 +663,7 @@ impl Studio {
         }
     }
 
-    /// Marker flags on the ruler; true when one was clicked.
+    /// Marker flags on the ruler; true when one was clicked or dragged.
     fn ruler_markers(&self, ui: &mut Ui, painter: &egui::Painter, rect: Rect, view: View) -> bool {
         let selected = self.ui.get_selected_marker_index();
         let mut marker_clicked = false;
@@ -698,19 +698,41 @@ impl Studio {
                     StrokeKind::Outside,
                 );
             }
-            if ui
+            #[cfg(test)]
+            if index == 0 {
+                self.probe.borrow_mut().first_marker_flag = Some(flag);
+            }
+            let response = ui
                 .interact(
                     flag.expand2(vec2(0.0, 1.5)),
                     ui.id().with(("marker-flag", index)),
-                    Sense::click(),
+                    Sense::click_and_drag(),
                 )
-                .clicked()
-            {
+                .on_hover_cursor(egui::CursorIcon::Grab);
+            if response.clicked() || response.drag_started() {
                 marker_clicked = true;
                 self.ui.set_selected_clip_marker_index(-1);
                 self.ui.set_selected_marker_index(index);
                 self.ui.set_marker_label(marker.label.clone());
+            }
+            if response.clicked() {
                 self.ui.invoke_seek(marker.ratio);
+            }
+            // Dragging a flag shows where it will land; letting go moves the
+            // marker there as one undoable step.
+            let Some(grab) = response.interact_pointer_pos() else {
+                continue;
+            };
+            let x = grab.x.clamp(rect.left(), rect.right());
+            if response.dragged() {
+                marker_clicked = true;
+                painter.vline(x, rect.y_range(), Stroke::new(1.5, theme::ACCENT_TEXT));
+            }
+            if response.drag_stopped() {
+                marker_clicked = true;
+                if let Err(error) = self.runtime.drag_marker(&self.ui, index, view.ratio(x)) {
+                    self.ui.set_feedback(error.into());
+                }
             }
         }
         marker_clicked

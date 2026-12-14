@@ -166,6 +166,11 @@ pub enum Event {
     },
     /// Project panel folders or their media memberships changed.
     MediaBinsChanged,
+    /// A sequence or clip marker moved.
+    MarkerMoved {
+        /// Moved marker.
+        id: MarkerId,
+    },
     /// A marker comment changed.
     MarkerCommentChanged {
         /// Updated marker.
