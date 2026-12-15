@@ -490,7 +490,8 @@ pub use snapshot::{
 pub use source_dtos::ClipSourceDto;
 pub use time_remap_dtos::{ClipTimeRemapDto, TimeRemapPointDto};
 pub use title_dtos::{
-    RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleStrokeDto,
+    RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleShapeDto,
+    TitleShapeKindDto, TitleStrokeDto, TitleStyleDto,
 };
 
 #[cfg(test)]

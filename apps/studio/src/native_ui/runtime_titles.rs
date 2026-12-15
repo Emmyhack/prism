@@ -2,6 +2,7 @@
 //! sequence titles, and inserting graphic templates.
 
 use super::*;
+use prism_project::TitleStyle;
 
 impl NativeExportRuntime {
     pub(super) fn add_title(&self, ui: &PrismStudio) -> Result<(), String> {
@@ -68,22 +69,26 @@ impl NativeExportRuntime {
             duration: RationalTime::from_integer(3),
         };
         style(&mut title, height);
-        self.insert_graphic(ui, sequence_id, title, label)
+        self.insert_graphic(ui, sequence_id, title, TitleStyle::DEFAULT, label)
     }
 
     pub(super) fn duplicate_graphic(&self, ui: &PrismStudio) -> Result<(), String> {
         let index =
             usize::try_from(ui.get_selected_title_index()).map_err(|_| "Select a title first")?;
-        let (sequence, mut title) = self
+        let (sequence, mut title, style) = self
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.active_sequence())
-            .and_then(|sequence| Some((sequence.id, sequence.titles.get(index)?.clone())))
+            .and_then(|project| {
+                let sequence = project.active_sequence()?;
+                let title = sequence.titles.get(index)?.clone();
+                let style = project.title_style(title.id);
+                Some((sequence.id, title, style))
+            })
             .ok_or("Selected title is unavailable")?;
         title.id = TitleId::new();
         title.start = self.playhead.get();
-        self.insert_graphic(ui, sequence, title, "Duplicate title")
+        self.insert_graphic(ui, sequence, title, style, "Duplicate title")
     }
 
     pub(super) fn insert_graphic(
@@ -91,10 +96,19 @@ impl NativeExportRuntime {
         ui: &PrismStudio,
         sequence_id: SequenceId,
         title: Title,
+        style: TitleStyle,
         label: &str,
     ) -> Result<(), String> {
         let id = title.id;
-        self.commit(ui, Command::AddTitle { sequence_id, title }, label)?;
+        let mut commands = vec![Command::AddTitle { sequence_id, title }];
+        if style != TitleStyle::DEFAULT {
+            commands.push(Command::SetTitleStyle {
+                sequence_id,
+                title_id: id,
+                style,
+            });
+        }
+        self.commit_commands(ui, commands, label)?;
         let index = self
             .project
             .borrow()
@@ -162,8 +176,9 @@ impl NativeExportRuntime {
                 .as_ref()
                 .map(|project| project.title_style(title.id))
                 .unwrap_or_default();
+            let shadow = style.shadow;
             ui.set_title_style_draft(style);
-            ui.set_title_shadow_color(format_title_color(style.shadow.map_or(
+            ui.set_title_shadow_color(format_title_color(shadow.map_or(
                 prism_project::RgbaColor {
                     red: 0.0,
                     green: 0.0,

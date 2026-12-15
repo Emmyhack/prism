@@ -942,7 +942,7 @@ fn styled_titles(
 ) -> Vec<(&prism_project::Title, prism_project::TitleStyle)> {
     titles
         .iter()
-        .map(|(title, style)| (title, *style))
+        .map(|(title, style)| (title, style.clone()))
         .collect()
 }
 

@@ -37,6 +37,7 @@ mod schema;
 mod source_markers;
 mod sync_lock;
 mod time_remap;
+mod title_shapes;
 mod title_styles;
 
 pub use autosave::{
@@ -48,7 +49,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 45;
+const STORAGE_SCHEMA_VERSION: u32 = 46;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -180,7 +181,8 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
-    let title_styles = title_styles::read(connection)?;
+    let mut title_styles = title_styles::read(connection)?;
+    title_shapes::read(connection, &mut title_styles)?;
     Project::restore(RestoredProject {
         id: root.id,
         name: root.name,
@@ -310,6 +312,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM sequence_audio;
          DELETE FROM clip_link;
          DELETE FROM clip_keyframe;
+         DELETE FROM title_shape;
          DELETE FROM title;
          DELETE FROM transition;
          DELETE FROM clip;
@@ -405,6 +408,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     time_remap::write(transaction, project)?;
     keyframe_ease::write(transaction, project)?;
     title_styles::write(transaction, project)?;
+    title_shapes::write(transaction, project)?;
     media_log::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())

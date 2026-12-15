@@ -112,6 +112,21 @@ test("emits validated title style operations", () => {
   assert.throws(() => setTitleStyle({ sequenceId: "s", titleId: "x", style: { shadow: { ...shadow, distance: 500 } } }), /distance/);
 });
 
+test("emits validated title shapes", () => {
+  const bar = { kind: "rectangle", center: [0.5, 0.8], size: [0.6, 0.1], fill: { red: 1, green: 1, blue: 1, alpha: 1 } };
+  const ring = { kind: "ellipse", center: [0.2, 0.2], size: [0.1, 0.1], rotation: 15, stroke: { color: { red: 1, green: 0, blue: 0, alpha: 1 }, width: 3 } };
+  const styled = setTitleStyle({ sequenceId: "s", titleId: "x", style: { shapes: [bar, ring] } });
+  assert.deepEqual(styled.style.shapes[0], { kind: "rectangle", center: [0.5, 0.8], size: [0.6, 0.1], rotation: 0, cornerRadius: 0, fill: bar.fill });
+  assert.equal(styled.style.shapes[1].stroke.width, 3);
+  assert.equal(setTitleStyle({ sequenceId: "s", titleId: "x", style: {} }).style.shapes, undefined);
+  const style = (shape) => ({ sequenceId: "s", titleId: "x", style: { shapes: [shape] } });
+  assert.throws(() => setTitleStyle(style({ ...bar, kind: "star" })), /kind/);
+  assert.throws(() => setTitleStyle(style({ ...bar, size: [0, 0.1] })), /size/);
+  assert.throws(() => setTitleStyle(style({ ...bar, cornerRadius: 0.8 })), /cornerRadius/);
+  assert.throws(() => setTitleStyle(style({ ...bar, fill: null })), /fill/);
+  assert.throws(() => setTitleStyle({ sequenceId: "s", titleId: "x", style: { shapes: Array(9).fill(bar) } }), /at most 8/);
+});
+
 test("emits duplicate clip operation", () => {
   assert.equal(duplicateClip({ sequenceId: "s", trackId: "t", clipId: "c", newClipId: "d", timelineStart: new RationalTime(4, 1) }).type, "duplicateClip");
 });

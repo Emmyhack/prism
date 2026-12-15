@@ -354,10 +354,18 @@ default 0), `leading` (line height multiple, 0.5 to 3, default 1), `offset`
 (`[x, y]`, each -1 to 1 of the frame, default `[0, 0]`) and `shadow`
 (`{color, distance, angle, softness}`: normalized RGBA, 0 to 200 output
 pixels, 0 to 360 degrees clockwise from right, and 0 to 50 pixels, default
-0). The default style removes the stored one; deleting a title removes its
-style. Python: `SetTitleStyle`, `TitleStyle`, `TitleShadow`; JavaScript:
-`setTitleStyle`, `titleStyleValue`; TypeScript: `setTitleStyle`,
-`TitleStyle`, `TitleShadow`.
+0) and `shapes` (`docs/QUESTIONS.md`, "Shapes in titles"; at most 8, drawn
+under the text, the first at the back). Each shape has `kind` (`rectangle` or
+`ellipse`), `center` (`[x, y]`, each -0.5 to 1.5 of the frame from its top
+left), `size` (`[width, height]`, each above 0 and up to 2 of the frame),
+`rotation` (-360 to 360 degrees clockwise, default 0), `cornerRadius` (0 to
+0.5 of the shorter side, rectangles only, default 0), and a `fill` colour, a
+`stroke` (`{color, width}`, width above 0 and up to 200 output pixels, drawn
+just inside the edge) or both. The default style removes the stored one;
+deleting a title removes its style. Python: `SetTitleStyle`, `TitleStyle`,
+`TitleShadow`, `TitleShape`; JavaScript: `setTitleStyle`, `titleStyleValue`,
+`titleShapeValue`; TypeScript: `setTitleStyle`, `TitleStyle`, `TitleShadow`,
+`TitleShape`.
 
 Sequences are renamed with `renameSequence` (`sequenceId`, a non-empty
 `name`) and removed with `deleteSequence` (`sequenceId`). Deleting removes the

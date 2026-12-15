@@ -2541,3 +2541,27 @@ Resolved 2026-12-15:
   `constant_power`, `constant_gain` and `exponential_fade`; older projects
   open unchanged. Scripts and the CLI use `constantPower`, `constantGain` and
   `exponentialFade`. Playback and export mix them through the same mixer.
+
+## Shapes in titles
+
+Resolved 2026-12-15:
+
+- **Shapes belong to a title.** As in other editors' graphics, a title
+  holds its text and up to eight shapes. They are kept with the title's text
+  style, so Apply Title saves them and undo takes them back with the rest of
+  the title. Duplicate and graphics templates now carry the whole style,
+  shapes included; templates saved earlier open plain as before. A title
+  still needs text; graphics that are only shapes remain open.
+- **Rectangles and ellipses.** Each has a position and size in fractions of
+  the frame, so it keeps its place at any resolution or preview quality, a
+  rotation, a fill colour, a stroke (drawn just inside the edge, in output
+  pixels) or both. Rectangles also have Roundness, the corner radius as a
+  share of the shorter side; at 50% the short ends are round.
+- **Under the text, in order.** Shapes draw behind the text, its background
+  and shadow, the first at the back. Back and Forward in the Shapes list
+  change the order. The text's Offset moves only the text.
+- **One renderer.** The Program monitor and export draw shapes with the same
+  code, with smoothed edges, so what you see is what exports.
+- **Stored and scripted.** Project files (schema 46) keep one row per shape;
+  older projects open with no shapes. Scripts set them with `setTitleStyle`'s
+  `shapes`.

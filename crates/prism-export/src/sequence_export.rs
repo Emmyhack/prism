@@ -265,7 +265,7 @@ pub fn plan_sequence_export(
         title_styles: sequence
             .titles
             .iter()
-            .filter_map(|title| Some((title.id, *project.title_styles().get(&title.id)?)))
+            .filter_map(|title| Some((title.id, project.title_styles().get(&title.id)?.clone())))
             .collect(),
         captions: Vec::new(),
         luts: project.luts().clone(),
@@ -850,7 +850,7 @@ impl TitleLayerFiles {
             let style = plan
                 .title_styles
                 .get(&title.id)
-                .copied()
+                .cloned()
                 .unwrap_or_default();
             render_styled_titles(&mut frame, &[(title, style)], title.start)?;
             write_pam(&path, &frame)?;
