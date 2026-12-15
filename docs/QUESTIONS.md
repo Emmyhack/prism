@@ -1455,7 +1455,8 @@ Resolved 2026-12-09; the user chose tracking scale and rotation next:
   when the anchor no longer matches). The same test now measures 0.311
   radians and 1.203. This applies to tracking position alone too.
 - **Similarity only.** Perspective, skew and different scales across and
-  down are not tracked; a planar tracker would be needed for them.
+  down are not tracked; a planar tracker would be needed for them. (Added
+  since; see "Planar tracking".)
 
 ### Masks, step 10: several shapes in one mask
 
@@ -2591,3 +2592,36 @@ Resolved 2026-12-15:
 - **Stored and scripted.** Project files (schema 47) keep the choice per
   effect; older projects' masks cut the clip. Scripts set `limitsNext` on a
   `mask` or `pathMask`; presets and Paste Attributes carry it.
+
+## Planar tracking
+
+Resolved 2026-12-15:
+
+- **A third tracking choice.** Beside Scale (& Rotation) under the Program
+  monitor's track buttons, a Perspective tick box follows the flat surface
+  under the mask (a sign, a screen, a wall) as it moves, turns and tilts
+  away. The two boxes exclude each other; with neither, only the position
+  is tracked, as before. Track Forward and Track Backward both work.
+- **Many points, one plane.** On the first frame up to 12 points are
+  picked from a 6 by 5 grid over the mask's box: the ones with the most
+  detail in both directions (corners and texture, not edges, which can
+  slide along themselves). Fewer than 4 gives the message "There is not
+  enough detail inside the mask to track its perspective". Each point is
+  followed with the same anchored block matching as the other modes, and
+  each frame the perspective transform that best carries the points from
+  the first frame is fitted by least squares. No new library: the fit is a
+  small linear solve in Prism's own code.
+- **Points that stray are dropped.** A point the plane misses by more than
+  3 tracking pixels (something passing in front, a reflection) is dropped
+  for the rest of the run, as is a point the tracker loses. Tracking stops,
+  keeping what it has, when fewer than 4 points remain or the plane folds
+  over.
+- **What is keyframed.** A Path Mask's points and handles are carried by
+  the plane, so a shape drawn on the surface keeps to it in perspective. A
+  Mask has no skew, so its centre goes where the plane takes it and its
+  width and height to the length of its mapped middle lines. Keyframes are
+  thinned on the movement of the mask box's four corners, half a tracking
+  pixel as before, and saved as one undoable "Track mask" edit.
+- **Checked against real decodes.** A noise picture tilted by FFmpeg's
+  perspective filter is followed to within 1% of the picture across 30
+  frames, and a rendered tilting surface to within 1.5 pixels.

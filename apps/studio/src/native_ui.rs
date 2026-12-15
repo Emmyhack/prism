@@ -1228,6 +1228,7 @@ mod workspaces;
 use snapping::Drag;
 mod media_drop;
 mod path_shapes;
+mod planar_tracking;
 mod playback_resolution;
 mod preview;
 mod preview_dissolve;

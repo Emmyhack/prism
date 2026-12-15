@@ -281,6 +281,56 @@ fn track_size(
     Ok(())
 }
 
+/// With Perspective on, Track Forward follows the plane under the mask
+/// and keyframes its centre and size as one undoable edit; the toggle is
+/// turned off again afterwards.
+fn track_perspective(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+    (clip_id, masked): (ClipId, i32),
+    depth: usize,
+) -> TestResult {
+    let keyed = |runtime: &super::NativeExportRuntime| {
+        runtime.project.borrow().as_ref().map_or(0, |project| {
+            project
+                .clip_keyframes(clip_id)
+                .iter()
+                .filter(|keyframe| {
+                    matches!(
+                        keyframe.property,
+                        prism_project::AnimatedProperty::Effect { setting: 0..=3, .. }
+                    )
+                })
+                .count()
+        })
+    };
+    let toggle = draw_until(ui, runtime, window, |probe| {
+        probe.program_mask_track_perspective
+    })?;
+    window.click(toggle.center())?;
+    let button = draw_until(ui, runtime, window, |probe| probe.program_mask_track)?;
+    window.click(button.center())?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while runtime.mask_tracking_progress().is_some() && std::time::Instant::now() < deadline {
+        runtime.poll(ui);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let feedback = ui.get_feedback();
+    assert!(feedback.starts_with("Mask tracked"), "{feedback}");
+    assert!(keyed(runtime) >= 8, "centre and size are keyframed");
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one undo");
+    runtime.apply_history(ui, false)?;
+    assert_eq!(keyed(runtime), 0);
+    // Undo clears the selection; the toggle shows for the selected clip.
+    ui.set_selected_clip_index(masked);
+    let toggle = draw_until(ui, runtime, window, |probe| {
+        probe.program_mask_track_perspective
+    })?;
+    window.click(toggle.center())?;
+    Ok(())
+}
+
 /// A box dragged around the first two points selects them, and dragging
 /// one moves both as one edit; Shift-click adds a point to the selection
 /// and a click on the picture clears it.
@@ -436,6 +486,8 @@ pub(super) fn exercise_track(
     assert_eq!(keyed(runtime), 0);
     ui.set_selected_clip_index(masked);
     track_size(ui, runtime, window, (clip_id, masked), depth)?;
+    ui.set_selected_clip_index(masked);
+    track_perspective(ui, runtime, window, (clip_id, masked), depth)?;
     runtime.apply_history(ui, false)?;
     assert_eq!(mask_width(runtime, clip_id), None);
     ui.set_selected_clip_index(selected);
