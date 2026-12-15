@@ -1,6 +1,9 @@
 //! Prism Stock (Wikimedia Commons search and import) and shared library
 //! panels (Nextcloud and other `WebDAV` servers).
 
+use super::webdav::{
+    DavEntry, create_share_link, dav_parent, download_webdav, ensure_trailing_slash, webdav_list,
+};
 use super::{Studio, theme};
 use egui::{Rect, Sense, Ui, vec2};
 use std::path::PathBuf;
@@ -32,26 +35,30 @@ struct CommonsSearch {
     items: Vec<CommonsItem>,
     continuation: Option<Vec<(String, String)>>,
 }
-#[derive(Clone)]
-struct DavEntry {
-    name: String,
-    href: String,
-    folder: bool,
-    size: u64,
-}
-enum LibraryMessage {
+pub(super) enum LibraryMessage {
     Listed(Result<Vec<DavEntry>, String>),
     Downloaded(Result<PathBuf, String>),
+    Shared(Result<String, String>),
 }
 #[derive(Default)]
 pub(super) struct LibrariesState {
-    server: String,
-    username: String,
-    password: String,
-    current_url: String,
+    pub(super) server: String,
+    pub(super) username: String,
+    pub(super) password: String,
+    pub(super) current_url: String,
     entries: Vec<DavEntry>,
-    receiver: Option<Receiver<LibraryMessage>>,
-    status: String,
+    pub(super) receiver: Option<Receiver<LibraryMessage>>,
+    pub(super) status: String,
+    /// Saved libraries, read the first time the panel shows.
+    pub(super) saved: Option<Vec<crate::saved_libraries::SavedLibrary>>,
+    /// The saved library in use, by index in `saved`.
+    pub(super) active: Option<usize>,
+    /// The name typed for Save Library.
+    pub(super) name_draft: String,
+    /// Keep the password in the Keychain when connecting.
+    pub(super) remember: bool,
+    /// A share link to copy to the clipboard.
+    copied_link: Option<String>,
 }
 
 impl Studio {
@@ -298,6 +305,10 @@ impl Studio {
             return;
         }
         let mut state = self.libraries.borrow_mut();
+        if let Some(link) = state.copied_link.take() {
+            ui.ctx().copy_text(link);
+        }
+        super::library_saved::saved_library_bar(ui, &mut state);
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut state.server)
@@ -310,6 +321,7 @@ impl Studio {
                 .clicked()
             {
                 state.current_url = ensure_trailing_slash(&state.server);
+                super::library_saved::remember_if_asked(&mut state);
                 spawn_dav_list(&mut state);
             }
         });
@@ -325,17 +337,22 @@ impl Studio {
                     .hint_text("App password")
                     .desired_width(170.0),
             );
+            if crate::saved_libraries::can_remember_passwords() {
+                ui.checkbox(&mut state.remember, "Remember in Keychain")
+                    .on_hover_text("Keep this app password in your macOS login Keychain");
+            }
             if state.receiver.is_some() {
                 ui.spinner();
             }
         });
         ui.small(
-            "Uses a free self-hosted Nextcloud/WebDAV server. Credentials stay in memory and are sent only over HTTPS.",
+            "Uses a free self-hosted Nextcloud/WebDAV server. Credentials are sent only over HTTPS and are never saved with libraries; only the Keychain keeps a password, when you ask.",
         );
         if !state.status.is_empty() {
             ui.label(&state.status);
         }
         if !state.current_url.is_empty() {
+            super::library_saved::favourites_bar(ui, &mut state);
             webdav_listing(ui, &mut state);
         }
     }
@@ -367,6 +384,13 @@ fn receive_library_message(state: &mut LibrariesState) -> Option<PathBuf> {
         }
         LibraryMessage::Downloaded(Err(error)) => {
             state.status = format!("Download failed: {error}");
+        }
+        LibraryMessage::Shared(Ok(link)) => {
+            state.status = format!("Copied read-only link {link}");
+            state.copied_link = Some(link);
+        }
+        LibraryMessage::Shared(Err(error)) => {
+            state.status = format!("Could not share: {error}");
         }
     }
     None
@@ -412,9 +436,38 @@ fn webdav_entry(ui: &mut Ui, state: &mut LibrariesState, entry: &DavEntry) {
             state.current_url.clone_from(&entry.href);
             spawn_dav_list(state);
         }
+    } else {
+        ui.label(format!("{} · {} bytes", entry.name, entry.size));
+    }
+    if let Some(access) = entry.access {
+        ui.weak(access.label());
+    }
+    if entry.access.is_some_and(|access| access.share)
+        && ui
+            .add_enabled(
+                state.receiver.is_none(),
+                egui::Button::new("Copy Share Link"),
+            )
+            .on_hover_text("Create a read-only public link on the server and copy it")
+            .clicked()
+    {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let (url, username, password) = (
+            entry.href.clone(),
+            state.username.clone(),
+            state.password.clone(),
+        );
+        state.receiver = Some(receiver);
+        state.status = format!("Sharing {}…", entry.name);
+        std::thread::spawn(move || {
+            let _ = sender.send(LibraryMessage::Shared(create_share_link(
+                &url, &username, &password,
+            )));
+        });
+    }
+    if entry.folder {
         return;
     }
-    ui.label(format!("{} · {} bytes", entry.name, entry.size));
     if ui
         .add_enabled(
             state.receiver.is_none(),
@@ -667,11 +720,7 @@ fn download_commons(url: &str, path: &std::path::Path) -> Result<(), String> {
     }
 }
 
-fn ensure_trailing_slash(value: &str) -> String {
-    format!("{}/", value.trim().trim_end_matches('/'))
-}
-
-fn spawn_dav_list(state: &mut LibrariesState) {
+pub(super) fn spawn_dav_list(state: &mut LibrariesState) {
     let url = state.current_url.clone();
     let username = state.username.clone();
     let password = state.password.clone();
@@ -683,189 +732,4 @@ fn spawn_dav_list(state: &mut LibrariesState) {
             &url, &username, &password,
         )));
     });
-}
-
-fn dav_parent(current: &str) -> Option<String> {
-    let trimmed = current.trim_end_matches('/');
-    let parent = trimmed.rsplit_once('/')?.0;
-    let origin_and_path = current.split_once("//")?.1;
-    let origin = format!(
-        "{}//{}",
-        &current[..current.find("://")?],
-        origin_and_path.split('/').next()?
-    );
-    (parent.starts_with(&origin)).then(|| ensure_trailing_slash(parent))
-}
-
-fn curl_config(username: &str, password: &str) -> String {
-    let escape = |value: &str| {
-        value
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace(['\r', '\n'], "")
-    };
-    format!("user = \"{}:{}\"\n", escape(username), escape(password))
-}
-
-fn webdav_list(url: &str, username: &str, password: &str) -> Result<Vec<DavEntry>, String> {
-    if !url.starts_with("https://") {
-        return Err("WebDAV requires HTTPS".into());
-    }
-    let body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>";
-    let mut child = std::process::Command::new("curl")
-        .args([
-            "--config",
-            "-",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--max-time",
-            "30",
-            "--request",
-            "PROPFIND",
-            "--header",
-            "Depth: 1",
-            "--header",
-            "Content-Type: application/xml",
-            "--data",
-            body,
-            "-A",
-            "Prism Studio/1.0 (https://github.com/Emmyhack/prism)",
-        ])
-        .arg(url)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
-            .map_err(|error| error.to_string())?;
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    let xml = std::str::from_utf8(&output.stdout).map_err(|error| error.to_string())?;
-    parse_dav_listing(xml, url)
-}
-
-/// The entries of a `WebDAV` `PROPFIND` reply for the folder at `url`,
-/// folders first, excluding the folder itself and links to other hosts.
-fn parse_dav_listing(xml: &str, url: &str) -> Result<Vec<DavEntry>, String> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| format!("Invalid WebDAV response: {error}"))?;
-    let origin = url
-        .split_once("//")
-        .map(|(_, rest)| {
-            format!(
-                "{}//{}",
-                &url[..url.find("://").unwrap_or(0)],
-                rest.split('/').next().unwrap_or_default()
-            )
-        })
-        .unwrap_or_default();
-    let mut entries = Vec::new();
-    for response in document
-        .descendants()
-        .filter(|node| node.tag_name().name() == "response")
-    {
-        let Some(href) = response
-            .children()
-            .find(|node| node.tag_name().name() == "href")
-            .and_then(|node| node.text())
-        else {
-            continue;
-        };
-        let full_href = if href.starts_with("https://") {
-            href.to_owned()
-        } else {
-            format!("{origin}{href}")
-        };
-        if full_href.trim_end_matches('/') == url.trim_end_matches('/') {
-            continue;
-        }
-        if !full_href.starts_with(&origin) {
-            continue;
-        }
-        let folder = response
-            .descendants()
-            .any(|node| node.tag_name().name() == "collection");
-        let size = response
-            .descendants()
-            .find(|node| node.tag_name().name() == "getcontentlength")
-            .and_then(|node| node.text())
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(0);
-        let name = full_href
-            .trim_end_matches('/')
-            .rsplit('/')
-            .next()
-            .unwrap_or_default()
-            .replace("%20", " ");
-        entries.push(DavEntry {
-            name,
-            href: if folder {
-                ensure_trailing_slash(&full_href)
-            } else {
-                full_href
-            },
-            folder,
-            size,
-        });
-    }
-    entries.sort_by(|left, right| {
-        right
-            .folder
-            .cmp(&left.folder)
-            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
-    });
-    Ok(entries)
-}
-
-fn download_webdav(
-    url: &str,
-    username: &str,
-    password: &str,
-    path: &std::path::Path,
-) -> Result<(), String> {
-    if !url.starts_with("https://") {
-        return Err("WebDAV downloads require HTTPS".into());
-    }
-    let mut child = std::process::Command::new("curl")
-        .args([
-            "--config",
-            "-",
-            "--fail",
-            "--location",
-            "--silent",
-            "--show-error",
-            "--max-time",
-            "300",
-            "--max-filesize",
-            "2147483648",
-            "--output",
-        ])
-        .arg(path)
-        .arg(url)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
-            .map_err(|error| error.to_string())?;
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|error| error.to_string())?;
-    if output.status.success() && path.metadata().is_ok_and(|metadata| metadata.len() > 0) {
-        Ok(())
-    } else {
-        let _ = std::fs::remove_file(path);
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
-    }
 }
