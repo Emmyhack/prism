@@ -860,6 +860,11 @@ pub struct VideoEffect {
     pub enabled: bool,
     /// The effect and its parameters.
     pub kind: VideoEffectKind,
+    /// For a Mask or Path Mask (`docs/QUESTIONS.md`, "Masks that limit an
+    /// effect"): instead of cutting the clip, the mask limits the next
+    /// effect below it that is not such a mask, which then applies only
+    /// inside the mask. Masks in a row that limit the same effect combine.
+    pub limits_next: bool,
 }
 
 impl VideoEffect {
@@ -869,7 +874,24 @@ impl VideoEffect {
         Self {
             enabled: true,
             kind,
+            limits_next: false,
         }
+    }
+
+    /// Whether the settings are in range and only a shape mask limits the
+    /// next effect.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.kind.is_valid() && (!self.limits_next || self.kind.can_limit_next())
+    }
+}
+
+impl VideoEffectKind {
+    /// Whether this effect can limit the next one: the shape masks (Mask
+    /// and Path Mask).
+    #[must_use]
+    pub const fn can_limit_next(&self) -> bool {
+        matches!(self, Self::Mask { .. } | Self::PathMask { .. })
     }
 }
 
@@ -1056,7 +1078,7 @@ impl Project {
                 Some("effects reference a missing or non-video clip")
             } else if effects.is_empty() || effects.len() > MAX_CLIP_EFFECTS {
                 Some("a clip has no effects or too many")
-            } else if effects.iter().any(|effect| !effect.kind.is_valid()) {
+            } else if effects.iter().any(|effect| !effect.is_valid()) {
                 Some("an effect parameter is out of range")
             } else {
                 None

@@ -81,6 +81,7 @@ fn stack() -> Vec<VideoEffect> {
         VideoEffect {
             enabled: false,
             kind: VideoEffectKind::BlackAndWhite,
+            limits_next: false,
         },
     ]
 }
@@ -255,5 +256,45 @@ fn edits_carry_the_effects_by_clip() -> TestResult {
     )?;
     assert!(fixture.project.clip_effects(pasted).is_empty());
     assert_eq!(fixture.project.all_clip_effects().len(), 3);
+    Ok(())
+}
+
+#[test]
+fn only_shape_masks_may_limit_the_next_effect() -> TestResult {
+    let mut fixture = fixture()?;
+    let limiting = |kind| VideoEffect {
+        limits_next: true,
+        ..VideoEffect::new(kind)
+    };
+    let mask = VIDEO_EFFECTS
+        .iter()
+        .copied()
+        .find(|kind| matches!(kind, VideoEffectKind::Mask { .. }))
+        .ok_or("no Mask")?;
+    let path = VIDEO_EFFECTS
+        .iter()
+        .copied()
+        .find(|kind| matches!(kind, VideoEffectKind::PathMask { .. }))
+        .ok_or("no Path Mask")?;
+    let stack = vec![
+        limiting(mask),
+        limiting(path),
+        VideoEffect::new(VideoEffectKind::BlackAndWhite),
+    ];
+    let command = set(&fixture, fixture.video, fixture.clip, stack.clone());
+    CommandEngine::execute_transaction(&mut fixture.project, "Limit", vec![command])?;
+    assert_eq!(fixture.project.clip_effects(fixture.clip), stack.as_slice());
+
+    let refused = set(
+        &fixture,
+        fixture.video,
+        fixture.clip,
+        vec![limiting(VideoEffectKind::BlackAndWhite)],
+    );
+    assert!(matches!(
+        CommandEngine::execute_transaction(&mut fixture.project, "Limit", vec![refused]),
+        Err(CommandError::InvalidClipEffects(_))
+    ));
+    assert_eq!(fixture.project.clip_effects(fixture.clip), stack.as_slice());
     Ok(())
 }

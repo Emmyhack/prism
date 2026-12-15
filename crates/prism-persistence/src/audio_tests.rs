@@ -448,6 +448,7 @@ fn clip_effects_round_trip_and_v19_projects_open_without_any() -> TestResult {
         VideoEffect {
             enabled: false,
             kind: VideoEffectKind::GaussianBlur { radius: 12.5 },
+            limits_next: false,
         },
         VideoEffect::new(VideoEffectKind::Sharpen { amount: 2.0 }),
         VideoEffect::new(VideoEffectKind::BlackAndWhite),

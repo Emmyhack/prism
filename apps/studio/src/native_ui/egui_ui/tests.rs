@@ -417,6 +417,7 @@ fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult 
                 label: "Radius".into(),
                 value: "10".into(),
             }]),
+            ..Default::default()
         }]));
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     let image = settle(&mut screen, &studio, 3)?;

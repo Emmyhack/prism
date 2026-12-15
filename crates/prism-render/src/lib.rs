@@ -4,6 +4,7 @@
 //! shader compilation, and CPU/GPU execution are backend responsibilities.
 
 mod clip_transform;
+mod effect_scope;
 mod effects;
 mod mask_refine;
 mod path_mask;

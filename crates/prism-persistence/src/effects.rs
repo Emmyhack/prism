@@ -28,6 +28,11 @@ pub(super) const CLIP_EFFECT_TABLE: &str = "CREATE TABLE IF NOT EXISTS clip_effe
 pub(super) const CLIP_EFFECT_PARAMS: &str =
     "ALTER TABLE clip_effect ADD COLUMN params TEXT NOT NULL DEFAULT '';";
 
+/// Adds the `limits_next` column (schema v47): whether a mask limits the
+/// next effect instead of cutting the clip. Existing masks cut the clip.
+pub(super) const CLIP_EFFECT_LIMITS_NEXT: &str = "ALTER TABLE clip_effect ADD COLUMN \
+     limits_next INTEGER NOT NULL DEFAULT 0 CHECK(limits_next IN (0, 1));";
+
 /// The project's LUT files (schema v23); a LUT effect keeps its LUT's ID in
 /// `params`.
 pub(super) const LUT_TABLE: &str = "CREATE TABLE IF NOT EXISTS lut (
@@ -254,8 +259,8 @@ pub(super) fn write_clip_effects(
                 (values, String::new())
             };
             transaction.execute(
-                "INSERT INTO clip_effect(clip_id, position, kind, enabled, a, b, c, d, e, params)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO clip_effect(clip_id, position, kind, enabled, a, b, c, d, e, params, \
+                 limits_next) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     clip_id.as_uuid().to_string(),
                     i64::try_from(position).unwrap_or(i64::MAX),
@@ -266,7 +271,8 @@ pub(super) fn write_clip_effects(
                     f64::from(values[2]),
                     f64::from(values[3]),
                     f64::from(values[4]),
-                    params
+                    params,
+                    effect.limits_next
                 ],
             )?;
         }
@@ -280,7 +286,7 @@ pub(super) fn read_clip_effects(
     connection: &Connection,
 ) -> Result<BTreeMap<ClipId, Vec<VideoEffect>>, PersistenceError> {
     let mut statement = connection.prepare(
-        "SELECT clip_id, kind, enabled, a, b, c, d, e, params FROM clip_effect
+        "SELECT clip_id, kind, enabled, a, b, c, d, e, params, limits_next FROM clip_effect
          ORDER BY clip_id, position",
     )?;
     let rows = statement.query_map([], |row| {
@@ -296,11 +302,12 @@ pub(super) fn read_clip_effects(
                 row.get::<_, f64>(7)?,
             ],
             row.get::<_, String>(8)?,
+            row.get::<_, bool>(9)?,
         ))
     })?;
     let mut stacks: BTreeMap<ClipId, Vec<VideoEffect>> = BTreeMap::new();
     for row in rows {
-        let (raw_clip, name, enabled, values, params) = row?;
+        let (raw_clip, name, enabled, values, params, limits_next) = row?;
         #[allow(clippy::cast_possible_truncation)]
         let values = values.map(|value| value as f32);
         stacks
@@ -312,6 +319,7 @@ pub(super) fn read_clip_effects(
             .push(VideoEffect {
                 enabled,
                 kind: kind(&name, values, &params)?,
+                limits_next,
             });
     }
     Ok(stacks)

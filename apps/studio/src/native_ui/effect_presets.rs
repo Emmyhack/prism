@@ -353,6 +353,7 @@ mod tests {
                 VideoEffect {
                     enabled: false,
                     kind: VideoEffectKind::GaussianBlur { radius: 7.5 },
+                    limits_next: false,
                 },
                 VideoEffect::new(VideoEffectKind::Lut {
                     lut,

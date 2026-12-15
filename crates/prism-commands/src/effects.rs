@@ -35,6 +35,11 @@ pub(super) fn set_clip_effects(
             "an effect setting is out of range",
         ));
     }
+    if effects.iter().any(|effect| !effect.is_valid()) {
+        return Err(CommandError::InvalidClipEffects(
+            "only a Mask or Path Mask can limit the next effect",
+        ));
+    }
     project.set_clip_effects(clip_id, effects);
     Ok(Event::ClipEffectsChanged { id: clip_id })
 }

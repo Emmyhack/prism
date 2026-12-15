@@ -110,7 +110,8 @@ export interface MaskPoint { readonly x: number; readonly y: number; readonly in
 /** One shape of a path mask: how many of the points, in order, it takes (at least 3) and how it combines with the shapes before it (the first adds). */
 export interface MaskShape { readonly points: number; readonly mode: "add" | "subtract" | "intersect"; }
 /** One video effect and its settings (docs/QUESTIONS.md, "Video effects"). `enabled: false` bypasses it. */
-export type VideoEffect = { readonly enabled?: boolean } & (
+/** `limitsNext` (mask and pathMask only): limit the next effect below to the mask's inside instead of cutting the clip. */
+export type VideoEffect = { readonly enabled?: boolean; readonly limitsNext?: boolean } & (
   | { readonly type: "basicColor"; readonly exposure?: number; readonly contrast?: number; readonly saturation?: number; readonly temperature?: number; readonly tint?: number }
   | { readonly type: "gaussianBlur"; readonly radius: number }
   | { readonly type: "sharpen"; readonly amount: number }

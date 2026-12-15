@@ -49,7 +49,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 46;
+const STORAGE_SCHEMA_VERSION: u32 = 47;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -1259,6 +1259,8 @@ fn to_u64(value: i64, field: &'static str) -> Result<u64, PersistenceError> {
 mod audio_tests;
 #[cfg(test)]
 mod ease_style_tests;
+#[cfg(test)]
+mod effect_mask_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]

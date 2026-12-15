@@ -151,107 +151,136 @@ fn compile_effects<'a>(
     lut_path: impl Fn(LutId) -> Option<&'a str>,
 ) -> String {
     let mut chain = String::new();
+    // Masks waiting to limit the next effect (`effect_scope`).
+    let mut limits = Vec::new();
     for (position, effect) in effects
         .iter()
         .enumerate()
         .filter(|(_, effect)| effect.enabled)
     {
-        match effect.kind {
-            VideoEffectKind::AntiFlicker { amount } => {
-                // Vertical only: a near-zero horizontal sigma.
-                let sigma = f64::from(amount) * pixel_scale;
-                if sigma > 0.0 {
-                    let _ = write!(chain, ",gblur=sigma=0.01:sigmaV={sigma:.6}");
-                }
+        if effect.limits_next && effect.kind.can_limit_next() {
+            limits.push(effect.kind);
+            continue;
+        }
+        if limits.is_empty() {
+            effect_filter(&mut chain, position, effect, pixel_scale, scope, &lut_path);
+            continue;
+        }
+        let mut limited = String::new();
+        effect_filter(
+            &mut limited,
+            position,
+            effect,
+            pixel_scale,
+            scope,
+            &lut_path,
+        );
+        crate::effect_scope::limited(
+            &mut chain,
+            &format!("{scope}_s{position}"),
+            &limits,
+            &limited,
+        );
+        limits.clear();
+    }
+    // Masks limiting nothing (the last in the stack) change nothing.
+    chain
+}
+
+/// Appends one enabled effect's filters to `chain`.
+#[allow(clippy::too_many_lines)]
+fn effect_filter<'a>(
+    chain: &mut String,
+    position: usize,
+    effect: &VideoEffect,
+    pixel_scale: f64,
+    scope: &str,
+    lut_path: &impl Fn(LutId) -> Option<&'a str>,
+) {
+    match effect.kind {
+        VideoEffectKind::AntiFlicker { amount } => {
+            // Vertical only: a near-zero horizontal sigma.
+            let sigma = f64::from(amount) * pixel_scale;
+            if sigma > 0.0 {
+                let _ = write!(chain, ",gblur=sigma=0.01:sigmaV={sigma:.6}");
             }
-            VideoEffectKind::ColourMatch { gain, offset } => colour_match(&mut chain, gain, offset),
-            VideoEffectKind::Mask { .. } => mask(
-                &mut chain,
-                &format!("{scope}_m{position}"),
-                &effect.kind.values(),
-            ),
-            VideoEffectKind::PathMask { .. } => crate::path_mask::path_mask_effect(
-                &mut chain,
+        }
+        VideoEffectKind::ColourMatch { gain, offset } => colour_match(chain, gain, offset),
+        VideoEffectKind::Mask { .. } => mask(
+            chain,
+            &format!("{scope}_m{position}"),
+            &effect.kind.values(),
+        ),
+        VideoEffectKind::PathMask { .. } => {
+            crate::path_mask::path_mask_effect(
+                chain,
                 &format!("{scope}_p{position}"),
                 &effect.kind,
-            ),
-            VideoEffectKind::HslSecondary {
-                key,
-                hue,
-                saturation,
-                brightness,
-            } => hsl_secondary(
-                &mut chain,
-                &format!("{scope}_k{position}"),
-                key,
-                [hue, saturation, brightness],
-            ),
-            VideoEffectKind::HueSaturation { ranges } => hue_saturation(&mut chain, ranges),
-            VideoEffectKind::ShapedVignette {
-                amount,
-                midpoint,
-                roundness,
-                feather,
-            } => shaped_vignette(
-                &mut chain,
-                &format!("{scope}_v{position}"),
-                [amount, midpoint, roundness, feather],
-            ),
-            VideoEffectKind::Tone {
-                highlights,
-                shadows,
-                whites,
-                blacks,
-            } => tone(&mut chain, highlights, shadows, whites, blacks),
-            VideoEffectKind::BasicColor {
-                exposure,
-                contrast,
-                saturation,
-                temperature,
-                tint,
-            } => basic_color(
-                &mut chain,
-                exposure,
-                contrast,
-                saturation,
-                temperature,
-                tint,
-            ),
-            VideoEffectKind::GaussianBlur { radius } => {
-                let sigma = f64::from(radius) * pixel_scale / 2.0;
-                if sigma > 0.0 {
-                    let _ = write!(chain, ",gblur=sigma={sigma:.6}");
-                }
-            }
-            VideoEffectKind::Sharpen { amount } => {
-                if amount > 0.0 {
-                    let _ = write!(chain, ",unsharp=5:5:{amount:.6}:5:5:0");
-                }
-            }
-            VideoEffectKind::BlackAndWhite => chain.push_str(",hue=s=0"),
-            VideoEffectKind::Vignette { amount } => {
-                if amount > 0.0 {
-                    let angle = f64::from(amount) * std::f64::consts::FRAC_PI_2;
-                    let _ = write!(chain, ",vignette=angle={angle:.6}");
-                }
-            }
-            VideoEffectKind::ColorWheels { wheels } => color_wheels(&mut chain, wheels),
-            VideoEffectKind::Curves { curves } => tone_curves(&mut chain, curves),
-            VideoEffectKind::Lut { lut, intensity } => {
-                if let Some(path) = lut_path(lut) {
-                    lut_with_intensity(
-                        &mut chain,
-                        path,
-                        intensity,
-                        &format!("{scope}_l{position}"),
-                    );
-                }
-            }
-            // The library's effects.
-            _ => mask_or_stylize(&mut chain, &effect.kind, pixel_scale, (scope, position)),
+            );
         }
+        VideoEffectKind::HslSecondary {
+            key,
+            hue,
+            saturation,
+            brightness,
+        } => hsl_secondary(
+            chain,
+            &format!("{scope}_k{position}"),
+            key,
+            [hue, saturation, brightness],
+        ),
+        VideoEffectKind::HueSaturation { ranges } => hue_saturation(chain, ranges),
+        VideoEffectKind::ShapedVignette {
+            amount,
+            midpoint,
+            roundness,
+            feather,
+        } => shaped_vignette(
+            chain,
+            &format!("{scope}_v{position}"),
+            [amount, midpoint, roundness, feather],
+        ),
+        VideoEffectKind::Tone {
+            highlights,
+            shadows,
+            whites,
+            blacks,
+        } => tone(chain, highlights, shadows, whites, blacks),
+        VideoEffectKind::BasicColor {
+            exposure,
+            contrast,
+            saturation,
+            temperature,
+            tint,
+        } => basic_color(chain, exposure, contrast, saturation, temperature, tint),
+        VideoEffectKind::GaussianBlur { radius } => {
+            let sigma = f64::from(radius) * pixel_scale / 2.0;
+            if sigma > 0.0 {
+                let _ = write!(chain, ",gblur=sigma={sigma:.6}");
+            }
+        }
+        VideoEffectKind::Sharpen { amount } => {
+            if amount > 0.0 {
+                let _ = write!(chain, ",unsharp=5:5:{amount:.6}:5:5:0");
+            }
+        }
+        VideoEffectKind::BlackAndWhite => chain.push_str(",hue=s=0"),
+        VideoEffectKind::Vignette { amount } => {
+            if amount > 0.0 {
+                let angle = f64::from(amount) * std::f64::consts::FRAC_PI_2;
+                let _ = write!(chain, ",vignette=angle={angle:.6}");
+            }
+        }
+        VideoEffectKind::ColorWheels { wheels } => color_wheels(chain, wheels),
+        VideoEffectKind::Curves { curves } => tone_curves(chain, curves),
+        VideoEffectKind::Lut { lut, intensity } => {
+            if let Some(path) = lut_path(lut) {
+                lut_with_intensity(chain, path, intensity, &format!("{scope}_l{position}"));
+            }
+        }
+        // The library's effects.
+        _ => mask_or_stylize(chain, &effect.kind, pixel_scale, (scope, position)),
     }
-    chain
 }
 
 fn basic_color(
@@ -377,7 +406,7 @@ const MASK_WIDTH: u32 = 480;
 /// the mask is clear. The shape is a superellipse: roundness 1 is an
 /// ellipse, 0 is close to a rectangle. `values` are the effect's settings in
 /// `values()` order; `labels` prefixes the branch's links.
-fn mask(chain: &mut String, labels: &str, values: &[f32]) {
+pub(crate) fn mask(chain: &mut String, labels: &str, values: &[f32]) {
     let &[
         center_x,
         center_y,
@@ -567,6 +596,7 @@ mod tests {
             VideoEffect {
                 enabled: false,
                 kind: VideoEffectKind::Sharpen { amount: 2.0 },
+                limits_next: false,
             },
             VideoEffect::new(VideoEffectKind::GaussianBlur { radius: 8.0 }),
             VideoEffect::new(VideoEffectKind::BasicColor {

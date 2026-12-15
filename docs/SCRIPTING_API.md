@@ -228,7 +228,11 @@ Video effects are exposed through `setClipEffects` (`sequenceId`,
 `trackId`, `clipId`, `effects`), which replaces a video clip's whole stack in
 the order the effects apply; `[]` removes them. Each effect is
 `{type, enabled, ...settings}` with `enabled` defaulting to true (false
-bypasses it): `basicColor` (`exposure` -4 to 4 stops; `contrast`,
+bypasses it). A `mask` or `pathMask` may also set `limitsNext: true`
+(`docs/QUESTIONS.md`, "Masks that limit an effect"): instead of cutting the
+clip it limits the next effect below it that is not itself a limiting mask,
+which then applies only inside the mask; limiting masks in a row combine.
+Other effects refuse it. The effects: `basicColor` (`exposure` -4 to 4 stops; `contrast`,
 `saturation`, `temperature`, `tint` -1 to 1; each defaults to 0),
 `gaussianBlur` (`radius` 0 to 100 sequence-frame pixels), `sharpen`
 (`amount` 0 to 3), `blackAndWhite`, `vignette` (`amount` 0 to 1),
