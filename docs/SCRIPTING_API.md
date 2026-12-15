@@ -622,6 +622,8 @@ the same for a whole selection (`clips`, a non-empty list of
 `{trackId, clipId}`) in one step, so the same range cut from two speakers'
 tracks stays in sync. Markers and titles do not move.
 
-Transitions use `addTransition` and `deleteTransition`. The current supported
-kind is `dissolve`; the command layer requires adjacent video clips and a
-positive duration that fits both source ranges.
+Transitions use `addTransition` and `deleteTransition`. `dissolve` joins
+adjacent video clips; `constantPower`, `constantGain` and `exponentialFade`
+crossfade adjacent audio clips. The command layer requires adjacent clips on
+a track of the matching kind and a positive duration that fits both source
+ranges.

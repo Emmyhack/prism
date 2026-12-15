@@ -719,3 +719,113 @@ fn v29_colour_wheel_rows_read_with_neutral_brightness() -> TestResult {
     assert_eq!(migrated.clip_effects(clip_id), [VideoEffect::new(wheels)]);
     Ok(())
 }
+
+/// Two adjacent clips of one source on a new `kind` track, joined by a
+/// 1 s centred transition of `transition`.
+fn joined(kind: TrackKind, transition: prism_project::TransitionKind) -> TestResult<Project> {
+    let mut project = Project::new("Joined");
+    let (media_id, sequence_id, track_id) =
+        (MediaAssetId::new(), SequenceId::new(), TrackId::new());
+    let (outgoing, incoming) = (ClipId::new(), ClipId::new());
+    let s = RationalTime::from_integer;
+    let insert = |id, start: i64| Command::InsertClip {
+        sequence_id,
+        track_id,
+        id,
+        media_id,
+        timeline_start: s(start),
+        source_start: s(start + 1),
+        source_duration: s(2),
+    };
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Build",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: "/media/voice.wav".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind,
+            },
+            insert(outgoing, 0),
+            insert(incoming, 2),
+            Command::AddTransition {
+                sequence_id,
+                id: prism_core::TransitionId::new(),
+                outgoing_clip: outgoing,
+                incoming_clip: incoming,
+                duration: s(1),
+                alignment: prism_project::TransitionAlignment::Centered,
+                kind: transition,
+            },
+        ],
+    )?;
+    Ok(project)
+}
+
+fn kinds(project: &Project) -> Vec<prism_project::TransitionKind> {
+    project
+        .sequences
+        .values()
+        .flat_map(|sequence| sequence.transitions.iter().map(|t| t.kind))
+        .collect()
+}
+
+#[test]
+fn audio_crossfades_round_trip_and_v44_dissolves_migrate() -> TestResult {
+    use prism_project::TransitionKind;
+    for kind in TransitionKind::AUDIO {
+        let mut connection = Connection::open_in_memory()?;
+        let project = joined(TrackKind::Audio, kind)?;
+        save_to_connection(&mut connection, &project)?;
+        assert_eq!(kinds(&load_from_connection(&connection)?), vec![kind]);
+    }
+    // A version 44 file only allowed dissolves; migrating keeps them and
+    // then accepts crossfades.
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(
+        &mut connection,
+        &joined(TrackKind::Video, TransitionKind::Dissolve)?,
+    )?;
+    let sql: String = connection.query_row(
+        "SELECT sql FROM sqlite_master WHERE name = 'transition'",
+        [],
+        |row| row.get(0),
+    )?;
+    let old = sql.replace(
+        "'dissolve', 'constant_power', 'constant_gain', 'exponential_fade'",
+        "'dissolve'",
+    );
+    assert_ne!(old, sql);
+    connection.execute_batch(&format!(
+        "ALTER TABLE transition RENAME TO transition_v45;
+         {};
+         INSERT INTO transition SELECT * FROM transition_v45;
+         DROP TABLE transition_v45;
+         PRAGMA user_version = 44;",
+        old.replacen("CREATE TABLE transition_v45", "CREATE TABLE transition", 1)
+            .replacen(
+                "CREATE TABLE \"transition_v45\"",
+                "CREATE TABLE transition",
+                1
+            )
+    ))?;
+    let migrated = load_from_connection(&connection)?;
+    assert_eq!(kinds(&migrated), vec![TransitionKind::Dissolve]);
+    save_to_connection(
+        &mut connection,
+        &joined(TrackKind::Audio, TransitionKind::ExponentialFade)?,
+    )?;
+    assert_eq!(
+        kinds(&load_from_connection(&connection)?),
+        vec![TransitionKind::ExponentialFade]
+    );
+    Ok(())
+}

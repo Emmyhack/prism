@@ -257,10 +257,14 @@ impl Studio {
         let marked =
             self.ui.get_sequence_in_ratio() >= 0.0 || self.ui.get_sequence_out_ratio() >= 0.0;
         let (width, height) = (self.ui.get_sequence_width(), self.ui.get_sequence_height());
-        let dissolve = if self.ui.get_selected_has_transition() {
-            "Remove Cross Dissolve"
-        } else {
-            "Apply Cross Dissolve"
+        let dissolve = match (
+            self.ui.get_selected_has_transition(),
+            self.ui.get_selected_is_audio(),
+        ) {
+            (true, false) => "Remove Cross Dissolve",
+            (false, false) => "Apply Cross Dissolve",
+            (true, true) => "Remove Crossfade",
+            (false, true) => "Apply Crossfade",
         };
         let open = usize::try_from(self.ui.get_sequence_tab()).ok();
         let has_sequence = self.ui.get_sequence_tab_names().row_count() > 0;

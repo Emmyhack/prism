@@ -297,6 +297,10 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                                             / total_seconds)
                                             as f32,
                                         row: i32::try_from(row).unwrap_or(3),
+                                        title: super::transition_ui::transition_title(
+                                            transition.kind,
+                                        )
+                                        .into(),
                                     })
                             })
                     })

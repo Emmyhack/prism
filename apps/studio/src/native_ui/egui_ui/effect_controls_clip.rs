@@ -287,10 +287,14 @@ impl Studio {
             return;
         }
         indented(ui, |ui| {
-            let dissolve = if self.ui.get_selected_has_transition() {
-                "Remove Dissolve"
-            } else {
-                "Cross Dissolve"
+            let dissolve = match (
+                self.ui.get_selected_has_transition(),
+                self.ui.get_selected_is_audio(),
+            ) {
+                (true, false) => "Remove Dissolve",
+                (false, false) => "Cross Dissolve",
+                (true, true) => "Remove Crossfade",
+                (false, true) => "Crossfade",
             };
             match buttons(
                 ui,
@@ -305,7 +309,7 @@ impl Studio {
                     ),
                     (
                         dissolve,
-                        "Apply or remove a cross dissolve at the clip's end",
+                        "Apply or remove a cross dissolve or crossfade at the clip's end",
                         enabled && self.ui.get_selected_has_next(),
                         false,
                     ),

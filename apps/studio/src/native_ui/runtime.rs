@@ -562,7 +562,6 @@ impl NativeExportRuntime {
             "timeline.apply_title" => self.apply_title(ui),
             "timeline.delete_title" => self.delete_title(ui),
             "timeline.delete_marker" => self.delete_marker(ui),
-            "timeline.toggle_dissolve" => self.toggle_dissolve(ui),
             "timeline.duplicate" => self.duplicate_clip(ui),
             "timeline.track_up" => self.change_track(ui, ui.get_selected_track_index(), "raise"),
             "timeline.clip_track_up" | "timeline.clip_track_down" => self.move_clip_rows(
@@ -850,7 +849,14 @@ impl NativeExportRuntime {
                 .borrow_mut()
                 .remove()
                 .map_err(|error| error.to_string()),
-            _ => Err("This command is not available".to_owned()),
+            "timeline.toggle_dissolve" => self.toggle_transition(ui, None),
+            _ => match command
+                .strip_prefix("timeline.crossfade.")
+                .and_then(TransitionKind::from_name)
+            {
+                Some(kind) => self.toggle_transition(ui, Some(kind)),
+                None => Err("This command is not available".to_owned()),
+            },
         }
     }
 

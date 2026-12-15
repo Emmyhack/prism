@@ -9,8 +9,8 @@ use super::audio_buffers::{
     AudioChunkCache, AudioChunkKey, AudioSource, AudioSourceKey, CHUNK_FRAMES,
 };
 use prism_audio::{
-    ClipEffect, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixDucking,
-    MixPlan, MixSource, MixTrack,
+    ClipEffect, Crossfade, CrossfadeCurve, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE,
+    MixClip, MixDucking, MixPlan, MixSource, MixTrack,
 };
 use prism_core::{MediaAssetId, SequenceId};
 use prism_project::{
@@ -87,6 +87,79 @@ const fn shape(interpolation: KeyframeInterpolation) -> GainShape {
     }
 }
 
+/// A clip's gain keyframes as clip-local mix points.
+fn clip_gain(project: &Project, clip: prism_core::ClipId) -> Vec<GainPoint> {
+    project
+        .clip_keyframes(clip)
+        .iter()
+        .filter(|key| key.property == AnimatedProperty::AudioGain)
+        .map(|key| GainPoint {
+            frame: exact_frame(key.time),
+            value: key.value,
+            shape: shape(key.interpolation),
+        })
+        .collect()
+}
+
+/// The mix curve of an audio crossfade kind; `None` for video transitions.
+const fn crossfade_curve(kind: prism_project::TransitionKind) -> Option<CrossfadeCurve> {
+    match kind {
+        prism_project::TransitionKind::Dissolve => None,
+        prism_project::TransitionKind::ConstantPower => Some(CrossfadeCurve::ConstantPower),
+        prism_project::TransitionKind::ConstantGain => Some(CrossfadeCurve::ConstantGain),
+        prism_project::TransitionKind::ExponentialFade => Some(CrossfadeCurve::Exponential),
+    }
+}
+
+/// Audio crossfades (`docs/QUESTIONS.md`, "Audio crossfades"): the
+/// outgoing clip plays on into its handle for the part of the crossfade
+/// after the cut and the incoming clip starts early from its handle for the
+/// part before; across the overlap each follows the crossfade's curve.
+/// `ids[i]` is the clip that `clips[i]` plays.
+fn apply_crossfades(
+    sequence: &prism_project::Sequence,
+    ids: &[prism_core::ClipId],
+    clips: &mut [MixClip],
+) -> Result<(), EvaluationError> {
+    for transition in &sequence.transitions {
+        let Some(curve) = crossfade_curve(transition.kind) else {
+            continue;
+        };
+        let position = |id| ids.iter().position(|known| *known == id);
+        let (Some(out_index), Some(in_index)) = (
+            position(transition.outgoing_clip),
+            position(transition.incoming_clip),
+        ) else {
+            continue;
+        };
+        let handles = transition.handles()?;
+        let (before, after) = (frame(handles.before_cut)?, frame(handles.after_cut)?);
+        let cross = Crossfade {
+            frames: before + after,
+            curve,
+        };
+        let outgoing = &mut clips[out_index];
+        outgoing.frames += after;
+        outgoing.crossfade_out = Some(cross);
+        let incoming = &mut clips[in_index];
+        incoming.timeline_start -= before;
+        incoming.source_start = (incoming.source_start - before).max(0);
+        incoming.frames += before;
+        incoming.crossfade_in = Some(cross);
+        #[allow(clippy::cast_precision_loss)]
+        let shift = before as f64;
+        for point in &mut incoming.gain {
+            point.frame += shift;
+        }
+        for automation in &mut incoming.effect_automation {
+            for point in &mut automation.points {
+                point.frame += shift;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The mix plan for a sequence plus the source table its clips index.
 /// Clips whose media is missing from `sources` (offline) are left out and
 /// play as silence.
@@ -108,10 +181,12 @@ pub fn build_mix_plan(
     let mut tracks = Vec::new();
     for (track, heard) in mixed_tracks(project, sequence) {
         let mut clips = Vec::new();
+        let mut ids = Vec::new();
         for clip in &track.clips {
             let Some(source) = sources.get(&clip.media_id) else {
                 continue;
             };
+            ids.push(clip.id);
             // A re-timed clip reads its own stretched stream, whose frames
             // count at the clip's speed.
             let key = AudioSourceKey {
@@ -140,22 +215,16 @@ pub fn build_mix_plan(
                 timeline_start: start,
                 source_start: frame(source_start)?,
                 frames: end - start,
-                gain: project
-                    .clip_keyframes(clip.id)
-                    .iter()
-                    .filter(|key| key.property == AnimatedProperty::AudioGain)
-                    .map(|key| GainPoint {
-                        frame: exact_frame(key.time),
-                        value: key.value,
-                        shape: shape(key.interpolation),
-                    })
-                    .collect(),
+                gain: clip_gain(project, clip.id),
                 fade_in: frame(fades.fade_in)?,
                 fade_out: frame(fades.fade_out)?,
+                crossfade_in: None,
+                crossfade_out: None,
                 effects,
                 effect_automation,
             });
         }
+        apply_crossfades(sequence, &ids, &mut clips)?;
         let controls = project.track_audio(track.id);
         // Bus gain and pan are linear post-fader operations. Fold their
         // constant-power channel gains into the track processor so playback

@@ -105,15 +105,32 @@ impl NativeExportRuntime {
                 .iter()
                 .position(|item| item.id == clip.id)
                 .and_then(|index| track.clips.get(index + 1));
-            ui.set_selected_has_next(track.kind == TrackKind::Video && next.is_some());
-            ui.set_selected_has_transition(next.is_some_and(|next| {
-                sequence.transitions.iter().any(|transition| {
-                    transition.outgoing_clip == clip.id && transition.incoming_clip == next.id
-                })
-            }));
+            ui.set_selected_has_next(next.is_some());
+            Self::show_cut(ui, sequence, clip.id, next.map(|next| next.id));
         } else {
             Self::clear_clip_inspector(ui);
         }
+    }
+
+    /// Whether the cut after the selected clip has a transition, and which.
+    fn show_cut(
+        ui: &PrismStudio,
+        sequence: &prism_project::Sequence,
+        clip: ClipId,
+        next: Option<ClipId>,
+    ) {
+        let at_cut = next.and_then(|next| {
+            sequence.transitions.iter().find(|transition| {
+                transition.outgoing_clip == clip && transition.incoming_clip == next
+            })
+        });
+        ui.set_selected_has_transition(at_cut.is_some());
+        ui.set_selected_transition(
+            at_cut
+                .map(|transition| transition.kind.name())
+                .unwrap_or_default()
+                .into(),
+        );
     }
 
     /// An audio clip's fades, audio effects and Sound panel; for a video clip
@@ -146,6 +163,7 @@ impl NativeExportRuntime {
         ui.set_selected_track_index(-1);
         ui.set_selected_has_next(false);
         ui.set_selected_has_transition(false);
+        ui.set_selected_transition("".into());
         set_transform_fields(ui, ClipTransform::default());
     }
 

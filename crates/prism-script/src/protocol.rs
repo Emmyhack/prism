@@ -750,8 +750,14 @@ pub enum TrackKindDto {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TransitionKindDto {
-    /// Linear cross-dissolve.
+    /// Linear cross-dissolve (video tracks).
     Dissolve,
+    /// Constant-power audio crossfade.
+    ConstantPower,
+    /// Linear audio crossfade.
+    ConstantGain,
+    /// Audio crossfade even in decibels.
+    ExponentialFade,
 }
 
 /// Serialized transition placement relative to the edit boundary.
@@ -1438,6 +1444,9 @@ impl From<TransitionKindDto> for prism_project::TransitionKind {
     fn from(value: TransitionKindDto) -> Self {
         match value {
             TransitionKindDto::Dissolve => Self::Dissolve,
+            TransitionKindDto::ConstantPower => Self::ConstantPower,
+            TransitionKindDto::ConstantGain => Self::ConstantGain,
+            TransitionKindDto::ExponentialFade => Self::ExponentialFade,
         }
     }
 }

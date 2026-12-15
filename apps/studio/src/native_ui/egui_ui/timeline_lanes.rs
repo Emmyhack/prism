@@ -217,7 +217,7 @@ impl Studio {
         self.media_drop(ui, area, view, tracks.len());
     }
 
-    /// Cross dissolves, drawn over the clips they join.
+    /// Transitions (dissolves and crossfades), drawn over the clips they join.
     fn transitions(&self, painter: &egui::Painter, area: Rect, view: View, tracks: &[TrackItem]) {
         for transition in self.ui.get_timeline_transitions().iter() {
             let Some(track) = usize::try_from(transition.row)
@@ -250,7 +250,7 @@ impl Studio {
                 &painter.with_clip_rect(rect),
                 rect.left() + 2.0,
                 rect.center().y,
-                "Cross Dissolve",
+                transition.title.as_str(),
                 theme::font(8.0),
                 Color32::from_rgb(0x21, 0x1a, 0x12),
                 rect.width() - 4.0,
@@ -859,7 +859,7 @@ Drag to move",
         for (label, command) in [
             ("Add Edit at Playhead", "timeline.split"),
             ("Duplicate", "timeline.duplicate"),
-            ("Apply or Remove Cross Dissolve", "timeline.toggle_dissolve"),
+            ("Apply or Remove Transition", "timeline.toggle_dissolve"),
             ("Speed/Duration…", "clip.speed_dialog"),
             ("Reverse", "clip.reverse"),
         ] {

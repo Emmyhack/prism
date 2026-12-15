@@ -197,12 +197,12 @@ fn native_workspace_renders_and_edits_are_persisted() -> Result<(), Box<dyn std:
     ui.set_selected_clip_index(0);
     runtime.update_inspector(&ui);
     assert!(ui.get_selected_has_next());
-    runtime.toggle_dissolve(&ui)?;
+    runtime.toggle_transition(&ui, None)?;
     assert_eq!(ui.get_timeline_transitions().row_count(), 1);
     assert!(ui.get_selected_has_transition());
     assert!(ui.get_can_export());
     assert!(ui.get_export_preflight().contains("Ready"));
-    runtime.toggle_dissolve(&ui)?;
+    runtime.toggle_transition(&ui, None)?;
     assert_eq!(ui.get_timeline_transitions().row_count(), 0);
     assert!(ui.get_can_export());
     runtime.apply_history(&ui, false)?;

@@ -841,6 +841,7 @@ pub(super) fn exercise(
     super::captions_ui_tests::exercise(ui, runtime, window)?;
     super::transcription_ui_tests::exercise(ui, runtime)?;
     super::media_insight_tests::exercise(ui, runtime, window)?;
+    super::transition_ui_tests::exercise(ui, runtime, window)?;
     super::loudness_ui_tests::exercise(ui, runtime)?;
     super::text_panel_tests::exercise(ui, runtime)?;
     super::effects_ui_tests::exercise(ui, runtime, window)?;

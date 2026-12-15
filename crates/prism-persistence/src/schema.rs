@@ -65,7 +65,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
              duration_value INTEGER NOT NULL CHECK(duration_value > 0),
              duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
              alignment TEXT NOT NULL DEFAULT 'centered' CHECK(alignment IN ('start_at_cut', 'centered', 'end_at_cut')),
-             kind TEXT NOT NULL CHECK(kind IN ('dissolve')),
+             kind TEXT NOT NULL CHECK(kind IN ('dissolve', 'constant_power', 'constant_gain', 'exponential_fade')),
              UNIQUE(sequence_id, position)
          );
          CREATE TABLE IF NOT EXISTS title (
@@ -492,6 +492,51 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
             )?;
         }
         connection.execute_batch("PRAGMA user_version = 44;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 44 {
+        // Audio crossfades: transitions may also be the three audio kinds.
+        // SQLite cannot widen a CHECK in place, so the table is rebuilt.
+        // Older test files may lack the table, and rows are copied as they
+        // are, so foreign keys are checked again only once it is rebuilt.
+        let needs_rebuild: bool = connection.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'transition' AND sql NOT LIKE '%constant_power%'",
+            [],
+            |row| row.get(0),
+        )?;
+        if needs_rebuild {
+            let enforced: bool =
+                connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+            connection.execute_batch("PRAGMA foreign_keys = OFF;")?;
+            let rebuilt = connection.execute_batch(
+                "BEGIN;
+                 CREATE TABLE transition_v45 (
+                     id TEXT PRIMARY KEY,
+                     sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+                     position INTEGER NOT NULL,
+                     outgoing_clip_id TEXT NOT NULL,
+                     incoming_clip_id TEXT NOT NULL,
+                     duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+                     duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+                     alignment TEXT NOT NULL DEFAULT 'centered' CHECK(alignment IN ('start_at_cut', 'centered', 'end_at_cut')),
+                     kind TEXT NOT NULL CHECK(kind IN ('dissolve', 'constant_power', 'constant_gain', 'exponential_fade')),
+                     UNIQUE(sequence_id, position)
+                 );
+                 INSERT INTO transition_v45 (id, sequence_id, position, outgoing_clip_id, incoming_clip_id, duration_value, duration_scale, alignment, kind)
+                     SELECT id, sequence_id, position, outgoing_clip_id, incoming_clip_id, duration_value, duration_scale, alignment, kind FROM transition;
+                 DROP TABLE transition;
+                 ALTER TABLE transition_v45 RENAME TO transition;
+                 COMMIT;",
+            );
+            if rebuilt.is_err() {
+                let _ = connection.execute_batch("ROLLBACK;");
+            }
+            if enforced {
+                connection.execute_batch("PRAGMA foreign_keys = ON;")?;
+            }
+            rebuilt?;
+        }
+        connection.execute_batch("PRAGMA user_version = 45;")?;
     }
     Ok(())
 }

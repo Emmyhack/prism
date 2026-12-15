@@ -512,3 +512,88 @@ fn ducking_is_set_on_audio_tracks_and_a_voice_track_cannot_duck() -> TestResult 
     );
     Ok(())
 }
+
+/// Two adjacent 2 s clips of one 10 s source on a new track of `kind`.
+fn adjacent_pair(kind: TrackKind) -> TestResult<(Project, SequenceId, ClipId, ClipId)> {
+    let mut project = Project::new("Crossfades");
+    let (media_id, sequence_id, track_id) =
+        (MediaAssetId::new(), SequenceId::new(), TrackId::new());
+    let (outgoing, incoming) = (ClipId::new(), ClipId::new());
+    let s = RationalTime::from_integer;
+    let insert = |id, start: i64| Command::InsertClip {
+        sequence_id,
+        track_id,
+        id,
+        media_id,
+        timeline_start: s(start),
+        source_start: s(start + 1),
+        source_duration: s(2),
+    };
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Build",
+        vec![
+            Command::ImportMedia {
+                id: media_id,
+                source_path: "voice.wav".to_owned(),
+            },
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::CreateTrack {
+                sequence_id,
+                id: track_id,
+                kind,
+            },
+            insert(outgoing, 0),
+            insert(incoming, 2),
+        ],
+    )?;
+    Ok((project, sequence_id, outgoing, incoming))
+}
+
+fn transition(
+    sequence_id: SequenceId,
+    (outgoing_clip, incoming_clip): (ClipId, ClipId),
+    kind: prism_project::TransitionKind,
+) -> Command {
+    Command::AddTransition {
+        sequence_id,
+        id: prism_core::TransitionId::new(),
+        outgoing_clip,
+        incoming_clip,
+        duration: RationalTime::from_integer(1),
+        alignment: prism_project::TransitionAlignment::Centered,
+        kind,
+    }
+}
+
+#[test]
+fn audio_crossfades_join_audio_clips_only() -> TestResult {
+    use prism_project::TransitionKind;
+    let (mut audio, sequence_id, a, b) = adjacent_pair(TrackKind::Audio)?;
+    assert_eq!(
+        CommandEngine::execute(
+            &mut audio,
+            transition(sequence_id, (a, b), TransitionKind::Dissolve)
+        ),
+        Err(CommandError::ClipNotFound),
+        "a video dissolve does not join audio clips"
+    );
+    for kind in TransitionKind::AUDIO {
+        let mut project = audio.clone();
+        CommandEngine::execute(&mut project, transition(sequence_id, (a, b), kind))?;
+        assert_eq!(project.sequences[&sequence_id].transitions[0].kind, kind);
+    }
+    let (mut video, sequence_id, a, b) = adjacent_pair(TrackKind::Video)?;
+    assert_eq!(
+        CommandEngine::execute(
+            &mut video,
+            transition(sequence_id, (a, b), TransitionKind::ConstantPower)
+        ),
+        Err(CommandError::ClipNotFound),
+        "an audio crossfade does not join video clips"
+    );
+    Ok(())
+}

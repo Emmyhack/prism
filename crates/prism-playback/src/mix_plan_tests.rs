@@ -541,3 +541,54 @@ fn plan_carries_each_clips_enabled_audio_effects_in_order() -> TestResult {
     assert_eq!(automation.effect_automation[0].setting, 1);
     Ok(())
 }
+
+#[test]
+fn crossfades_reach_into_both_handles_and_shift_the_incoming_clips_points() -> TestResult {
+    let mut f = fixture()?;
+    let (first, second) = {
+        let clips = &f.project.sequences[&f.sequence_id].tracks[1].clips;
+        (clips[0].id, clips[1].id)
+    };
+    f.project.set_clip_keyframes(
+        second,
+        vec![PropertyKeyframe {
+            property: AnimatedProperty::AudioGain,
+            time: t(1, 10)?,
+            value: 0.5,
+            interpolation: KeyframeInterpolation::Linear,
+        }],
+    );
+    let (before, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    // 1/50 s centred on the cut: 480 frames each side at 48 kHz.
+    f.project
+        .sequences
+        .get_mut(&f.sequence_id)
+        .ok_or("missing sequence")?
+        .transitions
+        .push(prism_project::Transition {
+            id: prism_core::TransitionId::new(),
+            outgoing_clip: first,
+            incoming_clip: second,
+            duration: t(1, 50)?,
+            alignment: prism_project::TransitionAlignment::Centered,
+            kind: prism_project::TransitionKind::ConstantPower,
+        });
+    f.project.validate()?;
+    let (plan, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    let (old, new) = (&before.tracks[0].clips, &plan.tracks[0].clips);
+    let cross = Some(prism_audio::Crossfade {
+        frames: 960,
+        curve: prism_audio::CrossfadeCurve::ConstantPower,
+    });
+    assert_eq!(new[0].frames, old[0].frames + 480, "outgoing plays on");
+    assert_eq!(new[0].crossfade_out, cross);
+    assert_eq!(new[0].timeline_start, old[0].timeline_start);
+    assert_eq!(new[1].timeline_start, old[1].timeline_start - 480);
+    assert_eq!(new[1].source_start, old[1].source_start - 480);
+    assert_eq!(new[1].frames, old[1].frames + 480, "incoming starts early");
+    assert_eq!(new[1].crossfade_in, cross);
+    assert!((new[1].gain[0].frame - old[1].gain[0].frame - 480.0).abs() < 1e-9);
+    // Other tracks are unchanged.
+    assert_eq!(plan.tracks[2], before.tracks[2]);
+    Ok(())
+}

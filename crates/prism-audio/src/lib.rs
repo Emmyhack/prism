@@ -24,8 +24,8 @@ pub use hum::{Hum, HumDetector, MAX_SECONDS as HUM_SECONDS};
 pub use live_loudness::{LiveLoudness, LoudnessLevels};
 pub use loudness::{IntegratedLoudness, LoudnessMeter, measure_integrated_loudness};
 pub use mix::{
-    BlockLevels, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip, MixLevels, MixPlan, MixReport,
-    MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,
+    BlockLevels, Crossfade, CrossfadeCurve, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip,
+    MixLevels, MixPlan, MixReport, MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,
 };
 use thiserror::Error;
 pub use true_peak::TruePeak;

@@ -257,8 +257,10 @@ cargo run -p prism-cli -- add-audio-clip --project ./edit.prism \
   --timeline-start 0/1 --duration 30/1 --ffprobe /path/to/ffprobe
 ```
 
-Transitions are persisted as validated sequence objects. The current CLI
-supports exact-duration dissolves between adjacent video clips:
+Transitions are persisted as validated sequence objects. The CLI adds
+exact-duration transitions between adjacent clips: `--kind dissolve` for
+video, and `constant_power`, `constant_gain` or `exponential_fade` for audio
+crossfades:
 
 ```sh
 cargo run -p prism-cli -- add-transition --project ./edit.prism \

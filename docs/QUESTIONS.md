@@ -2517,3 +2517,27 @@ Resolved 2026-12-15:
   Changing other people's access, groups or expiry stays in Nextcloud
   itself: those settings belong to the server's administrators, not to an
   editor.
+
+## Audio crossfades
+
+Resolved 2026-12-15:
+
+- **Three kinds, on audio cuts only.** Constant Power (equal-power sine
+  curves, no dip in level between unrelated sounds), Constant Gain (linear,
+  seamless when both sides are the same recording) and Exponential Fade
+  (60 dB over the length, for a fade that sounds even). Cross Dissolve stays
+  video only, and a crossfade cannot be put on a video cut.
+- **Where they come from.** The Effects browser's Transitions tab lists them
+  under Audio Transitions; Sequence > Apply Crossfade, the Effect Controls
+  Crossfade button and the timeline menu add the default, Constant Power,
+  when the selected clip is audio. Choosing another kind at a cut that has
+  one replaces it in one undo step; choosing the same kind removes it.
+- **Length and handles.** Like Cross Dissolve: up to 15 frames, no longer
+  than either clip, centred on the cut when both sides have spare media,
+  otherwise starting or ending at it. Each side plays on into its spare
+  media under the other, so the clips are not shortened. With no media after
+  the outgoing clip it fades out over silence.
+- **Stored and scripted as transitions.** Project files (schema 45) store
+  `constant_power`, `constant_gain` and `exponential_fade`; older projects
+  open unchanged. Scripts and the CLI use `constantPower`, `constantGain` and
+  `exponentialFade`. Playback and export mix them through the same mixer.

@@ -23,7 +23,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub comment: SharedString, pub duration: SharedString, pub range: f32, pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32, pub title: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub asset_id: Option<prism_core::MediaAssetId>, pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub source_path: SharedString, pub proxy_assigned: bool, pub uses: i32, pub log: prism_project::MediaLog }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool, pub modified: SharedString }
@@ -227,6 +227,7 @@ struct Properties {
     inspector_locked: RefCell<bool>,
     selected_has_next: RefCell<bool>,
     selected_has_transition: RefCell<bool>,
+    selected_transition: RefCell<SharedString>,
     clip_start: RefCell<SharedString>,
     paired_start: RefCell<SharedString>,
     paired_source_in: RefCell<SharedString>,
@@ -567,6 +568,7 @@ impl PrismStudio {
                 inspector_locked: RefCell::new(false),
                 selected_has_next: RefCell::new(false),
                 selected_has_transition: RefCell::new(false),
+                selected_transition: RefCell::new(SharedString::default()),
                 clip_start: RefCell::new(SharedString::from("0")),
                 paired_start: RefCell::new(SharedString::from("0")),
                 paired_source_in: RefCell::new(SharedString::from("0")),
@@ -1110,6 +1112,8 @@ impl PrismStudio {
     pub fn set_selected_has_next(&self, value: bool) { *self.0.properties.selected_has_next.borrow_mut() = value; }
     pub fn get_selected_has_transition(&self) -> bool { self.0.properties.selected_has_transition.borrow().clone() }
     pub fn set_selected_has_transition(&self, value: bool) { *self.0.properties.selected_has_transition.borrow_mut() = value; }
+    pub fn get_selected_transition(&self) -> SharedString { self.0.properties.selected_transition.borrow().clone() }
+    pub fn set_selected_transition(&self, value: SharedString) { *self.0.properties.selected_transition.borrow_mut() = value; }
     pub fn get_clip_start(&self) -> SharedString { self.0.properties.clip_start.borrow().clone() }
     pub fn set_clip_start(&self, value: SharedString) { *self.0.properties.clip_start.borrow_mut() = value; }
     pub fn get_paired_start(&self) -> SharedString { self.0.properties.paired_start.borrow().clone() }

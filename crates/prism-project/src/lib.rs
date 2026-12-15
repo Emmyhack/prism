@@ -734,7 +734,7 @@ fn validate_sequence(
             })?;
         let handles = transition.handles()?;
         let adjacent = outgoing_track.id == incoming_track.id
-            && outgoing_track.kind == TrackKind::Video
+            && outgoing_track.kind == transition.kind.track_kind()
             && outgoing.timeline_end()? == incoming.timeline_start
             && handles.before_cut <= outgoing.timeline_duration()?
             && handles.after_cut <= incoming.timeline_duration()?
@@ -995,11 +995,60 @@ pub struct Marker {
     pub label: String,
 }
 
-/// Supported timeline transition type.
+/// Supported timeline transition type (`docs/QUESTIONS.md`, "Audio
+/// crossfades").
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransitionKind {
-    /// Linear cross-dissolve.
+    /// Linear cross-dissolve between video clips.
     Dissolve,
+    /// Audio crossfade whose two gains keep constant power (sine/cosine).
+    ConstantPower,
+    /// Audio crossfade whose two gains change linearly.
+    ConstantGain,
+    /// Audio crossfade whose gains change evenly in decibels.
+    ExponentialFade,
+}
+
+impl TransitionKind {
+    /// The audio crossfades, in menu order.
+    pub const AUDIO: [Self; 3] = [
+        Self::ConstantPower,
+        Self::ConstantGain,
+        Self::ExponentialFade,
+    ];
+
+    /// The stored and inspected name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Dissolve => "dissolve",
+            Self::ConstantPower => "constant_power",
+            Self::ConstantGain => "constant_gain",
+            Self::ExponentialFade => "exponential_fade",
+        }
+    }
+
+    /// The kind called `name` by [`Self::name`].
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Dissolve,
+            Self::ConstantPower,
+            Self::ConstantGain,
+            Self::ExponentialFade,
+        ]
+        .into_iter()
+        .find(|kind| kind.name() == name)
+    }
+
+    /// The track kind this transition belongs on.
+    #[must_use]
+    pub const fn track_kind(self) -> TrackKind {
+        match self {
+            Self::Dissolve => TrackKind::Video,
+            Self::ConstantPower | Self::ConstantGain | Self::ExponentialFade => TrackKind::Audio,
+        }
+    }
 }
 
 /// Placement of a transition window relative to its edit boundary.
