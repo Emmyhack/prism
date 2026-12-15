@@ -1330,6 +1330,8 @@ mod tests;
 #[cfg(test)]
 mod text_panel_tests;
 #[cfg(test)]
+mod title_shapes_tests;
+#[cfg(test)]
 mod transcription_ui_tests;
 #[cfg(test)]
 mod transition_ui_tests;

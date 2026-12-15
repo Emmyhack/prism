@@ -168,7 +168,7 @@ struct Properties {
     keyframe_ease: Cell<prism_project::BezierEase>,
     graph_filter: RefCell<String>,
     graph_animated_only: Cell<bool>,
-    title_style_draft: Cell<prism_project::TitleStyle>,
+    title_style_draft: RefCell<prism_project::TitleStyle>,
     title_shadow_color: RefCell<String>,
     text_match_case: Cell<bool>,
     own_presets: RefCell<Vec<crate::saved_presets::SavedPreset>>,
@@ -509,7 +509,7 @@ impl PrismStudio {
                 keyframe_ease: Cell::new(prism_project::BezierEase::SMOOTH),
                 graph_filter: RefCell::new(String::new()),
                 graph_animated_only: Cell::new(false),
-                title_style_draft: Cell::new(prism_project::TitleStyle::DEFAULT),
+                title_style_draft: RefCell::new(prism_project::TitleStyle::DEFAULT),
                 title_shadow_color: RefCell::new("#000000C0".to_owned()),
                 text_match_case: Cell::new(true),
                 own_presets: RefCell::new(Vec::new()),
@@ -975,8 +975,8 @@ impl PrismStudio {
     pub(super) fn animated_only(&self) -> bool { self.0.properties.graph_animated_only.get() }
     pub(super) fn set_animated_only(&self, value: bool) { self.0.properties.graph_animated_only.set(value); }
     /// The chosen title's text style as edited, applied by Apply Title.
-    pub(super) fn title_style_draft(&self) -> prism_project::TitleStyle { self.0.properties.title_style_draft.get() }
-    pub(super) fn set_title_style_draft(&self, value: prism_project::TitleStyle) { self.0.properties.title_style_draft.set(value); }
+    pub(super) fn title_style_draft(&self) -> prism_project::TitleStyle { self.0.properties.title_style_draft.borrow().clone() }
+    pub(super) fn set_title_style_draft(&self, value: prism_project::TitleStyle) { *self.0.properties.title_style_draft.borrow_mut() = value; }
     /// The shadow colour as typed, #RRGGBBAA.
     pub(super) fn title_shadow_color(&self) -> String { self.0.properties.title_shadow_color.borrow().clone() }
     pub(super) fn set_title_shadow_color(&self, value: String) { *self.0.properties.title_shadow_color.borrow_mut() = value; }

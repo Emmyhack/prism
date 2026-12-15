@@ -193,8 +193,100 @@ pub struct TitleShadowDto {
     pub softness: f32,
 }
 
-/// A title's text style on the wire; every setting may be left out.
+/// A shape's outline on the wire.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleShapeKindDto {
+    /// A rectangle, optionally with rounded corners.
+    Rectangle,
+    /// An ellipse.
+    Ellipse,
+}
+
+/// A rectangle or ellipse under a title's text, placed and sized in
+/// fractions of the frame.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleShapeDto {
+    /// Its outline.
+    pub kind: TitleShapeKindDto,
+    /// Centre from the frame's top left, each -0.5 to 1.5.
+    pub center: [f32; 2],
+    /// Width and height, each above 0 and up to 2.
+    pub size: [f32; 2],
+    /// Clockwise turn in degrees, -360 to 360.
+    #[serde(default)]
+    pub rotation: f32,
+    /// Corner radius as a fraction of the shorter side, 0 to 0.5.
+    #[serde(default)]
+    pub corner_radius: f32,
+    /// Inside colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<RgbaColorDto>,
+    /// A line just inside the edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<TitleStrokeDto>,
+}
+
+impl From<TitleShapeDto> for prism_project::TitleShape {
+    fn from(value: TitleShapeDto) -> Self {
+        Self {
+            kind: match value.kind {
+                TitleShapeKindDto::Rectangle => prism_project::TitleShapeKind::Rectangle,
+                TitleShapeKindDto::Ellipse => prism_project::TitleShapeKind::Ellipse,
+            },
+            center: value.center,
+            size: value.size,
+            rotation: value.rotation,
+            corner_radius: value.corner_radius,
+            fill: value.fill.map(Into::into),
+            stroke: value.stroke.map(Into::into),
+        }
+    }
+}
+
+impl From<&prism_project::TitleShape> for TitleShapeDto {
+    fn from(shape: &prism_project::TitleShape) -> Self {
+        Self {
+            kind: match shape.kind {
+                prism_project::TitleShapeKind::Rectangle => TitleShapeKindDto::Rectangle,
+                prism_project::TitleShapeKind::Ellipse => TitleShapeKindDto::Ellipse,
+            },
+            center: shape.center,
+            size: shape.size,
+            rotation: shape.rotation,
+            corner_radius: shape.corner_radius,
+            fill: shape.fill.map(color),
+            stroke: shape.stroke.map(|stroke| TitleStrokeDto {
+                color: color(stroke.color),
+                width: stroke.width,
+            }),
+        }
+    }
+}
+
+impl From<&prism_project::TitleStyle> for TitleStyleDto {
+    fn from(style: &prism_project::TitleStyle) -> Self {
+        Self {
+            italic: style.italic,
+            all_caps: style.all_caps,
+            underline: style.underline,
+            tracking: style.tracking,
+            leading: style.leading,
+            offset: style.offset,
+            shadow: style.shadow.map(|shadow| TitleShadowDto {
+                color: color(shadow.color),
+                distance: shadow.distance,
+                angle: shadow.angle,
+                softness: shadow.softness,
+            }),
+            shapes: style.shapes.iter().map(TitleShapeDto::from).collect(),
+        }
+    }
+}
+
+/// A title's text style on the wire; every setting may be left out.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleStyleDto {
     /// Slanted letters.
@@ -218,6 +310,9 @@ pub struct TitleStyleDto {
     /// Optional drop shadow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<TitleShadowDto>,
+    /// Shapes under the text, first at the back; at most 8.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shapes: Vec<TitleShapeDto>,
 }
 
 const fn unit() -> f32 {
@@ -239,6 +334,7 @@ impl From<TitleStyleDto> for prism_project::TitleStyle {
                 angle: shadow.angle,
                 softness: shadow.softness,
             }),
+            shapes: value.shapes.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -266,6 +362,34 @@ mod style_tests {
             [0.0, -0.5_f32].map(f32::to_bits)
         );
         assert_eq!(style.shadow.map(|shadow| shadow.softness), Some(0.0));
+        Ok(())
+    }
+
+    #[test]
+    fn shapes_read_with_their_defaults() -> Result<(), serde_json::Error> {
+        let styled: TitleStyleDto = serde_json::from_str(
+            r#"{"shapes": [
+                {"kind": "rectangle", "center": [0.5, 0.8], "size": [0.6, 0.1],
+                 "cornerRadius": 0.25,
+                 "fill": {"red": 1, "green": 1, "blue": 1, "alpha": 0.8}},
+                {"kind": "ellipse", "center": [0.2, 0.2], "size": [0.1, 0.1],
+                 "rotation": 15,
+                 "stroke": {"color": {"red": 1, "green": 0, "blue": 0, "alpha": 1},
+                            "width": 3}}]}"#,
+        )?;
+        let style = prism_project::TitleStyle::from(styled);
+        assert!(style.is_valid());
+        assert_eq!(style.shapes.len(), 2);
+        assert_eq!(
+            style.shapes[0].kind,
+            prism_project::TitleShapeKind::Rectangle
+        );
+        assert_eq!(style.shapes[0].rotation.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(style.shapes[1].kind, prism_project::TitleShapeKind::Ellipse);
+        assert!(style.shapes[1].fill.is_none() && style.shapes[1].stroke.is_some());
+        // Back to the wire and in again, unchanged.
+        let again = prism_project::TitleStyle::from(TitleStyleDto::from(&style));
+        assert_eq!(again, style);
         Ok(())
     }
 }

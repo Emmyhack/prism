@@ -1,10 +1,12 @@
-//! Portable templates for a single editable title.
+//! Portable templates for a single editable title, with its text style and
+//! shapes. Templates saved before styles were kept have none and open
+//! plain.
 
 use super::{NativeExportRuntime, PrismStudio};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_core::TitleId;
-use prism_project::Title;
-use prism_script::TitleDto;
+use prism_project::{Title, TitleStyle};
+use prism_script::{TitleDto, TitleStyleDto};
 use prism_timeline::RationalTime;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
@@ -17,13 +19,20 @@ const MAX_TEMPLATE_BYTES: u64 = 256 * 1024;
 struct TemplateFile {
     version: u32,
     title: TitleDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    style: Option<TitleStyleDto>,
 }
 
-fn save(title: &Title, path: &Path) -> Result<(), String> {
+fn save(title: &Title, style: &TitleStyle, path: &Path) -> Result<(), String> {
     let mut title = TitleDto::from(title);
     title.start.value = 0;
-    let bytes = serde_json::to_vec_pretty(&TemplateFile { version: 1, title })
-        .map_err(|error| error.to_string())?;
+    let style = (*style != TitleStyle::DEFAULT).then(|| TitleStyleDto::from(style));
+    let bytes = serde_json::to_vec_pretty(&TemplateFile {
+        version: 1,
+        title,
+        style,
+    })
+    .map_err(|error| error.to_string())?;
     if bytes.len() as u64 > MAX_TEMPLATE_BYTES {
         return Err("The graphics template is too large".to_owned());
     }
@@ -41,7 +50,7 @@ fn save(title: &Title, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn load(path: &Path, start: RationalTime) -> Result<Title, String> {
+fn load(path: &Path, start: RationalTime) -> Result<(Title, TitleStyle), String> {
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|file| file.take(MAX_TEMPLATE_BYTES + 1).read_to_end(&mut bytes))
@@ -57,25 +66,28 @@ fn load(path: &Path, start: RationalTime) -> Result<Title, String> {
     let mut title = Title::try_from(file.title).map_err(|error| error.to_string())?;
     title.id = TitleId::new();
     title.start = start;
-    if !title.is_valid() {
+    let style = file.style.map(TitleStyle::from).unwrap_or_default();
+    if !title.is_valid() || !style.is_valid() {
         return Err("The graphics template contains an invalid title".to_owned());
     }
-    Ok(title)
+    Ok((title, style))
 }
 
 impl NativeExportRuntime {
     pub(super) fn save_graphic_template(&self, ui: &PrismStudio) -> Result<(), String> {
-        let title = self
+        let (title, style) = self
             .project
             .borrow()
             .as_ref()
-            .and_then(|project| project.active_sequence())
-            .and_then(|sequence| {
-                sequence
+            .and_then(|project| {
+                let title = project
+                    .active_sequence()?
                     .titles
-                    .get(usize::try_from(ui.get_selected_title_index()).ok()?)
+                    .get(usize::try_from(ui.get_selected_title_index()).ok()?)?
+                    .clone();
+                let style = project.title_style(title.id);
+                Some((title, style))
             })
-            .cloned()
             .ok_or("Select a title first")?;
         if let Some(path) = rfd::FileDialog::new()
             .set_title("Save Graphics Template")
@@ -83,7 +95,7 @@ impl NativeExportRuntime {
             .add_filter("Prism graphics template", &["json"])
             .save_file()
         {
-            save(&title, &path)?;
+            save(&title, &style, &path)?;
             ui.set_feedback("Saved graphics template".into());
         }
         Ok(())
@@ -95,14 +107,14 @@ impl NativeExportRuntime {
             .add_filter("Prism graphics template", &["json"])
             .pick_file()
         {
-            let title = load(&path, self.playhead.get())?;
+            let (title, style) = load(&path, self.playhead.get())?;
             let sequence = self
                 .project
                 .borrow()
                 .as_ref()
                 .and_then(|project| project.active_sequence_key().copied())
                 .ok_or("Open a sequence first")?;
-            self.insert_graphic(ui, sequence, title, "Add title from template")?;
+            self.insert_graphic(ui, sequence, title, style, "Add title from template")?;
         }
         Ok(())
     }
@@ -136,10 +148,22 @@ mod tests {
             duration: RationalTime::new(3, 2)?,
         };
         let path = std::env::temp_dir().join(format!("prism-title-{}.json", title.id.as_uuid()));
-        save(&title, &path)?;
-        assert!(save(&title, &path).is_err());
+        let style = TitleStyle {
+            italic: true,
+            shapes: vec![prism_project::TitleShape::BAR],
+            ..TitleStyle::DEFAULT
+        };
+        save(&title, &style, &path)?;
+        assert!(save(&title, &style, &path).is_err());
         let start = RationalTime::from_integer(17);
-        let loaded = load(&path, start)?;
+        let (loaded, loaded_style) = load(&path, start)?;
+        fs::remove_file(&path)?;
+        assert_eq!(loaded_style, style, "the style and shapes travel too");
+        // A plain title's template has no style, like older templates.
+        save(&title, &TitleStyle::DEFAULT, &path)?;
+        let text = fs::read_to_string(&path)?;
+        assert!(!text.contains("\"style\""));
+        assert_eq!(load(&path, start)?.1, TitleStyle::DEFAULT);
         fs::remove_file(path)?;
         assert_ne!(loaded.id, title.id);
         assert_eq!(

@@ -10,6 +10,7 @@ mod path_mask;
 mod stylize;
 mod title;
 mod title_shadow;
+mod title_shapes;
 
 pub use clip_transform::{
     ClipTransformFilterError, ffmpeg_clip_transform_filter,

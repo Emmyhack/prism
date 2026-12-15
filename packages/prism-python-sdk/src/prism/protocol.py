@@ -436,11 +436,54 @@ class TitleShadow:
                 "softness": _within(self.softness, 0, 50, "shadow softness")}
 
 
+MAX_TITLE_SHAPES = 8
+
+
+@dataclass(frozen=True)
+class TitleShape:
+    """A rectangle or ellipse under a title's text (docs/QUESTIONS.md,
+    "Shapes in titles"): center each -0.5 to 1.5 and size each above 0 to 2,
+    in fractions of the frame; rotation -360 to 360 degrees; corner_radius 0
+    to 0.5 of the shorter side; a fill, a stroke or both."""
+
+    kind: str
+    center: tuple[float, float]
+    size: tuple[float, float]
+    rotation: float = 0.0
+    corner_radius: float = 0.0
+    fill: RgbaColor | None = None
+    stroke: TitleStroke | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.kind not in ("rectangle", "ellipse"):
+            raise ValueError("shape kind must be rectangle or ellipse")
+        if len(self.center) != 2 or len(self.size) != 2:
+            raise ValueError("center and size must be pairs")
+        if self.fill is None and self.stroke is None:
+            raise ValueError("a shape needs a fill, a stroke or both")
+        if any(part == 0 for part in self.size):
+            raise ValueError("shape size must be above 0")
+        shape: dict[str, Any] = {
+            "kind": self.kind,
+            "center": [_within(part, -0.5, 1.5, "shape center") for part in self.center],
+            "size": [_within(part, 0, 2, "shape size") for part in self.size],
+            "rotation": _within(self.rotation, -360, 360, "shape rotation"),
+            "cornerRadius": _within(self.corner_radius, 0, 0.5, "shape corner radius"),
+        }
+        if self.fill is not None:
+            shape["fill"] = self.fill.as_dict()
+        if self.stroke is not None:
+            if _within(self.stroke.width, 0, 200, "shape stroke width") == 0:
+                raise ValueError("shape stroke width must be above 0")
+            shape["stroke"] = self.stroke.as_dict()
+        return shape
+
+
 @dataclass(frozen=True)
 class TitleStyle:
     """A title's text style (docs/QUESTIONS.md, "Title text styles and
     layers"): tracking -0.2 to 1 em, leading 0.5 to 3, offset each -1 to 1 of
-    the frame."""
+    the frame, and up to 8 shapes drawn under the text."""
 
     italic: bool = False
     all_caps: bool = False
@@ -449,6 +492,7 @@ class TitleStyle:
     leading: float = 1.0
     offset: tuple[float, float] = (0.0, 0.0)
     shadow: TitleShadow | None = None
+    shapes: tuple[TitleShape, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         if len(self.offset) != 2:
@@ -461,6 +505,10 @@ class TitleStyle:
         }
         if self.shadow is not None:
             style["shadow"] = self.shadow.as_dict()
+        if len(self.shapes) > MAX_TITLE_SHAPES:
+            raise ValueError(f"a title holds at most {MAX_TITLE_SHAPES} shapes")
+        if self.shapes:
+            style["shapes"] = [shape.as_dict() for shape in self.shapes]
         return style
 
 

@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    RgbaColor, SetTitleStyle, TitleShadow, TitleStyle, bezier_ease,
+    RgbaColor, SetTitleStyle, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
     AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
@@ -178,6 +178,26 @@ class ProtocolTests(unittest.TestCase):
             SetTitleStyle("s", "x", TitleStyle(leading=4)).as_dict()
         with self.assertRaises(ValueError):
             SetTitleStyle("s", "x", TitleStyle(shadow=TitleShadow(RgbaColor(0, 0, 0, 1), 500, 0))).as_dict()
+
+    def test_emits_validated_title_shapes(self) -> None:
+        bar = TitleShape("rectangle", (0.5, 0.8), (0.6, 0.1), fill=RgbaColor(1, 1, 1, 1))
+        ring = TitleShape("ellipse", (0.2, 0.2), (0.1, 0.1), rotation=15,
+                          stroke=TitleStroke(RgbaColor(1, 0, 0, 1), 3))
+        style = SetTitleStyle("s", "x", TitleStyle(shapes=(bar, ring))).as_dict()["style"]
+        self.assertEqual(style["shapes"][0], {"kind": "rectangle", "center": [0.5, 0.8], "size": [0.6, 0.1],
+                                              "rotation": 0.0, "cornerRadius": 0.0,
+                                              "fill": RgbaColor(1, 1, 1, 1).as_dict()})
+        self.assertEqual(style["shapes"][1]["stroke"]["width"], 3)
+        self.assertNotIn("shapes", SetTitleStyle("s", "x").as_dict()["style"])
+        for broken in (TitleShape("star", (0.5, 0.5), (0.1, 0.1), fill=RgbaColor(1, 1, 1, 1)),
+                       TitleShape("rectangle", (0.5, 0.5), (0, 0.1), fill=RgbaColor(1, 1, 1, 1)),
+                       TitleShape("rectangle", (0.5, 0.5), (0.1, 0.1), corner_radius=0.8,
+                                  fill=RgbaColor(1, 1, 1, 1)),
+                       TitleShape("rectangle", (0.5, 0.5), (0.1, 0.1))):
+            with self.assertRaises(ValueError):
+                SetTitleStyle("s", "x", TitleStyle(shapes=(broken,))).as_dict()
+        with self.assertRaises(ValueError):
+            SetTitleStyle("s", "x", TitleStyle(shapes=(bar,) * 9)).as_dict()
 
     def test_emits_validated_keyframe_operations(self) -> None:
         time = RationalTime(1, 2)

@@ -145,6 +145,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::time_remap::TABLE)?;
     connection.execute_batch(super::keyframe_ease::TABLE)?;
     connection.execute_batch(super::title_styles::TABLE)?;
+    connection.execute_batch(super::title_shapes::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -537,6 +538,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
             rebuilt?;
         }
         connection.execute_batch("PRAGMA user_version = 45;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 45 {
+        // Shapes in titles: every existing title has none.
+        connection.execute_batch(super::title_shapes::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 46;")?;
     }
     Ok(())
 }

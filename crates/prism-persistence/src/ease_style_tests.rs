@@ -1,11 +1,13 @@
 //! Custom keyframe eases (schema v39) and title styles (v40) survive a save
 //! and load, and a v38 project opens with built-in eases and plain titles.
+//! Shapes in titles (v46) round trip too, and a v45 project has none.
 
 use prism_commands::{Command, CommandEngine};
 use prism_core::{ClipId, MediaAssetId, SequenceId, TitleId, TrackId};
 use prism_project::{
     AnimatedProperty, BezierEase, KeyframeInterpolation, Project, RgbaColor, Title, TitleAlignment,
-    TitleFontWeight, TitleShadow, TitleStyle, TrackKind, VideoEffect, VideoEffectKind,
+    TitleFontWeight, TitleShadow, TitleShape, TitleShapeKind, TitleStroke, TitleStyle, TrackKind,
+    VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
 use rusqlite::Connection;
@@ -55,6 +57,7 @@ fn style() -> TitleStyle {
             angle: 135.0,
             softness: 3.0,
         }),
+        shapes: Vec::new(),
     }
 }
 
@@ -170,6 +173,80 @@ fn eases_and_title_styles_round_trip_and_migrate_from_v38() -> TestResult {
             .all(|key| key.interpolation == KeyframeInterpolation::EaseInOut)
     );
     assert!(migrated.title_styles().is_empty());
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
+    Ok(())
+}
+
+#[test]
+fn title_shapes_round_trip_in_order_and_v45_projects_have_none() -> TestResult {
+    let (mut project, _, [styled, plain], _) = project()?;
+    let sequence_id = project
+        .sequences
+        .keys()
+        .next()
+        .copied()
+        .ok_or("no sequence")?;
+    let outline = TitleShape {
+        kind: TitleShapeKind::Ellipse,
+        center: [0.25, 0.75],
+        size: [0.5, 0.125],
+        rotation: -30.0,
+        corner_radius: 0.0,
+        fill: None,
+        stroke: Some(TitleStroke {
+            color: RgbaColor {
+                red: 1.0,
+                green: 0.5,
+                blue: 0.0,
+                alpha: 0.75,
+            },
+            width: 6.0,
+        }),
+    };
+    let rounded = TitleShape {
+        corner_radius: 0.25,
+        ..TitleShape::BAR
+    };
+    let mut with_shapes = style();
+    with_shapes.shapes = vec![rounded, outline];
+    let shapes_only = TitleStyle {
+        shapes: vec![outline],
+        ..TitleStyle::DEFAULT
+    };
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Shapes",
+        vec![
+            Command::SetTitleStyle {
+                sequence_id,
+                title_id: styled,
+                style: with_shapes.clone(),
+            },
+            Command::SetTitleStyle {
+                sequence_id,
+                title_id: plain,
+                style: shapes_only.clone(),
+            },
+        ],
+    )?;
+    let mut connection = Connection::open_in_memory()?;
+    crate::save_to_connection(&mut connection, &project)?;
+    let restored = crate::load_from_connection(&connection)?;
+    assert_eq!(restored.title_style(styled), with_shapes);
+    assert_eq!(restored.title_style(plain), shapes_only);
+
+    // Saving again replaces the rows rather than adding to them.
+    crate::save_to_connection(&mut connection, &restored)?;
+    let again = crate::load_from_connection(&connection)?;
+    assert_eq!(again.title_style(styled).shapes.len(), 2);
+
+    // A v45 project: no shape table, so titles keep their styles and have
+    // no shapes.
+    connection.execute_batch("DROP TABLE title_shape; PRAGMA user_version = 45;")?;
+    let migrated = crate::load_from_connection(&connection)?;
+    assert_eq!(migrated.title_style(styled), style());
+    assert_eq!(migrated.title_style(plain), TitleStyle::DEFAULT);
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
     Ok(())

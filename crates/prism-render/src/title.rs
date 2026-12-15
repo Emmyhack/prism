@@ -73,7 +73,7 @@ pub fn render_styled_titles(
     if frame.width == 0 || frame.height == 0 || !time.is_non_negative() {
         return Err(TitleRenderError::InvalidInput);
     }
-    for &(title, style) in titles {
+    for (title, style) in titles {
         let maximum_dimension = frame.width.max(frame.height) as f32;
         if !title.is_valid()
             || !style.is_valid()
@@ -89,7 +89,7 @@ pub fn render_styled_titles(
             .checked_add(title.duration)
             .map_err(|_| TitleRenderError::InvalidTiming)?;
         if time >= title.start && time < end {
-            render_title(frame, title, &style)?;
+            render_title(frame, title, style)?;
         }
     }
     Ok(())
@@ -193,6 +193,7 @@ fn render_title(
     if !line_height.is_finite() || line_height <= 0.0 {
         return Err(TitleRenderError::InvalidInput);
     }
+    crate::title_shapes::draw_shapes(frame, &style.shapes);
     let text = style.shown_text(&title.text);
     let lines = text.split('\n').collect::<Vec<_>>();
     let total_height = line_height * lines.len() as f32;
@@ -405,7 +406,13 @@ fn composite_mask(
     Ok(())
 }
 
-fn composite_at(frame: &mut CpuFrame, x: usize, y: usize, color: RgbaColor, coverage: f32) {
+pub(crate) fn composite_at(
+    frame: &mut CpuFrame,
+    x: usize,
+    y: usize,
+    color: RgbaColor,
+    coverage: f32,
+) {
     let index = y * frame.width + x;
     if let Ok(result) = composite_over(
         frame.pixels[index],

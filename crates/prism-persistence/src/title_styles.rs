@@ -114,6 +114,7 @@ pub(super) fn read(
                 leading,
                 offset: [x, y],
                 shadow: shadow(shadow_values),
+                shapes: Vec::new(),
             },
         );
     }

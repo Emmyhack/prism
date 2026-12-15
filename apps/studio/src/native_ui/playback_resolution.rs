@@ -73,8 +73,8 @@ impl PreviewScale {
         title
     }
 
-    /// A title style at this scale: the shadow's distance and softness are
-    /// in output pixels.
+    /// A title style at this scale: the shadow's distance and softness and
+    /// the shapes' stroke widths are in output pixels.
     #[allow(clippy::cast_possible_truncation)]
     pub(super) fn title_style(
         self,
@@ -83,6 +83,13 @@ impl PreviewScale {
         if let Some(shadow) = &mut style.shadow {
             shadow.distance *= self.y as f32;
             shadow.softness *= self.y as f32;
+        }
+        for stroke in style
+            .shapes
+            .iter_mut()
+            .filter_map(|shape| shape.stroke.as_mut())
+        {
+            stroke.width *= self.y as f32;
         }
         style
     }

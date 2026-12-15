@@ -2,9 +2,12 @@
 //! styles and layers"): italic, capitals, underline, letter and line
 //! spacing, a drop shadow, and an offset that places the title as a layer.
 //! Kept beside the titles by ID, like clip effects, so a title without one
-//! looks as it always did.
+//! looks as it always did. The style also holds the title's shapes
+//! (`title_shapes`), drawn under its text.
 
-use super::{Project, ProjectError, ProjectValidationError, RgbaColor};
+use super::{
+    MAX_TITLE_SHAPES, Project, ProjectError, ProjectValidationError, RgbaColor, TitleShape,
+};
 use prism_core::TitleId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,8 +24,8 @@ pub struct TitleShadow {
     pub softness: f32,
 }
 
-/// How a title's text is styled and placed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// How a title's text is styled and placed, and the shapes under it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct TitleStyle {
     /// Slanted letters.
     pub italic: bool,
@@ -39,6 +42,9 @@ pub struct TitleStyle {
     pub offset: [f32; 2],
     /// An optional drop shadow.
     pub shadow: Option<TitleShadow>,
+    /// Rectangles and ellipses drawn under the text, first at the back;
+    /// at most [`MAX_TITLE_SHAPES`].
+    pub shapes: Vec<TitleShape>,
 }
 
 impl TitleStyle {
@@ -51,6 +57,7 @@ impl TitleStyle {
         leading: 1.0,
         offset: [0.0, 0.0],
         shadow: None,
+        shapes: Vec::new(),
     };
 
     /// Whether every setting is finite and in range.
@@ -67,6 +74,8 @@ impl TitleStyle {
                     && within(shadow.angle, 0.0, 360.0)
                     && within(shadow.softness, 0.0, 50.0)
             })
+            && self.shapes.len() <= MAX_TITLE_SHAPES
+            && self.shapes.iter().all(TitleShape::is_valid)
     }
 
     /// The text as drawn: in capitals when `all_caps` is set.
@@ -92,7 +101,7 @@ impl Project {
     pub fn title_style(&self, title_id: TitleId) -> TitleStyle {
         self.title_styles
             .get(&title_id)
-            .copied()
+            .cloned()
             .unwrap_or_default()
     }
 
@@ -172,7 +181,7 @@ mod tests {
         assert!(
             !TitleStyle {
                 leading: 0.1,
-                ..styled
+                ..styled.clone()
             }
             .is_valid()
         );
@@ -182,10 +191,15 @@ mod tests {
                     angle: 400.0,
                     ..shadow
                 }),
-                ..styled
+                ..styled.clone()
             }
             .is_valid()
         );
+        let mut crowded = styled;
+        crowded.shapes = vec![crate::TitleShape::BAR; MAX_TITLE_SHAPES];
+        assert!(crowded.is_valid());
+        crowded.shapes.push(crate::TitleShape::BAR);
+        assert!(!crowded.is_valid(), "too many shapes");
         let caps = TitleStyle {
             all_caps: true,
             ..TitleStyle::DEFAULT

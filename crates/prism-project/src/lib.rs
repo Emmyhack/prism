@@ -23,6 +23,7 @@ mod source_markers;
 mod srt;
 mod sync_lock;
 mod time_remap;
+mod title_shapes;
 mod title_style;
 mod titles;
 
@@ -54,6 +55,7 @@ pub use sequences::DuplicateSequenceError;
 pub use source_markers::SourceMarker;
 pub use srt::{SrtError, read_srt, read_webvtt, write_srt};
 pub use time_remap::{MAX_TIME_REMAP_POINTS, time_remap_problem};
+pub use title_shapes::{MAX_TITLE_SHAPES, TitleShape, TitleShapeKind};
 pub use title_style::{TitleShadow, TitleStyle};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 

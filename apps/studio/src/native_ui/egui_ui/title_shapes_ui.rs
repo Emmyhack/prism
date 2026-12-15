@@ -1,0 +1,280 @@
+//! The Properties panel's Shapes section for the chosen title
+//! (`docs/QUESTIONS.md`, "Shapes in titles"): add rectangles and ellipses,
+//! pick one, and set its place, size, turn, corners, fill and stroke. Like
+//! Text Style, the shapes are applied with the rest of the title by Apply
+//! Title.
+
+use super::property_list::{Open, note, row, section};
+use super::widgets::Action;
+use super::{Studio, theme};
+use egui::{DragValue, Ui};
+use prism_project::{
+    MAX_TITLE_SHAPES, RgbaColor, TitleShape, TitleShapeKind, TitleStroke, TitleStyle,
+};
+
+/// A new shape's stroke: two pixels of the brand violet.
+const NEW_STROKE: TitleStroke = TitleStroke {
+    color: RgbaColor {
+        red: 0.545,
+        green: 0.361,
+        blue: 0.965,
+        alpha: 1.0,
+    },
+    width: 2.0,
+};
+
+/// The colour as 8-bit sRGB with straight alpha, as the colour button takes
+/// it; title colours are stored the same way as fractions.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn to_bytes(colour: RgbaColor) -> [u8; 4] {
+    [colour.red, colour.green, colour.blue, colour.alpha]
+        .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+fn from_bytes([red, green, blue, alpha]: [u8; 4]) -> RgbaColor {
+    let channel = |value: u8| f32::from(value) / 255.0;
+    RgbaColor {
+        red: channel(red),
+        green: channel(green),
+        blue: channel(blue),
+        alpha: channel(alpha),
+    }
+}
+
+/// The name a shape has in the list: its number and outline.
+pub(super) fn shape_label(index: usize, shape: &TitleShape) -> String {
+    let kind = match shape.kind {
+        TitleShapeKind::Rectangle => "Rectangle",
+        TitleShapeKind::Ellipse => "Ellipse",
+    };
+    format!("{} {kind}", index + 1)
+}
+
+/// A percentage `DragValue` editing a fraction.
+fn percent(ui: &mut Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>, prefix: &str) {
+    let mut shown = *value * 100.0;
+    if ui
+        .add(
+            DragValue::new(&mut shown)
+                .range(range)
+                .speed(0.5)
+                .prefix(prefix)
+                .suffix("%"),
+        )
+        .changed()
+    {
+        *value = shown / 100.0;
+    }
+}
+
+impl Studio {
+    /// Shapes under the chosen title's text.
+    pub(super) fn title_shape_controls(&self, ui: &mut Ui) {
+        if !section(ui, &self.icons, "Shapes", &Open::Local(true), false, None).0 {
+            return;
+        }
+        let mut style = self.ui.title_style_draft();
+        let chosen_id = ui.id().with("title-shape-chosen");
+        let mut chosen = ui
+            .ctx()
+            .data(|data| data.get_temp::<usize>(chosen_id))
+            .unwrap_or(0);
+        self.shape_list(ui, &mut style, &mut chosen);
+        if let Some(shape) = style.shapes.get_mut(chosen) {
+            self.shape_rows(ui, shape);
+        } else {
+            note(
+                ui,
+                "Add a rectangle or ellipse to draw behind the title's text.",
+                11.0,
+                theme::TEXT_FAINT,
+            );
+        }
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(chosen_id, chosen));
+        if style != self.ui.title_style_draft() {
+            self.ui.set_title_style_draft(style);
+        }
+    }
+
+    /// Add buttons, then one row per shape: pick it, move it forward or
+    /// back, or remove it.
+    fn shape_list(&self, ui: &mut Ui, style: &mut TitleStyle, chosen: &mut usize) {
+        let room = style.shapes.len() < MAX_TITLE_SHAPES;
+        row(ui, "Add", |ui| {
+            for (label, kind) in [
+                ("Rectangle", TitleShapeKind::Rectangle),
+                ("Ellipse", TitleShapeKind::Ellipse),
+            ] {
+                let add = Action::new(label)
+                    .quiet()
+                    .height(24.0)
+                    .enabled(room)
+                    .hint(format!("Add {} under the text", label.to_lowercase()))
+                    .show(ui, &self.icons);
+                #[cfg(test)]
+                if kind == TitleShapeKind::Ellipse {
+                    self.probe.borrow_mut().add_ellipse = Some(add.rect);
+                }
+                if add.clicked() {
+                    style.shapes.push(TitleShape {
+                        kind,
+                        ..TitleShape::BAR
+                    });
+                    *chosen = style.shapes.len() - 1;
+                }
+            }
+        });
+        let mut action = None;
+        for (index, shape) in style.shapes.iter().enumerate() {
+            row(ui, &shape_label(index, shape), |ui| {
+                let picked = Action::new(if index == *chosen { "Editing" } else { "Edit" })
+                    .quiet()
+                    .active(index == *chosen)
+                    .height(22.0)
+                    .show(ui, &self.icons);
+                if picked.clicked() {
+                    *chosen = index;
+                }
+                for (label, hint, enabled, kind) in [
+                    ("Back", "Send backward", index > 0, 0),
+                    (
+                        "Forward",
+                        "Bring forward",
+                        index + 1 < style.shapes.len(),
+                        1,
+                    ),
+                    ("Remove", "Remove this shape", true, 2),
+                ] {
+                    if Action::new(label)
+                        .quiet()
+                        .height(22.0)
+                        .enabled(enabled)
+                        .hint(hint)
+                        .show(ui, &self.icons)
+                        .clicked()
+                    {
+                        action = Some((index, kind));
+                    }
+                }
+            });
+        }
+        match action {
+            Some((index, 0)) => {
+                style.shapes.swap(index, index - 1);
+                *chosen = index - 1;
+            }
+            Some((index, 1)) => {
+                style.shapes.swap(index, index + 1);
+                *chosen = index + 1;
+            }
+            Some((index, _)) => {
+                style.shapes.remove(index);
+                *chosen = index.saturating_sub(1);
+            }
+            None => {}
+        }
+    }
+
+    /// The chosen shape's place, size, turn, corners, fill and stroke.
+    fn shape_rows(&self, ui: &mut Ui, shape: &mut TitleShape) {
+        row(ui, "Position", |ui| {
+            percent(ui, &mut shape.center[0], -50.0..=150.0, "X ");
+            percent(ui, &mut shape.center[1], -50.0..=150.0, "Y ");
+        });
+        row(ui, "Size", |ui| {
+            percent(ui, &mut shape.size[0], 0.1..=200.0, "W ");
+            percent(ui, &mut shape.size[1], 0.1..=200.0, "H ");
+        });
+        row(ui, "Rotation", |ui| {
+            ui.add(
+                DragValue::new(&mut shape.rotation)
+                    .range(-360.0..=360.0)
+                    .speed(0.5)
+                    .suffix("°"),
+            );
+        });
+        if shape.kind == TitleShapeKind::Rectangle {
+            row(ui, "Roundness", |ui| {
+                percent(ui, &mut shape.corner_radius, 0.0..=50.0, "");
+            });
+        }
+        row(ui, "Fill", |ui| {
+            let on = shape.fill.is_some();
+            // A shape keeps a fill or a stroke, so the last one stays on.
+            if Action::new(if on { "On" } else { "Off" })
+                .quiet()
+                .active(on)
+                .enabled(!on || shape.stroke.is_some())
+                .hint("A shape keeps a fill, a stroke or both")
+                .size(54.0, 24.0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                shape.fill = (!on).then_some(TitleShape::BAR.fill).flatten();
+            }
+            if let Some(fill) = &mut shape.fill {
+                let mut bytes = to_bytes(*fill);
+                if ui
+                    .color_edit_button_srgba_unmultiplied(&mut bytes)
+                    .changed()
+                {
+                    *fill = from_bytes(bytes);
+                }
+            }
+        });
+        row(ui, "Stroke", |ui| {
+            let on = shape.stroke.is_some();
+            if Action::new(if on { "On" } else { "Off" })
+                .quiet()
+                .active(on)
+                .enabled(!on || shape.fill.is_some())
+                .hint("A shape keeps a fill, a stroke or both")
+                .size(54.0, 24.0)
+                .show(ui, &self.icons)
+                .clicked()
+            {
+                shape.stroke = (!on).then_some(NEW_STROKE);
+            }
+            if let Some(stroke) = &mut shape.stroke {
+                let mut bytes = to_bytes(stroke.color);
+                if ui
+                    .color_edit_button_srgba_unmultiplied(&mut bytes)
+                    .changed()
+                {
+                    stroke.color = from_bytes(bytes);
+                }
+                ui.add(
+                    DragValue::new(&mut stroke.width)
+                        .range(0.5..=200.0)
+                        .speed(0.2)
+                        .suffix(" px"),
+                );
+            }
+        });
+        note(
+            ui,
+            "Shapes draw behind the text, the last on top. Roundness is a share of the shorter side.",
+            11.0,
+            theme::TEXT_FAINT,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_survive_the_colour_button_and_labels_count_from_one() {
+        let colour = RgbaColor {
+            red: 1.0,
+            green: 0.5,
+            blue: 0.0,
+            alpha: 0.25,
+        };
+        let back = from_bytes(to_bytes(colour));
+        assert!((back.green - 0.5).abs() < 0.01 && (back.alpha - 0.25).abs() < 0.01);
+        assert_eq!(shape_label(0, &TitleShape::BAR), "1 Rectangle");
+    }
+}

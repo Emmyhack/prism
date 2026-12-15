@@ -43,8 +43,10 @@ export interface UpdateTitleOperation { readonly type: "updateTitle"; readonly s
 export interface DeleteTitleOperation { readonly type: "deleteTitle"; readonly sequenceId: string; readonly titleId: string; }
 /** A title's drop shadow: distance 0 to 200 px, angle 0 to 360 degrees, softness 0 to 50 px. */
 export interface TitleShadow { readonly color: RgbaColor; readonly distance: number; readonly angle: number; readonly softness?: number; }
+/** A rectangle or ellipse under a title's text, placed and sized in fractions of the frame; it needs a fill, a stroke or both. */
+export interface TitleShape { readonly kind: "rectangle" | "ellipse"; readonly center: readonly [number, number]; readonly size: readonly [number, number]; readonly rotation?: number; readonly cornerRadius?: number; readonly fill?: RgbaColor; readonly stroke?: TitleStroke; }
 /** A title's text style; settings left out are the defaults. */
-export interface TitleStyle { readonly italic?: boolean; readonly allCaps?: boolean; readonly underline?: boolean; readonly tracking?: number; readonly leading?: number; readonly offset?: readonly [number, number]; readonly shadow?: TitleShadow; }
+export interface TitleStyle { readonly italic?: boolean; readonly allCaps?: boolean; readonly underline?: boolean; readonly tracking?: number; readonly leading?: number; readonly offset?: readonly [number, number]; readonly shadow?: TitleShadow; readonly shapes?: readonly TitleShape[]; }
 export interface SetTitleStyleOperation { readonly type: "setTitleStyle"; readonly sequenceId: string; readonly titleId: string; readonly style: TitleStyle; }
 export interface DuplicateClipOperation { readonly type: "duplicateClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly newClipId: string; readonly timelineStart: RationalTime; readonly linkedIds?: readonly LinkedClipId[]; readonly newLinkId?: string; }
 export interface RippleDeleteOperation { readonly type: "rippleDelete"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }

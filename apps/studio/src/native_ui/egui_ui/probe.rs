@@ -55,6 +55,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(super) dissolve_apply: Option<Rect>,
     #[cfg(test)]
+    pub(in crate::native_ui) add_ellipse: Option<Rect>,
+    #[cfg(test)]
     pub(in crate::native_ui) crossfade_apply: Vec<(prism_project::TransitionKind, Rect)>,
     #[cfg(test)]
     pub(super) effect_presets_tab: Option<Rect>,
