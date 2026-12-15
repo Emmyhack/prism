@@ -2,7 +2,7 @@
 
 use super::audio::AUDIO_TABLES;
 use super::captions::CAPTION_TABLE;
-use super::effects::{CLIP_EFFECT_PARAMS, CLIP_EFFECT_TABLE, LUT_TABLE};
+use super::effects::{CLIP_EFFECT_LIMITS_NEXT, CLIP_EFFECT_PARAMS, CLIP_EFFECT_TABLE, LUT_TABLE};
 use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
 use super::marker_colors::MARKER_COLOR_TABLE;
@@ -132,6 +132,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(CLIP_EFFECT_TABLE)?;
     connection.execute_batch(MARKER_COLOR_TABLE)?;
     add_effect_params(connection)?;
+    add_limits_next(connection)?;
     connection.execute_batch(LUT_TABLE)?;
     connection.execute_batch(super::media_log::TABLE)?;
     add_audio_effect_columns(connection)?;
@@ -544,6 +545,24 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Shapes in titles: every existing title has none.
         connection.execute_batch(super::title_shapes::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 46;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 46 {
+        // Masks that limit an effect: every existing mask cuts the clip.
+        add_limits_next(connection)?;
+        connection.execute_batch("PRAGMA user_version = 47;")?;
+    }
+    Ok(())
+}
+
+fn add_limits_next(connection: &Connection) -> Result<(), PersistenceError> {
+    let has_column: bool = connection.query_row(
+        "SELECT COUNT(*) > 0 FROM pragma_table_info('clip_effect') WHERE name = 'limits_next'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_column {
+        connection.execute_batch(CLIP_EFFECT_LIMITS_NEXT)?;
     }
     Ok(())
 }

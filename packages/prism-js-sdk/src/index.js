@@ -215,7 +215,18 @@ function wheelsAndCurves(type, settings, enabled) {
  * `{ hue: 0-360, amount: 0-1 }`; Curves settings are master, red, green and blue,
  * each five outputs 0-1 at inputs 0, 0.25, 0.5, 0.75 and 1; any left out are
  * neutral. `enabled: false` bypasses it but keeps its settings. */
-export function videoEffect(type, settings = {}, { enabled = true } = {}) {
+/** A video effect. `limitsNext` (mask and pathMask only) limits the next
+ * effect below to the mask's inside instead of cutting the clip
+ * (docs/QUESTIONS.md, "Masks that limit an effect"). */
+export function videoEffect(type, settings = {}, { enabled = true, limitsNext = false } = {}) {
+  if (typeof limitsNext !== "boolean") throw new TypeError("limitsNext must be a boolean");
+  if (limitsNext && type !== "mask" && type !== "pathMask") throw new TypeError("only a mask or pathMask can limit the next effect");
+  const effect = videoEffectBody(type, settings, enabled);
+  if (limitsNext) effect.limitsNext = true;
+  return effect;
+}
+
+function videoEffectBody(type, settings, enabled) {
   const ranges = VIDEO_EFFECTS[type];
   if (!Object.hasOwn(VIDEO_EFFECTS, type)) throw new TypeError(`unknown video effect ${JSON.stringify(type)}`);
   if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");

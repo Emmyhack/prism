@@ -395,6 +395,7 @@ mod tests {
                 lut,
                 intensity: 1.0,
             },
+            limits_next: false,
         }];
         let assign = |clip, effects| super::super::effects_ui::set(sequence, clip, effects);
         run(

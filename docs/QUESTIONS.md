@@ -2565,3 +2565,29 @@ Resolved 2026-12-15:
 - **Stored and scripted.** Project files (schema 46) keep one row per shape;
   older projects open with no shapes. Scripts set them with `setTitleStyle`'s
   `shapes`.
+
+## Masks that limit an effect
+
+Resolved 2026-12-15:
+
+- **A mask's Mode.** A Mask or Path Mask either cuts the clip (Cut Clip, as
+  before and the default) or limits an effect (Limit Next Effect). Limiting
+  keeps the whole clip and applies the next effect below the mask only
+  inside it, for blurring a face, grading one area or keying inside a
+  garbage matte. Effect Controls names the effect it limits.
+- **Which effect.** The next enabled effect below that is not itself a
+  limiting mask. Several limiting masks in a row limit the same effect and
+  combine: it shows inside any of them. A limiting mask with nothing below
+  it changes nothing until an effect is added; bypassing the effect lets the
+  mask wait for the next one.
+- **Everything a mask already does still works.** Feather, invert,
+  expansion, keyframes, tracking and drawing on the Program monitor all
+  shape where the effect applies. Only Mask and Path Mask limit effects;
+  Luma and Colour Masks are keys and keep cutting the clip.
+- **Exact at the edge.** The effect runs on a copy of the picture and is
+  merged back by the mask's coverage, colour and transparency alike, so a
+  limited key only keys inside the mask and a feathered edge blends
+  smoothly. Preview and export use the same filters.
+- **Stored and scripted.** Project files (schema 47) keep the choice per
+  effect; older projects' masks cut the clip. Scripts set `limitsNext` on a
+  `mask` or `pathMask`; presets and Paste Attributes carry it.

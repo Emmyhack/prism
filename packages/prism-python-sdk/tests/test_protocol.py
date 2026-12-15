@@ -360,6 +360,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(VideoEffect("mask", {"width": 1.5, "invert": 1}).as_dict(), {"type": "mask", "enabled": True, "width": 1.5, "invert": 1.0})
         with self.assertRaises(ValueError):
             VideoEffect("mask", {"width": 3}).as_dict()
+        self.assertEqual(VideoEffect("mask", {"width": 0.5}, limits_next=True).as_dict(),
+                         {"type": "mask", "enabled": True, "width": 0.5, "limitsNext": True})
+        with self.assertRaises(ValueError):
+            VideoEffect("blackAndWhite", limits_next=True).as_dict()
         triangle = [{"x": 0.1, "y": 0.1}, {"x": 0.9, "y": 0.1, "outY": 0.25}, {"x": 0.5, "y": 0.9}]
         self.assertEqual(
             VideoEffect("pathMask", {"points": triangle, "feather": 0.1}).as_dict(),

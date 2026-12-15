@@ -340,6 +340,9 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("shapedVignette", { amount: 2 }), RangeError);
   assert.deepEqual(videoEffect("mask", { width: 1.5, invert: 1 }), { type: "mask", enabled: true, width: 1.5, invert: 1 });
   assert.throws(() => videoEffect("mask", { width: 3 }), RangeError);
+  assert.deepEqual(videoEffect("mask", { width: 0.5 }, { limitsNext: true }), { type: "mask", enabled: true, width: 0.5, limitsNext: true });
+  assert.throws(() => videoEffect("blackAndWhite", {}, { limitsNext: true }), /mask or pathMask/);
+  assert.throws(() => videoEffect("mask", {}, { limitsNext: "yes" }), /boolean/);
   const triangle = [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1, outY: 0.25 }, { x: 0.5, y: 0.9 }];
   assert.deepEqual(videoEffect("pathMask", { points: triangle, feather: 0.1 }), { type: "pathMask", enabled: true, points: triangle, feather: 0.1 });
   assert.throws(() => videoEffect("pathMask", { points: triangle.slice(0, 2) }), TypeError);

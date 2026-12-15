@@ -74,6 +74,7 @@ pub(super) fn effect_items(effects: &[AudioEffect]) -> Vec<EffectItem> {
                     })
                     .collect::<Vec<_>>(),
             ),
+            ..Default::default()
         })
         .collect()
 }

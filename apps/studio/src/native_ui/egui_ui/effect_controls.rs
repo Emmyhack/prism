@@ -605,6 +605,55 @@ impl Studio {
             if effect.name.as_str() == "Colour Mask" {
                 self.colour_mask_pick(ui, index, enabled);
             }
+            if effect.can_limit {
+                self.mask_mode(ui, index, effect, enabled);
+            }
+        }
+    }
+
+    /// A shape mask's mode (`docs/QUESTIONS.md`, "Masks that limit an
+    /// effect"): cut the clip, or limit the next effect to the mask.
+    fn mask_mode(
+        &self,
+        ui: &mut Ui,
+        index: usize,
+        effect: &crate::native_ui::EffectItem,
+        enabled: bool,
+    ) {
+        let limiting = !effect.limits.is_empty();
+        row(ui, "Mode", |ui| {
+            for (label, hint, on) in [
+                ("Cut Clip", "Show the clip only inside the mask", !limiting),
+                (
+                    "Limit Next Effect",
+                    "Apply the next effect below only inside the mask; the clip stays whole",
+                    limiting,
+                ),
+            ] {
+                let button = Action::new(label)
+                    .quiet()
+                    .active(on)
+                    .enabled(enabled)
+                    .height(24.0)
+                    .hint(hint)
+                    .show(ui, &self.icons);
+                #[cfg(test)]
+                if !on && label == "Limit Next Effect" {
+                    self.probe.borrow_mut().limit_next_effect = Some(button.rect);
+                }
+                if button.clicked() && !on {
+                    self.ui
+                        .invoke_command_invoked(format!("effect.limit.{index}").into());
+                }
+            }
+        });
+        if limiting {
+            let text = if effect.limits.as_str() == "nothing" {
+                "No effect below to limit yet: add one under this mask.".to_owned()
+            } else {
+                format!("Limits {} to the inside of this mask.", effect.limits)
+            };
+            super::property_list::note(ui, &text, 11.0, theme::TEXT_FAINT);
         }
     }
 

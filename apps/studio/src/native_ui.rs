@@ -1290,6 +1290,8 @@ mod clip_markers_tests;
 #[cfg(test)]
 mod clip_reverse_tests;
 #[cfg(test)]
+mod effect_mask_tests;
+#[cfg(test)]
 mod effects_ui_tests;
 #[cfg(test)]
 mod familiarity_tests;

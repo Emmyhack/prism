@@ -331,6 +331,22 @@ fn with_setting(
     with_settings(kind, &[(index, value)])
 }
 
+/// For a mask that limits the next effect, the name of the effect it limits
+/// (the next enabled one that is not itself a limiting mask), or "nothing"
+/// when none follows. `None` for anything else.
+pub(super) fn limited_name(effects: &[VideoEffect], index: usize) -> Option<String> {
+    let effect = effects.get(index)?;
+    if !effect.limits_next || !effect.kind.can_limit_next() {
+        return None;
+    }
+    Some(
+        effects[index + 1..]
+            .iter()
+            .find(|next| next.enabled && !(next.limits_next && next.kind.can_limit_next()))
+            .map_or_else(|| "nothing".to_owned(), |next| next.kind.name().to_owned()),
+    )
+}
+
 /// Effect Controls rows for a clip's stack; a LUT is named by its file,
 /// marked when the file is missing.
 pub(super) fn effect_items(
@@ -339,7 +355,10 @@ pub(super) fn effect_items(
 ) -> Vec<EffectItem> {
     effects
         .iter()
-        .map(|effect| EffectItem {
+        .enumerate()
+        .map(|(index, effect)| EffectItem {
+            can_limit: effect.kind.can_limit_next(),
+            limits: limited_name(effects, index).unwrap_or_default().into(),
             name: match effect.kind {
                 VideoEffectKind::Lut { lut, .. } => super::lut_ui::lut_title(luts.get(&lut)),
                 _ => effect.kind.name().to_owned(),
@@ -553,6 +572,18 @@ impl NativeExportRuntime {
                     let state = if effects[index].enabled { "on" } else { "off" };
                     ("Turn effect on or off", format!("{name} turned {state}"))
                 }
+                "limit" if effects[index].kind.can_limit_next() => {
+                    effects[index].limits_next = !effects[index].limits_next;
+                    let feedback = match limited_name(&effects, index) {
+                        Some(target) if target == "nothing" => {
+                            format!("{name} will limit the next effect added below it")
+                        }
+                        Some(target) => format!("{name} now limits {target}"),
+                        None => format!("{name} cuts the clip again"),
+                    };
+                    ("Change mask mode", feedback)
+                }
+                "limit" => return Err("Only a Mask or Path Mask can limit an effect".to_owned()),
                 "reset" => {
                     effects[index].kind = effects[index].kind.reset();
                     ("Reset effect", format!("{name} reset"))

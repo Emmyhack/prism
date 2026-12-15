@@ -687,6 +687,10 @@ pub struct VideoEffectDto {
     /// Whether the effect applies; false bypasses it. Defaults to true.
     #[serde(default = "enabled")]
     pub enabled: bool,
+    /// For a Mask or Path Mask: limit the next effect to the mask's inside
+    /// instead of cutting the clip. Defaults to false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub limits_next: bool,
     /// The effect and its settings.
     #[serde(flatten)]
     pub kind: VideoEffectKindDto,
@@ -883,6 +887,7 @@ impl From<VideoEffectDto> for VideoEffect {
         Self {
             enabled: value.enabled,
             kind,
+            limits_next: value.limits_next,
         }
     }
 }
@@ -1101,6 +1106,7 @@ impl From<VideoEffect> for VideoEffectDto {
         };
         Self {
             enabled: value.enabled,
+            limits_next: value.limits_next,
             kind,
         }
     }
@@ -1188,6 +1194,24 @@ mod tests {
         let effect = VideoEffect::from(crop);
         assert!(!effect.enabled);
         assert_eq!(effect.kind.values(), vec![0.25, 0.0, 0.0, 0.0]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_mask_reads_and_writes_whether_it_limits_the_next_effect()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let limiting: VideoEffectDto =
+            serde_json::from_value(serde_json::json!({"type": "mask", "limitsNext": true}))?;
+        let effect = VideoEffect::from(limiting);
+        assert!(effect.limits_next && effect.is_valid());
+        let json = serde_json::to_value(VideoEffectDto::from(effect))?;
+        assert_eq!(json["limitsNext"], serde_json::json!(true));
+        // Left out, it is false, and false is not written.
+        let plain: VideoEffectDto = serde_json::from_value(serde_json::json!({"type": "mask"}))?;
+        let effect = VideoEffect::from(plain);
+        assert!(!effect.limits_next);
+        let json = serde_json::to_value(VideoEffectDto::from(effect))?;
+        assert!(json.get("limitsNext").is_none());
         Ok(())
     }
 

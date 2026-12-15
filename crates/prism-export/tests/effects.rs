@@ -113,6 +113,7 @@ fn project(media: &Path) -> TestResult<(Project, SequenceId)> {
         vec![VideoEffect {
             enabled: false,
             kind: VideoEffectKind::BlackAndWhite,
+            limits_next: false,
         }],
     );
     project.set_clip_effects(
@@ -403,6 +404,7 @@ fn a_lut_at_an_awkward_path_changes_export_and_a_missing_one_is_refused() -> Tes
                 lut,
                 intensity: 1.0,
             },
+            limits_next: false,
         }],
     );
     exporter.export_sequence_with_control(&project, sequence_id, &second, None, |_| {})?;

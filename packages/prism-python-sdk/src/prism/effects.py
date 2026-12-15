@@ -133,8 +133,22 @@ class VideoEffect:
     type: str
     settings: dict[str, Any] = field(default_factory=dict)
     enabled: bool = True
+    limits_next: bool = False
+    """For a mask or pathMask: limit the next effect below to the mask's
+    inside instead of cutting the clip (docs/QUESTIONS.md, "Masks that limit
+    an effect")."""
 
     def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.limits_next, bool):
+            raise ValueError("limits_next must be a boolean")
+        if self.limits_next and self.type not in ("mask", "pathMask"):
+            raise ValueError("only a mask or pathMask can limit the next effect")
+        effect = self._body()
+        if self.limits_next:
+            effect["limitsNext"] = True
+        return effect
+
+    def _body(self) -> dict[str, Any]:
         ranges = _VIDEO_EFFECTS.get(self.type)
         if ranges is None:
             raise ValueError(f"unknown video effect {self.type!r}")
