@@ -2490,3 +2490,30 @@ Resolved 2026-12-14:
   cancels it.
 - **Not done.** Recognising objects, faces or scenes by name would need a
   vision model; Prism ships none, so those searches are not offered.
+
+## Saved libraries and credentials
+
+Resolved 2026-12-15:
+
+- **Saved libraries.** Save Library keeps a Nextcloud or `WebDAV`
+  connection's name, HTTPS address and user name in `libraries.json`
+  beside the recent-projects list (up to 32). Choosing one from the
+  library picker fills the connection; Remove forgets it.
+- **Favourites in every library.** Add Favourite keeps the folder being
+  browsed in the saved library in use (up to 64 each); the Favourites menu
+  opens one. Favourites must be inside their library's address.
+- **Passwords stay out of files.** App passwords are never written to
+  `libraries.json`. On macOS, Remember in Keychain keeps one in the login
+  Keychain (service "Prism Studio WebDAV", account `user@host`); it is
+  given to the `security` tool on its standard input as hex, so it never
+  appears in a process list, and unticking or removing the library deletes
+  it. Other systems keep the password only while Prism runs; Prism adds no
+  credential-store dependency (operating rule 7).
+- **What you may do.** Listings ask for Nextcloud's `oc:permissions` and
+  the standard `current-user-privilege-set`, and each entry says "read
+  only", "can edit" or "can share".
+- **Sharing.** For entries the user may share, Copy Share Link creates a
+  read-only public link with Nextcloud's sharing API and copies it.
+  Changing other people's access, groups or expiry stays in Nextcloud
+  itself: those settings belong to the server's administrators, not to an
+  editor.

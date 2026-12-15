@@ -9,6 +9,7 @@ mod metadata_sets;
 #[cfg_attr(test, allow(clippy::unwrap_used, clippy::panic))]
 mod native_ui;
 mod recent_projects;
+mod saved_libraries;
 mod saved_presets;
 mod saved_workspaces;
 mod stream_preview;
