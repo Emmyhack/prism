@@ -49,11 +49,13 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) add_word: Option<Rect>,
     pub(super) program_zoom: Option<Rect>,
     #[cfg(test)]
-    pub(super) video_transitions_tab: Option<Rect>,
+    pub(in crate::native_ui) video_transitions_tab: Option<Rect>,
     #[cfg(test)]
     pub(super) audio_effects_tab: Option<Rect>,
     #[cfg(test)]
     pub(super) dissolve_apply: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) crossfade_apply: Vec<(prism_project::TransitionKind, Rect)>,
     #[cfg(test)]
     pub(super) effect_presets_tab: Option<Rect>,
     #[cfg(test)]

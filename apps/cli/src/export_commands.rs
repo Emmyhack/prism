@@ -200,9 +200,7 @@ impl From<&Project> for ProjectInspection {
                             outgoing_clip: transition.outgoing_clip.as_uuid().to_string(),
                             incoming_clip: transition.incoming_clip.as_uuid().to_string(),
                             duration: transition.duration.into(),
-                            kind: match transition.kind {
-                                prism_project::TransitionKind::Dissolve => "dissolve",
-                            },
+                            kind: transition.kind.name(),
                         })
                         .collect(),
                     tracks: sequence

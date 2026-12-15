@@ -339,7 +339,7 @@ pub(super) fn add_transition(
         .tracks
         .iter()
         .find(|track| {
-            track.kind == TrackKind::Video
+            track.kind == transition.kind.track_kind()
                 && track
                     .clips
                     .iter()

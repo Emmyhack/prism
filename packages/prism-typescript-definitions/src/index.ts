@@ -79,7 +79,9 @@ export interface RippleTrimOperation { readonly type: "rippleTrim"; readonly seq
 /** Dissolves a link group; its clips stay on the timeline. */
 export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly sequenceId: string; readonly linkId: string; }
 export type TransitionAlignment = "startAtCut" | "centered" | "endAtCut";
-export interface AddTransitionOperation { readonly type: "addTransition"; readonly sequenceId: string; readonly id: string; readonly outgoingClip: string; readonly incomingClip: string; readonly duration: RationalTime; readonly alignment: TransitionAlignment; readonly kind: "dissolve"; }
+/** `dissolve` joins video clips; the other three crossfade audio clips. */
+export type TransitionKind = "dissolve" | "constantPower" | "constantGain" | "exponentialFade";
+export interface AddTransitionOperation { readonly type: "addTransition"; readonly sequenceId: string; readonly id: string; readonly outgoingClip: string; readonly incomingClip: string; readonly duration: RationalTime; readonly alignment: TransitionAlignment; readonly kind: TransitionKind; }
 export interface DeleteTransitionOperation { readonly type: "deleteTransition"; readonly sequenceId: string; readonly transitionId: string; }
 export interface ImportMediaOperation { readonly type: "importMedia"; readonly id: string; readonly sourcePath: string; }
 export interface SetMediaProxyOperation { readonly type: "setMediaProxy"; readonly mediaId: string; readonly proxyPath: string | null; readonly sourceSha256: string | null; readonly sourceBytes: number | null; }
@@ -431,8 +433,8 @@ export function deleteClips(sequenceId: string, clips: readonly ClipRef[]): Dele
 export function rippleDeleteClips(sequenceId: string, clips: readonly ClipRef[]): RippleDeleteClipsOperation {
   return { type: "rippleDeleteClips", sequenceId, clips: clipRefs(clips) };
 }
-export function addTransition(sequenceId: string, id: string, outgoingClip: string, incomingClip: string, duration: RationalTime, alignment: TransitionAlignment = "centered", kind: "dissolve" = "dissolve"): AddTransitionOperation {
-  if (kind !== "dissolve") throw new TypeError("kind must be dissolve");
+export function addTransition(sequenceId: string, id: string, outgoingClip: string, incomingClip: string, duration: RationalTime, alignment: TransitionAlignment = "centered", kind: TransitionKind = "dissolve"): AddTransitionOperation {
+  if (!["dissolve", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, constantPower, constantGain or exponentialFade");
   return { type: "addTransition", sequenceId, id, outgoingClip, incomingClip, duration, alignment, kind };
 }
 export function deleteTransition(sequenceId: string, transitionId: string): DeleteTransitionOperation { return { type: "deleteTransition", sequenceId, transitionId }; }

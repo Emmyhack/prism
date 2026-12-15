@@ -45,6 +45,8 @@ fn plan(effects: Vec<ClipEffect>, frames: i64) -> MixPlan {
                 gain: Vec::new(),
                 fade_in: 0,
                 fade_out: 0,
+                crossfade_in: None,
+                crossfade_out: None,
                 effects,
                 effect_automation: Vec::new(),
             }],

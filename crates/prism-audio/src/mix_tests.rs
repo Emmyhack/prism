@@ -1,7 +1,8 @@
 //! The shared mix renderer against synthetic sources.
 
 use super::mix::{
-    GainPoint, GainShape, MixClip, MixPlan, MixReport, MixScratch, MixSource, MixTrack, render_mix,
+    Crossfade, CrossfadeCurve, GainPoint, GainShape, MixClip, MixPlan, MixReport, MixScratch,
+    MixSource, MixTrack, render_mix,
 };
 use super::{AudioError, StereoGainPan};
 
@@ -57,6 +58,8 @@ fn clip(source: usize, timeline_start: i64, source_start: i64, frames: i64) -> M
         gain: Vec::new(),
         fade_in: 0,
         fade_out: 0,
+        crossfade_in: None,
+        crossfade_out: None,
         effects: Vec::new(),
         effect_automation: Vec::new(),
     }
@@ -468,4 +471,45 @@ fn ducking_renders_the_same_samples_in_any_blocks() -> TestResult {
         assert_eq!(bits(&tail), bits(&whole[from * 2..]), "from {from}");
     }
     Ok(())
+}
+
+#[test]
+fn a_constant_gain_crossfade_of_continuous_source_is_seamless() -> TestResult {
+    // Clip A plays source 0..20 and fades out over its last 10 frames; clip
+    // B continues the same source from 10 and fades in over its first 10.
+    let cross = Crossfade {
+        frames: 10,
+        curve: CrossfadeCurve::ConstantGain,
+    };
+    let mut outgoing = clip(0, 0, 0, 20);
+    outgoing.fade_out = 5; // a crossfade replaces the plain fade
+    outgoing.crossfade_out = Some(cross);
+    let mut incoming = clip(0, 10, 10, 20);
+    incoming.crossfade_in = Some(cross);
+    let plan = plan(vec![track(vec![outgoing, incoming])]);
+    let (out, _) = render(&plan, 0, 30)?;
+    for (index, frame) in out.chunks_exact(2).enumerate() {
+        let timeline = i64::try_from(index)?;
+        let (left, right) = Synthetic::sample(0, timeline);
+        assert!(close(frame[0], left * center()), "{timeline}: {}", frame[0]);
+        assert!(close(frame[1], right * center()), "{timeline}");
+    }
+    Ok(())
+}
+
+#[test]
+fn crossfade_curves_keep_their_sums() {
+    for step in 0..=100 {
+        let t = f64::from(step) / 100.0;
+        let power = CrossfadeCurve::ConstantPower;
+        let sum = power.gain(t).powi(2) + power.gain(1.0 - t).powi(2);
+        assert!((sum - 1.0).abs() < 1e-12, "constant power at {t}");
+        let gain = CrossfadeCurve::ConstantGain;
+        assert!((gain.gain(t) + gain.gain(1.0 - t) - 1.0).abs() < 1e-12);
+    }
+    let exponential = CrossfadeCurve::Exponential;
+    assert!(exponential.gain(0.0).abs() < f64::EPSILON);
+    assert!((exponential.gain(1.0) - 1.0).abs() < 1e-12);
+    // -30 dB halfway: even steps in decibels.
+    assert!((20.0 * exponential.gain(0.5).log10() + 30.0).abs() < 1e-9);
 }

@@ -48,7 +48,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 44;
+const STORAGE_SCHEMA_VERSION: u32 = 45;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -479,9 +479,7 @@ fn write_transitions(
                     TransitionAlignment::Centered => "centered",
                     TransitionAlignment::EndAtCut => "end_at_cut",
                 },
-                match transition.kind {
-                    TransitionKind::Dissolve => "dissolve",
-                },
+                transition.kind.name(),
             ],
         )?;
     }
@@ -1198,13 +1196,10 @@ fn parse_track_kind(value: &str) -> Result<TrackKind, PersistenceError> {
 }
 
 fn parse_transition_kind(value: &str) -> Result<TransitionKind, PersistenceError> {
-    match value {
-        "dissolve" => Ok(TransitionKind::Dissolve),
-        _ => Err(PersistenceError::InvalidEnum {
-            field: "transition.kind",
-            value: value.to_owned(),
-        }),
-    }
+    TransitionKind::from_name(value).ok_or_else(|| PersistenceError::InvalidEnum {
+        field: "transition.kind",
+        value: value.to_owned(),
+    })
 }
 
 fn parse_transition_alignment(value: &str) -> Result<TransitionAlignment, PersistenceError> {

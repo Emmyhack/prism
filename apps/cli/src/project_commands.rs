@@ -214,12 +214,13 @@ pub(super) fn run_add_transition(arguments: &[OsString]) -> Result<CliOutcome, C
     {
         return Err(CliError::Usage);
     }
-    if kind_value != "dissolve" {
-        return Err(CliError::InvalidValue {
+    let kind = kind_value
+        .to_str()
+        .and_then(TransitionKind::from_name)
+        .ok_or_else(|| CliError::InvalidValue {
             option: "--kind",
             value: kind_value.to_string_lossy().into_owned(),
-        });
-    }
+        })?;
     let project_path = PathBuf::from(project_path);
     let sequence_id = SequenceId::from_uuid(parse_uuid(sequence_value.clone(), "--sequence")?);
     let transition_id =
@@ -237,7 +238,7 @@ pub(super) fn run_add_transition(arguments: &[OsString]) -> Result<CliOutcome, C
             incoming_clip,
             duration,
             alignment: TransitionAlignment::Centered,
-            kind: TransitionKind::Dissolve,
+            kind,
         },
     )
     .map_err(|error| CliError::Command(error.to_string()))?;

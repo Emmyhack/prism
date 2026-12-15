@@ -66,13 +66,55 @@ pub struct MixClip {
     pub fade_in: i64,
     /// Fade-out length in frames.
     pub fade_out: i64,
+    /// Crossfade from the clip before, over the clip's first frames; it
+    /// replaces `fade_in`.
+    pub crossfade_in: Option<Crossfade>,
+    /// Crossfade into the clip after, over the clip's last frames; it
+    /// replaces `fade_out`.
+    pub crossfade_out: Option<Crossfade>,
     /// Enabled clip effects in the order they apply, before gain and fades.
     pub effects: Vec<super::ClipEffect>,
     /// Curves for settings of the enabled stages.
     pub effect_automation: Vec<super::EffectAutomation>,
 }
 
-/// One audible track: non-overlapping clips plus gain and pan.
+/// How a crossfade's two gains change across it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CrossfadeCurve {
+    /// Sine and cosine: the summed power stays constant.
+    ConstantPower,
+    /// Straight lines: the summed gain stays constant.
+    ConstantGain,
+    /// Even steps in decibels, from -60 dB.
+    Exponential,
+}
+
+impl CrossfadeCurve {
+    /// The incoming clip's gain `progress` (0 to 1) through the crossfade;
+    /// the outgoing clip's is the gain at `1 - progress`.
+    #[must_use]
+    pub fn gain(self, progress: f64) -> f64 {
+        let t = progress.clamp(0.0, 1.0);
+        match self {
+            Self::ConstantPower => (t * std::f64::consts::FRAC_PI_2).sin(),
+            Self::ConstantGain => t,
+            Self::Exponential if t <= 0.0 => 0.0,
+            Self::Exponential => 10_f64.powf(3.0 * (t - 1.0)),
+        }
+    }
+}
+
+/// A crossfade at one end of a clip.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Crossfade {
+    /// Length in frames.
+    pub frames: i64,
+    /// How the two gains change.
+    pub curve: CrossfadeCurve,
+}
+
+/// One audible track: clips (which overlap only where they crossfade) plus
+/// gain and pan.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MixTrack {
     /// Linear track gain.
@@ -228,20 +270,41 @@ fn bezier_progress(handles: [u16; 4], progress: f64) -> f64 {
     along(out_y, in_y, f64::midpoint(low, high)).clamp(0.0, 1.0)
 }
 
-/// Linear fade envelope at clip-local frame `local`: the fade-in rises from
-/// 0 at the first frame, the fade-out falls to `1 / fade_out` at the last.
-/// Fades longer than the clip are limited to its length; overlapping fades
-/// multiply.
+/// Fade envelope at clip-local frame `local`: the fade-in rises from 0 at
+/// the first frame, the fade-out falls to `1 / fade_out` at the last, both
+/// linear; a crossfade at an end replaces that end's fade and follows its
+/// curve, sampled at frame centres so the two sides of a crossfade sum
+/// exactly. Fades longer than the clip are limited to its length;
+/// overlapping fades multiply.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 fn fade_at(clip: &MixClip, local: i64) -> f32 {
-    let fade_in = clip.fade_in.clamp(0, clip.frames);
-    let fade_out = clip.fade_out.clamp(0, clip.frames);
     let mut gain = 1.0_f64;
-    if local < fade_in {
-        gain *= local as f64 / fade_in as f64;
+    match clip.crossfade_in {
+        Some(cross) if cross.frames > 0 => {
+            if local < cross.frames {
+                gain *= cross.curve.gain((local as f64 + 0.5) / cross.frames as f64);
+            }
+        }
+        _ => {
+            let fade_in = clip.fade_in.clamp(0, clip.frames);
+            if local < fade_in {
+                gain *= local as f64 / fade_in as f64;
+            }
+        }
     }
-    if local >= clip.frames - fade_out {
-        gain *= (clip.frames - local) as f64 / fade_out as f64;
+    match clip.crossfade_out {
+        Some(cross) if cross.frames > 0 => {
+            let left = clip.frames - local;
+            if left <= cross.frames {
+                gain *= cross.curve.gain((left as f64 - 0.5) / cross.frames as f64);
+            }
+        }
+        _ => {
+            let fade_out = clip.fade_out.clamp(0, clip.frames);
+            if local >= clip.frames - fade_out {
+                gain *= (clip.frames - local) as f64 / fade_out as f64;
+            }
+        }
     }
     gain as f32
 }

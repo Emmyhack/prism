@@ -1260,6 +1260,7 @@ mod source_playback;
 mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
+mod transition_ui;
 mod trim_mode;
 mod xmp_sidecar;
 
@@ -1330,6 +1331,8 @@ mod tests;
 mod text_panel_tests;
 #[cfg(test)]
 mod transcription_ui_tests;
+#[cfg(test)]
+mod transition_ui_tests;
 #[cfg(test)]
 mod trim_mode_tests;
 #[cfg(test)]

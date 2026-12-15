@@ -7,7 +7,9 @@ use super::{Studio, theme};
 use crate::native_ui::effect_presets::{BUILT_IN_PRESETS, BuiltInPreset};
 use crate::native_ui::effects_ui::effect_search_matches;
 use crate::native_ui::toolkit::Model;
+use crate::native_ui::transition_ui::transition_title;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use prism_project::TransitionKind;
 
 pub(super) enum EffectDrag {
     Effect(i32),
@@ -486,7 +488,18 @@ impl Studio {
         let video = effect_search_matches(query, "Video Transitions", "Cross Dissolve", "");
         let fade_in = effect_search_matches(query, "Audio Transitions", "Fade In", "");
         let fade_out = effect_search_matches(query, "Audio Transitions", "Fade Out", "");
-        if !(video || fade_in || fade_out) {
+        let crossfades = TransitionKind::AUDIO
+            .into_iter()
+            .filter(|kind| {
+                effect_search_matches(
+                    query,
+                    "Audio Transitions",
+                    transition_title(*kind),
+                    "crossfade",
+                )
+            })
+            .collect::<Vec<_>>();
+        if !(video || fade_in || fade_out || !crossfades.is_empty()) {
             empty_state(
                 &rows,
                 list,
@@ -502,13 +515,16 @@ impl Studio {
                     ui.label("Video Transitions");
                     self.cross_dissolve(ui);
                 }
-                if fade_in || fade_out {
+                if fade_in || fade_out || !crossfades.is_empty() {
                     ui.label("Audio Transitions");
                     if fade_in {
                         self.audio_fade_row(ui, false);
                     }
                     if fade_out {
                         self.audio_fade_row(ui, true);
+                    }
+                    for kind in &crossfades {
+                        self.crossfade_row(ui, *kind);
                     }
                 }
             });
@@ -544,10 +560,44 @@ impl Studio {
         });
     }
 
+    /// A crossfade at the cut after the selected audio clip: applies it,
+    /// replaces another crossfade there, or removes it when already applied.
+    fn crossfade_row(&self, ui: &mut Ui, kind: TransitionKind) {
+        let title = transition_title(kind);
+        let eligible = self.ui.get_has_project()
+            && self.ui.get_selected_is_audio()
+            && self.ui.get_selected_has_next();
+        let applied = eligible && self.ui.get_selected_transition().as_str() == kind.name();
+        ui.horizontal(|ui| {
+            ui.label(title);
+            let apply = Action::new(if applied {
+                "Remove from Cut"
+            } else {
+                "Apply to Cut"
+            })
+            .enabled(eligible)
+            .hint("Select the outgoing audio clip at a cut")
+            .show(ui, &self.icons);
+            #[cfg(test)]
+            {
+                self.probe
+                    .borrow_mut()
+                    .crossfade_apply
+                    .push((kind, apply.rect));
+            }
+            if apply.clicked() {
+                self.ui
+                    .invoke_command_invoked(format!("timeline.crossfade.{}", kind.name()).into());
+            }
+        });
+    }
+
     fn cross_dissolve(&self, rows: &mut Ui) {
         rows.label("Cross Dissolve");
-        let applied = self.ui.get_selected_has_transition();
-        let eligible = self.ui.get_has_project() && self.ui.get_selected_has_next();
+        let eligible = self.ui.get_has_project()
+            && self.ui.get_selected_has_next()
+            && !self.ui.get_selected_is_audio();
+        let applied = eligible && self.ui.get_selected_has_transition();
         let apply = Action::new(if applied {
             "Remove from Cut"
         } else {

@@ -756,7 +756,7 @@ export function unlinkClips({ sequenceId, linkId }) {
 export function addTransition({ sequenceId, id, outgoingClip, incomingClip, duration, alignment = "centered", kind = "dissolve" }) {
   if (!(duration instanceof RationalTime)) throw new TypeError("duration must be RationalTime");
   if (!["startAtCut", "centered", "endAtCut"].includes(alignment)) throw new TypeError("invalid transition alignment");
-  if (kind !== "dissolve") throw new TypeError("kind must be dissolve");
+  if (!["dissolve", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, constantPower, constantGain or exponentialFade");
   return { type: "addTransition", sequenceId, id, outgoingClip, incomingClip, duration: duration.toJSON(), alignment, kind };
 }
 
