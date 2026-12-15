@@ -7,7 +7,8 @@
 //!
 //! With Scale & Rotation (step 9) two points either side of the centre are
 //! followed instead: their midpoint moves the mask, their spread scales it
-//! and the turn of the line between them turns it.
+//! and the turn of the line between them turns it. With Perspective, the
+//! plane under the mask is followed instead (`super::planar_tracking`).
 
 use super::effects_ui::first_sequence;
 use super::{NativeExportRuntime, PrismStudio, media_tool};
@@ -26,7 +27,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 const TRACK_WIDTH: usize = 480;
 
 /// Half the side of the square the tracker matches, in tracking pixels.
-const PATCH_RADIUS: usize = 12;
+pub(super) const PATCH_RADIUS: usize = 12;
 
 /// How far the centre may move between frames, in tracking pixels.
 const SEARCH_RADIUS: usize = 24;
@@ -51,12 +52,15 @@ const THIN_TOLERANCE: f64 = 0.5;
 
 /// How the tracked subject has moved since the first frame: the offset of
 /// its centre in picture fractions, how many times larger it is, and how
-/// far it has turned, in radians clockwise on screen.
+/// far it has turned, in radians clockwise on screen. A tracked plane also
+/// carries the perspective transform from the first frame, in picture
+/// fractions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Motion {
     pub(super) offset: (f64, f64),
     pub(super) scale: f64,
     pub(super) angle: f64,
+    pub(super) plane: Option<[f64; 9]>,
 }
 
 impl Motion {
@@ -65,7 +69,20 @@ impl Motion {
         offset: (0.0, 0.0),
         scale: 1.0,
         angle: 0.0,
+        plane: None,
     };
+}
+
+/// What tracking follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TrackMode {
+    /// The mask's centre: it moves only.
+    Position,
+    /// Two points either side of the centre: it also scales and turns.
+    ScaleRotation,
+    /// The plane under the mask, from many points: it takes the plane's
+    /// perspective too.
+    Perspective,
 }
 
 /// What tracking found: each frame's motion from the first, the distance
@@ -81,17 +98,27 @@ pub(super) struct Tracked {
 
 /// A followed point: where it is now, and the frame and place it is
 /// matched from, with how many frames ago that was.
-struct Anchored {
-    at: (usize, usize),
+pub(super) struct Anchored {
+    pub(super) at: (usize, usize),
     from: Rc<Vec<u8>>,
     from_at: (usize, usize),
     age: usize,
 }
 
 impl Anchored {
+    /// A point at `at` in `frame`, anchored there.
+    pub(super) fn new(at: (usize, usize), frame: &Rc<Vec<u8>>) -> Self {
+        Self {
+            at,
+            from: Rc::clone(frame),
+            from_at: at,
+            age: 0,
+        }
+    }
+
     /// The point in `frame`, matched from its anchor or, failing that,
     /// from `previous`; anchored again when it has moved or aged enough.
-    fn step(
+    pub(super) fn step(
         &self,
         size: (usize, usize),
         previous: &Rc<Vec<u8>>,
@@ -173,6 +200,7 @@ fn motion(first: &[(usize, usize)], now: &[(usize, usize)], size: (f64, f64)) ->
                     1.0
                 },
                 angle,
+                plane: None,
             }
         }
         _ => match (first.first(), now.first()) {
@@ -240,15 +268,7 @@ pub(super) fn follow(
             };
             points = moved;
         } else {
-            points = first
-                .iter()
-                .map(|at| Anchored {
-                    at: *at,
-                    from: Rc::clone(&frame),
-                    from_at: *at,
-                    age: 0,
-                })
-                .collect();
+            points = first.iter().map(|at| Anchored::new(*at, &frame)).collect();
         }
         let at: Vec<(usize, usize)> = points.iter().map(|point| point.at).collect();
         tracked.motions.push(motion(&first, &at, size));
@@ -282,7 +302,7 @@ pub(super) fn marks(tracked: &Tracked, size: (usize, usize)) -> Vec<[f64; 4]> {
 /// The frames to keep keyframes on: the first, the last, and each one the
 /// line between its kept neighbours misses by more than `tolerance`.
 #[must_use]
-pub(super) fn thin(offsets: &[[f64; 4]], tolerance: f64) -> Vec<usize> {
+pub(super) fn thin<const N: usize>(offsets: &[[f64; N]], tolerance: f64) -> Vec<usize> {
     let Some(last) = offsets.len().checked_sub(1) else {
         return Vec::new();
     };
@@ -295,7 +315,7 @@ pub(super) fn thin(offsets: &[[f64; 4]], tolerance: f64) -> Vec<usize> {
         // at this frame.
         #[allow(clippy::cast_precision_loss)]
         let share = gap as f64 / (gap + 1) as f64;
-        let miss: f64 = (0..4)
+        let miss: f64 = (0..N)
             .map(|axis| {
                 let on_line = from[axis] + (next[axis] - from[axis]) * share;
                 (here[axis] - on_line).powi(2)
@@ -313,15 +333,22 @@ pub(super) fn thin(offsets: &[[f64; 4]], tolerance: f64) -> Vec<usize> {
 
 /// The keyframes that move `kind` (as it is on the first frame) by
 /// `motion`, in a picture `aspect` (width over height) wide: each setting
-/// and its new value. With `whole`, a Mask's size and a path's handles are
-/// keyframed too, so scale and turn reach them; a Mask cannot turn.
+/// and its new value. With [`TrackMode::ScaleRotation`], a Mask's size and
+/// a path's handles are keyframed too, so scale and turn reach them; a Mask
+/// cannot turn. With [`TrackMode::Perspective`], the motion's plane moves
+/// every point and handle.
 #[must_use]
 pub(super) fn moved_settings(
     kind: &VideoEffectKind,
     motion: Motion,
     aspect: f64,
-    whole: bool,
+    mode: TrackMode,
 ) -> Vec<(u8, f32)> {
+    if mode == TrackMode::Perspective {
+        let plane = motion.plane.unwrap_or(super::planar_tracking::IDENTITY);
+        return super::planar_tracking::planar_settings(kind, &plane, aspect);
+    }
+    let whole = mode == TrackMode::ScaleRotation;
     #[allow(clippy::cast_possible_truncation)]
     let fit = |value: f64, low: f32, high: f32| (value as f32).clamp(low, high);
     let (sin, cos) = motion.angle.sin_cos();
@@ -482,8 +509,8 @@ pub(super) struct MaskTracking {
     /// The clip-local time of each frame to track, in tracking order.
     times: Vec<RationalTime>,
     direction: Direction,
-    /// Scale and turn are tracked too.
-    whole: bool,
+    /// What is followed.
+    mode: TrackMode,
     /// The tracking picture's size in pixels, and the picture's width over
     /// its height.
     size: (usize, usize),
@@ -493,20 +520,20 @@ pub(super) struct MaskTracking {
 
 /// One decode for tracking: the file, where and how long, and the picture.
 #[derive(Clone)]
-struct Decode {
-    path: std::path::PathBuf,
-    start_seconds: f64,
-    frames: usize,
-    frame_rate: RationalTime,
+pub(super) struct Decode {
+    pub(super) path: std::path::PathBuf,
+    pub(super) start_seconds: f64,
+    pub(super) frames: usize,
+    pub(super) frame_rate: RationalTime,
     /// Crop left, top, right and bottom, as fractions of the source.
-    crop: [f32; 4],
-    size: (usize, usize),
+    pub(super) crop: [f32; 4],
+    pub(super) size: (usize, usize),
 }
 
 impl Decode {
     /// The decoded frames, read as they arrive; the decoder is stopped
     /// when the reader stops.
-    fn frames(&self) -> Result<impl Iterator<Item = Vec<u8>>, String> {
+    pub(super) fn frames(&self) -> Result<impl Iterator<Item = Vec<u8>>, String> {
         let [left, top, right, bottom] = self.crop;
         let filter = format!(
             "fps={}/{},crop=iw*(1-{left:.6}-{right:.6}):ih*(1-{top:.6}-{bottom:.6}):iw*{left:.6}:ih*{top:.6},\
@@ -591,39 +618,43 @@ fn frame_times(first: RationalTime, last: RationalTime, frame: RationalTime) -> 
     times
 }
 
+/// What the tracking thread follows: points, or the plane under a box.
+enum Follow {
+    Points(Vec<(f64, f64)>),
+    Plane([f64; 4]),
+}
+
 fn run(
     decode: &Decode,
     direction: Direction,
-    starts: &[(f64, f64)],
+    follows: &Follow,
     cancel: &AtomicBool,
     sender: &Sender<Report>,
 ) {
     let progress = |done| {
         let _ = sender.send(Report::Progress(done));
     };
+    let track = |frames: Box<dyn Iterator<Item = Vec<u8>> + '_>| match follows {
+        Follow::Points(starts) => Ok(follow(frames, decode.size, starts, cancel, progress)),
+        Follow::Plane(region) => {
+            super::planar_tracking::follow_plane(frames, decode.size, *region, cancel, progress)
+        }
+    };
     let result = match direction {
-        Direction::Forward => decode
-            .frames()
-            .map(|frames| follow(frames, decode.size, starts, cancel, progress)),
-        Direction::Backward => Ok(follow(
-            decode.backward_frames(),
-            decode.size,
-            starts,
-            cancel,
-            progress,
-        )),
+        Direction::Forward => decode.frames().and_then(|frames| track(Box::new(frames))),
+        Direction::Backward => track(Box::new(decode.backward_frames())),
     };
     let _ = sender.send(Report::Done(result));
 }
 
 impl NativeExportRuntime {
     /// Starts tracking the selected clip's mask from the playhead in
-    /// `direction`; with `whole`, its scale and turn as well as its place.
+    /// `direction`, following what `mode` says.
     pub(super) fn start_mask_tracking(
         &self,
         ui: &PrismStudio,
         direction: Direction,
-        whole: bool,
+        mode: TrackMode,
     ) -> Result<(), String> {
         if self.mask_tracking.borrow().is_some() {
             return Err("A mask is already being tracked".to_owned());
@@ -632,13 +663,24 @@ impl NativeExportRuntime {
             .mask_target(ui)
             .ok_or("Select a clip with a mask, with the playhead on it")?;
         let (decode, times) = self.tracking_plan(&target, direction)?;
-        let starts = track_starts(&target.kind, decode.size, whole)?;
+        let follows = if mode == TrackMode::Perspective {
+            Follow::Plane(
+                super::planar_tracking::plane_region(&target.kind)
+                    .ok_or("Only masks can be tracked")?,
+            )
+        } else {
+            Follow::Points(track_starts(
+                &target.kind,
+                decode.size,
+                mode == TrackMode::ScaleRotation,
+            )?)
+        };
         let (picture_width, picture_height) = target.map.picture();
         let (sender, receiver) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&cancel);
         let size = decode.size;
-        std::thread::spawn(move || run(&decode, direction, &starts, &stop, &sender));
+        std::thread::spawn(move || run(&decode, direction, &follows, &stop, &sender));
         *self.mask_tracking.borrow_mut() = Some(MaskTracking {
             receiver,
             cancel,
@@ -647,7 +689,7 @@ impl NativeExportRuntime {
             kind: target.kind,
             times,
             direction,
-            whole,
+            mode,
             size,
             aspect: picture_width / picture_height.max(1.0),
             done: 0,
@@ -813,7 +855,7 @@ impl NativeExportRuntime {
         let times = &tracking.times[..frames.min(tracking.times.len())];
         let (first, last) = (times[0], times[times.len() - 1]);
         let (earliest, latest) = (first.min(last), first.max(last));
-        let settings: Vec<u8> = moved_settings(&tracking.kind, Motion::STILL, 1.0, tracking.whole)
+        let settings: Vec<u8> = moved_settings(&tracking.kind, Motion::STILL, 1.0, tracking.mode)
             .into_iter()
             .map(|(setting, _)| setting)
             .collect();
@@ -839,10 +881,17 @@ impl NativeExportRuntime {
                     time: keyframe.time,
                 })
                 .collect();
-            for index in thin(&marks(tracked, tracking.size), THIN_TOLERANCE) {
+            let kept = match super::planar_tracking::plane_region(&tracking.kind) {
+                Some(region) if tracking.mode == TrackMode::Perspective => thin(
+                    &super::planar_tracking::plane_marks(&tracked.motions, region, tracking.size),
+                    THIN_TOLERANCE,
+                ),
+                _ => thin(&marks(tracked, tracking.size), THIN_TOLERANCE),
+            };
+            for index in kept {
                 let motion = tracked.motions[index];
                 for (setting, value) in
-                    moved_settings(&tracking.kind, motion, tracking.aspect, tracking.whole)
+                    moved_settings(&tracking.kind, motion, tracking.aspect, tracking.mode)
                 {
                     commands.push(Command::SetClipKeyframe {
                         sequence_id,
@@ -879,7 +928,9 @@ impl NativeExportRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::{Motion, Tracked, follow, mask_centre, moved_settings, thin, track_starts};
+    use super::{
+        Motion, TrackMode, Tracked, follow, mask_centre, moved_settings, thin, track_starts,
+    };
     use prism_project::{DEFAULT_PATH_POINTS, MaskPoint, VideoEffectKind};
     use std::sync::atomic::AtomicBool;
 
@@ -1106,7 +1157,7 @@ mod tests {
             .collect();
         assert_eq!(thin(&grow, 0.5), vec![0, 5, 9]);
         assert_eq!(thin(&[[0.0; 4]], 0.5), vec![0]);
-        assert!(thin(&[], 0.5).is_empty());
+        assert!(thin::<4>(&[], 0.5).is_empty());
     }
 
     #[test]
@@ -1126,7 +1177,7 @@ mod tests {
             ..Motion::STILL
         };
         assert_eq!(
-            moved_settings(&mask, shifted, 1.0, false),
+            moved_settings(&mask, shifted, 1.0, TrackMode::Position),
             vec![(0, 0.6), (1, 1.0)]
         );
         let path = VideoEffectKind::path_mask(&DEFAULT_PATH_POINTS, 0.02, 0.0, 0.0).unwrap_or(mask);
@@ -1139,7 +1190,7 @@ mod tests {
                 ..Motion::STILL
             },
             1.0,
-            false,
+            TrackMode::Position,
         );
         assert_eq!(moved.len(), 8);
         assert_eq!(moved[0].0, 3);
@@ -1221,7 +1272,7 @@ mod tests {
             angle: std::f64::consts::FRAC_PI_2,
             ..Motion::STILL
         };
-        let moved = moved_settings(&path, turned, 1.0, true);
+        let moved = moved_settings(&path, turned, 1.0, TrackMode::ScaleRotation);
         assert_eq!(moved.len(), 4 * 6, "places and handles");
         let place = |index: usize| (moved[index * 6].1, moved[index * 6 + 1].1);
         let near =
@@ -1231,7 +1282,7 @@ mod tests {
         // On a picture twice as wide as high the turn is square on screen:
         // the corner a quarter width right and a quarter height up ends a
         // half height below and an eighth width right.
-        let wide = moved_settings(&path, turned, 2.0, true);
+        let wide = moved_settings(&path, turned, 2.0, TrackMode::ScaleRotation);
         assert!((wide[6].1 - 0.625).abs() < 1e-6 && (wide[7].1 - 1.0).abs() < 1e-6);
         // A Mask doubles in size; it has no angle to turn.
         let mask = VideoEffectKind::Mask {
@@ -1248,7 +1299,7 @@ mod tests {
             ..turned
         };
         assert_eq!(
-            moved_settings(&mask, grown, 1.0, true),
+            moved_settings(&mask, grown, 1.0, TrackMode::ScaleRotation),
             vec![(0, 0.5), (1, 0.5), (2, 1.0), (3, 0.6)]
         );
     }
