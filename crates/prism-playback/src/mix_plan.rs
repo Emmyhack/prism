@@ -449,6 +449,7 @@ fn clip_effects(
             AudioEffectKind::Reverb { size, damping, mix } => {
                 ClipEffect::Reverb { size, damping, mix }
             }
+            AudioEffectKind::EnhanceSpeech { amount } => ClipEffect::EnhanceSpeech { amount },
         });
         for setting in 0..effect.kind.ranges().len() {
             let points: Vec<_> = project

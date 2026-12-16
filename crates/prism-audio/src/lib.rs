@@ -10,6 +10,7 @@ mod audio_kind;
 mod clip_effects;
 mod denoise;
 mod ducking;
+mod enhance;
 mod hum;
 mod limiter;
 mod live_loudness;

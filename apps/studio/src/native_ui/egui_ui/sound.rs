@@ -19,6 +19,10 @@ const fn hint(control: Control) -> &'static str {
         Control::Dynamics => "Brings quiet and loud passages closer together (a compressor)",
         Control::Noise => "Turns down hiss and room noise between words (noise reduction)",
         Control::Sibilance => "Softens harsh s and sh sounds in speech (a de-esser)",
+        Control::Enhance => {
+            "Makes a voice recorded in an ordinary room sound closer and cleaner: less \
+             rumble, noise and room echo, and a clearer tone (the Enhance Speech effect)"
+        }
     }
 }
 

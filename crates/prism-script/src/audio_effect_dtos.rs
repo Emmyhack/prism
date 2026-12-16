@@ -90,6 +90,12 @@ pub enum AudioEffectKindDto {
         #[serde(default = "default_reverb_mix")]
         mix: f32,
     },
+    /// Enhance Speech: amount 0 to 100 % (default 70).
+    EnhanceSpeech {
+        /// How much is done, in percent.
+        #[serde(default = "default_enhance_amount")]
+        amount: f32,
+    },
 }
 
 const fn half() -> f32 {
@@ -98,6 +104,10 @@ const fn half() -> f32 {
 
 const fn default_reverb_mix() -> f32 {
     20.0
+}
+
+const fn default_enhance_amount() -> f32 {
+    70.0
 }
 
 const fn default_de_ess_frequency() -> f32 {
@@ -198,6 +208,9 @@ impl From<AudioEffectDto> for AudioEffect {
             AudioEffectKindDto::Reverb { size, damping, mix } => {
                 AudioEffectKind::Reverb { size, damping, mix }
             }
+            AudioEffectKindDto::EnhanceSpeech { amount } => {
+                AudioEffectKind::EnhanceSpeech { amount }
+            }
         };
         Self {
             enabled: value.enabled,
@@ -256,6 +269,9 @@ impl From<AudioEffect> for AudioEffectDto {
             AudioEffectKind::Reverb { size, damping, mix } => {
                 AudioEffectKindDto::Reverb { size, damping, mix }
             }
+            AudioEffectKind::EnhanceSpeech { amount } => {
+                AudioEffectKindDto::EnhanceSpeech { amount }
+            }
         };
         Self {
             enabled: value.enabled,
@@ -310,7 +326,8 @@ mod tests {
                     {"type": "noiseReduction", "sensitivityDb": 3},
                     {"type": "humRemoval", "frequencyHz": 60},
                     {"type": "deEsser", "thresholdDb": -24},
-                    {"type": "reverb", "size": 0.8}
+                    {"type": "reverb", "size": 0.8},
+                    {"type": "enhanceSpeech"}
                 ]}
         }))?;
         let Command::SetClipAudioEffects { effects, .. } = request.into_command()? else {
@@ -352,6 +369,7 @@ mod tests {
                     damping: 0.5,
                     mix: 20.0
                 }),
+                AudioEffect::new(AudioEffectKind::EnhanceSpeech { amount: 70.0 }),
             ]
         );
         let wire = serde_json::to_value(super::AudioEffectDto::from(effects[2]))?;
@@ -378,6 +396,11 @@ mod tests {
         assert_eq!(
             wire,
             serde_json::json!({"enabled": true, "type": "reverb", "size": 0.8_f32, "damping": 0.5, "mix": 20.0})
+        );
+        let wire = serde_json::to_value(super::AudioEffectDto::from(effects[7]))?;
+        assert_eq!(
+            wire,
+            serde_json::json!({"enabled": true, "type": "enhanceSpeech", "amount": 70.0})
         );
         Ok(())
     }

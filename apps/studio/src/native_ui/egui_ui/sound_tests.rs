@@ -42,11 +42,12 @@ fn the_sound_panel_offers_types_then_controls() -> TestResult {
         ["sound.type.music", "sound.match", "sound.find_hum"]
     );
 
-    // Typed Dialogue with Reduce Rumble on: its slider appears.
+    // Typed Dialogue with Enhance Speech and Reduce Rumble on: their
+    // sliders appear.
     studio.ui.set_sound_type("dialogue".into());
     studio
         .ui
-        .set_sound_controls(toolkit::list(vec![5.0, -1.0, -1.0]));
+        .set_sound_controls(toolkit::list(vec![5.0, -1.0, -1.0, -1.0, -1.0, 7.0]));
     studio
         .ui
         .set_sound_match_text("Matched 2 clips to -23.0 LUFS".into());

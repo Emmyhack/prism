@@ -76,10 +76,17 @@ pub enum AudioEffectKind {
         /// How much of the room is heard, 0 to 100 %.
         mix: f32,
     },
+    /// Makes a voice recorded in an ordinary room sound closer and cleaner
+    /// (`docs/QUESTIONS.md`, "Enhance Speech"): less rumble, noise and room,
+    /// and a speech tone.
+    EnhanceSpeech {
+        /// How much is done, 0 to 100 %.
+        amount: f32,
+    },
 }
 
 /// The audio effects the browser offers, with their default parameters.
-pub const AUDIO_EFFECTS: [AudioEffectKind; 7] = [
+pub const AUDIO_EFFECTS: [AudioEffectKind; 8] = [
     AudioEffectKind::HighPass { cutoff_hz: 80.0 },
     AudioEffectKind::Equalizer {
         low_db: 0.0,
@@ -110,6 +117,7 @@ pub const AUDIO_EFFECTS: [AudioEffectKind; 7] = [
         damping: 0.5,
         mix: 20.0,
     },
+    AudioEffectKind::EnhanceSpeech { amount: 70.0 },
 ];
 
 impl AudioEffectKind {
@@ -124,6 +132,7 @@ impl AudioEffectKind {
             Self::HumRemoval { .. } => "Hum Removal",
             Self::DeEsser { .. } => "De-esser",
             Self::Reverb { .. } => "Reverb",
+            Self::EnhanceSpeech { .. } => "Enhance Speech",
         }
     }
 
@@ -171,6 +180,7 @@ impl AudioEffectKind {
                 ("Damping", 0.0, 1.0),
                 ("Mix (%)", 0.0, 100.0),
             ],
+            Self::EnhanceSpeech { .. } => &[("Amount (%)", 0.0, 100.0)],
         }
     }
 
@@ -204,6 +214,7 @@ impl AudioEffectKind {
                 reduction_db,
             } => vec![frequency_hz, threshold_db, reduction_db],
             Self::Reverb { size, damping, mix } => vec![size, damping, mix],
+            Self::EnhanceSpeech { amount } => vec![amount],
         }
     }
 
@@ -241,6 +252,7 @@ impl AudioEffectKind {
                 reduction_db,
             },
             (Self::Reverb { .. }, &[size, damping, mix]) => Self::Reverb { size, damping, mix },
+            (Self::EnhanceSpeech { .. }, &[amount]) => Self::EnhanceSpeech { amount },
             _ => return None,
         })
     }

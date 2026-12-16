@@ -130,6 +130,7 @@ pub(super) fn podcast(ui: &PrismStudio) -> TestResult {
     match_guest(ui, &runtime, (&ffmpeg, &ffprobe))?;
     no_hum(ui, &runtime)?;
     auto_tag(ui, &runtime)?;
+    enhance_host(ui, &runtime)?;
     ui.invoke_mixer_action(strip(ui, "A2")?, "gain".into(), "+6".into());
     assert!(
         ui.get_mixer_tracks()
@@ -200,6 +201,30 @@ fn auto_tag(ui: &PrismStudio, runtime: &super::NativeExportRuntime) -> TestResul
     runtime.apply_history(ui, false)?;
     runtime.redo.borrow_mut().clear();
     ui.set_sound_tag_text("".into());
+    Ok(())
+}
+
+/// The host's clip after the cut, typed Dialogue, gets Enhance Speech from
+/// the Sound panel; the export below plays it through the effect.
+fn enhance_host(ui: &PrismStudio, runtime: &super::NativeExportRuntime) -> TestResult {
+    let host = clip_at(runtime, "A1", seconds(21))?;
+    select(ui, host);
+    let (_, clip) = runtime
+        .selected_audio_clip(ui)
+        .ok_or("the host clip is not selected")?;
+    run(ui, "sound.type.dialogue")?;
+    run(ui, "sound.on.enhance")?;
+    run(ui, "sound.set.enhance.8")?;
+    let project = runtime.project.borrow();
+    let project = project.as_ref().ok_or("no project")?;
+    assert_eq!(
+        project
+            .clip_audio_effects(clip.clip_id)
+            .iter()
+            .map(|effect| effect.kind)
+            .collect::<Vec<_>>(),
+        [prism_project::AudioEffectKind::EnhanceSpeech { amount: 80.0 }]
+    );
     Ok(())
 }
 

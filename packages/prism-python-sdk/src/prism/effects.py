@@ -290,6 +290,7 @@ _AUDIO_EFFECTS: dict[str, dict[str, tuple[float, float, float | None]]] = {
     "humRemoval": {"frequencyHz": (40.0, 70.0, 50.0), "harmonics": (1.0, 8.0, 4.0), "reductionDb": (0.0, 60.0, 30.0)},
     "deEsser": {"frequencyHz": (3000.0, 10000.0, 6000.0), "thresholdDb": (-60.0, 0.0, -30.0), "reductionDb": (0.0, 24.0, 8.0)},
     "reverb": {"size": (0.0, 1.0, 0.5), "damping": (0.0, 1.0, 0.5), "mix": (0.0, 100.0, 20.0)},
+    "enhanceSpeech": {"amount": (0.0, 100.0, 70.0)},
 }
 
 
@@ -302,8 +303,9 @@ class AudioEffect:
     default 6), humRemoval (frequencyHz 40-70, default 50; harmonics 1-8,
     default 4; reductionDb 0-60, default 30), deEsser (frequencyHz
     3000-10000, default 6000; thresholdDb -60-0, default -30; reductionDb
-    0-24, default 8) or reverb (size 0-1, default 0.5; damping 0-1, default
-    0.5; mix 0-100 %, default 20).
+    0-24, default 8), reverb (size 0-1, default 0.5; damping 0-1, default
+    0.5; mix 0-100 %, default 20) or enhanceSpeech (amount 0-100 %, default
+    70).
     `enabled=False` bypasses it but keeps its settings."""
 
     type: str

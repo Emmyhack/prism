@@ -215,9 +215,10 @@ the order the effects apply; `[]` removes them. Each effect is
 `sensitivityDb` 0 to 20, default 6), `humRemoval` (`frequencyHz` 40 to
 70, default 50; `harmonics` 1 to 8, rounded, default 4; `reductionDb` 0 to
 60, default 30), `deEsser` (`frequencyHz` 3000 to 10000, default 6000;
-`thresholdDb` -60 to 0, default -30; `reductionDb` 0 to 24, default 8) and
+`thresholdDb` -60 to 0, default -30; `reductionDb` 0 to 24, default 8),
 `reverb` (`size` 0 to 1, default 0.5; `damping` 0 to 1, default 0.5; `mix`
-0 to 100 %, default 20). A clip carries at most 8; video clips, locked tracks and
+0 to 100 %, default 20) and `enhanceSpeech` (`amount` 0 to 100 %, default
+70: less rumble, noise and room on a voice, and a speech tone). A clip carries at most 8; video clips, locked tracks and
 out-of-range settings are refused. Snapshot clips report `audioEffects` and
 clipboard clips carry an optional `audioEffects`. Python: `AudioEffect`,
 `SetClipAudioEffects`; JavaScript: `audioEffect`, `setClipAudioEffects`;

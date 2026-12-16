@@ -121,6 +121,10 @@ fn all_three() -> Vec<ClipEffect> {
             damping: 0.3,
             mix: 40.0,
         },
+        // After the reverb: its own noise reduction, ahead of the reverb,
+        // would leave the reverb's loud start the largest thing a restart
+        // drops.
+        ClipEffect::EnhanceSpeech { amount: 80.0 },
     ]
 }
 
@@ -575,5 +579,96 @@ fn the_reverb_rings_on_after_the_sound_and_dies_away() -> Result<(), Box<dyn std
     assert!(large > small, "large {large} small {small}");
     // A second after the tone, the largest room is gone.
     assert!(tail(vec![reverb(1.0)], 72_000, 96_000)? < large * 1e-3);
+    Ok(())
+}
+
+/// Every second: a quarter second of white noise (the voice), then the
+/// room's tail, the same noise falling 60 dB in `rt60` seconds, under steady
+/// white noise at `floor`. Seconds 1 to 3 are measured.
+struct Room {
+    rt60: f32,
+    floor: f32,
+}
+
+fn white(at: i64, salt: u64) -> f32 {
+    #[allow(clippy::cast_sign_loss)]
+    let mut bits = (at as u64 ^ salt).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    bits ^= bits >> 31;
+    bits = bits.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    bits ^= bits >> 29;
+    #[allow(clippy::cast_precision_loss)]
+    let value = (bits >> 40) as f32 / (1_u64 << 24) as f32 * 2.0 - 1.0;
+    value
+}
+
+impl MixSource for Room {
+    fn read(&mut self, _source: usize, start_frame: i64, out: &mut [f32]) -> usize {
+        for (at, frame) in (start_frame..).zip(out.chunks_exact_mut(2)) {
+            #[allow(clippy::cast_precision_loss)]
+            let into = at.rem_euclid(48_000) as f32 / 48_000.0;
+            let envelope = if into < 0.25 {
+                1.0
+            } else {
+                10.0_f32.powf(-3.0 * (into - 0.25) / self.rt60)
+            };
+            frame[0] = 0.2 * envelope * white(at, 0) + self.floor * white(at, 0x5555);
+            frame[1] = frame[0];
+        }
+        out.len() / 2
+    }
+}
+
+/// How far below the voice (0.05 to 0.25 s of each second) `from`..`to`
+/// sits, in dB.
+fn below_voice(samples: &[f32], from: f32, to: f32) -> f32 {
+    20.0 * (rms_of_halves(samples, from, to) / rms_of_halves(samples, 0.05, 0.25)).log10()
+}
+
+#[test]
+fn enhance_speech_turns_down_the_room_and_the_noise() -> Result<(), Box<dyn std::error::Error>> {
+    let frames = 4 * 48_000;
+    let enhance = |amount| plan(vec![ClipEffect::EnhanceSpeech { amount }], 4 * 48_000);
+    let mut room = Room {
+        rt60: 0.8,
+        floor: 0.002,
+    };
+    let dry = render(&plan(Vec::new(), 4 * 48_000), &mut room, 0, frames, 4_800)?;
+    let wet = render(&enhance(100.0), &mut room, 0, frames, 4_800)?;
+    // The tail just after the voice, and the noise once the tail is gone.
+    let tail = below_voice(&wet, 0.3, 0.5) - below_voice(&dry, 0.3, 0.5);
+    let floor = below_voice(&wet, 0.9, 1.0) - below_voice(&dry, 0.9, 1.0);
+    assert!(tail < -8.0, "tail {tail} dB");
+    assert!(floor < -15.0, "noise {floor} dB");
+    // A voice of steady level keeps its level, give or take the levelling.
+    let voice = 20.0 * (rms_of_halves(&wet, 0.05, 0.25) / rms_of_halves(&dry, 0.05, 0.25)).log10();
+    assert!(voice.abs() < 6.0, "voice {voice} dB");
+    // Half as much does less.
+    let half = render(&enhance(50.0), &mut room, 0, frames, 4_800)?;
+    let half_tail = below_voice(&half, 0.3, 0.5) - below_voice(&dry, 0.3, 0.5);
+    assert!(half_tail < -3.0 && half_tail > tail, "half {half_tail} dB");
+    Ok(())
+}
+
+#[test]
+fn enhance_speech_at_zero_leaves_the_sound_alone() -> Result<(), Box<dyn std::error::Error>> {
+    let off = || vec![ClipEffect::EnhanceSpeech { amount: 0.0 }];
+    for frequency in [200.0, 1_000.0, 6_000.0] {
+        let change = change_db(off(), vec![(frequency, 0.3)], 4_800, false)?;
+        assert!(change.abs() < 0.02, "{frequency} Hz {change} dB");
+    }
+    let mut room = Room {
+        rt60: 0.8,
+        floor: 0.002,
+    };
+    let dry = render(
+        &plan(Vec::new(), 4 * 48_000),
+        &mut room,
+        0,
+        4 * 48_000,
+        4_800,
+    )?;
+    let wet = render(&plan(off(), 4 * 48_000), &mut room, 0, 4 * 48_000, 4_800)?;
+    let tail = below_voice(&wet, 0.3, 0.5) - below_voice(&dry, 0.3, 0.5);
+    assert!(tail.abs() < 0.1, "tail {tail} dB");
     Ok(())
 }

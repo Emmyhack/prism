@@ -30,6 +30,9 @@ fn detail(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::DeEsser { .. } => {
             "Audio · softens sibilance, the harsh s and sh in speech"
         }
+        AudioEffectKind::EnhanceSpeech { .. } => {
+            "Audio · less noise, room and rumble on a voice, and a clearer speech tone"
+        }
     }
 }
 
@@ -296,10 +299,15 @@ mod tests {
                 "Noise Reduction",
                 "Hum Removal",
                 "De-esser",
-                "Reverb"
+                "Reverb",
+                "Enhance Speech"
             ]
         );
-        assert_eq!(names("room"), ["Noise Reduction", "Reverb"]);
+        assert_eq!(
+            names("room"),
+            ["Noise Reduction", "Reverb", "Enhance Speech"]
+        );
+        assert_eq!(names("enhance"), ["Enhance Speech"]);
         assert_eq!(names("hum"), ["High-Pass Filter", "Hum Removal"]);
         assert_eq!(names("mains"), ["Hum Removal"]);
         assert_eq!(names("sibil"), ["De-esser"]);

@@ -18,7 +18,7 @@ use std::f32::consts::PI;
 pub(super) const TICK: u32 = 48;
 
 /// The bands: a low shelf, five bells an octave apart, and a high shelf.
-const CENTRES: [f32; 7] = [150.0, 300.0, 600.0, 1200.0, 2400.0, 4800.0, 9600.0];
+pub(super) const CENTRES: [f32; 7] = [150.0, 300.0, 600.0, 1200.0, 2400.0, 4800.0, 9600.0];
 
 /// Bell width, about two thirds of an octave, so a band's cut reaches
 /// little into its neighbours.
@@ -59,7 +59,7 @@ struct Band {
 }
 
 /// Band `index`'s filter at `gain_db`.
-fn filter(index: usize, gain_db: f32) -> Coefficients {
+pub(super) fn filter(index: usize, gain_db: f32) -> Coefficients {
     match index {
         0 => Coefficients::shelf(CENTRES[0], gain_db, false),
         6 => Coefficients::shelf(CENTRES[6], gain_db, true),
@@ -68,7 +68,7 @@ fn filter(index: usize, gain_db: f32) -> Coefficients {
 }
 
 /// What band `index` listens to: below, around or above its centre.
-fn detector(index: usize) -> Coefficients {
+pub(super) fn detector(index: usize) -> Coefficients {
     let w = 2.0 * PI * CENTRES[index] / RATE;
     let (sin, cos) = w.sin_cos();
     match index {
