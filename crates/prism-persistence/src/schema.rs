@@ -138,6 +138,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     add_audio_effect_columns(connection)?;
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
+    connection.execute_batch(super::audio_effects::TRACK_TABLE)?;
     connection.execute_batch(super::marker_colors::MARKER_DURATION_TABLE)?;
     connection.execute_batch(super::marker_colors::MARKER_COMMENT_TABLE)?;
     connection.execute_batch(super::media_bins::TABLES)?;
@@ -551,6 +552,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Masks that limit an effect: every existing mask cuts the clip.
         add_limits_next(connection)?;
         connection.execute_batch("PRAGMA user_version = 47;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 47 {
+        // Track inserts: every existing track has none.
+        connection.execute_batch(super::audio_effects::TRACK_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 48;")?;
     }
     Ok(())
 }

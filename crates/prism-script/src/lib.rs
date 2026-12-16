@@ -461,7 +461,9 @@ pub use audio_dtos::{
     ClipFadesDto, DuckingDto, MasterGainDto, TrackDuckingDto, TrackEffectsDto, TrackGainDto,
     TrackLimiterDto, TrackPanDto, TrackSoloDto,
 };
-pub use audio_effect_dtos::{AudioEffectDto, AudioEffectKindDto, ClipAudioEffectsDto};
+pub use audio_effect_dtos::{
+    AudioEffectDto, AudioEffectKindDto, ClipAudioEffectsDto, TrackAudioEffectsDto,
+};
 pub use audio_type_dtos::{AudioTypeDto, ClipAudioTypeDto};
 pub use blend_dtos::{BlendModeDto, ClipBlendModeDto};
 pub use caption_dtos::{CaptionChangeDto, CaptionDeleteDto, CaptionDto, CaptionReplaceDto};

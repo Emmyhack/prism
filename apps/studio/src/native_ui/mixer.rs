@@ -7,6 +7,7 @@
 //! nothing plays.
 
 pub(super) mod history;
+mod inserts;
 
 use super::preview::{parse_timing, timing_text};
 use super::runtime::NativeExportRuntime;
@@ -412,6 +413,7 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                     .into(),
                 automation_mode: automation_mode.into(),
                 has_automation: !project.track_gain_keyframes(track.id).is_empty(),
+                inserts: project.track_audio_effects(track.id).to_vec(),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
                 limiter_db: controls.limiter_db,
@@ -683,6 +685,9 @@ impl NativeExportRuntime {
                 let track_id = track.id;
                 let controls = project.track_audio(track_id);
                 match action {
+                    action if inserts::is_insert_action(action) => {
+                        inserts::insert_command(project, sequence_id, track_id, action, value)?
+                    }
                     "clear-automation" | "automation-mode" | "submix-route" | "submix-gain"
                     | "submix-pan" => {
                         routing_command(project, sequence_id, track_id, action, value)?

@@ -2685,3 +2685,31 @@ Resolved 2026-12-16:
   model in other editors does. On a real decode of a text-to-speech voice
   in a 0.7 s room under pink noise, the silences between words fall about
   17 dB further below the voice, and the voice stays within 2 dB.
+
+## Track inserts
+
+Resolved 2026-12-16:
+
+- **Effects on a whole track.** Each audio track can carry up to five
+  insert effects, any of the eight audio effects, in the order they apply.
+  They are the mixer's track chain: the sum of the track's clips (after
+  their own effects, gain and fades) runs through them after stereo width
+  and polarity and before the limiter, ducking, fader and pan. A bypassed
+  insert keeps its settings. Five matches the slots editors usually give a
+  track; clips keep their eight.
+- **A mix setting.** Inserts sit with the other track controls: changing
+  them is one undoable step, locked tracks accept them, deleting a track
+  drops them, and duplicating a sequence copies them. Projects store them
+  in their own table (schema v48); older projects open with none.
+- **Pure like clip effects.** A track's chain restarts from silence every
+  2 s of timeline time after 1 s of the track's own mix as pre-roll, the
+  rule clip effects follow, so playback, export, any block size and any
+  seek give the same samples. Because the chain runs on the track's
+  timeline rather than inside a clip, a reverb or other tail rings on past
+  the last clip.
+- **In the Mixer.** Each strip's Inserts button names the first insert (and
+  how many follow) and opens the list: bypass, Up, Down, Remove and each
+  setting as a field, plus a button per audio effect while a slot is free.
+  Scripts use `setTrackAudioEffects`.
+- **Not yet.** Inserts cannot be keyframed, there are no sends, and a
+  submix has no inserts of its own.

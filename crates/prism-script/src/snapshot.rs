@@ -138,6 +138,9 @@ pub struct TrackSnapshotDto {
     /// How the track ducks under voice tracks, omitted when it does not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ducking: Option<super::DuckingDto>,
+    /// Insert effects in the order they apply; absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub audio_effects: Vec<super::AudioEffectDto>,
     /// Clips in time order.
     pub clips: Vec<ClipSnapshotDto>,
 }
@@ -295,6 +298,12 @@ fn track_snapshot(project: &Project, track: &prism_project::Track) -> TrackSnaps
         limiter_db: controls.limiter_db,
         voice: controls.voice.then_some(true),
         ducking: controls.ducking.map(Into::into),
+        audio_effects: project
+            .track_audio_effects(track.id)
+            .iter()
+            .copied()
+            .map(Into::into)
+            .collect(),
         clips: track
             .clips
             .iter()

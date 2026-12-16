@@ -203,6 +203,28 @@ fn audio_track_mut(
     Ok(track)
 }
 
+/// Replaces an audio track's inserts after checking their count and ranges.
+pub(super) fn set_track_audio_effects(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    effects: Vec<prism_project::AudioEffect>,
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    if effects.len() > prism_project::MAX_TRACK_AUDIO_EFFECTS {
+        return Err(CommandError::InvalidAudio(
+            "a track can carry at most 5 insert effects",
+        ));
+    }
+    if effects.iter().any(|effect| !effect.kind.is_valid()) {
+        return Err(CommandError::InvalidAudio(
+            "an insert effect setting is out of range",
+        ));
+    }
+    project.set_track_audio_effects(track_id, effects);
+    Ok(AudioEvent::TrackAudioChanged { track_id })
+}
+
 fn set_track_effects(
     project: &mut Project,
     sequence_id: SequenceId,

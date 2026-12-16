@@ -102,7 +102,7 @@ fn set(sequence_id: SequenceId, clip: ClipRef, effects: Vec<AudioEffect>) -> Com
 }
 
 /// `kind` with setting `setting` changed to `value`, if it is in range.
-fn with_setting(
+pub(super) fn with_setting(
     kind: AudioEffectKind,
     setting: usize,
     value: f32,

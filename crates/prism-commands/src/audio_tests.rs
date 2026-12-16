@@ -597,3 +597,88 @@ fn audio_crossfades_join_audio_clips_only() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn track_inserts_are_checked_kept_on_locked_tracks_and_go_with_the_track() -> TestResult {
+    use prism_project::{AudioEffect, AudioEffectKind};
+    let mut f = fixture()?;
+    let (sequence_id, track_id) = (f.sequence_id, f.audio);
+    let reverb = AudioEffect::new(AudioEffectKind::Reverb {
+        size: 0.4,
+        damping: 0.5,
+        mix: 25.0,
+    });
+    let set = |project: &mut Project, track_id, effects| {
+        CommandEngine::execute(
+            project,
+            Command::SetTrackAudioEffects {
+                sequence_id,
+                track_id,
+                effects,
+            },
+        )
+    };
+    // Video tracks, more than five and out-of-range settings are refused.
+    assert!(set(&mut f.project, f.video, vec![reverb]).is_err());
+    assert!(set(&mut f.project, track_id, vec![reverb; 6]).is_err());
+    let loud = AudioEffect::new(AudioEffectKind::Reverb {
+        size: 0.4,
+        damping: 0.5,
+        mix: 150.0,
+    });
+    assert!(set(&mut f.project, track_id, vec![loud]).is_err());
+    assert!(f.project.track_audio_effects(track_id).is_empty());
+    // A mix setting: a locked track takes it.
+    CommandEngine::execute(
+        &mut f.project,
+        Command::SetTrackLocked {
+            sequence_id,
+            track_id,
+            locked: true,
+        },
+    )?;
+    assert_eq!(
+        set(&mut f.project, track_id, vec![reverb; 5])?,
+        [Event::AudioChanged(AudioEvent::TrackAudioChanged {
+            track_id
+        })]
+    );
+    assert_eq!(f.project.track_audio_effects(track_id).len(), 5);
+    // A copied sequence's track has its own copy.
+    let copy = SequenceId::new();
+    CommandEngine::execute(
+        &mut f.project,
+        Command::DuplicateSequence {
+            sequence_id,
+            id: copy,
+            name: "Copy".to_owned(),
+        },
+    )?;
+    let copied = f
+        .project
+        .sequences
+        .get(&copy)
+        .and_then(|sequence| {
+            sequence
+                .tracks
+                .iter()
+                .find(|track| track.kind == TrackKind::Audio)
+        })
+        .map(|track| track.id)
+        .ok_or("no copied audio track")?;
+    assert_eq!(f.project.track_audio_effects(copied).len(), 5);
+    // An empty list removes them; deleting a track drops them.
+    set(&mut f.project, track_id, Vec::new())?;
+    assert!(!f.project.audio().track_effects.contains_key(&track_id));
+    set(&mut f.project, f.spare, vec![reverb])?;
+    CommandEngine::execute(
+        &mut f.project,
+        Command::DeleteTrack {
+            sequence_id,
+            track_id: f.spare,
+        },
+    )?;
+    assert!(!f.project.audio().track_effects.contains_key(&f.spare));
+    f.project.validate()?;
+    Ok(())
+}

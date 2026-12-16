@@ -545,6 +545,8 @@ pub enum Operation {
     SetTrackEffects(TrackEffectsDto),
     /// Set or bypass a track peak limiter.
     SetTrackLimiter(TrackLimiterDto),
+    /// Replace an audio track's insert effects.
+    SetTrackAudioEffects(super::TrackAudioEffectsDto),
     /// Mark a voice track, or set how a track ducks under voice tracks.
     SetTrackDucking(TrackDuckingDto),
     /// Set an audio clip's fades.
@@ -1370,6 +1372,7 @@ impl Operation {
             Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),
             Self::SetClipAudioEffects(dto) => dto.into_command(),
+            Self::SetTrackAudioEffects(dto) => dto.into_command(),
             Self::AddLut(dto) => dto.into_add(),
             Self::RelinkLut(dto) => dto.into_relink(),
             Self::SetMarkerColor(dto) => dto.into_command(),

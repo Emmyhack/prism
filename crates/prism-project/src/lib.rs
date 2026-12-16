@@ -28,8 +28,8 @@ mod title_style;
 mod titles;
 
 pub use audio::{
-    AudioSubmix, ClipFades, Ducking, MAX_AUDIO_GAIN, ProjectAudio, TrackAudio, TrackAutomationMode,
-    TrackGainKeyframe, is_valid_gain,
+    AudioSubmix, ClipFades, Ducking, MAX_AUDIO_GAIN, MAX_TRACK_AUDIO_EFFECTS, ProjectAudio,
+    TrackAudio, TrackAutomationMode, TrackGainKeyframe, is_valid_gain,
 };
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use audio_types::AudioClipType;

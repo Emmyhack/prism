@@ -306,6 +306,29 @@ impl ClipAudioEffectsDto {
     }
 }
 
+/// The `setTrackAudioEffects` operation: replaces an audio track's inserts
+/// (an empty list removes them).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackAudioEffectsDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Audio track to update.
+    pub track_id: Uuid,
+    /// Effects in the order they apply, at most five.
+    pub effects: Vec<AudioEffectDto>,
+}
+
+impl TrackAudioEffectsDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::SetTrackAudioEffects {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            track_id: TrackId::from_uuid(self.track_id),
+            effects: self.effects.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{API_VERSION, Request};
@@ -401,6 +424,61 @@ mod tests {
         assert_eq!(
             wire,
             serde_json::json!({"enabled": true, "type": "enhanceSpeech", "amount": 70.0})
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn set_track_audio_effects_reads_defaults_and_snapshots_report_them()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use prism_commands::CommandEngine;
+        use prism_core::{SequenceId, TrackId};
+        let (sequence_id, track_id) = (SequenceId::new(), TrackId::new());
+        let mut project = prism_project::Project::new("Inserts");
+        CommandEngine::execute_transaction(
+            &mut project,
+            "Setup",
+            vec![
+                Command::CreateSequence {
+                    id: sequence_id,
+                    name: "Main".to_owned(),
+                },
+                Command::CreateTrack {
+                    sequence_id,
+                    id: track_id,
+                    kind: prism_project::TrackKind::Audio,
+                },
+            ],
+        )?;
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "inserts", "apiVersion": API_VERSION,
+            "operation": {"type": "setTrackAudioEffects",
+                "sequenceId": sequence_id.as_uuid(), "trackId": track_id.as_uuid(),
+                "effects": [{"type": "reverb", "mix": 30}, {"type": "enhanceSpeech", "enabled": false}]}
+        }))?;
+        let command = request.into_command()?;
+        let Command::SetTrackAudioEffects { effects, .. } = &command else {
+            return Err("not setTrackAudioEffects".into());
+        };
+        assert_eq!(
+            effects,
+            &[
+                AudioEffect::new(AudioEffectKind::Reverb {
+                    size: 0.5,
+                    damping: 0.5,
+                    mix: 30.0
+                }),
+                AudioEffect {
+                    enabled: false,
+                    kind: AudioEffectKind::EnhanceSpeech { amount: 70.0 }
+                },
+            ]
+        );
+        CommandEngine::execute(&mut project, command)?;
+        let snapshot = serde_json::to_value(crate::ProjectSnapshotDto::from(&project))?;
+        assert_eq!(
+            snapshot["sequences"][0]["tracks"][0]["audioEffects"][1],
+            serde_json::json!({"enabled": false, "type": "enhanceSpeech", "amount": 70.0})
         );
         Ok(())
     }

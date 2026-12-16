@@ -500,40 +500,34 @@ impl Stage {
     }
 }
 
-/// A clip's chain of stages, in order.
+/// A chain of stages, in order: a clip's effects, or a track's inserts.
 #[derive(Clone, Debug, PartialEq)]
-struct Chain(Vec<Stage>);
+pub(super) struct Chain(Vec<Stage>);
+
+/// A chain's effects and the curves that automate them.
+pub(super) type Settings<'a> = (&'a [ClipEffect], &'a [EffectAutomation]);
 
 impl Chain {
-    fn new(clip: &MixClip) -> Self {
+    pub(super) fn new((effects, automation): Settings<'_>) -> Self {
         Self(
-            clip.effects
+            effects
                 .iter()
                 .copied()
                 .enumerate()
                 .map(|(index, effect)| {
-                    Stage::new(
-                        effect,
-                        clip.effect_automation
-                            .iter()
-                            .any(|curve| curve.stage == index),
-                    )
+                    Stage::new(effect, automation.iter().any(|curve| curve.stage == index))
                 })
                 .collect(),
         )
     }
 
     #[allow(clippy::cast_precision_loss)]
-    fn update(&mut self, clip: &MixClip, frame: i64) {
+    fn update(&mut self, (effects, automation): Settings<'_>, frame: i64) {
         let at = (frame - frame.rem_euclid(CONTROL_FRAMES)) as f64;
-        for (index, (stage, &effect)) in self.0.iter_mut().zip(&clip.effects).enumerate() {
+        for (index, (stage, &effect)) in self.0.iter_mut().zip(effects).enumerate() {
             let mut values = effect.values();
             let mut changed = false;
-            for curve in clip
-                .effect_automation
-                .iter()
-                .filter(|curve| curve.stage == index)
-            {
+            for curve in automation.iter().filter(|curve| curve.stage == index) {
                 if let Some(value) = values.get_mut(curve.setting)
                     && !curve.points.is_empty()
                 {
@@ -547,11 +541,13 @@ impl Chain {
         }
     }
 
-    fn process(&mut self, clip: &MixClip, start: i64, samples: &mut [f32]) {
-        let animated = !clip.effect_automation.is_empty();
+    /// Runs `samples`, which start at frame `start` of the chain's own time
+    /// (clip-local for a clip, the timeline for a track).
+    pub(super) fn process(&mut self, settings: Settings<'_>, start: i64, samples: &mut [f32]) {
+        let animated = !settings.1.is_empty();
         for (frame, samples) in (start..).zip(samples.chunks_exact_mut(2)) {
             if animated && (frame == start || frame % CONTROL_FRAMES == 0) {
-                self.update(clip, frame);
+                self.update(settings, frame);
             }
             for stage in &mut self.0 {
                 stage.process(samples);
@@ -612,7 +608,11 @@ impl EffectCache {
             };
             #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
             let range = (done as usize * 2)..((done + count) as usize * 2);
-            chain.process(clip, position, &mut samples[range]);
+            chain.process(
+                (&clip.effects, &clip.effect_automation),
+                position,
+                &mut samples[range],
+            );
             done += count;
             self.chains.insert(
                 key,
@@ -636,7 +636,7 @@ impl EffectCache {
         segment: i64,
         position: i64,
     ) -> Chain {
-        let mut chain = Chain::new(clip);
+        let mut chain = Chain::new((&clip.effects, &clip.effect_automation));
         let from = (segment * SEGMENT_FRAMES - PREROLL_FRAMES).max(0);
         // Read in bounded pieces so a late start does not allocate much.
         let mut at = from;
@@ -650,7 +650,11 @@ impl EffectCache {
                 clip.source_start.saturating_add(at),
                 &mut self.preroll,
             );
-            chain.process(clip, at, &mut self.preroll);
+            chain.process(
+                (&clip.effects, &clip.effect_automation),
+                at,
+                &mut self.preroll,
+            );
             at += count;
         }
         chain

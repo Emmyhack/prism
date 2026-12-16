@@ -49,7 +49,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 47;
+const STORAGE_SCHEMA_VERSION: u32 = 48;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -169,7 +169,8 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     effect_keyframes::read_into(connection, &mut clip_keyframes)?;
     keyframe_ease::apply(connection, &mut clip_keyframes)?;
     let clip_links = links::read_links(connection)?;
-    let audio = audio::read_audio(connection)?;
+    let mut audio = audio::read_audio(connection)?;
+    audio.track_effects = audio_effects::read_tracks(connection)?;
     let sync_off_tracks = sync_lock::read_sync_off(connection)?;
     let source_markers = source_markers::read_source_markers(connection)?;
     let clip_holds = holds::read_clip_holds(connection)?;
@@ -290,6 +291,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
         "DELETE FROM clip_audio_type;
          DELETE FROM clip_blend_mode;
          DELETE FROM clip_audio_effect;
+         DELETE FROM track_audio_effect;
          DELETE FROM clip_effect_keyframe;
          DELETE FROM media_bin_member;
          DELETE FROM media_bin;
