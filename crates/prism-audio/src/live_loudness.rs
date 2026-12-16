@@ -202,6 +202,20 @@ impl LiveLoudness {
         }
     }
 
+    /// [`Self::push`] for samples still to be scaled by `left` and `right`
+    /// (a track before its pan), without allocating.
+    pub fn push_scaled(&mut self, samples: &[f32], left: f32, right: f32) {
+        let mut scaled = [0.0_f32; 512];
+        for chunk in samples.chunks(scaled.len()) {
+            let frames = chunk.len() / 2;
+            for (out, frame) in scaled.chunks_exact_mut(2).zip(chunk.chunks_exact(2)) {
+                out[0] = frame[0] * left;
+                out[1] = frame[1] * right;
+            }
+            self.push(&scaled[..frames * 2]);
+        }
+    }
+
     /// Starts again from silence, as after a seek.
     pub fn reset(&mut self) {
         self.left = KWeighting::default();
@@ -295,6 +309,22 @@ mod tests {
             "{measured} vs {expected}"
         );
         Ok(())
+    }
+
+    #[test]
+    fn scaled_pushes_measure_like_scaled_samples() {
+        let samples = programme(5);
+        let scaled: Vec<f32> = samples
+            .chunks_exact(2)
+            .flat_map(|frame| [frame[0] * 0.5, frame[1] * 1.5])
+            .collect();
+        let (mut direct, mut live) = (LiveLoudness::default(), LiveLoudness::default());
+        direct.push(&scaled);
+        // Odd piece sizes cross the internal 256-frame chunks.
+        for piece in samples.chunks(2 * 999) {
+            live.push_scaled(piece, 0.5, 1.5);
+        }
+        assert_eq!(live.levels(), direct.levels());
     }
 
     #[test]

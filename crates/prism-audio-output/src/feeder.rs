@@ -10,8 +10,11 @@
 //! starts a new ring segment that fades in.
 
 use super::clock::{Segment, Shared, queue_segment};
+use super::meters::MAX_METERED_TRACKS;
 use super::meters::MeterBank;
-use prism_audio::{LiveLoudness, MixLevels, MixPlan, MixScratch, render_mix_metered};
+use prism_audio::{
+    LiveLoudness, MixLevels, MixPlan, MixScratch, render_mix_metered, render_mix_tapped,
+};
 use prism_playback::{
     AudioBufferWorker, AudioChunkKey, AudioChunkRequest, AudioSource, AudioSourceKey, CHUNK_FRAMES,
     CachedMixSource, plan_mix_chunks,
@@ -48,6 +51,10 @@ pub struct PlaybackPlan {
     pub plan: MixPlan,
     /// Sources in plan index order.
     pub sources: Vec<AudioSource>,
+    /// An identity for each plan track, in plan order, so a track keeps its
+    /// loudness reading when a new plan moves it (say, after a mute). Empty
+    /// (or short) means tracks are known by position alone.
+    pub track_keys: Vec<u128>,
 }
 
 impl PlaybackPlan {
@@ -60,7 +67,16 @@ impl PlaybackPlan {
                 master_gain: 1.0,
             },
             sources: Vec::new(),
+            track_keys: Vec::new(),
         }
+    }
+
+    /// The key of plan track `index`: its identity, or its position.
+    fn track_key(&self, index: usize) -> u128 {
+        self.track_keys
+            .get(index)
+            .copied()
+            .unwrap_or(u128::MAX - index as u128)
     }
 
     fn keys(&self) -> Vec<AudioSourceKey> {
@@ -99,6 +115,8 @@ pub(crate) struct Feeder {
     old_block: Vec<f32>,
     levels: MixLevels,
     loudness: LiveLoudness,
+    /// Each plan track's loudness, by track key, in plan order.
+    track_loudness: Vec<(u128, LiveLoudness)>,
 }
 
 impl Feeder {
@@ -132,6 +150,36 @@ impl Feeder {
             old_block: vec![0.0; BLOCK_FRAMES * 2],
             levels: MixLevels::default(),
             loudness: LiveLoudness::default(),
+            track_loudness: Vec::new(),
+        }
+        .with_track_meters()
+    }
+
+    /// Lines the track meters up with the plan, keeping each track's
+    /// readings by key and starting new tracks from silence.
+    fn with_track_meters(mut self) -> Self {
+        self.match_track_meters();
+        self
+    }
+
+    fn match_track_meters(&mut self) {
+        let mut old = std::mem::take(&mut self.track_loudness);
+        self.track_loudness = (0..self.plan.plan.tracks.len().min(MAX_METERED_TRACKS))
+            .map(|index| {
+                let key = self.plan.track_key(index);
+                let meter = old
+                    .iter()
+                    .position(|(old_key, _)| *old_key == key)
+                    .map_or_else(LiveLoudness::default, |at| old.swap_remove(at).1);
+                (key, meter)
+            })
+            .collect();
+    }
+
+    fn reset_loudness(&mut self) {
+        self.loudness.reset();
+        for (_, meter) in &mut self.track_loudness {
+            meter.reset();
         }
     }
 
@@ -152,8 +200,11 @@ impl Feeder {
                 Ok(Message::Plan(plan)) => self.set_plan(plan),
                 Ok(Message::Seek(frame)) => self.seek(frame),
                 Ok(Message::ResetLoudness) => {
-                    self.loudness.reset();
-                    self.meters.publish_loudness(self.loudness.levels());
+                    self.reset_loudness();
+                    self.meters.publish_loudness(
+                        self.loudness.levels(),
+                        self.track_loudness.iter().map(|(_, meter)| meter.levels()),
+                    );
                 }
                 Err(RecvTimeoutError::Timeout) => {}
             }
@@ -175,6 +226,7 @@ impl Feeder {
             self.previous = Some((old, old_keys));
         }
         self.last_prefetch = None;
+        self.match_track_meters();
     }
 
     fn seek(&mut self, frame: i64) {
@@ -182,7 +234,7 @@ impl Feeder {
         self.generation += 1;
         self.previous = None;
         self.fade_in_remaining = SEEK_FADE_FRAMES;
-        self.loudness.reset();
+        self.reset_loudness();
         self.waiting_since = None;
         self.last_prefetch = None;
         queue_segment(
@@ -264,13 +316,19 @@ impl Feeder {
         self.waiting_since = None;
         let cache = self.worker.cache();
         let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
-        let rendered = render_mix_metered(
+        let track_loudness = &mut self.track_loudness;
+        let rendered = render_mix_tapped(
             &self.plan.plan,
             &mut CachedMixSource::new(&self.keys, &mut cache),
             self.position,
             &mut self.block,
             &mut self.scratch,
             &mut self.levels,
+            &mut |index, samples: &[f32], left, right| {
+                if let Some((_, meter)) = track_loudness.get_mut(index) {
+                    meter.push_scaled(samples, left, right);
+                }
+            },
         );
         if rendered.is_err() {
             self.block.fill(0.0);
@@ -302,8 +360,14 @@ impl Feeder {
         // Only this thread writes, so the space checked above remains.
         let _ = self.shared.ring.push(&self.block);
         self.loudness.push(&self.block);
-        self.meters
-            .publish(&self.levels, self.loudness.levels(), self.position);
+        self.meters.publish(
+            &self.levels,
+            (
+                self.loudness.levels(),
+                self.track_loudness.iter().map(|(_, meter)| meter.levels()),
+            ),
+            self.position,
+        );
         self.position += frames;
         true
     }

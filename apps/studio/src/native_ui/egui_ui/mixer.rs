@@ -143,13 +143,52 @@ impl Studio {
         self.insert_slots(ui, at(0.0, 78.0, inner.width(), 22.0), row, track);
         self.fader(
             ui,
-            Rect::from_min_max(inner.min + vec2(0.0, 104.0), inner.max - vec2(0.0, 48.0)),
+            Rect::from_min_max(inner.min + vec2(0.0, 104.0), inner.max - vec2(0.0, 64.0)),
             (row, &track.gain_db),
             (track.level, track.hold, track.clipped),
             ("Raise gain by 1 dB", "Lower gain by 1 dB"),
         );
+        self.strip_loudness(
+            ui,
+            Rect::from_min_size(
+                pos2(inner.left(), inner.bottom() - 62.0),
+                vec2(inner.width(), 16.0),
+            ),
+            row,
+            track,
+        );
         self.gain_and_name(ui, inner, row, &track.gain_db, &track.name);
         self.track_effects(ui, inner, row, track);
+    }
+
+    /// The track's short-term loudness; a click shows the track on the
+    /// Loudness panel.
+    fn strip_loudness(&self, ui: &mut Ui, slot: Rect, row: i32, track: &MixerTrackItem) {
+        use crate::native_ui::mixer::track_loudness::{strip_hint, strip_text};
+        let response = ui
+            .interact(slot, ui.id().with(("strip-loudness", row)), Sense::click())
+            .on_hover_text(strip_hint(track.loudness));
+        #[cfg(test)]
+        if row == 0 {
+            self.probe.borrow_mut().mixer_strip_loudness = Some(slot);
+        }
+        if response.clicked() {
+            self.mixer_action(row, "loudness-source", "");
+        }
+        if track.loudness_source {
+            ui.painter().rect_filled(slot, 3.0, theme::SELECTED);
+        }
+        ui.painter().text(
+            slot.center(),
+            Align2::CENTER_CENTER,
+            format!("{} LUFS", strip_text(track.loudness)),
+            theme::font(10.0),
+            if track.loudness_source {
+                theme::ACCENT_TEXT
+            } else {
+                theme::TEXT_DIM
+            },
+        );
     }
 
     /// The track's output routing: Master or a submix, plus the routed
@@ -400,6 +439,44 @@ impl Studio {
         self.gain_and_name(ui, inner, -1, &master_gain_db, "Mix");
     }
 
+    /// Which signal the Loudness panel reads: the mix or one track.
+    fn loudness_source(&self, ui: &mut Ui, slot: Rect) {
+        let tracks = self.ui.get_mixer_tracks();
+        let chosen = tracks
+            .iter()
+            .find(|track| track.loudness_source)
+            .map_or_else(|| "Mix".to_owned(), |track| track.name.to_string());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
+            let combo = egui::ComboBox::from_id_salt("mixer-loudness-source")
+                .width(slot.width())
+                .selected_text(format!("Loudness · {chosen}"))
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(chosen == "Mix", "Mix").clicked() {
+                        self.mixer_action(-1, "loudness-source", "");
+                    }
+                    for (row, track) in tracks.iter().enumerate() {
+                        if ui
+                            .selectable_label(track.loudness_source, track.name.as_str())
+                            .clicked()
+                        {
+                            self.mixer_action(
+                                i32::try_from(row).unwrap_or(-1),
+                                "loudness-source",
+                                "",
+                            );
+                        }
+                    }
+                });
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().mixer_loudness_source = Some(combo.response.rect);
+            }
+            combo
+                .response
+                .on_hover_text("Show the loudness of the whole mix or of one track");
+        });
+    }
+
     /// Momentary, short-term and integrated loudness of the playing mix.
     fn loudness_strip(&self, ui: &mut Ui, rect: Rect) {
         let painter = ui.painter().clone();
@@ -414,12 +491,9 @@ impl Studio {
                  after playback stops.",
             );
         let inner = rect.shrink(6.0);
-        painter.text(
-            pos2(inner.center().x, inner.top() + 8.0),
-            Align2::CENTER_CENTER,
-            "Loudness",
-            theme::bold(11.0),
-            theme::TEXT_STRONG,
+        self.loudness_source(
+            ui,
+            Rect::from_min_size(inner.min, vec2(inner.width(), 18.0)),
         );
         let readings = self.ui.master_loudness();
         let rows = [
@@ -617,9 +691,53 @@ impl Studio {
         }
     }
 
+    /// Match: when the panel reads a track that is off target, sets the
+    /// track's fader so its integrated loudness meets the target.
+    fn match_track_loudness(
+        &self,
+        ui: &mut Ui,
+        inner: Rect,
+        top: f32,
+        (on_target, target_lufs): (bool, Option<f32>),
+    ) {
+        let tracks = self.ui.get_mixer_tracks();
+        let Some((strip, track)) = tracks
+            .iter()
+            .enumerate()
+            .find(|(_, track)| track.loudness_source)
+        else {
+            return;
+        };
+        let Some(target_lufs) = target_lufs.filter(|_| !on_target) else {
+            return;
+        };
+        let button = Action::new("Match")
+            .hint(format!(
+                "Set {}'s fader so its integrated loudness meets the target",
+                track.name
+            ))
+            .quiet()
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(pos2(inner.right() - 58.0, top + 10.0), vec2(58.0, 22.0)),
+            );
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().mixer_loudness_match = Some(button.rect);
+        }
+        if button.clicked() {
+            self.mixer_action(
+                i32::try_from(strip).unwrap_or(-1),
+                "loudness-match",
+                &format!("{target_lufs}"),
+            );
+        }
+    }
+
     /// The Export panel's loudness target and how far integrated is from it.
-    fn loudness_target(&self, ui: &Ui, inner: Rect, integrated: f32) {
-        let painter = ui.painter();
+    fn loudness_target(&self, ui: &mut Ui, inner: Rect, integrated: f32) {
+        let painter = ui.painter().clone();
         let top = inner.top() + 190.0;
         let target = crate::native_ui::loudness_ui::target_label(&self.ui);
         let label = target.as_ref().map_or_else(
@@ -633,9 +751,11 @@ impl Studio {
             theme::font(10.0),
             theme::TEXT_DIM,
         );
+        let target_lufs = target.as_ref().map(|(_, target)| target.lufs);
         if let Some((gap, on_target)) = target
             .and_then(|(_, target)| crate::native_ui::mixer::target_gap(integrated, target.lufs))
         {
+            self.match_track_loudness(ui, inner, top, (on_target, target_lufs));
             painter.text(
                 pos2(inner.left(), top + 14.0),
                 Align2::LEFT_TOP,

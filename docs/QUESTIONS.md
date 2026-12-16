@@ -2778,3 +2778,29 @@ Resolved 2026-12-16:
 - **Not yet.** There is no input monitoring, latency compensation,
   per-track input choice, punch-in between marks, or recording from
   scripts.
+
+## Per-track loudness
+
+Resolved 2026-12-16:
+
+- **Measured where you hear it.** Each audible track is measured after its
+  fader, automation and pan, before it joins the mix, with the same EBU
+  R128 meter as the mix. The mix engine hands each track's block to the
+  meter, so playback renders the same samples as before.
+- **A reading follows its track.** Each track's meter is kept by track,
+  not by position, so muting, soloing or moving another track keeps every
+  reading. A muted or soloed-out track reads silence. A seek or Reset
+  starts every reading again, as it does for the mix.
+- **On the strip and on the panel.** Every Mixer strip shows its track's
+  short-term loudness; hovering it shows the rest. Clicking it, or choosing
+  the track in the Loudness panel's header, makes the panel read that track:
+  momentary, short-term, integrated, range, true peak, the history graph
+  (which starts again) and the gap to the Export panel's target. The choice
+  is view state and falls back to the mix if the track goes.
+- **Match.** When the panel reads a track that is more than 1 LU off the
+  target, Match sets its fader by the gap, up to the +12 dB limit, as one
+  undoable edit. It uses the last measurement, so play the track again to
+  check. Tracks with fader automation are left alone, because their static
+  fader does not play.
+- **Not yet.** There is no multichannel metering, no per-track loudness in
+  export reports, and scripts cannot read track loudness.

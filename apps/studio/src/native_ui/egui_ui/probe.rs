@@ -113,6 +113,13 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) mixer_arm: Option<Rect>,
     #[cfg(test)]
     pub(super) mixer_record: Option<Rect>,
+    /// A1's loudness readout and the Loudness panel's source list.
+    #[cfg(test)]
+    pub(super) mixer_strip_loudness: Option<Rect>,
+    #[cfg(test)]
+    pub(super) mixer_loudness_source: Option<Rect>,
+    #[cfg(test)]
+    pub(super) mixer_loudness_match: Option<Rect>,
     #[cfg(test)]
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     pub(in crate::native_ui) program_title_edit: Option<Rect>,

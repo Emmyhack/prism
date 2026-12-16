@@ -514,3 +514,45 @@ fn crossfade_curves_keep_their_sums() {
     // -30 dB halfway: even steps in decibels.
     assert!((20.0 * exponential.gain(0.5).log10() + 30.0).abs() < 1e-9);
 }
+
+#[test]
+fn the_track_tap_hears_each_post_fader_track_and_they_sum_to_the_mix() -> TestResult {
+    let mut left = track(vec![clip(0, 0, 0, 8)]);
+    left.gain = 2.0;
+    left.pan = -0.5;
+    let mut right = track(vec![clip(1, 0, 0, 8)]);
+    right.pan = 0.5;
+    let silent = track(vec![clip(1, 100, 0, 4)]);
+    let plan = plan(vec![left, right, silent]);
+    let (untapped, _) = render(&plan, 0, 8)?;
+    let mut out = vec![0.0; 16];
+    let mut sum = vec![0.0_f32; 16];
+    let mut heard = Vec::new();
+    super::mix::render_mix_tapped(
+        &plan,
+        &mut source(),
+        0,
+        &mut out,
+        &mut MixScratch::default(),
+        &mut super::mix::MixLevels::default(),
+        &mut |index, samples: &[f32], gain_left, gain_right| {
+            heard.push(index);
+            for (total, frame) in sum.chunks_exact_mut(2).zip(samples.chunks_exact(2)) {
+                total[0] += frame[0] * gain_left;
+                total[1] += frame[1] * gain_right;
+            }
+        },
+    )?;
+    assert_eq!(heard, [0, 1, 2], "every track, silent ones too");
+    assert_eq!(
+        out.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        untapped.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        "tapping changes nothing"
+    );
+    assert!(
+        out.iter()
+            .zip(&sum)
+            .all(|(mixed, tapped)| close(*mixed, *tapped))
+    );
+    Ok(())
+}

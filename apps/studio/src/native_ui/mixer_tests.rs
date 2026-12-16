@@ -245,6 +245,55 @@ fn record_a_take(
     Ok(())
 }
 
+/// While playing, the strip reads its track's loudness, and the Loudness
+/// panel shows that track when chosen, then the mix again.
+fn read_track_loudness(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    (track_row, strip): (usize, i32),
+) -> TestResult {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    // Momentary loudness needs 400 ms of audio.
+    while !mixer_row(ui, track_row)?.1.loudness.momentary.is_finite() {
+        if std::time::Instant::now() > deadline {
+            return Err("the track's loudness never read".into());
+        }
+        runtime.poll(ui);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    ui.invoke_mixer_action(strip, "loudness-source".into(), "".into());
+    let (_, row) = mixer_row(ui, track_row)?;
+    assert!(row.loudness_source);
+    runtime.poll(ui);
+    let track = mixer_row(ui, track_row)?.1.loudness;
+    assert_eq!(
+        ui.master_loudness().map(f32::to_bits),
+        [track.momentary, track.short_term, track.integrated].map(f32::to_bits),
+        "the panel reads the track"
+    );
+    // Match moves the fader by the gap to the target in one edit.
+    let depth = runtime.undo.borrow().len();
+    ui.invoke_mixer_action(strip, "loudness-match".into(), "-14".into());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_feedback().contains("LUFS") || ui.get_feedback().contains("limit"));
+    runtime.apply_history(ui, false)?;
+    ui.invoke_mixer_action(-1, "loudness-source".into(), "".into());
+    assert!(!mixer_row(ui, track_row)?.1.loudness_source);
+    runtime.poll(ui);
+    let mix = ui.mix_loudness();
+    assert_eq!(
+        ui.master_loudness().map(f32::to_bits),
+        [mix.momentary, mix.short_term, mix.integrated].map(f32::to_bits),
+        "the panel reads the mix"
+    );
+    Ok(())
+}
+
 fn mixer_row(ui: &PrismStudio, track_row: usize) -> TestResult<(usize, super::MixerTrackItem)> {
     let rows = ui.get_mixer_tracks();
     (0..rows.row_count())
@@ -479,6 +528,7 @@ pub(super) fn exercise(
         left > right,
         "panned left reads louder on the left: {left} {right}"
     );
+    read_track_loudness(ui, runtime, (track_row, strip))?;
     while_playing()?;
     runtime.handle("playback.play_pause", ui)?;
     while runtime.undo.borrow().len() > depth {

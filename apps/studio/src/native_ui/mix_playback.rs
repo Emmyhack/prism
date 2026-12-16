@@ -282,7 +282,18 @@ pub(super) fn playback_plan(
                 })
         })
         .collect();
-    Ok((PlaybackPlan { plan, sources }, notice))
+    // Plan tracks are the audible tracks in order (see `update_meters`).
+    let track_keys = audible_tracks(project, sequence)
+        .map(|track| track.id.as_uuid().as_u128())
+        .collect();
+    Ok((
+        PlaybackPlan {
+            plan,
+            sources,
+            track_keys,
+        },
+        notice,
+    ))
 }
 
 impl NativeExportRuntime {

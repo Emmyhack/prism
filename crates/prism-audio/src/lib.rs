@@ -31,7 +31,8 @@ pub use live_loudness::{LiveLoudness, LoudnessLevels};
 pub use loudness::{IntegratedLoudness, LoudnessMeter, measure_integrated_loudness};
 pub use mix::{
     BlockLevels, Crossfade, CrossfadeCurve, GainPoint, GainShape, MIX_SAMPLE_RATE, MixClip,
-    MixLevels, MixPlan, MixReport, MixScratch, MixSource, MixTrack, render_mix, render_mix_metered,
+    MixLevels, MixPlan, MixReport, MixScratch, MixSource, MixTrack, TrackTap, render_mix,
+    render_mix_metered, render_mix_tapped,
 };
 use thiserror::Error;
 pub use true_peak::TruePeak;

@@ -590,6 +590,7 @@ fn play_two_seconds(project: &Project, sequence_id: SequenceId, media: &Media) -
         .map(|source| (source.key.clone(), source.clone()))
         .collect();
     let plan = PlaybackPlan {
+        track_keys: Vec::new(),
         plan,
         sources: keys
             .iter()
