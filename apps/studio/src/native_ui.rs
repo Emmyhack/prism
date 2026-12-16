@@ -1216,6 +1216,7 @@ mod targeting;
 mod text_panel;
 mod time_remap_ui;
 pub(crate) mod toolkit;
+mod transcript_edit;
 // Kept one item per line; `rustfmt` would triple its length.
 #[rustfmt::skip]
 mod egui_state;
@@ -1330,6 +1331,8 @@ mod tests;
 mod text_panel_tests;
 #[cfg(test)]
 mod title_shapes_tests;
+#[cfg(test)]
+mod transcript_edit_tests;
 #[cfg(test)]
 mod transcription_ui_tests;
 #[cfg(test)]

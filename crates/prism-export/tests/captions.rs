@@ -81,6 +81,7 @@ fn project(media: &Path) -> TestResult<(Project, SequenceId)> {
             start: RationalTime::from_integer(1),
             duration: RationalTime::from_integer(1),
             text: "Hello there".to_owned(),
+            words: Vec::new(),
         }],
     );
     project.validate()?;

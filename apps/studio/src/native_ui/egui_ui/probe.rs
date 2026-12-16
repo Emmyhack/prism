@@ -90,6 +90,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) sound_auto_tag: Option<Rect>,
     #[cfg(test)]
     pub(super) text_mark_range: Option<Rect>,
+    /// Where the Transcript view drew each word.
+    #[cfg(test)]
+    pub(super) transcript_words: Vec<Rect>,
+    /// Transcript view footer buttons by command.
+    #[cfg(test)]
+    pub(super) transcript_buttons: Vec<(&'static str, Rect)>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_apply: Option<Rect>,
     #[cfg(test)]

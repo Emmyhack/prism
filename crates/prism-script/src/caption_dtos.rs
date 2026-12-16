@@ -29,6 +29,7 @@ impl TryFrom<CaptionDto> for Caption {
             start: value.start.try_into()?,
             duration: value.duration.try_into()?,
             text: value.text,
+            words: Vec::new(),
         })
     }
 }

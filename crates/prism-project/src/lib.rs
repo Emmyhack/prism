@@ -13,6 +13,7 @@ mod luts;
 mod marker_colors;
 mod media_bins;
 mod media_log;
+mod transcript;
 pub use media_log::MediaLog;
 mod multicam;
 mod nesting;
@@ -34,7 +35,7 @@ pub use audio::{
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use audio_types::AudioClipType;
 pub use blend_modes::ClipBlendMode;
-pub use captions::Caption;
+pub use captions::{Caption, CaptionWord};
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
     SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect, VideoEffectKind,
@@ -58,6 +59,10 @@ pub use time_remap::{MAX_TIME_REMAP_POINTS, time_remap_problem};
 pub use title_shapes::{MAX_TITLE_SHAPES, TitleShape, TitleShapeKind};
 pub use title_style::{TitleShadow, TitleStyle};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
+pub use transcript::{
+    TranscriptWord, cut_captions, filler_ranges, is_filler, merge as merge_ranges, pauses,
+    transcript_words,
+};
 
 use prism_core::{
     ClipId, LinkId, LutId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId,

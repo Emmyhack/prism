@@ -17,6 +17,20 @@ pub struct Caption {
     pub duration: RationalTime,
     /// Non-empty text; lines are separated by `\n`.
     pub text: String,
+    /// When each word is spoken, from speech recognition; empty when the
+    /// timing is not known (imported or typed captions).
+    pub words: Vec<CaptionWord>,
+}
+
+/// One recognised word of a caption, timed from the caption's start.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaptionWord {
+    /// From the caption's start, at or after 0.
+    pub offset: RationalTime,
+    /// Positive length, ending within the caption.
+    pub duration: RationalTime,
+    /// The word as recognised, with its punctuation.
+    pub text: String,
 }
 
 impl Caption {
@@ -36,6 +50,119 @@ impl Caption {
             && self.duration.is_positive()
             && !self.text.trim().is_empty()
             && self.end().is_ok()
+            && self.words_are_valid()
+    }
+
+    /// The caption with `text`. A correction with the same number of words
+    /// keeps their timing under the new spellings; otherwise the timing is
+    /// dropped.
+    #[must_use]
+    pub fn retexted(mut self, text: &str) -> Self {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        if words.len() == self.words.len() {
+            for (word, new) in self.words.iter_mut().zip(words) {
+                new.clone_into(&mut word.text);
+            }
+        } else {
+            self.words.clear();
+        }
+        text.clone_into(&mut self.text);
+        self
+    }
+
+    /// The caption moved to `start` and `duration`; words keep their place
+    /// in the sequence, and those that no longer fit inside are dropped.
+    #[must_use]
+    pub fn retimed(mut self, start: RationalTime, duration: RationalTime) -> Self {
+        let old = self.start;
+        self.words = std::mem::take(&mut self.words)
+            .into_iter()
+            .filter_map(|mut word| {
+                word.offset = old
+                    .checked_add(word.offset)
+                    .and_then(|at| at.checked_sub(start))
+                    .ok()?;
+                let end = word.offset.checked_add(word.duration).ok()?;
+                (word.offset.is_non_negative() && end <= duration).then_some(word)
+            })
+            .collect();
+        self.start = start;
+        self.duration = duration;
+        self
+    }
+
+    /// Splits the caption at `at` (inside it) into this one and one with
+    /// `id`. With word timing, each part takes the words spoken in it as its
+    /// text; without, both keep the whole text.
+    #[must_use]
+    pub fn split_at(&self, at: RationalTime, id: CaptionId) -> Option<(Self, Self)> {
+        let end = self.end().ok()?;
+        if at <= self.start || at >= end {
+            return None;
+        }
+        let first = self
+            .clone()
+            .retimed(self.start, at.checked_sub(self.start).ok()?);
+        let mut second = self.clone().retimed(at, end.checked_sub(at).ok()?);
+        second.id = id;
+        let text = |caption: &Self| {
+            caption
+                .words
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let (mut first, mut second) = (first, second);
+        if !self.words.is_empty() {
+            for part in [&mut first, &mut second] {
+                let words = text(part);
+                if words.is_empty() {
+                    part.text.clone_from(&self.text);
+                } else {
+                    part.text = words;
+                }
+            }
+        }
+        Some((first, second))
+    }
+
+    /// This caption joined with `next`, which starts where it ends.
+    #[must_use]
+    pub fn merged(mut self, next: &Self) -> Option<Self> {
+        let offset = self.duration;
+        self.duration = self.duration.checked_add(next.duration).ok()?;
+        if self.text != next.text {
+            self.text.push('\n');
+            self.text.push_str(&next.text);
+        }
+        if self.words.is_empty() || next.words.is_empty() {
+            self.words.clear();
+        } else {
+            for word in &next.words {
+                self.words.push(CaptionWord {
+                    offset: offset.checked_add(word.offset).ok()?,
+                    ..word.clone()
+                });
+            }
+        }
+        Some(self)
+    }
+
+    /// Words in order, each with text, inside the caption.
+    fn words_are_valid(&self) -> bool {
+        let mut previous = RationalTime::ZERO;
+        self.words.iter().all(|word| {
+            let end = word.offset.checked_add(word.duration).ok();
+            let fits = word.offset >= previous
+                && word.duration.is_positive()
+                && !word.text.trim().is_empty()
+                && end.is_some_and(|end| end <= self.duration);
+            if let Some(end) = end {
+                previous = end;
+            }
+            fits
+        })
     }
 }
 
@@ -102,7 +229,39 @@ mod tests {
             start: RationalTime::from_integer(start),
             duration: RationalTime::from_integer(duration),
             text: text.to_owned(),
+            words: Vec::new(),
         }
+    }
+
+    #[test]
+    fn word_timing_follows_edits_splits_and_merges() {
+        let word = |offset, text: &str| CaptionWord {
+            offset: RationalTime::from_integer(offset),
+            duration: RationalTime::from_integer(1),
+            text: text.to_owned(),
+        };
+        let mut timed = caption(10, 4, "one two three");
+        timed.words = vec![word(0, "one"), word(1, "two"), word(3, "three")];
+        let fixed = timed.clone().retexted("one too three");
+        assert_eq!(fixed.words[1].text, "too");
+        assert!(timed.clone().retexted("one two").words.is_empty());
+        let moved = timed.clone().retimed(
+            RationalTime::from_integer(11),
+            RationalTime::from_integer(3),
+        );
+        assert_eq!(moved.words.len(), 2, "one no longer fits");
+        assert_eq!(moved.words[0].offset, RationalTime::ZERO);
+        let (left, right) = timed
+            .split_at(RationalTime::from_integer(12), CaptionId::new())
+            .unwrap_or_else(|| (timed.clone(), timed.clone()));
+        assert_eq!(
+            (left.text.as_str(), right.text.as_str()),
+            ("one two", "three")
+        );
+        assert_eq!(right.words[0].offset, RationalTime::from_integer(1));
+        let joined = left.merged(&right).unwrap_or_else(|| timed.clone());
+        assert_eq!(joined.words, timed.words);
+        assert!(joined.is_valid());
     }
 
     #[test]

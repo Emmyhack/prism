@@ -1308,7 +1308,12 @@ fn the_text_panel_lists_titles_and_captions_and_selects_on_click() -> TestResult
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "TEXT_PANEL");
     // The second line, under the search and replace rows.
-    click(&mut screen, &studio, 150.0, 409.0 + 70.0 + 30.0 + 15.0)?;
+    click(
+        &mut screen,
+        &studio,
+        150.0,
+        409.0 + 30.0 + 70.0 + 30.0 + 15.0,
+    )?;
     assert_eq!(studio.ui.get_selected_text(), 1);
     assert_eq!(commands.borrow().as_slice(), ["text.select"]);
     settle(&mut screen, &studio, 2)?;
