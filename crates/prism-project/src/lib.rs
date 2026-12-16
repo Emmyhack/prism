@@ -4,6 +4,7 @@ mod audio;
 mod audio_effects;
 mod audio_types;
 mod blend_modes;
+mod caption_style;
 mod captions;
 mod effect_library;
 mod effects;
@@ -35,6 +36,7 @@ pub use audio::{
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
 pub use audio_types::AudioClipType;
 pub use blend_modes::ClipBlendMode;
+pub use caption_style::{CaptionOutline, CaptionPlacement, CaptionStyle};
 pub use captions::{Caption, CaptionWord};
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
@@ -207,6 +209,7 @@ pub struct Project {
     title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
+    caption_styles: BTreeMap<SequenceId, CaptionStyle>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
     marker_durations: BTreeMap<MarkerId, RationalTime>,
@@ -241,6 +244,7 @@ impl Project {
             title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
             captions: BTreeMap::new(),
+            caption_styles: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
             marker_durations: BTreeMap::new(),
@@ -285,6 +289,7 @@ impl Project {
             title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
             captions: state.captions,
+            caption_styles: state.caption_styles,
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
             marker_durations: state.marker_durations,
@@ -579,6 +584,7 @@ impl Project {
             return Err(ProjectValidationError::OrphanMediaLog.into());
         }
         self.validate_captions()?;
+        self.validate_caption_styles()?;
         self.validate_audio()
     }
 
@@ -854,6 +860,8 @@ pub struct RestoredProject {
     pub clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     /// Captions keyed by sequence, in time order.
     pub captions: BTreeMap<SequenceId, Vec<Caption>>,
+    /// Caption style per sequence (schema v50).
+    pub caption_styles: BTreeMap<SequenceId, CaptionStyle>,
     /// Video effect stacks keyed by clip, in the order they apply.
     pub clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     /// Non-default marker colours (schema v21).

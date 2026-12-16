@@ -589,29 +589,12 @@ impl NativeExportRuntime {
                 self.seek_time(ui, self.playhead.get());
                 Ok(())
             }
-            "caption.toggle_background" => {
-                ui.set_caption_background(!ui.caption_style().background);
-                self.seek_time(ui, self.playhead.get());
-                Ok(())
-            }
-            "caption.size_small" | "caption.size_standard" | "caption.size_large" => {
-                let size = match command {
-                    "caption.size_small" => prism_export::CaptionSize::Small,
-                    "caption.size_large" => prism_export::CaptionSize::Large,
-                    _ => prism_export::CaptionSize::Standard,
-                };
-                ui.set_caption_size(size as u8);
-                self.seek_time(ui, self.playhead.get());
-                Ok(())
-            }
-            "caption.align_left" | "caption.align_center" | "caption.align_right" => {
-                ui.set_caption_alignment(match command {
-                    "caption.align_left" => 0,
-                    "caption.align_right" => 2,
-                    _ => 1,
-                });
-                self.seek_time(ui, self.playhead.get());
-                Ok(())
+            style if style.starts_with("caption.") && caption_style_command(style).is_some() => {
+                let current = self.caption_style(ui);
+                let next = caption_style_command(style)
+                    .and_then(|change| change(current))
+                    .ok_or("Unknown caption style command")?;
+                self.set_caption_style(ui, next)
             }
             "caption.transcribe" | "caption.speech_model" => {
                 self.transcription_command(command, ui)
@@ -1400,4 +1383,78 @@ impl NativeExportRuntime {
         ui.set_playing(false);
         ui.set_playback_buffering(false);
     }
+}
+
+/// The caption style a menu or keyboard command gives, from the current
+/// one; `None` inside clears the sequence's own style.
+type CaptionStyleChange =
+    fn(prism_project::CaptionStyle) -> Option<Option<prism_project::CaptionStyle>>;
+
+fn caption_style_command(command: &str) -> Option<CaptionStyleChange> {
+    use prism_project::{CaptionPlacement, CaptionStyle, TitleAlignment};
+    let change: CaptionStyleChange = match command {
+        "caption.toggle_background" => |style| {
+            Some(Some(CaptionStyle {
+                background: style.background.xor(CaptionStyle::STANDARD.background),
+                ..style
+            }))
+        },
+        "caption.size_small" => |style| {
+            Some(Some(CaptionStyle {
+                size: 0.04,
+                ..style
+            }))
+        },
+        "caption.size_standard" => |style| {
+            Some(Some(CaptionStyle {
+                size: 0.05,
+                ..style
+            }))
+        },
+        "caption.size_large" => |style| {
+            Some(Some(CaptionStyle {
+                size: 0.07,
+                ..style
+            }))
+        },
+        "caption.align_left" => |style| {
+            Some(Some(CaptionStyle {
+                alignment: TitleAlignment::Left,
+                ..style
+            }))
+        },
+        "caption.align_center" => |style| {
+            Some(Some(CaptionStyle {
+                alignment: TitleAlignment::Center,
+                ..style
+            }))
+        },
+        "caption.align_right" => |style| {
+            Some(Some(CaptionStyle {
+                alignment: TitleAlignment::Right,
+                ..style
+            }))
+        },
+        "caption.place_top" => |style| {
+            Some(Some(CaptionStyle {
+                placement: CaptionPlacement::Top,
+                ..style
+            }))
+        },
+        "caption.place_middle" => |style| {
+            Some(Some(CaptionStyle {
+                placement: CaptionPlacement::Middle,
+                ..style
+            }))
+        },
+        "caption.place_bottom" => |style| {
+            Some(Some(CaptionStyle {
+                placement: CaptionPlacement::Bottom,
+                ..style
+            }))
+        },
+        "caption.reset_style" => |_| Some(None),
+        _ => return None,
+    };
+    Some(change)
 }

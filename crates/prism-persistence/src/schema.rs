@@ -149,6 +149,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::keyframe_ease::TABLE)?;
     connection.execute_batch(super::title_styles::TABLE)?;
     connection.execute_batch(super::title_shapes::TABLE)?;
+    connection.execute_batch(super::caption_styles::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -565,6 +566,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Word timing: existing captions have none.
         connection.execute_batch(CAPTION_WORD_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 49;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 49 {
+        // Caption styles: existing sequences keep the standard look.
+        connection.execute_batch(super::caption_styles::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 50;")?;
     }
     Ok(())
 }

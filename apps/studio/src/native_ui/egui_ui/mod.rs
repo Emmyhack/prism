@@ -2,6 +2,7 @@
 //! draws `PrismStudio`'s state and calls its callbacks; the runtime polls
 //! background work once per frame.
 
+mod caption_style_ui;
 mod clip_mixer;
 mod colour;
 mod colour_hue;
