@@ -108,6 +108,11 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// A1's fader travel.
     #[cfg(test)]
     pub(super) mixer_fader: Option<Rect>,
+    /// A1's record arm and the Mixer's Record button.
+    #[cfg(test)]
+    pub(super) mixer_arm: Option<Rect>,
+    #[cfg(test)]
+    pub(super) mixer_record: Option<Rect>,
     #[cfg(test)]
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     pub(in crate::native_ui) program_title_edit: Option<Rect>,

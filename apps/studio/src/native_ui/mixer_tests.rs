@@ -164,6 +164,87 @@ fn record_a_latch_pass(
     Ok(())
 }
 
+/// Arming a strip and pressing Record captures the (simulated) input from
+/// the playhead; Stop imports the take beside the project and overwrites it
+/// onto the armed track as one undoable edit.
+fn record_a_take(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    strip: i32,
+    track_id: TrackId,
+) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let media_before = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .map_or(0, |p| p.media.len());
+    ui.invoke_mixer_action(-1, "record".into(), "".into());
+    assert!(ui.get_feedback().contains("Arm"), "nothing armed yet");
+    assert!(!runtime.recording_input());
+    ui.invoke_mixer_action(strip, "arm".into(), "".into());
+    assert!(ui.record_armed().contains(&track_id));
+    let start = RationalTime::new(1, 10)?;
+    runtime.seek_time(ui, start);
+    ui.invoke_mixer_action(-1, "record".into(), "".into());
+    assert!(runtime.recording_input() && runtime.playing.get());
+    assert_eq!(ui.get_input_recording().as_str(), "Recording 0:00");
+    let began = std::time::Instant::now();
+    while began.elapsed() < std::time::Duration::from_millis(400) {
+        runtime.poll(ui);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    ui.invoke_mixer_action(-1, "record".into(), "".into());
+    let elapsed = began.elapsed().as_secs_f64();
+    assert!(!runtime.recording_input() && !runtime.playing.get());
+    assert!(ui.get_input_recording().is_empty());
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one edit");
+    let (path, clip_start, length) = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("missing project")?;
+        assert_eq!(project.media.len(), media_before + 1);
+        let take = project
+            .media
+            .values()
+            .find(|media| media.source_path.contains("Recorded Audio"))
+            .ok_or("no recorded media")?;
+        let clip = project
+            .sequences
+            .values()
+            .flat_map(|sequence| &sequence.tracks)
+            .filter(|track| track.id == track_id)
+            .flat_map(|track| &track.clips)
+            .find(|clip| clip.media_id == take.id)
+            .ok_or("the take is not on the armed track")?;
+        (
+            take.source_path.clone(),
+            clip.timeline_start,
+            clip.source_duration.as_seconds_f64(),
+        )
+    };
+    assert_eq!(clip_start, start, "placed where recording began");
+    assert!(
+        length > 0.2 && length <= elapsed + 0.05,
+        "{length} s recorded over {elapsed} s"
+    );
+    let bytes = std::fs::read(&path)?;
+    assert_eq!(bytes.get(..4), Some(&b"RIFF"[..]));
+    assert!(path.ends_with("Take 001.wav"), "{path}");
+    runtime.apply_history(ui, false)?;
+    assert_eq!(
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .map_or(0, |p| p.media.len()),
+        media_before
+    );
+    ui.invoke_mixer_action(strip, "arm".into(), "".into());
+    assert!(ui.record_armed().is_empty());
+    std::fs::remove_file(&path)?;
+    Ok(())
+}
+
 fn mixer_row(ui: &PrismStudio, track_row: usize) -> TestResult<(usize, super::MixerTrackItem)> {
     let rows = ui.get_mixer_tracks();
     (0..rows.row_count())
@@ -356,6 +437,7 @@ pub(super) fn exercise(
     super::sound_ui::runtime_tests::auto_tag(ui, runtime, clip_id)?;
 
     record_a_latch_pass(ui, runtime, (track_row, strip), track_id)?;
+    record_a_take(ui, runtime, strip, track_id)?;
 
     // Meters move while the mix plays (simulated device in tests).
     ui.set_selected_clip_index(-1);

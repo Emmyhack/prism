@@ -27,7 +27,8 @@ fn loop_range(
 
 impl NativeExportRuntime {
     fn program_loop(&self, ui: &PrismStudio) -> Option<(RationalTime, RationalTime)> {
-        if !ui.get_program_loop() {
+        // A take runs on until Stop rather than looping.
+        if !ui.get_program_loop() || self.recording_input() {
             return None;
         }
         let project = self.project.borrow();
@@ -66,7 +67,8 @@ impl NativeExportRuntime {
             self.start_program_clock(ui);
         } else {
             self.seek_time(ui, target);
-            if ui.get_playhead_ratio() >= 1.0 {
+            // A take may run past the sequence end; Stop ends it.
+            if ui.get_playhead_ratio() >= 1.0 && !self.recording_input() {
                 self.stop_playback(ui);
             }
         }

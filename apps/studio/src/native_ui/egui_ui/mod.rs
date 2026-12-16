@@ -33,6 +33,8 @@ mod mixer;
 mod mixer_fader;
 mod mixer_inserts;
 #[cfg(test)]
+mod mixer_record_tests;
+#[cfg(test)]
 mod offscreen;
 mod overlays;
 mod panels;
