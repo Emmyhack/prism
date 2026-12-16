@@ -5,6 +5,9 @@
 mod clip_mixer;
 mod colour;
 mod colour_hue;
+mod colour_mode;
+#[cfg(test)]
+mod colour_mode_tests;
 mod edit;
 mod effect_controls;
 mod effect_controls_clip;
@@ -180,6 +183,7 @@ impl Studio {
                 "HOME" => self.home(ui),
                 "IMPORT" => self.import(ui),
                 "EXPORT" => self.export(ui),
+                "COLOUR" => self.colour_mode(ui),
                 _ => self.edit(ui),
             });
         self.drag_label(ui.ctx());

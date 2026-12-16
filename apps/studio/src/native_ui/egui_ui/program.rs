@@ -9,7 +9,8 @@ use super::{Studio, theme};
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 impl Studio {
-    pub(super) fn program_monitor(&self, ui: &mut Ui, body: Rect) {
+    /// Draws Program in `body`; returns the picture well above the times.
+    pub(super) fn program_monitor(&self, ui: &mut Ui, body: Rect) -> Rect {
         let transport = Rect::from_min_max(pos2(body.left(), body.bottom() - 34.0), body.max);
         let bar = Rect::from_min_size(
             pos2(body.left(), transport.top() - 16.0),
@@ -71,6 +72,7 @@ impl Studio {
             has_clips,
             marked_in >= 0.0 || marked_out >= 0.0,
         );
+        well
     }
 
     fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
@@ -182,6 +184,9 @@ impl Studio {
         painter.rect_filled(well, 0.0, theme::WELL);
         let (well, comparing) = self.program_comparison(ui, well);
         let picture = self.program_view(ui, well, comparing);
+        if let Some(picture) = picture {
+            self.program_split(ui, picture);
+        }
         if picture.is_none() {
             painter.text(
                 well.center(),
@@ -262,6 +267,7 @@ impl Studio {
                 &measured,
                 self.ui.get_scope_units(),
                 false,
+                scope_view::BACKGROUND,
             );
             if ui
                 .interact(overlay, ui.id().with("scope-overlay"), Sense::click())

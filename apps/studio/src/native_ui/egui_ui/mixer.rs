@@ -874,7 +874,7 @@ impl Studio {
             let (plot, _) = ui.allocate_exact_size(vec2(ui.available_width(), 200.0), Sense::hover());
             ui.painter().rect_filled(plot, 0.0, egui::Color32::from_rgb(0x10, 0x13, 0x19));
             if let Some(measured) = &measured {
-                scope_view::draw(ui.painter(), plot.shrink(6.0), mode, measured, units, true);
+                scope_view::draw(ui.painter(), plot.shrink(6.0), mode, measured, units, true, scope_view::BACKGROUND);
             } else {
                 ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::TEXT_FAINT);
             }

@@ -1,7 +1,8 @@
-//! Side-by-side Program comparison using the Reference Monitor's held frame.
+//! Program comparison with the Reference Monitor's held frame: side by
+//! side, or a split wipe over the picture with a draggable divider.
 
 use super::{Studio, theme, widgets::Action};
-use egui::{Align2, Id, Rect, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 impl Studio {
     pub(super) fn comparison_enabled(ui: &Ui) -> bool {
@@ -13,6 +14,80 @@ impl Studio {
         ui.data_mut(|data| {
             data.insert_temp(Id::new("program-comparison"), enabled);
         });
+    }
+
+    fn split_chosen(ui: &Ui) -> bool {
+        ui.data(|data| data.get_temp(Id::new("program-comparison-split")))
+            .unwrap_or(false)
+    }
+
+    /// 0 single, 1 side by side, 2 split.
+    pub(super) fn comparison_mode(ui: &Ui) -> i32 {
+        match (Self::comparison_enabled(ui), Self::split_chosen(ui)) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+        }
+    }
+
+    /// Chooses a comparison, holding the Program frame first when there is
+    /// no reference yet.
+    pub(super) fn choose_comparison(&self, ui: &Ui, mode: i32) {
+        if mode == 0 {
+            Self::set_comparison(ui, false);
+            return;
+        }
+        if self.reference_frame(ui).is_some() || self.capture_reference(ui) {
+            ui.data_mut(|data| data.insert_temp(Id::new("program-comparison-split"), mode == 2));
+            Self::set_comparison(ui, true);
+        }
+    }
+
+    /// In split comparison, draws the reference over the left of `picture`
+    /// up to the divider, which drags.
+    pub(super) fn program_split(&self, ui: &mut Ui, picture: Rect) {
+        if Self::comparison_mode(ui) != 2 {
+            return;
+        }
+        let Some(texture) = self
+            .reference_frame(ui)
+            .and_then(|image| self.textures.get(ui.ctx(), &image))
+        else {
+            return;
+        };
+        let id = Id::new("program-split-at");
+        let at: f32 = ui.data(|data| data.get_temp(id)).unwrap_or(0.5);
+        let x = picture.left() + picture.width() * at;
+        let handle =
+            Rect::from_center_size(pos2(x, picture.center().y), vec2(12.0, picture.height()));
+        let response = ui
+            .interact(handle, ui.id().with("program-split"), Sense::drag())
+            .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        if response.dragged()
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let at = ((pointer.x - picture.left()) / picture.width().max(1.0)).clamp(0.0, 1.0);
+            ui.data_mut(|data| data.insert_temp(id, at));
+        }
+        let shown = Rect::from_min_max(picture.min, pos2(x, picture.bottom()));
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(at, 1.0));
+        let painter = ui.painter();
+        painter.image(texture.id(), shown, uv, egui::Color32::WHITE);
+        painter.vline(x, picture.y_range(), Stroke::new(2.0, theme::ACCENT));
+        for (anchor, align, name) in [
+            (
+                pos2(picture.left() + 8.0, picture.top() + 8.0),
+                Align2::LEFT_TOP,
+                "Reference",
+            ),
+            (
+                pos2(picture.right() - 8.0, picture.top() + 8.0),
+                Align2::RIGHT_TOP,
+                "Program",
+            ),
+        ] {
+            painter.text(anchor, align, name, theme::font(10.0), theme::TEXT_STRONG);
+        }
     }
 
     pub(super) fn program_compare_button(&self, ui: &mut Ui, rect: Rect) {
@@ -29,15 +104,15 @@ impl Studio {
         if button.clicked() {
             if active {
                 Self::set_comparison(ui, false);
-            } else if has_reference || self.capture_reference(ui) {
-                Self::set_comparison(ui, true);
+            } else {
+                self.choose_comparison(ui, 1);
             }
         }
     }
 
     /// Draws the reference pane and returns the bounds of the live Program picture.
     pub(super) fn program_comparison(&self, ui: &mut Ui, well: Rect) -> (Rect, bool) {
-        if !Self::comparison_enabled(ui) {
+        if Self::comparison_mode(ui) != 1 {
             return (well, false);
         }
         let Some(reference) = self.reference_frame(ui) else {
