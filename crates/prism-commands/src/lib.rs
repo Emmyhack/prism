@@ -413,6 +413,22 @@ pub enum Command {
         /// [`prism_project::MAX_TRACK_AUDIO_EFFECTS`].
         effects: Vec<prism_project::AudioEffect>,
     },
+    /// Writes one automation pass of a track's fader (`docs/QUESTIONS.md`,
+    /// "Continuous fader automation"): the gain points from `start` to `end`,
+    /// both included, are replaced by `points`, which lie in that range in
+    /// strictly increasing time. A mix setting, so locked tracks accept it.
+    WriteTrackGainAutomation {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// First replaced time.
+        start: RationalTime,
+        /// Last replaced time.
+        end: RationalTime,
+        /// The written points.
+        points: Vec<prism_project::TrackGainKeyframe>,
+    },
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -1102,6 +1118,19 @@ impl CommandEngine {
                 effects,
             } => audio::set_track_audio_effects(project, sequence_id, track_id, effects)
                 .map(Event::AudioChanged),
+            Command::WriteTrackGainAutomation {
+                sequence_id,
+                track_id,
+                start,
+                end,
+                points,
+            } => audio::write_track_gain_automation(
+                project,
+                (sequence_id, track_id),
+                (start, end),
+                &points,
+            )
+            .map(Event::AudioChanged),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,

@@ -1034,6 +1034,9 @@ impl NativeExportRuntime {
                     self.stop_playback(ui);
                     ui.set_feedback("Audio playback clock stalled · playback stopped".into());
                 }
+                if self.playing.get() {
+                    self.sample_automation(ui);
+                }
             }
         }
         let mut cache_changed = false;

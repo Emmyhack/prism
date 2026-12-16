@@ -553,6 +553,7 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
         ]
     );
 
+    super::mixer_fader::tests::drag_a_fader(&mut screen, &studio, &actions)?;
     insert_list(&mut screen, &studio, &actions)?;
 
     studio.ui.set_inspector_tab("Scopes".into());

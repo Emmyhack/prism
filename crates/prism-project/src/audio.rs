@@ -349,6 +349,30 @@ impl Project {
         }
     }
 
+    /// Replaces a track's gain points from `start` to `end`, both included,
+    /// with `points`, which commands check lie in that range in time order.
+    /// Points outside the range are kept.
+    pub fn replace_track_gain_range(
+        &mut self,
+        track_id: TrackId,
+        (start, end): (RationalTime, RationalTime),
+        points: &[TrackGainKeyframe],
+    ) {
+        let mut kept: Vec<TrackGainKeyframe> = self
+            .track_gain_keyframes(track_id)
+            .iter()
+            .copied()
+            .filter(|point| point.time < start || point.time > end)
+            .chain(points.iter().copied())
+            .collect();
+        kept.sort_by_key(|point| point.time);
+        if kept.is_empty() {
+            self.audio.track_gain_keyframes.remove(&track_id);
+        } else {
+            self.audio.track_gain_keyframes.insert(track_id, kept);
+        }
+    }
+
     /// Removes all recorded gain automation from one track.
     pub fn clear_track_gain_keyframes(&mut self, track_id: TrackId) {
         self.audio.track_gain_keyframes.remove(&track_id);
