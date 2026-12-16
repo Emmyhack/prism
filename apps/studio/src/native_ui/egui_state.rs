@@ -16,6 +16,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub submix_ids: SharedString, pub submix_id: i32, pub submix_name: SharedString, pub submix_gain_db: SharedString, pub submix_pan: SharedString, pub automation_mode: SharedString, pub has_automation: bool, pub armed: bool, pub loudness: prism_audio::LoudnessLevels, pub loudness_source: bool, pub inserts: Vec<prism_project::AudioEffect>, pub stereo_width: f32, pub invert_polarity: bool, pub limiter_db: Option<f32>, pub voice: bool, pub ducking: Option<prism_project::Ducking>, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
 #[derive(Clone, Copy, Debug, PartialEq)] pub struct TimelineKeyframe { pub ratio: f32, pub keyframe: prism_project::PropertyKeyframe }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub fade_ratios: [f32; 2], pub linked: bool, pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TranscriptWordItem { pub text: SharedString, pub ratio: f32, pub end_ratio: f32, pub filler: bool, pub estimated: bool, pub caption: i32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TextItem { pub kind: SharedString, pub text: SharedString, pub timecode: SharedString, pub ratio: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MetadataRow { pub label: SharedString, pub value: SharedString, pub heading: bool }
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
@@ -84,6 +85,10 @@ struct Properties {
     workspace_save_open: RefCell<bool>,
     workspace_save_name: RefCell<SharedString>,
     text_items: RefCell<ModelRc<TextItem>>,
+    transcript_words: RefCell<ModelRc<TranscriptWordItem>>,
+    transcript_from: RefCell<i32>,
+    transcript_to: RefCell<i32>,
+    text_view: RefCell<i32>,
     selected_text: RefCell<i32>,
     text_edit: RefCell<SharedString>,
     text_query: RefCell<SharedString>,
@@ -430,6 +435,10 @@ impl PrismStudio {
                 workspace_save_open: RefCell::new(false),
                 workspace_save_name: RefCell::new(Default::default()),
                 text_items: RefCell::new(Default::default()),
+                transcript_words: RefCell::new(Default::default()),
+                transcript_from: RefCell::new(-1),
+                transcript_to: RefCell::new(-1),
+                text_view: RefCell::new(0),
                 selected_text: RefCell::new(-1),
                 text_edit: RefCell::new(Default::default()),
                 text_query: RefCell::new(Default::default()),
@@ -784,6 +793,14 @@ impl PrismStudio {
     pub fn set_sequence_range_label(&self, value: SharedString) { *self.0.properties.sequence_range_label.borrow_mut() = value; }
     pub fn get_text_items(&self) -> ModelRc<TextItem> { self.0.properties.text_items.borrow().clone() }
     pub fn set_text_items(&self, value: ModelRc<TextItem>) { *self.0.properties.text_items.borrow_mut() = value; }
+    pub fn get_transcript_words(&self) -> ModelRc<TranscriptWordItem> { self.0.properties.transcript_words.borrow().clone() }
+    pub fn set_transcript_words(&self, value: ModelRc<TranscriptWordItem>) { *self.0.properties.transcript_words.borrow_mut() = value; }
+    pub fn get_transcript_from(&self) -> i32 { self.0.properties.transcript_from.borrow().clone() }
+    pub fn set_transcript_from(&self, value: i32) { *self.0.properties.transcript_from.borrow_mut() = value; }
+    pub fn get_transcript_to(&self) -> i32 { self.0.properties.transcript_to.borrow().clone() }
+    pub fn set_transcript_to(&self, value: i32) { *self.0.properties.transcript_to.borrow_mut() = value; }
+    pub fn get_text_view(&self) -> i32 { self.0.properties.text_view.borrow().clone() }
+    pub fn set_text_view(&self, value: i32) { *self.0.properties.text_view.borrow_mut() = value; }
     pub fn get_selected_text(&self) -> i32 { self.0.properties.selected_text.borrow().clone() }
     pub fn set_selected_text(&self, value: i32) { *self.0.properties.selected_text.borrow_mut() = value; }
     pub fn get_text_edit(&self) -> SharedString { self.0.properties.text_edit.borrow().clone() }

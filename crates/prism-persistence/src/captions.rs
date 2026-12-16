@@ -1,8 +1,9 @@
-//! Storage for captions (schema v19), one row per caption.
+//! Storage for captions (schema v19), one row per caption, and their
+//! recognised word timing (v49), one row per word.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid, read_time};
 use prism_core::{CaptionId, SequenceId};
-use prism_project::Caption;
+use prism_project::{Caption, CaptionWord};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
 
@@ -15,6 +16,18 @@ pub(super) const CAPTION_TABLE: &str = "CREATE TABLE IF NOT EXISTS caption (
      duration_value INTEGER NOT NULL CHECK(duration_value > 0),
      duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
      text TEXT NOT NULL
+ );";
+
+/// Word timing (schema v49), offsets from the caption's start.
+pub(super) const CAPTION_WORD_TABLE: &str = "CREATE TABLE IF NOT EXISTS caption_word (
+     caption_id TEXT NOT NULL REFERENCES caption(id) ON DELETE CASCADE,
+     ordinal INTEGER NOT NULL CHECK(ordinal >= 0),
+     offset_value INTEGER NOT NULL CHECK(offset_value >= 0),
+     offset_scale INTEGER NOT NULL CHECK(offset_scale > 0),
+     duration_value INTEGER NOT NULL CHECK(duration_value > 0),
+     duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
+     text TEXT NOT NULL,
+     PRIMARY KEY(caption_id, ordinal)
  );";
 
 pub(super) fn write_captions(
@@ -36,6 +49,21 @@ pub(super) fn write_captions(
                     caption.text,
                 ],
             )?;
+            for (ordinal, word) in caption.words.iter().enumerate() {
+                transaction.execute(
+                    "INSERT INTO caption_word(caption_id, ordinal, offset_value, offset_scale, duration_value, duration_scale, text)
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        caption.id.as_uuid().to_string(),
+                        i64::try_from(ordinal).unwrap_or(i64::MAX),
+                        word.offset.value(),
+                        i64::from(word.offset.timescale()),
+                        word.duration.value(),
+                        i64::from(word.duration.timescale()),
+                        word.text,
+                    ],
+                )?;
+            }
         }
     }
     Ok(())
@@ -75,10 +103,51 @@ pub(super) fn read_captions(
                 start: read_time(start, start_scale, "caption.start_scale")?,
                 duration: read_time(duration, duration_scale, "caption.duration_scale")?,
                 text,
+                words: Vec::new(),
             });
     }
+    let mut words = read_words(connection)?;
     for list in captions.values_mut() {
         list.sort_by(|a, b| (a.start, a.id).cmp(&(b.start, b.id)));
+        for caption in list {
+            caption.words = words.remove(&caption.id).unwrap_or_default();
+        }
     }
     Ok(captions)
+}
+
+/// Reads word timing by caption, in order.
+fn read_words(
+    connection: &Connection,
+) -> Result<BTreeMap<CaptionId, Vec<CaptionWord>>, PersistenceError> {
+    let mut statement = connection.prepare(
+        "SELECT caption_id, offset_value, offset_scale, duration_value, duration_scale, text
+         FROM caption_word ORDER BY caption_id, ordinal",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, i64>(4)?,
+            row.get::<_, String>(5)?,
+        ))
+    })?;
+    let mut words: BTreeMap<CaptionId, Vec<CaptionWord>> = BTreeMap::new();
+    for row in rows {
+        let (raw_id, offset, offset_scale, duration, duration_scale, text) = row?;
+        words
+            .entry(CaptionId::from_uuid(parse_uuid(
+                "caption_word.caption_id",
+                &raw_id,
+            )?))
+            .or_default()
+            .push(CaptionWord {
+                offset: read_time(offset, offset_scale, "caption_word.offset_scale")?,
+                duration: read_time(duration, duration_scale, "caption_word.duration_scale")?,
+                text,
+            });
+    }
+    Ok(words)
 }

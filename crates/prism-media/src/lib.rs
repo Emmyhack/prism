@@ -254,7 +254,10 @@ pub use proxy::{
     ProxyStatus, proxy_status, select_media_source,
 };
 pub use reverse::{FfmpegReverseRenderer, ReverseRequest};
-pub use speech::{MAX_TRANSCRIPT_BYTES, SpeechActivity, WhisperTranscriber};
+pub use speech::{
+    MAX_TRANSCRIPT_BYTES, RecognisedWord, SpeechActivity, WhisperTranscriber, parse_words,
+    recognised_words,
+};
 
 use probe::checked_rgba_length;
 

@@ -74,6 +74,8 @@ impl WhisperTranscriber {
             .arg("-f")
             .arg(wav)
             .arg("-osrt")
+            // Full JSON as well, for each word's timing.
+            .arg("-ojf")
             .arg("-of")
             .arg(&base)
             .stdin(Stdio::null())
@@ -116,6 +118,74 @@ impl WhisperTranscriber {
         }
         Ok(fs::read_to_string(output)?)
     }
+}
+
+/// One recognised word, timed in milliseconds from the start of the audio.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecognisedWord {
+    /// When the word starts.
+    pub start_ms: i64,
+    /// When it ends, at or after `start_ms`.
+    pub end_ms: i64,
+    /// The word with any punctuation that follows it.
+    pub text: String,
+}
+
+/// The words of the last transcript written in `work` by
+/// [`WhisperTranscriber::transcribe`], from whisper.cpp's full JSON; empty
+/// when there is none (older whisper.cpp builds) or it is unreadable.
+#[must_use]
+pub fn recognised_words(work: &Path) -> Vec<RecognisedWord> {
+    let path = work.join("transcript.json");
+    let small = fs::metadata(&path).is_ok_and(|meta| meta.len() <= MAX_TRANSCRIPT_BYTES * 4);
+    if !small {
+        return Vec::new();
+    }
+    fs::read_to_string(path).map_or_else(|_| Vec::new(), |json| parse_words(&json))
+}
+
+/// Words from whisper.cpp's `-ojf` JSON: tokens starting with a space start
+/// a word, the rest (word pieces, punctuation) join the word before, and
+/// special tokens such as `[_BEG_]` are skipped.
+#[must_use]
+pub fn parse_words(json: &str) -> Vec<RecognisedWord> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {
+        return Vec::new();
+    };
+    let tokens = value
+        .get("transcription")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|segment| segment.get("tokens")?.as_array())
+        .flatten();
+    let mut words: Vec<RecognisedWord> = Vec::new();
+    for token in tokens {
+        let text = token
+            .get("text")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if text.starts_with("[_") || text.trim().is_empty() {
+            continue;
+        }
+        let offsets = token.get("offsets");
+        let time = |key: &str| offsets?.get(key)?.as_i64();
+        let (Some(start), Some(end)) = (time("from"), time("to")) else {
+            continue;
+        };
+        match words.last_mut() {
+            Some(word) if !text.starts_with(' ') => {
+                word.text.push_str(text);
+                word.end_ms = word.end_ms.max(end);
+            }
+            _ => words.push(RecognisedWord {
+                start_ms: start,
+                end_ms: end.max(start),
+                text: text.trim().to_owned(),
+            }),
+        }
+    }
+    words
 }
 
 /// Where there is sound in a recording, in 10 ms frames, used to place
@@ -312,6 +382,28 @@ mod tests {
         ));
         fs::remove_dir_all(work)?;
         Ok(())
+    }
+
+    #[test]
+    fn words_join_their_pieces_and_skip_special_tokens() {
+        let json = r#"{"transcription": [
+            {"text": " Hello, world", "tokens": [
+                {"text": "[_BEG_]", "offsets": {"from": 0, "to": 0}},
+                {"text": " Hel", "offsets": {"from": 0, "to": 200}},
+                {"text": "lo", "offsets": {"from": 200, "to": 400}},
+                {"text": ",", "offsets": {"from": 400, "to": 420}},
+                {"text": " world", "offsets": {"from": 500, "to": 900}},
+                {"text": "[_TT_45]", "offsets": {"from": 900, "to": 900}}
+            ]}
+        ]}"#;
+        let words = parse_words(json);
+        let summary: Vec<_> = words
+            .iter()
+            .map(|word| (word.text.as_str(), word.start_ms, word.end_ms))
+            .collect();
+        assert_eq!(summary, [("Hello,", 0, 420), ("world", 500, 900)]);
+        assert!(parse_words("not json").is_empty());
+        assert!(recognised_words(Path::new("/nowhere")).is_empty());
     }
 
     #[test]

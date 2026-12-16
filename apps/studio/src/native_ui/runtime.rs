@@ -792,6 +792,7 @@ impl NativeExportRuntime {
                 self.trim_command(command, ui)
             }
             command if command.starts_with("text.") => self.text_command(command, ui),
+            command if command.starts_with("transcript.") => self.transcript_command(command, ui),
             command if command.starts_with("workspace.") => self.workspace_command(command, ui),
             "playback.next_marker" => self.go_to_marker(ui, true),
             "playback.previous_marker" => self.go_to_marker(ui, false),

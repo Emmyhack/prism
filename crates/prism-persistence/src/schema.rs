@@ -1,7 +1,7 @@
 //! `SQLite` storage schema creation, migrations and version/integrity checks.
 
 use super::audio::AUDIO_TABLES;
-use super::captions::CAPTION_TABLE;
+use super::captions::{CAPTION_TABLE, CAPTION_WORD_TABLE};
 use super::effects::{CLIP_EFFECT_LIMITS_NEXT, CLIP_EFFECT_PARAMS, CLIP_EFFECT_TABLE, LUT_TABLE};
 use super::holds::CLIP_HOLD_TABLE;
 use super::links::CLIP_LINK_TABLE;
@@ -129,6 +129,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(SOURCE_MARKER_TABLE)?;
     connection.execute_batch(CLIP_HOLD_TABLE)?;
     connection.execute_batch(CAPTION_TABLE)?;
+    connection.execute_batch(CAPTION_WORD_TABLE)?;
     connection.execute_batch(CLIP_EFFECT_TABLE)?;
     connection.execute_batch(MARKER_COLOR_TABLE)?;
     add_effect_params(connection)?;
@@ -558,6 +559,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Track inserts: every existing track has none.
         connection.execute_batch(super::audio_effects::TRACK_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 48;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 48 {
+        // Word timing: existing captions have none.
+        connection.execute_batch(CAPTION_WORD_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 49;")?;
     }
     Ok(())
 }

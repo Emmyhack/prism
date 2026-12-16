@@ -9,6 +9,8 @@ use super::{NativeExportRuntime, PrismStudio, targeting};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{Command, LinkedClipId};
 use prism_core::ClipId;
+use prism_core::TrackId;
+use prism_project::Sequence;
 use prism_timeline::RationalTime;
 
 impl NativeExportRuntime {
@@ -100,52 +102,8 @@ impl NativeExportRuntime {
                 .as_ref()
                 .and_then(|project| project.active_sequence())
                 .ok_or_else(|| "No sequence available".to_owned())?;
-            let targeted = targeting::targeted_tracks(sequence, &ui.get_track_targets());
-            let track_ids: Vec<_> = if targeted.is_empty() {
-                sequence
-                    .tracks
-                    .iter()
-                    .filter(|track| !track.locked)
-                    .map(|track| track.id)
-                    .collect()
-            } else {
-                targeted
-            };
-            if track_ids.is_empty() {
-                return Err("Every track is locked".to_owned());
-            }
-            // A clip spanning the whole range is split in two.
-            let split_ids = sequence
-                .tracks
-                .iter()
-                .filter(|track| track_ids.contains(&track.id))
-                .flat_map(|track| &track.clips)
-                .filter(|clip| {
-                    clip.timeline_start < start
-                        && clip.timeline_end().is_ok_and(|clip_end| clip_end > end)
-                })
-                .map(|clip| LinkedClipId {
-                    clip_id: clip.id,
-                    new_clip_id: ClipId::new(),
-                })
-                .collect();
-            if extract {
-                Command::ExtractRange {
-                    sequence_id: sequence.id,
-                    track_ids,
-                    start,
-                    end,
-                    split_ids,
-                }
-            } else {
-                Command::LiftRange {
-                    sequence_id: sequence.id,
-                    track_ids,
-                    start,
-                    end,
-                    split_ids,
-                }
-            }
+            let track_ids = range_tracks(sequence, ui)?;
+            range_command(sequence, track_ids, (start, end), extract)
         };
         self.commit(
             ui,
@@ -223,5 +181,65 @@ impl NativeExportRuntime {
             .ok()
             .and_then(|(start, end)| end.checked_sub(start).ok());
         ui.set_sequence_range_label(label(range).into());
+    }
+}
+
+/// The tracks Lift and Extract act on: the targeted ones, or every unlocked
+/// track when none is targeted.
+pub(super) fn range_tracks(sequence: &Sequence, ui: &PrismStudio) -> Result<Vec<TrackId>, String> {
+    let targeted = targeting::targeted_tracks(sequence, &ui.get_track_targets());
+    let track_ids: Vec<_> = if targeted.is_empty() {
+        sequence
+            .tracks
+            .iter()
+            .filter(|track| !track.locked)
+            .map(|track| track.id)
+            .collect()
+    } else {
+        targeted
+    };
+    if track_ids.is_empty() {
+        return Err("Every track is locked".to_owned());
+    }
+    Ok(track_ids)
+}
+
+/// Extracts (closing the gap) or lifts `start..end` from `track_ids`.
+pub(super) fn range_command(
+    sequence: &Sequence,
+    track_ids: Vec<TrackId>,
+    (start, end): (RationalTime, RationalTime),
+    extract: bool,
+) -> Command {
+    // A clip spanning the whole range is split in two.
+    let split_ids = sequence
+        .tracks
+        .iter()
+        .filter(|track| track_ids.contains(&track.id))
+        .flat_map(|track| &track.clips)
+        .filter(|clip| {
+            clip.timeline_start < start && clip.timeline_end().is_ok_and(|clip_end| clip_end > end)
+        })
+        .map(|clip| LinkedClipId {
+            clip_id: clip.id,
+            new_clip_id: ClipId::new(),
+        })
+        .collect();
+    if extract {
+        Command::ExtractRange {
+            sequence_id: sequence.id,
+            track_ids,
+            start,
+            end,
+            split_ids,
+        }
+    } else {
+        Command::LiftRange {
+            sequence_id: sequence.id,
+            track_ids,
+            start,
+            end,
+            split_ids,
+        }
     }
 }

@@ -381,12 +381,25 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
             start: RationalTime::ZERO,
             duration: RationalTime::new(3, 2)?,
             text: "Hello\nthere".to_owned(),
+            words: Vec::new(),
         },
         prism_project::Caption {
             id: prism_core::CaptionId::new(),
             start: RationalTime::from_integer(2),
             duration: RationalTime::from_integer(1),
-            text: "Again".to_owned(),
+            text: "Again now".to_owned(),
+            words: vec![
+                prism_project::CaptionWord {
+                    offset: RationalTime::ZERO,
+                    duration: RationalTime::new(1, 4)?,
+                    text: "Again".to_owned(),
+                },
+                prism_project::CaptionWord {
+                    offset: RationalTime::new(1, 2)?,
+                    duration: RationalTime::new(1, 3)?,
+                    text: "now".to_owned(),
+                },
+            ],
         },
     ];
     project.set_captions(sequence_id, captions.clone());
@@ -396,6 +409,11 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
         load_from_connection(&connection)?.captions(sequence_id),
         captions.as_slice()
     );
+    // A v48 project has no word timing; it opens with none.
+    connection.execute_batch("DROP TABLE caption_word; PRAGMA user_version = 48;")?;
+    let migrated = load_from_connection(&connection)?;
+    assert!(migrated.captions(sequence_id)[1].words.is_empty());
+    assert_eq!(migrated.captions(sequence_id)[1].text, "Again now");
     // Recreate the v18 layout: no caption table.
     connection.execute_batch("DROP TABLE caption; PRAGMA user_version = 18;")?;
     let migrated = load_from_connection(&connection)?;

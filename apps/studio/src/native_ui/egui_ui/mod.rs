@@ -81,6 +81,9 @@ mod title_shapes_ui;
 mod title_text_ui;
 mod tools;
 mod transcribe_button;
+mod transcript_view;
+#[cfg(test)]
+mod transcript_view_tests;
 mod webdav;
 mod widgets;
 

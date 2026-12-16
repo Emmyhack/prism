@@ -6,8 +6,8 @@
 use super::{ExportCancellation, ExportError};
 use crate::mix_export::render_sequence_speech_wav;
 use prism_core::{CaptionId, SequenceId};
-use prism_media::{MediaError, SpeechActivity, WhisperTranscriber};
-use prism_project::{Caption, Project};
+use prism_media::{MediaError, RecognisedWord, SpeechActivity, WhisperTranscriber};
+use prism_project::{Caption, CaptionWord, Project};
 use prism_timeline::RationalTime;
 use std::path::{Path, PathBuf};
 
@@ -35,10 +35,63 @@ fn millis(seconds: f64) -> Result<RationalTime, ExportError> {
     RationalTime::new(value, 1000).map_err(|error| ExportError::Transcription(error.to_string()))
 }
 
+/// The recognised words spoken during the cue `from..to` (their middles
+/// inside it), timed from `start` and kept in order inside `start..end`.
+/// Empty when they don't fit, so the caption falls back to estimated timing.
+fn cue_words(
+    words: &[RecognisedWord],
+    (from, to): (f64, f64),
+    (start, end): (RationalTime, RationalTime),
+) -> Vec<CaptionWord> {
+    let mut previous = start;
+    let mut timed = Vec::new();
+    for word in words {
+        #[allow(clippy::cast_precision_loss)]
+        let middle = (word.start_ms + word.end_ms) as f64 / 2000.0;
+        if middle < from || middle >= to {
+            continue;
+        }
+        let at = |ms: i64| RationalTime::new(ms, 1000).ok();
+        let (Some(word_start), Some(word_end)) = (at(word.start_ms), at(word.end_ms)) else {
+            return Vec::new();
+        };
+        // Whisper's times can run early, before the sound the cue was
+        // trimmed to; such a word keeps its length from where it can start.
+        let spoken = word_end
+            .checked_sub(word_start)
+            .unwrap_or(RationalTime::ZERO);
+        let word_start = word_start.max(previous).min(end);
+        let word_end = if word_end > word_start {
+            word_end
+        } else {
+            word_start.checked_add(spoken).unwrap_or(word_start)
+        }
+        .min(end);
+        let (Ok(offset), Ok(length)) = (
+            word_start.checked_sub(start),
+            word_end.checked_sub(word_start),
+        ) else {
+            return Vec::new();
+        };
+        if !length.is_positive() {
+            return Vec::new();
+        }
+        previous = word_end;
+        timed.push(CaptionWord {
+            offset,
+            duration: length,
+            text: word.text.clone(),
+        });
+    }
+    timed
+}
+
 /// Trims `cues` to the sound inside them, drops markers, and keeps them in
-/// order without overlaps inside `0..duration`.
+/// order without overlaps inside `0..duration`. Each keeps the `words`
+/// spoken during it, timed.
 fn place(
     cues: Vec<Caption>,
+    words: &[RecognisedWord],
     activity: &SpeechActivity,
     duration: RationalTime,
 ) -> Result<Vec<Caption>, ExportError> {
@@ -49,6 +102,7 @@ fn place(
         }
         let start = cue.start.as_seconds_f64();
         let end = cue.start.checked_add(cue.duration)?.as_seconds_f64();
+        let spoken = (start, end);
         let (start, end) = activity.trim(start, end).unwrap_or((start, end));
         let mut start = millis(start)?;
         let end = millis(end)?.min(duration);
@@ -58,11 +112,22 @@ fn place(
         if end <= start {
             continue;
         }
+        let timed = cue_words(words, spoken, (start, end));
+        let text = if timed.is_empty() {
+            cue.text.trim().to_owned()
+        } else {
+            timed
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         placed.push(Caption {
             id: CaptionId::new(),
             start,
             duration: end.checked_sub(start)?,
-            text: cue.text.trim().to_owned(),
+            text,
+            words: timed,
         });
     }
     Ok(placed)
@@ -122,7 +187,8 @@ impl SequenceTranscriber {
             .map_err(|error| ExportError::Transcription(error.to_string()))?;
         let activity = SpeechActivity::from_wav(&wav)
             .map_err(|error| ExportError::Transcription(error.to_string()))?;
-        place(cues, &activity, duration)
+        let words = prism_media::recognised_words(work);
+        place(cues, &words, &activity, duration)
     }
 }
 
@@ -137,6 +203,7 @@ mod tests {
             start,
             duration: RationalTime::new(end.0, end.1)?.checked_sub(start)?,
             text: text.to_owned(),
+            words: Vec::new(),
         })
     }
 
@@ -153,7 +220,18 @@ mod tests {
             cue((5, 1), (6, 1), "[BLANK_AUDIO]")?,
             cue((5, 1), (9, 1), "Again")?,
         ];
-        let placed = place(cues, &activity, RationalTime::from_integer(8))?;
+        let word = |start_ms, end_ms, text: &str| RecognisedWord {
+            start_ms,
+            end_ms,
+            text: text.to_owned(),
+        };
+        // Whisper puts "Hello" before the sound starts at 1.85 s.
+        let words = [
+            word(1000, 1500, "Hello"),
+            word(2000, 3000, "there."),
+            word(6000, 6500, "Again"),
+        ];
+        let placed = place(cues, &words, &activity, RationalTime::from_integer(8))?;
         let times: Vec<(RationalTime, RationalTime, &str)> = placed
             .iter()
             .map(|caption| (caption.start, caption.duration, caption.text.as_str()))
@@ -166,6 +244,19 @@ mod tests {
                 (ms(5850)?, ms(1300)?, "Again")
             ]
         );
+        let ms = |value| RationalTime::new(value, 1000);
+        let first: Vec<_> = placed[0]
+            .words
+            .iter()
+            .map(|word| (word.offset, word.duration, word.text.as_str()))
+            .collect();
+        assert_eq!(
+            first,
+            vec![(ms(0)?, ms(500)?, "Hello"), (ms(500)?, ms(650)?, "there.")],
+            "the early word starts with the sound and keeps its length"
+        );
+        assert_eq!(placed[1].words.len(), 1);
+        assert!(placed.iter().all(Caption::is_valid));
         assert!(is_marker("(music)") && is_marker("  ") && !is_marker("[a] b"));
         Ok(())
     }

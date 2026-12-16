@@ -200,6 +200,7 @@ fn read_cues(text: &str, webvtt: bool) -> Result<Vec<Caption>, SrtError> {
                 start,
                 duration,
                 text,
+                words: Vec::new(),
             },
         ));
     }
@@ -336,6 +337,7 @@ mod tests {
             start: RationalTime::new(1, 3).unwrap_or(RationalTime::ZERO),
             duration: RationalTime::from_integer(1),
             text: "Third".to_owned(),
+            words: Vec::new(),
         };
         assert!(write_srt(&[caption]).starts_with("1\n00:00:00,333 --> 00:00:01,333\n"));
     }

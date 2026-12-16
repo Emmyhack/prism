@@ -88,10 +88,11 @@ fn set_text(project: &Project, line: &TextLine, text: &str) -> Option<Command> {
         },
         TextLine::Caption(index) => Command::Caption(CaptionCommand::Update {
             sequence_id: sequence.id,
-            caption: prism_project::Caption {
-                text: text.to_owned(),
-                ..project.captions(sequence.id).get(*index)?.clone()
-            },
+            caption: project
+                .captions(sequence.id)
+                .get(*index)?
+                .clone()
+                .retexted(text),
         }),
     })
 }
@@ -302,6 +303,7 @@ mod tests {
                 start: RationalTime::from_integer(2),
                 duration: RationalTime::from_integer(1),
                 text: "In chapter one we cook".to_owned(),
+                words: Vec::new(),
             }],
         );
         Ok(project)

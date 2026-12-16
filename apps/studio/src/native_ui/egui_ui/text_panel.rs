@@ -1,6 +1,7 @@
-//! The Text panel: find and replace across every title and caption, the
-//! lines in time order (filtered by the search), and an editor for the
-//! selected line.
+//! The Text panel: Lines, with find and replace across every title and
+//! caption, the lines in time order (filtered by the search) and an editor
+//! for the selected line; or Transcript, for editing by text
+//! (`transcript_view`).
 
 use super::project_panel::list_row;
 use super::widgets::{Action, empty_state, field, text_elided};
@@ -15,6 +16,37 @@ pub(super) fn matches(text: &str, query: &str) -> bool {
 
 impl Studio {
     pub(super) fn text_panel(&self, ui: &mut Ui, body: Rect) {
+        let switch = Rect::from_min_size(body.min, vec2(body.width(), 30.0));
+        let view = self.ui.get_text_view();
+        let mut x = switch.left() + 4.0;
+        for (index, (label, hint)) in (0..).zip([
+            (
+                "Lines",
+                "Every title and caption, to find, replace and edit",
+            ),
+            (
+                "Transcript",
+                "The captions as words: select words to cut them from the sequence",
+            ),
+        ]) {
+            let width = if index == 0 { 60.0 } else { 90.0 };
+            let rect = Rect::from_min_size(pos2(x, switch.top() + 3.0), vec2(width, 24.0));
+            x += width + 2.0;
+            if Action::new(label)
+                .hint(hint)
+                .quiet()
+                .active(view == index)
+                .show_at(ui, &self.icons, rect)
+                .clicked()
+            {
+                self.ui.set_text_view(index);
+            }
+        }
+        let body = Rect::from_min_max(pos2(body.left(), switch.bottom()), body.max);
+        if view == 1 {
+            self.transcript_view(ui, body);
+            return;
+        }
         let search = Rect::from_min_size(body.min, vec2(body.width(), 70.0));
         let selected = self.ui.get_selected_text();
         let editor = if selected >= 0 { 64.0 } else { 0.0 };

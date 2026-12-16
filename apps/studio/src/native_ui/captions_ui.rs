@@ -75,12 +75,13 @@ impl NativeExportRuntime {
                 "Added a caption at the playhead",
             ),
             "caption.apply" => {
-                let caption = Caption {
-                    text: ui.get_caption_text().trim().to_owned(),
-                    start: super::parse_timing(ui.get_caption_start().as_str())?,
-                    duration: super::parse_timing(ui.get_caption_duration().as_str())?,
-                    ..self.selected_caption(ui)?
-                };
+                let caption = self
+                    .selected_caption(ui)?
+                    .retexted(ui.get_caption_text().trim())
+                    .retimed(
+                        super::parse_timing(ui.get_caption_start().as_str())?,
+                        super::parse_timing(ui.get_caption_duration().as_str())?,
+                    );
                 (
                     CaptionCommand::Update {
                         sequence_id,
@@ -122,27 +123,16 @@ impl NativeExportRuntime {
     ) -> Result<(), String> {
         let sequence_id = self.sequence_id()?;
         let index = usize::try_from(index).map_err(|_| "Select a caption first")?;
-        let mut left = self
+        let left = self
             .project
             .borrow()
             .as_ref()
             .and_then(|project| project.captions(sequence_id).get(index).cloned())
             .ok_or("Select a caption first")?;
-        let split = self.playhead.get();
-        let end = left.end().map_err(|error| error.to_string())?;
-        if split <= left.start || split >= end {
-            return Err("Place the playhead inside the caption to split it".to_owned());
-        }
         let id = CaptionId::new();
-        let right = Caption {
-            id,
-            start: split,
-            duration: end.checked_sub(split).map_err(|error| error.to_string())?,
-            text: left.text.clone(),
-        };
-        left.duration = split
-            .checked_sub(left.start)
-            .map_err(|error| error.to_string())?;
+        let (left, right) = left
+            .split_at(self.playhead.get(), id)
+            .ok_or("Place the playhead inside the caption to split it")?;
         self.commit_commands(
             ui,
             vec![
@@ -169,7 +159,7 @@ impl NativeExportRuntime {
     ) -> Result<(), String> {
         let sequence_id = self.sequence_id()?;
         let index = usize::try_from(index).map_err(|_| "Select a caption first")?;
-        let (mut first, next) = {
+        let (first, next) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let captions = project.captions(sequence_id);
@@ -180,14 +170,9 @@ impl NativeExportRuntime {
         if first.end().map_err(|error| error.to_string())? != next.start {
             return Err("The captions must touch before they can be merged".to_owned());
         }
-        first.duration = first
-            .duration
-            .checked_add(next.duration)
-            .map_err(|error| error.to_string())?;
-        if first.text != next.text {
-            first.text.push('\n');
-            first.text.push_str(&next.text);
-        }
+        let first = first
+            .merged(&next)
+            .ok_or("The merged caption is too long")?;
         let id = first.id;
         self.commit_commands(
             ui,
@@ -253,6 +238,7 @@ impl NativeExportRuntime {
                 start,
                 duration,
                 text: "New caption".to_owned(),
+                words: Vec::new(),
             },
         })
     }

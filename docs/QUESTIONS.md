@@ -2852,3 +2852,30 @@ Resolved 2026-12-16:
   signal and units and its cached measurement, so they add no extra work.
 - **Not yet.** Comparing against another clip's graded frame, copying a
   grade between grid cards, and grade versions are open.
+
+## Text-based editing
+
+Resolved 2026-12-16:
+
+- **Words live on captions.** A transcribed caption keeps each word's
+  offset and length from whisper.cpp's full JSON output. Storage schema
+  v49 adds them, and older projects open without any. Captions without word
+  timing (imported, typed or from scripts) still work. Their words are
+  spread across the caption by length and shown as estimated.
+- **Early words.** Whisper can time a word before the sound its cue was
+  trimmed to. Such a word starts with the sound and keeps its length. If the
+  words cannot fit in order, the caption falls back to estimated timing.
+- **Cutting words cuts the sequence.** Delete extracts the selected words'
+  time from the tracks Extract uses (the targeted ones, or every unlocked
+  track) and closes the gap. Lift leaves the gap. Cuts snap to whole frames.
+  The captions lose the cut words, and with Delete the later ones move back.
+  Both happen in one undoable step.
+- **Pauses and fillers.** Remove Pauses cuts every silence between words
+  longer than 1 s down to 0.5 s (0.25 s kept on each side). Remove Fillers
+  cuts every um, uh, erm, hmm and similar. Each is one step.
+- **Caption edits keep timing where they can.** A respelling with the same
+  number of words keeps the timing. Other text changes drop it. Retiming
+  keeps the words that still fit, and split and merge divide or join them.
+- **Not yet.** Speaker labels, inserting a transcript selection into
+  another sequence, transcribing one source clip, and script access to
+  word timing.
