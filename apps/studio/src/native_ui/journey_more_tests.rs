@@ -129,6 +129,7 @@ pub(super) fn podcast(ui: &PrismStudio) -> TestResult {
     }
     match_guest(ui, &runtime, (&ffmpeg, &ffprobe))?;
     no_hum(ui, &runtime)?;
+    auto_tag(ui, &runtime)?;
     ui.invoke_mixer_action(strip(ui, "A2")?, "gain".into(), "+6".into());
     assert!(
         ui.get_mixer_tracks()
@@ -177,6 +178,28 @@ fn match_guest(
     let lufs = prism_export::measure_clip_loudness(tools, project, sequence, clip.clip_id, None)?
         .ok_or("the guest clip measured silent")?;
     assert!((lufs + 20.0).abs() < 0.5, "matched to {lufs} LUFS");
+    Ok(())
+}
+
+/// Auto Tag listens to both selected speakers (still selected from Find
+/// Hum) and types them in one undoable step. Their voices are held tones,
+/// so they are heard as music.
+fn auto_tag(ui: &PrismStudio, runtime: &super::NativeExportRuntime) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    run(ui, "sound.auto_tag")?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while ui.sound_tag_text().as_str() == super::sound_ui::auto_tag::TAGGING {
+        runtime.poll(ui);
+        if Instant::now() > deadline {
+            return Err("auto tagging never finished".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(ui.sound_tag_text().as_str(), "Tagged 2 clips: 2 Music");
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one undo");
+    runtime.apply_history(ui, false)?;
+    runtime.redo.borrow_mut().clear();
+    ui.set_sound_tag_text("".into());
     Ok(())
 }
 

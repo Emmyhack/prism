@@ -74,7 +74,7 @@ impl Studio {
     }
 
     /// Dialogue, Music, SFX and Ambience; the current type is highlighted,
-    /// and Clear removes it.
+    /// Clear removes it, and Auto Tag types the selected clips by ear.
     fn sound_type_row(&self, ui: &mut Ui) {
         ui.add_space(4.0);
         let (heading, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
@@ -85,12 +85,30 @@ impl Studio {
             theme::bold(12.0),
             theme::TEXT_STRONG,
         );
+        let tag_text = self.ui.sound_tag_text();
+        let tagging = tag_text.as_str() == crate::native_ui::sound_ui::auto_tag::TAGGING;
+        let auto = Rect::from_min_size(
+            pos2(heading.right() - 76.0, heading.top()),
+            vec2(76.0, 22.0),
+        );
+        let response = Action::new(if tagging { "Cancel" } else { "Auto Tag" })
+            .quiet()
+            .hint(
+                "Listen to the selected clips and set each one's type: dialogue, music, \
+                 sound effects or ambience. Change any it gets wrong.",
+            )
+            .show_at(ui, &self.icons, auto);
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().sound_auto_tag = Some(response.rect);
+        }
+        if response.clicked() {
+            self.ui.invoke_command_invoked("sound.auto_tag".into());
+        }
         let current = self.ui.get_sound_type();
         if !current.is_empty() {
-            let clear = Rect::from_min_size(
-                pos2(heading.right() - 56.0, heading.top()),
-                vec2(56.0, 22.0),
-            );
+            let clear =
+                Rect::from_min_size(pos2(auto.left() - 62.0, heading.top()), vec2(56.0, 22.0));
             if Action::new("Clear")
                 .quiet()
                 .hint("Remove the clip's audio type (its effects stay)")
@@ -122,6 +140,13 @@ impl Studio {
                 self.ui
                     .invoke_command_invoked(format!("sound.type.{}", kind.name()).into());
             }
+        }
+        if !tag_text.is_empty() {
+            ui.label(
+                egui::RichText::new(tag_text.as_str())
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
         }
     }
 

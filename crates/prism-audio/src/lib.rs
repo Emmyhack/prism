@@ -6,6 +6,7 @@
 
 use std::f32::consts::FRAC_PI_4;
 
+mod audio_kind;
 mod clip_effects;
 mod denoise;
 mod ducking;
@@ -18,6 +19,9 @@ mod reverb;
 mod true_peak;
 mod true_peak_limiter;
 
+pub use audio_kind::{
+    AudioKind, AudioKindDetector, AudioTraits, MAX_SECONDS as AUDIO_KIND_SECONDS,
+};
 pub use clip_effects::{ClipEffect, EffectAutomation, PREROLL_FRAMES, SEGMENT_FRAMES};
 pub use ducking::MixDucking;
 pub use hum::{Hum, HumDetector, MAX_SECONDS as HUM_SECONDS};
