@@ -2,11 +2,10 @@
 //! the optional scope overlay, timecode and duration, the sequence scrub bar
 //! with its In/Out range, and the transport.
 
-use super::meters::scope_plot;
 use super::panels::ScrubBar;
+use super::scope_view;
 use super::widgets::Action;
 use super::{Studio, theme};
-use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 impl Studio {
@@ -225,8 +224,12 @@ impl Studio {
                 },
             );
         }
-        let histogram: Vec<f32> = self.ui.get_program_luma_scope().iter().collect();
-        if self.ui.get_show_monitor_scope() && picture.is_some() && !histogram.is_empty() {
+        let measured = if self.ui.get_show_monitor_scope() && picture.is_some() {
+            self.program_scopes(ui.ctx())
+        } else {
+            None
+        };
+        if let Some(measured) = measured {
             let overlay = Rect::from_min_size(
                 pos2(well.right() - 150.0, well.bottom() - 74.0),
                 vec2(142.0, 66.0),
@@ -252,11 +255,13 @@ impl Studio {
                 theme::font(8.0),
                 theme::TEXT_DIM,
             );
-            scope_plot(
+            scope_view::draw(
                 &painter,
                 Rect::from_min_max(overlay.min + vec2(5.0, 14.0), overlay.max - vec2(5.0, 5.0)),
                 mode,
-                &self.scope_data(),
+                &measured,
+                self.ui.get_scope_units(),
+                false,
             );
             if ui
                 .interact(overlay, ui.id().with("scope-overlay"), Sense::click())

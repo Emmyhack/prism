@@ -2804,3 +2804,28 @@ Resolved 2026-12-16:
   fader does not play.
 - **Not yet.** There is no multichannel metering, no per-track loudness in
   export reports, and scripts cannot read track loudness.
+
+## Calibrated scopes
+
+Resolved 2026-12-16:
+
+- **Read as a signal.** The scopes read the Program frame as Rec.709 SDR,
+  HDR PQ or HDR HLG, chosen in the Scopes panel. Luma and chroma use BT.709
+  weights for SDR and BT.2020 for HDR. Nits come from the signal's EOTF:
+  BT.1886 at 100 nits for SDR, ST 2084 for PQ, and the 1,000-nit HLG
+  reference display.
+- **Chosen, not detected.** Prism has no sequence colour space yet and the
+  preview is not tone-mapped, so the frame carries the clip's own code
+  values. The editor picks the signal the clip was mastered in.
+- **Graticules.** SDR shows IRE or 8-bit (16 to 235) or 10-bit (64 to 940)
+  video levels. PQ shows nits from 0.1 to 10,000 with 203-nit reference
+  white and the 1,000-nit limit in amber. HLG shows percent with reference
+  white at 75%. The vectorscope marks 75% and 100% colour bars for the
+  signal's coefficients and the skin-tone line.
+- **Every pixel when paused.** A paused frame is measured whole at 256
+  columns and levels. Playback samples 65,536 pixels at 128, so it keeps
+  up. Each measurement is cached by frame and signal and only made when a
+  scope is on screen.
+- **Not yet.** The scopes measure the 8-bit decoded preview, so 10-bit
+  sources are rounded. There is no gamut warning, no false colour and no
+  YUV (limited-range) parade.

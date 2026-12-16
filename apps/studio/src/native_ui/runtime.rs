@@ -1375,7 +1375,6 @@ impl NativeExportRuntime {
             ui.set_preview_status("Decoding frame…".into());
         } else {
             ui.set_has_program_frame(false);
-            clear_program_scopes(ui);
             self.program_preview.invalidate();
             ui.set_preview_status(
                 if duration.is_positive() {
@@ -1400,12 +1399,4 @@ impl NativeExportRuntime {
         ui.set_playing(false);
         ui.set_playback_buffering(false);
     }
-}
-
-/// Empties the Program scopes when there is no frame to measure.
-fn clear_program_scopes(ui: &PrismStudio) {
-    ui.set_program_luma_scope(super::toolkit::list(Vec::<f32>::new()));
-    ui.set_program_rgb_parade(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
-    ui.set_program_luma_waveform(super::toolkit::list(Vec::<LumaScopeColumn>::new()));
-    ui.set_program_vectorscope(super::toolkit::list(Vec::<f32>::new()));
 }

@@ -9,6 +9,7 @@ license.workspace = true
 prism-audio = { path = "../../crates/prism-audio" }
 prism-audio-output = { path = "../../crates/prism-audio-output" }
 prism-cache = { path = "../../crates/prism-cache" }
+prism-color = { path = "../../crates/prism-color" }
 prism-commands = { path = "../../crates/prism-commands" }
 prism-compositor = { path = "../../crates/prism-compositor" }
 prism-core = { path = "../../crates/prism-core" }

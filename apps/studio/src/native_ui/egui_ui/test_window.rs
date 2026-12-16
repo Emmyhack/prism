@@ -30,6 +30,7 @@ impl TestWindow {
                 runtime: Rc::clone(runtime),
                 icons: Icons::default(),
                 textures: Textures::default(),
+                scopes: super::scope_view::ScopeCache::default(),
                 probe: RefCell::default(),
                 pen: RefCell::default(),
                 stock: RefCell::default(),

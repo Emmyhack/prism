@@ -3,8 +3,9 @@
 //! histogram, waveform or vectorscope of the Program picture; the keyboard
 //! layout and a searchable shortcut list.
 
-use super::meters::{scope_plot, vertical_meter};
+use super::meters::vertical_meter;
 use super::property_list::{note, value_field};
+use super::scope_view;
 use super::widgets::{Action, field, text_elided};
 use super::{Studio, theme};
 use crate::native_ui::MixerTrackItem;
@@ -864,27 +865,80 @@ impl Studio {
                     self.ui.set_show_monitor_scope(!overlay);
                 }
             });
+            self.scope_signal_row(ui);
+            let units = self.ui.get_scope_units();
+            let measured = self.program_scopes(ui.ctx());
+            if let Some(measured) = &measured {
+                note(ui, &scope_view::stats_line(&measured.frame, units), 11.0, theme::TEXT);
+            }
             let (plot, _) = ui.allocate_exact_size(vec2(ui.available_width(), 200.0), Sense::hover());
             ui.painter().rect_filled(plot, 0.0, egui::Color32::from_rgb(0x10, 0x13, 0x19));
-            let has_frame = self.ui.get_has_program_frame();
-            if has_frame {
-                scope_plot(ui.painter(), plot.shrink(6.0), mode, &self.scope_data());
+            if let Some(measured) = &measured {
+                scope_view::draw(ui.painter(), plot.shrink(6.0), mode, measured, units, true);
             } else {
                 ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::TEXT_FAINT);
             }
             let explain = match mode {
-                0 => "Luma histogram, 0 (left) to 255 (right). Red edge bins flag samples near black or white.",
-                1 => "Luma waveform: image position left to right, luma 0 to 255 bottom to top. Red guides mark 16 and 235.",
-                2 => "Chroma vectorscope: neutral at the centre, Cb across, Cr up. A coarse view of colour spread.",
-                _ => "RGB parade: red, green and blue waveforms side by side, 0 to 255 bottom to top. Matching heights in a white or grey area mean it is neutral. Red guides mark 16 and 235.",
+                0 => "Luma histogram: black on the left, the signal's peak on the right.",
+                1 => "Luma waveform: image position left to right, signal level bottom to top.",
+                2 => "Vectorscope: neutral at the centre. Squares mark 100% colour bars, circles 75%; the amber line is the skin-tone line.",
+                _ => "RGB parade: red, green and blue waveforms side by side. Matching heights in a white or grey area mean it is neutral.",
             };
             note(ui, explain, 11.0, theme::TEXT_DIM);
-            let sampled = if has_frame {
-                format!("Decoded preview · {}. ", if self.ui.get_playing() { "sampled during playback" } else { "paused frame" })
-            } else {
-                String::new()
+            let read = match scope_view::signal(self.ui.get_scope_signal()) {
+                prism_color::ScopeSignal::Rec709 => "Rec.709 SDR: BT.709 luma, levels on a 100-nit BT.1886 display.",
+                prism_color::ScopeSignal::Pq => "PQ (ST 2084): BT.2020 luma, absolute nits. Amber marks reference white (203 nits) and the 1,000-nit highlight limit.",
+                prism_color::ScopeSignal::Hlg => "HLG: BT.2020 luma, nits on the 1,000-nit reference display. Amber marks reference white at 75%.",
             };
-            note(ui, &format!("{sampled}Measures sampled 8-bit preview pixels; not a calibrated broadcast or HDR check."), 10.0, theme::TEXT_FAINT);
+            note(ui, read, 10.0, theme::TEXT_FAINT);
+            if measured.is_some() {
+                let how = if self.ui.get_playing() { "65,536 pixels sampled during playback" } else { "every pixel of the paused frame" };
+                note(ui, &format!("Measures the decoded preview frame's code values ({how}). Pick the signal the clip was mastered in."), 10.0, theme::TEXT_FAINT);
+            }
+        });
+    }
+
+    /// The signal and SDR units the scopes read the picture as.
+    fn scope_signal_row(&self, ui: &mut Ui) {
+        let signal = self.ui.get_scope_signal();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for (index, (label, hint)) in (0..).zip([
+                ("Rec.709", "Read the picture as SDR Rec.709"),
+                ("PQ", "Read the picture as HDR PQ (SMPTE ST 2084)"),
+                ("HLG", "Read the picture as HDR hybrid log-gamma"),
+            ]) {
+                if Action::new(label)
+                    .hint(hint)
+                    .quiet()
+                    .active(signal == index)
+                    .height(24.0)
+                    .show(ui, &self.icons)
+                    .clicked()
+                {
+                    self.ui.set_scope_signal(index);
+                }
+            }
+            if signal == 0 {
+                ui.add_space(12.0);
+                let units = self.ui.get_scope_units();
+                for (index, (label, hint)) in (0..).zip([
+                    ("IRE", "Levels in IRE, 0 to 100"),
+                    ("8-bit", "8-bit video levels, 16 to 235"),
+                    ("10-bit", "10-bit video levels, 64 to 940"),
+                ]) {
+                    if Action::new(label)
+                        .hint(hint)
+                        .quiet()
+                        .active(units == index)
+                        .height(24.0)
+                        .show(ui, &self.icons)
+                        .clicked()
+                    {
+                        self.ui.set_scope_units(index);
+                    }
+                }
+            }
         });
     }
 

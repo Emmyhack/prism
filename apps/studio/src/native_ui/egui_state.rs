@@ -28,7 +28,6 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool, pub modified: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub source_patched: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32 }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct LumaScopeColumn { pub low: f32, pub high: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct PanelTabItem { pub id: SharedString, pub label: SharedString, pub hint: SharedString }
 struct Properties {
     palette_open: RefCell<bool>,
@@ -66,10 +65,9 @@ struct Properties {
     source_file_status: RefCell<SharedString>,
     program_frame: RefCell<Image>,
     has_program_frame: RefCell<bool>,
-    program_luma_scope: RefCell<ModelRc<f32>>,
-    program_luma_waveform: RefCell<ModelRc<LumaScopeColumn>>,
-    program_vectorscope: RefCell<ModelRc<f32>>,
     program_scope_mode: RefCell<i32>,
+    scope_signal: RefCell<i32>,
+    scope_units: RefCell<i32>,
     show_monitor_scope: RefCell<bool>,
     source_frame: RefCell<Image>,
     has_source_frame: RefCell<bool>,
@@ -84,7 +82,6 @@ struct Properties {
     custom_workspaces: RefCell<ModelRc<SharedString>>,
     workspace_save_open: RefCell<bool>,
     workspace_save_name: RefCell<SharedString>,
-    program_rgb_parade: RefCell<ModelRc<LumaScopeColumn>>,
     text_items: RefCell<ModelRc<TextItem>>,
     selected_text: RefCell<i32>,
     text_edit: RefCell<SharedString>,
@@ -413,10 +410,9 @@ impl PrismStudio {
                 source_file_status: RefCell::new(SharedString::from("")),
                 program_frame: RefCell::new(Default::default()),
                 has_program_frame: RefCell::new(false),
-                program_luma_scope: RefCell::new(Default::default()),
-                program_luma_waveform: RefCell::new(Default::default()),
-                program_vectorscope: RefCell::new(Default::default()),
                 program_scope_mode: RefCell::new(0),
+                scope_signal: RefCell::new(0),
+                scope_units: RefCell::new(0),
                 show_monitor_scope: RefCell::new(false),
                 source_frame: RefCell::new(Default::default()),
                 has_source_frame: RefCell::new(false),
@@ -431,7 +427,6 @@ impl PrismStudio {
                 custom_workspaces: RefCell::new(Default::default()),
                 workspace_save_open: RefCell::new(false),
                 workspace_save_name: RefCell::new(Default::default()),
-                program_rgb_parade: RefCell::new(Default::default()),
                 text_items: RefCell::new(Default::default()),
                 selected_text: RefCell::new(-1),
                 text_edit: RefCell::new(Default::default()),
@@ -755,14 +750,12 @@ impl PrismStudio {
     pub fn set_program_frame(&self, value: Image) { *self.0.properties.program_frame.borrow_mut() = value; }
     pub fn get_has_program_frame(&self) -> bool { self.0.properties.has_program_frame.borrow().clone() }
     pub fn set_has_program_frame(&self, value: bool) { *self.0.properties.has_program_frame.borrow_mut() = value; }
-    pub fn get_program_luma_scope(&self) -> ModelRc<f32> { self.0.properties.program_luma_scope.borrow().clone() }
-    pub fn set_program_luma_scope(&self, value: ModelRc<f32>) { *self.0.properties.program_luma_scope.borrow_mut() = value; }
-    pub fn get_program_luma_waveform(&self) -> ModelRc<LumaScopeColumn> { self.0.properties.program_luma_waveform.borrow().clone() }
-    pub fn set_program_luma_waveform(&self, value: ModelRc<LumaScopeColumn>) { *self.0.properties.program_luma_waveform.borrow_mut() = value; }
-    pub fn get_program_vectorscope(&self) -> ModelRc<f32> { self.0.properties.program_vectorscope.borrow().clone() }
-    pub fn set_program_vectorscope(&self, value: ModelRc<f32>) { *self.0.properties.program_vectorscope.borrow_mut() = value; }
     pub fn get_program_scope_mode(&self) -> i32 { self.0.properties.program_scope_mode.borrow().clone() }
     pub fn set_program_scope_mode(&self, value: i32) { *self.0.properties.program_scope_mode.borrow_mut() = value; }
+    pub fn get_scope_signal(&self) -> i32 { self.0.properties.scope_signal.borrow().clone() }
+    pub fn set_scope_signal(&self, value: i32) { *self.0.properties.scope_signal.borrow_mut() = value; }
+    pub fn get_scope_units(&self) -> i32 { self.0.properties.scope_units.borrow().clone() }
+    pub fn set_scope_units(&self, value: i32) { *self.0.properties.scope_units.borrow_mut() = value; }
     pub fn get_show_monitor_scope(&self) -> bool { self.0.properties.show_monitor_scope.borrow().clone() }
     pub fn set_show_monitor_scope(&self, value: bool) { *self.0.properties.show_monitor_scope.borrow_mut() = value; }
     pub fn get_source_frame(&self) -> Image { self.0.properties.source_frame.borrow().clone() }
@@ -795,8 +788,6 @@ impl PrismStudio {
     pub fn set_text_query(&self, value: SharedString) { *self.0.properties.text_query.borrow_mut() = value; }
     pub fn get_text_replace(&self) -> SharedString { self.0.properties.text_replace.borrow().clone() }
     pub fn set_text_replace(&self, value: SharedString) { *self.0.properties.text_replace.borrow_mut() = value; }
-    pub fn get_program_rgb_parade(&self) -> ModelRc<LumaScopeColumn> { self.0.properties.program_rgb_parade.borrow().clone() }
-    pub fn set_program_rgb_parade(&self, value: ModelRc<LumaScopeColumn>) { *self.0.properties.program_rgb_parade.borrow_mut() = value; }
     pub fn get_custom_workspaces(&self) -> ModelRc<SharedString> { self.0.properties.custom_workspaces.borrow().clone() }
     pub fn set_custom_workspaces(&self, value: ModelRc<SharedString>) { *self.0.properties.custom_workspaces.borrow_mut() = value; }
     pub fn get_workspace_save_open(&self) -> bool { self.0.properties.workspace_save_open.borrow().clone() }
