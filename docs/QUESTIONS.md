@@ -2745,3 +2745,36 @@ Resolved 2026-12-16:
   stopped, letting go sets the static gain as one edit.
 - **Not yet.** There is no keyframe lane for editing written points on the
   timeline, and scripts cannot record passes.
+
+## Track input recording
+
+Resolved 2026-12-16:
+
+- **Arm, then Record.** Each audio strip in the Mixer has a record-arm
+  button. Arming is view state, like a selection, so it is not saved with
+  the project. The mix strip's Record button starts a take from the
+  playhead and plays the sequence. Recording carries on past the sequence
+  end and does not loop. Pressing Record again (now Stop) or any other
+  stop ends the take.
+- **One input, many tracks.** A take captures the system's default input
+  in stereo: a mono microphone is copied to both channels, and only the
+  first two channels of a larger interface are kept. It records at 48 kHz
+  when the device offers it and at the device's own rate otherwise; the mix
+  converts it like any other source. Every armed, unlocked track gets the
+  same take.
+- **Originals beside the project.** Takes are source media, not cache, so
+  they go in a "<project> Recorded Audio" folder next to the project file
+  as "Take 001.wav", "Take 002.wav" and so on. They are 32-bit float WAV so
+  no captured sample is rounded. Recording needs a saved project.
+- **One edit per take.** Stop imports the file and overwrites it onto the
+  armed tracks from where recording began, so earlier material there is
+  replaced and nothing ripples. Import and placement are one undoable
+  "Record Audio" edit. Undo removes the clips and the media entry but keeps
+  the file. An empty take is deleted. Frames lost because the computer
+  fell behind are counted and reported.
+- **No new dependency.** Capture uses the `cpal` library playback already
+  uses, and the WAV writer is a small piece of Prism. Tests and
+  `PRISM_AUDIO_INPUT=simulated` use a simulated tone input.
+- **Not yet.** There is no input monitoring, latency compensation,
+  per-track input choice, punch-in between marks, or recording from
+  scripts.

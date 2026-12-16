@@ -89,8 +89,8 @@ impl Studio {
         {
             self.mixer_action(row, "pan-step", "0.1");
         }
-        // Mute, solo, centre.
-        let left = (inner.width() - 76.0) / 2.0;
+        // Mute, solo, centre, record arm.
+        let left = (inner.width() - 82.0) / 2.0;
         let mute_hint = if track.muted {
             "Unmute track"
         } else {
@@ -104,7 +104,7 @@ impl Studio {
         if Action::new("M")
             .hint(mute_hint)
             .active(track.muted)
-            .show_at(ui, &self.icons, at(left, 26.0, 24.0, 22.0))
+            .show_at(ui, &self.icons, at(left, 26.0, 19.0, 22.0))
             .clicked()
         {
             self.mixer_action(row, "mute", "");
@@ -112,17 +112,32 @@ impl Studio {
         if Action::new("S")
             .hint(solo_hint)
             .active(track.solo)
-            .show_at(ui, &self.icons, at(left + 26.0, 26.0, 24.0, 22.0))
+            .show_at(ui, &self.icons, at(left + 21.0, 26.0, 19.0, 22.0))
             .clicked()
         {
             self.mixer_action(row, "solo", "");
         }
         if Action::new("C")
             .hint("Pan to centre")
-            .show_at(ui, &self.icons, at(left + 52.0, 26.0, 24.0, 22.0))
+            .show_at(ui, &self.icons, at(left + 42.0, 26.0, 19.0, 22.0))
             .clicked()
         {
             self.mixer_action(row, "pan", "C");
+        }
+        let arm = Action::new("●")
+            .hint(if track.armed {
+                "Disarm: Record leaves this track alone"
+            } else {
+                "Arm for recording: Record captures the input onto this track"
+            })
+            .active(track.armed)
+            .show_at(ui, &self.icons, at(left + 63.0, 26.0, 19.0, 22.0));
+        #[cfg(test)]
+        if row == 0 {
+            self.probe.borrow_mut().mixer_arm = Some(arm.rect);
+        }
+        if arm.clicked() {
+            self.mixer_action(row, "arm", "");
         }
         self.submix_route(ui, at(0.0, 52.0, inner.width(), 22.0), row, track);
         self.insert_slots(ui, at(0.0, 78.0, inner.width(), 22.0), row, track);
@@ -330,9 +345,45 @@ impl Studio {
         });
     }
 
+    /// Record: captures the input onto the armed tracks while the sequence
+    /// plays; while recording it reads Stop over the take's length.
+    fn record_button(&self, ui: &mut Ui, inner: Rect) {
+        let status = self.ui.get_input_recording();
+        let recording = !status.is_empty();
+        let record = Action::new(if recording { "■ Stop" } else { "● Record" })
+            .hint(if recording {
+                "Stop recording and add the take to the armed tracks"
+            } else {
+                "Record the input onto the armed tracks from the playhead"
+            })
+            .active(recording)
+            .show_at(
+                ui,
+                &self.icons,
+                Rect::from_min_size(inner.min, vec2(inner.width(), 22.0)),
+            );
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().mixer_record = Some(record.rect);
+        }
+        if record.clicked() {
+            self.mixer_action(-1, "record", "");
+        }
+        if recording {
+            ui.painter().text(
+                pos2(inner.center().x, inner.top() + 36.0),
+                Align2::CENTER_CENTER,
+                status.as_str(),
+                theme::font(11.0),
+                theme::ERROR,
+            );
+        }
+    }
+
     fn mix_strip(&self, ui: &mut Ui, rect: Rect) {
         ui.painter().rect_filled(rect, 2.0, theme::RAISED);
         let inner = rect.shrink(5.0);
+        self.record_button(ui, inner);
         let meter = (
             self.ui.get_master_level(),
             self.ui.get_master_hold(),

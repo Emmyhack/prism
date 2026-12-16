@@ -9,9 +9,11 @@
 mod automation_pass;
 mod automation_record;
 pub(super) mod history;
+mod input_record;
 mod inserts;
 
 pub(super) use automation_record::Recording;
+pub(super) use input_record::InputRecording;
 
 use super::preview::{parse_timing, timing_text};
 use super::runtime::NativeExportRuntime;
@@ -417,6 +419,7 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                     .into(),
                 automation_mode: automation_mode.into(),
                 has_automation: !project.track_gain_keyframes(track.id).is_empty(),
+                armed: ui.record_armed().contains(&track.id),
                 inserts: project.track_audio_effects(track.id).to_vec(),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
@@ -597,6 +600,40 @@ impl NativeExportRuntime {
         )
     }
 
+    /// Mixer actions that are not a single command: fader rides, record
+    /// arm and Record, and new submixes. `None` leaves the action to
+    /// [`Self::mixer_action`].
+    fn mixer_special_action(
+        &self,
+        ui: &PrismStudio,
+        row: i32,
+        action: &str,
+        value: &str,
+    ) -> Option<Result<(), String>> {
+        let fader = matches!(action, "touch" | "gain-live" | "release");
+        if row >= 0 && (fader || matches!(action, "gain" | "gain-step")) && self.playing.get() {
+            match self.drive_automation(row, action, value) {
+                Ok(true) => return Some(Ok(())),
+                Ok(false) => {}
+                Err(error) => return Some(Err(error)),
+            }
+        }
+        if fader {
+            // Without a recording pass, only the let-go gain is an edit.
+            return Some(if action == "release" && !value.is_empty() {
+                self.mixer_action(ui, row, "gain", value)
+            } else {
+                Ok(())
+            });
+        }
+        match (row, action) {
+            (-1, "record") => Some(self.toggle_input_recording(ui)),
+            (_, "arm") => Some(self.toggle_record_arm(ui, row)),
+            (_, "submix-create") => Some(self.create_submix_for_track(ui, row)),
+            _ => None,
+        }
+    }
+
     /// Applies a Mixer edit: `row` indexes the mixer strips, -1 is master.
     pub(super) fn mixer_action(
         &self,
@@ -605,24 +642,8 @@ impl NativeExportRuntime {
         action: &str,
         value: &str,
     ) -> Result<(), String> {
-        let fader = matches!(action, "touch" | "gain-live" | "release");
-        if row >= 0
-            && (fader || matches!(action, "gain" | "gain-step"))
-            && self.playing.get()
-            && self.drive_automation(row, action, value)?
-        {
-            return Ok(());
-        }
-        if fader {
-            // Without a recording pass, only the let-go gain is an edit.
-            return if action == "release" && !value.is_empty() {
-                self.mixer_action(ui, row, "gain", value)
-            } else {
-                Ok(())
-            };
-        }
-        if action == "submix-create" {
-            return self.create_submix_for_track(ui, row);
+        if let Some(result) = self.mixer_special_action(ui, row, action, value) {
+            return result;
         }
         let (command, label) = {
             let project = self.project.borrow();

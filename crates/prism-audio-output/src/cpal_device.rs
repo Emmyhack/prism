@@ -22,6 +22,12 @@ pub enum DeviceError {
     /// The device offers no 48 kHz stereo configuration Prism can feed.
     #[error("the audio output device does not support 48 kHz stereo output")]
     UnsupportedConfig,
+    /// No default input device exists.
+    #[error("no audio input device is available")]
+    NoInputDevice,
+    /// The input device offers no sample format Prism can record.
+    #[error("the audio input device does not offer a format Prism can record")]
+    UnsupportedInput,
     /// The audio backend refused the request.
     #[error("audio output failed: {0}")]
     Backend(String),

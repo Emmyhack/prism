@@ -44,6 +44,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) audio_sources: RefCell<super::mix_playback::SourceTable>,
     pub(super) meter_holds: RefCell<super::mixer::MeterHolds>,
     pub(super) automation: RefCell<super::mixer::Recording>,
+    pub(super) input_recording: RefCell<Option<super::mixer::InputRecording>>,
     pub(super) source_position: Cell<RationalTime>,
     pub(super) source_before_gang: Cell<Option<(RationalTime, RationalTime)>>,
     pub(super) source_duration: Cell<RationalTime>,
@@ -156,6 +157,7 @@ impl NativeExportRuntime {
             audio_sources: RefCell::new(super::mix_playback::SourceTable::default()),
             meter_holds: RefCell::new(super::mixer::MeterHolds::default()),
             automation: RefCell::new(super::mixer::Recording::default()),
+            input_recording: RefCell::new(None),
             source_position: Cell::new(RationalTime::ZERO),
             source_before_gang: Cell::new(None),
             source_duration: Cell::new(RationalTime::ZERO),
@@ -1393,6 +1395,7 @@ impl NativeExportRuntime {
         self.playing.set(false);
         self.playback_started.set(None);
         self.finish_automation_passes(ui);
+        self.finish_input_recording(ui);
         self.stop_audio_preview();
         ui.set_playing(false);
         ui.set_playback_buffering(false);

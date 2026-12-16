@@ -12,7 +12,7 @@ use std::rc::Rc;
 pub(super) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 /// Test coordinates are measured from below the menu bar.
-const MENU: f32 = super::MENU_BAR;
+pub(super) const MENU: f32 = super::MENU_BAR;
 
 pub(super) fn studio() -> TestResult<Studio> {
     let ui = PrismStudio::new()?;
@@ -554,6 +554,7 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     );
 
     super::mixer_fader::tests::drag_a_fader(&mut screen, &studio, &actions)?;
+    super::mixer_record_tests::arm_and_record(&mut screen, &studio, &actions)?;
     insert_list(&mut screen, &studio, &actions)?;
 
     studio.ui.set_inspector_tab("Scopes".into());
