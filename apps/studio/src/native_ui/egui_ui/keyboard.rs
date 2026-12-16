@@ -88,7 +88,9 @@ impl Studio {
         if self.ui.get_palette_open() || typing {
             return false;
         }
-        if self.ui.get_active_workspace().as_str() == "EDIT"
+        // Colour mode has the monitor and timeline too, so it keeps their keys.
+        let editing = matches!(self.ui.get_active_workspace().as_str(), "EDIT" | "COLOUR");
+        if editing
             && self.ui.invoke_edit_shortcut(
                 key_name(key).into(),
                 primary,
@@ -109,7 +111,7 @@ impl Studio {
             Key::N => "project.new",
             Key::O => "project.open",
             Key::I => "project.import_media",
-            Key::K if self.ui.get_active_workspace().as_str() == "EDIT" => "timeline.add_edit",
+            Key::K if editing => "timeline.add_edit",
             _ => return false,
         };
         self.ui.invoke_command_invoked(command.into());

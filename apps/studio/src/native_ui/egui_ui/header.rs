@@ -61,14 +61,19 @@ impl Studio {
         self.header_tools(ui, rect);
     }
 
-    /// The Import, Edit and Export tabs, underlined when current.
+    /// The Import, Edit, Colour and Export tabs, underlined when current.
     fn mode_tabs(&self, ui: &mut Ui, painter: &egui::Painter, rect: Rect) {
         let at =
             |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(rect.min + vec2(x, y), vec2(w, h));
         let workspace = self.ui.get_active_workspace();
-        for (index, (id, label)) in [("IMPORT", "Import"), ("EDIT", "Edit"), ("EXPORT", "Export")]
-            .into_iter()
-            .enumerate()
+        for (index, (id, label)) in [
+            ("IMPORT", "Import"),
+            ("EDIT", "Edit"),
+            ("COLOUR", "Colour"),
+            ("EXPORT", "Export"),
+        ]
+        .into_iter()
+        .enumerate()
         {
             #[allow(clippy::cast_precision_loss)]
             let tab = at(80.0 + index as f32 * 64.0, 0.0, 60.0, HEIGHT);

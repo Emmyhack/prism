@@ -2829,3 +2829,26 @@ Resolved 2026-12-16:
 - **Not yet.** The scopes measure the 8-bit decoded preview, so 10-bit
   sources are rounded. There is no gamut warning, no false colour and no
   YUV (limited-range) parade.
+
+## Colour mode
+
+Resolved 2026-12-16:
+
+- **A mode, not a preset.** Colour mode is a header tab beside Edit with
+  its own screen: Clip Grid, Colour Monitor, Colour controls and the
+  timeline. The Colour workspace preset in Edit stays for editors who
+  grade in the editing layout.
+- **Clip Grid.** Every video clip of the sequence, in time order then by
+  track, with the source thumbnail, its track and how many enabled colour
+  effects it has. A click selects the clip and moves to its middle frame,
+  so the monitor and scopes show it. Thumbnails are of the source, not the
+  graded picture, because Prism renders graded frames only at the playhead.
+- **Comparison.** Single, Side by Side and Split, all against the held
+  reference frame. Split draws the reference over the left of the picture
+  up to a divider that drags. Choosing a comparison holds the current frame
+  when none is held.
+- **Scope HUDs.** Waveform, Parade, Vectorscope and Histogram can each be
+  shown over the picture, together or alone. They use the Scopes panel's
+  signal and units and its cached measurement, so they add no extra work.
+- **Not yet.** Comparing against another clip's graded frame, copying a
+  grade between grid cards, and grade versions are open.

@@ -68,6 +68,7 @@ struct Properties {
     program_scope_mode: RefCell<i32>,
     scope_signal: RefCell<i32>,
     scope_units: RefCell<i32>,
+    colour_huds: RefCell<i32>,
     show_monitor_scope: RefCell<bool>,
     source_frame: RefCell<Image>,
     has_source_frame: RefCell<bool>,
@@ -413,6 +414,7 @@ impl PrismStudio {
                 program_scope_mode: RefCell::new(0),
                 scope_signal: RefCell::new(0),
                 scope_units: RefCell::new(0),
+                colour_huds: RefCell::new(5),
                 show_monitor_scope: RefCell::new(false),
                 source_frame: RefCell::new(Default::default()),
                 has_source_frame: RefCell::new(false),
@@ -756,6 +758,8 @@ impl PrismStudio {
     pub fn set_scope_signal(&self, value: i32) { *self.0.properties.scope_signal.borrow_mut() = value; }
     pub fn get_scope_units(&self) -> i32 { self.0.properties.scope_units.borrow().clone() }
     pub fn set_scope_units(&self, value: i32) { *self.0.properties.scope_units.borrow_mut() = value; }
+    pub fn get_colour_huds(&self) -> i32 { self.0.properties.colour_huds.borrow().clone() }
+    pub fn set_colour_huds(&self, value: i32) { *self.0.properties.colour_huds.borrow_mut() = value; }
     pub fn get_show_monitor_scope(&self) -> bool { self.0.properties.show_monitor_scope.borrow().clone() }
     pub fn set_show_monitor_scope(&self, value: bool) { *self.0.properties.show_monitor_scope.borrow_mut() = value; }
     pub fn get_source_frame(&self) -> Image { self.0.properties.source_frame.borrow().clone() }

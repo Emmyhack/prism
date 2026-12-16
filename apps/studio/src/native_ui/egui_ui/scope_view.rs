@@ -19,7 +19,7 @@ const NITS_LIMIT: f32 = 1000.0;
 const REFERENCE_WHITE: f32 = 203.0;
 const TRACE: Color32 = Color32::from_rgb(0x9a, 0xc8, 0xb5);
 const GRID: Color32 = Color32::from_rgba_premultiplied(0x50, 0x52, 0x5c, 0x90);
-const BACKGROUND: Color32 = Color32::from_rgb(0x10, 0x13, 0x19);
+pub(super) const BACKGROUND: Color32 = Color32::from_rgb(0x10, 0x13, 0x19);
 
 /// The signal for the `scope_signal` property: 0 Rec.709, 1 PQ, 2 HLG.
 pub(super) const fn signal(index: i32) -> ScopeSignal {
@@ -254,7 +254,8 @@ fn group(value: u64) -> String {
 }
 
 /// Draws the scope: 0 histogram, 1 waveform, 2 vectorscope, 3 RGB parade.
-/// `labels` writes the graticule values, for plots with room for them.
+/// `labels` writes the graticule values, for plots with room for them;
+/// `background` fills the plot first (transparent for a HUD).
 pub(super) fn draw(
     painter: &Painter,
     rect: Rect,
@@ -262,8 +263,9 @@ pub(super) fn draw(
     measured: &Measured,
     units: i32,
     labels: bool,
+    background: Color32,
 ) {
-    painter.rect_filled(rect, 0.0, BACKGROUND);
+    painter.rect_filled(rect, 0.0, background);
     let painter = painter.with_clip_rect(rect);
     let lines = levels(measured.frame.signal, units);
     match mode {

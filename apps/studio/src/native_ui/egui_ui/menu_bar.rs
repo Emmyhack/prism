@@ -571,6 +571,7 @@ impl Studio {
             ("Home", "HOME"),
             ("Import", "IMPORT"),
             ("Edit", "EDIT"),
+            ("Colour Mode", "COLOUR"),
             ("Export", "EXPORT"),
         ] {
             entries.push(check(
