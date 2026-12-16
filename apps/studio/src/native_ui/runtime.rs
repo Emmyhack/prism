@@ -105,6 +105,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) loudness_job: RefCell<Option<super::loudness_ui::LoudnessJob>>,
     pub(super) match_job: RefCell<Option<super::sound_ui::match_loudness::MatchJob>>,
     pub(super) hum_job: RefCell<Option<super::sound_ui::find_hum::HumJob>>,
+    pub(super) tag_job: RefCell<Option<super::sound_ui::auto_tag::TagJob>>,
     pub(super) speech_model: RefCell<Option<PathBuf>>,
     pub(super) speech_model_store: RefCell<Option<PathBuf>>,
     /// Transcribe's language: a whisper code, or `auto`.
@@ -213,6 +214,7 @@ impl NativeExportRuntime {
             loudness_job: RefCell::new(None),
             match_job: RefCell::new(None),
             hum_job: RefCell::new(None),
+            tag_job: RefCell::new(None),
             speech_model: RefCell::new(outside_tests(None, || {
                 super::transcription_ui::saved_model(
                     super::transcription_ui::default_model_store().as_deref(),

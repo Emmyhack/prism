@@ -174,6 +174,7 @@ struct Properties {
     own_presets: RefCell<Vec<crate::saved_presets::SavedPreset>>,
     sound_match_text: RefCell<SharedString>,
     sound_hum_text: RefCell<SharedString>,
+    sound_tag_text: RefCell<SharedString>,
     caption_background: Cell<bool>,
     caption_alignment: Cell<u8>,
     timeline_zoom: RefCell<f32>,
@@ -515,6 +516,7 @@ impl PrismStudio {
                 own_presets: RefCell::new(Vec::new()),
                 sound_match_text: RefCell::new(Default::default()),
                 sound_hum_text: RefCell::new(Default::default()),
+                sound_tag_text: RefCell::new(Default::default()),
                 caption_background: Cell::new(true),
                 caption_alignment: Cell::new(1),
                 timeline_zoom: RefCell::new(1.0_f32),
@@ -995,6 +997,8 @@ impl PrismStudio {
     pub(super) fn set_sound_match_text(&self, value: SharedString) { *self.0.properties.sound_match_text.borrow_mut() = value; }
     pub(super) fn sound_hum_text(&self) -> SharedString { self.0.properties.sound_hum_text.borrow().clone() }
     pub(super) fn set_sound_hum_text(&self, value: SharedString) { *self.0.properties.sound_hum_text.borrow_mut() = value; }
+    pub(super) fn sound_tag_text(&self) -> SharedString { self.0.properties.sound_tag_text.borrow().clone() }
+    pub(super) fn set_sound_tag_text(&self, value: SharedString) { *self.0.properties.sound_tag_text.borrow_mut() = value; }
     pub(super) fn set_export_loudness_custom(&self, value: prism_export::LoudnessTarget) { self.0.properties.export_loudness_custom.set(value); }
     pub(super) fn show_program_captions(&self) -> bool { self.0.properties.show_program_captions.get() }
     pub(super) fn set_show_program_captions(&self, value: bool) { self.0.properties.show_program_captions.set(value); }

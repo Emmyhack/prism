@@ -999,6 +999,7 @@ impl NativeExportRuntime {
         self.poll_loudness(ui);
         self.poll_match(ui);
         self.poll_hum(ui);
+        self.poll_auto_tag(ui);
         self.poll_trim_mode(ui);
         if self.playing.get() {
             if let Some(started) = self.playback_started.get() {

@@ -2625,3 +2625,31 @@ Resolved 2026-12-15:
 - **Checked against real decodes.** A noise picture tilted by FFmpeg's
   perspective filter is followed to within 1% of the picture across 30
   frames, and a rendered tilting surface to within 1.5 pixels.
+
+## Automatic audio types
+
+Resolved 2026-12-16:
+
+- **Auto Tag in the Sound panel.** Beside the Audio Type buttons, Auto Tag
+  listens to every selected, unlocked audio clip and sets its type to
+  Dialogue, Music, SFX or Ambience, as one undoable "Auto Tag Audio" step.
+  The panel then says what it found ("Tagged 3 clips: 2 Dialogue, 1
+  Music"). A clip already of that type is left as it is; a silent clip, or
+  one under half a second, is left untyped. The button turns into Cancel
+  while it listens, and results for clips edited meanwhile are dropped.
+- **Heard on this machine, without a model.** Like Find Hum, the clip's
+  source is decoded as the mix hears it, before its own effects, for up to
+  30 seconds. Prism measures each 20 ms frame's level and pitch and asks
+  how they behave: speech dips in level a couple of times a second with a
+  gliding pitch; music holds its notes, or repeats on a beat; ambience is a
+  steady, unpitched bed; what is left (bursts, hits, whooshes, mostly
+  silence) is sound effects. No new library and no download; nothing
+  leaves the computer.
+- **A guess, easily corrected.** The type only chooses which controls the
+  Sound panel offers and the Match Loudness target, so a wrong guess costs
+  a click: choose the right type, or undo. Speech over loud music, singing
+  and sparse percussion are the likeliest to be heard wrongly.
+- **Checked on real audio.** Three system text-to-speech voices are heard
+  as dialogue; a tune, a chord progression and a drum loop as music; brown
+  and pink noise beds as ambience; door slams and a whoosh as effects. The
+  check decodes them through FFmpeg as the app does.

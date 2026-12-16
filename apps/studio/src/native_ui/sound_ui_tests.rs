@@ -464,3 +464,66 @@ pub(in crate::native_ui) fn find_hum(
     ui.set_sound_hum_text("".into());
     Ok(())
 }
+
+/// Auto Tag types the clip by what it was heard to hold as one undoable
+/// step, changes nothing when it is already that type, reports silence and
+/// refuses stale results.
+pub(in crate::native_ui) fn auto_tag(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    clip_id: ClipId,
+) -> TestResult {
+    use super::auto_tag::TagJob;
+    use prism_audio::AudioKind;
+    let (sequence, clip) = clip_ref(runtime, clip_id)?;
+    let kind = || {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.clip_audio_type(clip_id))
+    };
+    let finish = |heard: Option<AudioKind>| -> TestResult {
+        let job = {
+            let project = runtime.project.borrow();
+            let project = project.as_ref().ok_or("no project")?;
+            TagJob::finished(Ok(vec![(clip, heard)]), project, sequence)
+        };
+        *runtime.tag_job.borrow_mut() = Some(job);
+        runtime.poll_auto_tag(ui);
+        assert!(runtime.tag_job.borrow().is_none());
+        Ok(())
+    };
+    let (start, depth) = (kind(), runtime.undo.borrow().len());
+    finish(Some(AudioKind::Effects))?;
+    assert_eq!(ui.sound_tag_text().as_str(), "Tagged 1 clip: 1 SFX");
+    assert_eq!(kind(), Some(AudioClipType::Sfx));
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    // Heard the same again, nothing changes and nothing is added to undo.
+    finish(Some(AudioKind::Effects))?;
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    finish(None)?;
+    assert_eq!(
+        ui.sound_tag_text().as_str(),
+        "Nothing to tag; 1 clip was too short or silent"
+    );
+    assert_eq!(kind(), Some(AudioClipType::Sfx));
+    // A result for an older revision is not applied.
+    let stale = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("no project")?;
+        TagJob::finished(Ok(vec![(clip, Some(AudioKind::Music))]), project, sequence)
+    };
+    runtime.apply_history(ui, false)?;
+    assert_eq!(kind(), start);
+    *runtime.tag_job.borrow_mut() = Some(stale);
+    runtime.poll_auto_tag(ui);
+    assert_eq!(
+        ui.sound_tag_text().as_str(),
+        "The clips changed; auto tag again"
+    );
+    assert_eq!(kind(), start);
+    runtime.redo.borrow_mut().clear();
+    ui.set_sound_tag_text("".into());
+    Ok(())
+}

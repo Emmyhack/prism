@@ -5,6 +5,7 @@
 //! has none, through one Amount from 0 to 10. Every change is one undoable
 //! step and shows in Effect Controls.
 
+pub(super) mod auto_tag;
 pub(super) mod find_hum;
 pub(super) mod match_loudness;
 
@@ -206,6 +207,9 @@ impl NativeExportRuntime {
         let rest = command
             .strip_prefix("sound.")
             .ok_or("Unknown sound action")?;
+        if rest == "auto_tag" {
+            return self.auto_tag_command(ui);
+        }
         if rest == "find_hum" {
             return self.find_hum_command(ui);
         }

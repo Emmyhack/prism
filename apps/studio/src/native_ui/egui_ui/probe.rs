@@ -85,6 +85,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The Sound panel's Find Hum button.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(super) sound_hum: Option<Rect>,
+    /// The Sound panel's Auto Tag button.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) sound_auto_tag: Option<Rect>,
     #[cfg(test)]
     pub(super) text_mark_range: Option<Rect>,
     #[cfg(test)]
