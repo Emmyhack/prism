@@ -409,6 +409,10 @@ class ProtocolTests(unittest.TestCase):
             AudioEffect("reverb", {"size": 0.8}).as_dict(),
             {"type": "reverb", "enabled": True, "size": 0.8, "damping": 0.5, "mix": 20.0},
         )
+        self.assertEqual(
+            AudioEffect("enhanceSpeech").as_dict(),
+            {"type": "enhanceSpeech", "enabled": True, "amount": 70.0},
+        )
         for bad in (
             AudioEffect("chorus"),
             AudioEffect("highPass"),

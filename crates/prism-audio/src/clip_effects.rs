@@ -3,7 +3,8 @@
 //! a stereo-linked compressor, noise reduction ([`super::denoise`]),
 //! hum removal (notches at mains frequency and its harmonics) and a
 //! de-esser (a high shelf that turns down while the high band is loud) and
-//! a room reverb ([`super::reverb`]), applied to a clip's source samples before its
+//! a room reverb ([`super::reverb`]) and Enhance Speech
+//! ([`super::enhance`]), applied to a clip's source samples before its
 //! gain and fades.
 //!
 //! The mix must stay pure: a sample depends only on its timeline position,
@@ -15,6 +16,7 @@
 //! pre-roll only once per segment.
 
 use super::denoise::Denoiser;
+use super::enhance::Enhancer;
 use super::mix::{GainPoint, MIX_SAMPLE_RATE, MixClip, MixSource, gain_at};
 use super::reverb::Reverb;
 use std::collections::HashMap;
@@ -99,6 +101,12 @@ pub enum ClipEffect {
         /// How much of the room is heard, 0 to 100 %.
         mix: f32,
     },
+    /// Less noise, room and rumble, and speech tone and levelling, all set
+    /// by one amount.
+    EnhanceSpeech {
+        /// How much is done, 0 to 100 %.
+        amount: f32,
+    },
 }
 
 /// Most hum notches; `ranges` in the project caps Harmonics at the same.
@@ -153,6 +161,7 @@ impl ClipEffect {
                 reduction_db,
             } => [frequency_hz, threshold_db, reduction_db],
             Self::Reverb { size, damping, mix } => [size, damping, mix],
+            Self::EnhanceSpeech { amount } => [amount, 0.0, 0.0],
         }
     }
 }
@@ -280,6 +289,7 @@ enum Stage {
     Denoise(Denoiser),
     DeEsser(DeEsser),
     Reverb(Box<Reverb>),
+    Enhance(Box<Enhancer>),
 }
 
 const ATTACK: f32 = 0.010;
@@ -406,6 +416,7 @@ impl Stage {
             }
             ClipEffect::DeEsser { .. } => Self::DeEsser(DeEsser::new(effect.values())),
             ClipEffect::Reverb { .. } => Self::Reverb(Box::new(Reverb::new(effect.values()))),
+            ClipEffect::EnhanceSpeech { amount } => Self::Enhance(Box::new(Enhancer::new(amount))),
         }
     }
 
@@ -445,6 +456,9 @@ impl Stage {
             }
             (Self::DeEsser(de_esser), ClipEffect::DeEsser { .. }, values) => de_esser.set(values),
             (Self::Reverb(reverb), ClipEffect::Reverb { .. }, values) => reverb.set(values),
+            (Self::Enhance(enhancer), ClipEffect::EnhanceSpeech { .. }, [amount, _, _]) => {
+                enhancer.set(amount);
+            }
             _ => {}
         }
     }
@@ -481,6 +495,7 @@ impl Stage {
             Self::Denoise(denoiser) => denoiser.process(frame),
             Self::DeEsser(de_esser) => de_esser.process(frame),
             Self::Reverb(reverb) => reverb.process(frame),
+            Self::Enhance(enhancer) => enhancer.process(frame),
         }
     }
 }

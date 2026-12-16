@@ -2653,3 +2653,35 @@ Resolved 2026-12-16:
   as dialogue; a tune, a chord progression and a drum loop as music; brown
   and pink noise beds as ambience; door slams and a whoosh as effects. The
   check decodes them through FFmpeg as the app does.
+
+## Enhance Speech
+
+Resolved 2026-12-16:
+
+- **One control for a better-sounding voice.** Enhance Speech is an audio
+  effect with one Amount (0 to 100 %, default 70) and the first control the
+  Sound panel offers for Dialogue (its Amount slider runs 0 to 10, as the
+  others do). It is also in the Effects browser, Effect Controls, where the
+  Amount keyframes, and scripting (`enhanceSpeech`).
+- **Signal processing, not a trained model.** Prism makes no network calls
+  and adds no model or library, so Enhance Speech chains steps Prism already
+  trusts and adds one: a high-pass for rumble (20 Hz at 0 to 80 Hz at
+  100 %), Noise Reduction (up to 24 dB), a reverb reducer, a speech tone
+  (less mud at 250 Hz, presence at 3 kHz, air above 9 kHz) and up to 3 dB
+  of makeup so the voice keeps its level. The Amount scales every step, and
+  0 leaves the sound as it was.
+- **How the room is turned down.** In the noise reducer's seven bands, the
+  room's tail is estimated as the band's power 50 ms earlier less the 3 dB
+  a one-second room loses in that time (the late-reverberation model of
+  Lebart and others). The band is cut by the share of its power that is
+  tail, up to 15 dB, so the ring after each word falls away while the
+  onsets of words, far above their tail, pass. Its state is 50 ms of
+  history, so the effect restarts cleanly with the rest of the clip's chain.
+- **No levelling inside.** A compressor after these steps would lift the
+  noise and the tail they lowered; Even Out Levels, after it in the stack,
+  does that job.
+- **What it cannot do.** It turns down what lies between and after words;
+  it cannot rebuild a voice that noise or echo has buried, as the trained
+  model in other editors does. On a real decode of a text-to-speech voice
+  in a 0.7 s room under pink noise, the silences between words fall about
+  17 dB further below the voice, and the voice stays within 2 dB.
