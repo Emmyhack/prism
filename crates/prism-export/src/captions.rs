@@ -4,12 +4,20 @@
 
 use super::ExportError;
 use prism_core::TitleId;
-use prism_project::{Caption, RgbaColor, Title, TitleAlignment, TitleFontWeight, write_srt};
-use prism_render::{CpuFrame, render_titles};
+pub use prism_project::CaptionStyle;
+use prism_project::{
+    Caption, CaptionPlacement, Title, TitleAlignment, TitleFontWeight, TitleShadow, TitleStroke,
+    TitleStyle, write_srt,
+};
+use prism_render::{
+    CpuFrame, TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, render_styled_titles,
+    title_text_height,
+};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-/// Relative caption text size in preview and burn-in.
+/// The three sizes Studio offered before caption styles; still read from
+/// older view preferences.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[repr(u8)]
 pub enum CaptionSize {
@@ -22,29 +30,39 @@ pub enum CaptionSize {
     Large = 2,
 }
 
-/// Formatting shared by Program preview and burned-in captions.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CaptionStyle {
-    /// Relative text size.
-    pub size: CaptionSize,
-    /// Draw the translucent black background behind the text.
-    pub background: bool,
-    /// Horizontal placement within the title-safe area.
-    pub alignment: TitleAlignment,
-}
-
-impl Default for CaptionStyle {
-    fn default() -> Self {
-        Self {
-            size: CaptionSize::Standard,
-            background: true,
-            alignment: TitleAlignment::Center,
+impl CaptionSize {
+    /// The text height as a share of the frame height.
+    #[must_use]
+    pub const fn share(self) -> f32 {
+        match self {
+            Self::Small => 0.04,
+            Self::Standard => 0.05,
+            Self::Large => 0.07,
         }
     }
 }
 
+/// The style the older size, box and alignment settings describe.
+#[must_use]
+pub fn legacy_caption_style(
+    size: CaptionSize,
+    background: bool,
+    alignment: TitleAlignment,
+) -> CaptionStyle {
+    CaptionStyle {
+        size: size.share(),
+        background: if background {
+            CaptionStyle::STANDARD.background
+        } else {
+            None
+        },
+        alignment,
+        ..CaptionStyle::STANDARD
+    }
+}
+
 /// How an export carries the sequence's captions.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CaptionExport {
     /// Draw captions into the picture.
     pub burn_in: bool,
@@ -89,65 +107,89 @@ pub(super) fn write_sidecar(captions: &[Caption], output: &Path) -> Result<PathB
     Ok(path)
 }
 
-/// The title a caption is drawn as: white bold text on a translucent black
-/// box, centred at the bottom of the title-safe area, sized to the frame,
-/// shown for the caption's own time window. Export burns captions in with it
-/// and Studio's Program preview draws them with it, so both match.
+/// The title a caption is drawn as in the standard style.
 #[must_use]
 pub fn caption_title(caption: &Caption, frame_height: usize) -> Title {
-    caption_title_with_size(caption, frame_height, CaptionSize::Standard)
+    caption_overlay(caption, frame_height, CaptionStyle::STANDARD).0
 }
 
-/// Builds the shared caption overlay at the chosen relative text size.
-#[must_use]
-pub fn caption_title_with_size(caption: &Caption, frame_height: usize, size: CaptionSize) -> Title {
-    caption_title_with_style(
-        caption,
-        frame_height,
-        CaptionStyle {
-            size,
-            ..CaptionStyle::default()
-        },
-    )
-}
+/// How far a caption's shadow falls and how soft it is, in ems.
+const SHADOW_DISTANCE_EM: f32 = 0.08;
+const SHADOW_SOFTNESS_EM: f32 = 0.06;
 
-/// Builds the shared caption overlay using the requested style.
+/// The title and title style a caption is drawn with: text sized to the
+/// frame, placed in the title-safe area, shown for the caption's own time
+/// window. Export burns captions in with it and Studio's Program preview
+/// draws them with it, so both match.
 #[must_use]
-pub fn caption_title_with_style(
+pub fn caption_overlay(
     caption: &Caption,
     frame_height: usize,
     style: CaptionStyle,
-) -> Title {
-    let share = match style.size {
-        CaptionSize::Small => 0.04,
-        CaptionSize::Standard => 0.05,
-        CaptionSize::Large => 0.07,
-    };
+) -> (Title, TitleStyle) {
     #[allow(clippy::cast_precision_loss)]
     let height = frame_height as f32;
-    Title {
+    let font_size = (height * style.size).max(12.0);
+    let title = Title {
         id: TitleId::new(),
         text: caption.text.clone(),
         font_family: "Inter".to_owned(),
-        font_size: (height * share).max(12.0),
-        font_weight: TitleFontWeight::Bold,
-        alignment: style.alignment,
-        fill: RgbaColor {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0,
-            alpha: 1.0,
+        font_size,
+        font_weight: if style.bold {
+            TitleFontWeight::Bold
+        } else {
+            TitleFontWeight::Regular
         },
-        stroke: None,
-        background: style.background.then_some(RgbaColor {
-            red: 0.0,
-            green: 0.0,
-            blue: 0.0,
-            alpha: 0.6,
+        alignment: style.alignment,
+        fill: style.fill,
+        stroke: style.outline.map(|outline| TitleStroke {
+            color: outline.color,
+            width: outline.width * font_size,
         }),
+        background: style.background,
         start: caption.start,
         duration: caption.duration,
+    };
+    let mut title_style = TitleStyle {
+        italic: style.italic,
+        all_caps: style.all_caps,
+        shadow: style.shadow.map(|color| TitleShadow {
+            color,
+            distance: (SHADOW_DISTANCE_EM * font_size).min(200.0),
+            angle: 45.0,
+            softness: (SHADOW_SOFTNESS_EM * font_size).min(50.0),
+        }),
+        ..TitleStyle::DEFAULT
+    };
+    title_style.offset[1] = placement_offset(&title, &title_style, height, style);
+    (title, title_style)
+}
+
+/// The vertical offset, as a share of the frame, that moves a block the
+/// renderer anchors at the bottom of the safe area to the chosen place.
+fn placement_offset(
+    title: &Title,
+    title_style: &TitleStyle,
+    height: f32,
+    style: CaptionStyle,
+) -> f32 {
+    if style.placement == CaptionPlacement::Bottom || height <= 0.0 {
+        return 0.0;
     }
+    let Ok(block) = title_text_height(title, title_style) else {
+        return 0.0;
+    };
+    let padding = if style.background.is_some() {
+        title.font_size * TITLE_BACKGROUND_PADDING_EM
+    } else {
+        0.0
+    };
+    let bottom = height * (1.0 - TITLE_SAFE_INSET);
+    let top = match style.placement {
+        CaptionPlacement::Top => height * TITLE_SAFE_INSET + padding,
+        _ => (height - block) * 0.5,
+    };
+    (top + block - bottom) / height
 }
 
 /// One caption drawn onto a transparent frame of the export size.
@@ -159,8 +201,8 @@ pub(super) fn caption_layer(
 ) -> Result<CpuFrame, ExportError> {
     let mut frame =
         CpuFrame::transparent(width, height).map_err(|_| ExportError::InvalidVideoSettings)?;
-    let title = caption_title_with_style(caption, height, style);
-    render_titles(&mut frame, std::slice::from_ref(&title), caption.start)?;
+    let (title, title_style) = caption_overlay(caption, height, style);
+    render_styled_titles(&mut frame, &[(&title, title_style)], caption.start)?;
     Ok(frame)
 }
 
@@ -199,19 +241,13 @@ mod tests {
             &caption("Hello"),
             640,
             480,
-            CaptionStyle {
-                size: CaptionSize::Small,
-                ..CaptionStyle::default()
-            },
+            legacy_caption_style(CaptionSize::Small, true, TitleAlignment::Center),
         )?;
         let large = caption_layer(
             &caption("Hello"),
             640,
             480,
-            CaptionStyle {
-                size: CaptionSize::Large,
-                ..CaptionStyle::default()
-            },
+            legacy_caption_style(CaptionSize::Large, true, TitleAlignment::Center),
         )?;
         assert!(drawn_rows(&large).len() > drawn_rows(&small).len());
         let no_background = caption_layer(
@@ -219,7 +255,7 @@ mod tests {
             320,
             180,
             CaptionStyle {
-                background: false,
+                background: None,
                 ..CaptionStyle::default()
             },
         )?;
@@ -260,6 +296,65 @@ mod tests {
         let center = left_edge(TitleAlignment::Center)?;
         let right = left_edge(TitleAlignment::Right)?;
         assert!(left < center && center < right);
+        Ok(())
+    }
+
+    #[test]
+    fn placement_outline_and_shadow_follow_the_style() -> Result<(), ExportError> {
+        let text = caption("Placed");
+        let rows = |placement| -> Result<(usize, usize), ExportError> {
+            let frame = caption_layer(
+                &text,
+                320,
+                180,
+                CaptionStyle {
+                    placement,
+                    ..CaptionStyle::default()
+                },
+            )?;
+            let drawn = drawn_rows(&frame);
+            Ok((
+                drawn
+                    .first()
+                    .copied()
+                    .ok_or(ExportError::InvalidVideoSettings)?,
+                drawn
+                    .last()
+                    .copied()
+                    .ok_or(ExportError::InvalidVideoSettings)?,
+            ))
+        };
+        let (top_first, top_last) = rows(CaptionPlacement::Top)?;
+        let (middle_first, middle_last) = rows(CaptionPlacement::Middle)?;
+        let (bottom_first, _) = rows(CaptionPlacement::Bottom)?;
+        assert!(
+            top_first >= 9 && top_last < 60,
+            "top: {top_first}..{top_last}"
+        );
+        assert!(
+            middle_first < 90 && middle_last > 90,
+            "middle: {middle_first}..{middle_last}"
+        );
+        assert!(bottom_first > 120, "bottom: {bottom_first}");
+        let plain = CaptionStyle {
+            background: None,
+            ..CaptionStyle::default()
+        };
+        let count = |style| -> Result<usize, ExportError> {
+            Ok(caption_layer(&text, 320, 180, style)?
+                .pixels
+                .iter()
+                .filter(|pixel| pixel.alpha > 0.0)
+                .count())
+        };
+        let outline = CaptionStyle::PRESETS[2].1;
+        assert!(
+            count(outline)? > count(plain)?,
+            "outline and shadow add pixels"
+        );
+        let (title, title_style) = caption_overlay(&text, 1080, CaptionStyle::PRESETS[3].1);
+        assert!(title_style.all_caps && title.stroke.is_some());
+        assert!((title.font_size - 86.4).abs() < 0.01);
         Ok(())
     }
 }

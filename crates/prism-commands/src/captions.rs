@@ -4,7 +4,7 @@
 
 use super::{CommandError, Event};
 use prism_core::{CaptionId, SequenceId};
-use prism_project::{Caption, Project};
+use prism_project::{Caption, CaptionStyle, Project};
 
 /// A caption change, wrapped by [`super::Command::Caption`].
 #[derive(Clone, Debug)]
@@ -37,6 +37,14 @@ pub enum CaptionCommand {
         /// The new captions, in any order.
         captions: Vec<Caption>,
     },
+    /// Sets how a sequence's captions look; `None` returns to the standard
+    /// look (`docs/QUESTIONS.md`, "Caption styles").
+    SetStyle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// The style, or none for the standard one.
+        style: Option<CaptionStyle>,
+    },
 }
 
 /// What a [`CaptionCommand`] changed.
@@ -61,6 +69,11 @@ pub enum CaptionEvent {
     Replaced {
         /// How many captions it now has.
         count: usize,
+    },
+    /// A sequence's caption style was set or cleared.
+    Styled {
+        /// The sequence.
+        sequence_id: SequenceId,
     },
 }
 
@@ -87,10 +100,20 @@ pub(super) fn apply(project: &mut Project, command: CaptionCommand) -> Result<Ev
         CaptionCommand::Add { sequence_id, .. }
         | CaptionCommand::Update { sequence_id, .. }
         | CaptionCommand::Delete { sequence_id, .. }
-        | CaptionCommand::Replace { sequence_id, .. } => *sequence_id,
+        | CaptionCommand::Replace { sequence_id, .. }
+        | CaptionCommand::SetStyle { sequence_id, .. } => *sequence_id,
     };
     if !project.sequences.contains_key(&sequence_id) {
         return Err(CommandError::SequenceNotFound);
+    }
+    if let CaptionCommand::SetStyle { style, .. } = command {
+        if style.is_some_and(|style| !style.is_valid()) {
+            return Err(CommandError::InvalidCaption(
+                "caption style is out of range",
+            ));
+        }
+        project.set_caption_style(sequence_id, style);
+        return Ok(Event::CaptionChanged(CaptionEvent::Styled { sequence_id }));
     }
     let mut captions = project.captions(sequence_id).to_vec();
     let event = match command {
@@ -132,6 +155,7 @@ pub(super) fn apply(project: &mut Project, command: CaptionCommand) -> Result<Ev
             captions = replacement;
             CaptionEvent::Replaced { count }
         }
+        CaptionCommand::SetStyle { sequence_id, .. } => CaptionEvent::Styled { sequence_id },
     };
     project.set_captions(sequence_id, checked(captions)?);
     Ok(Event::CaptionChanged(event))

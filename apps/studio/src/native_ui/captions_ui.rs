@@ -53,6 +53,49 @@ impl NativeExportRuntime {
             .ok_or_else(|| "Import media to create a sequence first".to_owned())
     }
 
+    /// How the active sequence's captions look: its own style, or the one
+    /// older view preferences describe when it has none.
+    pub(super) fn caption_style(&self, ui: &PrismStudio) -> prism_project::CaptionStyle {
+        self.sequence_id()
+            .ok()
+            .and_then(|sequence_id| {
+                self.project
+                    .borrow()
+                    .as_ref()
+                    .and_then(|project| project.caption_style(sequence_id))
+            })
+            .unwrap_or_else(|| ui.caption_style())
+    }
+
+    /// Sets or clears the active sequence's caption style as one undoable
+    /// step, then redraws Program so the change shows at once.
+    pub(super) fn set_caption_style(
+        &self,
+        ui: &PrismStudio,
+        style: Option<prism_project::CaptionStyle>,
+    ) -> Result<(), String> {
+        let sequence_id = self.sequence_id()?;
+        if self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.caption_style(sequence_id))
+            == style
+        {
+            return Ok(());
+        }
+        self.commit_commands(
+            ui,
+            vec![Command::Caption(CaptionCommand::SetStyle {
+                sequence_id,
+                style,
+            })],
+            "Change caption style",
+        )?;
+        self.seek_time(ui, self.playhead.get());
+        Ok(())
+    }
+
     /// The caption selected in the Captions panel.
     fn selected_caption(&self, ui: &PrismStudio) -> Result<Caption, String> {
         let sequence_id = self.sequence_id()?;
