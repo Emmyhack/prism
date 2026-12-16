@@ -549,6 +549,43 @@ fn set_submix_controls(
     Ok(AudioEvent::SubmixChanged { submix_id })
 }
 
+/// Replaces a range of a track's fader automation with one written pass.
+pub(super) fn write_track_gain_automation(
+    project: &mut Project,
+    (sequence_id, track_id): (SequenceId, TrackId),
+    (start, end): (RationalTime, RationalTime),
+    points: &[prism_project::TrackGainKeyframe],
+) -> Result<AudioEvent, CommandError> {
+    audio_track_mut(project, sequence_id, track_id)?;
+    let duration = project
+        .sequences
+        .get(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?
+        .duration()
+        .map_err(|error| CommandError::Commit(error.to_string()))?;
+    let invalid = !start.is_non_negative()
+        || start > end
+        || end > duration
+        || points.windows(2).any(|pair| pair[0].time >= pair[1].time)
+        || points.iter().any(|point| {
+            point.time < start
+                || point.time > end
+                || !is_valid_gain(point.value)
+                || !matches!(
+                    point.interpolation,
+                    prism_effects::KeyframeInterpolation::Hold
+                        | prism_effects::KeyframeInterpolation::Linear
+                )
+        });
+    if invalid {
+        return Err(CommandError::InvalidAudio(
+            "written automation must lie in its range, in time order, with valid gains",
+        ));
+    }
+    project.replace_track_gain_range(track_id, (start, end), points);
+    Ok(AudioEvent::TrackAutomationChanged { track_id })
+}
+
 fn set_track_gain_keyframe(
     project: &mut Project,
     (sequence_id, track_id): (SequenceId, TrackId),

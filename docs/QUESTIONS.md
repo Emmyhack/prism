@@ -2713,3 +2713,35 @@ Resolved 2026-12-16:
   Scripts use `setTrackAudioEffects`.
 - **Not yet.** Inserts cannot be keyframed, there are no sends, and a
   submix has no inserts of its own.
+
+## Continuous fader automation
+
+Resolved 2026-12-16:
+
+- **Recording passes.** Pressing Play starts a pass for every audio track
+  in Touch, Latch or Write mode. Each playback tick samples the fader.
+  Write records from Play to Stop. Latch records from the first touch to
+  Stop and holds the fader after release. Touch records only while the
+  fader is held, then glides back to the existing curve over 250 ms. A
+  +1/−1 step or a typed gain counts as a touch held for half a second.
+  Read records nothing, and a mode change takes effect from the next Play.
+- **Steps stay steps.** When the fader moves, the previous value is kept up
+  to the previous tick and the new value starts at this tick, so a jump
+  sounds like a jump and not a slow ramp. Written points use linear
+  interpolation. Runs of equal values are thinned to their ends.
+- **The rest is left alone.** A pass replaces only the range it wrote.
+  When existing automation follows Stop, the pass glides back onto it over
+  250 ms, using that segment's own interpolation, so everything later is
+  unchanged. Without later points, the written value carries on.
+- **One edit per pass.** Nothing is saved while playing; the playing mix
+  follows a provisional copy instead. Stop, or a loop back to its start,
+  commits every stretch of every track as one undoable "Write Track
+  Automation" edit. Seeking back mid-pass closes the stretch so far and
+  writes on from the new position. The engine command is
+  `WriteTrackGainAutomation`. It is a mix setting, so locked tracks accept
+  it.
+- **The fader cap.** Each strip's fader has a cap you drag from silence to
+  +12 dB, with a catch at 0 dB. Double-click resets it to 0 dB. When
+  stopped, letting go sets the static gain as one edit.
+- **Not yet.** There is no keyframe lane for editing written points on the
+  timeline, and scripts cannot record passes.

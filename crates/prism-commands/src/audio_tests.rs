@@ -682,3 +682,108 @@ fn track_inserts_are_checked_kept_on_locked_tracks_and_go_with_the_track() -> Te
     f.project.validate()?;
     Ok(())
 }
+
+#[test]
+fn written_automation_replaces_only_its_range_and_is_checked() -> TestResult {
+    use prism_effects::KeyframeInterpolation::{EaseIn, Hold, Linear};
+    use prism_project::TrackGainKeyframe;
+    let mut f = fixture()?;
+    let (sequence_id, track_id) = (f.sequence_id, f.audio);
+    let point = |time, value, interpolation| TrackGainKeyframe {
+        time,
+        value,
+        interpolation,
+    };
+    let write = |project: &mut Project, track_id, (start, end), points| {
+        CommandEngine::execute(
+            project,
+            Command::WriteTrackGainAutomation {
+                sequence_id,
+                track_id,
+                start,
+                end,
+                points,
+            },
+        )
+    };
+    for time in [s(0), s(1), s(2), s(3)] {
+        CommandEngine::execute(
+            &mut f.project,
+            Command::Audio(AudioCommand::SetTrackGainKeyframe {
+                sequence_id,
+                track_id,
+                time,
+                gain: 1.0,
+                interpolation: Linear,
+            }),
+        )?;
+    }
+    let before = f.project.track_gain_keyframes(track_id).to_vec();
+    // Video tracks, points outside the range or out of order, bad gains,
+    // eased curves and ranges past the sequence end are refused.
+    let refused = [
+        write(&mut f.project, f.video, (s(1), s(2)), Vec::new()),
+        write(
+            &mut f.project,
+            track_id,
+            (s(1), s(2)),
+            vec![point(s(3), 0.5, Linear)],
+        ),
+        write(
+            &mut f.project,
+            track_id,
+            (s(1), s(2)),
+            vec![point(s(2), 0.5, Linear), point(s(1), 0.5, Linear)],
+        ),
+        write(
+            &mut f.project,
+            track_id,
+            (s(1), s(2)),
+            vec![point(s(1), 9.0, Linear)],
+        ),
+        write(
+            &mut f.project,
+            track_id,
+            (s(1), s(2)),
+            vec![point(s(1), 0.5, EaseIn)],
+        ),
+        write(&mut f.project, track_id, (s(2), s(1)), Vec::new()),
+        write(&mut f.project, track_id, (s(1), s(9)), Vec::new()),
+    ];
+    assert!(refused.iter().all(Result::is_err));
+    assert_eq!(f.project.track_gain_keyframes(track_id), before);
+    // A mix setting: a locked track takes it, keeping points outside the pass.
+    CommandEngine::execute(
+        &mut f.project,
+        Command::SetTrackLocked {
+            sequence_id,
+            track_id,
+            locked: true,
+        },
+    )?;
+    let pass = vec![
+        point(s(1), 0.5, Hold),
+        point(half()?.checked_add(s(1))?, 0.25, Linear),
+        point(s(2), 0.75, Linear),
+    ];
+    assert_eq!(
+        write(&mut f.project, track_id, (s(1), s(2)), pass.clone())?,
+        [Event::AudioChanged(AudioEvent::TrackAutomationChanged {
+            track_id
+        })]
+    );
+    let mut expected = vec![point(s(0), 1.0, Linear)];
+    expected.extend(pass);
+    expected.push(point(s(3), 1.0, Linear));
+    assert_eq!(f.project.track_gain_keyframes(track_id), expected);
+    // An empty pass over everything clears the track's automation.
+    write(&mut f.project, track_id, (s(0), s(4)), Vec::new())?;
+    assert!(
+        !f.project
+            .audio()
+            .track_gain_keyframes
+            .contains_key(&track_id)
+    );
+    f.project.validate()?;
+    Ok(())
+}

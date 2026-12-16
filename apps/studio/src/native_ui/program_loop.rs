@@ -50,6 +50,8 @@ impl NativeExportRuntime {
         if let Err(error) = self.start_audio_playback(ui) {
             self.stop_playback(ui);
             ui.set_feedback(error.into());
+        } else if self.playing.get() {
+            self.begin_automation_passes(ui);
         }
         ui.set_playback_buffering(self.playing.get() && self.mix_playback.borrow().is_some());
     }

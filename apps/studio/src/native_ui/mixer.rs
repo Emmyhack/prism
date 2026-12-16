@@ -6,8 +6,12 @@
 //! a -60 to 0 dBFS scale with a one-second peak hold; they rest at zero when
 //! nothing plays.
 
+mod automation_pass;
+mod automation_record;
 pub(super) mod history;
 mod inserts;
+
+pub(super) use automation_record::Recording;
 
 use super::preview::{parse_timing, timing_text};
 use super::runtime::NativeExportRuntime;
@@ -557,59 +561,6 @@ impl NativeExportRuntime {
         ui.clear_master_loudness_history();
     }
 
-    /// While playing, records a fader change as a gain keyframe on a track in
-    /// Touch, Latch or Write mode. Returns false in Read mode.
-    fn record_track_automation(
-        &self,
-        ui: &PrismStudio,
-        row: i32,
-        action: &str,
-        value: &str,
-    ) -> Result<bool, String> {
-        let (sequence_id, track_id, gain, interpolation) = {
-            let project = self.project.borrow();
-            let project = project.as_ref().ok_or("Open a project first")?;
-            let sequence_id = *project
-                .active_sequence_key()
-                .ok_or("Open a sequence first")?;
-            let tracks = audio_tracks(project);
-            let (_, track) = tracks
-                .get(usize::try_from(row).map_err(|error| error.to_string())?)
-                .ok_or("Audio track unavailable")?;
-            let mode = project.track_automation_mode(track.id);
-            if mode == prism_project::TrackAutomationMode::Read {
-                (sequence_id, track.id, None, None)
-            } else {
-                let current = project
-                    .track_gain_keyframes(track.id)
-                    .last()
-                    .map_or(project.track_audio(track.id).gain, |point| point.value);
-                let gain = step_or_parse_gain(current, action, value)?;
-                let interpolation = if mode == prism_project::TrackAutomationMode::Latch {
-                    prism_effects::KeyframeInterpolation::Hold
-                } else {
-                    prism_effects::KeyframeInterpolation::Linear
-                };
-                (sequence_id, track.id, Some(gain), Some(interpolation))
-            }
-        };
-        let (Some(gain), Some(interpolation)) = (gain, interpolation) else {
-            return Ok(false);
-        };
-        self.commit(
-            ui,
-            Command::Audio(AudioCommand::SetTrackGainKeyframe {
-                sequence_id,
-                track_id,
-                time: self.playhead.get(),
-                gain,
-                interpolation,
-            }),
-            "Record Track Automation",
-        )?;
-        Ok(true)
-    }
-
     /// Creates the lowest free submix bus and routes the track at `row` to
     /// it as one undoable edit.
     fn create_submix_for_track(&self, ui: &PrismStudio, row: i32) -> Result<(), String> {
@@ -654,12 +605,21 @@ impl NativeExportRuntime {
         action: &str,
         value: &str,
     ) -> Result<(), String> {
+        let fader = matches!(action, "touch" | "gain-live" | "release");
         if row >= 0
-            && matches!(action, "gain" | "gain-step")
-            && ui.get_playing()
-            && self.record_track_automation(ui, row, action, value)?
+            && (fader || matches!(action, "gain" | "gain-step"))
+            && self.playing.get()
+            && self.drive_automation(row, action, value)?
         {
             return Ok(());
+        }
+        if fader {
+            // Without a recording pass, only the let-go gain is an edit.
+            return if action == "release" && !value.is_empty() {
+                self.mixer_action(ui, row, "gain", value)
+            } else {
+                Ok(())
+            };
         }
         if action == "submix-create" {
             return self.create_submix_for_track(ui, row);

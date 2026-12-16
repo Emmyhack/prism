@@ -14,7 +14,7 @@ use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 const STRIP: f32 = 96.0;
 
 impl Studio {
-    fn mixer_action(&self, row: i32, action: &str, value: &str) {
+    pub(super) fn mixer_action(&self, row: i32, action: &str, value: &str) {
         self.ui
             .invoke_mixer_action(row, action.into(), value.into());
     }
@@ -129,7 +129,7 @@ impl Studio {
         self.fader(
             ui,
             Rect::from_min_max(inner.min + vec2(0.0, 104.0), inner.max - vec2(0.0, 48.0)),
-            row,
+            (row, &track.gain_db),
             (track.level, track.hold, track.clipped),
             ("Raise gain by 1 dB", "Lower gain by 1 dB"),
         );
@@ -224,9 +224,21 @@ impl Studio {
                 });
                 ui.separator();
                 ui.label("Fader automation");
-                for mode in ["Read", "Touch", "Latch", "Write"] {
+                for (mode, hint) in [
+                    (
+                        "Read",
+                        "Plays the recorded automation; fader moves change the static gain",
+                    ),
+                    (
+                        "Touch",
+                        "Records while you hold the fader, then glides back",
+                    ),
+                    ("Latch", "Records from your first touch until Stop"),
+                    ("Write", "Records the fader from Play until Stop"),
+                ] {
                     if ui
                         .selectable_label(track.automation_mode == mode, mode)
+                        .on_hover_text(hint)
                         .clicked()
                     {
                         self.mixer_action(row, "automation-mode", mode);
@@ -326,14 +338,15 @@ impl Studio {
             self.ui.get_master_hold(),
             self.ui.get_master_clipped(),
         );
+        let master_gain_db = self.ui.get_master_gain_db();
         self.fader(
             ui,
             Rect::from_min_max(inner.min + vec2(0.0, 52.0), inner.max - vec2(0.0, 48.0)),
-            -1,
+            (-1, &master_gain_db),
             meter,
             ("Raise the mix by 1 dB", "Lower the mix by 1 dB"),
         );
-        self.gain_and_name(ui, inner, -1, &self.ui.get_master_gain_db(), "Mix");
+        self.gain_and_name(ui, inner, -1, &master_gain_db, "Mix");
     }
 
     /// Momentary, short-term and integrated loudness of the playing mix.
@@ -591,11 +604,22 @@ impl Studio {
         &self,
         ui: &mut Ui,
         rect: Rect,
-        row: i32,
+        (row, gain_db): (i32, &str),
         (level, hold, clipped): (f32, f32, bool),
         (up, down): (&str, &str),
     ) {
         let left = rect.center().x - 22.5;
+        if rect.height() > 80.0 {
+            self.fader_cap(
+                ui,
+                Rect::from_min_max(
+                    pos2(left + 15.0, rect.top() + 28.0),
+                    pos2(left + 45.0, rect.bottom() - 28.0),
+                ),
+                row,
+                gain_db,
+            );
+        }
         vertical_meter(
             ui.painter(),
             Rect::from_min_size(pos2(left, rect.top()), vec2(9.0, rect.height())),

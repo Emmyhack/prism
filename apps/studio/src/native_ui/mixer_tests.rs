@@ -82,6 +82,88 @@ fn ensure_audio_clip(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestRes
     Ok(clip_id)
 }
 
+/// A Latch pass records a fader ride from the first touch, holds it after
+/// release, and Stop commits it as one undoable edit.
+fn record_a_latch_pass(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    (track_row, strip): (usize, i32),
+    track_id: TrackId,
+) -> TestResult {
+    let points = |runtime: &NativeExportRuntime| -> TestResult<Vec<(i64, f32)>> {
+        Ok(runtime
+            .project
+            .borrow()
+            .as_ref()
+            .ok_or("missing project")?
+            .track_gain_keyframes(track_id)
+            .iter()
+            .map(|point| {
+                (
+                    point
+                        .time
+                        .to_ticks(1000, prism_timeline::RoundingMode::NearestTiesAway)
+                        .unwrap_or(-1),
+                    point.value,
+                )
+            })
+            .collect())
+    };
+    let before = points(runtime)?;
+    ui.invoke_mixer_action(strip, "automation-mode".into(), "Latch".into());
+    let depth = runtime.undo.borrow().len();
+    let play = |from: i64, to: i64| -> TestResult {
+        for at in (from..=to).step_by(50) {
+            runtime.playhead.set(RationalTime::new(at, 1000)?);
+            runtime.sample_automation(ui);
+        }
+        Ok(())
+    };
+    runtime.playhead.set(RationalTime::ZERO);
+    runtime.playing.set(true);
+    runtime.begin_automation_passes(ui);
+    play(0, 100)?;
+    ui.invoke_mixer_action(strip, "touch".into(), "".into());
+    ui.invoke_mixer_action(strip, "gain-live".into(), "-12".into());
+    play(150, 250)?;
+    ui.invoke_mixer_action(strip, "release".into(), "-12".into());
+    play(300, 400)?;
+    assert_eq!(mixer_row(ui, track_row)?.1.gain_db, "-12.0 dB");
+    assert_eq!(points(runtime)?, before, "nothing is saved before Stop");
+    runtime.stop_playback(ui);
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one edit");
+    let written = points(runtime)?;
+    let ride = 10_f32.powf(-12.0 / 20.0);
+    assert_eq!(written.first().map(|(at, _)| *at), Some(100), "{written:?}");
+    assert!(
+        written
+            .iter()
+            .any(|(at, gain)| *at == 150 && (gain - ride).abs() < 1e-4),
+        "{written:?}"
+    );
+    assert!(
+        written
+            .last()
+            .is_some_and(|(at, gain)| *at == 400 && (gain - ride).abs() < 1e-4),
+        "{written:?}"
+    );
+    runtime.apply_history(ui, false)?;
+    assert_eq!(points(runtime)?, before);
+    // Stopped, a fader release is one plain gain edit.
+    ui.invoke_mixer_action(strip, "touch".into(), "".into());
+    ui.invoke_mixer_action(strip, "gain-live".into(), "-3".into());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth,
+        "dragging alone edits nothing"
+    );
+    ui.invoke_mixer_action(strip, "release".into(), "-3".into());
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    runtime.apply_history(ui, false)?;
+    ui.invoke_mixer_action(strip, "automation-mode".into(), "Read".into());
+    Ok(())
+}
+
 fn mixer_row(ui: &PrismStudio, track_row: usize) -> TestResult<(usize, super::MixerTrackItem)> {
     let rows = ui.get_mixer_tracks();
     (0..rows.row_count())
@@ -272,6 +354,8 @@ pub(super) fn exercise(
     super::sound_ui::runtime_tests::match_loudness(ui, runtime, clip_id)?;
     super::sound_ui::runtime_tests::find_hum(ui, runtime, clip_id)?;
     super::sound_ui::runtime_tests::auto_tag(ui, runtime, clip_id)?;
+
+    record_a_latch_pass(ui, runtime, (track_row, strip), track_id)?;
 
     // Meters move while the mix plays (simulated device in tests).
     ui.set_selected_clip_index(-1);
