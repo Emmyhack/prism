@@ -98,6 +98,11 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) transcript_buttons: Vec<(&'static str, Rect)>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_apply: Option<Rect>,
+    /// The Captions panel's Style button and its preset buttons, by name.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_style: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_presets: Vec<(&'static str, Rect)>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]

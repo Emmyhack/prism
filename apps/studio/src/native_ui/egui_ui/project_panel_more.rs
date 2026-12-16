@@ -171,8 +171,6 @@ impl Studio {
     }
 
     fn caption_display_controls(&self, ui: &mut Ui, header: Rect) {
-        use prism_export::CaptionSize;
-
         let slot = |x, width| {
             Rect::from_min_size(
                 pos2(header.left() + x, header.top()),
@@ -193,41 +191,13 @@ impl Studio {
             .quiet()
             .hint("Caption style in Program and burn-in export")
             .show_at(ui, &self.icons, slot(172.0, 50.0));
-        egui::Popup::menu(&button).show(|ui| {
-            let mut background = self.ui.caption_style().background;
-            if ui.checkbox(&mut background, "Text background").changed() {
-                self.ui
-                    .invoke_command_invoked("caption.toggle_background".into());
-            }
-            ui.separator();
-            for (size, label, command) in [
-                (CaptionSize::Small, "Small", "caption.size_small"),
-                (CaptionSize::Standard, "Standard", "caption.size_standard"),
-                (CaptionSize::Large, "Large", "caption.size_large"),
-            ] {
-                if ui
-                    .selectable_label(self.ui.caption_size() == size, label)
-                    .clicked()
-                {
-                    self.ui.invoke_command_invoked(command.into());
-                    ui.close();
-                }
-            }
-            ui.separator();
-            for (alignment, label, command) in [
-                (0, "Align Left", "caption.align_left"),
-                (1, "Align Center", "caption.align_center"),
-                (2, "Align Right", "caption.align_right"),
-            ] {
-                if ui
-                    .selectable_label(self.ui.caption_alignment() == alignment, label)
-                    .clicked()
-                {
-                    self.ui.invoke_command_invoked(command.into());
-                    ui.close();
-                }
-            }
-        });
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_style = Some(button.rect);
+        }
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| self.caption_style_editor(ui));
     }
 
     fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {

@@ -24,6 +24,7 @@ mod audio_effects;
 mod audio_types;
 mod autosave;
 mod blend_modes;
+mod caption_styles;
 mod captions;
 mod effect_keyframes;
 mod effects;
@@ -49,7 +50,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 49;
+const STORAGE_SCHEMA_VERSION: u32 = 50;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -212,6 +213,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_audio_types,
         clip_time_remaps,
         title_styles,
+        caption_styles: caption_styles::read(connection)?,
     })
     .map_err(PersistenceError::from)
 }
@@ -301,6 +303,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM marker_comment;
          DELETE FROM marker_color;
          DELETE FROM clip_effect;
+         DELETE FROM caption_style;
          DELETE FROM caption_word;
          DELETE FROM caption;
          DELETE FROM clip_hold;
@@ -399,6 +402,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     source_markers::write_source_markers(transaction, project)?;
     holds::write_clip_holds(transaction, project)?;
     captions::write_captions(transaction, project)?;
+    caption_styles::write(transaction, project)?;
     effects::write_clip_effects(transaction, project)?;
     marker_colors::write_marker_colors(transaction, project)?;
     marker_colors::write_marker_durations(transaction, project)?;

@@ -1106,7 +1106,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         show_work_area: ui.show_work_area(),
         show_program_captions: ui.show_program_captions(),
         caption_size: ui.caption_size() as u8,
-        caption_background: ui.caption_style().background,
+        caption_background: ui.caption_style().background.is_some(),
         caption_alignment: ui.caption_alignment(),
         guides: ui.get_show_safe_guides(),
         program_buttons: ui.get_program_buttons(),
@@ -1283,6 +1283,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod blend_ui_tests;
+#[cfg(test)]
+mod caption_style_tests;
 #[cfg(test)]
 mod captions_ui_tests;
 #[cfg(test)]

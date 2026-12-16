@@ -18,6 +18,7 @@ impl Project {
         self.sequence_frame_rates.remove(&sequence_id);
         self.sequence_canvases.remove(&sequence_id);
         self.captions.remove(&sequence_id);
+        self.caption_styles.remove(&sequence_id);
         self.audio.master_gains.remove(&sequence_id);
         for track in &sequence.tracks {
             self.clear_track_audio_state(track.id);
@@ -209,6 +210,9 @@ impl Project {
                 })
                 .collect();
             self.captions.insert(id, copied);
+        }
+        if let Some(style) = self.caption_styles.get(&from).copied() {
+            self.caption_styles.insert(id, style);
         }
         for link in links {
             let new = derived(link.id, key);

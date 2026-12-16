@@ -21,8 +21,8 @@ pub use effects::{
     CubeLutKind, cube_lut_kind, ffmpeg_effect_filters, ffmpeg_preview_effect_filters,
 };
 pub use title::{
-    TitleRenderError, render_styled_titles, render_styled_titles_rgba8, render_titles,
-    render_titles_rgba8,
+    TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, TitleRenderError, render_styled_titles,
+    render_styled_titles_rgba8, render_titles, render_titles_rgba8, title_text_height,
 };
 
 use prism_compositor::{

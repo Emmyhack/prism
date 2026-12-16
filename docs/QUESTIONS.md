@@ -2879,3 +2879,31 @@ Resolved 2026-12-16:
 - **Not yet.** Speaker labels, inserting a transcript selection into
   another sequence, transcribing one source clip, and script access to
   word timing.
+
+## Caption styles
+
+Resolved 2026-12-17:
+
+- **One style per sequence.** A sequence's captions share one style. It is
+  saved with the project (storage schema v50), so Program preview, burn-in
+  export from Studio or the CLI, and anyone opening the project see the
+  same look. A sequence without a style uses Studio's older view preference
+  (size, box and alignment), which still defaults to the standard look.
+- **Relative sizes.** Text size is a share of the frame height (2 to 12%)
+  and outline width a share of the text height (1 to 30%). A style looks the
+  same at any resolution. The shadow falls down and right at a fixed share
+  of the text size.
+- **What a style holds.** Size, bold, italic, capitals, text colour, an
+  optional outline, an optional box, an optional soft shadow, left, centre
+  or right alignment, and bottom, middle or top placement inside the
+  title-safe area.
+- **Presets.** Standard (white bold text on a translucent box), Broadcast
+  (regular weight, darker box), Outline (black outline and shadow, no box)
+  and Social (large yellow capitals with an outline, in the middle).
+- **Editing.** The Captions panel's Style popup edits the style. Each change
+  is one undoable step, and a slider drag is saved when it is released.
+  Use Standard clears the sequence's style. The older size, box and
+  alignment commands now change the sequence's style.
+- **Not yet.** Styles for single captions, a choice of font (only the
+  bundled Inter is drawn), saving your own named styles, and script access
+  to styles.

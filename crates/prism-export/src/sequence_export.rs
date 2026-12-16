@@ -566,8 +566,13 @@ impl BasicMp4Exporter {
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
-        let title_layers =
-            TitleLayerFiles::render(&plan, request, guard.path(), cancellation, captions.style)?;
+        let title_layers = TitleLayerFiles::render(
+            &plan,
+            request,
+            guard.path(),
+            cancellation,
+            project.caption_style(sequence_id).unwrap_or(captions.style),
+        )?;
         let mix_audio = MixAudioFile::render(
             (&self.ffmpeg, &self.ffprobe),
             project,

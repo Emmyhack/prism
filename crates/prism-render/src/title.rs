@@ -13,7 +13,9 @@ use prism_project::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStyl
 use prism_timeline::RationalTime;
 use thiserror::Error;
 
-const SAFE_INSET: f32 = 0.05;
+/// Share of the frame kept clear on every side: titles sit inside it.
+pub const TITLE_SAFE_INSET: f32 = 0.05;
+const SAFE_INSET: f32 = TITLE_SAFE_INSET;
 const BACKGROUND_PADDING_EM: f32 = 0.25;
 const REGULAR_FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 const BOLD_FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
@@ -157,6 +159,31 @@ pub fn render_styled_titles_rgba8(
     }
     Ok(())
 }
+
+/// Height in pixels of a title's lines as laid out, without any background
+/// padding, so callers can place a block by its top or middle.
+///
+/// # Errors
+///
+/// Returns [`TitleRenderError`] when the fallback font is malformed or the
+/// size and leading give no usable line height.
+pub fn title_text_height(title: &Title, style: &TitleStyle) -> Result<f32, TitleRenderError> {
+    let bytes = match title.font_weight {
+        TitleFontWeight::Regular => REGULAR_FONT,
+        TitleFontWeight::Bold => BOLD_FONT,
+    };
+    let font = FontRef::try_from_slice(bytes).map_err(|_| TitleRenderError::InvalidFallbackFont)?;
+    let scaled = font.as_scaled(PxScale::from(title.font_size));
+    let line_height = (scaled.height() + scaled.line_gap()) * style.leading;
+    if !line_height.is_finite() || line_height <= 0.0 {
+        return Err(TitleRenderError::InvalidInput);
+    }
+    let lines = style.shown_text(&title.text).split('\n').count();
+    Ok(line_height * lines as f32)
+}
+
+/// The share of a title's padding around each line of its background box.
+pub const TITLE_BACKGROUND_PADDING_EM: f32 = BACKGROUND_PADDING_EM;
 
 fn normalized_u8(value: f32) -> u8 {
     (value.clamp(0.0, 1.0) * 255.0).round() as u8

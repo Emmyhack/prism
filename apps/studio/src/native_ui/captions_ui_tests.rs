@@ -73,6 +73,7 @@ pub(super) fn exercise(
     );
 
     verify_caption_visibility(runtime)?;
+    super::caption_style_tests::exercise(ui, runtime, window)?;
 
     // Export to SRT; a second export to the same file is refused.
     let sequence_id = *runtime
@@ -187,12 +188,12 @@ fn verify_caption_visibility(runtime: &NativeExportRuntime) -> TestResult {
     };
     assert!(at(None).is_none());
     let small = at(Some(prism_export::CaptionStyle {
-        size: prism_export::CaptionSize::Small,
+        size: 0.04,
         ..Default::default()
     }))
     .ok_or("missing small caption")?;
     let large = at(Some(prism_export::CaptionStyle {
-        size: prism_export::CaptionSize::Large,
+        size: 0.07,
         ..Default::default()
     }))
     .ok_or("missing large caption")?;

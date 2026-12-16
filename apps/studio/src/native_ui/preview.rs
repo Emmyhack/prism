@@ -139,20 +139,18 @@ pub(super) fn program_preview_target(
                 static_transform: scale.transform(clip.transform),
                 evaluated_transform: scale
                     .transform(project.evaluate_clip_transform(clip, local_time)),
-                // Captions draw as titles in the export's caption style.
+                // Captions draw as titles in the sequence's caption style, as at export.
                 titles: sequence
                     .titles
                     .iter()
                     .map(|title| (title.clone(), project.title_style(title.id)))
                     .chain(caption_style.into_iter().flat_map(|style| {
+                        let style = project.caption_style(sequence.id).unwrap_or(style);
                         project.captions(sequence.id).iter().map(move |caption| {
-                            (
-                                prism_export::caption_title_with_style(
-                                    caption,
-                                    usize::try_from(original.height).unwrap_or(1080),
-                                    style,
-                                ),
-                                prism_project::TitleStyle::DEFAULT,
+                            prism_export::caption_overlay(
+                                caption,
+                                usize::try_from(original.height).unwrap_or(1080),
+                                style,
                             )
                         })
                     }))

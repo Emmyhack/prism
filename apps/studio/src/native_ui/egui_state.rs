@@ -956,13 +956,15 @@ impl PrismStudio {
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }
     pub fn get_snap_enabled(&self) -> bool { self.0.properties.snap_enabled.borrow().clone() }
+    /// The caption style older view preferences describe; a sequence's own
+    /// style replaces it.
     pub(super) fn caption_style(&self) -> prism_export::CaptionStyle {
         let alignment = match self.caption_alignment() {
             0 => prism_project::TitleAlignment::Left,
             2 => prism_project::TitleAlignment::Right,
             _ => prism_project::TitleAlignment::Center,
         };
-        prism_export::CaptionStyle { size: self.caption_size(), background: self.0.properties.caption_background.get(), alignment }
+        prism_export::legacy_caption_style(self.caption_size(), self.0.properties.caption_background.get(), alignment)
     }
     pub(super) fn caption_alignment(&self) -> u8 { self.0.properties.caption_alignment.get() }
     pub(super) fn set_caption_alignment(&self, value: u8) { self.0.properties.caption_alignment.set(value); }
