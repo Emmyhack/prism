@@ -137,6 +137,23 @@ pub(super) fn podcast(ui: &PrismStudio) -> TestResult {
             .iter()
             .any(|row| row.gain_db == "+6.0 dB")
     );
+    // A high-pass insert on the guest's track, from its Mixer strip; the
+    // export below plays the track through it.
+    let depth = runtime.undo.borrow().len();
+    ui.invoke_mixer_action(strip(ui, "A2")?, "insert-add".into(), "0".into());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(
+        ui.get_mixer_tracks().iter().any(|row| row.inserts
+            == [prism_project::AudioEffect::new(
+                prism_project::AudioEffectKind::HighPass { cutoff_hz: 80.0 }
+            )]),
+        "the strip shows its insert"
+    );
 
     // 6. Export: an audio-only programme.
     let output = folder.join("Podcast.mp4");

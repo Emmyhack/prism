@@ -120,6 +120,7 @@ export function reframe(options: ReframeOptions): Reframed {
       if (track.stereoWidth !== undefined || track.invertPolarity) {
         operations.push({ type: "setTrackEffects", sequenceId, trackId, stereoWidth: track.stereoWidth ?? 1, invertPolarity: track.invertPolarity ?? false });
       }
+      if (track.audioEffects?.length) operations.push({ type: "setTrackAudioEffects", sequenceId, trackId, effects: track.audioEffects });
     } else if (!track.visible) {
       operations.push({ type: "setTrackVisible", sequenceId, trackId, visible: false });
     }

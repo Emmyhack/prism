@@ -389,6 +389,14 @@ export function audioEffect(type, settings = {}, { enabled = true } = {}) {
   return effect;
 }
 
+/** Replaces an audio track's insert effects, in the order they apply before
+ * its fader; [] removes them. A track holds at most 5. */
+export function setTrackAudioEffects({ sequenceId, trackId, effects }) {
+  if (!Array.isArray(effects)) throw new TypeError("effects must be an array of audioEffect values");
+  if (effects.length > 5) throw new RangeError("a track can carry at most 5 insert effects");
+  return { type: "setTrackAudioEffects", sequenceId, trackId, effects: effects.map((effect) => audioEffect(effect.type, Object.fromEntries(Object.entries(effect).filter(([key]) => key !== "type" && key !== "enabled")), { enabled: effect.enabled ?? true })) };
+}
+
 /** Replaces an audio clip's effects, in the order they apply; [] removes them. */
 export function setClipAudioEffects({ sequenceId, trackId, clipId, effects }) {
   if (!Array.isArray(effects)) throw new TypeError("effects must be an array of audioEffect values");

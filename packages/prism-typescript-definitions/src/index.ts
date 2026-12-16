@@ -18,7 +18,7 @@ export interface RationalTime { readonly value: number; readonly timescale: numb
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
-  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
+  | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
@@ -516,6 +516,11 @@ export function setTrackDucking(sequenceId: string, trackId: string, voice: bool
 
 export function setTrackEffects(sequenceId: string, trackId: string, stereoWidth: number, invertPolarity: boolean): SetTrackEffectsOperation {
   return { type: "setTrackEffects", sequenceId, trackId, stereoWidth, invertPolarity };
+}
+/** Replaces an audio track's insert effects (at most 5), in the order they apply before its fader; `[]` removes them. */
+export interface SetTrackAudioEffectsOperation { readonly type: "setTrackAudioEffects"; readonly sequenceId: string; readonly trackId: string; readonly effects: readonly AudioEffect[]; }
+export function setTrackAudioEffects(sequenceId: string, trackId: string, effects: readonly AudioEffect[]): SetTrackAudioEffectsOperation {
+  return { type: "setTrackAudioEffects", sequenceId, trackId, effects };
 }
 
 export function setTrackSolo(sequenceId: string, trackId: string, solo: boolean): SetTrackSoloOperation {

@@ -444,6 +444,44 @@ fn effect_controls_edits_values_on_return_and_switches_sections() -> TestResult 
     Ok(())
 }
 
+/// A1's insert slot names its reverb; its list adds an insert and bypasses
+/// the reverb.
+fn insert_list(
+    screen: &mut Offscreen,
+    studio: &Studio,
+    actions: &RefCell<Vec<(i32, String, String)>>,
+) -> TestResult {
+    let slot = studio
+        .probe
+        .borrow()
+        .mixer_inserts
+        .ok_or("no insert slot")?;
+    click(screen, studio, slot.center().x, slot.center().y - MENU)?;
+    let open = settle(screen, studio, 2)?;
+    snapshot(&open, "MIXER_INSERTS");
+    let bypass = studio
+        .probe
+        .borrow()
+        .mixer_insert_bypass
+        .ok_or("the insert list did not open")?;
+    let add = studio
+        .probe
+        .borrow()
+        .mixer_insert_add
+        .ok_or("no Add buttons")?;
+    click(screen, studio, add.center().x, add.center().y - MENU)?;
+    assert_eq!(
+        actions.borrow().last(),
+        Some(&(0, "insert-add".to_owned(), "0".to_owned()))
+    );
+    click(screen, studio, bypass.center().x, bypass.center().y - MENU)?;
+    assert_eq!(
+        actions.borrow().last(),
+        Some(&(0, "insert-bypass".to_owned(), "0".to_owned()))
+    );
+    Ok(())
+}
+
 #[test]
 fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     let studio = studio()?;
@@ -465,9 +503,17 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
         level,
         ..Default::default()
     };
+    let mut a1 = track("A1", 0.5);
+    a1.inserts = vec![prism_project::AudioEffect::new(
+        prism_project::AudioEffectKind::Reverb {
+            size: 0.5,
+            damping: 0.5,
+            mix: 20.0,
+        },
+    )];
     studio
         .ui
-        .set_mixer_tracks(toolkit::list(vec![track("A1", 0.5), track("A2", 0.0)]));
+        .set_mixer_tracks(toolkit::list(vec![a1, track("A2", 0.0)]));
     studio.ui.set_master_gain_db("0.0".into());
     studio.ui.set_master_loudness([-16.4, -17.9, -11.7]);
     studio.ui.set_master_loudness_range(6.3);
@@ -506,6 +552,8 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
             (-1, "gain-step".to_owned(), "1".to_owned())
         ]
     );
+
+    insert_list(&mut screen, &studio, &actions)?;
 
     studio.ui.set_inspector_tab("Scopes".into());
     settle(&mut screen, &studio, 2)?;

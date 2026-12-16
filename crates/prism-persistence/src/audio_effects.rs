@@ -1,8 +1,9 @@
-//! Storage for audio clip effects (schema v28): one row per effect, in stack
-//! order, with up to three parameters in `a`, `b` and `c`.
+//! Storage for audio clip effects (schema v28) and track inserts (v48): one
+//! row per effect, in stack order, with up to three parameters in `a`, `b`
+//! and `c`.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
-use prism_core::ClipId;
+use prism_core::{ClipId, TrackId};
 use prism_project::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
@@ -17,6 +18,18 @@ pub(super) const TABLE: &str = "CREATE TABLE IF NOT EXISTS clip_audio_effect (
      b REAL NOT NULL DEFAULT 0,
      c REAL NOT NULL DEFAULT 0,
      PRIMARY KEY(clip_id, position)
+ );";
+
+/// Track inserts (schema v48): the same rows, keyed by audio track.
+pub(super) const TRACK_TABLE: &str = "CREATE TABLE IF NOT EXISTS track_audio_effect (
+     track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE,
+     position INTEGER NOT NULL CHECK(position >= 0),
+     kind TEXT NOT NULL,
+     enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+     a REAL NOT NULL DEFAULT 0,
+     b REAL NOT NULL DEFAULT 0,
+     c REAL NOT NULL DEFAULT 0,
+     PRIMARY KEY(track_id, position)
  );";
 
 const fn kind_name(kind: &AudioEffectKind) -> &'static str {
@@ -37,25 +50,54 @@ pub(super) fn write(
     project: &Project,
 ) -> Result<(), PersistenceError> {
     for (clip_id, effects) in project.all_clip_audio_effects() {
-        for (position, effect) in effects.iter().enumerate() {
-            let mut columns = [0.0_f32; 3];
-            for (slot, value) in columns.iter_mut().zip(effect.kind.values()) {
-                *slot = value;
-            }
-            transaction.execute(
-                "INSERT INTO clip_audio_effect(clip_id, position, kind, enabled, a, b, c)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    clip_id.as_uuid().to_string(),
-                    i64::try_from(position).unwrap_or(i64::MAX),
-                    kind_name(&effect.kind),
-                    effect.enabled,
-                    f64::from(columns[0]),
-                    f64::from(columns[1]),
-                    f64::from(columns[2]),
-                ],
-            )?;
+        write_stack(
+            transaction,
+            "clip_audio_effect",
+            "clip_id",
+            clip_id.as_uuid(),
+            effects,
+        )?;
+    }
+    for (track_id, effects) in &project.audio().track_effects {
+        write_stack(
+            transaction,
+            "track_audio_effect",
+            "track_id",
+            track_id.as_uuid(),
+            effects,
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes one stack's rows into `table`, keyed by `owner` in `column`.
+fn write_stack(
+    transaction: &Transaction<'_>,
+    table: &str,
+    column: &str,
+    owner: uuid::Uuid,
+    effects: &[AudioEffect],
+) -> Result<(), PersistenceError> {
+    for (position, effect) in effects.iter().enumerate() {
+        let mut columns = [0.0_f32; 3];
+        for (slot, value) in columns.iter_mut().zip(effect.kind.values()) {
+            *slot = value;
         }
+        transaction.execute(
+            &format!(
+                "INSERT INTO {table}({column}, position, kind, enabled, a, b, c)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+            ),
+            params![
+                owner.to_string(),
+                i64::try_from(position).unwrap_or(i64::MAX),
+                kind_name(&effect.kind),
+                effect.enabled,
+                f64::from(columns[0]),
+                f64::from(columns[1]),
+                f64::from(columns[2]),
+            ],
+        )?;
     }
     Ok(())
 }
@@ -64,9 +106,30 @@ pub(super) fn write(
 pub(super) fn read(
     connection: &Connection,
 ) -> Result<BTreeMap<ClipId, Vec<AudioEffect>>, PersistenceError> {
-    let mut statement = connection.prepare(
-        "SELECT clip_id, kind, enabled, a, b, c FROM clip_audio_effect ORDER BY clip_id, position",
-    )?;
+    Ok(read_stacks(connection, "clip_audio_effect", "clip_id")?
+        .into_iter()
+        .map(|(owner, effects)| (ClipId::from_uuid(owner), effects))
+        .collect())
+}
+
+/// Reads track insert stacks in order (schema v48).
+pub(super) fn read_tracks(
+    connection: &Connection,
+) -> Result<BTreeMap<TrackId, Vec<AudioEffect>>, PersistenceError> {
+    Ok(read_stacks(connection, "track_audio_effect", "track_id")?
+        .into_iter()
+        .map(|(owner, effects)| (TrackId::from_uuid(owner), effects))
+        .collect())
+}
+
+fn read_stacks(
+    connection: &Connection,
+    table: &'static str,
+    column: &'static str,
+) -> Result<BTreeMap<uuid::Uuid, Vec<AudioEffect>>, PersistenceError> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT {column}, kind, enabled, a, b, c FROM {table} ORDER BY {column}, position"
+    ))?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -79,14 +142,14 @@ pub(super) fn read(
             ],
         ))
     })?;
-    let mut stacks: BTreeMap<ClipId, Vec<AudioEffect>> = BTreeMap::new();
+    let mut stacks: BTreeMap<uuid::Uuid, Vec<AudioEffect>> = BTreeMap::new();
     for row in rows {
-        let (raw_clip, name, enabled, columns) = row?;
+        let (raw_owner, name, enabled, columns) = row?;
         let template = AUDIO_EFFECTS
             .iter()
             .find(|kind| kind_name(kind) == name)
             .ok_or_else(|| PersistenceError::InvalidEnum {
-                field: "clip_audio_effect.kind",
+                field: "audio_effect.kind",
                 value: name.clone(),
             })?;
         #[allow(clippy::cast_possible_truncation)]
@@ -94,14 +157,11 @@ pub(super) fn read(
         let kind = template
             .with_values(&columns[..template.values().len()])
             .ok_or_else(|| PersistenceError::InvalidEnum {
-                field: "clip_audio_effect.kind",
+                field: "audio_effect.kind",
                 value: name,
             })?;
         stacks
-            .entry(ClipId::from_uuid(parse_uuid(
-                "clip_audio_effect.clip_id",
-                &raw_clip,
-            )?))
+            .entry(parse_uuid(column, &raw_owner)?)
             .or_default()
             .push(AudioEffect { enabled, kind });
     }
@@ -150,6 +210,50 @@ mod tests {
             }),
             AudioEffect::new(AudioEffectKind::EnhanceSpeech { amount: 65.5 }),
         ]
+    }
+
+    /// Track inserts, one bypassed, on the fixture's audio track, survive a
+    /// save (schema v48), and a v47 project opens with none.
+    fn track_inserts_round_trip(
+        mut project: Project,
+        sequence_id: SequenceId,
+        track_id: TrackId,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let inserts = vec![
+            AudioEffect::new(AudioEffectKind::EnhanceSpeech { amount: 40.0 }),
+            AudioEffect {
+                enabled: false,
+                kind: AudioEffectKind::Reverb {
+                    size: 0.25,
+                    damping: 0.75,
+                    mix: 30.0,
+                },
+            },
+        ];
+        CommandEngine::execute(
+            &mut project,
+            Command::SetTrackAudioEffects {
+                sequence_id,
+                track_id,
+                effects: inserts.clone(),
+            },
+        )?;
+        let mut connection = Connection::open_in_memory()?;
+        save_to_connection(&mut connection, &project)?;
+        assert_eq!(
+            load_from_connection(&connection)?.track_audio_effects(track_id),
+            inserts.as_slice()
+        );
+        // A v47 project, before track inserts, opens with none.
+        let mut older = Connection::open_in_memory()?;
+        save_to_connection(&mut older, &project)?;
+        older.execute_batch("DROP TABLE track_audio_effect; PRAGMA user_version = 47;")?;
+        assert!(
+            load_from_connection(&older)?
+                .track_audio_effects(track_id)
+                .is_empty()
+        );
+        Ok(())
     }
 
     #[test]
@@ -219,6 +323,7 @@ mod tests {
             load_from_connection(&connection)?.clip_audio_effects(clip_id),
             effects.as_slice()
         );
+        track_inserts_round_trip(project.clone(), sequence_id, track_id)?;
         assert_eq!(
             load_from_connection(&connection)?.clip_keyframes(clip_id),
             project.clip_keyframes(clip_id)

@@ -146,6 +146,9 @@ pub fn is_valid_gain(gain: f32) -> bool {
     gain.is_finite() && (0.0..=MAX_AUDIO_GAIN).contains(&gain)
 }
 
+/// Most insert effects one audio track may carry.
+pub const MAX_TRACK_AUDIO_EFFECTS: usize = 5;
+
 /// Every stored audio control of a project.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectAudio {
@@ -159,6 +162,9 @@ pub struct ProjectAudio {
     pub track_automation_modes: BTreeMap<TrackId, TrackAutomationMode>,
     /// Absolute-time fader automation points.
     pub track_gain_keyframes: BTreeMap<TrackId, Vec<TrackGainKeyframe>>,
+    /// Each audio track's insert effects, in the order they apply
+    /// (`docs/QUESTIONS.md`, "Track inserts"); tracks without are absent.
+    pub track_effects: BTreeMap<TrackId, Vec<crate::AudioEffect>>,
     /// Non-zero clip fades.
     pub clip_fades: BTreeMap<ClipId, ClipFades>,
     /// Non-unity sequence master gains.
@@ -300,6 +306,27 @@ impl Project {
         self.audio.track_submixes.remove(&track_id);
         self.audio.track_automation_modes.remove(&track_id);
         self.audio.track_gain_keyframes.remove(&track_id);
+        self.audio.track_effects.remove(&track_id);
+    }
+
+    /// An audio track's insert effects in the order they apply; empty when
+    /// none.
+    #[must_use]
+    pub fn track_audio_effects(&self, track_id: TrackId) -> &[crate::AudioEffect] {
+        self.audio
+            .track_effects
+            .get(&track_id)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Replaces a track's insert effects; an empty list removes them.
+    /// Commands validate first.
+    pub fn set_track_audio_effects(&mut self, track_id: TrackId, effects: Vec<crate::AudioEffect>) {
+        if effects.is_empty() {
+            self.audio.track_effects.remove(&track_id);
+        } else {
+            self.audio.track_effects.insert(track_id, effects);
+        }
     }
 
     /// Ordered gain automation points for one track.
@@ -529,6 +556,18 @@ impl Project {
             {
                 return Err(ProjectValidationError::InvalidAudio {
                     reason: "track gain automation is orphaned or invalid",
+                }
+                .into());
+            }
+        }
+        for (track_id, effects) in &self.audio.track_effects {
+            if !audio_track_exists(track_id)
+                || effects.is_empty()
+                || effects.len() > MAX_TRACK_AUDIO_EFFECTS
+                || effects.iter().any(|effect| !effect.kind.is_valid())
+            {
+                return Err(ProjectValidationError::InvalidAudio {
+                    reason: "track inserts are orphaned, too many or out of range",
                 }
                 .into());
             }

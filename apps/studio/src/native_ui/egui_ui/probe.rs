@@ -98,6 +98,13 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) caption_previous: Option<Rect>,
     #[cfg(test)]
     pub(super) master_clip_lamps: [Option<Rect>; 2],
+    /// A1's insert slot, its first insert's bypass and the first Add button.
+    #[cfg(test)]
+    pub(super) mixer_inserts: Option<Rect>,
+    #[cfg(test)]
+    pub(super) mixer_insert_bypass: Option<Rect>,
+    #[cfg(test)]
+    pub(super) mixer_insert_add: Option<Rect>,
     #[cfg(test)]
     pub(super) program_zoom_choices: Vec<(u16, Rect)>,
     pub(in crate::native_ui) program_title_edit: Option<Rect>,

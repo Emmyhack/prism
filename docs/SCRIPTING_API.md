@@ -225,6 +225,16 @@ clipboard clips carry an optional `audioEffects`. Python: `AudioEffect`,
 TypeScript: `AudioEffect` and `setClipAudioEffects` (the reframe helper
 keeps them).
 
+Track inserts (`docs/QUESTIONS.md`, "Track inserts") are exposed through
+`setTrackAudioEffects` (`sequenceId`, `trackId`, `effects`), which replaces
+an audio track's insert stack with the same effect objects; they run on the
+sum of the track's clips, after stereo width and polarity and before the
+limiter, ducking, fader and pan. A track carries at most 5; video tracks and
+out-of-range settings are refused, and locked tracks accept them like other
+mix settings. Snapshot tracks report `audioEffects`. Python:
+`SetTrackAudioEffects`; JavaScript: `setTrackAudioEffects`; TypeScript:
+`setTrackAudioEffects` (the reframe helper keeps them).
+
 Video effects are exposed through `setClipEffects` (`sequenceId`,
 `trackId`, `clipId`, `effects`), which replaces a video clip's whole stack in
 the order the effects apply; `[]` removes them. Each effect is

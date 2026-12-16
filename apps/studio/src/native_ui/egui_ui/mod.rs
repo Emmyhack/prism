@@ -30,6 +30,7 @@ mod menu_bar;
 mod metadata_panel;
 mod meters;
 mod mixer;
+mod mixer_inserts;
 #[cfg(test)]
 mod offscreen;
 mod overlays;

@@ -331,6 +331,26 @@ class AudioEffect:
 
 
 @dataclass(frozen=True)
+class SetTrackAudioEffects:
+    """Replaces an audio track's insert effects, in the order they apply before
+    its fader; `()` removes them. A track holds at most 5."""
+
+    sequence_id: str
+    track_id: str
+    effects: tuple[AudioEffect, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        if len(self.effects) > 5:
+            raise ValueError("a track can carry at most 5 insert effects")
+        return {
+            "type": "setTrackAudioEffects",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "effects": [effect.as_dict() for effect in self.effects],
+        }
+
+
+@dataclass(frozen=True)
 class SetClipAudioEffects:
     """Replaces an audio clip's effects, in the order they apply; `()` removes them."""
 

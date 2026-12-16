@@ -401,6 +401,18 @@ pub enum Command {
         /// Effects in the order they apply.
         effects: Vec<prism_project::AudioEffect>,
     },
+    /// Replaces an audio track's insert effects (`docs/QUESTIONS.md`, "Track
+    /// inserts"); an empty list removes them. A mix setting, so locked
+    /// tracks accept it.
+    SetTrackAudioEffects {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Audio track to update.
+        track_id: TrackId,
+        /// Effects in the order they apply, at most
+        /// [`prism_project::MAX_TRACK_AUDIO_EFFECTS`].
+        effects: Vec<prism_project::AudioEffect>,
+    },
     /// Changes whether a track contributes audio.
     SetTrackMuted {
         /// Owning sequence.
@@ -1084,6 +1096,12 @@ impl CommandEngine {
                 clip_id,
                 effects,
             } => effects::set_clip_audio_effects(project, sequence_id, track_id, clip_id, effects),
+            Command::SetTrackAudioEffects {
+                sequence_id,
+                track_id,
+                effects,
+            } => audio::set_track_audio_effects(project, sequence_id, track_id, effects)
+                .map(Event::AudioChanged),
             Command::SetTrackMuted {
                 sequence_id,
                 track_id,

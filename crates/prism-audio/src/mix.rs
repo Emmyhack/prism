@@ -8,7 +8,7 @@
 //!
 //! Signal order per clip: source samples, clip effects (see
 //! `clip_effects`), clip gain automation, fade-in and fade-out. Per track:
-//! stereo width, polarity, peak limiting and ducking under voice tracks
+//! stereo width, polarity, inserts (see `track_inserts`), peak limiting and ducking under voice tracks
 //! (see `ducking`), then gain and pan. Tracks sum into the master bus, then
 //! master gain applies.
 //! Mute and solo are resolved when the plan is built: a plan lists only
@@ -133,6 +133,9 @@ pub struct MixTrack {
     pub ducking: Option<super::MixDucking>,
     /// Absolute timeline-frame fader automation, empty for a static fader.
     pub automation: Vec<GainPoint>,
+    /// Enabled insert effects in the order they apply, after stereo width
+    /// and polarity and before the limiter.
+    pub effects: Vec<super::ClipEffect>,
     /// Clips ordered by timeline start.
     pub clips: Vec<MixClip>,
 }
@@ -164,6 +167,7 @@ pub struct MixScratch {
     histories: Vec<super::limiter::History>,
     gains: Vec<f32>,
     speech: super::ducking::Speech,
+    inserts: super::track_inserts::TrackInserts,
 }
 
 /// Peak and RMS of one stereo signal over one rendered block.
@@ -310,7 +314,7 @@ fn fade_at(clip: &MixClip, local: i64) -> f32 {
 }
 
 /// Stereo width and polarity, which act on each frame alone.
-fn process_track_effects(track: &MixTrack, samples: &mut [f32]) {
+pub(super) fn process_track_effects(track: &MixTrack, samples: &mut [f32]) {
     if (track.stereo_width - 1.0).abs() > f32::EPSILON {
         for frame in samples.chunks_exact_mut(2) {
             let mid = 0.5 * frame[0] + 0.5 * frame[1];
@@ -327,9 +331,9 @@ fn process_track_effects(track: &MixTrack, samples: &mut [f32]) {
 }
 
 /// Buffers [`accumulate`] uses.
-struct Buffers<'a> {
-    clip: &'a mut Vec<f32>,
-    effects: &'a mut super::clip_effects::EffectCache,
+pub(super) struct Buffers<'a> {
+    pub(super) clip: &'a mut Vec<f32>,
+    pub(super) effects: &'a mut super::clip_effects::EffectCache,
 }
 
 /// Mixes `track`'s clips with their effects, gain and fades into `out`,
@@ -341,7 +345,7 @@ struct Buffers<'a> {
     clippy::cast_precision_loss,
     clippy::cast_sign_loss
 )]
-fn accumulate(
+pub(super) fn accumulate(
     (track_index, track): (usize, &MixTrack),
     source: &mut impl MixSource,
     buffers: &mut Buffers<'_>,
@@ -435,6 +439,9 @@ fn render_window(
         &mut history.samples[kept..],
     )?;
     process_track_effects(track.1, &mut history.samples[kept..]);
+    scratch
+        .inserts
+        .apply(track, source, next, &mut history.samples[kept..]);
     Ok(missing)
 }
 
@@ -466,18 +473,24 @@ fn render_track(
                 &mut scratch.gains,
             );
         }
-        let audible = track.1.clips.iter().any(|clip| {
-            clip.timeline_start < end && clip.timeline_start.saturating_add(clip.frames) > start
-        });
+        let audible = !track.1.effects.is_empty()
+            || track.1.clips.iter().any(|clip| {
+                clip.timeline_start < end && clip.timeline_start.saturating_add(clip.frames) > start
+            });
         (audible, missing)
     } else {
         let mut buffers = Buffers {
             clip: &mut scratch.clip,
             effects: &mut scratch.effects,
         };
-        let rendered = accumulate(track, source, &mut buffers, start, &mut scratch.track)?;
+        let (audible, missing) =
+            accumulate(track, source, &mut buffers, start, &mut scratch.track)?;
         process_track_effects(track.1, &mut scratch.track);
-        rendered
+        scratch
+            .inserts
+            .apply(track, source, start, &mut scratch.track);
+        // Inserts may ring on after the clips, as a reverb does.
+        (audible || !track.1.effects.is_empty(), missing)
     };
     if let (Some(ducking), Some(_)) = (track.1.ducking, reach) {
         scratch.speech.apply(ducking, start, &mut scratch.track);

@@ -125,9 +125,10 @@ impl Studio {
             self.mixer_action(row, "pan", "C");
         }
         self.submix_route(ui, at(0.0, 52.0, inner.width(), 22.0), row, track);
+        self.insert_slots(ui, at(0.0, 78.0, inner.width(), 22.0), row, track);
         self.fader(
             ui,
-            Rect::from_min_max(inner.min + vec2(0.0, 78.0), inner.max - vec2(0.0, 48.0)),
+            Rect::from_min_max(inner.min + vec2(0.0, 104.0), inner.max - vec2(0.0, 48.0)),
             row,
             (track.level, track.hold, track.clipped),
             ("Raise gain by 1 dB", "Lower gain by 1 dB"),

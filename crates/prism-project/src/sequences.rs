@@ -187,6 +187,8 @@ impl Project {
             for point in self.track_gain_keyframes(track.id).to_vec() {
                 self.set_track_gain_keyframe(new, point);
             }
+            let inserts = self.track_audio_effects(track.id).to_vec();
+            self.set_track_audio_effects(new, inserts);
             let locked = self.is_sync_locked(track.id);
             self.set_sync_locked(new, locked);
             track.id = new;

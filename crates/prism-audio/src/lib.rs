@@ -17,6 +17,7 @@ mod live_loudness;
 mod loudness;
 mod mix;
 mod reverb;
+mod track_inserts;
 mod true_peak;
 mod true_peak_limiter;
 
