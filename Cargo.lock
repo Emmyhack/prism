@@ -3127,6 +3127,7 @@ dependencies = [
  "prism-audio",
  "prism-audio-output",
  "prism-cache",
+ "prism-color",
  "prism-commands",
  "prism-compositor",
  "prism-core",

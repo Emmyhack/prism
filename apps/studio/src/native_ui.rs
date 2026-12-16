@@ -241,7 +241,6 @@ fn waveform_range(bars: &[f32], start_ratio: f32, width_ratio: f32) -> Vec<f32> 
     bars[start.min(len)..end.clamp(start.saturating_add(1), len)].to_vec()
 }
 
-use scope_math::{luma_scope, luma_waveform, rgb_parade, vectorscope};
 fn proxy_status(
     source: &Path,
     proxy: Option<&Path>,
@@ -1250,7 +1249,6 @@ mod runtime_source;
 mod runtime_timeline;
 mod runtime_titles;
 mod runtime_view;
-mod scope_math;
 mod sequence_marks;
 mod sequence_settings;
 mod shuttle;
@@ -1322,8 +1320,6 @@ mod paste_attributes_tests;
 mod program_mask_tests;
 #[cfg(test)]
 mod program_titles_tests;
-#[cfg(test)]
-mod scope_tests;
 #[cfg(test)]
 mod speed_tests;
 #[cfg(test)]

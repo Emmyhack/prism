@@ -57,6 +57,9 @@ mod project_panel;
 mod project_panel_more;
 mod property_list;
 mod reference;
+#[cfg(test)]
+mod scope_tests;
+mod scope_view;
 pub(super) mod shared_media;
 mod sound;
 mod source_comparison;
@@ -92,6 +95,7 @@ struct Studio {
     runtime: Rc<NativeExportRuntime>,
     icons: icons::Icons,
     textures: textures::Textures,
+    scopes: scope_view::ScopeCache,
     /// Where this frame put the panels tests aim at.
     probe: std::cell::RefCell<probe::LayoutProbe>,
     /// A path mask being drawn on the Program monitor.
@@ -102,15 +106,18 @@ struct Studio {
 }
 
 impl Studio {
-    /// The Program picture's current scope measurements.
-    fn scope_data(&self) -> meters::ScopeData {
-        use crate::native_ui::toolkit::Model;
-        meters::ScopeData {
-            histogram: self.ui.get_program_luma_scope().iter().collect(),
-            waveform: self.ui.get_program_luma_waveform().iter().collect(),
-            chroma: self.ui.get_program_vectorscope().iter().collect(),
-            parade: self.ui.get_program_rgb_parade().iter().collect(),
+    /// The Program picture's scopes, read as the chosen signal: every
+    /// pixel while paused, sampled while playing. `None` without a frame.
+    fn program_scopes(&self, ctx: &egui::Context) -> Option<Rc<scope_view::Measured>> {
+        if !self.ui.get_has_program_frame() {
+            return None;
         }
+        self.scopes.measure(
+            ctx,
+            &self.ui.get_program_frame(),
+            scope_view::signal(self.ui.get_scope_signal()),
+            self.ui.get_playing(),
+        )
     }
 
     /// Opens Commands with an empty search, as the old `open-palette`.
@@ -199,6 +206,7 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
                 runtime,
                 icons: icons::Icons::default(),
                 textures: textures::Textures::default(),
+                scopes: scope_view::ScopeCache::default(),
                 probe: std::cell::RefCell::default(),
                 pen: std::cell::RefCell::default(),
                 stock: std::cell::RefCell::default(),

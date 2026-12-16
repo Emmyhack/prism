@@ -6,6 +6,11 @@
 
 use thiserror::Error;
 
+mod scope_signal;
+pub use scope_signal::{
+    ScopeFrame, ScopeSettings, ScopeSignal, ScopeStats, measure as measure_scopes,
+};
+
 /// Transfer functions supported by the initial color foundation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransferFunction {
