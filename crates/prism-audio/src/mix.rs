@@ -543,7 +543,7 @@ pub fn render_mix(
     out: &mut [f32],
     scratch: &mut MixScratch,
 ) -> Result<MixReport, AudioError> {
-    render(plan, source, start_frame, out, scratch, None)
+    render(plan, source, start_frame, out, scratch, None, None)
 }
 
 /// [`render_mix`] that also measures post-fader track and master levels
@@ -560,7 +560,39 @@ pub fn render_mix_metered(
     scratch: &mut MixScratch,
     levels: &mut MixLevels,
 ) -> Result<MixReport, AudioError> {
-    render(plan, source, start_frame, out, scratch, Some(levels))
+    render(plan, source, start_frame, out, scratch, Some(levels), None)
+}
+
+/// Receives each plan track's post-fader signal for one rendered block:
+/// the track index, the interleaved stereo samples after fader automation,
+/// and the left and right pan gains still to apply. A track with nothing
+/// audible in the block reports silence.
+pub type TrackTap<'a> = &'a mut dyn FnMut(usize, &[f32], f32, f32);
+
+/// [`render_mix_metered`] that also hands every track's post-fader signal
+/// to `tap`, for per-track loudness. The rendered samples are identical.
+///
+/// # Errors
+///
+/// Returns the same errors as [`render_mix`].
+pub fn render_mix_tapped(
+    plan: &MixPlan,
+    source: &mut impl MixSource,
+    start_frame: i64,
+    out: &mut [f32],
+    scratch: &mut MixScratch,
+    levels: &mut MixLevels,
+    tap: TrackTap<'_>,
+) -> Result<MixReport, AudioError> {
+    render(
+        plan,
+        source,
+        start_frame,
+        out,
+        scratch,
+        Some(levels),
+        Some(tap),
+    )
 }
 
 #[allow(
@@ -575,6 +607,7 @@ fn render(
     out: &mut [f32],
     scratch: &mut MixScratch,
     mut levels: Option<&mut MixLevels>,
+    mut tap: Option<TrackTap<'_>>,
 ) -> Result<MixReport, AudioError> {
     if !out.len().is_multiple_of(2) {
         return Err(AudioError::OddInterleavedBuffer);
@@ -628,6 +661,9 @@ fn render(
         )?;
         report.missing_frames += missing;
         if !audible {
+            if let Some(tap) = tap.as_deref_mut() {
+                tap(track_index, &scratch.track, 0.0, 0.0);
+            }
             continue;
         }
         for (frame_index, samples) in scratch.track.chunks_exact_mut(2).enumerate() {
@@ -639,6 +675,9 @@ fn render(
         }
         if let Some(levels) = levels.as_deref_mut() {
             levels.tracks[track_index] = BlockLevels::measure(&scratch.track, left, right);
+        }
+        if let Some(tap) = tap.as_deref_mut() {
+            tap(track_index, &scratch.track, left, right);
         }
         for (mixed, frame) in out.chunks_exact_mut(2).zip(scratch.track.chunks_exact(2)) {
             mixed[0] += frame[0] * left;

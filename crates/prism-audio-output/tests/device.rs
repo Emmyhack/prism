@@ -22,6 +22,7 @@ impl AudioChunkDecoder for NoDecoder {
 
 fn silent() -> PlaybackPlan {
     PlaybackPlan {
+        track_keys: Vec::new(),
         plan: MixPlan {
             tracks: Vec::new(),
             master_gain: 1.0,

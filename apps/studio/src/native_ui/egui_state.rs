@@ -13,7 +13,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectCatalogItem { pub index: i32, pub name: SharedString, pub detail: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectParam { pub label: SharedString, pub value: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct EffectItem { pub name: SharedString, pub enabled: bool, pub params: ModelRc<EffectParam>, pub can_limit: bool, pub limits: SharedString }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub submix_ids: SharedString, pub submix_id: i32, pub submix_name: SharedString, pub submix_gain_db: SharedString, pub submix_pan: SharedString, pub automation_mode: SharedString, pub has_automation: bool, pub armed: bool, pub inserts: Vec<prism_project::AudioEffect>, pub stereo_width: f32, pub invert_polarity: bool, pub limiter_db: Option<f32>, pub voice: bool, pub ducking: Option<prism_project::Ducking>, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct MixerTrackItem { pub track_index: i32, pub name: SharedString, pub gain_db: SharedString, pub pan: SharedString, pub submix_ids: SharedString, pub submix_id: i32, pub submix_name: SharedString, pub submix_gain_db: SharedString, pub submix_pan: SharedString, pub automation_mode: SharedString, pub has_automation: bool, pub armed: bool, pub loudness: prism_audio::LoudnessLevels, pub loudness_source: bool, pub inserts: Vec<prism_project::AudioEffect>, pub stereo_width: f32, pub invert_polarity: bool, pub limiter_db: Option<f32>, pub voice: bool, pub ducking: Option<prism_project::Ducking>, pub muted: bool, pub solo: bool, pub level: f32, pub hold: f32, pub clipped: bool }
 #[derive(Clone, Copy, Debug, PartialEq)] pub struct TimelineKeyframe { pub ratio: f32, pub keyframe: prism_project::PropertyKeyframe }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineClipItem { pub fade_ratios: [f32; 2], pub linked: bool, pub name: SharedString, pub source_path: SharedString, pub start_ratio: f32, pub width_ratio: f32, pub row: i32, pub audio: bool, pub waveform_start_ratio: f32, pub waveform_width_ratio: f32, pub waveform: ModelRc<f32>, pub selected: bool, pub markers: ModelRc<MarkerFlag>, pub keyframes: ModelRc<TimelineKeyframe> }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TextItem { pub kind: SharedString, pub text: SharedString, pub timecode: SharedString, pub ratio: f32 }
@@ -173,6 +173,9 @@ struct Properties {
     text_match_case: Cell<bool>,
     own_presets: RefCell<Vec<crate::saved_presets::SavedPreset>>,
     record_armed: RefCell<Vec<prism_core::TrackId>>,
+    track_loudness: RefCell<std::collections::BTreeMap<prism_core::TrackId, prism_audio::LoudnessLevels>>,
+    mix_loudness: Cell<prism_audio::LoudnessLevels>,
+    loudness_source: Cell<Option<prism_core::TrackId>>,
     input_recording: RefCell<SharedString>,
     sound_match_text: RefCell<SharedString>,
     sound_hum_text: RefCell<SharedString>,
@@ -517,6 +520,9 @@ impl PrismStudio {
                 text_match_case: Cell::new(true),
                 own_presets: RefCell::new(Vec::new()),
                 record_armed: RefCell::new(Vec::new()),
+                track_loudness: RefCell::new(std::collections::BTreeMap::new()),
+                mix_loudness: Cell::new(prism_audio::LoudnessLevels::default()),
+                loudness_source: Cell::new(None),
                 input_recording: RefCell::new(SharedString::default()),
                 sound_match_text: RefCell::new(Default::default()),
                 sound_hum_text: RefCell::new(Default::default()),
@@ -991,6 +997,15 @@ impl PrismStudio {
     pub(super) fn set_text_match_case(&self, value: bool) { self.0.properties.text_match_case.set(value); }
     /// Your own effect presets, newest first.
     pub(super) fn own_presets(&self) -> Vec<crate::saved_presets::SavedPreset> { self.0.properties.own_presets.borrow().clone() }
+    /// The latest loudness of each audio track (view state, not saved).
+    pub(super) fn track_loudness(&self, track_id: prism_core::TrackId) -> prism_audio::LoudnessLevels { self.0.properties.track_loudness.borrow().get(&track_id).copied().unwrap_or_default() }
+    pub(super) fn set_track_loudness(&self, track_id: prism_core::TrackId, levels: prism_audio::LoudnessLevels) { self.0.properties.track_loudness.borrow_mut().insert(track_id, levels); }
+    /// The latest loudness of the whole mix.
+    pub(super) fn mix_loudness(&self) -> prism_audio::LoudnessLevels { self.0.properties.mix_loudness.get() }
+    pub(super) fn set_mix_loudness(&self, levels: prism_audio::LoudnessLevels) { self.0.properties.mix_loudness.set(levels); }
+    /// The track the Loudness panel reads, or None for the mix.
+    pub(super) fn loudness_source(&self) -> Option<prism_core::TrackId> { self.0.properties.loudness_source.get() }
+    pub(super) fn set_loudness_source(&self, track_id: Option<prism_core::TrackId>) { self.0.properties.loudness_source.set(track_id); }
     /// Audio tracks armed for input recording (view state, not saved).
     pub(super) fn record_armed(&self) -> Vec<prism_core::TrackId> { self.0.properties.record_armed.borrow().clone() }
     pub(super) fn set_record_armed(&self, value: Vec<prism_core::TrackId>) { *self.0.properties.record_armed.borrow_mut() = value; }

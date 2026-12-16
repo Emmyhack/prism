@@ -11,6 +11,7 @@ mod automation_record;
 pub(super) mod history;
 mod input_record;
 mod inserts;
+pub(super) mod track_loudness;
 
 pub(super) use automation_record::Recording;
 pub(super) use input_record::InputRecording;
@@ -368,6 +369,17 @@ fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
 
 /// Rebuilds the Mixer rows and master gain from the project.
 pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
+    // A Loudness panel source that is no longer an audio track falls back
+    // to the mix.
+    if let Some(source) = ui.loudness_source()
+        && !audio_tracks(project)
+            .iter()
+            .any(|(_, track)| track.id == source)
+    {
+        ui.set_loudness_source(None);
+        ui.clear_master_loudness_history();
+        track_loudness::show(ui, None);
+    }
     let names = project
         .active_sequence()
         .map(|sequence| super::track_layout::placements(&sequence.tracks))
@@ -420,6 +432,8 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                 automation_mode: automation_mode.into(),
                 has_automation: !project.track_gain_keyframes(track.id).is_empty(),
                 armed: ui.record_armed().contains(&track.id),
+                loudness: ui.track_loudness(track.id),
+                loudness_source: ui.loudness_source() == Some(track.id),
                 inserts: project.track_audio_effects(track.id).to_vec(),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
@@ -492,6 +506,9 @@ impl NativeExportRuntime {
                 })
                 .map_or(0.0, |levels| levels.peak_left.max(levels.peak_right))
         };
+        if let Some(snapshot) = snapshot.as_ref() {
+            track_loudness::store(ui, project, snapshot, &audible);
+        }
         let mixer = ui.get_mixer_tracks();
         for (row, track) in sequence.tracks.iter().enumerate() {
             if track.kind != TrackKind::Audio {
@@ -506,15 +523,18 @@ impl NativeExportRuntime {
                     .row_data(*index)
                     .is_some_and(|item| usize::try_from(item.track_index).ok() == Some(row))
             });
+            let loudness = ui.track_loudness(track.id);
             if let Some(index) = mixer_row
                 && let Some(item) = mixer.row_data(index)
-                && (item.level - level).abs() + (item.hold - hold).abs() > 1e-4
+                && ((item.level - level).abs() + (item.hold - hold).abs() > 1e-4
+                    || item.loudness != loudness)
             {
                 mixer.set_row_data(
                     index,
                     MixerTrackItem {
                         level,
                         hold,
+                        loudness,
                         clipped: item.clipped || held_peak >= 1.0,
                         ..item
                     },
@@ -545,11 +565,7 @@ impl NativeExportRuntime {
         ));
         // Loudness stays at the last playback's values once it stops.
         if let Some(snapshot) = snapshot.as_ref() {
-            let loudness = snapshot.loudness;
-            ui.set_master_loudness([loudness.momentary, loudness.short_term, loudness.integrated]);
-            ui.set_master_loudness_range(loudness.range);
-            ui.set_master_true_peak(loudness.true_peak);
-            ui.record_master_loudness(snapshot.frame, loudness.short_term);
+            track_loudness::show(ui, Some(snapshot.frame));
         }
     }
 
@@ -558,9 +574,14 @@ impl NativeExportRuntime {
         if let Some(playback) = self.mix_playback.borrow().as_ref() {
             playback.reset_loudness();
         }
-        ui.set_master_loudness([f32::NEG_INFINITY; 3]);
-        ui.set_master_loudness_range(0.0);
-        ui.set_master_true_peak(f32::NEG_INFINITY);
+        ui.set_mix_loudness(prism_audio::LoudnessLevels::default());
+        if let Some(project) = self.project.borrow().as_ref() {
+            for (_, track) in audio_tracks(project) {
+                ui.set_track_loudness(track.id, prism_audio::LoudnessLevels::default());
+            }
+            apply_mixer(ui, project);
+        }
+        track_loudness::show(ui, None);
         ui.clear_master_loudness_history();
     }
 
@@ -630,6 +651,8 @@ impl NativeExportRuntime {
             (-1, "record") => Some(self.toggle_input_recording(ui)),
             (_, "arm") => Some(self.toggle_record_arm(ui, row)),
             (_, "submix-create") => Some(self.create_submix_for_track(ui, row)),
+            (_, "loudness-source") => Some(self.choose_loudness_source(ui, row)),
+            (_, "loudness-match") => Some(self.match_track_loudness(ui, row, value)),
             _ => None,
         }
     }

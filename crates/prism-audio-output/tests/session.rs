@@ -88,6 +88,7 @@ fn plan(master_gain: f32) -> PlaybackPlan {
         effect_automation: Vec::new(),
     };
     PlaybackPlan {
+        track_keys: Vec::new(),
         plan: MixPlan {
             tracks: vec![
                 MixTrack {
@@ -363,4 +364,52 @@ fn repeated_seeks_without_a_device_never_wedge_the_output_thread() {
         started.elapsed() < Duration::from_secs(2),
         "dropping the session hung"
     );
+}
+
+#[test]
+fn each_track_has_its_own_loudness_which_follows_it_across_plans() -> TestResult {
+    let keyed = |mut plan: PlaybackPlan, keys: Vec<u128>| {
+        plan.track_keys = keys;
+        plan
+    };
+    let mut harness = Harness::start(keyed(plan(1.0), vec![1, 2]))?;
+    harness.session.play();
+    let blocks = 200; // 2 s
+    for _ in 0..blocks {
+        harness.step()?;
+    }
+    // Each reading is the track alone after its fader and pan.
+    let alone = |index: usize| -> TestResult<f64> {
+        let mut only = plan(1.0);
+        only.plan.tracks = vec![only.plan.tracks.remove(index)];
+        let mut exact = LoudnessMeter::default();
+        exact.push(&reference(&only, 0, blocks * DEVICE_BLOCK)?)?;
+        Ok(exact.integrated().lufs)
+    };
+    let readings = harness.session.meters().snapshot().track_loudness;
+    assert_eq!(readings.len(), 2);
+    for (index, reading) in readings.iter().enumerate() {
+        let expected = alone(index)?;
+        assert!(
+            (f64::from(reading.integrated) - expected).abs() < 0.5,
+            "track {index}: {} vs {expected}",
+            reading.integrated
+        );
+    }
+    let second = readings[1].integrated;
+    // Reordered (as after muting or moving tracks), each track keeps its
+    // reading: a new meter would need 400 ms before reading anything.
+    let mut swapped = plan(1.0);
+    swapped.plan.tracks.reverse();
+    harness.session.set_plan(keyed(swapped, vec![2, 1]));
+    for _ in 0..20 {
+        harness.step()?;
+    }
+    let readings = harness.session.meters().snapshot().track_loudness;
+    assert!(
+        (readings[0].integrated - second).abs() < 0.5,
+        "{} vs {second}",
+        readings[0].integrated
+    );
+    Ok(())
 }

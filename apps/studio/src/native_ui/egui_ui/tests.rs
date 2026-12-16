@@ -534,7 +534,7 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
     let image = settle(&mut screen, &studio, 3)?;
     snapshot(&image, "MIXER");
     assert_eq!(
-        pixel(&image, 39.0, 300.0),
+        pixel(&image, 39.0, 292.0),
         egui::Color32::from_rgb(0x4f, 0xae, 0x7f),
         "A1's meter is green at half scale"
     );
@@ -555,6 +555,7 @@ fn the_mixer_strips_and_scopes_respond_to_clicks() -> TestResult {
 
     super::mixer_fader::tests::drag_a_fader(&mut screen, &studio, &actions)?;
     super::mixer_record_tests::arm_and_record(&mut screen, &studio, &actions)?;
+    super::mixer_loudness_tests::read_track_loudness(&mut screen, &studio, &actions)?;
     insert_list(&mut screen, &studio, &actions)?;
 
     studio.ui.set_inspector_tab("Scopes".into());

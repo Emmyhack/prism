@@ -196,6 +196,7 @@ impl Playback {
             .map(|source| (source.key.clone(), source.clone()))
             .collect();
         let plan = PlaybackPlan {
+            track_keys: Vec::new(),
             plan,
             sources: keys
                 .iter()
