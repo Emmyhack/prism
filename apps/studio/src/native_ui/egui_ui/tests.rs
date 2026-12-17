@@ -179,12 +179,15 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
 
     click(&mut screen, &studio, 1377.0, 841.0 - MENU)?;
     assert_eq!(commands.borrow().as_slice(), ["export.queue"]);
+    // Embedding captions is one click.
+    click(&mut screen, &studio, 227.0, 582.0 - MENU)?;
+    assert!(studio.ui.get_export_caption_embed());
     // Dragging the Custom level right raises it, ceiling unchanged.
     drag(
         &mut screen,
         &studio,
-        (254.0, 640.0 - MENU),
-        (284.0, 640.0 - MENU),
+        (254.0, 666.0 - MENU),
+        (284.0, 666.0 - MENU),
     )?;
     let custom = commands.borrow().last().cloned().unwrap_or_default();
     let values: Vec<f32> = custom
