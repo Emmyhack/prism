@@ -108,6 +108,18 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) caption_word_items: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_presets: Vec<(&'static str, Rect)>,
+    /// The Captions panel's track button, and its menu's items: each track,
+    /// then New Track, the name field, Rename and Delete Track.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track_items: Vec<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track_actions: Vec<(&'static str, Rect)>,
+    /// The track menu's Also show items: No Second Track, then each other
+    /// track.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track_with: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]

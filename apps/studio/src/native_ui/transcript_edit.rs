@@ -195,6 +195,17 @@ impl NativeExportRuntime {
                     ripple,
                 ),
             }));
+            // Every other caption track loses the same words and moves too.
+            let tracks = project.caption_tracks(sequence.id);
+            for (index, track) in tracks.tracks.iter().enumerate() {
+                if index != tracks.active {
+                    commands.push(Command::Caption(CaptionCommand::ReplaceTrack {
+                        sequence_id: sequence.id,
+                        index,
+                        captions: prism_project::cut_captions(&track.captions, &ranges, ripple),
+                    }));
+                }
+            }
             commands
         };
         self.commit_commands(ui, commands, label)?;

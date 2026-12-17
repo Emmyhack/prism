@@ -77,17 +77,9 @@ impl Studio {
     pub(super) fn captions_list(&self, ui: &mut Ui, body: Rect) {
         let captions = self.ui.get_captions();
         let selected = self.ui.get_selected_caption();
-        // The footer's buttons need about 260 points; the count goes when
-        // they would run into it.
-        let summary = if body.width() < 340.0 {
-            String::new()
-        } else if captions.row_count() == 1 {
-            "1 caption".to_owned()
-        } else {
-            format!("{} captions", captions.row_count())
-        };
+        // The footer's left holds the caption track menu, with the count.
         let editor = if selected >= 0 { 124.0 } else { 0.0 };
-        let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
+        let (header, list, editor_rect, footer) = list_frame(ui, body, "", editor);
         column_header(ui, header, "Caption", "In");
         self.caption_display_controls(ui, header);
         let jump = ui.data_mut(|data| data.remove_temp::<i32>(egui::Id::new("caption-scroll-to")));
@@ -168,6 +160,127 @@ impl Studio {
             self.caption_editor(ui, editor_rect.shrink(6.0));
         }
         self.caption_footer(ui, footer, captions.row_count() > 0);
+        self.caption_track_menu(ui, footer, captions.row_count());
+    }
+
+    /// The track menu's Also show items: a second track shown with the
+    /// active one in Program and burn-in, or none.
+    fn caption_track_shown_with_items(&self, ui: &mut Ui, names: &[String], active: usize) {
+        let shown_with = self.ui.caption_track_shown_with();
+        let mut items = Vec::new();
+        if names.len() > 1 {
+            ui.separator();
+            ui.label(
+                egui::RichText::new("Also show")
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
+            let none = ui.selectable_label(shown_with.is_none(), "No Second Track");
+            items.push((none, "caption.track_with_none".to_owned()));
+            for (index, track) in names
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != active)
+            {
+                let item = ui.selectable_label(shown_with == Some(index), track);
+                items.push((item, format!("caption.track_with_{index}")));
+            }
+        }
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_track_with =
+                items.iter().map(|(item, _)| item.rect).collect();
+        }
+        if let Some((_, command)) = items.into_iter().find(|(item, _)| item.clicked()) {
+            self.ui.invoke_command_invoked(command.into());
+            ui.close();
+        }
+    }
+
+    /// The track menu at the footer's left: the active track's name and
+    /// caption count; choose, add, rename or delete tracks. The footer's
+    /// buttons need about 260 points; the menu shrinks to fit beside them.
+    fn caption_track_menu(&self, ui: &mut Ui, footer: Rect, count: usize) {
+        let width = (footer.width() - 272.0).min(180.0);
+        if width < 64.0 || !self.ui.get_has_project() {
+            return;
+        }
+        let (names, active) = self.ui.caption_tracks();
+        let name = names.get(active).cloned().unwrap_or_default();
+        let label = format!("{name} · {count}");
+        let slot = Rect::from_min_size(
+            pos2(footer.left() + 4.0, footer.top() + 2.0),
+            vec2(width, 28.0),
+        );
+        let button = Action::new(&label)
+            .quiet()
+            .hint(
+                "Caption track: choose, add, rename or delete tracks, for example one per language",
+            )
+            .show_at(ui, &self.icons, slot);
+        #[cfg(test)]
+        {
+            let mut probe = self.probe.borrow_mut();
+            probe.caption_track = Some(button.rect);
+            probe.caption_track_items.clear();
+            probe.caption_track_actions.clear();
+        }
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                for (index, track) in names.iter().enumerate() {
+                    let item = ui.selectable_label(index == active, track);
+                    #[cfg(test)]
+                    self.probe.borrow_mut().caption_track_items.push(item.rect);
+                    if item.clicked() {
+                        self.ui
+                            .invoke_command_invoked(format!("caption.track_select_{index}").into());
+                        ui.close();
+                    }
+                }
+                self.caption_track_shown_with_items(ui, &names, active);
+                ui.separator();
+                let add = ui.button("New Track");
+                let id = egui::Id::new(("caption-track-name", active, name.as_str()));
+                let mut draft = ui
+                    .data_mut(|data| data.get_temp::<String>(id))
+                    .unwrap_or_else(|| name.clone());
+                let (field, rename) = ui
+                    .horizontal(|ui| {
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut draft)
+                                .desired_width(140.0)
+                                .char_limit(prism_project::MAX_CAPTION_TRACK_NAME),
+                        );
+                        (field, ui.button("Rename"))
+                    })
+                    .inner;
+                ui.data_mut(|data| data.insert_temp(id, draft.clone()));
+                let delete = ui.add_enabled(names.len() > 1, egui::Button::new("Delete Track"));
+                #[cfg(test)]
+                self.probe.borrow_mut().caption_track_actions.extend([
+                    ("new", add.rect),
+                    ("name", field.rect),
+                    ("rename", rename.rect),
+                    ("delete", delete.rect),
+                ]);
+                let entered =
+                    field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                let command = if add.clicked() {
+                    Some("caption.track_add".to_owned())
+                } else if rename.clicked() || entered {
+                    Some(format!("caption.track_rename {}", draft.trim()))
+                } else if delete.clicked() {
+                    Some("caption.track_delete".to_owned())
+                } else {
+                    None
+                };
+                if let Some(command) = command {
+                    ui.data_mut(|data| data.remove_temp::<String>(id));
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            });
     }
 
     fn caption_display_controls(&self, ui: &mut Ui, header: Rect) {

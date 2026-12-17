@@ -108,6 +108,8 @@ struct Properties {
     clip_marker_label: RefCell<SharedString>,
     source_marker_ratios: RefCell<ModelRc<MarkerFlag>>,
     captions: RefCell<ModelRc<CaptionItem>>,
+    caption_tracks: RefCell<(Vec<String>, usize)>,
+    caption_track_shown_with: RefCell<Option<usize>>,
     selected_caption: RefCell<i32>,
     caption_text: RefCell<SharedString>,
     caption_start: RefCell<SharedString>,
@@ -115,6 +117,7 @@ struct Properties {
     export_burn_captions: RefCell<bool>,
     export_caption_sidecar: RefCell<bool>,
     export_caption_webvtt: RefCell<bool>,
+    export_caption_embed: RefCell<bool>,
     export_loudness_index: RefCell<i32>,
     export_loudness_text: RefCell<SharedString>,
     timeline_transitions: RefCell<ModelRc<TimelineTransitionItem>>,
@@ -459,6 +462,8 @@ impl PrismStudio {
                 clip_marker_label: RefCell::new(Default::default()),
                 source_marker_ratios: RefCell::new(Default::default()),
                 captions: RefCell::new(Default::default()),
+                caption_tracks: RefCell::new((Vec::new(), 0)),
+                caption_track_shown_with: RefCell::new(None),
                 selected_caption: RefCell::new(-1),
                 caption_text: RefCell::new(Default::default()),
                 caption_start: RefCell::new(Default::default()),
@@ -466,6 +471,7 @@ impl PrismStudio {
                 export_burn_captions: RefCell::new(false),
                 export_caption_sidecar: RefCell::new(false),
                 export_caption_webvtt: RefCell::new(false),
+                export_caption_embed: RefCell::new(false),
                 export_loudness_index: RefCell::new(0),
                 export_loudness_text: RefCell::new(Default::default()),
                 timeline_transitions: RefCell::new(Default::default()),
@@ -847,6 +853,12 @@ impl PrismStudio {
     pub fn set_source_marker_ratios(&self, value: ModelRc<MarkerFlag>) { *self.0.properties.source_marker_ratios.borrow_mut() = value; }
     pub fn get_captions(&self) -> ModelRc<CaptionItem> { self.0.properties.captions.borrow().clone() }
     pub fn set_captions(&self, value: ModelRc<CaptionItem>) { *self.0.properties.captions.borrow_mut() = value; }
+    /// The active sequence's caption track names and the active one's position.
+    pub fn caption_tracks(&self) -> (Vec<String>, usize) { self.0.properties.caption_tracks.borrow().clone() }
+    pub fn set_caption_tracks(&self, value: (Vec<String>, usize)) { *self.0.properties.caption_tracks.borrow_mut() = value; }
+    /// The caption track shown with the active one, if any.
+    pub fn caption_track_shown_with(&self) -> Option<usize> { *self.0.properties.caption_track_shown_with.borrow() }
+    pub fn set_caption_track_shown_with(&self, value: Option<usize>) { *self.0.properties.caption_track_shown_with.borrow_mut() = value; }
     pub fn get_selected_caption(&self) -> i32 { self.0.properties.selected_caption.borrow().clone() }
     pub fn set_selected_caption(&self, value: i32) { *self.0.properties.selected_caption.borrow_mut() = value; }
     pub fn get_caption_text(&self) -> SharedString { self.0.properties.caption_text.borrow().clone() }
@@ -861,6 +873,8 @@ impl PrismStudio {
     pub fn set_export_caption_sidecar(&self, value: bool) { *self.0.properties.export_caption_sidecar.borrow_mut() = value; }
     pub fn get_export_caption_webvtt(&self) -> bool { *self.0.properties.export_caption_webvtt.borrow() }
     pub fn set_export_caption_webvtt(&self, value: bool) { *self.0.properties.export_caption_webvtt.borrow_mut() = value; }
+    pub fn get_export_caption_embed(&self) -> bool { *self.0.properties.export_caption_embed.borrow() }
+    pub fn set_export_caption_embed(&self, value: bool) { *self.0.properties.export_caption_embed.borrow_mut() = value; }
     pub fn get_export_loudness_index(&self) -> i32 { self.0.properties.export_loudness_index.borrow().clone() }
     pub fn set_export_loudness_index(&self, value: i32) { *self.0.properties.export_loudness_index.borrow_mut() = value; }
     pub fn get_export_loudness_text(&self) -> SharedString { self.0.properties.export_loudness_text.borrow().clone() }

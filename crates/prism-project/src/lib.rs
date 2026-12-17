@@ -5,6 +5,7 @@ mod audio_effects;
 mod audio_types;
 mod blend_modes;
 mod caption_style;
+mod caption_tracks;
 mod captions;
 mod effect_library;
 mod effects;
@@ -37,6 +38,9 @@ pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AU
 pub use audio_types::AudioClipType;
 pub use blend_modes::ClipBlendMode;
 pub use caption_style::{CaptionOutline, CaptionPlacement, CaptionStyle};
+pub use caption_tracks::{
+    CaptionTrack, CaptionTrackError, CaptionTracks, DEFAULT_CAPTION_TRACK, MAX_CAPTION_TRACK_NAME,
+};
 pub use captions::{Caption, CaptionWord};
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
@@ -209,6 +213,7 @@ pub struct Project {
     title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
+    caption_tracks: BTreeMap<SequenceId, CaptionTracks>,
     caption_styles: BTreeMap<SequenceId, CaptionStyle>,
     clip_effects: BTreeMap<ClipId, Vec<VideoEffect>>,
     marker_colors: BTreeMap<MarkerId, MarkerColor>,
@@ -244,6 +249,7 @@ impl Project {
             title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
             captions: BTreeMap::new(),
+            caption_tracks: BTreeMap::new(),
             caption_styles: BTreeMap::new(),
             clip_effects: BTreeMap::new(),
             marker_colors: BTreeMap::new(),
@@ -289,6 +295,7 @@ impl Project {
             title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
             captions: state.captions,
+            caption_tracks: state.caption_tracks,
             caption_styles: state.caption_styles,
             clip_effects: state.clip_effects,
             marker_colors: state.marker_colors,
@@ -858,8 +865,10 @@ pub struct RestoredProject {
     pub title_styles: BTreeMap<TitleId, TitleStyle>,
     /// Audio clip types, keyed by audio clip (schema v35).
     pub clip_audio_types: BTreeMap<ClipId, AudioClipType>,
-    /// Captions keyed by sequence, in time order.
+    /// Captions keyed by sequence, in time order: the active track's.
     pub captions: BTreeMap<SequenceId, Vec<Caption>>,
+    /// Sequences with more than one caption track, or a renamed one (schema v51).
+    pub caption_tracks: BTreeMap<SequenceId, CaptionTracks>,
     /// Caption style per sequence (schema v50).
     pub caption_styles: BTreeMap<SequenceId, CaptionStyle>,
     /// Video effect stacks keyed by clip, in the order they apply.

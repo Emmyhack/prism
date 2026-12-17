@@ -145,14 +145,12 @@ pub(super) fn program_preview_target(
                     .iter()
                     .map(|title| (title.clone(), project.title_style(title.id)))
                     .chain(caption_style.into_iter().flat_map(|style| {
-                        let style = project.caption_style(sequence.id).unwrap_or(style);
-                        project.captions(sequence.id).iter().map(move |caption| {
-                            prism_export::caption_overlay(
-                                caption,
-                                usize::try_from(original.height).unwrap_or(1080),
-                                style,
-                            )
-                        })
+                        prism_export::caption_overlays(
+                            project,
+                            sequence.id,
+                            usize::try_from(original.height).unwrap_or(1080),
+                            style,
+                        )
                     }))
                     .map(|(title, style)| (scale.title(title), scale.title_style(style)))
                     .collect(),

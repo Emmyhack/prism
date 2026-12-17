@@ -168,3 +168,97 @@ fn captions_burn_in_while_on_screen_and_write_a_sidecar() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+/// Each subtitle stream's codec, whether it is on by default and its name.
+fn subtitle_streams(ffprobe: &Path, file: &Path) -> TestResult<Vec<String>> {
+    let output = Command::new(ffprobe)
+        .args(["-v", "error", "-select_streams", "s"])
+        .args([
+            "-show_entries",
+            "stream=codec_name:stream_tags=handler_name:stream_disposition=default",
+        ])
+        .args(["-of", "compact=p=0:nk=1"])
+        .arg(file)
+        .output()?;
+    Ok(String::from_utf8(output.stdout)?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-embedded-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("blue.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi"])
+        .args(["-i", "color=c=blue:s=320x180:r=30:d=3"])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let (mut project, sequence_id) = project(&media)?;
+    project.add_caption_track(sequence_id, "Español")?;
+    project.set_captions(
+        sequence_id,
+        vec![Caption {
+            id: CaptionId::new(),
+            start: RationalTime::new(3, 2)?,
+            duration: RationalTime::new(1, 2)?,
+            text: "Hola".to_owned(),
+            words: Vec::new(),
+        }],
+    );
+    project.select_caption_track(sequence_id, 0)?;
+    let output = folder.join("embedded.mp4");
+    let request = SequenceMp4ExportRequest {
+        width: 320,
+        height: 180,
+        frame_rate: RationalTime::new(30, 1)?,
+        video_bitrate_kbps: 1_000,
+        audio_bitrate_kbps: 192,
+        output: output.clone(),
+    };
+    let embed = CaptionExport {
+        embed: true,
+        ..CaptionExport::default()
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_captions(
+        &project,
+        sequence_id,
+        &request,
+        embed,
+        None,
+        |_| {},
+    )?;
+    assert_eq!(
+        subtitle_streams(&ffprobe, &output)?,
+        ["mov_text|1|Captions", "mov_text|0|Español"]
+    );
+    let read = |stream: &str| -> TestResult<String> {
+        let output = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&output)
+            .args(["-map", stream, "-f", "srt", "-"])
+            .output()?;
+        Ok(String::from_utf8(output.stdout)?)
+    };
+    assert_eq!(
+        read("0:s:0")?,
+        "1\n00:00:01,000 --> 00:00:02,000\nHello there\n\n"
+    );
+    assert_eq!(read("0:s:1")?, "1\n00:00:01,500 --> 00:00:02,000\nHola\n\n");
+    let leftovers: Vec<_> = std::fs::read_dir(&folder)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "blue.mp4" && name != "embedded.mp4")
+        .collect();
+    assert!(leftovers.is_empty(), "temporary files left: {leftovers:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

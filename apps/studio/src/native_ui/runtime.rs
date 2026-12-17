@@ -934,10 +934,15 @@ impl NativeExportRuntime {
             } else {
                 prism_export::CaptionSidecar::Srt
             },
+            embed: ui.get_export_caption_embed(),
             style: ui.caption_style(),
         };
-        let sidecar = prism_export::sidecar_path(&output, captions.sidecar_format);
-        if captions.sidecar && sidecar.exists() {
+        let sidecars = project.active_sequence().map_or_else(Vec::new, |sequence| {
+            prism_export::sidecar_files(&project, sequence.id, &output, captions.sidecar_format)
+        });
+        if let Some((sidecar, _)) = sidecars.iter().find(|(path, _)| path.exists())
+            && captions.sidecar
+        {
             return Err(format!(
                 "{} already exists; choose a new output name",
                 sidecar.display()

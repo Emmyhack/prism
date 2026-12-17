@@ -2971,4 +2971,83 @@ Resolved 2026-12-17:
 - **No styling in the file.** The caption style is not written as WebVTT
   cue settings or `STYLE` blocks; players use their own look. Burn the
   captions in to keep Prism's style.
-- **Not yet.** Embedded (in-file) captions and script access.
+- **Not yet.** Script access. Embedded captions: see "Embedded
+  captions".
+
+## Caption tracks
+
+Resolved 2026-12-17:
+
+- **Named tracks, one active.** A sequence can have several caption
+  tracks, for example one per language, each with a name of its own (up
+  to 60 characters, case ignored). One track is active: caption edits,
+  import, transcription and translation, regrouping, the Transcript view,
+  the Program preview and burn-in all use it. The others keep their
+  captions until chosen.
+- **Track menu.** The Captions panel's footer shows the active track's
+  name and caption count. Its menu chooses a track, adds one (Track 2,
+  Track 3 and so on, made active), renames the active one and deletes it.
+  A sequence keeps at least one track. Each change is one undoable step.
+- **Every track moves.** Ripple edits move later captions on every track,
+  and text-based cuts remove the cut words from every track and close the
+  gap on each.
+- **Sidecars per track.** A sequence with one track writes one sidecar as
+  before. With several, each track with captions gets its own file named
+  after it, such as `Film.English.vtt` (letters, digits, `-` and `_`, with
+  spaces as `-`; clashing names are numbered). The Captions panel's
+  Export… writes the active track.
+- **Two languages.** To keep the spoken language and an English
+  translation side by side, transcribe into one track, add a second and
+  transcribe it again with Translate to English.
+- **Storage.** Schema v51 stores the tracks; older projects open with one
+  track called Captions.
+- **Not yet.** A track per caption style and script access to tracks.
+  Embedded captions: see "Embedded captions". Showing two tracks at once: see "Two caption
+  tracks at once".
+
+## Two caption tracks at once
+
+Resolved 2026-12-17:
+
+- **One second track.** The track menu's Also show section picks one other
+  track to show with the active one, or No Second Track. Program and
+  burn-in draw both, for example the spoken language with its English
+  translation. The choice is saved with the sequence (storage schema v52;
+  older projects show the active track only) and is one undoable step.
+- **Stacked beside the active track.** The second track's caption uses the
+  same style. It sits just above the active track's caption (below it with
+  top placement), clear of the tallest active caption on screen with it,
+  with a gap of 0.3 em plus any box padding. When no active caption is on
+  screen with it, it takes the usual place. A second-track caption that
+  spans two active captions of different heights keeps one position for
+  its whole time.
+- **Swapping.** Choosing the second track as the active one swaps the two,
+  so the previous active track is shown with it. Deleting either track
+  stops showing a second one.
+- **Captions only.** Editing, transcription, the Transcript view and the
+  Captions panel's Export… still use the active track. Sidecars still
+  write every track.
+- **Not yet.** A separate style for the second track, more than two tracks
+  at once, and script access.
+
+## Embedded captions
+
+Resolved 2026-12-17:
+
+- **Subtitle streams in the file.** The Export workspace's "Embed captions
+  as subtitle tracks" adds one MP4 timed-text (`mov_text`) subtitle stream
+  per caption track with captions. Players such as QuickTime, VLC and web
+  players list them in their subtitle menu, and viewers turn them on and
+  off. Burn-in and the sidecar file are separate options and can be used
+  with it.
+- **Named after the track.** Each stream's name (the MP4 handler name) is
+  the track's name. The active track comes first and is on by default;
+  the others follow in track order. Language codes are not set (`und`),
+  since track names are free text.
+- **A quick remux.** After encoding, the video is remuxed once with the
+  subtitle streams added. Picture and sound are copied, not encoded again.
+  The temporary caption files are removed.
+- **Plain text.** Timed text carries the words and timing, not Prism's
+  caption style. Burn the captions in to keep the style.
+- **Not yet.** Language codes for streams, MOV and WebM output, and
+  script access.

@@ -3,16 +3,16 @@
 //! sidecar `.srt` or `.vtt`, or both.
 
 use super::ExportError;
+use prism_core::SequenceId;
 use prism_core::TitleId;
 pub use prism_project::CaptionStyle;
 use prism_project::{
-    Caption, CaptionPlacement, Title, TitleAlignment, TitleFontWeight, TitleShadow, TitleStroke,
-    TitleStyle, write_srt, write_webvtt,
+    Caption, CaptionPlacement, Project, Title, TitleAlignment, TitleFontWeight, TitleShadow,
+    TitleStroke, TitleStyle, write_srt, write_webvtt,
 };
-use prism_render::{
-    CpuFrame, TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, render_styled_titles,
-    title_text_height,
-};
+#[cfg(test)]
+use prism_render::{CpuFrame, render_styled_titles};
+use prism_render::{TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, title_text_height};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -114,6 +114,9 @@ pub struct CaptionExport {
     pub sidecar: bool,
     /// The sidecar's format.
     pub sidecar_format: CaptionSidecar,
+    /// Embed each caption track as a subtitle stream in the file
+    /// (`docs/QUESTIONS.md`, "Embedded captions").
+    pub embed: bool,
     /// Formatting for burned-in captions.
     pub style: CaptionStyle,
 }
@@ -125,23 +128,96 @@ pub fn sidecar_path(output: &Path, format: CaptionSidecar) -> PathBuf {
     output.with_extension(format.extension())
 }
 
-/// Refuses an export whose sidecar would replace an existing file; called
-/// before any work starts.
-pub(super) fn check_sidecar(options: CaptionExport, output: &Path) -> Result<(), ExportError> {
-    let path = sidecar_path(output, options.sidecar_format);
-    if options.sidecar && path.exists() {
-        return Err(ExportError::SidecarExists(path));
+/// A track name as a file name part: letters, digits, `-` and `_`, with
+/// spaces as `-`.
+fn track_tag(name: &str) -> String {
+    let mut tag = String::new();
+    for character in name.chars() {
+        if character.is_alphanumeric() || character == '-' || character == '_' {
+            tag.push(character);
+        } else if character.is_whitespace() && !tag.ends_with('-') {
+            tag.push('-');
+        }
     }
-    Ok(())
+    tag.trim_matches('-').to_owned()
 }
 
-/// Writes the sidecar after the video is in place; never replaces a file.
-pub(super) fn write_sidecar(
-    captions: &[Caption],
+/// The caption files an export writes beside `output`, with their captions.
+/// A sequence with one caption track writes [`sidecar_path`]. With several
+/// (`docs/QUESTIONS.md`, "Caption tracks"), each track with captions gets
+/// its own file named after it, such as `Film.English.vtt`.
+#[must_use]
+pub fn sidecar_files(
+    project: &Project,
+    sequence_id: SequenceId,
     output: &Path,
     format: CaptionSidecar,
-) -> Result<PathBuf, ExportError> {
-    let path = sidecar_path(output, format);
+) -> Vec<(PathBuf, Vec<Caption>)> {
+    let tracks = project.caption_tracks(sequence_id);
+    if tracks.tracks.len() <= 1 {
+        return vec![(
+            sidecar_path(output, format),
+            project.captions(sequence_id).to_vec(),
+        )];
+    }
+    let mut used = std::collections::BTreeSet::new();
+    let mut files = Vec::new();
+    for (index, track) in tracks.tracks.into_iter().enumerate() {
+        if track.captions.is_empty() {
+            continue;
+        }
+        let mut tag = track_tag(&track.name);
+        if tag.is_empty() || !used.insert(tag.to_lowercase()) {
+            tag = format!("{tag}-{}", index + 1);
+            tag = tag.trim_start_matches('-').to_owned();
+            used.insert(tag.to_lowercase());
+        }
+        let path = output.with_extension(format!("{tag}.{}", format.extension()));
+        files.push((path, track.captions));
+    }
+    files
+}
+
+/// Refuses an export whose caption files would replace an existing file;
+/// called before any work starts.
+pub(super) fn check_sidecar(
+    options: CaptionExport,
+    project: &Project,
+    sequence_id: SequenceId,
+    output: &Path,
+) -> Result<(), ExportError> {
+    if !options.sidecar {
+        return Ok(());
+    }
+    match sidecar_files(project, sequence_id, output, options.sidecar_format)
+        .into_iter()
+        .find(|(path, _)| path.exists())
+    {
+        Some((path, _)) => Err(ExportError::SidecarExists(path)),
+        None => Ok(()),
+    }
+}
+
+/// Writes the caption files after the video is in place; never replaces a
+/// file.
+pub(super) fn write_sidecar(
+    project: &Project,
+    sequence_id: SequenceId,
+    output: &Path,
+    format: CaptionSidecar,
+) -> Result<Vec<PathBuf>, ExportError> {
+    sidecar_files(project, sequence_id, output, format)
+        .into_iter()
+        .map(|(path, captions)| {
+            write_new(&path, &format.write(&captions))?;
+            Ok(path)
+        })
+        .collect()
+}
+
+/// Writes `text` to a file that must not exist yet.
+fn write_new(path: &Path, text: &str) -> Result<(), ExportError> {
+    let path = path.to_path_buf();
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -153,9 +229,8 @@ pub(super) fn write_sidecar(
                 ExportError::Io(error)
             }
         })?;
-    file.write_all(format.write(captions).as_bytes())
-        .map_err(ExportError::Io)?;
-    Ok(path)
+    file.write_all(text.as_bytes()).map_err(ExportError::Io)?;
+    Ok(())
 }
 
 /// The title a caption is drawn as in the standard style.
@@ -243,8 +318,80 @@ fn placement_offset(
     (top + block - bottom) / height
 }
 
+/// Space between the active track's caption and the one shown with it, in
+/// ems.
+const SHOWN_WITH_GAP_EM: f32 = 0.3;
+
+/// Every caption overlay a sequence shows in Program and burn-in: the
+/// active track's captions, then those of the track shown with it
+/// (`docs/QUESTIONS.md`, "Two caption tracks at once"). `style` is used
+/// when the sequence has no caption style of its own.
+#[must_use]
+pub fn caption_overlays(
+    project: &Project,
+    sequence_id: SequenceId,
+    frame_height: usize,
+    style: CaptionStyle,
+) -> Vec<(Title, TitleStyle)> {
+    let style = project.caption_style(sequence_id).unwrap_or(style);
+    let active = project.captions(sequence_id);
+    let mut overlays: Vec<_> = active
+        .iter()
+        .map(|caption| caption_overlay(caption, frame_height, style))
+        .collect();
+    for caption in project.shown_with_captions(sequence_id).unwrap_or_default() {
+        let overlay = shown_with_overlay(caption, active, &overlays, frame_height, style);
+        overlays.push(overlay);
+    }
+    overlays
+}
+
+/// A caption of the track shown with the active one: beside the tallest
+/// active caption on screen with it, above it (below for top placement),
+/// or in the usual place when none is.
+fn shown_with_overlay(
+    caption: &Caption,
+    active: &[Caption],
+    active_overlays: &[(Title, TitleStyle)],
+    frame_height: usize,
+    style: CaptionStyle,
+) -> (Title, TitleStyle) {
+    let (title, mut title_style) = caption_overlay(caption, frame_height, style);
+    let end = caption.end().unwrap_or(caption.start);
+    let beside = active
+        .iter()
+        .zip(active_overlays)
+        .filter(|(other, _)| other.start < end && other.end().is_ok_and(|e| e > caption.start))
+        .filter_map(|(_, (other, other_style))| {
+            Some((
+                title_text_height(other, other_style).ok()?,
+                other_style.offset[1],
+            ))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    #[allow(clippy::cast_precision_loss)]
+    let height = frame_height as f32;
+    let Some((block, offset)) = beside.filter(|_| height > 0.0) else {
+        return (title, title_style);
+    };
+    let padding = if style.background.is_some() {
+        title.font_size * TITLE_BACKGROUND_PADDING_EM
+    } else {
+        0.0
+    };
+    let space = 2.0 * padding + title.font_size * SHOWN_WITH_GAP_EM;
+    title_style.offset[1] = if style.placement == CaptionPlacement::Top {
+        let own = title_text_height(&title, &title_style).unwrap_or(0.0);
+        offset + (own + space) / height
+    } else {
+        offset - (block + space) / height
+    };
+    (title, title_style)
+}
+
 /// One caption drawn onto a transparent frame of the export size.
-pub(super) fn caption_layer(
+#[cfg(test)]
+fn caption_layer(
     caption: &Caption,
     width: usize,
     height: usize,
@@ -268,6 +415,127 @@ mod tests {
         (0..frame.height)
             .filter(|y| (0..frame.width).any(|x| frame.pixels[y * frame.width + x].alpha > 0.0))
             .collect()
+    }
+
+    fn project() -> (Project, SequenceId) {
+        let mut project = Project::new("Sidecars");
+        let id = SequenceId::new();
+        project.sequences.insert(
+            id,
+            prism_project::Sequence {
+                id,
+                name: "Main".to_owned(),
+                tracks: Vec::new(),
+                markers: Vec::new(),
+                titles: Vec::new(),
+                transitions: Vec::new(),
+            },
+        );
+        (project, id)
+    }
+
+    /// Top and bottom rows a set of overlays draws on a 320 × 180 frame.
+    fn drawn_span(
+        overlays: &[(Title, TitleStyle)],
+    ) -> Result<(usize, usize), Box<dyn std::error::Error>> {
+        let mut frame = CpuFrame::transparent(320, 180)?;
+        let pairs: Vec<_> = overlays
+            .iter()
+            .map(|(title, style)| (title, style.clone()))
+            .collect();
+        render_styled_titles(&mut frame, &pairs, RationalTime::ZERO)?;
+        let rows = drawn_rows(&frame);
+        Ok((
+            rows.first().copied().ok_or("nothing drawn")?,
+            rows.last().copied().ok_or("nothing drawn")?,
+        ))
+    }
+
+    #[test]
+    fn a_second_track_stacks_beside_the_active_one() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, sequence_id) = project();
+        project.set_captions(sequence_id, vec![caption("Hello")]);
+        project.add_caption_track(sequence_id, "Second")?;
+        project.set_captions(sequence_id, vec![caption("Hola")]);
+        project.select_caption_track(sequence_id, 0)?;
+        let alone = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        assert_eq!(alone.len(), 1, "the other track is hidden until shown");
+        let (_, bottom) = drawn_span(&alone)?;
+
+        project.show_caption_track_with(sequence_id, Some(1))?;
+        let both = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        assert_eq!(both.len(), 2);
+        assert_eq!(both[1].0.text, "Hola");
+        let (active_top, active_bottom) = drawn_span(&both[..1])?;
+        let (second_top, second_bottom) = drawn_span(&both[1..])?;
+        assert_eq!(active_bottom, bottom, "the active caption stays put");
+        assert!(
+            second_bottom < active_top,
+            "above it: {second_bottom} < {active_top}"
+        );
+        assert!(second_top > 60, "still near the bottom: {second_top}");
+
+        // With top placement the second track goes below.
+        project.set_caption_style(
+            sequence_id,
+            Some(CaptionStyle {
+                placement: CaptionPlacement::Top,
+                ..CaptionStyle::STANDARD
+            }),
+        );
+        let top = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        let (_, active_bottom) = drawn_span(&top[..1])?;
+        let (second_top, _) = drawn_span(&top[1..])?;
+        assert!(
+            second_top > active_bottom,
+            "below it: {second_top} > {active_bottom}"
+        );
+
+        // A caption with no active caption beside it keeps the usual place.
+        let mut late = caption("Later");
+        late.start = RationalTime::from_integer(5);
+        project.set_track_captions(sequence_id, 1, vec![late])?;
+        let lone = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        assert!((lone[1].1.offset[1] - lone[0].1.offset[1]).abs() < 1e-6);
+        Ok(())
+    }
+
+    #[test]
+    fn each_caption_track_gets_a_sidecar_named_after_it() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let (mut project, sequence_id) = project();
+        project.set_captions(sequence_id, vec![caption("Hello")]);
+        project.rename_caption_track(sequence_id, 0, "English (UK)")?;
+        project.add_caption_track(sequence_id, "Empty")?;
+        project.add_caption_track(sequence_id, "English UK")?;
+        project.set_captions(sequence_id, vec![caption("Hiya")]);
+        project.add_caption_track(sequence_id, "日本語")?;
+        project.set_captions(sequence_id, vec![caption("こんにちは")]);
+        let files = sidecar_files(
+            &project,
+            sequence_id,
+            Path::new("out/Film.mp4"),
+            CaptionSidecar::WebVtt,
+        );
+        let names: Vec<_> = files
+            .iter()
+            .map(|(path, captions)| {
+                (
+                    path.to_string_lossy().into_owned(),
+                    captions[0].text.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("out/Film.English-UK.vtt".to_owned(), "Hello".to_owned()),
+                ("out/Film.English-UK-3.vtt".to_owned(), "Hiya".to_owned()),
+                ("out/Film.日本語.vtt".to_owned(), "こんにちは".to_owned()),
+            ],
+            "empty tracks are skipped and clashing names numbered"
+        );
+        Ok(())
     }
 
     fn caption(text: &str) -> Caption {
@@ -295,20 +563,27 @@ mod tests {
             sidecar_format: CaptionSidecar::WebVtt,
             ..CaptionExport::default()
         };
-        check_sidecar(options, &output)?;
-        let path = write_sidecar(&[caption("Hi")], &output, CaptionSidecar::WebVtt)?;
-        assert_eq!(path, folder.join("film.vtt"));
+        let (mut project, sequence_id) = project();
+        project.set_captions(sequence_id, vec![caption("Hi")]);
+        check_sidecar(options, &project, sequence_id, &output)?;
+        let paths = write_sidecar(&project, sequence_id, &output, CaptionSidecar::WebVtt)?;
+        assert_eq!(paths, [folder.join("film.vtt")]);
+        let path = &paths[0];
         assert_eq!(
-            std::fs::read_to_string(&path)?,
+            std::fs::read_to_string(path)?,
             "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\nHi\n\n"
         );
         assert!(matches!(
-            check_sidecar(options, &output),
+            check_sidecar(options, &project, sequence_id, &output),
             Err(ExportError::SidecarExists(_))
         ));
-        assert!(write_sidecar(&[caption("Hi")], &output, CaptionSidecar::WebVtt).is_err());
+        assert!(write_sidecar(&project, sequence_id, &output, CaptionSidecar::WebVtt).is_err());
         // An .srt beside it does not block a .vtt, and the other way round.
-        check_sidecar(CaptionExport::default(), &output)?;
+        let srt = CaptionExport {
+            sidecar: true,
+            ..CaptionExport::default()
+        };
+        check_sidecar(srt, &project, sequence_id, &output)?;
         assert_eq!(
             CaptionSidecar::for_path(Path::new("a/B.VTT")),
             CaptionSidecar::WebVtt

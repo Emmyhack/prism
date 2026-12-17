@@ -9,6 +9,7 @@ mod captions;
 mod clip_audio_kind;
 mod clip_hum;
 mod clip_loudness;
+mod embedded_captions;
 pub use clip_audio_kind::detect_clip_audio_kind;
 pub use clip_hum::detect_clip_hum;
 pub use clip_loudness::measure_clip_loudness;
@@ -32,13 +33,14 @@ mod sequence_export;
 
 pub use blend_export::SequenceBlendWindow;
 pub use captions::{
-    CaptionExport, CaptionSidecar, CaptionSize, CaptionStyle, caption_overlay, caption_title,
-    legacy_caption_style, sidecar_path,
+    CaptionExport, CaptionSidecar, CaptionSize, CaptionStyle, caption_overlay, caption_overlays,
+    caption_title, legacy_caption_style, sidecar_files, sidecar_path,
 };
 pub use codec::{
     AudioCodec, CodecCapabilities, CodecPolicyError, ContainerFormat, ExportCodecPolicy,
     ResolvedCodecPolicy, VideoCodec, VideoProfile,
 };
+pub use embedded_captions::embedded_tracks;
 pub use sequence_export::{
     SequenceAudioTrackPlan, SequenceExportPlan, SequenceMp4ExportRequest, SequenceVideoSegment,
     SequenceVideoTrackPlan, plan_sequence_export,

@@ -150,6 +150,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::title_styles::TABLE)?;
     connection.execute_batch(super::title_shapes::TABLE)?;
     connection.execute_batch(super::caption_styles::TABLE)?;
+    connection.execute_batch(super::caption_tracks::TABLES)?;
+    connection.execute_batch(super::caption_tracks::SHOWN_TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -572,6 +574,18 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Caption styles: existing sequences keep the standard look.
         connection.execute_batch(super::caption_styles::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 50;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 50 {
+        // Caption tracks: existing sequences keep one default track.
+        connection.execute_batch(super::caption_tracks::TABLES)?;
+        connection.execute_batch("PRAGMA user_version = 51;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 51 {
+        // A caption track shown with the active one: none in older projects.
+        connection.execute_batch(super::caption_tracks::SHOWN_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 52;")?;
     }
     Ok(())
 }

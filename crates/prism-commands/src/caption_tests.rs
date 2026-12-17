@@ -205,3 +205,88 @@ fn ripple_edits_move_later_captions_like_titles() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn caption_tracks_are_undoable_and_ripple_moves_every_track() -> TestResult {
+    let (mut project, sequence_id, track_id, clip_id) = project()?;
+    let replace = |captions| {
+        Command::Caption(CaptionCommand::Replace {
+            sequence_id,
+            captions,
+        })
+    };
+    CommandEngine::execute(&mut project, replace(vec![caption(5, 1, "after")]))?;
+    let added = CommandEngine::execute(
+        &mut project,
+        Command::Caption(CaptionCommand::AddTrack {
+            sequence_id,
+            name: "Español".to_owned(),
+        }),
+    )?;
+    assert_eq!(
+        added,
+        [Event::CaptionChanged(CaptionEvent::TracksChanged {
+            sequence_id,
+            active: 1
+        })]
+    );
+    assert!(project.captions(sequence_id).is_empty());
+    CommandEngine::execute(&mut project, replace(vec![caption(6, 1, "después")]))?;
+    // Ripple moves the inactive English track too.
+    CommandEngine::execute(
+        &mut project,
+        Command::RippleTrim {
+            sequence_id,
+            track_id,
+            clip_id,
+            edge: ClipEdge::End,
+            delta: s(-1),
+        },
+    )?;
+    assert_eq!(project.captions(sequence_id)[0].start, s(5));
+    let tracks = project.caption_tracks(sequence_id);
+    assert_eq!(tracks.tracks[0].captions[0].start, s(4));
+
+    let duplicate = Command::Caption(CaptionCommand::Add {
+        sequence_id,
+        caption: tracks.tracks[0].captions[0].clone(),
+    });
+    assert!(matches!(
+        CommandEngine::execute(&mut project, duplicate),
+        Err(CommandError::DuplicateId)
+    ));
+    let bad = Command::Caption(CaptionCommand::RenameTrack {
+        sequence_id,
+        index: 1,
+        name: "captions".to_owned(),
+    });
+    assert!(matches!(
+        CommandEngine::execute(&mut project, bad),
+        Err(CommandError::InvalidCaption(_))
+    ));
+    CommandEngine::execute(
+        &mut project,
+        Command::Caption(CaptionCommand::ShowTrackWith {
+            sequence_id,
+            index: Some(0),
+        }),
+    )?;
+    assert_eq!(
+        project.shown_with_captions(sequence_id).map(<[_]>::len),
+        Some(1)
+    );
+    let removed = CommandEngine::execute_transaction(
+        &mut project,
+        "Delete caption track",
+        vec![Command::Caption(CaptionCommand::RemoveTrack {
+            sequence_id,
+            index: 1,
+        })],
+    )?;
+    assert_eq!(project.caption_track_names(sequence_id).0, ["Captions"]);
+    assert_eq!(project.captions(sequence_id)[0].text, "after");
+    removed.undo.apply(&mut project)?;
+    assert_eq!(project.caption_track_names(sequence_id).1, 1);
+    assert_eq!(project.captions(sequence_id)[0].text, "después");
+    Ok(())
+}

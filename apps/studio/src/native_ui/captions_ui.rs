@@ -147,6 +147,9 @@ impl NativeExportRuntime {
             "caption.export" | "caption.export_srt" => {
                 return self.export_captions(ui, sequence_id);
             }
+            track if track.starts_with("caption.track_") => {
+                return self.caption_track_command(ui, sequence_id, track);
+            }
             words if words.starts_with("caption.words_") => {
                 let per_caption = words
                     .trim_start_matches("caption.words_")
