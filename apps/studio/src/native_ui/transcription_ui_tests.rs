@@ -51,7 +51,7 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
 
     let finish = |result| {
         *runtime.transcription.borrow_mut() =
-            Some(TranscriptionJob::finished(result, project, sequence));
+            Some(TranscriptionJob::finished(result, project, sequence, false));
         runtime.poll_transcription(ui);
     };
     let spoken = vec![Caption {
@@ -87,9 +87,10 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
         "Could not transcribe: model is broken"
     );
     *runtime.transcription.borrow_mut() = Some(TranscriptionJob::finished(
-        Ok(spoken),
+        Ok(spoken.clone()),
         ProjectId::new(),
         sequence,
+        false,
     ));
     runtime.poll_transcription(ui);
     assert_eq!(
@@ -98,7 +99,77 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
     );
     assert_eq!(caption_texts(runtime), before);
     assert_eq!(runtime.undo.borrow().len(), depth);
-    language(ui, runtime)
+    language(ui, runtime)?;
+    translation(ui, runtime, (project, sequence), &spoken)
+}
+
+/// Translate to English is a remembered toggle; an English-only model is
+/// refused, and a translated result is one undoable step named for it.
+fn translation(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    (project, sequence): (ProjectId, prism_core::SequenceId),
+    spoken: &[Caption],
+) -> TestResult {
+    let before = caption_texts(runtime);
+    let depth = runtime.undo.borrow().len();
+    assert!(!runtime.speech_translate.get());
+    runtime.handle("caption.translate_english", ui)?;
+    assert!(runtime.speech_translate.get());
+    assert_eq!(
+        ui.get_feedback().as_str(),
+        "Transcribe will translate the speech into English"
+    );
+    let folder =
+        std::env::temp_dir().join(format!("prism-translate-{}", CaptionId::new().as_uuid()));
+    std::fs::create_dir_all(&folder)?;
+    let english = folder.join("ggml-base.en.bin");
+    std::fs::write(&english, b"not really a model")?;
+    runtime.set_speech_model(ui, &english)?;
+    let refused = runtime.handle("caption.transcribe", ui);
+    assert!(
+        refused.is_err_and(|error| error.contains("cannot translate")),
+        "an English-only model cannot translate"
+    );
+    assert!(runtime.transcription.borrow().is_none());
+    *runtime.speech_model.borrow_mut() = None;
+
+    *runtime.transcription.borrow_mut() = Some(TranscriptionJob::finished(
+        Ok(spoken.to_vec()),
+        project,
+        sequence,
+        true,
+    ));
+    runtime.poll_transcription(ui);
+    assert_eq!(caption_texts(runtime), vec!["Hello from the transcript"]);
+    assert!(
+        ui.get_feedback()
+            .starts_with("Translated into English: 1 captions"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    runtime.apply_history(ui, false)?;
+    runtime.redo.borrow_mut().clear();
+    assert_eq!(caption_texts(runtime), before);
+
+    // The toggle is saved beside the language and read back.
+    let store = folder.join("speech-language.txt");
+    *runtime.speech_language_store.borrow_mut() = Some(store.clone());
+    runtime.handle("caption.language.es", ui)?;
+    assert_eq!(std::fs::read_to_string(&store)?, "es\ntranslate");
+    assert!(super::transcription_ui::saved_translation(Some(&store)));
+    assert_eq!(super::transcription_ui::saved_language(Some(&store)), "es");
+    runtime.handle("caption.translate_english", ui)?;
+    assert!(!super::transcription_ui::saved_translation(Some(&store)));
+    assert_eq!(
+        ui.get_feedback().as_str(),
+        "Transcribe will keep the spoken language"
+    );
+    runtime.handle("caption.language.auto", ui)?;
+    *runtime.speech_language_store.borrow_mut() = None;
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
 }
 
 /// The language is chosen from a fixed list, and an English-only model is
