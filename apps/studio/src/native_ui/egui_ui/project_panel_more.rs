@@ -197,6 +197,40 @@ impl Studio {
         }
     }
 
+    /// The active track's language, chosen from a short list; embedded
+    /// subtitle streams carry it.
+    fn caption_track_language_menu(&self, ui: &mut Ui) {
+        let current = self.ui.caption_track_language();
+        let label = current.as_deref().map_or("None", |code| {
+            crate::native_ui::caption_tracks_ui::language_name(code)
+        });
+        let mut items = Vec::new();
+        // Inter has no "⏵", egui's usual submenu arrow.
+        let button = egui::Button::new(format!("Language: {label}")).right_text("›");
+        #[cfg_attr(not(test), allow(unused_variables))]
+        let (menu, _) = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+            items.push((
+                ui.selectable_label(current.is_none(), "None"),
+                "none".to_owned(),
+            ));
+            for (code, name) in crate::native_ui::caption_tracks_ui::CAPTION_LANGUAGES {
+                let item = ui.selectable_label(current.as_deref() == Some(code), name);
+                items.push((item, code.to_owned()));
+            }
+        });
+        #[cfg(test)]
+        {
+            let mut probe = self.probe.borrow_mut();
+            probe.caption_track_language = Some(menu.rect);
+            probe.caption_track_languages = items.iter().map(|(item, _)| item.rect).collect();
+        }
+        if let Some((_, code)) = items.into_iter().find(|(item, _)| item.clicked()) {
+            self.ui
+                .invoke_command_invoked(format!("caption.track_language {code}").into());
+            ui.close();
+        }
+    }
+
     /// The track menu at the footer's left: the active track's name and
     /// caption count; choose, add, rename or delete tracks. The footer's
     /// buttons need about 260 points; the menu shrinks to fit beside them.
@@ -239,6 +273,7 @@ impl Studio {
                     }
                 }
                 self.caption_track_shown_with_items(ui, &names, active);
+                self.caption_track_language_menu(ui);
                 ui.separator();
                 let add = ui.button("New Track");
                 let id = egui::Id::new(("caption-track-name", active, name.as_str()));

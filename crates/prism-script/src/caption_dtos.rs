@@ -159,6 +159,18 @@ pub struct CaptionTrackShowDto {
     pub index: Option<usize>,
 }
 
+/// `setCaptionTrackLanguage`: a track's ISO 639-2 language, or null.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackLanguageDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Position of the track.
+    pub index: usize,
+    /// Three lowercase letters, such as `eng`, or null to clear it.
+    pub language: Option<String>,
+}
+
 /// `replaceTrackCaptions`: every caption of one track, active or not.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -210,6 +222,16 @@ impl CaptionTrackShowDto {
     }
 }
 
+impl CaptionTrackLanguageDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Caption(CaptionCommand::SetTrackLanguage {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            index: self.index,
+            language: self.language,
+        })
+    }
+}
+
 impl CaptionTrackReplaceDto {
     pub(super) fn into_command(self) -> Result<Command, ProtocolError> {
         Ok(Command::Caption(CaptionCommand::ReplaceTrack {
@@ -230,6 +252,8 @@ impl CaptionTrackReplaceDto {
 pub struct CaptionTrackSnapshotDto {
     /// The track's name.
     pub name: String,
+    /// Its ISO 639-2 language, or null.
+    pub language: Option<String>,
     /// Its captions in time order.
     pub captions: Vec<CaptionDto>,
 }
@@ -245,6 +269,7 @@ pub(super) fn caption_track_dtos(
         .into_iter()
         .map(|track| CaptionTrackSnapshotDto {
             name: track.name,
+            language: track.language,
             captions: track.captions.iter().map(caption_dto).collect(),
         })
         .collect()

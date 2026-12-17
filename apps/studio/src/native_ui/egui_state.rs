@@ -110,6 +110,7 @@ struct Properties {
     captions: RefCell<ModelRc<CaptionItem>>,
     caption_tracks: RefCell<(Vec<String>, usize)>,
     caption_track_shown_with: RefCell<Option<usize>>,
+    caption_track_language: RefCell<Option<String>>,
     selected_caption: RefCell<i32>,
     caption_text: RefCell<SharedString>,
     caption_start: RefCell<SharedString>,
@@ -464,6 +465,7 @@ impl PrismStudio {
                 captions: RefCell::new(Default::default()),
                 caption_tracks: RefCell::new((Vec::new(), 0)),
                 caption_track_shown_with: RefCell::new(None),
+                caption_track_language: RefCell::new(None),
                 selected_caption: RefCell::new(-1),
                 caption_text: RefCell::new(Default::default()),
                 caption_start: RefCell::new(Default::default()),
@@ -859,6 +861,9 @@ impl PrismStudio {
     /// The caption track shown with the active one, if any.
     pub fn caption_track_shown_with(&self) -> Option<usize> { *self.0.properties.caption_track_shown_with.borrow() }
     pub fn set_caption_track_shown_with(&self, value: Option<usize>) { *self.0.properties.caption_track_shown_with.borrow_mut() = value; }
+    /// The active caption track's language code, if set.
+    pub fn caption_track_language(&self) -> Option<String> { self.0.properties.caption_track_language.borrow().clone() }
+    pub fn set_caption_track_language(&self, value: Option<String>) { *self.0.properties.caption_track_language.borrow_mut() = value; }
     pub fn get_selected_caption(&self) -> i32 { self.0.properties.selected_caption.borrow().clone() }
     pub fn set_selected_caption(&self, value: i32) { *self.0.properties.selected_caption.borrow_mut() = value; }
     pub fn get_caption_text(&self) -> SharedString { self.0.properties.caption_text.borrow().clone() }

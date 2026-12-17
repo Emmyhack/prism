@@ -290,3 +290,40 @@ fn caption_tracks_are_undoable_and_ripple_moves_every_track() -> TestResult {
     assert_eq!(project.captions(sequence_id)[0].text, "después");
     Ok(())
 }
+
+#[test]
+fn caption_track_languages_are_checked_and_undoable() -> TestResult {
+    let (mut project, sequence_id, _, _) = project()?;
+    CommandEngine::execute(
+        &mut project,
+        Command::Caption(CaptionCommand::AddTrack {
+            sequence_id,
+            name: "Español".to_owned(),
+        }),
+    )?;
+    let language = |language: Option<&str>| {
+        Command::Caption(CaptionCommand::SetTrackLanguage {
+            sequence_id,
+            index: 1,
+            language: language.map(str::to_owned),
+        })
+    };
+    let named = CommandEngine::execute_transaction(
+        &mut project,
+        "Set caption track language",
+        vec![language(Some("spa"))],
+    )?;
+    assert_eq!(
+        project.caption_tracks(sequence_id).tracks[1]
+            .language
+            .as_deref(),
+        Some("spa")
+    );
+    assert!(matches!(
+        CommandEngine::execute(&mut project, language(Some("Spanish"))),
+        Err(CommandError::InvalidCaption(_))
+    ));
+    named.undo.apply(&mut project)?;
+    assert_eq!(project.caption_tracks(sequence_id).tracks[1].language, None);
+    Ok(())
+}
