@@ -155,6 +155,20 @@ text must not be empty. Each sequence in the project snapshot lists its
 `addCaption`, `updateCaption`, `deleteCaption`, `replaceCaptions`;
 TypeScript: `CaptionValue` and the same builders.
 
+Caption tracks (`docs/QUESTIONS.md`, "Caption track scripting") are
+numbered from 0: `addCaptionTrack` (`sequenceId`, `name`; made active),
+`selectCaptionTrack` and `deleteCaptionTrack` (`sequenceId`, `index`),
+`renameCaptionTrack` (`sequenceId`, `index`, `name`),
+`showCaptionTrackWith` (`sequenceId`, `index` or null) and
+`replaceTrackCaptions` (`sequenceId`, `index`, `captions`). The caption
+operations above edit the active track. Snapshots add `captionTracks`
+(`{name, captions}`), `activeCaptionTrack` and `captionTrackShownWith`.
+Python: `AddCaptionTrack`, `SelectCaptionTrack`, `RenameCaptionTrack`,
+`DeleteCaptionTrack`, `ShowCaptionTrackWith`, `ReplaceTrackCaptions`;
+JavaScript and TypeScript: `addCaptionTrack`, `selectCaptionTrack`,
+`renameCaptionTrack`, `deleteCaptionTrack`, `showCaptionTrackWith`,
+`replaceTrackCaptions`.
+
 `setClipSource` (`sequenceId`, `trackId`, `clipId`, `mediaId`,
 `sourceStart`) points a clip at other media and a new source start, keeping
 its timing, speed, transform, keyframes, fades and links. Studio's Reverse
