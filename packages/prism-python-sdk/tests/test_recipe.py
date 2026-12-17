@@ -75,6 +75,15 @@ class RecipeHelperTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recipe.export_request("s", "o.mp4", "youtube-1080p", limiter=True)
 
+    def test_export_requests_carry_checked_caption_options(self) -> None:
+        self.assertNotIn("captions", recipe.export_request("s", "o.mp4", "youtube-1080p"))
+        request = recipe.export_request("s", "o.mp4", "youtube-1080p",
+                                        captions={"burnIn": True, "file": "vtt", "embed": False})
+        self.assertEqual(request["captions"], {"burnIn": True, "file": "vtt"})
+        for bad in ({"file": "ass"}, {"burn": True}):
+            with self.assertRaises(ValueError):
+                recipe.export_request("s", "o.mp4", "youtube-1080p", captions=bad)
+
 
 if __name__ == "__main__":
     unittest.main()

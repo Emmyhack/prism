@@ -69,6 +69,29 @@ export interface ExportRequest {
   readonly loudnessReport?: boolean;
   /** Limit true peaks (up to 12 dB) so the mix reaches `loudness`. */
   readonly limiter?: boolean;
+  readonly captions?: CaptionOptions;
+}
+
+/** Captions on an export: burn the shown tracks in, write a caption file
+ * per track beside the output, and/or embed each track as a subtitle
+ * stream. */
+export interface CaptionOptions {
+  readonly burnIn?: boolean; readonly file?: "srt" | "vtt"; readonly embed?: boolean;
+}
+
+/** Checks an export's caption options and keeps the ones set. */
+export function captionOptions(captions: CaptionOptions): CaptionOptions {
+  const unknown = Object.keys(captions).filter((key) => !["burnIn", "file", "embed"].includes(key));
+  if (unknown.length > 0) throw new RangeError(`unknown caption options ${unknown.join(", ")}`);
+  const { file } = captions;
+  if (file !== undefined && file !== "srt" && file !== "vtt") {
+    throw new RangeError(`unknown caption file ${JSON.stringify(file)}; use "srt" or "vtt"`);
+  }
+  return {
+    ...(captions.burnIn === true ? { burnIn: true } : {}),
+    ...(file !== undefined ? { file } : {}),
+    ...(captions.embed === true ? { embed: true } : {}),
+  };
 }
 
 const MAX_TIMESCALE = 2n ** 32n - 1n;
@@ -177,10 +200,11 @@ export function probe(path: string): MediaProbe {
 /** One export for `emit`, with its loudness target checked. */
 export function exportRequest(options: {
   sequenceId: string; output: string; preset: string; loudness?: LoudnessRequest;
-  loudnessReport?: boolean; limiter?: boolean;
+  loudnessReport?: boolean; limiter?: boolean; captions?: CaptionOptions;
 }): ExportRequest {
   const { sequenceId, output, preset, loudness } = options;
   const report = {
+    ...(options.captions !== undefined ? { captions: captionOptions(options.captions) } : {}),
     ...(options.loudnessReport === true ? { loudnessReport: true } : {}),
     ...(options.limiter === true ? { limiter: true } : {}),
   };
@@ -190,7 +214,7 @@ export function exportRequest(options: {
   if (options.limiter === true && loudness === undefined) {
     throw new RangeError("limiter needs a loudness target");
   }
-  if (loudness === undefined) return { sequenceId, output, preset };
+  if (loudness === undefined) return { sequenceId, output, preset, ...report };
   if (typeof loudness === "string") {
     if (loudness !== "web" && loudness !== "broadcast") {
       throw new RangeError(`unknown loudness target ${JSON.stringify(loudness)}`);

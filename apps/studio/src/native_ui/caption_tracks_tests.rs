@@ -150,5 +150,46 @@ pub(super) fn exercise(
     }
     assert_eq!(names(ui), (vec!["Captions".to_owned()], 0));
     assert_eq!(texts(runtime), before);
+    languages(ui, runtime, window)
+}
+
+/// The track menu's Language list sets the active track's language
+/// (`docs/QUESTIONS.md`, "Caption track languages").
+fn languages(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    let language = || {
+        let project = runtime.project.borrow();
+        let project = project.as_ref()?;
+        let id = *project.sequences.keys().next()?;
+        project.caption_tracks(id).tracks[0].language.clone()
+    };
+    assert_eq!(language(), None);
+    open_menu(window, "CAPTION_TRACKS_LANGUAGE")?;
+    let button = window
+        .probe()
+        .caption_track_language
+        .ok_or("missing language button")?;
+    window.click(button.center())?;
+    draw(window, "CAPTION_TRACKS_LANGUAGES");
+    let items = window.probe().caption_track_languages;
+    assert_eq!(items.len(), 13, "None and twelve languages");
+    window.click(items[2].center())?;
+    draw(window, "CAPTION_TRACKS_SPANISH");
+    assert_eq!(language().as_deref(), Some("spa"), "{}", ui.get_feedback());
+    assert_eq!(ui.caption_track_language().as_deref(), Some("spa"));
+    assert!(
+        ui.get_feedback().contains("Spanish"),
+        "{}",
+        ui.get_feedback()
+    );
+
+    ui.invoke_command_invoked("caption.track_language Spanish".into());
+    assert!(
+        ui.get_feedback().contains("ISO 639-2"),
+        "{}",
+        ui.get_feedback()
+    );
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(language(), None);
+    assert_eq!(ui.caption_track_language(), None);
     Ok(())
 }

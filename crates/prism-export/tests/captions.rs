@@ -175,7 +175,7 @@ fn subtitle_streams(ffprobe: &Path, file: &Path) -> TestResult<Vec<String>> {
         .args(["-v", "error", "-select_streams", "s"])
         .args([
             "-show_entries",
-            "stream=codec_name:stream_tags=handler_name:stream_disposition=default",
+            "stream=codec_name:stream_tags=language,handler_name:stream_disposition=default",
         ])
         .args(["-of", "compact=p=0:nk=1"])
         .arg(file)
@@ -214,6 +214,7 @@ fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
             words: Vec::new(),
         }],
     );
+    project.set_caption_track_language(sequence_id, 1, Some("spa"))?;
     project.select_caption_track(sequence_id, 0)?;
     let output = folder.join("embedded.mp4");
     let request = SequenceMp4ExportRequest {
@@ -238,7 +239,7 @@ fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
     )?;
     assert_eq!(
         subtitle_streams(&ffprobe, &output)?,
-        ["mov_text|1|Captions", "mov_text|0|Español"]
+        ["mov_text|1|und|Captions", "mov_text|0|spa|Español"]
     );
     let read = |stream: &str| -> TestResult<String> {
         let output = Command::new(&ffmpeg)

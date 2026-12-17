@@ -592,8 +592,8 @@ pub(super) fn run_recipe(arguments: &[OsString]) -> Result<CliOutcome, CliError>
     )
 }
 
-/// Runs a recipe's exports in order, each with its validated preset and
-/// loudness target.
+/// Runs a recipe's exports in order, each with its validated preset,
+/// loudness target and caption options.
 fn run_recipe_exports(
     (ffmpeg, ffprobe): (PathBuf, PathBuf),
     project: &Project,
@@ -602,12 +602,12 @@ fn run_recipe_exports(
 ) -> Result<CliOutcome, CliError> {
     let exporter = BasicMp4Exporter::new(ffmpeg, ffprobe);
     let mut reports = Vec::with_capacity(exports.len());
-    for (export, (preset, loudness)) in exports.into_iter().zip(plans) {
+    for (export, (preset, loudness, captions)) in exports.into_iter().zip(plans) {
         let options = prism_export::SequenceExportOptions {
+            captions,
             loudness,
             loudness_report: export.loudness_report,
             limiter: export.limiter,
-            ..prism_export::SequenceExportOptions::default()
         };
         let done = exporter.export_sequence_with_options(
             project,

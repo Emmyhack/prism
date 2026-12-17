@@ -1,13 +1,67 @@
 //! Caption tracks in Studio (`docs/QUESTIONS.md`, "Caption tracks"): the
-//! Captions panel's track menu chooses, adds, renames and deletes a
-//! sequence's caption tracks, each one undoable step. Caption edits,
+//! Captions panel's track menu chooses, adds, renames, sets the language
+//! of and deletes a sequence's caption tracks, each one undoable step. Caption edits,
 //! transcription, the Program preview and burn-in use the active track.
 
 use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::{CaptionCommand, Command};
 use prism_core::SequenceId;
 
+/// The languages the track menu offers, as ISO 639-2 codes with English
+/// names (`docs/QUESTIONS.md`, "Caption track languages"). Scripts may set
+/// any three-letter code.
+pub(super) const CAPTION_LANGUAGES: [(&str, &str); 12] = [
+    ("eng", "English"),
+    ("spa", "Spanish"),
+    ("fra", "French"),
+    ("deu", "German"),
+    ("ita", "Italian"),
+    ("por", "Portuguese"),
+    ("nld", "Dutch"),
+    ("rus", "Russian"),
+    ("ara", "Arabic"),
+    ("hin", "Hindi"),
+    ("jpn", "Japanese"),
+    ("zho", "Chinese"),
+];
+
+/// A language code's English name, or the code itself.
+pub(super) fn language_name(code: &str) -> &str {
+    CAPTION_LANGUAGES
+        .iter()
+        .find(|(known, _)| *known == code)
+        .map_or(code, |(_, name)| name)
+}
+
 impl NativeExportRuntime {
+    /// Runs `caption.track_language CODE` (or `none`) on the active track.
+    fn caption_track_language(
+        &self,
+        ui: &PrismStudio,
+        sequence_id: SequenceId,
+        code: &str,
+    ) -> Result<(), String> {
+        let (names, active) = self.track_names(sequence_id)?;
+        let name = names.get(active).cloned().unwrap_or_default();
+        let language = (code != "none").then(|| code.to_owned());
+        let feedback = match &language {
+            Some(code) => format!("Caption track {name} is in {}", language_name(code)),
+            None => format!("Caption track {name} has no language"),
+        };
+        self.commit(
+            ui,
+            Command::Caption(CaptionCommand::SetTrackLanguage {
+                sequence_id,
+                index: active,
+                language,
+            }),
+            "Set caption track language",
+        )
+        .map_err(|error| error.replace("invalid caption: ", ""))?;
+        ui.set_feedback(feedback.into());
+        Ok(())
+    }
+
     /// The active sequence's track names and the active track's position.
     fn track_names(&self, sequence_id: SequenceId) -> Result<(Vec<String>, usize), String> {
         self.project
@@ -18,14 +72,17 @@ impl NativeExportRuntime {
     }
 
     /// Runs `caption.track_add`, `caption.track_select_N`,
-    /// `caption.track_with_N` (or `_none`), `caption.track_rename NAME` and
-    /// `caption.track_delete`.
+    /// `caption.track_with_N` (or `_none`), `caption.track_rename NAME`,
+    /// `caption.track_language CODE` (or `none`) and `caption.track_delete`.
     pub(super) fn caption_track_command(
         &self,
         ui: &PrismStudio,
         sequence_id: SequenceId,
         command: &str,
     ) -> Result<(), String> {
+        if let Some(code) = command.strip_prefix("caption.track_language ") {
+            return self.caption_track_language(ui, sequence_id, code.trim());
+        }
         let (names, active) = self.track_names(sequence_id)?;
         let taken = |name: &str| {
             names

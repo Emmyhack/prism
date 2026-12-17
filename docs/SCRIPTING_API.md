@@ -104,10 +104,16 @@ report"); an existing report is refused before the transaction applies.
 `"limiter": true` (it also needs `loudness`) lets a true-peak limiter turn
 brief peaks down, up to 12 dB, so the mix reaches the target instead of the
 ceiling holding it back (`docs/QUESTIONS.md`, "Limiter on export").
+`"captions": {"burnIn": true, "file": "srt" | "vtt", "embed": true}` (each
+optional) burns the shown caption tracks into the picture in the sequence's
+caption style, writes a caption file per track beside the output, and/or
+embeds each track as a subtitle stream (`docs/QUESTIONS.md`, "Captions on
+scripted exports"); an unknown option or format is refused before the
+transaction applies, and so is a caption file that already exists.
 Python `export_request(sequence_id, output, preset, loudness=None,
-loudness_report=False, limiter=False)`, JavaScript and TypeScript
-`exportRequest({sequenceId, output, preset, loudness, loudnessReport,
-limiter})` build and check one. The TypeScript
+loudness_report=False, limiter=False, captions=None)`, JavaScript and
+TypeScript `exportRequest({sequenceId, output, preset, loudness,
+loudnessReport, limiter, captions})` build and check one. The TypeScript
 SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
 
 First-party recipes live in `recipes/`, each with a manifest, entry and short
@@ -159,15 +165,18 @@ Caption tracks (`docs/QUESTIONS.md`, "Caption track scripting") are
 numbered from 0: `addCaptionTrack` (`sequenceId`, `name`; made active),
 `selectCaptionTrack` and `deleteCaptionTrack` (`sequenceId`, `index`),
 `renameCaptionTrack` (`sequenceId`, `index`, `name`),
-`showCaptionTrackWith` (`sequenceId`, `index` or null) and
-`replaceTrackCaptions` (`sequenceId`, `index`, `captions`). The caption
-operations above edit the active track. Snapshots add `captionTracks`
-(`{name, captions}`), `activeCaptionTrack` and `captionTrackShownWith`.
+`showCaptionTrackWith` (`sequenceId`, `index` or null),
+`setCaptionTrackLanguage` (`sequenceId`, `index`, `language`: an ISO 639-2
+code of three lowercase letters such as `"eng"`, or null; `docs/QUESTIONS.md`,
+"Caption track languages") and `replaceTrackCaptions` (`sequenceId`,
+`index`, `captions`). The caption operations above edit the active track.
+Snapshots add `captionTracks` (`{name, language, captions}`),
+`activeCaptionTrack` and `captionTrackShownWith`.
 Python: `AddCaptionTrack`, `SelectCaptionTrack`, `RenameCaptionTrack`,
-`DeleteCaptionTrack`, `ShowCaptionTrackWith`, `ReplaceTrackCaptions`;
-JavaScript and TypeScript: `addCaptionTrack`, `selectCaptionTrack`,
-`renameCaptionTrack`, `deleteCaptionTrack`, `showCaptionTrackWith`,
-`replaceTrackCaptions`.
+`DeleteCaptionTrack`, `ShowCaptionTrackWith`, `SetCaptionTrackLanguage`,
+`ReplaceTrackCaptions`; JavaScript and TypeScript: `addCaptionTrack`,
+`selectCaptionTrack`, `renameCaptionTrack`, `deleteCaptionTrack`,
+`showCaptionTrackWith`, `setCaptionTrackLanguage`, `replaceTrackCaptions`.
 
 `setClipSource` (`sequenceId`, `trackId`, `clipId`, `mediaId`,
 `sourceStart`) points a clip at other media and a new source start, keeping
