@@ -122,6 +122,58 @@ fn captions_run_through_the_engine_and_show_in_the_snapshot()
         CommandEngine::execute_transaction(&mut project, "Clash", vec![request.into_command()?])
             .is_err()
     );
+    caption_tracks_run_through_the_engine(&mut project, sequence)
+}
+
+/// Caption tracks: add, fill, rename, show with, choose and delete, and the
+/// snapshot's view of them.
+fn caption_tracks_run_through_the_engine(
+    project: &mut Project,
+    sequence: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let time = |value: i64| serde_json::json!({"value": value, "timescale": 1});
+    let hola = serde_json::json!({"id": "00000000-0000-0000-0000-000000000021",
+        "start": time(1), "duration": time(1), "text": "Hola"});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "tracks", "apiVersion": API_VERSION, "expectedRevision": project.revision(),
+        "label": "Tracks", "dryRun": false,
+        "operations": [
+            {"type": "addCaptionTrack", "sequenceId": sequence, "name": "Spanish"},
+            {"type": "selectCaptionTrack", "sequenceId": sequence, "index": 0},
+            {"type": "replaceTrackCaptions", "sequenceId": sequence, "index": 1, "captions": [hola]},
+            {"type": "renameCaptionTrack", "sequenceId": sequence, "index": 1, "name": "Español"},
+            {"type": "showCaptionTrackWith", "sequenceId": sequence, "index": 1}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    CommandEngine::execute_transaction(project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&*project))?;
+    let main = &snapshot["sequences"][0];
+    assert_eq!(main["activeCaptionTrack"], 0);
+    assert_eq!(main["captionTrackShownWith"], 1);
+    assert_eq!(main["captionTracks"][0]["name"], "Captions");
+    assert_eq!(main["captionTracks"][0]["captions"], main["captions"]);
+    assert_eq!(main["captionTracks"][1]["name"], "Español");
+    assert_eq!(
+        main["captionTracks"][1]["captions"],
+        serde_json::json!([hola])
+    );
+
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "tracks-2", "apiVersion": API_VERSION, "expectedRevision": project.revision(),
+        "label": "Tracks", "dryRun": false,
+        "operations": [
+            {"type": "showCaptionTrackWith", "sequenceId": sequence, "index": null},
+            {"type": "deleteCaptionTrack", "sequenceId": sequence, "index": 0}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    CommandEngine::execute_transaction(project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&*project))?;
+    let main = &snapshot["sequences"][0];
+    assert_eq!(main["captionTracks"].as_array().map(Vec::len), Some(1));
+    assert_eq!(main["captions"], serde_json::json!([hola]));
+    assert!(main["captionTrackShownWith"].is_null());
     Ok(())
 }
 

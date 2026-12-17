@@ -113,3 +113,139 @@ pub(super) fn caption_dto(caption: &Caption) -> CaptionDto {
         text: caption.text.clone(),
     }
 }
+
+/// `addCaptionTrack`: an empty track after the others, made active
+/// (`docs/QUESTIONS.md`, "Caption tracks"). Tracks are numbered from 0 in
+/// the order the snapshot lists them.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackAddDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Its name, unique within the sequence.
+    pub name: String,
+}
+
+/// `selectCaptionTrack` and `deleteCaptionTrack`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackIndexDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Position of the track.
+    pub index: usize,
+}
+
+/// `renameCaptionTrack`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackRenameDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Position of the track.
+    pub index: usize,
+    /// The new name, unique within the sequence.
+    pub name: String,
+}
+
+/// `showCaptionTrackWith`: a second track Program and burn-in draw with
+/// the active one, or null for none.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackShowDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Position of the track, or null.
+    pub index: Option<usize>,
+}
+
+/// `replaceTrackCaptions`: every caption of one track, active or not.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackReplaceDto {
+    /// Owning sequence.
+    pub sequence_id: Uuid,
+    /// Position of the track.
+    pub index: usize,
+    /// The new captions, in any order.
+    pub captions: Vec<CaptionDto>,
+}
+
+impl CaptionTrackAddDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Caption(CaptionCommand::AddTrack {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            name: self.name,
+        })
+    }
+}
+
+impl CaptionTrackIndexDto {
+    pub(super) fn into_command(self, delete: bool) -> Command {
+        let (sequence_id, index) = (SequenceId::from_uuid(self.sequence_id), self.index);
+        Command::Caption(if delete {
+            CaptionCommand::RemoveTrack { sequence_id, index }
+        } else {
+            CaptionCommand::SelectTrack { sequence_id, index }
+        })
+    }
+}
+
+impl CaptionTrackRenameDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Caption(CaptionCommand::RenameTrack {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            index: self.index,
+            name: self.name,
+        })
+    }
+}
+
+impl CaptionTrackShowDto {
+    pub(super) fn into_command(self) -> Command {
+        Command::Caption(CaptionCommand::ShowTrackWith {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            index: self.index,
+        })
+    }
+}
+
+impl CaptionTrackReplaceDto {
+    pub(super) fn into_command(self) -> Result<Command, ProtocolError> {
+        Ok(Command::Caption(CaptionCommand::ReplaceTrack {
+            sequence_id: SequenceId::from_uuid(self.sequence_id),
+            index: self.index,
+            captions: self
+                .captions
+                .into_iter()
+                .map(Caption::try_from)
+                .collect::<Result<_, _>>()?,
+        }))
+    }
+}
+
+/// A caption track as the project snapshot shows it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionTrackSnapshotDto {
+    /// The track's name.
+    pub name: String,
+    /// Its captions in time order.
+    pub captions: Vec<CaptionDto>,
+}
+
+/// A sequence's caption tracks for the snapshot, the active one included.
+pub(super) fn caption_track_dtos(
+    project: &prism_project::Project,
+    sequence_id: SequenceId,
+) -> Vec<CaptionTrackSnapshotDto> {
+    project
+        .caption_tracks(sequence_id)
+        .tracks
+        .into_iter()
+        .map(|track| CaptionTrackSnapshotDto {
+            name: track.name,
+            captions: track.captions.iter().map(caption_dto).collect(),
+        })
+        .collect()
+}

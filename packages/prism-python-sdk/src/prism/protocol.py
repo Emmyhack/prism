@@ -1284,6 +1284,78 @@ class ReplaceCaptions:
         return {"type": "replaceCaptions", "sequenceId": self.sequence_id, "captions": [c.as_dict() for c in self.captions]}
 
 
+def _track_name(name: str) -> str:
+    if not name.strip() or name != name.strip() or len(name) > 60:
+        raise ValueError("a caption track name needs 1 to 60 characters, without spaces at either end")
+    return name
+
+
+@dataclass(frozen=True)
+class AddCaptionTrack:
+    """Adds an empty caption track after the others and makes it active."""
+
+    sequence_id: str
+    name: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "addCaptionTrack", "sequenceId": self.sequence_id, "name": _track_name(self.name)}
+
+
+@dataclass(frozen=True)
+class SelectCaptionTrack:
+    """Makes the caption track at `index` (from 0) active."""
+
+    sequence_id: str
+    index: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "selectCaptionTrack", "sequenceId": self.sequence_id, "index": self.index}
+
+
+@dataclass(frozen=True)
+class RenameCaptionTrack:
+    sequence_id: str
+    index: int
+    name: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "renameCaptionTrack", "sequenceId": self.sequence_id, "index": self.index, "name": _track_name(self.name)}
+
+
+@dataclass(frozen=True)
+class DeleteCaptionTrack:
+    """Removes a caption track and its captions; a sequence keeps one."""
+
+    sequence_id: str
+    index: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "deleteCaptionTrack", "sequenceId": self.sequence_id, "index": self.index}
+
+
+@dataclass(frozen=True)
+class ShowCaptionTrackWith:
+    """Shows a second caption track with the active one in Program and burn-in; None for none."""
+
+    sequence_id: str
+    index: int | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "showCaptionTrackWith", "sequenceId": self.sequence_id, "index": self.index}
+
+
+@dataclass(frozen=True)
+class ReplaceTrackCaptions:
+    """Replaces every caption of one caption track, active or not."""
+
+    sequence_id: str
+    index: int
+    captions: tuple[CaptionValue, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "replaceTrackCaptions", "sequenceId": self.sequence_id, "index": self.index, "captions": [c.as_dict() for c in self.captions]}
+
+
 @dataclass(frozen=True)
 class SlipClip:
     sequence_id: str

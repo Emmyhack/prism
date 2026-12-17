@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, setTrackAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, bezierEase } from "../src/index.js";
+import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, setTrackAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addCaptionTrack, selectCaptionTrack, renameCaptionTrack, deleteCaptionTrack, showCaptionTrackWith, replaceTrackCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, bezierEase } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -396,6 +396,13 @@ test("emits caption operations", () => {
   assert.deepEqual(deleteCaption({ sequenceId: "s", captionId: "c1" }), { type: "deleteCaption", sequenceId: "s", captionId: "c1" });
   assert.equal(replaceCaptions({ sequenceId: "s", captions: [hello] }).captions.length, 1);
   assert.throws(() => caption({ id: "c2", start: new RationalTime(0, 1), duration: new RationalTime(1, 1), text: " " }), TypeError);
+  assert.deepEqual(addCaptionTrack({ sequenceId: "s", name: "Español" }), { type: "addCaptionTrack", sequenceId: "s", name: "Español" });
+  assert.deepEqual(selectCaptionTrack({ sequenceId: "s", index: 1 }), { type: "selectCaptionTrack", sequenceId: "s", index: 1 });
+  assert.equal(renameCaptionTrack({ sequenceId: "s", index: 0, name: "English" }).name, "English");
+  assert.deepEqual(deleteCaptionTrack({ sequenceId: "s", index: 2 }), { type: "deleteCaptionTrack", sequenceId: "s", index: 2 });
+  assert.deepEqual(showCaptionTrackWith({ sequenceId: "s" }), { type: "showCaptionTrackWith", sequenceId: "s", index: null });
+  assert.equal(replaceTrackCaptions({ sequenceId: "s", index: 1, captions: [hello] }).captions.length, 1);
+  for (const bad of ["", " Spaced", "x".repeat(61)]) assert.throws(() => addCaptionTrack({ sequenceId: "s", name: bad }), TypeError);
 });
 
 test("renames, duplicates and deletes sequences", () => {
