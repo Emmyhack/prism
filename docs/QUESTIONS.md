@@ -3049,8 +3049,9 @@ Resolved 2026-12-17:
   The temporary caption files are removed.
 - **Plain text.** Timed text carries the words and timing, not Prism's
   caption style. Burn the captions in to keep the style.
-- **Not yet.** Language codes for streams, MOV and WebM output, and
-  script access.
+- **Not yet.** MOV and WebM output. Language codes and script access
+  came later; see "Caption track languages" and "Captions on scripted
+  exports".
 
 ## Caption track scripting
 
@@ -3098,3 +3099,28 @@ Resolved 2026-12-17:
   too.
 - **Not yet.** Choosing which tracks to write or embed; every track with
   captions is included.
+
+## Caption track languages
+
+Resolved 2026-12-17:
+
+- **An ISO 639-2 code per track.** Each caption track may have a language:
+  three lowercase letters, such as `eng`, `spa` or `fra`, as MP4 subtitle
+  streams store it. A track has none until one is set; embedded streams
+  without one are marked undetermined (`und`) by `FFmpeg`.
+- **Where it shows.** Embedded subtitle streams carry the language, so
+  players can label them and pick one by the viewer's language. Caption
+  files are still named after the track (`Film.Español.srt`), not the
+  code.
+- **Studio.** The Captions panel's track menu has a Language list for the
+  active track: None and twelve common languages (English, Spanish,
+  French, German, Italian, Portuguese, Dutch, Russian, Arabic, Hindi,
+  Japanese, Chinese). Each choice is one undoable step.
+- **Scripts.** `setCaptionTrackLanguage` (`sequenceId`, `index`,
+  `language` or null) accepts any three-letter code, and the snapshot's
+  `captionTracks` entries carry `language`. Python, JavaScript and
+  TypeScript builders refuse other shapes.
+- **Saved** in projects (storage schema v53); older projects open with no
+  languages set.
+- **Not yet.** Checking a code against the ISO 639-2 list (any three
+  lowercase letters are accepted) and typing a code in Studio.

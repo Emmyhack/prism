@@ -468,8 +468,8 @@ pub use audio_type_dtos::{AudioTypeDto, ClipAudioTypeDto};
 pub use blend_dtos::{BlendModeDto, ClipBlendModeDto};
 pub use caption_dtos::{
     CaptionChangeDto, CaptionDeleteDto, CaptionDto, CaptionReplaceDto, CaptionTrackAddDto,
-    CaptionTrackIndexDto, CaptionTrackRenameDto, CaptionTrackReplaceDto, CaptionTrackShowDto,
-    CaptionTrackSnapshotDto,
+    CaptionTrackIndexDto, CaptionTrackLanguageDto, CaptionTrackRenameDto, CaptionTrackReplaceDto,
+    CaptionTrackShowDto, CaptionTrackSnapshotDto,
 };
 pub use clipboard_dtos::{
     ClipboardClipDto, ClipboardLinkDto, ClipboardPayloadDto, KeyframeDto, PasteClipsDto,

@@ -1,7 +1,9 @@
 //! Captions embedded in the exported file (`docs/QUESTIONS.md`, "Embedded
 //! captions"): one MP4 timed-text (`mov_text`) subtitle stream per caption
 //! track with captions, named after the track, the active track first and
-//! on by default. Players list them in their subtitle menu.
+//! on by default, tagged with the track's language when it has one
+//! (`docs/QUESTIONS.md`, "Caption track languages"). Players list them in
+//! their subtitle menu.
 //!
 //! The encoded video is remuxed once more with the subtitle streams added;
 //! picture and sound are copied, not encoded again, so the step is quick
@@ -9,22 +11,22 @@
 
 use super::ExportError;
 use prism_core::SequenceId;
-use prism_project::{Caption, Project, write_srt};
+use prism_project::{CaptionTrack, Project, write_srt};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The tracks to embed, active first, each with its name and captions.
+/// The tracks to embed, active first, each with its name, language and
+/// captions.
 #[must_use]
-pub fn embedded_tracks(project: &Project, sequence_id: SequenceId) -> Vec<(String, Vec<Caption>)> {
+pub fn embedded_tracks(project: &Project, sequence_id: SequenceId) -> Vec<CaptionTrack> {
     let tracks = project.caption_tracks(sequence_id);
     let active = tracks.active;
-    let mut ordered: Vec<(usize, (String, Vec<Caption>))> = tracks
+    let mut ordered: Vec<(usize, CaptionTrack)> = tracks
         .tracks
         .into_iter()
         .enumerate()
         .filter(|(_, track)| !track.captions.is_empty())
-        .map(|(index, track)| (index, (track.name, track.captions)))
         .collect();
     ordered.sort_by_key(|(index, _)| (*index != active, *index));
     ordered.into_iter().map(|(_, track)| track).collect()
@@ -42,8 +44,13 @@ impl Drop for CaptionFiles {
 }
 
 /// The remux arguments that copy `video` to `output` with one subtitle
-/// stream per caption file.
-fn arguments(video: &Path, files: &[PathBuf], names: &[String], output: &Path) -> Vec<OsString> {
+/// stream per caption file, named and tagged after `tracks`.
+fn arguments(
+    video: &Path,
+    files: &[PathBuf],
+    tracks: &[CaptionTrack],
+    output: &Path,
+) -> Vec<OsString> {
     let mut arguments: Vec<OsString> = ["-v", "error", "-i"].map(OsString::from).to_vec();
     arguments.push(video.as_os_str().to_owned());
     for file in files {
@@ -56,10 +63,14 @@ fn arguments(video: &Path, files: &[PathBuf], names: &[String], output: &Path) -
         arguments.push(OsString::from(format!("{input}:0")));
     }
     arguments.extend(["-c", "copy", "-c:s", "mov_text"].map(OsString::from));
-    for (stream, name) in names.iter().enumerate() {
+    for (stream, track) in tracks.iter().enumerate() {
         // MP4 keeps a stream's name as its handler name, which players list.
         arguments.push(OsString::from(format!("-metadata:s:s:{stream}")));
-        arguments.push(OsString::from(format!("handler_name={name}")));
+        arguments.push(OsString::from(format!("handler_name={}", track.name)));
+        if let Some(language) = &track.language {
+            arguments.push(OsString::from(format!("-metadata:s:s:{stream}")));
+            arguments.push(OsString::from(format!("language={language}")));
+        }
         arguments.push(OsString::from(format!("-disposition:s:{stream}")));
         arguments.push(OsString::from(if stream == 0 { "default" } else { "0" }));
     }
@@ -81,17 +92,15 @@ pub(super) fn embed(
         return Ok(());
     }
     let mut files = CaptionFiles(Vec::new());
-    let mut names = Vec::with_capacity(tracks.len());
-    for (index, (name, captions)) in tracks.into_iter().enumerate() {
+    for (index, track) in tracks.iter().enumerate() {
         let path = video.with_extension(format!("captions-{index}.srt"));
-        std::fs::write(&path, write_srt(&captions)).map_err(ExportError::Io)?;
+        std::fs::write(&path, write_srt(&track.captions)).map_err(ExportError::Io)?;
         files.0.push(path);
-        names.push(name);
     }
     let muxed = video.with_extension("embedded.mp4");
     files.0.push(muxed.clone());
     let mut command = Command::new(ffmpeg);
-    command.args(arguments(video, &files.0[..names.len()], &names, &muxed));
+    command.args(arguments(video, &files.0[..tracks.len()], &tracks, &muxed));
     let output = super::run_encoder(command, None)?;
     if !output.status.success() {
         return Err(ExportError::Encoder {
@@ -106,6 +115,7 @@ pub(super) fn embed(
 mod tests {
     use super::*;
     use prism_core::CaptionId;
+    use prism_project::Caption;
     use prism_timeline::RationalTime;
 
     fn caption(text: &str) -> Caption {
@@ -139,15 +149,14 @@ mod tests {
         project.add_caption_track(id, "Empty")?;
         project.add_caption_track(id, "Español")?;
         project.set_captions(id, vec![caption("Hola")]);
-        let names: Vec<String> = embedded_tracks(&project, id)
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
+        project.set_caption_track_language(id, 2, Some("spa"))?;
+        let tracks = embedded_tracks(&project, id);
+        let names: Vec<&str> = tracks.iter().map(|track| track.name.as_str()).collect();
         assert_eq!(names, ["Español", "Captions"]);
 
         let files = [PathBuf::from("a.srt"), PathBuf::from("b.srt")];
         let arguments: Vec<String> =
-            arguments(Path::new("v.mp4"), &files, &names, Path::new("o.mp4"))
+            arguments(Path::new("v.mp4"), &files, &tracks, Path::new("o.mp4"))
                 .into_iter()
                 .map(|argument| argument.to_string_lossy().into_owned())
                 .collect();
@@ -157,7 +166,7 @@ mod tests {
             "{joined}"
         );
         assert!(
-            joined.contains("-metadata:s:s:0 handler_name=Español"),
+            joined.contains("-metadata:s:s:0 handler_name=Español -metadata:s:s:0 language=spa"),
             "{joined}"
         );
         assert!(

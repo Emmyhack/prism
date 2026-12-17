@@ -120,6 +120,12 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// track.
     #[cfg(test)]
     pub(in crate::native_ui) caption_track_with: Vec<Rect>,
+    /// The track menu's Language button and, while it is open, its items:
+    /// None, then each offered language.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track_language: Option<Rect>,
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track_languages: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]

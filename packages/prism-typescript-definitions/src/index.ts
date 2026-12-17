@@ -107,6 +107,7 @@ export type CaptionOperation =
   | { readonly type: "selectCaptionTrack" | "deleteCaptionTrack"; readonly sequenceId: string; readonly index: number }
   | { readonly type: "renameCaptionTrack"; readonly sequenceId: string; readonly index: number; readonly name: string }
   | { readonly type: "showCaptionTrackWith"; readonly sequenceId: string; readonly index: number | null }
+  | { readonly type: "setCaptionTrackLanguage"; readonly sequenceId: string; readonly index: number; readonly language: string | null }
   | { readonly type: "replaceTrackCaptions"; readonly sequenceId: string; readonly index: number; readonly captions: readonly CaptionValue[] };
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
@@ -281,6 +282,11 @@ export function renameCaptionTrack(sequenceId: string, index: number, name: stri
 export function deleteCaptionTrack(sequenceId: string, index: number): CaptionOperation { return { type: "deleteCaptionTrack", sequenceId, index }; }
 /** Shows a second caption track with the active one in Program and burn-in; null for none. */
 export function showCaptionTrackWith(sequenceId: string, index: number | null): CaptionOperation { return { type: "showCaptionTrackWith", sequenceId, index }; }
+/** Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); null clears it. */
+export function setCaptionTrackLanguage(sequenceId: string, index: number, language: string | null): CaptionOperation {
+  if (language !== null && !/^[a-z]{3}$/.test(language)) throw new TypeError("a caption track language is three lowercase letters, such as \"eng\"");
+  return { type: "setCaptionTrackLanguage", sequenceId, index, language };
+}
 /** Replaces every caption of one caption track, active or not. */
 export function replaceTrackCaptions(sequenceId: string, index: number, captions: readonly CaptionValue[]): CaptionOperation { return { type: "replaceTrackCaptions", sequenceId, index, captions }; }
 export function setClipSource(sequenceId: string, trackId: string, clipId: string, mediaId: string, sourceStart: RationalTime): SetClipSourceOperation {

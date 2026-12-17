@@ -132,6 +132,14 @@ export function showCaptionTrackWith({ sequenceId, index = null }) {
   return { type: "showCaptionTrackWith", sequenceId, index };
 }
 
+/** Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); null clears it. */
+export function setCaptionTrackLanguage({ sequenceId, index, language = null }) {
+  if (language !== null && !/^[a-z]{3}$/.test(language)) {
+    throw new TypeError("a caption track language is three lowercase letters, such as \"eng\"");
+  }
+  return { type: "setCaptionTrackLanguage", sequenceId, index, language };
+}
+
 /** Replaces every caption of one caption track, active or not. */
 export function replaceTrackCaptions({ sequenceId, index, captions }) {
   return { type: "replaceTrackCaptions", sequenceId, index, captions: [...captions] };

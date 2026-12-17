@@ -1345,6 +1345,22 @@ class ShowCaptionTrackWith:
 
 
 @dataclass(frozen=True)
+class SetCaptionTrackLanguage:
+    """Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); None clears it."""
+
+    sequence_id: str
+    index: int
+    language: str | None
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.language is not None and not (
+            len(self.language) == 3 and self.language.isascii() and self.language.isalpha() and self.language.islower()
+        ):
+            raise ValueError("a caption track language is three lowercase letters, such as 'eng'")
+        return {"type": "setCaptionTrackLanguage", "sequenceId": self.sequence_id, "index": self.index, "language": self.language}
+
+
+@dataclass(frozen=True)
 class ReplaceTrackCaptions:
     """Replaces every caption of one caption track, active or not."""
 

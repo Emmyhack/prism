@@ -142,7 +142,8 @@ fn caption_tracks_run_through_the_engine(
             {"type": "selectCaptionTrack", "sequenceId": sequence, "index": 0},
             {"type": "replaceTrackCaptions", "sequenceId": sequence, "index": 1, "captions": [hola]},
             {"type": "renameCaptionTrack", "sequenceId": sequence, "index": 1, "name": "Español"},
-            {"type": "showCaptionTrackWith", "sequenceId": sequence, "index": 1}
+            {"type": "showCaptionTrackWith", "sequenceId": sequence, "index": 1},
+            {"type": "setCaptionTrackLanguage", "sequenceId": sequence, "index": 1, "language": "spa"}
         ]
     }))?;
     let transaction = request.into_transaction()?;
@@ -154,6 +155,8 @@ fn caption_tracks_run_through_the_engine(
     assert_eq!(main["captionTracks"][0]["name"], "Captions");
     assert_eq!(main["captionTracks"][0]["captions"], main["captions"]);
     assert_eq!(main["captionTracks"][1]["name"], "Español");
+    assert_eq!(main["captionTracks"][1]["language"], "spa");
+    assert!(main["captionTracks"][0]["language"].is_null());
     assert_eq!(
         main["captionTracks"][1]["captions"],
         serde_json::json!([hola])

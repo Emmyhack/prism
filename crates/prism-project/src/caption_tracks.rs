@@ -23,6 +23,10 @@ pub const MAX_CAPTION_TRACK_NAME: usize = 60;
 pub struct CaptionTrack {
     /// Unique within its sequence, for example a language.
     pub name: String,
+    /// The track's language as an ISO 639-2 code (`eng`, `spa`, `fra`),
+    /// written into embedded subtitle streams; `None` when not set
+    /// (`docs/QUESTIONS.md`, "Caption track languages").
+    pub language: Option<String>,
     /// The track's captions in time order. Empty for the active track in
     /// [`CaptionTracks`]; its captions are the sequence's captions.
     pub captions: Vec<Caption>,
@@ -49,6 +53,8 @@ pub enum CaptionTrackError {
     NotFound,
     /// A sequence keeps at least one track.
     LastTrack,
+    /// A language must be three lowercase letters (ISO 639-2).
+    BadLanguage,
 }
 
 impl std::fmt::Display for CaptionTrackError {
@@ -57,6 +63,9 @@ impl std::fmt::Display for CaptionTrackError {
             Self::BadName => "a caption track needs a name of its own, up to 60 characters",
             Self::NotFound => "no such caption track",
             Self::LastTrack => "a sequence keeps at least one caption track",
+            Self::BadLanguage => {
+                "a caption track language is a three-letter ISO 639-2 code, such as eng"
+            }
         })
     }
 }
@@ -67,6 +76,7 @@ fn single() -> CaptionTracks {
     CaptionTracks {
         tracks: vec![CaptionTrack {
             name: DEFAULT_CAPTION_TRACK.to_owned(),
+            language: None,
             captions: Vec::new(),
         }],
         active: 0,
@@ -74,10 +84,19 @@ fn single() -> CaptionTracks {
     }
 }
 
+/// Whether `code` is a caption track language: three lowercase ASCII
+/// letters, as ISO 639-2 and MP4 subtitle streams use.
+#[must_use]
+pub fn is_caption_language(code: &str) -> bool {
+    code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
 impl CaptionTracks {
     /// Whether this is what a sequence without an entry has.
     fn is_default(&self) -> bool {
-        self.tracks.len() == 1 && self.tracks[0].name == DEFAULT_CAPTION_TRACK
+        self.tracks.len() == 1
+            && self.tracks[0].name == DEFAULT_CAPTION_TRACK
+            && self.tracks[0].language.is_none()
     }
 
     fn name_is_free(&self, name: &str, except: Option<usize>) -> bool {
@@ -157,6 +176,7 @@ impl Project {
         }
         tracks.tracks.push(CaptionTrack {
             name: name.to_owned(),
+            language: None,
             captions: Vec::new(),
         });
         tracks.active = tracks.tracks.len() - 1;
@@ -245,6 +265,30 @@ impl Project {
             return Err(CaptionTrackError::BadName);
         }
         name.clone_into(&mut tracks.tracks[index].name);
+        self.store_tracks(sequence_id, tracks);
+        Ok(())
+    }
+
+    /// Sets or clears the language of the track at `index`.
+    ///
+    /// # Errors
+    ///
+    /// [`CaptionTrackError::NotFound`] or [`CaptionTrackError::BadLanguage`].
+    pub fn set_caption_track_language(
+        &mut self,
+        sequence_id: SequenceId,
+        index: usize,
+        language: Option<&str>,
+    ) -> Result<(), CaptionTrackError> {
+        let mut tracks = self.tracks_of(sequence_id);
+        let track = tracks
+            .tracks
+            .get_mut(index)
+            .ok_or(CaptionTrackError::NotFound)?;
+        if language.is_some_and(|code| !is_caption_language(code)) {
+            return Err(CaptionTrackError::BadLanguage);
+        }
+        track.language = language.map(str::to_owned);
         self.store_tracks(sequence_id, tracks);
         Ok(())
     }
@@ -374,6 +418,13 @@ impl Project {
             for (index, track) in tracks.tracks.iter().enumerate() {
                 if !tracks.name_is_free(&track.name, Some(index)) {
                     return Err("caption tracks need distinct names of up to 60 characters");
+                }
+                if track
+                    .language
+                    .as_deref()
+                    .is_some_and(|code| !is_caption_language(code))
+                {
+                    return Err("a caption track language is a three-letter ISO 639-2 code");
                 }
                 if index == tracks.active && !track.captions.is_empty() {
                     return Err("the active caption track keeps its captions on the sequence");
@@ -517,6 +568,47 @@ mod tests {
             Err(CaptionTrackError::LastTrack)
         );
         project.validate()?;
+        Ok(())
+    }
+
+    #[test]
+    fn track_languages_are_iso_codes_and_survive_switching()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut project = Project::new("Tracks");
+        let id = sequence(&mut project);
+        assert_eq!(project.caption_tracks(id).tracks[0].language, None);
+        project.set_caption_track_language(id, 0, Some("eng"))?;
+        assert!(
+            project.all_caption_tracks().contains_key(&id),
+            "a language alone is stored"
+        );
+        for bad in ["en", "ENG", "en1", "engl", ""] {
+            assert_eq!(
+                project.set_caption_track_language(id, 0, Some(bad)),
+                Err(CaptionTrackError::BadLanguage)
+            );
+        }
+        assert_eq!(
+            project.set_caption_track_language(id, 1, Some("spa")),
+            Err(CaptionTrackError::NotFound)
+        );
+        project.add_caption_track(id, "Español")?;
+        project.set_caption_track_language(id, 1, Some("spa"))?;
+        project.select_caption_track(id, 0)?;
+        let languages: Vec<_> = project
+            .caption_tracks(id)
+            .tracks
+            .into_iter()
+            .map(|track| track.language)
+            .collect();
+        assert_eq!(languages, [Some("eng".to_owned()), Some("spa".to_owned())]);
+        project.validate()?;
+        project.remove_caption_track(id, 1)?;
+        project.set_caption_track_language(id, 0, None)?;
+        assert!(
+            project.all_caption_tracks().is_empty(),
+            "back to the default"
+        );
         Ok(())
     }
 
