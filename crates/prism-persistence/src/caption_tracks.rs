@@ -1,7 +1,8 @@
 //! Storage for caption tracks (schema v51): one row per track of sequences
 //! with more than the default track, and a row for each caption of a track
 //! that is not active. The track shown with the active one has a row of
-//! its own (v52), and so does each track's language (v53). Those captions are stored in the `caption` table like
+//! its own (v52), and so does each track's language (v53) and style (v54,
+//! stored with the sequences' styles). Those captions are stored in the `caption` table like
 //! the active track's.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
@@ -122,10 +123,21 @@ pub(super) fn read(
         entry.tracks.push(CaptionTrack {
             name,
             language: None,
+            style: None,
             captions: Vec::new(),
         });
     }
     read_languages(connection, &mut tracks)?;
+    for (sequence_id, index, style) in super::caption_styles::read_track_styles(connection)? {
+        let track = usize::try_from(index)
+            .ok()
+            .and_then(|index| tracks.get_mut(&sequence_id)?.tracks.get_mut(index))
+            .ok_or(PersistenceError::InvalidInteger {
+                field: "caption_track_style.position",
+                value: index,
+            })?;
+        track.style = Some(style);
+    }
     let mut statement =
         connection.prepare("SELECT sequence_id, position FROM caption_track_shown")?;
     let rows = statement.query_map([], |row| {
@@ -252,6 +264,11 @@ mod tests {
         project.select_caption_track(sequence_id, 1)?;
         project.show_caption_track_with(sequence_id, Some(0))?;
         project.set_caption_track_language(sequence_id, 1, Some("deu"))?;
+        project.set_caption_track_style(
+            sequence_id,
+            0,
+            Some(prism_project::CaptionStyle::PRESETS[2].1),
+        )?;
 
         let mut connection = Connection::open_in_memory()?;
         save_to_connection(&mut connection, &project)?;
@@ -269,10 +286,26 @@ mod tests {
             Some("deu")
         );
 
+        // A v53 database has no track styles: every track uses the
+        // sequence's.
+        let mut connection = Connection::open_in_memory()?;
+        save_to_connection(&mut connection, &project)?;
+        connection.execute_batch("DROP TABLE caption_track_style; PRAGMA user_version = 53;")?;
+        let migrated = load_from_connection(&connection)?;
+        assert_eq!(migrated.caption_track_style(sequence_id, 0), None);
+        assert_eq!(
+            migrated.caption_tracks(sequence_id).tracks[1]
+                .language
+                .as_deref(),
+            Some("deu")
+        );
+
         // A v52 database has no languages: none is set.
         let mut connection = Connection::open_in_memory()?;
         save_to_connection(&mut connection, &project)?;
-        connection.execute_batch("DROP TABLE caption_track_language; PRAGMA user_version = 52;")?;
+        connection.execute_batch(
+            "DROP TABLE caption_track_style; DROP TABLE caption_track_language; PRAGMA user_version = 52;",
+        )?;
         let migrated = load_from_connection(&connection)?;
         assert!(
             migrated
@@ -285,7 +318,7 @@ mod tests {
         // A v51 database has no shown track: none is shown with the active.
         let mut connection = Connection::open_in_memory()?;
         save_to_connection(&mut connection, &project)?;
-        connection.execute_batch("DROP TABLE caption_track_language; DROP TABLE caption_track_shown; PRAGMA user_version = 51;")?;
+        connection.execute_batch("DROP TABLE caption_track_style; DROP TABLE caption_track_language; DROP TABLE caption_track_shown; PRAGMA user_version = 51;")?;
         let migrated = load_from_connection(&connection)?;
         assert_eq!(migrated.caption_track_shown_with(sequence_id), None);
         assert_eq!(migrated.caption_track_names(sequence_id).1, 1);
@@ -297,9 +330,10 @@ mod tests {
         single.remove_caption_track(sequence_id, 1)?;
         single.rename_caption_track(sequence_id, 0, prism_project::DEFAULT_CAPTION_TRACK)?;
         single.set_caption_track_language(sequence_id, 0, None)?;
+        single.set_caption_track_style(sequence_id, 0, None)?;
         save_to_connection(&mut connection, &single)?;
         connection.execute_batch(
-            "DROP TABLE caption_track_language; DROP TABLE caption_track_shown; DROP TABLE caption_track_member; DROP TABLE caption_track; PRAGMA user_version = 50;",
+            "DROP TABLE caption_track_style; DROP TABLE caption_track_language; DROP TABLE caption_track_shown; DROP TABLE caption_track_member; DROP TABLE caption_track; PRAGMA user_version = 50;",
         )?;
         let migrated = load_from_connection(&connection)?;
         assert_eq!(

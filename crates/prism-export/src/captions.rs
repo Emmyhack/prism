@@ -324,8 +324,9 @@ const SHOWN_WITH_GAP_EM: f32 = 0.3;
 
 /// Every caption overlay a sequence shows in Program and burn-in: the
 /// active track's captions, then those of the track shown with it
-/// (`docs/QUESTIONS.md`, "Two caption tracks at once"). `style` is used
-/// when the sequence has no caption style of its own.
+/// (`docs/QUESTIONS.md`, "Two caption tracks at once"). Each track uses
+/// its own style when it has one, then the sequence's, then `style`
+/// (`docs/QUESTIONS.md`, "Caption track styles").
 #[must_use]
 pub fn caption_overlays(
     project: &Project,
@@ -333,14 +334,28 @@ pub fn caption_overlays(
     frame_height: usize,
     style: CaptionStyle,
 ) -> Vec<(Title, TitleStyle)> {
-    let style = project.caption_style(sequence_id).unwrap_or(style);
+    let sequence_style = project.caption_style(sequence_id).unwrap_or(style);
+    let track_style = |index: Option<usize>| {
+        index
+            .and_then(|index| project.caption_track_style(sequence_id, index))
+            .unwrap_or(sequence_style)
+    };
+    let (_, active_index) = project.caption_track_names(sequence_id);
+    let active_style = track_style(Some(active_index));
     let active = project.captions(sequence_id);
     let mut overlays: Vec<_> = active
         .iter()
-        .map(|caption| caption_overlay(caption, frame_height, style))
+        .map(|caption| caption_overlay(caption, frame_height, active_style))
         .collect();
+    let shown_style = track_style(project.caption_track_shown_with(sequence_id));
+    // Only a second track placed like the active one has to make room.
+    let beside = if shown_style.placement == active_style.placement {
+        active
+    } else {
+        &[]
+    };
     for caption in project.shown_with_captions(sequence_id).unwrap_or_default() {
-        let overlay = shown_with_overlay(caption, active, &overlays, frame_height, style);
+        let overlay = shown_with_overlay(caption, beside, &overlays, frame_height, shown_style);
         overlays.push(overlay);
     }
     overlays
@@ -497,6 +512,45 @@ mod tests {
         project.set_track_captions(sequence_id, 1, vec![late])?;
         let lone = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
         assert!((lone[1].1.offset[1] - lone[0].1.offset[1]).abs() < 1e-6);
+        Ok(())
+    }
+
+    #[test]
+    fn each_track_draws_in_its_own_style() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, sequence_id) = project();
+        project.set_captions(sequence_id, vec![caption("Hello")]);
+        project.add_caption_track(sequence_id, "Second")?;
+        project.set_captions(sequence_id, vec![caption("Hola")]);
+        project.select_caption_track(sequence_id, 0)?;
+        project.show_caption_track_with(sequence_id, Some(1))?;
+        let small = CaptionStyle {
+            size: 0.03,
+            italic: true,
+            ..CaptionStyle::STANDARD
+        };
+        project.set_caption_track_style(sequence_id, 1, Some(small))?;
+        let tall = caption_overlays(&project, sequence_id, 1080, CaptionStyle::STANDARD);
+        assert!(
+            tall[1].0.font_size < tall[0].0.font_size,
+            "the second track is smaller: {} < {}",
+            tall[1].0.font_size,
+            tall[0].0.font_size
+        );
+        let both = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        let (active_top, _) = drawn_span(&both[..1])?;
+        let (_, second_bottom) = drawn_span(&both[1..])?;
+        assert!(second_bottom < active_top, "still stacked above");
+
+        // Placed at the top, it leaves the active caption alone and takes
+        // the top of the picture.
+        let top = CaptionStyle {
+            placement: CaptionPlacement::Top,
+            ..small
+        };
+        project.set_caption_track_style(sequence_id, 1, Some(top))?;
+        let apart = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        let (second_top, _) = drawn_span(&apart[1..])?;
+        assert!(second_top < 40, "at the top: {second_top}");
         Ok(())
     }
 

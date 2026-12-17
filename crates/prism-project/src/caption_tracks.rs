@@ -7,7 +7,7 @@
 //! here until they are made active. A sequence with no entry has one track
 //! called [`DEFAULT_CAPTION_TRACK`].
 
-use super::{Caption, Project};
+use super::{Caption, CaptionStyle, Project};
 use prism_core::SequenceId;
 use prism_timeline::RationalTime;
 use std::collections::BTreeSet;
@@ -19,7 +19,7 @@ pub const DEFAULT_CAPTION_TRACK: &str = "Captions";
 pub const MAX_CAPTION_TRACK_NAME: usize = 60;
 
 /// A named caption track.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CaptionTrack {
     /// Unique within its sequence, for example a language.
     pub name: String,
@@ -27,13 +27,17 @@ pub struct CaptionTrack {
     /// written into embedded subtitle streams; `None` when not set
     /// (`docs/QUESTIONS.md`, "Caption track languages").
     pub language: Option<String>,
+    /// The track's own look, replacing the sequence's caption style for
+    /// this track; `None` uses the sequence's (`docs/QUESTIONS.md`,
+    /// "Caption track styles").
+    pub style: Option<CaptionStyle>,
     /// The track's captions in time order. Empty for the active track in
     /// [`CaptionTracks`]; its captions are the sequence's captions.
     pub captions: Vec<Caption>,
 }
 
 /// A sequence's caption tracks and which one is active.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CaptionTracks {
     /// Every track, in the order shown.
     pub tracks: Vec<CaptionTrack>,
@@ -55,6 +59,8 @@ pub enum CaptionTrackError {
     LastTrack,
     /// A language must be three lowercase letters (ISO 639-2).
     BadLanguage,
+    /// A style setting is out of range.
+    BadStyle,
 }
 
 impl std::fmt::Display for CaptionTrackError {
@@ -66,6 +72,7 @@ impl std::fmt::Display for CaptionTrackError {
             Self::BadLanguage => {
                 "a caption track language is a three-letter ISO 639-2 code, such as eng"
             }
+            Self::BadStyle => "caption style is out of range",
         })
     }
 }
@@ -77,6 +84,7 @@ fn single() -> CaptionTracks {
         tracks: vec![CaptionTrack {
             name: DEFAULT_CAPTION_TRACK.to_owned(),
             language: None,
+            style: None,
             captions: Vec::new(),
         }],
         active: 0,
@@ -97,6 +105,7 @@ impl CaptionTracks {
         self.tracks.len() == 1
             && self.tracks[0].name == DEFAULT_CAPTION_TRACK
             && self.tracks[0].language.is_none()
+            && self.tracks[0].style.is_none()
     }
 
     fn name_is_free(&self, name: &str, except: Option<usize>) -> bool {
@@ -177,6 +186,7 @@ impl Project {
         tracks.tracks.push(CaptionTrack {
             name: name.to_owned(),
             language: None,
+            style: None,
             captions: Vec::new(),
         });
         tracks.active = tracks.tracks.len() - 1;
@@ -289,6 +299,43 @@ impl Project {
             return Err(CaptionTrackError::BadLanguage);
         }
         track.language = language.map(str::to_owned);
+        self.store_tracks(sequence_id, tracks);
+        Ok(())
+    }
+
+    /// The track at `index`'s own style, if it has one.
+    #[must_use]
+    pub fn caption_track_style(
+        &self,
+        sequence_id: SequenceId,
+        index: usize,
+    ) -> Option<CaptionStyle> {
+        self.caption_tracks
+            .get(&sequence_id)
+            .and_then(|tracks| tracks.tracks.get(index)?.style)
+    }
+
+    /// Gives the track at `index` its own style, or `None` to use the
+    /// sequence's again.
+    ///
+    /// # Errors
+    ///
+    /// [`CaptionTrackError::NotFound`] or [`CaptionTrackError::BadStyle`].
+    pub fn set_caption_track_style(
+        &mut self,
+        sequence_id: SequenceId,
+        index: usize,
+        style: Option<CaptionStyle>,
+    ) -> Result<(), CaptionTrackError> {
+        let mut tracks = self.tracks_of(sequence_id);
+        let track = tracks
+            .tracks
+            .get_mut(index)
+            .ok_or(CaptionTrackError::NotFound)?;
+        if style.is_some_and(|style| !style.is_valid()) {
+            return Err(CaptionTrackError::BadStyle);
+        }
+        track.style = style;
         self.store_tracks(sequence_id, tracks);
         Ok(())
     }
@@ -425,6 +472,9 @@ impl Project {
                     .is_some_and(|code| !is_caption_language(code))
                 {
                     return Err("a caption track language is a three-letter ISO 639-2 code");
+                }
+                if track.style.is_some_and(|style| !style.is_valid()) {
+                    return Err("a caption track style is out of range");
                 }
                 if index == tracks.active && !track.captions.is_empty() {
                     return Err("the active caption track keeps its captions on the sequence");

@@ -327,3 +327,28 @@ fn caption_track_languages_are_checked_and_undoable() -> TestResult {
     assert_eq!(project.caption_tracks(sequence_id).tracks[1].language, None);
     Ok(())
 }
+
+#[test]
+fn caption_track_styles_are_checked_and_undoable() -> TestResult {
+    let (mut project, sequence_id, _, _) = project()?;
+    let style = |style| {
+        Command::Caption(CaptionCommand::SetTrackStyle {
+            sequence_id,
+            index: 0,
+            style,
+        })
+    };
+    let social = prism_project::CaptionStyle::PRESETS[3].1;
+    let styled =
+        CommandEngine::execute_transaction(&mut project, "Style track", vec![style(Some(social))])?;
+    assert_eq!(project.caption_track_style(sequence_id, 0), Some(social));
+    let mut bad = social;
+    bad.size = 1.0;
+    assert!(matches!(
+        CommandEngine::execute(&mut project, style(Some(bad))),
+        Err(CommandError::InvalidCaption(_))
+    ));
+    styled.undo.apply(&mut project)?;
+    assert_eq!(project.caption_track_style(sequence_id, 0), None);
+    Ok(())
+}
