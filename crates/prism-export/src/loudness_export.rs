@@ -517,7 +517,7 @@ impl BasicMp4Exporter {
     }
 
     /// Complete sequence export that also burns in the sequence's captions
-    /// and/or writes them beside the video as an `.srt` (see
+    /// and/or writes them beside the video as an `.srt` or `.vtt` (see
     /// [`super::sidecar_path`]).
     ///
     /// # Errors

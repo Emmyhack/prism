@@ -200,11 +200,26 @@ impl Studio {
             }
             let mut sidecar = self.ui.get_export_caption_sidecar();
             if ui
-                .checkbox(&mut sidecar, "Write an .srt file beside the video")
+                .checkbox(&mut sidecar, "Write a caption file beside the video")
                 .changed()
             {
                 self.ui.set_export_caption_sidecar(sidecar);
             }
+            ui.add_enabled_ui(sidecar, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    let mut webvtt = self.ui.get_export_caption_webvtt();
+                    let srt = ui
+                        .radio_value(&mut webvtt, false, "SRT")
+                        .on_hover_text("SubRip (.srt), read by most editors and players");
+                    let vtt = ui
+                        .radio_value(&mut webvtt, true, "WebVTT")
+                        .on_hover_text("WebVTT (.vtt), read by web players and most platforms");
+                    if srt.changed() || vtt.changed() {
+                        self.ui.set_export_caption_webvtt(webvtt);
+                    }
+                });
+            });
         });
         self.export_loudness(ui, busy);
         divider(ui);

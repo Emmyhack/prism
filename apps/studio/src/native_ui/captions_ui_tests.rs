@@ -75,7 +75,7 @@ pub(super) fn exercise(
     verify_caption_visibility(runtime)?;
     super::caption_style_tests::exercise(ui, runtime, window)?;
 
-    // Export to SRT; a second export to the same file is refused.
+    // Export to SRT and WebVTT; a second export to the same file is refused.
     let sequence_id = *runtime
         .project
         .borrow()
@@ -85,12 +85,22 @@ pub(super) fn exercise(
     let exported = folder.join("captions.srt");
     runtime.handle("caption.toggle_program", ui)?;
     assert!(!ui.show_program_captions());
-    runtime.export_srt_to(ui, sequence_id, &exported)?;
+    runtime.export_captions_to(ui, sequence_id, &exported)?;
     assert_eq!(
         std::fs::read_to_string(&exported)?,
         "1\n00:00:00,000 --> 00:00:00,500\nHello there\nSecond line\n\n"
     );
-    assert!(runtime.export_srt_to(ui, sequence_id, &exported).is_err());
+    assert!(
+        runtime
+            .export_captions_to(ui, sequence_id, &exported)
+            .is_err()
+    );
+    let web = folder.join("captions.vtt");
+    runtime.export_captions_to(ui, sequence_id, &web)?;
+    assert_eq!(
+        std::fs::read_to_string(&web)?,
+        "WEBVTT\n\n1\n00:00:00.000 --> 00:00:00.500\nHello there\nSecond line\n\n"
+    );
     runtime.handle("caption.toggle_program", ui)?;
 
     let transcript = folder.join("transcript.vtt");
