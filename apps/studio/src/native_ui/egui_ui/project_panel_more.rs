@@ -198,6 +198,36 @@ impl Studio {
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| self.caption_style_editor(ui));
+        // Regrouping into short captions; hidden when the header is too
+        // narrow to keep clear of the In column.
+        if header.width() < 330.0 {
+            return;
+        }
+        let words = Action::new("Words")
+            .quiet()
+            .hint("Regroup captions into one, two or three words each")
+            .show_at(ui, &self.icons, slot(226.0, 56.0));
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_words = Some(words.rect);
+        }
+        egui::Popup::menu(&words).show(|ui| {
+            for (label, command) in [
+                ("One Word Each", "caption.words_1"),
+                ("Two Words Each", "caption.words_2"),
+                ("Three Words Each", "caption.words_3"),
+            ] {
+                let item = ui.button(label);
+                #[cfg(test)]
+                {
+                    self.probe.borrow_mut().caption_word_items.push(item.rect);
+                }
+                if item.clicked() {
+                    self.ui.invoke_command_invoked(command.into());
+                    ui.close();
+                }
+            }
+        });
     }
 
     fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {

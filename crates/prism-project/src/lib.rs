@@ -63,7 +63,7 @@ pub use title_style::{TitleShadow, TitleStyle};
 pub use titles::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStroke};
 pub use transcript::{
     TranscriptWord, cut_captions, filler_ranges, is_filler, merge as merge_ranges, pauses,
-    transcript_words,
+    regroup_captions, transcript_words,
 };
 
 use prism_core::{

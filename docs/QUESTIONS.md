@@ -2907,3 +2907,50 @@ Resolved 2026-12-17:
 - **Not yet.** Styles for single captions, a choice of font (only the
   bundled Inter is drawn), saving your own named styles, and script access
   to styles.
+
+## Single-word captions
+
+Resolved 2026-12-17:
+
+- **Regroup, not a display mode.** The Captions panel's Words menu
+  (One, Two or Three Words Each) replaces the sequence's captions with
+  shorter ones in one undoable step. The result is ordinary captions that
+  can be edited, styled, exported as SRT and burned in like any others.
+- **Word timing.** Recognised word timing places each group exactly.
+  Captions without it (imported or typed) have their words spread by
+  length, and their groups stay estimated.
+- **Groups run on.** A group continues into the next caption unless a pause
+  of half a second or more, or the end of a sentence, comes between them.
+  This lets single words regroup back into pairs.
+- **On screen until the next.** Each caption stays up after its last word
+  until the next one starts, for at most half a second, so short words do
+  not flash.
+- **Ids.** The first group from a caption keeps that caption's id. The
+  others are new.
+- **Not yet.** Highlighting the spoken word inside a longer caption
+  (karaoke style), a words-per-caption choice when transcribing, and
+  script access.
+
+## Caption translation
+
+Resolved 2026-12-17:
+
+- **Into English, while transcribing.** Translation stays on this computer
+  and uses the tool Prism already runs. With Translate to English on (in the
+  Transcribe button's right-click menu), whisper.cpp translates the speech
+  as it recognises it (`--translate`). Nothing new is installed and nothing
+  is sent anywhere.
+- **Replaces, undoably.** The English captions replace the sequence's
+  captions in one undoable step, named "Translate sequence into English".
+  Keeping both languages side by side waits for multiple caption tracks.
+- **Estimated word timing.** Translated text does not follow the spoken
+  words one for one, so whisper's word times are not kept. The words are
+  spread by length, and regrouping and text-based editing treat them as
+  estimated.
+- **Models.** Translation needs a multilingual model. English-only models
+  (`.en`) are refused before anything starts. The turbo models were not
+  trained to translate and may answer in the spoken language.
+- **Remembered.** The choice is saved beside the transcription language.
+- **Not yet.** Translating captions that already exist, translating into
+  languages other than English (which needs a local translator besides
+  whisper.cpp), and script access.

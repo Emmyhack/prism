@@ -17,6 +17,7 @@ pub const MAX_TRANSCRIPT_BYTES: u64 = 16 << 20;
 pub struct WhisperTranscriber {
     executable: PathBuf,
     model: PathBuf,
+    translate: bool,
 }
 
 fn failed(message: impl Into<String>) -> MediaError {
@@ -33,7 +34,28 @@ impl WhisperTranscriber {
         Self {
             executable: executable.into(),
             model: model.into(),
+            translate: false,
         }
+    }
+
+    /// The same recogniser, translating what is said into English when
+    /// `translate` is set (whisper.cpp's `--translate`). Translation needs a
+    /// multilingual model; English-only models (`.en`) cannot do it.
+    #[must_use]
+    pub const fn translating(mut self, translate: bool) -> Self {
+        self.translate = translate;
+        self
+    }
+
+    /// Whether the recogniser translates into English.
+    #[must_use]
+    pub const fn translates(&self) -> bool {
+        self.translate
+    }
+
+    /// The whisper.cpp task flags: `-tr` when translating.
+    fn task_arguments(&self) -> &'static [&'static str] {
+        if self.translate { &["-tr"] } else { &[] }
     }
 
     /// Transcribes `wav` (16 kHz mono 16-bit PCM) and returns SRT text whose
@@ -69,6 +91,7 @@ impl WhisperTranscriber {
             .arg(threads.to_string())
             .arg("-l")
             .arg(language)
+            .args(self.task_arguments())
             .arg("-m")
             .arg(&self.model)
             .arg("-f")
@@ -381,6 +404,38 @@ mod tests {
             Err(MediaError::ProxyCancelled)
         ));
         fs::remove_dir_all(work)?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn translation_asks_whisper_for_english() -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt;
+        let work = work("translate")?;
+        let model = work.join("model.bin");
+        fs::write(&model, b"model")?;
+        let script = work.join("whisper-cli");
+        let arguments = work.join("arguments.txt");
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho \"$@\" > '{}'\nwhile [ $# -gt 0 ]; do if [ \"$1\" = -of ]; \
+                 then out=\"$2\"; fi; shift; done\nprintf '1\\n00:00:00,000 --> \
+                 00:00:01,000\\n Hello\\n' > \"$out.srt\"\n",
+                arguments.display()
+            ),
+        )?;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755))?;
+        let never = AtomicBool::new(false);
+        let plain = WhisperTranscriber::new(&script, &model);
+        assert!(!plain.translates());
+        plain.transcribe(&work.join("audio.wav"), "fr", &work, &never)?;
+        assert!(!fs::read_to_string(&arguments)?.contains(" -tr "));
+        let english = plain.translating(true);
+        assert!(english.translates());
+        english.transcribe(&work.join("audio.wav"), "fr", &work, &never)?;
+        assert!(fs::read_to_string(&arguments)?.contains("-l fr -tr "));
+        let _ = fs::remove_dir_all(&work);
         Ok(())
     }
 

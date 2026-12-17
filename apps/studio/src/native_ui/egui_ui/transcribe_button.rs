@@ -14,15 +14,19 @@ impl Studio {
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
         });
         let language = self.runtime.speech_language.borrow().clone();
-        let heard = match crate::native_ui::transcription_ui::language_name(&language) {
+        let translate = self.runtime.speech_translate.get();
+        let mut heard = match crate::native_ui::transcription_ui::language_name(&language) {
             Some(name) if language != "auto" => format!(" in {name}"),
             _ => String::new(),
         };
+        if translate {
+            heard.push_str(", translated into English,");
+        }
         let hint = match (running, model) {
             (true, _) => "Stop transcribing".to_owned(),
             (false, Some(model)) => format!(
                 "Transcribe the sequence{heard} on this computer with {model} and replace \
-                 its captions (undoable); right-click to choose the language or another \
+                 its captions (undoable); right-click to choose the language, translation or another \
                  speech model"
             ),
             (false, None) => "Transcribe the sequence on this computer; first choose a \
@@ -41,6 +45,16 @@ impl Studio {
             if ui.button("Choose Speech Model…").clicked() {
                 self.ui
                     .invoke_command_invoked("caption.speech_model".into());
+                ui.close();
+            }
+            let mut english = translate;
+            if ui
+                .checkbox(&mut english, "Translate to English")
+                .on_hover_text("whisper.cpp translates the speech as it recognises it")
+                .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked("caption.translate_english".into());
                 ui.close();
             }
             ui.menu_button("Language", |ui| {
