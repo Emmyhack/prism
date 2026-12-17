@@ -2905,8 +2905,8 @@ Resolved 2026-12-17:
   Use Standard clears the sequence's style. The older size, box and
   alignment commands now change the sequence's style.
 - **Not yet.** Styles for single captions, a choice of font (only the
-  bundled Inter is drawn), saving your own named styles, and script access
-  to styles.
+  bundled Inter is drawn) and saving your own named styles. Script access
+  came later; see "Caption style scripting".
 
 ## Single-word captions
 
@@ -3146,4 +3146,33 @@ Resolved 2026-12-17:
   sequence's style again. Each change is one undoable step.
 - **Saved** in projects (storage schema v54); older projects open with
   every track using its sequence's style.
-- **Not yet.** Script access to caption styles, as for sequence styles.
+- **Scripts** set a track's style with `setCaptionTrackStyle`; see
+  "Caption style scripting".
+
+## Caption style scripting
+
+Resolved 2026-12-17:
+
+- **Two operations.** `setCaptionStyle` (`sequenceId`, `style` or null
+  for the standard look) and `setCaptionTrackStyle` (`sequenceId`,
+  `index`, `style` or null to use the sequence's). They run through the
+  same engine commands as the Style popup, so each is undoable and an
+  out-of-range setting is refused.
+- **The style.** `{size, bold, italic, allCaps, fill, outline: {color,
+  width}, background, shadow, alignment, placement}`: size is the text
+  height as a fraction of the picture (0.02 to 0.12), an outline's width a
+  fraction of the text size (0.01 to 0.3), colours are normalised RGBA,
+  alignment is `left`, `center` or `right` and placement `bottom`,
+  `middle` or `top`. A setting left out takes the Standard preset's value
+  and `null` turns an outline, box or shadow off; an unknown setting is
+  refused.
+- **Snapshot.** Each sequence has `captionStyle` (null for none) and each
+  `captionTracks` entry has `style` (null when it uses the sequence's).
+- **Builders.** Python `CaptionStyle` (defaults are Standard),
+  `CaptionOutline`, `CAPTION_STYLE_PRESETS`, `SetCaptionStyle` and
+  `SetCaptionTrackStyle`; JavaScript `captionStyleValue`,
+  `CAPTION_STYLE_PRESETS`, `setCaptionStyle` and `setCaptionTrackStyle`;
+  TypeScript the `CaptionStyle` type and both builders. Python and
+  JavaScript check the ranges before sending.
+- **Not yet.** Styles for single captions and fonts other than Inter, as
+  in Studio.

@@ -603,6 +603,10 @@ pub enum Operation {
     ShowCaptionTrackWith(super::CaptionTrackShowDto),
     /// Set or clear a caption track's language.
     SetCaptionTrackLanguage(super::CaptionTrackLanguageDto),
+    /// Set or clear a sequence's caption style.
+    SetCaptionStyle(super::SetCaptionStyleDto),
+    /// Give a caption track its own style, or none.
+    SetCaptionTrackStyle(super::SetCaptionTrackStyleDto),
     /// Replace every caption of one caption track.
     ReplaceTrackCaptions(super::CaptionTrackReplaceDto),
     /// Remove material in a range on target tracks, leaving a gap.
@@ -1403,6 +1407,8 @@ impl Operation {
             Self::DeleteCaptionTrack(dto) => dto.into_command(true),
             Self::ShowCaptionTrackWith(dto) => dto.into_command(),
             Self::SetCaptionTrackLanguage(dto) => dto.into_command(),
+            Self::SetCaptionStyle(dto) => dto.into_command(),
+            Self::SetCaptionTrackStyle(dto) => dto.into_command(),
             Self::ReplaceTrackCaptions(dto) => dto.into_command()?,
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,

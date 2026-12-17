@@ -254,6 +254,8 @@ pub struct CaptionTrackSnapshotDto {
     pub name: String,
     /// Its ISO 639-2 language, or null.
     pub language: Option<String>,
+    /// Its own caption style, or null when it uses the sequence's.
+    pub style: Option<super::CaptionStyleDto>,
     /// Its captions in time order.
     pub captions: Vec<CaptionDto>,
 }
@@ -270,6 +272,7 @@ pub(super) fn caption_track_dtos(
         .map(|track| CaptionTrackSnapshotDto {
             name: track.name,
             language: track.language,
+            style: track.style.map(Into::into),
             captions: track.captions.iter().map(caption_dto).collect(),
         })
         .collect()
