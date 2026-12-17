@@ -97,5 +97,5 @@ pub(super) fn exercise(
     assert_eq!(saved_style(runtime), None);
     window.key(egui::Key::Escape, egui::Modifiers::NONE)?;
     draw(window, "CAPTION_STYLE_DONE");
-    Ok(())
+    super::caption_words_tests::exercise(ui, runtime, window)
 }

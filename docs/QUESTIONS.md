@@ -2907,3 +2907,26 @@ Resolved 2026-12-17:
 - **Not yet.** Styles for single captions, a choice of font (only the
   bundled Inter is drawn), saving your own named styles, and script access
   to styles.
+
+## Single-word captions
+
+Resolved 2026-12-17:
+
+- **Regroup, not a display mode.** The Captions panel's Words menu
+  (One, Two or Three Words Each) replaces the sequence's captions with
+  shorter ones in one undoable step. The result is ordinary captions that
+  can be edited, styled, exported as SRT and burned in like any others.
+- **Word timing.** Recognised word timing places each group exactly.
+  Captions without it (imported or typed) have their words spread by
+  length, and their groups stay estimated.
+- **Groups run on.** A group continues into the next caption unless a pause
+  of half a second or more, or the end of a sentence, comes between them.
+  This lets single words regroup back into pairs.
+- **On screen until the next.** Each caption stays up after its last word
+  until the next one starts, for at most half a second, so short words do
+  not flash.
+- **Ids.** The first group from a caption keeps that caption's id. The
+  others are new.
+- **Not yet.** Highlighting the spoken word inside a longer caption
+  (karaoke style), a words-per-caption choice when transcribing, and
+  script access.
