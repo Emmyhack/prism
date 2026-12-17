@@ -1,7 +1,9 @@
 //! Transcribe in Studio (`docs/QUESTIONS.md`, "Transcription"): the
 //! sequence's mix is recognised on this machine by whisper.cpp with a model
 //! file the user chooses, and the result replaces the sequence's captions
-//! in one undoable step. Nothing is sent anywhere.
+//! in one undoable step. Nothing is sent anywhere. With Translate to
+//! English on, whisper.cpp translates the speech as it recognises it
+//! (`docs/QUESTIONS.md`, "Caption translation").
 
 use super::{NativeExportRuntime, PrismStudio, media_tool};
 use crate::native_ui::active_sequence::ActiveSequence as _;
@@ -18,6 +20,8 @@ pub(super) struct TranscriptionJob {
     cancellation: ExportCancellation,
     project: ProjectId,
     sequence: SequenceId,
+    /// Whether the captions come back translated into English.
+    translated: bool,
 }
 
 #[cfg(test)]
@@ -27,6 +31,7 @@ impl TranscriptionJob {
         result: Result<Vec<Caption>, ExportError>,
         project: ProjectId,
         sequence: SequenceId,
+        translated: bool,
     ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let _ = sender.send(result);
@@ -35,6 +40,7 @@ impl TranscriptionJob {
             cancellation: ExportCancellation::new(),
             project,
             sequence,
+            translated,
         }
     }
 }
@@ -81,13 +87,26 @@ pub(crate) fn default_language_store() -> Option<PathBuf> {
     Some(crate::recent_projects::default_store()?.with_file_name("speech-language.txt"))
 }
 
-/// The language chosen before, else `auto`.
+/// The language chosen before, else `auto`. The store holds the code on
+/// its first line and `translate` on the second when Translate to English
+/// is on.
 pub(super) fn saved_language(store: Option<&Path>) -> String {
     store
         .and_then(|store| std::fs::read_to_string(store).ok())
-        .map(|text| text.trim().to_owned())
+        .and_then(|text| text.lines().next().map(|code| code.trim().to_owned()))
         .filter(|code| language_name(code).is_some())
         .unwrap_or_else(|| "auto".to_owned())
+}
+
+/// Whether Translate to English was on before.
+pub(super) fn saved_translation(store: Option<&Path>) -> bool {
+    store
+        .and_then(|store| std::fs::read_to_string(store).ok())
+        .is_some_and(|text| {
+            text.lines()
+                .nth(1)
+                .is_some_and(|line| line.trim() == "translate")
+        })
 }
 
 /// Whether `model` is one of whisper.cpp's English-only models
@@ -145,7 +164,8 @@ fn choose_model() -> Option<PathBuf> {
 impl NativeExportRuntime {
     /// `caption.transcribe` (start, or cancel one running),
     /// `caption.speech_model` (choose the model file) and
-    /// `caption.language.<code>` (choose the language).
+    /// `caption.language.<code>` (choose the language) and
+    /// `caption.translate_english` (turn translation on or off).
     pub(super) fn transcription_command(
         &self,
         command: &str,
@@ -171,6 +191,20 @@ impl NativeExportRuntime {
                 }
                 self.start_transcription(ui)
             }
+            "caption.translate_english" => {
+                let translate = !self.speech_translate.get();
+                self.speech_translate.set(translate);
+                self.save_speech_settings()?;
+                ui.set_feedback(
+                    if translate {
+                        "Transcribe will translate the speech into English"
+                    } else {
+                        "Transcribe will keep the spoken language"
+                    }
+                    .into(),
+                );
+                Ok(())
+            }
             language if language.starts_with("caption.language.") => {
                 self.set_speech_language(ui, &language["caption.language.".len()..])
             }
@@ -181,19 +215,29 @@ impl NativeExportRuntime {
     /// Transcribes in language `code` from now on, and remembers it.
     pub(super) fn set_speech_language(&self, ui: &PrismStudio, code: &str) -> Result<(), String> {
         let name = language_name(code).ok_or_else(|| format!("Unknown language {code}"))?;
-        if let Some(store) = self.speech_language_store.borrow().as_ref() {
-            if let Some(folder) = store.parent() {
-                std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-            }
-            std::fs::write(store, code).map_err(|error| error.to_string())?;
-        }
         code.clone_into(&mut self.speech_language.borrow_mut());
+        self.save_speech_settings()?;
         ui.set_feedback(if code == "auto" {
             "Transcribe will detect the language".into()
         } else {
             format!("Transcribe will listen for {name}").into()
         });
         Ok(())
+    }
+
+    /// Remembers the language and whether to translate.
+    fn save_speech_settings(&self) -> Result<(), String> {
+        let Some(store) = self.speech_language_store.borrow().clone() else {
+            return Ok(());
+        };
+        if let Some(folder) = store.parent() {
+            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        }
+        let mut text = self.speech_language.borrow().clone();
+        if self.speech_translate.get() {
+            text.push_str("\ntranslate");
+        }
+        std::fs::write(store, text).map_err(|error| error.to_string())
     }
 
     /// Uses `path` as the speech model from now on and remembers it.
@@ -222,6 +266,14 @@ impl NativeExportRuntime {
             .clone()
             .ok_or("Choose a speech model first (Captions › Speech Model…)")?;
         let language = self.speech_language.borrow().clone();
+        let translated = self.speech_translate.get();
+        if translated && english_only(&model) {
+            return Err(
+                "English-only models (.en) cannot translate; choose a multilingual model \
+                 to translate into English"
+                    .to_owned(),
+            );
+        }
         if !matches!(language.as_str(), "auto" | "en") && english_only(&model) {
             return Err(format!(
                 "{} only knows English; choose a multilingual model (one without .en) to \
@@ -246,7 +298,7 @@ impl NativeExportRuntime {
         let transcriber = SequenceTranscriber::new(
             media_tool("ffmpeg"),
             media_tool("ffprobe"),
-            WhisperTranscriber::new(whisper_executable(), model),
+            WhisperTranscriber::new(whisper_executable(), model).translating(translated),
         );
         let work = std::env::temp_dir().join(format!(
             "prism-transcribe-{}-{}",
@@ -282,8 +334,16 @@ impl NativeExportRuntime {
             cancellation,
             project: project_id,
             sequence,
+            translated,
         });
-        ui.set_feedback("Transcribing the sequence on this computer…".into());
+        ui.set_feedback(
+            if translated {
+                "Transcribing and translating the sequence on this computer…"
+            } else {
+                "Transcribing the sequence on this computer…"
+            }
+            .into(),
+        );
         Ok(())
     }
 
@@ -315,6 +375,13 @@ impl NativeExportRuntime {
             Ok(captions) if captions.is_empty() => {
                 Err("No speech was found in the sequence".to_owned())
             }
+            Ok(captions) if job.translated => self.replace_captions(
+                ui,
+                job.sequence,
+                captions,
+                "Translate sequence into English",
+                "Translated into English:",
+            ),
             Ok(captions) => self.replace_captions(
                 ui,
                 job.sequence,

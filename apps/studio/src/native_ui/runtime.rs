@@ -113,6 +113,8 @@ pub(super) struct NativeExportRuntime {
     /// Transcribe's language: a whisper code, or `auto`.
     pub(super) speech_language: RefCell<String>,
     pub(super) speech_language_store: RefCell<Option<PathBuf>>,
+    /// Whether Transcribe translates the speech into English.
+    pub(super) speech_translate: Cell<bool>,
 }
 
 impl Drop for NativeExportRuntime {
@@ -132,6 +134,20 @@ impl Drop for NativeExportRuntime {
 /// config folder.
 fn outside_tests<T>(test: T, real: impl FnOnce() -> T) -> T {
     if cfg!(test) { test } else { real() }
+}
+
+/// Transcribe's language from an earlier session.
+fn remembered_language() -> String {
+    super::transcription_ui::saved_language(
+        super::transcription_ui::default_language_store().as_deref(),
+    )
+}
+
+/// Whether Translate to English was on in an earlier session.
+fn remembered_translation() -> bool {
+    super::transcription_ui::saved_translation(
+        super::transcription_ui::default_language_store().as_deref(),
+    )
 }
 
 impl NativeExportRuntime {
@@ -227,14 +243,11 @@ impl NativeExportRuntime {
             speech_model_store: RefCell::new(outside_tests(None, || {
                 super::transcription_ui::default_model_store()
             })),
-            speech_language: RefCell::new(outside_tests("auto".to_owned(), || {
-                super::transcription_ui::saved_language(
-                    super::transcription_ui::default_language_store().as_deref(),
-                )
-            })),
+            speech_language: RefCell::new(outside_tests("auto".to_owned(), remembered_language)),
             speech_language_store: RefCell::new(outside_tests(None, || {
                 super::transcription_ui::default_language_store()
             })),
+            speech_translate: Cell::new(outside_tests(false, remembered_translation)),
         }
     }
 
@@ -596,7 +609,7 @@ impl NativeExportRuntime {
                     .ok_or("Unknown caption style command")?;
                 self.set_caption_style(ui, next)
             }
-            "caption.transcribe" | "caption.speech_model" => {
+            "caption.transcribe" | "caption.speech_model" | "caption.translate_english" => {
                 self.transcription_command(command, ui)
             }
             language if language.starts_with("caption.language.") => {

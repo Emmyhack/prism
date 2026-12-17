@@ -150,8 +150,8 @@ impl SequenceTranscriber {
     }
 
     /// Captions for what is said in `sequence_id`, at sequence times; empty
-    /// when nothing is audible. `language` is a whisper language code or
-    /// `auto`; working files go in `work`, which must exist.
+    /// when nothing is audible, in English when the recogniser translates.
+    /// `language` is a whisper language code or `auto`; working files go in `work`, which must exist.
     ///
     /// # Errors
     ///
@@ -187,7 +187,13 @@ impl SequenceTranscriber {
             .map_err(|error| ExportError::Transcription(error.to_string()))?;
         let activity = SpeechActivity::from_wav(&wav)
             .map_err(|error| ExportError::Transcription(error.to_string()))?;
-        let words = prism_media::recognised_words(work);
+        // Translated text does not follow the spoken words one for one, so
+        // its word times would mislead; the captions keep estimated timing.
+        let words = if self.whisper.translates() {
+            Vec::new()
+        } else {
+            prism_media::recognised_words(work)
+        };
         place(cues, &words, &activity, duration)
     }
 }
