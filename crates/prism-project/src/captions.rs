@@ -214,7 +214,7 @@ impl Project {
                 previous_end = caption.end().ok();
             }
         }
-        Ok(())
+        self.validate_caption_tracks().map_err(fail)
     }
 }
 

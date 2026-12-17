@@ -536,7 +536,7 @@ impl BasicMp4Exporter {
         progress(0);
         validate_sequence_request(request)?;
         validate_output_path(&request.output)?;
-        super::captions::check_sidecar(captions, &request.output)?;
+        super::captions::check_sidecar(captions, project, sequence_id, &request.output)?;
         super::loudness_export::check_report(options, &request.output)?;
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
@@ -612,7 +612,8 @@ impl BasicMp4Exporter {
         guard.finalize(&request.output)?;
         if captions.sidecar {
             super::captions::write_sidecar(
-                project.captions(sequence_id),
+                project,
+                sequence_id,
                 &request.output,
                 captions.sidecar_format,
             )?;

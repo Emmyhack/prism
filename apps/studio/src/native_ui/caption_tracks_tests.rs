@@ -1,0 +1,134 @@
+//! Caption tracks in Studio (`docs/QUESTIONS.md`, "Caption tracks"). Runs
+//! inside the offscreen workspace test after the single-word caption checks.
+
+use super::egui_ui::test_window::TestWindow;
+use super::familiarity_tests::draw;
+use super::toolkit::Model as _;
+use super::{NativeExportRuntime, PrismStudio};
+use egui::{Key, Modifiers};
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn texts(runtime: &NativeExportRuntime) -> Vec<String> {
+    let project = runtime.project.borrow();
+    let Some(project) = project.as_ref() else {
+        return Vec::new();
+    };
+    project
+        .sequences
+        .keys()
+        .next()
+        .map(|id| {
+            project
+                .captions(*id)
+                .iter()
+                .map(|caption| caption.text.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn names(ui: &PrismStudio) -> (Vec<String>, usize) {
+    ui.caption_tracks()
+}
+
+fn open_menu(window: &TestWindow, name: &str) -> TestResult {
+    let button = window
+        .probe()
+        .caption_track
+        .ok_or("missing caption track button")?;
+    window.click(button.center())?;
+    draw(window, name);
+    Ok(())
+}
+
+fn action(window: &TestWindow, name: &str) -> TestResult<egui::Pos2> {
+    window
+        .probe()
+        .caption_track_actions
+        .iter()
+        .find(|(action, _)| *action == name)
+        .map(|(_, rect)| rect.center())
+        .ok_or_else(|| format!("missing caption track action {name}").into())
+}
+
+pub(super) fn exercise(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
+    let before = texts(runtime);
+    let depth = runtime.undo.borrow().len();
+    assert_eq!(names(ui), (vec!["Captions".to_owned()], 0));
+
+    // New Track adds an empty track and makes it active.
+    draw(window, "CAPTION_TRACKS");
+    open_menu(window, "CAPTION_TRACKS_OPEN")?;
+    assert_eq!(window.probe().caption_track_items.len(), 1);
+    window.click(action(window, "new")?)?;
+    draw(window, "CAPTION_TRACKS_NEW");
+    assert_eq!(
+        names(ui),
+        (vec!["Captions".to_owned(), "Track 2".to_owned()], 1),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(texts(runtime).is_empty());
+    assert_eq!(ui.get_captions().row_count(), 0);
+
+    // Rename it by typing in the menu's name field.
+    open_menu(window, "CAPTION_TRACKS_RENAME")?;
+    window.click(action(window, "name")?)?;
+    window.key(Key::A, Modifiers::COMMAND)?;
+    window.type_text("Español")?;
+    window.key(Key::Enter, Modifiers::NONE)?;
+    draw(window, "CAPTION_TRACKS_RENAMED");
+    assert_eq!(
+        names(ui).0,
+        ["Captions", "Español"],
+        "{}",
+        ui.get_feedback()
+    );
+
+    // Captions added now go to Español; choosing Captions shows the first
+    // track's again.
+    ui.invoke_command_invoked("caption.add".into());
+    assert_eq!(texts(runtime).len(), 1, "{}", ui.get_feedback());
+    open_menu(window, "CAPTION_TRACKS_CHOOSE")?;
+    let first = window
+        .probe()
+        .caption_track_items
+        .first()
+        .copied()
+        .ok_or("missing first track item")?;
+    window.click(first.center())?;
+    draw(window, "CAPTION_TRACKS_FIRST");
+    assert_eq!(names(ui).1, 0);
+    assert_eq!(texts(runtime), before);
+
+    // A taken name is refused.
+    ui.invoke_command_invoked("caption.track_rename español".into());
+    assert!(
+        ui.get_feedback().contains("name of its own"),
+        "{}",
+        ui.get_feedback()
+    );
+
+    // Delete Track removes the active track; Español is left.
+    open_menu(window, "CAPTION_TRACKS_DELETE")?;
+    window.click(action(window, "delete")?)?;
+    draw(window, "CAPTION_TRACKS_DELETED");
+    assert_eq!(names(ui), (vec!["Español".to_owned()], 0));
+    assert_eq!(texts(runtime).len(), 1);
+
+    // Undo brings every step back.
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(names(ui).0, ["Captions", "Español"]);
+    assert_eq!(texts(runtime), before);
+    while runtime.undo.borrow().len() > depth {
+        ui.invoke_command_invoked("edit.undo".into());
+    }
+    assert_eq!(names(ui), (vec!["Captions".to_owned()], 0));
+    assert_eq!(texts(runtime), before);
+    Ok(())
+}

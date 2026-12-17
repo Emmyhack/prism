@@ -36,35 +36,45 @@ pub(super) fn write_captions(
 ) -> Result<(), PersistenceError> {
     for (sequence_id, captions) in project.all_captions() {
         for caption in captions {
-            transaction.execute(
-                "INSERT INTO caption(id, sequence_id, start_value, start_scale, duration_value, duration_scale, text)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    caption.id.as_uuid().to_string(),
-                    sequence_id.as_uuid().to_string(),
-                    caption.start.value(),
-                    i64::from(caption.start.timescale()),
-                    caption.duration.value(),
-                    i64::from(caption.duration.timescale()),
-                    caption.text,
-                ],
-            )?;
-            for (ordinal, word) in caption.words.iter().enumerate() {
-                transaction.execute(
-                    "INSERT INTO caption_word(caption_id, ordinal, offset_value, offset_scale, duration_value, duration_scale, text)
-                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        caption.id.as_uuid().to_string(),
-                        i64::try_from(ordinal).unwrap_or(i64::MAX),
-                        word.offset.value(),
-                        i64::from(word.offset.timescale()),
-                        word.duration.value(),
-                        i64::from(word.duration.timescale()),
-                        word.text,
-                    ],
-                )?;
-            }
+            write_caption(transaction, *sequence_id, caption)?;
         }
+    }
+    Ok(())
+}
+
+/// Writes one caption and its word timing.
+pub(super) fn write_caption(
+    transaction: &Transaction<'_>,
+    sequence_id: SequenceId,
+    caption: &Caption,
+) -> Result<(), PersistenceError> {
+    transaction.execute(
+        "INSERT INTO caption(id, sequence_id, start_value, start_scale, duration_value, duration_scale, text)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            caption.id.as_uuid().to_string(),
+            sequence_id.as_uuid().to_string(),
+            caption.start.value(),
+            i64::from(caption.start.timescale()),
+            caption.duration.value(),
+            i64::from(caption.duration.timescale()),
+            caption.text,
+        ],
+    )?;
+    for (ordinal, word) in caption.words.iter().enumerate() {
+        transaction.execute(
+            "INSERT INTO caption_word(caption_id, ordinal, offset_value, offset_scale, duration_value, duration_scale, text)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                caption.id.as_uuid().to_string(),
+                i64::try_from(ordinal).unwrap_or(i64::MAX),
+                word.offset.value(),
+                i64::from(word.offset.timescale()),
+                word.duration.value(),
+                i64::from(word.duration.timescale()),
+                word.text,
+            ],
+        )?;
     }
     Ok(())
 }

@@ -2972,3 +2972,33 @@ Resolved 2026-12-17:
   cue settings or `STYLE` blocks; players use their own look. Burn the
   captions in to keep Prism's style.
 - **Not yet.** Embedded (in-file) captions and script access.
+
+## Caption tracks
+
+Resolved 2026-12-17:
+
+- **Named tracks, one active.** A sequence can have several caption
+  tracks, for example one per language, each with a name of its own (up
+  to 60 characters, case ignored). One track is active: caption edits,
+  import, transcription and translation, regrouping, the Transcript view,
+  the Program preview and burn-in all use it. The others keep their
+  captions until chosen.
+- **Track menu.** The Captions panel's footer shows the active track's
+  name and caption count. Its menu chooses a track, adds one (Track 2,
+  Track 3 and so on, made active), renames the active one and deletes it.
+  A sequence keeps at least one track. Each change is one undoable step.
+- **Every track moves.** Ripple edits move later captions on every track,
+  and text-based cuts remove the cut words from every track and close the
+  gap on each.
+- **Sidecars per track.** A sequence with one track writes one sidecar as
+  before. With several, each track with captions gets its own file named
+  after it, such as `Film.English.vtt` (letters, digits, `-` and `_`, with
+  spaces as `-`; clashing names are numbered). The Captions panel's
+  Export… writes the active track.
+- **Two languages.** To keep the spoken language and an English
+  translation side by side, transcribe into one track, add a second and
+  transcribe it again with Translate to English.
+- **Storage.** Schema v51 stores the tracks; older projects open with one
+  track called Captions.
+- **Not yet.** Showing two tracks at once, a track per caption style,
+  embedded (in-file) captions and script access to tracks.

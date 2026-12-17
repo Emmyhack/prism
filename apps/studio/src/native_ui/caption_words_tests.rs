@@ -78,5 +78,5 @@ pub(super) fn exercise(
     ui.invoke_command_invoked("edit.undo".into());
     assert_eq!(texts(runtime), before);
     assert_eq!(runtime.undo.borrow().len(), depth);
-    Ok(())
+    super::caption_tracks_tests::exercise(ui, runtime, window)
 }
