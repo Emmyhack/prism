@@ -1,7 +1,8 @@
 //! The caption lane's edits (`docs/QUESTIONS.md`, "Caption lane"): move a
 //! caption, or change where it starts or ends, from a drag on the timeline.
 //! Times land on frames and stop at the neighbouring captions, so a drag
-//! never makes captions overlap.
+//! never makes captions overlap. With snapping on, a moving edge is pulled
+//! to the playhead, clip edges, markers and titles as clip drags are.
 
 use super::{NativeExportRuntime, PrismStudio};
 use crate::native_ui::active_sequence::ActiveSequence as _;
@@ -51,9 +52,42 @@ pub(super) fn lane_retime(
 }
 
 impl NativeExportRuntime {
-    /// Runs `caption.lane_move N RATIO`, `caption.lane_in N RATIO` and
-    /// `caption.lane_out N RATIO`: caption `N` of the active track moved,
-    /// or its start or end set, to `RATIO` of the sequence.
+    /// Where a lane drag lands with snapping: `at` pulled so the dragged
+    /// edge (both edges for a move) meets the nearest target within the
+    /// snap reach of a lane `lane_px` wide. `None` when nothing is close.
+    fn snap_lane(
+        &self,
+        caption: &Caption,
+        kind: &str,
+        at: RationalTime,
+        lane_px: f32,
+    ) -> Option<RationalTime> {
+        let project = self.project.borrow();
+        let sequence = project.as_ref()?.active_sequence()?;
+        let tolerance = super::snapping::tolerance(sequence.duration().ok()?, lane_px)?;
+        let end = caption.end().ok()?;
+        let (anchor, edges) = match kind {
+            "caption.lane_move" => (caption.start, vec![caption.start, end]),
+            "caption.lane_in" => (caption.start, vec![caption.start]),
+            "caption.lane_out" => (end, vec![end]),
+            _ => return None,
+        };
+        let delta = at.checked_sub(anchor).ok()?;
+        let snapped = super::snapping::snapped_delta(
+            sequence,
+            &std::collections::BTreeSet::new(),
+            self.playhead.get(),
+            &edges,
+            delta,
+            tolerance,
+        )?;
+        anchor.checked_add(snapped).ok()
+    }
+
+    /// Runs `caption.lane_move N RATIO [LANE_PX]`, `caption.lane_in …` and
+    /// `caption.lane_out …`: caption `N` of the active track moved, or its
+    /// start or end set, to `RATIO` of the sequence; `LANE_PX` is how wide
+    /// the whole sequence is drawn, for snapping.
     pub(super) fn caption_lane_command(
         &self,
         ui: &PrismStudio,
@@ -71,6 +105,10 @@ impl NativeExportRuntime {
             .and_then(|ratio| ratio.parse().ok())
             .filter(|ratio: &f64| ratio.is_finite())
             .ok_or("Unknown caption position")?;
+        let lane_px: f32 = parts
+            .next()
+            .and_then(|width| width.parse().ok())
+            .unwrap_or(0.0);
         let (captions, total) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -86,6 +124,11 @@ impl NativeExportRuntime {
         let at = frame
             .checked_mul_i64(frames as i64)
             .map_err(|error| error.to_string())?;
+        let at = captions
+            .get(index)
+            .filter(|_| ui.get_snap_enabled())
+            .and_then(|caption| self.snap_lane(caption, kind, at, lane_px))
+            .unwrap_or(at);
         let Some((start, duration)) = lane_retime(&captions, index, kind, at, frame) else {
             return Ok(());
         };

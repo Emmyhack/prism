@@ -3193,6 +3193,20 @@ Resolved 2026-12-17:
   through the same caption update the Captions panel uses.
 - **One track.** The lane shows the active track; choose another in the
   Captions panel's track menu.
-- **Not yet.** Several caption tracks as separate lanes, splitting or
-  joining captions on the lane, editing text in the lane, and snapping to
-  clips and markers.
+- **Not yet.** Several caption tracks as separate lanes and editing text
+  in the lane. The lane's menu and snapping came later; see "Caption lane
+  menu and snapping".
+
+## Caption lane menu and snapping
+
+Resolved 2026-12-18:
+
+- **Snapping.** With Snap in Timeline on, a caption dragged on the lane
+  is pulled to the playhead, clip edges, markers and titles within the
+  same 8-point reach as clip drags: both edges for a move, the dragged
+  edge for a trim. It lands exactly on the target, even between frames;
+  otherwise it lands on the nearest frame. It still stops at the
+  neighbouring captions. Other captions are not targets.
+- **Menu.** Right-clicking a caption on the lane offers Split at Playhead,
+  Merge with Next and Delete, the same actions as the Captions panel's
+  rows, each one undoable step.
