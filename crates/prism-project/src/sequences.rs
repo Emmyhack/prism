@@ -18,6 +18,7 @@ impl Project {
         self.sequence_frame_rates.remove(&sequence_id);
         self.sequence_canvases.remove(&sequence_id);
         self.captions.remove(&sequence_id);
+        self.caption_tracks.remove(&sequence_id);
         self.caption_styles.remove(&sequence_id);
         self.audio.master_gains.remove(&sequence_id);
         for track in &sequence.tracks {
@@ -117,6 +118,10 @@ impl Project {
         for captions in self.captions.values() {
             used.extend(captions.iter().map(|c| c.id.as_uuid().as_u128()));
         }
+        used.extend(
+            self.other_track_captions()
+                .map(|c| c.id.as_uuid().as_u128()),
+        );
         used.extend(self.clip_links.keys().map(|id| id.as_uuid().as_u128()));
         used
     }
@@ -153,7 +158,12 @@ impl Project {
             .filter(|link| link.sequence_id == from)
             .cloned()
             .collect();
-        let captions = self.captions.get(&from).cloned().unwrap_or_default();
+        let tracks = self.caption_tracks(from);
+        let captions: Vec<Caption> = tracks
+            .tracks
+            .iter()
+            .flat_map(|track| track.captions.iter().cloned())
+            .collect();
         let fresh = derived_ids(&original, &captions, &links, key);
         if fresh.iter().any(|value| used.contains(value)) {
             return Err(DuplicateSequenceError::IdTaken);
@@ -201,16 +211,13 @@ impl Project {
             }
         }
         self.copy_sequence_settings(from, id);
-        if !captions.is_empty() {
-            let copied = captions
-                .into_iter()
-                .map(|caption| Caption {
-                    id: derived(caption.id, key),
-                    ..caption
-                })
-                .collect();
-            self.captions.insert(id, copied);
+        let mut tracks = tracks;
+        for track in &mut tracks.tracks {
+            for caption in &mut track.captions {
+                caption.id = derived(caption.id, key);
+            }
         }
+        self.set_caption_tracks(id, tracks);
         if let Some(style) = self.caption_styles.get(&from).copied() {
             self.caption_styles.insert(id, style);
         }

@@ -33,7 +33,7 @@ mod sequence_export;
 pub use blend_export::SequenceBlendWindow;
 pub use captions::{
     CaptionExport, CaptionSidecar, CaptionSize, CaptionStyle, caption_overlay, caption_title,
-    legacy_caption_style, sidecar_path,
+    legacy_caption_style, sidecar_files, sidecar_path,
 };
 pub use codec::{
     AudioCodec, CodecCapabilities, CodecPolicyError, ContainerFormat, ExportCodecPolicy,

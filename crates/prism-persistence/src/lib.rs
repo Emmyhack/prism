@@ -25,6 +25,7 @@ mod audio_types;
 mod autosave;
 mod blend_modes;
 mod caption_styles;
+mod caption_tracks;
 mod captions;
 mod effect_keyframes;
 mod effects;
@@ -50,7 +51,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 50;
+const STORAGE_SCHEMA_VERSION: u32 = 51;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -175,7 +176,8 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let sync_off_tracks = sync_lock::read_sync_off(connection)?;
     let source_markers = source_markers::read_source_markers(connection)?;
     let clip_holds = holds::read_clip_holds(connection)?;
-    let captions = captions::read_captions(connection)?;
+    let (captions, caption_tracks) =
+        caption_tracks::read(connection, captions::read_captions(connection)?)?;
     let clip_effects = effects::read_clip_effects(connection)?;
     let marker_colors = marker_colors::read_marker_colors(connection)?;
     let luts = effects::read_luts(connection)?;
@@ -201,6 +203,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         source_markers,
         clip_holds,
         captions,
+        caption_tracks,
         clip_effects,
         marker_colors,
         marker_durations: marker_colors::read_marker_durations(connection)?,
@@ -304,6 +307,8 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM marker_color;
          DELETE FROM clip_effect;
          DELETE FROM caption_style;
+         DELETE FROM caption_track_member;
+         DELETE FROM caption_track;
          DELETE FROM caption_word;
          DELETE FROM caption;
          DELETE FROM clip_hold;
@@ -402,6 +407,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     source_markers::write_source_markers(transaction, project)?;
     holds::write_clip_holds(transaction, project)?;
     captions::write_captions(transaction, project)?;
+    caption_tracks::write(transaction, project)?;
     caption_styles::write(transaction, project)?;
     effects::write_clip_effects(transaction, project)?;
     marker_colors::write_marker_colors(transaction, project)?;
