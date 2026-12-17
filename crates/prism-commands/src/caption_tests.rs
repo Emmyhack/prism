@@ -264,6 +264,17 @@ fn caption_tracks_are_undoable_and_ripple_moves_every_track() -> TestResult {
         CommandEngine::execute(&mut project, bad),
         Err(CommandError::InvalidCaption(_))
     ));
+    CommandEngine::execute(
+        &mut project,
+        Command::Caption(CaptionCommand::ShowTrackWith {
+            sequence_id,
+            index: Some(0),
+        }),
+    )?;
+    assert_eq!(
+        project.shown_with_captions(sequence_id).map(<[_]>::len),
+        Some(1)
+    );
     let removed = CommandEngine::execute_transaction(
         &mut project,
         "Delete caption track",

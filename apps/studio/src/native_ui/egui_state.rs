@@ -109,6 +109,7 @@ struct Properties {
     source_marker_ratios: RefCell<ModelRc<MarkerFlag>>,
     captions: RefCell<ModelRc<CaptionItem>>,
     caption_tracks: RefCell<(Vec<String>, usize)>,
+    caption_track_shown_with: RefCell<Option<usize>>,
     selected_caption: RefCell<i32>,
     caption_text: RefCell<SharedString>,
     caption_start: RefCell<SharedString>,
@@ -461,6 +462,7 @@ impl PrismStudio {
                 source_marker_ratios: RefCell::new(Default::default()),
                 captions: RefCell::new(Default::default()),
                 caption_tracks: RefCell::new((Vec::new(), 0)),
+                caption_track_shown_with: RefCell::new(None),
                 selected_caption: RefCell::new(-1),
                 caption_text: RefCell::new(Default::default()),
                 caption_start: RefCell::new(Default::default()),
@@ -852,6 +854,9 @@ impl PrismStudio {
     /// The active sequence's caption track names and the active one's position.
     pub fn caption_tracks(&self) -> (Vec<String>, usize) { self.0.properties.caption_tracks.borrow().clone() }
     pub fn set_caption_tracks(&self, value: (Vec<String>, usize)) { *self.0.properties.caption_tracks.borrow_mut() = value; }
+    /// The caption track shown with the active one, if any.
+    pub fn caption_track_shown_with(&self) -> Option<usize> { *self.0.properties.caption_track_shown_with.borrow() }
+    pub fn set_caption_track_shown_with(&self, value: Option<usize>) { *self.0.properties.caption_track_shown_with.borrow_mut() = value; }
     pub fn get_selected_caption(&self) -> i32 { self.0.properties.selected_caption.borrow().clone() }
     pub fn set_selected_caption(&self, value: i32) { *self.0.properties.selected_caption.borrow_mut() = value; }
     pub fn get_caption_text(&self) -> SharedString { self.0.properties.caption_text.borrow().clone() }

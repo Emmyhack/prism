@@ -393,6 +393,9 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         || (Vec::new(), 0),
         |sequence| project.caption_track_names(sequence.id),
     ));
+    ui.set_caption_track_shown_with(
+        sequence.and_then(|sequence| project.caption_track_shown_with(sequence.id)),
+    );
     ui.set_selected_caption(-1);
     ui.set_duration_label(display_timecode_at_rate(duration, frame_rate).into());
     update_export_summary(ui, project);

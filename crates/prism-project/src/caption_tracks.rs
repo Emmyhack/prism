@@ -35,6 +35,9 @@ pub struct CaptionTracks {
     pub tracks: Vec<CaptionTrack>,
     /// Position of the active track in `tracks`.
     pub active: usize,
+    /// Position of a second track shown with the active one in Program
+    /// and burn-in (`docs/QUESTIONS.md`, "Two caption tracks at once").
+    pub shown_with: Option<usize>,
 }
 
 /// Why a caption track change was refused.
@@ -67,6 +70,7 @@ fn single() -> CaptionTracks {
             captions: Vec::new(),
         }],
         active: 0,
+        shown_with: None,
     }
 }
 
@@ -175,8 +179,50 @@ impl Project {
         if index >= tracks.tracks.len() {
             return Err(CaptionTrackError::NotFound);
         }
+        // Choosing the track shown with the active one swaps the two.
+        if tracks.shown_with == Some(index) {
+            tracks.shown_with = Some(tracks.active);
+        }
         tracks.active = index;
         self.set_caption_tracks(sequence_id, tracks);
+        Ok(())
+    }
+
+    /// The track shown with the active one, if any.
+    #[must_use]
+    pub fn caption_track_shown_with(&self, sequence_id: SequenceId) -> Option<usize> {
+        self.caption_tracks
+            .get(&sequence_id)
+            .and_then(|tracks| tracks.shown_with)
+    }
+
+    /// The captions of the track shown with the active one, if any.
+    #[must_use]
+    pub fn shown_with_captions(&self, sequence_id: SequenceId) -> Option<&[Caption]> {
+        let tracks = self.caption_tracks.get(&sequence_id)?;
+        tracks
+            .tracks
+            .get(tracks.shown_with?)
+            .map(|track| track.captions.as_slice())
+    }
+
+    /// Shows the track at `index` with the active one, or none.
+    ///
+    /// # Errors
+    ///
+    /// [`CaptionTrackError::NotFound`] for a position past the last track
+    /// or the active track's own.
+    pub fn show_caption_track_with(
+        &mut self,
+        sequence_id: SequenceId,
+        index: Option<usize>,
+    ) -> Result<(), CaptionTrackError> {
+        let mut tracks = self.tracks_of(sequence_id);
+        if index.is_some_and(|index| index >= tracks.tracks.len() || index == tracks.active) {
+            return Err(CaptionTrackError::NotFound);
+        }
+        tracks.shown_with = index;
+        self.store_tracks(sequence_id, tracks);
         Ok(())
     }
 
@@ -225,6 +271,14 @@ impl Project {
         if tracks.active >= index && tracks.active > 0 {
             tracks.active -= 1;
         }
+        tracks.shown_with = tracks
+            .shown_with
+            .and_then(|shown| match shown.cmp(&index) {
+                std::cmp::Ordering::Equal => None,
+                std::cmp::Ordering::Greater => Some(shown - 1),
+                std::cmp::Ordering::Less => Some(shown),
+            })
+            .filter(|shown| *shown != tracks.active);
         self.set_caption_tracks(sequence_id, tracks);
         Ok(())
     }
@@ -310,6 +364,12 @@ impl Project {
             }
             if tracks.active >= tracks.tracks.len() {
                 return Err("the active caption track is missing");
+            }
+            if tracks
+                .shown_with
+                .is_some_and(|shown| shown >= tracks.tracks.len() || shown == tracks.active)
+            {
+                return Err("the caption track shown with the active one is missing");
             }
             for (index, track) in tracks.tracks.iter().enumerate() {
                 if !tracks.name_is_free(&track.name, Some(index)) {
@@ -419,12 +479,34 @@ mod tests {
         );
         assert_eq!(project.other_track_captions().count(), 1);
 
+        // A second track shows with the active one; choosing it swaps them.
+        project.show_caption_track_with(id, Some(1))?;
+        assert_eq!(
+            project.shown_with_captions(id).map(texts),
+            Some(vec!["Bonjour"])
+        );
+        assert_eq!(
+            project.show_caption_track_with(id, Some(0)),
+            Err(CaptionTrackError::NotFound),
+            "not the active track itself"
+        );
+        project.select_caption_track(id, 1)?;
+        assert_eq!(project.caption_track_shown_with(id), Some(0));
+        project.select_caption_track(id, 0)?;
+        assert_eq!(project.caption_track_shown_with(id), Some(1));
+        project.validate()?;
+
         project.rename_caption_track(id, 0, "English")?;
         assert_eq!(
             project.caption_track_names(id).0,
             ["English".to_owned(), "Français".to_owned()]
         );
         project.remove_caption_track(id, 0)?;
+        assert_eq!(
+            project.caption_track_shown_with(id),
+            None,
+            "it became active"
+        );
         assert_eq!(
             project.caption_track_names(id),
             (vec!["Français".to_owned()], 0)

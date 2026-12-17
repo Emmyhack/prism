@@ -207,8 +207,9 @@ pub struct SequenceExportPlan {
     pub titles: Vec<Title>,
     /// Text styles for those titles; a title without one is drawn plainly.
     pub title_styles: std::collections::BTreeMap<prism_core::TitleId, prism_project::TitleStyle>,
-    /// Captions burned in after the titles (empty unless burn-in is chosen).
-    pub captions: Vec<prism_project::Caption>,
+    /// Captions burned in after the titles, each with its time window
+    /// (empty unless burn-in is chosen).
+    pub captions: Vec<(Title, prism_project::TitleStyle)>,
     /// The project's LUT files, for LUT effects.
     pub luts: std::collections::BTreeMap<prism_core::LutId, String>,
 }
@@ -561,18 +562,15 @@ impl BasicMp4Exporter {
         validate_lut_sources(&plan)?;
         resolve_outgoing_holds(self, project, &mut plan)?;
         if captions.burn_in {
-            plan.captions = project.captions(sequence_id).to_vec();
+            let height =
+                usize::try_from(request.height).map_err(|_| ExportError::InvalidVideoSettings)?;
+            plan.captions =
+                super::captions::caption_overlays(project, sequence_id, height, captions.style);
         }
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
-        let title_layers = TitleLayerFiles::render(
-            &plan,
-            request,
-            guard.path(),
-            cancellation,
-            project.caption_style(sequence_id).unwrap_or(captions.style),
-        )?;
+        let title_layers = TitleLayerFiles::render(&plan, request, guard.path(), cancellation)?;
         let mix_audio = MixAudioFile::render(
             (&self.ffmpeg, &self.ffprobe),
             project,
@@ -665,13 +663,7 @@ impl BasicMp4Exporter {
         resolve_outgoing_holds(self, project, &mut plan)?;
         let temporary = temporary_output_path(output)?;
         let guard = TemporaryExport::new(temporary);
-        let title_layers = TitleLayerFiles::render(
-            &plan,
-            &request,
-            guard.path(),
-            None,
-            super::CaptionStyle::default(),
-        )?;
+        let title_layers = TitleLayerFiles::render(&plan, &request, guard.path(), None)?;
         let mut arguments = build_arguments(
             project,
             &plan,
@@ -843,7 +835,6 @@ impl TitleLayerFiles {
         request: &SequenceMp4ExportRequest,
         temporary_output: &Path,
         cancellation: Option<&ExportCancellation>,
-        caption_style: super::CaptionStyle,
     ) -> Result<Self, ExportError> {
         let width =
             usize::try_from(request.width).map_err(|_| ExportError::InvalidVideoSettings)?;
@@ -866,15 +857,15 @@ impl TitleLayerFiles {
             write_pam(&path, &frame)?;
             paths.push(path);
         }
-        for (index, caption) in plan.captions.iter().enumerate() {
+        for (index, (caption, style)) in plan.captions.iter().enumerate() {
             if cancellation.is_some_and(ExportCancellation::is_cancelled) {
                 return Err(ExportError::Cancelled);
             }
             let path = temporary_output.with_extension(format!("caption-{index}.pam"));
-            write_pam(
-                &path,
-                &super::captions::caption_layer(caption, width, height, caption_style)?,
-            )?;
+            let mut frame = CpuFrame::transparent(width, height)
+                .map_err(|_| ExportError::InvalidVideoSettings)?;
+            render_styled_titles(&mut frame, &[(caption, style.clone())], caption.start)?;
+            write_pam(&path, &frame)?;
             paths.push(path);
         }
         Ok(Self { paths })
@@ -1474,7 +1465,7 @@ fn build_filter(
         .chain(
             plan.captions
                 .iter()
-                .map(|caption| (caption.start, caption.duration)),
+                .map(|(caption, _)| (caption.start, caption.duration)),
         );
     for (title_index, ((window_start, window_duration), input)) in
         windows.zip(title_inputs).enumerate()

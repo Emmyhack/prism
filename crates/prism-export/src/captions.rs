@@ -10,10 +10,9 @@ use prism_project::{
     Caption, CaptionPlacement, Project, Title, TitleAlignment, TitleFontWeight, TitleShadow,
     TitleStroke, TitleStyle, write_srt, write_webvtt,
 };
-use prism_render::{
-    CpuFrame, TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, render_styled_titles,
-    title_text_height,
-};
+#[cfg(test)]
+use prism_render::{CpuFrame, render_styled_titles};
+use prism_render::{TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, title_text_height};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -316,8 +315,80 @@ fn placement_offset(
     (top + block - bottom) / height
 }
 
+/// Space between the active track's caption and the one shown with it, in
+/// ems.
+const SHOWN_WITH_GAP_EM: f32 = 0.3;
+
+/// Every caption overlay a sequence shows in Program and burn-in: the
+/// active track's captions, then those of the track shown with it
+/// (`docs/QUESTIONS.md`, "Two caption tracks at once"). `style` is used
+/// when the sequence has no caption style of its own.
+#[must_use]
+pub fn caption_overlays(
+    project: &Project,
+    sequence_id: SequenceId,
+    frame_height: usize,
+    style: CaptionStyle,
+) -> Vec<(Title, TitleStyle)> {
+    let style = project.caption_style(sequence_id).unwrap_or(style);
+    let active = project.captions(sequence_id);
+    let mut overlays: Vec<_> = active
+        .iter()
+        .map(|caption| caption_overlay(caption, frame_height, style))
+        .collect();
+    for caption in project.shown_with_captions(sequence_id).unwrap_or_default() {
+        let overlay = shown_with_overlay(caption, active, &overlays, frame_height, style);
+        overlays.push(overlay);
+    }
+    overlays
+}
+
+/// A caption of the track shown with the active one: beside the tallest
+/// active caption on screen with it, above it (below for top placement),
+/// or in the usual place when none is.
+fn shown_with_overlay(
+    caption: &Caption,
+    active: &[Caption],
+    active_overlays: &[(Title, TitleStyle)],
+    frame_height: usize,
+    style: CaptionStyle,
+) -> (Title, TitleStyle) {
+    let (title, mut title_style) = caption_overlay(caption, frame_height, style);
+    let end = caption.end().unwrap_or(caption.start);
+    let beside = active
+        .iter()
+        .zip(active_overlays)
+        .filter(|(other, _)| other.start < end && other.end().is_ok_and(|e| e > caption.start))
+        .filter_map(|(_, (other, other_style))| {
+            Some((
+                title_text_height(other, other_style).ok()?,
+                other_style.offset[1],
+            ))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    #[allow(clippy::cast_precision_loss)]
+    let height = frame_height as f32;
+    let Some((block, offset)) = beside.filter(|_| height > 0.0) else {
+        return (title, title_style);
+    };
+    let padding = if style.background.is_some() {
+        title.font_size * TITLE_BACKGROUND_PADDING_EM
+    } else {
+        0.0
+    };
+    let space = 2.0 * padding + title.font_size * SHOWN_WITH_GAP_EM;
+    title_style.offset[1] = if style.placement == CaptionPlacement::Top {
+        let own = title_text_height(&title, &title_style).unwrap_or(0.0);
+        offset + (own + space) / height
+    } else {
+        offset - (block + space) / height
+    };
+    (title, title_style)
+}
+
 /// One caption drawn onto a transparent frame of the export size.
-pub(super) fn caption_layer(
+#[cfg(test)]
+fn caption_layer(
     caption: &Caption,
     width: usize,
     height: usize,
@@ -358,6 +429,72 @@ mod tests {
             },
         );
         (project, id)
+    }
+
+    /// Top and bottom rows a set of overlays draws on a 320 × 180 frame.
+    fn drawn_span(
+        overlays: &[(Title, TitleStyle)],
+    ) -> Result<(usize, usize), Box<dyn std::error::Error>> {
+        let mut frame = CpuFrame::transparent(320, 180)?;
+        let pairs: Vec<_> = overlays
+            .iter()
+            .map(|(title, style)| (title, style.clone()))
+            .collect();
+        render_styled_titles(&mut frame, &pairs, RationalTime::ZERO)?;
+        let rows = drawn_rows(&frame);
+        Ok((
+            rows.first().copied().ok_or("nothing drawn")?,
+            rows.last().copied().ok_or("nothing drawn")?,
+        ))
+    }
+
+    #[test]
+    fn a_second_track_stacks_beside_the_active_one() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, sequence_id) = project();
+        project.set_captions(sequence_id, vec![caption("Hello")]);
+        project.add_caption_track(sequence_id, "Second")?;
+        project.set_captions(sequence_id, vec![caption("Hola")]);
+        project.select_caption_track(sequence_id, 0)?;
+        let alone = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        assert_eq!(alone.len(), 1, "the other track is hidden until shown");
+        let (_, bottom) = drawn_span(&alone)?;
+
+        project.show_caption_track_with(sequence_id, Some(1))?;
+        let both = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        assert_eq!(both.len(), 2);
+        assert_eq!(both[1].0.text, "Hola");
+        let (active_top, active_bottom) = drawn_span(&both[..1])?;
+        let (second_top, second_bottom) = drawn_span(&both[1..])?;
+        assert_eq!(active_bottom, bottom, "the active caption stays put");
+        assert!(
+            second_bottom < active_top,
+            "above it: {second_bottom} < {active_top}"
+        );
+        assert!(second_top > 60, "still near the bottom: {second_top}");
+
+        // With top placement the second track goes below.
+        project.set_caption_style(
+            sequence_id,
+            Some(CaptionStyle {
+                placement: CaptionPlacement::Top,
+                ..CaptionStyle::STANDARD
+            }),
+        );
+        let top = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        let (_, active_bottom) = drawn_span(&top[..1])?;
+        let (second_top, _) = drawn_span(&top[1..])?;
+        assert!(
+            second_top > active_bottom,
+            "below it: {second_top} > {active_bottom}"
+        );
+
+        // A caption with no active caption beside it keeps the usual place.
+        let mut late = caption("Later");
+        late.start = RationalTime::from_integer(5);
+        project.set_track_captions(sequence_id, 1, vec![late])?;
+        let lone = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        assert!((lone[1].1.offset[1] - lone[0].1.offset[1]).abs() < 1e-6);
+        Ok(())
     }
 
     #[test]

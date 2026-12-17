@@ -79,6 +79,14 @@ pub enum CaptionCommand {
         /// The new captions, in any order.
         captions: Vec<Caption>,
     },
+    /// Shows a second caption track with the active one in Program and
+    /// burn-in, or none.
+    ShowTrackWith {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Position of the track, or none.
+        index: Option<usize>,
+    },
     /// Removes a caption track and its captions; a sequence keeps one.
     RemoveTrack {
         /// Owning sequence.
@@ -163,6 +171,10 @@ fn apply_track(
             *sequence_id,
             project.remove_caption_track(*sequence_id, *index),
         ),
+        CaptionCommand::ShowTrackWith { sequence_id, index } => (
+            *sequence_id,
+            project.show_caption_track_with(*sequence_id, *index),
+        ),
         CaptionCommand::ReplaceTrack {
             sequence_id,
             index,
@@ -213,7 +225,8 @@ pub(super) fn apply(project: &mut Project, command: CaptionCommand) -> Result<Ev
         | CaptionCommand::SelectTrack { sequence_id, .. }
         | CaptionCommand::RenameTrack { sequence_id, .. }
         | CaptionCommand::RemoveTrack { sequence_id, .. }
-        | CaptionCommand::ReplaceTrack { sequence_id, .. } => *sequence_id,
+        | CaptionCommand::ReplaceTrack { sequence_id, .. }
+        | CaptionCommand::ShowTrackWith { sequence_id, .. } => *sequence_id,
     };
     if !project.sequences.contains_key(&sequence_id) {
         return Err(CommandError::SequenceNotFound);
@@ -276,7 +289,8 @@ pub(super) fn apply(project: &mut Project, command: CaptionCommand) -> Result<Ev
         | CaptionCommand::SelectTrack { .. }
         | CaptionCommand::RenameTrack { .. }
         | CaptionCommand::RemoveTrack { .. }
-        | CaptionCommand::ReplaceTrack { .. } => return Err(CommandError::SequenceNotFound),
+        | CaptionCommand::ReplaceTrack { .. }
+        | CaptionCommand::ShowTrackWith { .. } => return Err(CommandError::SequenceNotFound),
     };
     project.set_captions(sequence_id, checked(captions)?);
     Ok(Event::CaptionChanged(event))
