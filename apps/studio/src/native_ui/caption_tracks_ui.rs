@@ -18,7 +18,8 @@ impl NativeExportRuntime {
     }
 
     /// Runs `caption.track_add`, `caption.track_select_N`,
-    /// `caption.track_rename NAME` and `caption.track_delete`.
+    /// `caption.track_with_N` (or `_none`), `caption.track_rename NAME` and
+    /// `caption.track_delete`.
     pub(super) fn caption_track_command(
         &self,
         ui: &PrismStudio,
@@ -58,6 +59,25 @@ impl NativeExportRuntime {
                 CaptionCommand::SelectTrack { sequence_id, index },
                 "Choose caption track",
                 format!("Showing caption track {name}"),
+            )
+        } else if let Some(index) = command.strip_prefix("caption.track_with_") {
+            let index = if index == "none" {
+                None
+            } else {
+                Some(
+                    index
+                        .parse::<usize>()
+                        .map_err(|_| "Unknown caption track".to_owned())?,
+                )
+            };
+            let feedback = match index.and_then(|index| names.get(index)) {
+                Some(name) => format!("Program shows caption track {name} with the active one"),
+                None => "Program shows the active caption track only".to_owned(),
+            };
+            (
+                CaptionCommand::ShowTrackWith { sequence_id, index },
+                "Show caption track",
+                feedback,
             )
         } else if let Some(name) = command.strip_prefix("caption.track_rename ") {
             let name = name.trim();

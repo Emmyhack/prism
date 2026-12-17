@@ -116,6 +116,10 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) caption_track_items: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_track_actions: Vec<(&'static str, Rect)>,
+    /// The track menu's Also show items: No Second Track, then each other
+    /// track.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_track_with: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]

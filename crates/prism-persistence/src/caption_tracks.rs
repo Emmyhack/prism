@@ -1,6 +1,7 @@
 //! Storage for caption tracks (schema v51): one row per track of sequences
 //! with more than the default track, and a row for each caption of a track
-//! that is not active. Those captions are stored in the `caption` table like
+//! that is not active. The track shown with the active one has a row of
+//! its own (v52). Those captions are stored in the `caption` table like
 //! the active track's.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
@@ -26,12 +27,24 @@ fn position(index: usize) -> i64 {
     i64::try_from(index).unwrap_or(i64::MAX)
 }
 
+/// The track shown with the active one (schema v52).
+pub(super) const SHOWN_TABLE: &str = "CREATE TABLE IF NOT EXISTS caption_track_shown (
+     sequence_id TEXT PRIMARY KEY REFERENCES sequence(id) ON DELETE CASCADE,
+     position INTEGER NOT NULL CHECK(position >= 0)
+ );";
+
 /// Writes the tracks and the captions of tracks that are not active.
 pub(super) fn write(
     transaction: &Transaction<'_>,
     project: &Project,
 ) -> Result<(), PersistenceError> {
     for (sequence_id, tracks) in project.all_caption_tracks() {
+        if let Some(shown) = tracks.shown_with {
+            transaction.execute(
+                "INSERT INTO caption_track_shown(sequence_id, position) VALUES(?1, ?2)",
+                params![sequence_id.as_uuid().to_string(), position(shown)],
+            )?;
+        }
         for (index, track) in tracks.tracks.iter().enumerate() {
             transaction.execute(
                 "INSERT INTO caption_track(sequence_id, position, name, active)
@@ -86,6 +99,7 @@ pub(super) fn read(
         let entry = tracks.entry(sequence_id).or_insert(CaptionTracks {
             tracks: Vec::new(),
             active: 0,
+            shown_with: None,
         });
         if active {
             entry.active = entry.tracks.len();
@@ -94,6 +108,25 @@ pub(super) fn read(
             name,
             captions: Vec::new(),
         });
+    }
+    let mut statement =
+        connection.prepare("SELECT sequence_id, position FROM caption_track_shown")?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })?;
+    for row in rows {
+        let (raw_sequence, shown) = row?;
+        let sequence_id = SequenceId::from_uuid(parse_uuid(
+            "caption_track_shown.sequence_id",
+            &raw_sequence,
+        )?);
+        let shown = usize::try_from(shown).map_err(|_| PersistenceError::InvalidInteger {
+            field: "caption_track_shown.position",
+            value: shown,
+        })?;
+        if let Some(entry) = tracks.get_mut(&sequence_id) {
+            entry.shown_with = Some(shown);
+        }
     }
     let mut members: BTreeMap<CaptionId, usize> = BTreeMap::new();
     let mut statement =
@@ -169,6 +202,7 @@ mod tests {
         project.set_captions(sequence_id, vec![caption(0, "Hallo")]);
         project.add_caption_track(sequence_id, "Empty")?;
         project.select_caption_track(sequence_id, 1)?;
+        project.show_caption_track_with(sequence_id, Some(0))?;
 
         let mut connection = Connection::open_in_memory()?;
         save_to_connection(&mut connection, &project)?;
@@ -178,6 +212,15 @@ mod tests {
             project.caption_tracks(sequence_id)
         );
         assert_eq!(loaded.captions(sequence_id)[0].text, "Hallo");
+        assert_eq!(loaded.caption_track_shown_with(sequence_id), Some(0));
+
+        // A v51 database has no shown track: none is shown with the active.
+        let mut connection = Connection::open_in_memory()?;
+        save_to_connection(&mut connection, &project)?;
+        connection.execute_batch("DROP TABLE caption_track_shown; PRAGMA user_version = 51;")?;
+        let migrated = load_from_connection(&connection)?;
+        assert_eq!(migrated.caption_track_shown_with(sequence_id), None);
+        assert_eq!(migrated.caption_track_names(sequence_id).1, 1);
 
         // A v50 database has no track tables: one default track.
         let mut connection = Connection::open_in_memory()?;
@@ -187,7 +230,7 @@ mod tests {
         single.rename_caption_track(sequence_id, 0, prism_project::DEFAULT_CAPTION_TRACK)?;
         save_to_connection(&mut connection, &single)?;
         connection.execute_batch(
-            "DROP TABLE caption_track_member; DROP TABLE caption_track; PRAGMA user_version = 50;",
+            "DROP TABLE caption_track_shown; DROP TABLE caption_track_member; DROP TABLE caption_track; PRAGMA user_version = 50;",
         )?;
         let migrated = load_from_connection(&connection)?;
         assert_eq!(

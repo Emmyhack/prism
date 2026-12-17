@@ -3000,5 +3000,31 @@ Resolved 2026-12-17:
   transcribe it again with Translate to English.
 - **Storage.** Schema v51 stores the tracks; older projects open with one
   track called Captions.
-- **Not yet.** Showing two tracks at once, a track per caption style,
-  embedded (in-file) captions and script access to tracks.
+- **Not yet.** A track per caption style, embedded (in-file) captions and
+  script access to tracks. Showing two tracks at once: see "Two caption
+  tracks at once".
+
+## Two caption tracks at once
+
+Resolved 2026-12-17:
+
+- **One second track.** The track menu's Also show section picks one other
+  track to show with the active one, or No Second Track. Program and
+  burn-in draw both, for example the spoken language with its English
+  translation. The choice is saved with the sequence (storage schema v52;
+  older projects show the active track only) and is one undoable step.
+- **Stacked beside the active track.** The second track's caption uses the
+  same style. It sits just above the active track's caption (below it with
+  top placement), clear of the tallest active caption on screen with it,
+  with a gap of 0.3 em plus any box padding. When no active caption is on
+  screen with it, it takes the usual place. A second-track caption that
+  spans two active captions of different heights keeps one position for
+  its whole time.
+- **Swapping.** Choosing the second track as the active one swaps the two,
+  so the previous active track is shown with it. Deleting either track
+  stops showing a second one.
+- **Captions only.** Editing, transcription, the Transcript view and the
+  Captions panel's Export… still use the active track. Sidecars still
+  write every track.
+- **Not yet.** A separate style for the second track, more than two tracks
+  at once, and script access.

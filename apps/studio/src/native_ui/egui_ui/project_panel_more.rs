@@ -163,6 +163,40 @@ impl Studio {
         self.caption_track_menu(ui, footer, captions.row_count());
     }
 
+    /// The track menu's Also show items: a second track shown with the
+    /// active one in Program and burn-in, or none.
+    fn caption_track_shown_with_items(&self, ui: &mut Ui, names: &[String], active: usize) {
+        let shown_with = self.ui.caption_track_shown_with();
+        let mut items = Vec::new();
+        if names.len() > 1 {
+            ui.separator();
+            ui.label(
+                egui::RichText::new("Also show")
+                    .font(theme::font(11.0))
+                    .color(theme::TEXT_DIM),
+            );
+            let none = ui.selectable_label(shown_with.is_none(), "No Second Track");
+            items.push((none, "caption.track_with_none".to_owned()));
+            for (index, track) in names
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != active)
+            {
+                let item = ui.selectable_label(shown_with == Some(index), track);
+                items.push((item, format!("caption.track_with_{index}")));
+            }
+        }
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_track_with =
+                items.iter().map(|(item, _)| item.rect).collect();
+        }
+        if let Some((_, command)) = items.into_iter().find(|(item, _)| item.clicked()) {
+            self.ui.invoke_command_invoked(command.into());
+            ui.close();
+        }
+    }
+
     /// The track menu at the footer's left: the active track's name and
     /// caption count; choose, add, rename or delete tracks. The footer's
     /// buttons need about 260 points; the menu shrinks to fit beside them.
@@ -204,6 +238,7 @@ impl Studio {
                         ui.close();
                     }
                 }
+                self.caption_track_shown_with_items(ui, &names, active);
                 ui.separator();
                 let add = ui.button("New Track");
                 let id = egui::Id::new(("caption-track-name", active, name.as_str()));

@@ -106,6 +106,26 @@ pub(super) fn exercise(
     assert_eq!(names(ui).1, 0);
     assert_eq!(texts(runtime), before);
 
+    // Also show Español with it: Program and burn-in draw both tracks.
+    open_menu(window, "CAPTION_TRACKS_WITH")?;
+    let with = window.probe().caption_track_with;
+    assert_eq!(with.len(), 2, "No Second Track and Español");
+    window.click(with[1].center())?;
+    draw(window, "CAPTION_TRACKS_BOTH");
+    assert_eq!(
+        ui.caption_track_shown_with(),
+        Some(1),
+        "{}",
+        ui.get_feedback()
+    );
+    let overlays = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("no project")?;
+        let id = *project.sequences.keys().next().ok_or("no sequence")?;
+        prism_export::caption_overlays(project, id, 1080, prism_export::CaptionStyle::STANDARD)
+    };
+    assert_eq!(overlays.len(), before.len() + 1);
+
     // A taken name is refused.
     ui.invoke_command_invoked("caption.track_rename español".into());
     assert!(
