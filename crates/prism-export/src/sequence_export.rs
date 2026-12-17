@@ -611,7 +611,11 @@ impl BasicMp4Exporter {
         };
         guard.finalize(&request.output)?;
         if captions.sidecar {
-            super::captions::write_sidecar(project.captions(sequence_id), &request.output)?;
+            super::captions::write_sidecar(
+                project.captions(sequence_id),
+                &request.output,
+                captions.sidecar_format,
+            )?;
         }
         let loudness_report =
             super::loudness_export::write_report(options, loudness, &request.output)?;

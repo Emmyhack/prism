@@ -6,7 +6,8 @@ use super::{CaptionItem, NativeExportRuntime, PrismStudio, display_timecode_at_r
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{CaptionCommand, Command};
 use prism_core::{CaptionId, SequenceId};
-use prism_project::{Caption, Project, read_srt, write_srt};
+use prism_export::CaptionSidecar;
+use prism_project::{Caption, Project, read_srt};
 use prism_timeline::RationalTime;
 use std::io::Write as _;
 
@@ -143,7 +144,9 @@ impl NativeExportRuntime {
                 "Caption deleted",
             ),
             "caption.import_captions" => return self.import_captions(ui, sequence_id),
-            "caption.export_srt" => return self.export_srt(ui, sequence_id),
+            "caption.export" | "caption.export_srt" => {
+                return self.export_captions(ui, sequence_id);
+            }
             words if words.starts_with("caption.words_") => {
                 let per_caption = words
                     .trim_start_matches("caption.words_")
@@ -412,21 +415,24 @@ impl NativeExportRuntime {
         Ok(())
     }
 
-    /// Writes the sequence's captions as an SRT file; never replaces one.
-    fn export_srt(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
+    /// Writes the sequence's captions as an SRT or `WebVTT` file, chosen by
+    /// the name's extension; never replaces a file.
+    fn export_captions(&self, ui: &PrismStudio, sequence_id: SequenceId) -> Result<(), String> {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Export Captions")
             .set_file_name(format!("{}.srt", ui.get_sequence_name()))
             .add_filter("SubRip captions", &["srt"])
+            .add_filter("WebVTT captions", &["vtt"])
             .save_file()
         else {
             return Ok(());
         };
-        self.export_srt_to(ui, sequence_id, &path)
+        self.export_captions_to(ui, sequence_id, &path)
     }
 
-    /// Writes `path`; the file dialog is separate so tests can call this.
-    pub(super) fn export_srt_to(
+    /// Writes `path` (`.vtt` as `WebVTT`, otherwise SRT); the file dialog is
+    /// separate so tests can call this.
+    pub(super) fn export_captions_to(
         &self,
         ui: &PrismStudio,
         sequence_id: SequenceId,
@@ -436,7 +442,7 @@ impl NativeExportRuntime {
             .project
             .borrow()
             .as_ref()
-            .map(|project| write_srt(project.captions(sequence_id)))
+            .map(|project| CaptionSidecar::for_path(path).write(project.captions(sequence_id)))
             .ok_or("Open a project first")?;
         let mut file = std::fs::OpenOptions::new()
             .write(true)

@@ -2954,3 +2954,21 @@ Resolved 2026-12-17:
 - **Not yet.** Translating captions that already exist, translating into
   languages other than English (which needs a local translator besides
   whisper.cpp), and script access.
+
+## WebVTT export
+
+Resolved 2026-12-17:
+
+- **Both formats, one button.** The Captions panel's Export… writes SRT or
+  WebVTT, chosen by the file name's extension (`.vtt` is WebVTT, anything
+  else SRT). The Export workspace's "Write a caption file beside the video"
+  option has an SRT or WebVTT choice; the sidecar takes the video's name
+  with `.srt` or `.vtt`. An existing file is never replaced.
+- **Plain cues.** The file starts with `WEBVTT`, then numbered cues in time
+  order with times to the millisecond (`00:00:01.000`). `&`, `<` and `>`
+  are escaped, so the file reads back exactly. Blank lines inside a
+  caption would end the cue, so they are left out, in SRT too.
+- **No styling in the file.** The caption style is not written as WebVTT
+  cue settings or `STYLE` blocks; players use their own look. Burn the
+  captions in to keep Prism's style.
+- **Not yet.** Embedded (in-file) captions and script access.

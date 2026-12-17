@@ -56,7 +56,7 @@ pub use path_mask::{
 pub use prism_effects::{BezierEase, KeyframeInterpolation};
 pub use sequences::DuplicateSequenceError;
 pub use source_markers::SourceMarker;
-pub use srt::{SrtError, read_srt, read_webvtt, write_srt};
+pub use srt::{SrtError, read_srt, read_webvtt, write_srt, write_webvtt};
 pub use time_remap::{MAX_TIME_REMAP_POINTS, time_remap_problem};
 pub use title_shapes::{MAX_TITLE_SHAPES, TitleShape, TitleShapeKind};
 pub use title_style::{TitleShadow, TitleStyle};

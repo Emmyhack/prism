@@ -1,13 +1,13 @@
 //! Captions at export (`docs/QUESTIONS.md`, "Captions"): burned into the
 //! picture as timed overlays like titles, written beside the video as a
-//! sidecar `.srt`, or both.
+//! sidecar `.srt` or `.vtt`, or both.
 
 use super::ExportError;
 use prism_core::TitleId;
 pub use prism_project::CaptionStyle;
 use prism_project::{
     Caption, CaptionPlacement, Title, TitleAlignment, TitleFontWeight, TitleShadow, TitleStroke,
-    TitleStyle, write_srt,
+    TitleStyle, write_srt, write_webvtt,
 };
 use prism_render::{
     CpuFrame, TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, render_styled_titles,
@@ -61,27 +61,74 @@ pub fn legacy_caption_style(
     }
 }
 
+/// The file format of a caption sidecar.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CaptionSidecar {
+    /// `SubRip`, `.srt`.
+    #[default]
+    Srt,
+    /// `WebVTT`, `.vtt`, as web players and most platforms read it.
+    WebVtt,
+}
+
+impl CaptionSidecar {
+    /// The file extension, without the dot.
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Srt => "srt",
+            Self::WebVtt => "vtt",
+        }
+    }
+
+    /// The format a caption file's extension names: `.vtt` is `WebVTT`,
+    /// anything else `SubRip`.
+    #[must_use]
+    pub fn for_path(path: &Path) -> Self {
+        if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("vtt"))
+        {
+            Self::WebVtt
+        } else {
+            Self::Srt
+        }
+    }
+
+    /// The captions written in this format.
+    #[must_use]
+    pub fn write(self, captions: &[Caption]) -> String {
+        match self {
+            Self::Srt => write_srt(captions),
+            Self::WebVtt => write_webvtt(captions),
+        }
+    }
+}
+
 /// How an export carries the sequence's captions.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CaptionExport {
     /// Draw captions into the picture.
     pub burn_in: bool,
-    /// Write the captions as an `.srt` file beside the video.
+    /// Write the captions as a file beside the video.
     pub sidecar: bool,
+    /// The sidecar's format.
+    pub sidecar_format: CaptionSidecar,
     /// Formatting for burned-in captions.
     pub style: CaptionStyle,
 }
 
-/// Where the sidecar for `output` goes: the same name with `.srt`.
+/// Where the sidecar for `output` goes: the same name with the format's
+/// extension.
 #[must_use]
-pub fn sidecar_path(output: &Path) -> PathBuf {
-    output.with_extension("srt")
+pub fn sidecar_path(output: &Path, format: CaptionSidecar) -> PathBuf {
+    output.with_extension(format.extension())
 }
 
 /// Refuses an export whose sidecar would replace an existing file; called
 /// before any work starts.
 pub(super) fn check_sidecar(options: CaptionExport, output: &Path) -> Result<(), ExportError> {
-    let path = sidecar_path(output);
+    let path = sidecar_path(output, options.sidecar_format);
     if options.sidecar && path.exists() {
         return Err(ExportError::SidecarExists(path));
     }
@@ -89,8 +136,12 @@ pub(super) fn check_sidecar(options: CaptionExport, output: &Path) -> Result<(),
 }
 
 /// Writes the sidecar after the video is in place; never replaces a file.
-pub(super) fn write_sidecar(captions: &[Caption], output: &Path) -> Result<PathBuf, ExportError> {
-    let path = sidecar_path(output);
+pub(super) fn write_sidecar(
+    captions: &[Caption],
+    output: &Path,
+    format: CaptionSidecar,
+) -> Result<PathBuf, ExportError> {
+    let path = sidecar_path(output, format);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -102,7 +153,7 @@ pub(super) fn write_sidecar(captions: &[Caption], output: &Path) -> Result<PathB
                 ExportError::Io(error)
             }
         })?;
-    file.write_all(write_srt(captions).as_bytes())
+    file.write_all(format.write(captions).as_bytes())
         .map_err(ExportError::Io)?;
     Ok(path)
 }
@@ -227,6 +278,51 @@ mod tests {
             text: text.to_owned(),
             words: Vec::new(),
         }
+    }
+
+    #[test]
+    fn webvtt_sidecars_sit_beside_the_video_and_never_replace_a_file()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "prism-vtt-{:?}-{}",
+            CaptionId::new(),
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&folder)?;
+        let output = folder.join("film.mp4");
+        let options = CaptionExport {
+            sidecar: true,
+            sidecar_format: CaptionSidecar::WebVtt,
+            ..CaptionExport::default()
+        };
+        check_sidecar(options, &output)?;
+        let path = write_sidecar(&[caption("Hi")], &output, CaptionSidecar::WebVtt)?;
+        assert_eq!(path, folder.join("film.vtt"));
+        assert_eq!(
+            std::fs::read_to_string(&path)?,
+            "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\nHi\n\n"
+        );
+        assert!(matches!(
+            check_sidecar(options, &output),
+            Err(ExportError::SidecarExists(_))
+        ));
+        assert!(write_sidecar(&[caption("Hi")], &output, CaptionSidecar::WebVtt).is_err());
+        // An .srt beside it does not block a .vtt, and the other way round.
+        check_sidecar(CaptionExport::default(), &output)?;
+        assert_eq!(
+            CaptionSidecar::for_path(Path::new("a/B.VTT")),
+            CaptionSidecar::WebVtt
+        );
+        assert_eq!(
+            CaptionSidecar::for_path(Path::new("b.srt")),
+            CaptionSidecar::Srt
+        );
+        assert_eq!(
+            CaptionSidecar::for_path(Path::new("c")),
+            CaptionSidecar::Srt
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+        Ok(())
     }
 
     #[test]
