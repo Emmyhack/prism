@@ -3176,3 +3176,23 @@ Resolved 2026-12-17:
   JavaScript check the ranges before sending.
 - **Not yet.** Styles for single captions and fonts other than Inter, as
   in Studio.
+
+## Caption lane
+
+Resolved 2026-12-17:
+
+- **Where.** Once the active caption track has captions, the timeline
+  shows them in a lane between the ruler and the first track, labelled
+  with the track's name; the tracks move down to make room. Each caption
+  is a block showing its text; the selected one is filled.
+- **Editing.** Clicking a caption selects it in the Captions panel and
+  moves the playhead to it. Dragging a caption moves it, keeping its
+  length; dragging its left or right edge changes where it starts or
+  ends. Times land on the nearest frame, and a caption stops at its
+  neighbours rather than overlapping them. Each drag is one undoable step
+  through the same caption update the Captions panel uses.
+- **One track.** The lane shows the active track; choose another in the
+  Captions panel's track menu.
+- **Not yet.** Several caption tracks as separate lanes, splitting or
+  joining captions on the lane, editing text in the lane, and snapping to
+  clips and markers.

@@ -245,5 +245,5 @@ fn styles(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) 
         ui.invoke_command_invoked("edit.undo".into());
     }
     assert_eq!(names(ui).0, ["Captions"]);
-    Ok(())
+    super::caption_lane_tests::exercise(ui, runtime, window)
 }

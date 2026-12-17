@@ -129,6 +129,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The Style popup's All Tracks and track-only choices, when shown.
     #[cfg(test)]
     pub(in crate::native_ui) caption_style_scope: Vec<Rect>,
+    /// The caption lane's blocks, one per caption of the active track.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_lane_blocks: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]
