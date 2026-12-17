@@ -1286,6 +1286,8 @@ mod blend_ui_tests;
 #[cfg(test)]
 mod caption_style_tests;
 #[cfg(test)]
+mod caption_words_tests;
+#[cfg(test)]
 mod captions_ui_tests;
 #[cfg(test)]
 mod clip_markers_tests;

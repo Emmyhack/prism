@@ -242,6 +242,112 @@ pub fn cut_captions(
         .collect()
 }
 
+/// How long a regrouped caption stays after its last word, when the next
+/// one does not start sooner.
+fn group_hold() -> RationalTime {
+    RationalTime::new(1, 2).unwrap_or(RationalTime::ZERO)
+}
+
+/// Captions of at most `per_caption` words each (one for single-word
+/// captions), in the words' own time. A group runs on into the next caption
+/// unless a pause of half a second or more or the end of a sentence comes
+/// between them, so regrouping can go from one word back to two. Each
+/// caption stays up after its last word until the next starts, at most half
+/// a second. The first group from a caption keeps that caption's id;
+/// recognised timing is kept, and a group with any estimated word is
+/// estimated. `new_id` names the other groups.
+#[must_use]
+pub fn regroup_captions(
+    captions: &[Caption],
+    per_caption: usize,
+    new_id: &mut dyn FnMut() -> prism_core::CaptionId,
+) -> Vec<Caption> {
+    let per_caption = per_caption.max(1);
+    let mut groups: Vec<(usize, Vec<TranscriptWord>)> = Vec::new();
+    for word in transcript_words(captions) {
+        let joins = groups.last().is_some_and(|(_, group)| {
+            group.len() < per_caption
+                && group.last().is_some_and(|previous| {
+                    previous.caption == word.caption
+                        || (!ends_sentence(&previous.text)
+                            && word
+                                .start
+                                .checked_sub(previous.end)
+                                .is_ok_and(|gap| gap < group_hold()))
+                })
+        });
+        match groups.last_mut() {
+            Some((_, group)) if joins => group.push(word),
+            _ => groups.push((word.caption, vec![word])),
+        }
+    }
+    let mut regrouped = Vec::with_capacity(groups.len());
+    // Captions whose id a group has taken, and captions with words in a
+    // group; a caption with neither (no readable words) stays as it was.
+    let mut kept: Vec<bool> = vec![false; captions.len()];
+    let mut covered: Vec<bool> = vec![false; captions.len()];
+    for (position, (index, words)) in groups.iter().enumerate() {
+        let (Some(first), Some(last), Some(caption)) =
+            (words.first(), words.last(), captions.get(*index))
+        else {
+            continue;
+        };
+        let next = groups
+            .get(position + 1)
+            .and_then(|(_, words)| words.first())
+            .map(|word| word.start);
+        let held = last.end.checked_add(group_hold()).unwrap_or(last.end);
+        let end = next.map_or(held, |next| held.min(next)).max(last.end);
+        let Ok(duration) = end.checked_sub(first.start) else {
+            continue;
+        };
+        let timed = if words.iter().any(|word| word.estimated) {
+            Vec::new()
+        } else {
+            let refs: Vec<&TranscriptWord> = words.iter().collect();
+            retime(&refs, first.start, &Some).unwrap_or_default()
+        };
+        let id = if kept[*index] {
+            new_id()
+        } else {
+            kept[*index] = true;
+            caption.id
+        };
+        let grouped = Caption {
+            id,
+            start: first.start,
+            duration,
+            text: words
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+            words: timed,
+        };
+        if grouped.is_valid() {
+            for word in words {
+                if let Some(slot) = covered.get_mut(word.caption) {
+                    *slot = true;
+                }
+            }
+            regrouped.push(grouped);
+        }
+    }
+    for (caption, covered) in captions.iter().zip(&covered) {
+        if !covered {
+            regrouped.push(caption.clone());
+        }
+    }
+    regrouped.sort_by_key(|caption| caption.start);
+    regrouped
+}
+
+/// Whether a word closes a sentence.
+fn ends_sentence(word: &str) -> bool {
+    word.trim_end_matches(['"', '\'', ')', '”', '’'])
+        .ends_with(['.', '!', '?', '…'])
+}
+
 /// `words` as caption words from `start`, each placed by `place`.
 fn retime(
     words: &[&TranscriptWord],
@@ -341,5 +447,55 @@ mod tests {
         let gone = cut_captions(&captions, &[(ms(4000), ms(5000))], true);
         assert_eq!(gone.len(), 1);
         assert!(gone.iter().all(Caption::is_valid));
+    }
+
+    #[test]
+    fn regrouping_makes_single_word_captions_that_hold_until_the_next() {
+        let captions = captions();
+        let mut fresh = CaptionId::new;
+        let single = regroup_captions(&captions, 1, &mut fresh);
+        let texts: Vec<&str> = single.iter().map(|caption| caption.text.as_str()).collect();
+        assert_eq!(texts, ["So", "um", "we", "start", "Next", "part"]);
+        assert_eq!(single[0].id, captions[0].id);
+        assert_eq!(single[4].id, captions[1].id);
+        assert_ne!(single[1].id, captions[0].id);
+        // "So" (0-300 ms) holds until "um" starts at 400 ms.
+        assert_eq!((single[0].start, single[0].duration), (ms(0), ms(400)));
+        // "start" ends at 1.9 s and holds half a second.
+        assert_eq!((single[3].start, single[3].duration), (ms(1300), ms(1100)));
+        assert_eq!(single[3].words[0].offset, ms(0));
+        // Estimated words stay estimated; "Next" holds until "part".
+        assert!(single[4].words.is_empty());
+        assert_eq!(single[4].duration, ms(500));
+        assert!(single.iter().all(Caption::is_valid));
+        assert!(
+            single
+                .windows(2)
+                .all(|pair| pair[0].end().is_ok_and(|end| end <= pair[1].start))
+        );
+        let pairs = regroup_captions(&captions, 2, &mut fresh);
+        let texts: Vec<&str> = pairs.iter().map(|caption| caption.text.as_str()).collect();
+        assert_eq!(texts, ["So um", "we start", "Next part"]);
+        assert_eq!(pairs[1].words.len(), 2);
+        // Single words regroup back into pairs across their captions.
+        let rejoined = regroup_captions(&single, 2, &mut fresh);
+        let texts: Vec<&str> = rejoined
+            .iter()
+            .map(|caption| caption.text.as_str())
+            .collect();
+        assert_eq!(texts, ["So um", "we start", "Next part"]);
+        assert_eq!(rejoined[0].id, captions[0].id);
+        // A sentence end keeps the next caption apart.
+        let mut stop = captions.clone();
+        stop[1].start = ms(2000);
+        stop[0].text = "So um we start.".to_owned();
+        stop[0].words[3].text = "start.".to_owned();
+        let threes = regroup_captions(&stop, 3, &mut fresh);
+        let texts: Vec<&str> = threes.iter().map(|caption| caption.text.as_str()).collect();
+        assert_eq!(texts, ["So um we", "start.", "Next part"]);
+        // Regrouping by a caption's own size keeps its words and timing.
+        let whole = regroup_captions(&captions, 10, &mut fresh);
+        assert_eq!(whole[0].words, captions[0].words);
+        assert_eq!(whole[0].start, captions[0].start);
     }
 }

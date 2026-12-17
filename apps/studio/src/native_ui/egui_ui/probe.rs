@@ -102,6 +102,11 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(in crate::native_ui) caption_style: Option<Rect>,
     #[cfg(test)]
+    pub(in crate::native_ui) caption_words: Option<Rect>,
+    /// The Words menu's items, one to three words.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_word_items: Vec<Rect>,
+    #[cfg(test)]
     pub(in crate::native_ui) caption_presets: Vec<(&'static str, Rect)>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,

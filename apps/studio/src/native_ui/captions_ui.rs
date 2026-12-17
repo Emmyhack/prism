@@ -144,6 +144,13 @@ impl NativeExportRuntime {
             ),
             "caption.import_captions" => return self.import_captions(ui, sequence_id),
             "caption.export_srt" => return self.export_srt(ui, sequence_id),
+            words if words.starts_with("caption.words_") => {
+                let per_caption = words
+                    .trim_start_matches("caption.words_")
+                    .parse::<usize>()
+                    .map_err(|_| "Unknown caption action".to_owned())?;
+                return self.regroup_captions(ui, sequence_id, per_caption);
+            }
             _ => return Err("Unknown caption action".to_owned()),
         };
         let edited = match &operation {
@@ -156,6 +163,52 @@ impl NativeExportRuntime {
             self.restore_caption_selection(ui, sequence_id, id);
         }
         ui.set_feedback(feedback.into());
+        Ok(())
+    }
+
+    /// Regroups the sequence's captions to `per_caption` words each, as one
+    /// undoable step (`docs/QUESTIONS.md`, "Single-word captions").
+    fn regroup_captions(
+        &self,
+        ui: &PrismStudio,
+        sequence_id: SequenceId,
+        per_caption: usize,
+    ) -> Result<(), String> {
+        if !(1..=3).contains(&per_caption) {
+            return Err("Captions can hold one, two or three words each".to_owned());
+        }
+        let (before, captions) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let current = project.captions(sequence_id);
+            (
+                current.to_vec(),
+                prism_project::regroup_captions(current, per_caption, &mut CaptionId::new),
+            )
+        };
+        if before.is_empty() {
+            return Err("Add or transcribe captions first".to_owned());
+        }
+        if captions == before {
+            ui.set_feedback("The captions already hold that many words".into());
+            return Ok(());
+        }
+        let count = captions.len();
+        self.commit(
+            ui,
+            Command::Caption(CaptionCommand::Replace {
+                sequence_id,
+                captions,
+            }),
+            "Regroup captions",
+        )?;
+        ui.set_selected_caption(-1);
+        let words = match per_caption {
+            1 => "one word",
+            2 => "two words",
+            _ => "three words",
+        };
+        ui.set_feedback(format!("{count} captions of up to {words} each").into());
         Ok(())
     }
 
