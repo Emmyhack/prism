@@ -384,6 +384,14 @@ the target, the measured loudness, true peak and range, the gain and the
 result. Like caption sidecars it never replaces a file; an existing report
 stops the export before it starts.
 
+Captions come with the export when asked (`docs/QUESTIONS.md`, "Captions on
+scripted exports"): `--burn-captions` draws the active caption track, and any
+track shown with it, into the picture in the sequence's caption style;
+`--caption-file srt` or `--caption-file vtt` writes one caption file per track
+beside the video (for example `episode.srt`, then `episode.Español.srt`), never
+replacing one; and `--embed-captions` adds each track as a named subtitle
+stream, the active one on by default.
+
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With
 `--loudness` (and optionally `--true-peak` and `--limit`, as above) it adds

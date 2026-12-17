@@ -123,8 +123,10 @@ export function probe(path) {
  * 12 dB) so the mix reaches the target; both need `loudness`. */
 export function exportRequest({
   sequenceId, output, preset, loudness = null, loudnessReport = false, limiter = false,
+  captions = null,
 }) {
   const request = { sequenceId, output, preset };
+  if (captions !== null) request.captions = captionOptions(captions);
   if (loudnessReport) {
     if (loudness === null) throw new RangeError("loudnessReport needs a loudness target");
     request.loudnessReport = true;
@@ -146,6 +148,22 @@ export function exportRequest({
     throw new RangeError("loudness needs -40 to -5 LUFS and a -12 to 0 dBTP ceiling");
   }
   return { ...request, loudness: { lufs, truePeakDbtp } };
+}
+
+/** Checks an export's `captions` options (`{ burnIn, file: "srt" | "vtt",
+ * embed }`) and keeps the ones set. */
+export function captionOptions(captions) {
+  const unknown = Object.keys(captions).filter((key) => !["burnIn", "file", "embed"].includes(key));
+  if (unknown.length > 0) throw new RangeError(`unknown caption options ${unknown.join(", ")}`);
+  const { burnIn = false, file = null, embed = false } = captions;
+  if (file !== null && file !== "srt" && file !== "vtt") {
+    throw new RangeError(`unknown caption file ${JSON.stringify(file)}; use "srt" or "vtt"`);
+  }
+  return {
+    ...(burnIn === true ? { burnIn: true } : {}),
+    ...(file !== null ? { file } : {}),
+    ...(embed === true ? { embed: true } : {}),
+  };
 }
 
 /** Prints the recipe's answer: one transaction and up to eight exports

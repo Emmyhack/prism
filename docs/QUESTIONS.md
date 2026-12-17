@@ -3076,5 +3076,25 @@ Resolved 2026-12-17:
 - **Builders.** Python, JavaScript and TypeScript have a builder per
   operation, and the Python and JavaScript ones refuse an empty, padded or
   over-long name.
-- **Not yet.** Caption options on scripted exports (burn-in, sidecar,
-  embedding), which the protocol's export request does not carry yet.
+- **Not yet.** Caption options on scripted exports; see "Captions on
+  scripted exports".
+
+## Captions on scripted exports
+
+Resolved 2026-12-17:
+
+- **Same three choices as the Export workspace.** A recipe export may carry
+  `captions: {burnIn, file, embed}`, each optional: `burnIn` draws the
+  active track (and any track shown with it) into the picture, `file`
+  (`"srt"` or `"vtt"`) writes a caption file per track beside the output,
+  and `embed` adds each track as a named subtitle stream. `export-sequence`
+  has the same as `--burn-captions`, `--caption-file srt|vtt` and
+  `--embed-captions`.
+- **The sequence's own style.** Burn-in uses the caption style saved with
+  the sequence; scripts cannot pass a different one.
+- **Refused early.** An unknown option, an unknown file format or a caption
+  file that already exists stops the recipe before its transaction applies,
+  and the command before it renders. The SDK builders check the options
+  too.
+- **Not yet.** Choosing which tracks to write or embed; every track with
+  captions is included.
