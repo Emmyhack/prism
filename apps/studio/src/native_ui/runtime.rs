@@ -929,12 +929,18 @@ impl NativeExportRuntime {
         let captions = prism_export::CaptionExport {
             burn_in: ui.get_export_burn_captions(),
             sidecar: ui.get_export_caption_sidecar(),
+            sidecar_format: if ui.get_export_caption_webvtt() {
+                prism_export::CaptionSidecar::WebVtt
+            } else {
+                prism_export::CaptionSidecar::Srt
+            },
             style: ui.caption_style(),
         };
-        if captions.sidecar && prism_export::sidecar_path(&output).exists() {
+        let sidecar = prism_export::sidecar_path(&output, captions.sidecar_format);
+        if captions.sidecar && sidecar.exists() {
             return Err(format!(
                 "{} already exists; choose a new output name",
-                prism_export::sidecar_path(&output).display()
+                sidecar.display()
             ));
         }
         let options = prism_export::SequenceExportOptions {

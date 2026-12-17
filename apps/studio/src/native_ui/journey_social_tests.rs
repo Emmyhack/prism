@@ -32,6 +32,9 @@ fn probe_size(ffprobe: &Path, file: &Path) -> TestResult<(u32, u32)> {
     Ok((width.parse()?, height.parse()?))
 }
 
+/// The `WebVTT` sidecar the vertical short exports beside its video.
+const SHORT_VTT: &str = "WEBVTT\n\n1\n00:00:04.000 --> 00:00:05.500\nWatch this\n\n2\n00:00:06.000 --> 00:00:07.500\nTold you\n\n";
+
 /// A 9:16 short cut from landscape footage: switch the sequence to vertical,
 /// keep the strongest moments, reframe by hand, add a bold title, export
 /// with the vertical preset.
@@ -119,6 +122,7 @@ pub(super) fn vertical_short(ui: &PrismStudio) -> TestResult {
     assert_eq!(ui.get_captions().row_count(), 2, "{}", ui.get_feedback());
     ui.set_export_burn_captions(true);
     ui.set_export_caption_sidecar(true);
+    ui.set_export_caption_webvtt(true);
     // With a loudness report beside it.
     ui.invoke_command_invoked("export.loudness_1".into());
     ui.set_export_loudness_report(true);
@@ -126,7 +130,10 @@ pub(super) fn vertical_short(ui: &PrismStudio) -> TestResult {
     let output = folder.join("Short.mp4");
     export_with_preset(ui, &runtime, &output, 2)?;
     assert_eq!(probe_size(&ffprobe, &output)?, (1080, 1920));
-    assert_eq!(std::fs::read_to_string(folder.join("Short.srt"))?, srt);
+    assert_eq!(
+        std::fs::read_to_string(output.with_extension("vtt"))?,
+        SHORT_VTT
+    );
     let report = std::fs::read_to_string(folder.join("Short.loudness.txt"))?;
     assert!(report.contains("File: Short.mp4\n"), "{report}");
     assert!(

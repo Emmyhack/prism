@@ -1,4 +1,5 @@
-//! `SubRip` (`.srt`) captions: reading into [`Caption`]s and writing them back.
+//! `SubRip` (`.srt`) and `WebVTT` (`.vtt`) captions: reading into
+//! [`Caption`]s and writing them back.
 //!
 //! Reading accepts Windows line endings, a byte-order mark, `.` or `,` before
 //! the milliseconds and position hints after the timing line. Times are exact
@@ -215,13 +216,14 @@ fn read_cues(text: &str, webvtt: bool) -> Result<Vec<Caption>, SrtError> {
     Ok(captions.into_iter().map(|(_, caption)| caption).collect())
 }
 
-/// Exact time to `HH:MM:SS,mmm`, rounded to the nearest millisecond.
-fn format_time(time: RationalTime) -> String {
+/// Exact time to `HH:MM:SS` plus `separator` and milliseconds, rounded to
+/// the nearest millisecond.
+fn format_time(time: RationalTime, separator: char) -> String {
     let millis = (time.as_seconds_f64() * 1_000.0).round().max(0.0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let millis = millis as u64;
     format!(
-        "{:02}:{:02}:{:02},{:03}",
+        "{:02}:{:02}:{:02}{separator}{:03}",
         millis / 3_600_000,
         millis / 60_000 % 60,
         millis / 1_000 % 60,
@@ -229,23 +231,54 @@ fn format_time(time: RationalTime) -> String {
     )
 }
 
-/// Writes captions as SRT text, numbered from 1 in time order.
-#[must_use]
-pub fn write_srt(captions: &[Caption]) -> String {
+/// Writes numbered cues in time order. A blank line ends a cue in both
+/// formats, so blank lines inside a caption are left out.
+fn write_cues(
+    out: &mut String,
+    captions: &[Caption],
+    separator: char,
+    text: impl Fn(&str) -> String,
+) {
     let mut sorted: Vec<&Caption> = captions.iter().collect();
     sorted.sort_by_key(|caption| caption.start);
-    let mut out = String::new();
     for (number, caption) in sorted.iter().enumerate() {
         let end = caption.end().unwrap_or(caption.start);
+        let lines: Vec<String> = caption
+            .text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(&text)
+            .collect();
         let _ = write!(
             out,
             "{}\n{} --> {}\n{}\n\n",
             number + 1,
-            format_time(caption.start),
-            format_time(end),
-            caption.text
+            format_time(caption.start, separator),
+            format_time(end, separator),
+            lines.join("\n")
         );
     }
+}
+
+/// Writes captions as SRT text, numbered from 1 in time order.
+#[must_use]
+pub fn write_srt(captions: &[Caption]) -> String {
+    let mut out = String::new();
+    write_cues(&mut out, captions, ',', str::to_owned);
+    out
+}
+
+/// Writes captions as `WebVTT` text: a `WEBVTT` header, then cues numbered
+/// from 1 in time order with `.` before the milliseconds. `&`, `<` and `>`
+/// in the text are escaped so they read back as written.
+#[must_use]
+pub fn write_webvtt(captions: &[Caption]) -> String {
+    let mut out = String::from("WEBVTT\n\n");
+    write_cues(&mut out, captions, '.', |line| {
+        line.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    });
     out
 }
 
@@ -345,8 +378,42 @@ mod tests {
 
 #[cfg(test)]
 mod webvtt_tests {
-    use super::read_webvtt;
+    use super::{Caption, read_webvtt, write_srt, write_webvtt};
+    use prism_core::CaptionId;
     use prism_timeline::RationalTime;
+
+    #[test]
+    fn writes_webvtt_that_reads_back_exactly() -> Result<(), Box<dyn std::error::Error>> {
+        let caption =
+            |start: i64, length: i64, text: &str| -> Result<Caption, Box<dyn std::error::Error>> {
+                Ok(Caption {
+                    id: CaptionId::new(),
+                    start: RationalTime::new(start, 1_000)?,
+                    duration: RationalTime::new(length, 1_000)?,
+                    text: text.to_owned(),
+                    words: Vec::new(),
+                })
+            };
+        let captions = vec![
+            caption(3_723_250, 1_500, "Later")?,
+            caption(1_000, 1_250, "Fish & <chips>\n\nA --> B")?,
+        ];
+        let written = write_webvtt(&captions);
+        assert_eq!(
+            written,
+            "WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.250\nFish &amp; &lt;chips&gt;\nA --&gt; B\n\n2\n01:02:03.250 --> 01:02:04.750\nLater\n\n"
+        );
+        let again = read_webvtt(&written)?;
+        assert_eq!(again.len(), 2);
+        assert_eq!(again[0].text, "Fish & <chips>\nA --> B");
+        assert_eq!(
+            (again[1].start, again[1].duration),
+            (captions[0].start, captions[0].duration)
+        );
+        assert!(write_srt(&captions).contains("Fish & <chips>\nA --> B\n\n"));
+        assert_eq!(write_webvtt(&[]), "WEBVTT\n\n");
+        Ok(())
+    }
 
     #[test]
     fn reads_a_timed_transcript_and_rejects_overlapping_cues()

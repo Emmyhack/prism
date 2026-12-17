@@ -4,7 +4,8 @@
 
 use prism_core::{CaptionId, ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_export::{
-    BasicMp4Exporter, CaptionExport, ExportError, SequenceMp4ExportRequest, sidecar_path,
+    BasicMp4Exporter, CaptionExport, CaptionSidecar, ExportError, SequenceMp4ExportRequest,
+    sidecar_path,
 };
 use prism_project::{
     Caption, Clip, ClipTransform, MediaAsset, NORMAL_SPEED, Project, Sequence, SequenceCanvas,
@@ -143,7 +144,7 @@ fn captions_burn_in_while_on_screen_and_write_a_sidecar() -> TestResult {
         "no caption outside it: {before} {after}"
     );
     assert_eq!(
-        std::fs::read_to_string(sidecar_path(&output))?,
+        std::fs::read_to_string(sidecar_path(&output, CaptionSidecar::Srt))?,
         "1\n00:00:01,000 --> 00:00:02,000\nHello there\n\n"
     );
 
@@ -152,7 +153,7 @@ fn captions_burn_in_while_on_screen_and_write_a_sidecar() -> TestResult {
         output: folder.join("captioned.mov"),
         ..request
     };
-    std::fs::write(sidecar_path(&again.output), "keep me")?;
+    std::fs::write(sidecar_path(&again.output, CaptionSidecar::Srt), "keep me")?;
     let refused =
         exporter.export_sequence_with_captions(&project, sequence_id, &again, both, None, |_| {});
     assert!(
@@ -161,7 +162,7 @@ fn captions_burn_in_while_on_screen_and_write_a_sidecar() -> TestResult {
     );
     assert!(!again.output.exists());
     assert_eq!(
-        std::fs::read_to_string(sidecar_path(&again.output))?,
+        std::fs::read_to_string(sidecar_path(&again.output, CaptionSidecar::Srt))?,
         "keep me"
     );
     let _ = std::fs::remove_dir_all(&folder);

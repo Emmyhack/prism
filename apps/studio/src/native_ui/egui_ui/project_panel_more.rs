@@ -245,7 +245,7 @@ impl Studio {
         let enabled = self.ui.get_has_project();
         let mut right = footer.right() - 4.0;
         for (width, label, command, on) in [
-            (96.0, "Export SRT…", "caption.export_srt", has_captions),
+            (96.0, "Export…", "caption.export", has_captions),
             (96.0, "Import…", "caption.import_captions", enabled),
             (52.0, "Add", "caption.add", enabled),
         ] {
