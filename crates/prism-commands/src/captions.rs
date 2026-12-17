@@ -96,6 +96,16 @@ pub enum CaptionCommand {
         /// Three lowercase letters, such as `eng`, or none.
         language: Option<String>,
     },
+    /// Gives a caption track its own style, or `None` to use the
+    /// sequence's again.
+    SetTrackStyle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Position of the track.
+        index: usize,
+        /// The track's own style, or none.
+        style: Option<CaptionStyle>,
+    },
     /// Removes a caption track and its captions; a sequence keeps one.
     RemoveTrack {
         /// Owning sequence.
@@ -134,7 +144,7 @@ pub enum CaptionEvent {
         sequence_id: SequenceId,
     },
     /// A sequence's caption tracks were added, chosen, renamed, given a
-    /// language or removed.
+    /// language or style, or removed.
     TracksChanged {
         /// The sequence.
         sequence_id: SequenceId,
@@ -151,6 +161,9 @@ fn track_error(error: CaptionTrackError) -> CommandError {
         CaptionTrackError::NotFound => CommandError::InvalidCaption("no such caption track"),
         CaptionTrackError::LastTrack => {
             CommandError::InvalidCaption("a sequence keeps at least one caption track")
+        }
+        CaptionTrackError::BadStyle => {
+            CommandError::InvalidCaption("caption style is out of range")
         }
         CaptionTrackError::BadLanguage => CommandError::InvalidCaption(
             "a caption track language is a three-letter ISO 639-2 code, such as eng",
@@ -187,6 +200,14 @@ fn apply_track(
         CaptionCommand::ShowTrackWith { sequence_id, index } => (
             *sequence_id,
             project.show_caption_track_with(*sequence_id, *index),
+        ),
+        CaptionCommand::SetTrackStyle {
+            sequence_id,
+            index,
+            style,
+        } => (
+            *sequence_id,
+            project.set_caption_track_style(*sequence_id, *index, *style),
         ),
         CaptionCommand::SetTrackLanguage {
             sequence_id,
@@ -248,7 +269,8 @@ pub(super) fn apply(project: &mut Project, command: CaptionCommand) -> Result<Ev
         | CaptionCommand::RemoveTrack { sequence_id, .. }
         | CaptionCommand::ReplaceTrack { sequence_id, .. }
         | CaptionCommand::ShowTrackWith { sequence_id, .. }
-        | CaptionCommand::SetTrackLanguage { sequence_id, .. } => *sequence_id,
+        | CaptionCommand::SetTrackLanguage { sequence_id, .. }
+        | CaptionCommand::SetTrackStyle { sequence_id, .. } => *sequence_id,
     };
     if !project.sequences.contains_key(&sequence_id) {
         return Err(CommandError::SequenceNotFound);
@@ -313,7 +335,8 @@ pub(super) fn apply(project: &mut Project, command: CaptionCommand) -> Result<Ev
         | CaptionCommand::RemoveTrack { .. }
         | CaptionCommand::ReplaceTrack { .. }
         | CaptionCommand::ShowTrackWith { .. }
-        | CaptionCommand::SetTrackLanguage { .. } => return Err(CommandError::SequenceNotFound),
+        | CaptionCommand::SetTrackLanguage { .. }
+        | CaptionCommand::SetTrackStyle { .. } => return Err(CommandError::SequenceNotFound),
     };
     project.set_captions(sequence_id, checked(captions)?);
     Ok(Event::CaptionChanged(event))

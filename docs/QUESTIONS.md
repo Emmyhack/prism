@@ -3027,8 +3027,9 @@ Resolved 2026-12-17:
 - **Captions only.** Editing, transcription, the Transcript view and the
   Captions panel's Export… still use the active track. Sidecars still
   write every track.
-- **Not yet.** A separate style for the second track and more than two
-  tracks at once. Script access: see "Caption track scripting".
+- **Not yet.** More than two tracks at once. A separate style for the
+  second track came later; see "Caption track styles". Script access: see
+  "Caption track scripting".
 
 ## Embedded captions
 
@@ -3124,3 +3125,25 @@ Resolved 2026-12-17:
   languages set.
 - **Not yet.** Checking a code against the ISO 639-2 list (any three
   lowercase letters are accepted) and typing a code in Studio.
+
+## Caption track styles
+
+Resolved 2026-12-17:
+
+- **A track may have its own style.** Each caption track either uses the
+  sequence's caption style or has a style of its own (the same settings:
+  size, weight, colours, outline, box, shadow, alignment, placement).
+  Program and burn-in draw each track in its style, so a second track
+  shown with the active one can be smaller, italic or another colour.
+- **Placement decides stacking.** A second track placed like the active
+  one still stacks beside it; one placed elsewhere (for example at the
+  top while the active track is at the bottom) keeps its own place.
+- **Studio.** Once a sequence has two tracks, or the active track has a
+  style of its own, the Style popup shows "Applies to: All Tracks /
+  *Track* Only". Choosing the track starts its own style from how it
+  looks now; edits and presets then change only that track, and Use
+  Standard gives it the standard look. All Tracks makes it use the
+  sequence's style again. Each change is one undoable step.
+- **Saved** in projects (storage schema v54); older projects open with
+  every track using its sequence's style.
+- **Not yet.** Script access to caption styles, as for sequence styles.

@@ -1,16 +1,17 @@
 //! Storage for caption styles (schema v50): one row per sequence with a
-//! style. A sequence without a row uses the standard look.
+//! style. A sequence without a row uses the standard look. Caption tracks
+//! with a style of their own have a row in `caption_track_style` (v54).
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
 use prism_core::SequenceId;
 use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, RgbaColor, TitleAlignment};
-use rusqlite::{Connection, params_from_iter, types::Value};
+use rusqlite::{Connection, Row, params_from_iter, types::Value};
 use std::collections::BTreeMap;
 
-/// Table definition shared by fresh databases and the v49 to v50 migration.
-pub(super) const TABLE: &str = "CREATE TABLE IF NOT EXISTS caption_style (
-     sequence_id TEXT PRIMARY KEY NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
-     size REAL NOT NULL,
+/// The style columns both tables share.
+macro_rules! style_columns {
+    () => {
+        "size REAL NOT NULL,
      bold INTEGER NOT NULL CHECK(bold IN (0, 1)),
      italic INTEGER NOT NULL CHECK(italic IN (0, 1)),
      all_caps INTEGER NOT NULL CHECK(all_caps IN (0, 1)),
@@ -21,14 +22,40 @@ pub(super) const TABLE: &str = "CREATE TABLE IF NOT EXISTS caption_style (
      outline_red REAL, outline_green REAL, outline_blue REAL, outline_alpha REAL,
      outline_width REAL,
      background_red REAL, background_green REAL, background_blue REAL, background_alpha REAL,
-     shadow_red REAL, shadow_green REAL, shadow_blue REAL, shadow_alpha REAL
- );";
+     shadow_red REAL, shadow_green REAL, shadow_blue REAL, shadow_alpha REAL"
+    };
+}
 
-const COLUMNS: &str = "sequence_id, size, bold, italic, all_caps, alignment, placement, \
+/// Table definition shared by fresh databases and the v49 to v50 migration.
+pub(super) const TABLE: &str = concat!(
+    "CREATE TABLE IF NOT EXISTS caption_style (
+     sequence_id TEXT PRIMARY KEY NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+     ",
+    style_columns!(),
+    "
+ );"
+);
+
+/// A caption track's own style (schema v54).
+pub(super) const TRACK_TABLE: &str = concat!(
+    "CREATE TABLE IF NOT EXISTS caption_track_style (
+     sequence_id TEXT NOT NULL REFERENCES sequence(id) ON DELETE CASCADE,
+     position INTEGER NOT NULL CHECK(position >= 0),
+     ",
+    style_columns!(),
+    ",
+     PRIMARY KEY(sequence_id, position)
+ );"
+);
+
+const COLUMNS: &str = "size, bold, italic, all_caps, alignment, placement, \
      fill_red, fill_green, fill_blue, fill_alpha, \
      outline_red, outline_green, outline_blue, outline_alpha, outline_width, \
      background_red, background_green, background_blue, background_alpha, \
      shadow_red, shadow_green, shadow_blue, shadow_alpha";
+
+/// How many values [`COLUMNS`] holds.
+const STYLE_VALUES: usize = 23;
 
 fn colour(color: Option<RgbaColor>) -> [Value; 4] {
     let part =
@@ -41,43 +68,68 @@ fn colour(color: Option<RgbaColor>) -> [Value; 4] {
     ]
 }
 
+/// A style's values in [`COLUMNS`] order.
+fn style_values(style: &CaptionStyle) -> Vec<Value> {
+    let mut values = vec![
+        Value::Real(f64::from(style.size)),
+        Value::Integer(i64::from(style.bold)),
+        Value::Integer(i64::from(style.italic)),
+        Value::Integer(i64::from(style.all_caps)),
+        Value::Integer(match style.alignment {
+            TitleAlignment::Left => 0,
+            TitleAlignment::Center => 1,
+            TitleAlignment::Right => 2,
+        }),
+        Value::Integer(match style.placement {
+            CaptionPlacement::Bottom => 0,
+            CaptionPlacement::Middle => 1,
+            CaptionPlacement::Top => 2,
+        }),
+    ];
+    values.extend(colour(Some(style.fill)));
+    values.extend(colour(style.outline.map(|outline| outline.color)));
+    values.push(
+        style
+            .outline
+            .map_or(Value::Null, |outline| Value::Real(f64::from(outline.width))),
+    );
+    values.extend(colour(style.background));
+    values.extend(colour(style.shadow));
+    values
+}
+
+/// `INSERT` into `table` with `keys` before the style columns.
+fn insert_sql(table: &str, keys: &str, key_count: usize) -> String {
+    let placeholders = (1..=key_count + STYLE_VALUES)
+        .map(|n| format!("?{n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("INSERT INTO {table}({keys}, {COLUMNS}) VALUES({placeholders})")
+}
+
 pub(super) fn write(
     transaction: &Transaction<'_>,
     project: &Project,
 ) -> Result<(), PersistenceError> {
-    let placeholders = (1..=24)
-        .map(|n| format!("?{n}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let sql = format!("INSERT INTO caption_style({COLUMNS}) VALUES({placeholders})");
+    let sql = insert_sql("caption_style", "sequence_id", 1);
     for (sequence_id, style) in project.caption_styles() {
-        let mut values = vec![
-            Value::Text(sequence_id.as_uuid().to_string()),
-            Value::Real(f64::from(style.size)),
-            Value::Integer(i64::from(style.bold)),
-            Value::Integer(i64::from(style.italic)),
-            Value::Integer(i64::from(style.all_caps)),
-            Value::Integer(match style.alignment {
-                TitleAlignment::Left => 0,
-                TitleAlignment::Center => 1,
-                TitleAlignment::Right => 2,
-            }),
-            Value::Integer(match style.placement {
-                CaptionPlacement::Bottom => 0,
-                CaptionPlacement::Middle => 1,
-                CaptionPlacement::Top => 2,
-            }),
-        ];
-        values.extend(colour(Some(style.fill)));
-        values.extend(colour(style.outline.map(|outline| outline.color)));
-        values.push(
-            style
-                .outline
-                .map_or(Value::Null, |outline| Value::Real(f64::from(outline.width))),
-        );
-        values.extend(colour(style.background));
-        values.extend(colour(style.shadow));
+        let mut values = vec![Value::Text(sequence_id.as_uuid().to_string())];
+        values.extend(style_values(style));
         transaction.execute(&sql, params_from_iter(values))?;
+    }
+    let sql = insert_sql("caption_track_style", "sequence_id, position", 2);
+    for (sequence_id, tracks) in project.all_caption_tracks() {
+        for (index, track) in tracks.tracks.iter().enumerate() {
+            let Some(style) = &track.style else {
+                continue;
+            };
+            let mut values = vec![
+                Value::Text(sequence_id.as_uuid().to_string()),
+                Value::Integer(i64::try_from(index).unwrap_or(i64::MAX)),
+            ];
+            values.extend(style_values(style));
+            transaction.execute(&sql, params_from_iter(values))?;
+        }
     }
     Ok(())
 }
@@ -92,62 +144,81 @@ fn read_colour(parts: &[Option<f32>]) -> Option<RgbaColor> {
     })
 }
 
+/// The style in a row's [`COLUMNS`], starting at column `first`.
+fn read_style(row: &Row<'_>, first: usize) -> rusqlite::Result<CaptionStyle> {
+    let mut reals = [None; 17];
+    for (slot, value) in reals.iter_mut().enumerate() {
+        *value = row.get::<_, Option<f32>>(first + 6 + slot)?;
+    }
+    let outline = read_colour(&reals[4..8]).and_then(|color| {
+        Some(CaptionOutline {
+            color,
+            width: reals[8]?,
+        })
+    });
+    Ok(CaptionStyle {
+        size: row.get(first)?,
+        bold: row.get(first + 1)?,
+        italic: row.get(first + 2)?,
+        all_caps: row.get(first + 3)?,
+        fill: read_colour(&reals[0..4]).unwrap_or(CaptionStyle::STANDARD.fill),
+        outline,
+        background: read_colour(&reals[9..13]),
+        shadow: read_colour(&reals[13..17]),
+        alignment: match row.get::<_, i64>(first + 4)? {
+            0 => TitleAlignment::Left,
+            2 => TitleAlignment::Right,
+            _ => TitleAlignment::Center,
+        },
+        placement: match row.get::<_, i64>(first + 5)? {
+            1 => CaptionPlacement::Middle,
+            2 => CaptionPlacement::Top,
+            _ => CaptionPlacement::Bottom,
+        },
+    })
+}
+
 /// Reads the stored styles; `Project::restore` checks their ranges.
 pub(super) fn read(
     connection: &Connection,
 ) -> Result<BTreeMap<SequenceId, CaptionStyle>, PersistenceError> {
     let mut statement = connection.prepare(&format!(
-        "SELECT {COLUMNS} FROM caption_style ORDER BY sequence_id"
+        "SELECT sequence_id, {COLUMNS} FROM caption_style ORDER BY sequence_id"
     ))?;
     let rows = statement.query_map([], |row| {
-        let mut reals = [None; 17];
-        for (slot, value) in reals.iter_mut().enumerate() {
-            *value = row.get::<_, Option<f32>>(7 + slot)?;
-        }
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, f32>(1)?,
-            [
-                row.get::<_, bool>(2)?,
-                row.get::<_, bool>(3)?,
-                row.get::<_, bool>(4)?,
-            ],
-            [row.get::<_, i64>(5)?, row.get::<_, i64>(6)?],
-            reals,
-        ))
+        Ok((row.get::<_, String>(0)?, read_style(row, 1)?))
     })?;
     let mut styles = BTreeMap::new();
     for row in rows {
-        let (raw_id, size, [bold, italic, all_caps], [alignment, placement], reals) = row?;
-        let outline = read_colour(&reals[4..8]).and_then(|color| {
-            Some(CaptionOutline {
-                color,
-                width: reals[8]?,
-            })
-        });
+        let (raw_id, style) = row?;
         styles.insert(
             SequenceId::from_uuid(parse_uuid("caption_style.sequence_id", &raw_id)?),
-            CaptionStyle {
-                size,
-                bold,
-                italic,
-                all_caps,
-                fill: read_colour(&reals[0..4]).unwrap_or(CaptionStyle::STANDARD.fill),
-                outline,
-                background: read_colour(&reals[9..13]),
-                shadow: read_colour(&reals[13..17]),
-                alignment: match alignment {
-                    0 => TitleAlignment::Left,
-                    2 => TitleAlignment::Right,
-                    _ => TitleAlignment::Center,
-                },
-                placement: match placement {
-                    1 => CaptionPlacement::Middle,
-                    2 => CaptionPlacement::Top,
-                    _ => CaptionPlacement::Bottom,
-                },
-            },
+            style,
         );
+    }
+    Ok(styles)
+}
+
+/// Reads the caption tracks' own styles by sequence and track position.
+pub(super) fn read_track_styles(
+    connection: &Connection,
+) -> Result<Vec<(SequenceId, i64, CaptionStyle)>, PersistenceError> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT sequence_id, position, {COLUMNS} FROM caption_track_style"
+    ))?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            read_style(row, 2)?,
+        ))
+    })?;
+    let mut styles = Vec::new();
+    for row in rows {
+        let (raw_id, position, style) = row?;
+        let sequence_id =
+            SequenceId::from_uuid(parse_uuid("caption_track_style.sequence_id", &raw_id)?);
+        styles.push((sequence_id, position, style));
     }
     Ok(styles)
 }
