@@ -378,7 +378,7 @@ impl Studio {
         });
     }
 
-    fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {
+    pub(super) fn select_caption_row(&self, index: i32, caption: &crate::native_ui::CaptionItem) {
         self.ui.set_selected_caption(index);
         self.ui.set_caption_text(caption.editor_text.clone());
         self.ui.set_caption_start(caption.start.clone());

@@ -220,6 +220,9 @@ impl NativeExportRuntime {
             "caption.export" | "caption.export_srt" => {
                 return self.export_captions(ui, sequence_id);
             }
+            lane if lane.starts_with("caption.lane_") => {
+                return self.caption_lane_command(ui, sequence_id, lane);
+            }
             track if track.starts_with("caption.track_") => {
                 return self.caption_track_command(ui, sequence_id, track);
             }

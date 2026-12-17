@@ -1182,6 +1182,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 mod active_sequence;
 mod audio_effects_ui;
 mod blend_ui;
+mod caption_lane_ui;
 mod caption_tracks_ui;
 mod captions_ui;
 mod clip_markers;
@@ -1284,6 +1285,8 @@ pub use project_edit::launch;
 
 #[cfg(test)]
 mod blend_ui_tests;
+#[cfg(test)]
+mod caption_lane_tests;
 #[cfg(test)]
 mod caption_style_tests;
 #[cfg(test)]
