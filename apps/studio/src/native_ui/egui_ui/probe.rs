@@ -126,6 +126,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) caption_track_language: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_track_languages: Vec<Rect>,
+    /// The Style popup's All Tracks and track-only choices, when shown.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_style_scope: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]

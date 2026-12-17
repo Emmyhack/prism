@@ -69,11 +69,18 @@ fn colour_row(ui: &mut Ui, colour: &mut RgbaColor) {
     });
 }
 
-/// A slider editing a fraction shown as a percentage.
+/// A slider editing a fraction shown as a percentage. It clamps and
+/// rounds only what is dragged or typed, so drawing it never rounds a
+/// preset's value (Broadcast's 4.5% size stays 4.5%).
 fn percent(ui: &mut Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>) {
     let mut shown = *value * 100.0;
     if ui
-        .add(Slider::new(&mut shown, range).suffix("%").fixed_decimals(0))
+        .add(
+            Slider::new(&mut shown, range)
+                .suffix("%")
+                .fixed_decimals(0)
+                .clamping(egui::SliderClamping::Edits),
+        )
         .changed()
     {
         *value = shown / 100.0;
@@ -90,6 +97,7 @@ impl Studio {
             .unwrap_or(saved);
         let mut reset = false;
         ui.set_min_width(300.0);
+        let own = self.caption_style_scope(ui);
         ui.horizontal(|ui| {
             for (name, preset) in CaptionStyle::PRESETS {
                 let button = Action::new(name)
@@ -120,20 +128,72 @@ impl Studio {
             });
         ui.separator();
         ui.horizontal(|ui| {
-            if ui
-                .button("Use Standard")
-                .on_hover_text("Clear this sequence's caption style")
-                .clicked()
-            {
+            let hint = if own {
+                "Give this track the standard look"
+            } else {
+                "Clear this sequence's caption style"
+            };
+            if ui.button("Use Standard").on_hover_text(hint).clicked() {
                 reset = true;
             }
+            let note = if own {
+                "Saved with this track; Program and burn-in use it."
+            } else {
+                "Saved with the sequence; Program and burn-in use it."
+            };
             ui.label(
-                egui::RichText::new("Saved with the sequence; Program and burn-in use it.")
+                egui::RichText::new(note)
                     .size(11.0)
                     .color(theme::TEXT_FAINT),
             );
         });
         self.finish_caption_style(ui, saved, style, reset);
+    }
+
+    /// Whether the style applies to all caption tracks or only the active
+    /// one; shown once the sequence has more than one track or the active
+    /// track has a style of its own. Returns whether it is the track's own.
+    fn caption_style_scope(&self, ui: &mut Ui) -> bool {
+        let Some((name, own)) = self.runtime.active_track_style() else {
+            return false;
+        };
+        let own = own.is_some();
+        if self.ui.caption_tracks().0.len() < 2 && !own {
+            return false;
+        }
+        let (all, only) = ui
+            .horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Applies to")
+                        .size(11.0)
+                        .color(theme::TEXT_DIM),
+                );
+                (
+                    ui.selectable_label(!own, "All Tracks"),
+                    ui.selectable_label(own, format!("{name} Only")),
+                )
+            })
+            .inner;
+        ui.separator();
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_style_scope = vec![all.rect, only.rect];
+        }
+        let change = if all.clicked() {
+            Some(false)
+        } else if only.clicked() {
+            Some(true)
+        } else {
+            None
+        };
+        if let Some(own) = change {
+            ui.ctx()
+                .data_mut(|data| data.remove::<CaptionStyle>(draft_id()));
+            if let Err(error) = self.runtime.set_track_style_scope(&self.ui, own) {
+                self.ui.set_feedback(error.into());
+            }
+        }
+        own
     }
 
     /// Saves the edited style once the pointer is up; keeps it as a draft
