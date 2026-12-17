@@ -220,6 +220,16 @@ impl Studio {
                     }
                 });
             });
+            let mut embed = self.ui.get_export_caption_embed();
+            if ui
+                .checkbox(&mut embed, "Embed captions as subtitle tracks")
+                .on_hover_text(
+                    "One subtitle stream per caption track, named after it; players list them in their subtitle menu",
+                )
+                .changed()
+            {
+                self.ui.set_export_caption_embed(embed);
+            }
         });
         self.export_loudness(ui, busy);
         divider(ui);

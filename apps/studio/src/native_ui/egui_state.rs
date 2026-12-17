@@ -117,6 +117,7 @@ struct Properties {
     export_burn_captions: RefCell<bool>,
     export_caption_sidecar: RefCell<bool>,
     export_caption_webvtt: RefCell<bool>,
+    export_caption_embed: RefCell<bool>,
     export_loudness_index: RefCell<i32>,
     export_loudness_text: RefCell<SharedString>,
     timeline_transitions: RefCell<ModelRc<TimelineTransitionItem>>,
@@ -470,6 +471,7 @@ impl PrismStudio {
                 export_burn_captions: RefCell::new(false),
                 export_caption_sidecar: RefCell::new(false),
                 export_caption_webvtt: RefCell::new(false),
+                export_caption_embed: RefCell::new(false),
                 export_loudness_index: RefCell::new(0),
                 export_loudness_text: RefCell::new(Default::default()),
                 timeline_transitions: RefCell::new(Default::default()),
@@ -871,6 +873,8 @@ impl PrismStudio {
     pub fn set_export_caption_sidecar(&self, value: bool) { *self.0.properties.export_caption_sidecar.borrow_mut() = value; }
     pub fn get_export_caption_webvtt(&self) -> bool { *self.0.properties.export_caption_webvtt.borrow() }
     pub fn set_export_caption_webvtt(&self, value: bool) { *self.0.properties.export_caption_webvtt.borrow_mut() = value; }
+    pub fn get_export_caption_embed(&self) -> bool { *self.0.properties.export_caption_embed.borrow() }
+    pub fn set_export_caption_embed(&self, value: bool) { *self.0.properties.export_caption_embed.borrow_mut() = value; }
     pub fn get_export_loudness_index(&self) -> i32 { self.0.properties.export_loudness_index.borrow().clone() }
     pub fn set_export_loudness_index(&self, value: i32) { *self.0.properties.export_loudness_index.borrow_mut() = value; }
     pub fn get_export_loudness_text(&self) -> SharedString { self.0.properties.export_loudness_text.borrow().clone() }

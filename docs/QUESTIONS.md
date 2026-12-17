@@ -2971,7 +2971,8 @@ Resolved 2026-12-17:
 - **No styling in the file.** The caption style is not written as WebVTT
   cue settings or `STYLE` blocks; players use their own look. Burn the
   captions in to keep Prism's style.
-- **Not yet.** Embedded (in-file) captions and script access.
+- **Not yet.** Script access. Embedded captions: see "Embedded
+  captions".
 
 ## Caption tracks
 
@@ -3000,8 +3001,8 @@ Resolved 2026-12-17:
   transcribe it again with Translate to English.
 - **Storage.** Schema v51 stores the tracks; older projects open with one
   track called Captions.
-- **Not yet.** A track per caption style, embedded (in-file) captions and
-  script access to tracks. Showing two tracks at once: see "Two caption
+- **Not yet.** A track per caption style and script access to tracks.
+  Embedded captions: see "Embedded captions". Showing two tracks at once: see "Two caption
   tracks at once".
 
 ## Two caption tracks at once
@@ -3028,3 +3029,25 @@ Resolved 2026-12-17:
   write every track.
 - **Not yet.** A separate style for the second track, more than two tracks
   at once, and script access.
+
+## Embedded captions
+
+Resolved 2026-12-17:
+
+- **Subtitle streams in the file.** The Export workspace's "Embed captions
+  as subtitle tracks" adds one MP4 timed-text (`mov_text`) subtitle stream
+  per caption track with captions. Players such as QuickTime, VLC and web
+  players list them in their subtitle menu, and viewers turn them on and
+  off. Burn-in and the sidecar file are separate options and can be used
+  with it.
+- **Named after the track.** Each stream's name (the MP4 handler name) is
+  the track's name. The active track comes first and is on by default;
+  the others follow in track order. Language codes are not set (`und`),
+  since track names are free text.
+- **A quick remux.** After encoding, the video is remuxed once with the
+  subtitle streams added. Picture and sound are copied, not encoded again.
+  The temporary caption files are removed.
+- **Plain text.** Timed text carries the words and timing, not Prism's
+  caption style. Burn the captions in to keep the style.
+- **Not yet.** Language codes for streams, MOV and WebM output, and
+  script access.

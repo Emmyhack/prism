@@ -114,6 +114,9 @@ pub struct CaptionExport {
     pub sidecar: bool,
     /// The sidecar's format.
     pub sidecar_format: CaptionSidecar,
+    /// Embed each caption track as a subtitle stream in the file
+    /// (`docs/QUESTIONS.md`, "Embedded captions").
+    pub embed: bool,
     /// Formatting for burned-in captions.
     pub style: CaptionStyle,
 }

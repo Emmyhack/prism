@@ -601,6 +601,9 @@ impl BasicMp4Exporter {
                 stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
             });
         }
+        if captions.embed {
+            super::embedded_captions::embed(&self.ffmpeg, project, sequence_id, guard.path())?;
+        }
         progress(90);
         let report = if mix_audio.is_none() {
             validate_temporary_output(&self.ffprobe, guard.path(), &request.output)?

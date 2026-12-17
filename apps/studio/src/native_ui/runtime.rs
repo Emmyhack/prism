@@ -934,6 +934,7 @@ impl NativeExportRuntime {
             } else {
                 prism_export::CaptionSidecar::Srt
             },
+            embed: ui.get_export_caption_embed(),
             style: ui.caption_style(),
         };
         let sidecars = project.active_sequence().map_or_else(Vec::new, |sequence| {
