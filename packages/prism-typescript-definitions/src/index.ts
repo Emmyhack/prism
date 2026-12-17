@@ -37,6 +37,13 @@ export interface SetMarkerDurationOperation { readonly type: "setMarkerDuration"
 export interface SetMarkerColorOperation { readonly type: "setMarkerColor"; readonly markerId: string; readonly color: MarkerColor; }
 export interface RgbaColor { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number; }
 export interface TitleStroke { readonly color: RgbaColor; readonly width: number; }
+/** How captions look (docs/QUESTIONS.md, "Caption style scripting"). Settings left out take the Standard preset's value; `null` turns an outline, box (background) or shadow off. `size` is the text height as a fraction of the picture (0.02 to 0.12); an outline's width is a fraction of the text size (0.01 to 0.3). */
+export interface CaptionStyle {
+  readonly size?: number; readonly bold?: boolean; readonly italic?: boolean; readonly allCaps?: boolean;
+  readonly fill?: RgbaColor; readonly outline?: { readonly color: RgbaColor; readonly width: number } | null;
+  readonly background?: RgbaColor | null; readonly shadow?: RgbaColor | null;
+  readonly alignment?: "left" | "center" | "right"; readonly placement?: "bottom" | "middle" | "top";
+}
 export interface TitleValue { readonly id: string; readonly text: string; readonly fontFamily: string; readonly fontSize: number; readonly fontWeight: "regular" | "bold"; readonly alignment: "left" | "center" | "right"; readonly fill: RgbaColor; readonly stroke: TitleStroke | null; readonly background: RgbaColor | null; readonly start: RationalTime; readonly duration: RationalTime; }
 export interface AddTitleOperation { readonly type: "addTitle"; readonly sequenceId: string; readonly title: TitleValue; }
 export interface UpdateTitleOperation { readonly type: "updateTitle"; readonly sequenceId: string; readonly title: TitleValue; }
@@ -108,6 +115,8 @@ export type CaptionOperation =
   | { readonly type: "renameCaptionTrack"; readonly sequenceId: string; readonly index: number; readonly name: string }
   | { readonly type: "showCaptionTrackWith"; readonly sequenceId: string; readonly index: number | null }
   | { readonly type: "setCaptionTrackLanguage"; readonly sequenceId: string; readonly index: number; readonly language: string | null }
+  | { readonly type: "setCaptionStyle"; readonly sequenceId: string; readonly style: CaptionStyle | null }
+  | { readonly type: "setCaptionTrackStyle"; readonly sequenceId: string; readonly index: number; readonly style: CaptionStyle | null }
   | { readonly type: "replaceTrackCaptions"; readonly sequenceId: string; readonly index: number; readonly captions: readonly CaptionValue[] };
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
@@ -287,6 +296,10 @@ export function setCaptionTrackLanguage(sequenceId: string, index: number, langu
   if (language !== null && !/^[a-z]{3}$/.test(language)) throw new TypeError("a caption track language is three lowercase letters, such as \"eng\"");
   return { type: "setCaptionTrackLanguage", sequenceId, index, language };
 }
+/** Sets a sequence's caption style; null gives it the standard look. */
+export function setCaptionStyle(sequenceId: string, style: CaptionStyle | null): CaptionOperation { return { type: "setCaptionStyle", sequenceId, style }; }
+/** Gives a caption track its own style; null makes it use the sequence's. */
+export function setCaptionTrackStyle(sequenceId: string, index: number, style: CaptionStyle | null): CaptionOperation { return { type: "setCaptionTrackStyle", sequenceId, index, style }; }
 /** Replaces every caption of one caption track, active or not. */
 export function replaceTrackCaptions(sequenceId: string, index: number, captions: readonly CaptionValue[]): CaptionOperation { return { type: "replaceTrackCaptions", sequenceId, index, captions }; }
 export function setClipSource(sequenceId: string, trackId: string, clipId: string, mediaId: string, sourceStart: RationalTime): SetClipSourceOperation {

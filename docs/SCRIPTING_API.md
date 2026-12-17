@@ -170,13 +170,28 @@ numbered from 0: `addCaptionTrack` (`sequenceId`, `name`; made active),
 code of three lowercase letters such as `"eng"`, or null; `docs/QUESTIONS.md`,
 "Caption track languages") and `replaceTrackCaptions` (`sequenceId`,
 `index`, `captions`). The caption operations above edit the active track.
-Snapshots add `captionTracks` (`{name, language, captions}`),
+Snapshots add `captionTracks` (`{name, language, style, captions}`),
 `activeCaptionTrack` and `captionTrackShownWith`.
 Python: `AddCaptionTrack`, `SelectCaptionTrack`, `RenameCaptionTrack`,
 `DeleteCaptionTrack`, `ShowCaptionTrackWith`, `SetCaptionTrackLanguage`,
 `ReplaceTrackCaptions`; JavaScript and TypeScript: `addCaptionTrack`,
 `selectCaptionTrack`, `renameCaptionTrack`, `deleteCaptionTrack`,
 `showCaptionTrackWith`, `setCaptionTrackLanguage`, `replaceTrackCaptions`.
+
+Caption styles (`docs/QUESTIONS.md`, "Caption style scripting"):
+`setCaptionStyle` (`sequenceId`, `style` or null for the standard look)
+and `setCaptionTrackStyle` (`sequenceId`, `index`, `style` or null to use
+the sequence's). A style is `{size (0.02 to 0.12 of the picture height),
+bold, italic, allCaps, fill, outline: {color, width (0.01 to 0.3 of the
+text size)}, background, shadow, alignment ("left" | "center" | "right"),
+placement ("bottom" | "middle" | "top")}`; settings left out take the
+Standard preset's value, null turns an outline, box or shadow off, and
+unknown settings are refused. Snapshots add `captionStyle` per sequence and
+`style` per caption track. Python: `CaptionStyle`, `CaptionOutline`,
+`CAPTION_STYLE_PRESETS`, `SetCaptionStyle`, `SetCaptionTrackStyle`;
+JavaScript: `captionStyleValue`, `CAPTION_STYLE_PRESETS`, `setCaptionStyle`,
+`setCaptionTrackStyle`; TypeScript: `CaptionStyle`, `setCaptionStyle`,
+`setCaptionTrackStyle`.
 
 `setClipSource` (`sequenceId`, `trackId`, `clipId`, `mediaId`,
 `sourceStart`) points a clip at other media and a new source start, keeping
