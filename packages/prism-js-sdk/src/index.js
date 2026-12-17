@@ -101,6 +101,42 @@ export function replaceCaptions({ sequenceId, captions }) {
   return { type: "replaceCaptions", sequenceId, captions: [...captions] };
 }
 
+function trackName(name) {
+  if (typeof name !== "string" || !name.trim() || name !== name.trim() || name.length > 60) {
+    throw new TypeError("a caption track name needs 1 to 60 characters, without spaces at either end");
+  }
+  return name;
+}
+
+/** Adds an empty caption track after the others and makes it active. */
+export function addCaptionTrack({ sequenceId, name }) {
+  return { type: "addCaptionTrack", sequenceId, name: trackName(name) };
+}
+
+/** Makes the caption track at `index` (from 0) active. */
+export function selectCaptionTrack({ sequenceId, index }) {
+  return { type: "selectCaptionTrack", sequenceId, index };
+}
+
+export function renameCaptionTrack({ sequenceId, index, name }) {
+  return { type: "renameCaptionTrack", sequenceId, index, name: trackName(name) };
+}
+
+/** Removes a caption track and its captions; a sequence keeps one. */
+export function deleteCaptionTrack({ sequenceId, index }) {
+  return { type: "deleteCaptionTrack", sequenceId, index };
+}
+
+/** Shows a second caption track with the active one in Program and burn-in; null for none. */
+export function showCaptionTrackWith({ sequenceId, index = null }) {
+  return { type: "showCaptionTrackWith", sequenceId, index };
+}
+
+/** Replaces every caption of one caption track, active or not. */
+export function replaceTrackCaptions({ sequenceId, index, captions }) {
+  return { type: "replaceTrackCaptions", sequenceId, index, captions: [...captions] };
+}
+
 /** Points a clip at other media and a new source start, keeping everything else. */
 export function setClipSource({ sequenceId, trackId, clipId, mediaId, sourceStart }) {
   if (!(sourceStart instanceof RationalTime)) throw new TypeError("sourceStart must be RationalTime");

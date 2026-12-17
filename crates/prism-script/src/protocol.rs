@@ -591,6 +591,18 @@ pub enum Operation {
     DeleteCaption(CaptionDeleteDto),
     /// Replace every caption of a sequence.
     ReplaceCaptions(CaptionReplaceDto),
+    /// Add an empty caption track and make it active.
+    AddCaptionTrack(super::CaptionTrackAddDto),
+    /// Make a caption track active.
+    SelectCaptionTrack(super::CaptionTrackIndexDto),
+    /// Rename a caption track.
+    RenameCaptionTrack(super::CaptionTrackRenameDto),
+    /// Remove a caption track and its captions.
+    DeleteCaptionTrack(super::CaptionTrackIndexDto),
+    /// Show a second caption track with the active one, or none.
+    ShowCaptionTrackWith(super::CaptionTrackShowDto),
+    /// Replace every caption of one caption track.
+    ReplaceTrackCaptions(super::CaptionTrackReplaceDto),
     /// Remove material in a range on target tracks, leaving a gap.
     LiftRange(RangeDto),
     /// Lift a range on target tracks, then close the gap under the ripple rule.
@@ -1383,6 +1395,12 @@ impl Operation {
             Self::UpdateCaption(dto) => dto.into_command(true)?,
             Self::DeleteCaption(dto) => dto.into_command(),
             Self::ReplaceCaptions(dto) => dto.into_command()?,
+            Self::AddCaptionTrack(dto) => dto.into_command(),
+            Self::SelectCaptionTrack(dto) => dto.into_command(false),
+            Self::RenameCaptionTrack(dto) => dto.into_command(),
+            Self::DeleteCaptionTrack(dto) => dto.into_command(true),
+            Self::ShowCaptionTrackWith(dto) => dto.into_command(),
+            Self::ReplaceTrackCaptions(dto) => dto.into_command()?,
             Self::LiftRange(range) => range.into_command(false)?,
             Self::ExtractRange(range) => range.into_command(true)?,
         })

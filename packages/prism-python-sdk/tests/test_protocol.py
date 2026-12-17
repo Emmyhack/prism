@@ -2,7 +2,7 @@ import unittest
 
 from prism import (
     RgbaColor, SetTitleStyle, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
-    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -467,6 +467,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(len(ReplaceCaptions("s", (hello, hello)).as_dict()["captions"]), 2)
         with self.assertRaises(ValueError):
             AddCaption("s", CaptionValue("c2", RationalTime(0, 1), RationalTime(1, 1), " ")).as_dict()
+
+        self.assertEqual(AddCaptionTrack("s", "Español").as_dict(), {"type": "addCaptionTrack", "sequenceId": "s", "name": "Español"})
+        self.assertEqual(SelectCaptionTrack("s", 1).as_dict(), {"type": "selectCaptionTrack", "sequenceId": "s", "index": 1})
+        self.assertEqual(RenameCaptionTrack("s", 0, "English").as_dict()["name"], "English")
+        self.assertEqual(DeleteCaptionTrack("s", 2).as_dict(), {"type": "deleteCaptionTrack", "sequenceId": "s", "index": 2})
+        self.assertEqual(ShowCaptionTrackWith("s", None).as_dict(), {"type": "showCaptionTrackWith", "sequenceId": "s", "index": None})
+        self.assertEqual(len(ReplaceTrackCaptions("s", 1, (hello,)).as_dict()["captions"]), 1)
+        for bad in ("", " Spaced", "x" * 61):
+            with self.assertRaises(ValueError):
+                AddCaptionTrack("s", bad).as_dict()
 
     def test_emits_clip_source(self) -> None:
         self.assertEqual(

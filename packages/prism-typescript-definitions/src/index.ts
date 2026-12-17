@@ -102,7 +102,12 @@ export interface CaptionValue { readonly id: string; readonly start: RationalTim
 export type CaptionOperation =
   | { readonly type: "addCaption" | "updateCaption"; readonly sequenceId: string; readonly caption: CaptionValue }
   | { readonly type: "deleteCaption"; readonly sequenceId: string; readonly captionId: string }
-  | { readonly type: "replaceCaptions"; readonly sequenceId: string; readonly captions: readonly CaptionValue[] };
+  | { readonly type: "replaceCaptions"; readonly sequenceId: string; readonly captions: readonly CaptionValue[] }
+  | { readonly type: "addCaptionTrack"; readonly sequenceId: string; readonly name: string }
+  | { readonly type: "selectCaptionTrack" | "deleteCaptionTrack"; readonly sequenceId: string; readonly index: number }
+  | { readonly type: "renameCaptionTrack"; readonly sequenceId: string; readonly index: number; readonly name: string }
+  | { readonly type: "showCaptionTrackWith"; readonly sequenceId: string; readonly index: number | null }
+  | { readonly type: "replaceTrackCaptions"; readonly sequenceId: string; readonly index: number; readonly captions: readonly CaptionValue[] };
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
 /** One point of a path mask: `x` and `y` from -1 to 2 (picture fractions), and bezier handles as offsets from the point, -2 to 2 (default 0, a corner). */
@@ -263,6 +268,21 @@ export function deleteCaption(sequenceId: string, captionId: string): CaptionOpe
 export function replaceCaptions(sequenceId: string, captions: readonly CaptionValue[]): CaptionOperation {
   return { type: "replaceCaptions", sequenceId, captions };
 }
+function trackName(name: string): string {
+  if (!name.trim() || name !== name.trim() || name.length > 60) throw new TypeError("a caption track name needs 1 to 60 characters, without spaces at either end");
+  return name;
+}
+/** Adds an empty caption track after the others and makes it active. */
+export function addCaptionTrack(sequenceId: string, name: string): CaptionOperation { return { type: "addCaptionTrack", sequenceId, name: trackName(name) }; }
+/** Makes the caption track at `index` (from 0) active. */
+export function selectCaptionTrack(sequenceId: string, index: number): CaptionOperation { return { type: "selectCaptionTrack", sequenceId, index }; }
+export function renameCaptionTrack(sequenceId: string, index: number, name: string): CaptionOperation { return { type: "renameCaptionTrack", sequenceId, index, name: trackName(name) }; }
+/** Removes a caption track and its captions; a sequence keeps one. */
+export function deleteCaptionTrack(sequenceId: string, index: number): CaptionOperation { return { type: "deleteCaptionTrack", sequenceId, index }; }
+/** Shows a second caption track with the active one in Program and burn-in; null for none. */
+export function showCaptionTrackWith(sequenceId: string, index: number | null): CaptionOperation { return { type: "showCaptionTrackWith", sequenceId, index }; }
+/** Replaces every caption of one caption track, active or not. */
+export function replaceTrackCaptions(sequenceId: string, index: number, captions: readonly CaptionValue[]): CaptionOperation { return { type: "replaceTrackCaptions", sequenceId, index, captions }; }
 export function setClipSource(sequenceId: string, trackId: string, clipId: string, mediaId: string, sourceStart: RationalTime): SetClipSourceOperation {
   return { type: "setClipSource", sequenceId, trackId, clipId, mediaId, sourceStart };
 }

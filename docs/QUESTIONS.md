@@ -3001,9 +3001,9 @@ Resolved 2026-12-17:
   transcribe it again with Translate to English.
 - **Storage.** Schema v51 stores the tracks; older projects open with one
   track called Captions.
-- **Not yet.** A track per caption style and script access to tracks.
-  Embedded captions: see "Embedded captions". Showing two tracks at once: see "Two caption
-  tracks at once".
+- **Not yet.** A track per caption style. Embedded captions: see
+  "Embedded captions". Showing two tracks at once: see "Two caption tracks
+  at once". Script access: see "Caption track scripting".
 
 ## Two caption tracks at once
 
@@ -3027,8 +3027,8 @@ Resolved 2026-12-17:
 - **Captions only.** Editing, transcription, the Transcript view and the
   Captions panel's Export… still use the active track. Sidecars still
   write every track.
-- **Not yet.** A separate style for the second track, more than two tracks
-  at once, and script access.
+- **Not yet.** A separate style for the second track and more than two
+  tracks at once. Script access: see "Caption track scripting".
 
 ## Embedded captions
 
@@ -3051,3 +3051,30 @@ Resolved 2026-12-17:
   caption style. Burn the captions in to keep the style.
 - **Not yet.** Language codes for streams, MOV and WebM output, and
   script access.
+
+## Caption track scripting
+
+Resolved 2026-12-17:
+
+- **Six operations.** `addCaptionTrack` (`sequenceId`, `name`; the new
+  track becomes active), `selectCaptionTrack` and `deleteCaptionTrack`
+  (`sequenceId`, `index`), `renameCaptionTrack` (`sequenceId`, `index`,
+  `name`), `showCaptionTrackWith` (`sequenceId`, `index` or null) and
+  `replaceTrackCaptions` (`sequenceId`, `index`, `captions`). Tracks are
+  numbered from 0 in the snapshot's order. They run through the same
+  engine commands as the Captions panel, so the same rules apply: names
+  are unique (case ignored) and up to 60 characters, a sequence keeps one
+  track, and captions on a track may not overlap.
+- **Existing operations use the active track.** `addCaption`,
+  `updateCaption`, `deleteCaption` and `replaceCaptions` are unchanged and
+  edit the active track. `replaceTrackCaptions` fills any track without
+  changing which is active.
+- **Snapshot.** Each sequence keeps `captions` (the active track's) and
+  adds `captionTracks` (`{name, captions}` for every track, active
+  included), `activeCaptionTrack` and `captionTrackShownWith` (null for
+  none).
+- **Builders.** Python, JavaScript and TypeScript have a builder per
+  operation, and the Python and JavaScript ones refuse an empty, padded or
+  over-long name.
+- **Not yet.** Caption options on scripted exports (burn-in, sidecar,
+  embedding), which the protocol's export request does not carry yet.
