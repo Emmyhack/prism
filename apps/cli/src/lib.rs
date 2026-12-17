@@ -124,10 +124,17 @@ struct RecipeExportRequest {
     /// Limit true peaks so the mix reaches `loudness`; needs `loudness`.
     #[serde(default)]
     limiter: bool,
+    /// Burn in, write beside the output and/or embed the captions.
+    #[serde(default)]
+    captions: Option<recipe_captions::RecipeCaptions>,
 }
 
 /// What each recipe export encodes, validated before the transaction.
-type RecipeExportPlan = (ExportPreset, Option<prism_export::LoudnessTarget>);
+type RecipeExportPlan = (
+    ExportPreset,
+    Option<prism_export::LoudnessTarget>,
+    prism_export::CaptionExport,
+);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,7 +208,13 @@ fn recipe_export_runtime(
                 .transpose()?;
             recipe_loudness::check_report(export.loudness_report, loudness, &export.output)?;
             recipe_loudness::check_limiter(export.limiter, loudness)?;
-            Ok((ExportPreset::parse(&export.preset)?, loudness))
+            let captions = export
+                .captions
+                .as_ref()
+                .map(|captions| captions.export(&export.output))
+                .transpose()?
+                .unwrap_or_default();
+            Ok((ExportPreset::parse(&export.preset)?, loudness, captions))
         })
         .collect::<Result<Vec<_>, CliError>>()?;
     Ok(Some((ffmpeg, ffprobe, plans)))
@@ -536,6 +549,7 @@ mod edit_commands;
 mod export_commands;
 mod loudness_command;
 mod project_commands;
+mod recipe_captions;
 mod recipe_loudness;
 mod script_commands;
 mod sequence_export_command;

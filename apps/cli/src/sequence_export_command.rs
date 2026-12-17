@@ -29,6 +29,10 @@ pub struct ExportSequenceArgs {
     pub loudness_report: bool,
     /// Limit true peaks to reach the target (`--limit`).
     pub limiter: bool,
+    /// Captions: `--burn-captions`, `--caption-file srt|vtt` and
+    /// `--embed-captions` (`docs/QUESTIONS.md`, "Captions on scripted
+    /// exports").
+    pub captions: prism_export::CaptionExport,
     /// Encoder executable.
     pub ffmpeg: PathBuf,
     /// Validation-probe executable.
@@ -43,6 +47,7 @@ struct Values {
     output: Option<OsString>,
     loudness: Option<OsString>,
     true_peak: Option<OsString>,
+    caption_file: Option<OsString>,
     ffmpeg: Option<OsString>,
     ffprobe: Option<OsString>,
 }
@@ -120,12 +125,15 @@ pub fn parse_export_sequence(
     }
     let mut values = Values::default();
     let (mut loudness_report, mut limiter) = (false, false);
+    let (mut burn_captions, mut embed_captions) = (false, false);
     while let Some(flag) = arguments.next() {
         let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
         // The options without a value.
         let switch = match flag {
             "--loudness-report" => Some(&mut loudness_report),
             "--limit" => Some(&mut limiter),
+            "--burn-captions" => Some(&mut burn_captions),
+            "--embed-captions" => Some(&mut embed_captions),
             _ => None,
         };
         if let Some(switch) = switch {
@@ -144,6 +152,7 @@ pub fn parse_export_sequence(
             "--output" => &mut values.output,
             "--loudness" => &mut values.loudness,
             "--true-peak" => &mut values.true_peak,
+            "--caption-file" => &mut values.caption_file,
             "--ffmpeg" => &mut values.ffmpeg,
             "--ffprobe" => &mut values.ffprobe,
             _ => return Err(CliError::InvalidOption(flag.to_owned())),
@@ -153,6 +162,20 @@ pub fn parse_export_sequence(
         }
     }
     let preset = text(required(values.preset, "--preset")?, "--preset")?;
+    let caption_file = values
+        .caption_file
+        .map(|value| text(value, "--caption-file"))
+        .transpose()?;
+    let captions = super::recipe_captions::RecipeCaptions {
+        burn_in: burn_captions,
+        file: caption_file.clone(),
+        embed: embed_captions,
+    }
+    .options()
+    .map_err(|_| CliError::InvalidValue {
+        option: "--caption-file",
+        value: caption_file.unwrap_or_default(),
+    })?;
     let loudness = loudness(values.loudness, values.true_peak)?;
     if (loudness_report || limiter) && loudness.is_none() {
         return Err(CliError::MissingOption("--loudness"));
@@ -171,6 +194,7 @@ pub fn parse_export_sequence(
         loudness,
         loudness_report,
         limiter,
+        captions,
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
     })
@@ -188,7 +212,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 loudness: parsed.loudness,
                 loudness_report: parsed.loudness_report,
                 limiter: parsed.limiter,
-                ..SequenceExportOptions::default()
+                captions: parsed.captions,
             },
             None,
             |_| {},
@@ -278,6 +302,30 @@ mod tests {
             Err(CliError::MissingOption("--loudness"))
         ));
         assert!(parse_all(&["--loudness", "web", "--limit", "--limit"]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn caption_options_parse() -> Result<(), CliError> {
+        let none = parse_all(&[])?.captions;
+        assert!(!none.burn_in && !none.sidecar && !none.embed);
+        let all = parse_all(&[
+            "--burn-captions",
+            "--caption-file",
+            "vtt",
+            "--embed-captions",
+        ])?
+        .captions;
+        assert!(all.burn_in && all.sidecar && all.embed);
+        assert_eq!(all.sidecar_format, prism_export::CaptionSidecar::WebVtt);
+        assert!(matches!(
+            parse_all(&["--caption-file", "ass"]),
+            Err(CliError::InvalidValue {
+                option: "--caption-file",
+                ..
+            })
+        ));
+        assert!(parse_all(&["--embed-captions", "--embed-captions"]).is_err());
         Ok(())
     }
 

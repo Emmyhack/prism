@@ -54,3 +54,12 @@ test("export requests carry a checked loudness target", () => {
   assert.equal(exportRequest({ ...base, loudness: "web", limiter: true }).limiter, true);
   assert.throws(() => exportRequest({ ...base, limiter: true }), RangeError);
 });
+
+test("export requests carry checked caption options", () => {
+  const base = { sequenceId: "s", output: "o.mp4", preset: "youtube-1080p" };
+  assert.equal(exportRequest(base).captions, undefined);
+  const captions = { burnIn: true, file: "vtt", embed: false };
+  assert.deepEqual(exportRequest({ ...base, captions }).captions, { burnIn: true, file: "vtt" });
+  assert.throws(() => exportRequest({ ...base, captions: { file: "ass" } }), RangeError);
+  assert.throws(() => exportRequest({ ...base, captions: { burn: true } }), RangeError);
+});

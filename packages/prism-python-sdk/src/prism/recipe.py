@@ -94,14 +94,20 @@ def probe(path: str | Path) -> dict[str, Any]:
 
 def export_request(sequence_id: str, output: str, preset: str,
                    loudness: str | dict[str, float] | None = None,
-                   loudness_report: bool = False, limiter: bool = False) -> dict[str, Any]:
+                   loudness_report: bool = False, limiter: bool = False,
+                   captions: dict[str, Any] | None = None) -> dict[str, Any]:
     """One export for ``emit``. ``loudness`` normalises the mix: ``"web"``
     (-14 LUFS), ``"broadcast"`` (-23 LUFS), or ``{"lufs": -40 to -5,
     "truePeakDbtp": -12 to 0 (default -1)}``. ``loudness_report`` also
     writes ``<name>.loudness.txt`` beside the output, and ``limiter`` lets a
     true-peak limiter turn peaks down (up to 12 dB) so the mix reaches the
-    target; both need ``loudness``."""
+    target; both need ``loudness``. ``captions`` is ``{"burnIn": bool,
+    "file": "srt" | "vtt", "embed": bool}``: burn the shown caption tracks
+    in, write a caption file per track beside the output, and/or embed each
+    track as a subtitle stream."""
     request: dict[str, Any] = {"sequenceId": sequence_id, "output": output, "preset": preset}
+    if captions is not None:
+        request["captions"] = caption_options(captions)
     if loudness_report:
         if loudness is None:
             raise ValueError("loudness_report needs a loudness target")
@@ -123,6 +129,24 @@ def export_request(sequence_id: str, output: str, preset: str,
         raise ValueError("loudness needs -40 to -5 LUFS and a -12 to 0 dBTP ceiling")
     request["loudness"] = {"lufs": lufs, "truePeakDbtp": ceiling}
     return request
+
+
+def caption_options(captions: dict[str, Any]) -> dict[str, Any]:
+    """Checks an export's ``captions`` options and keeps the ones set."""
+    unknown = set(captions) - {"burnIn", "file", "embed"}
+    if unknown:
+        raise ValueError(f"unknown caption options {sorted(unknown)}")
+    file = captions.get("file")
+    if file is not None and file not in ("srt", "vtt"):
+        raise ValueError(f"unknown caption file {file!r}; use 'srt' or 'vtt'")
+    options: dict[str, Any] = {}
+    if captions.get("burnIn"):
+        options["burnIn"] = True
+    if file is not None:
+        options["file"] = file
+    if captions.get("embed"):
+        options["embed"] = True
+    return options
 
 
 def emit(operations: list[dict[str, Any]], label: str, export: dict[str, Any] | None = None,

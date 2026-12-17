@@ -104,10 +104,16 @@ report"); an existing report is refused before the transaction applies.
 `"limiter": true` (it also needs `loudness`) lets a true-peak limiter turn
 brief peaks down, up to 12 dB, so the mix reaches the target instead of the
 ceiling holding it back (`docs/QUESTIONS.md`, "Limiter on export").
+`"captions": {"burnIn": true, "file": "srt" | "vtt", "embed": true}` (each
+optional) burns the shown caption tracks into the picture in the sequence's
+caption style, writes a caption file per track beside the output, and/or
+embeds each track as a subtitle stream (`docs/QUESTIONS.md`, "Captions on
+scripted exports"); an unknown option or format is refused before the
+transaction applies, and so is a caption file that already exists.
 Python `export_request(sequence_id, output, preset, loudness=None,
-loudness_report=False, limiter=False)`, JavaScript and TypeScript
-`exportRequest({sequenceId, output, preset, loudness, loudnessReport,
-limiter})` build and check one. The TypeScript
+loudness_report=False, limiter=False, captions=None)`, JavaScript and
+TypeScript `exportRequest({sequenceId, output, preset, loudness,
+loudnessReport, limiter, captions})` build and check one. The TypeScript
 SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
 
 First-party recipes live in `recipes/`, each with a manifest, entry and short
