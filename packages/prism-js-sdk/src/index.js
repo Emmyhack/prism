@@ -680,6 +680,50 @@ export function titleStyleValue({ italic = false, allCaps = false, underline = f
   return style;
 }
 
+/** The built-in caption styles (docs/QUESTIONS.md, "Caption style scripting"). */
+export const CAPTION_STYLE_PRESETS = Object.freeze({
+  Standard: {},
+  Broadcast: { size: 0.045, bold: false, background: { red: 0, green: 0, blue: 0, alpha: 0.85 } },
+  Outline: { outline: { color: { red: 0, green: 0, blue: 0, alpha: 1 }, width: 0.12 }, background: null, shadow: { red: 0, green: 0, blue: 0, alpha: 0.6 } },
+  Social: { size: 0.08, allCaps: true, fill: { red: 1, green: 0.86, blue: 0.2, alpha: 1 }, outline: { color: { red: 0, green: 0, blue: 0, alpha: 1 }, width: 0.16 }, background: null, placement: "middle" },
+});
+
+/** A checked caption style. Settings left out take the Standard preset's
+ * value; `null` turns an outline, box (background) or shadow off. */
+export function captionStyleValue({
+  size = 0.05, bold = true, italic = false, allCaps = false,
+  fill = { red: 1, green: 1, blue: 1, alpha: 1 }, outline = null,
+  background = { red: 0, green: 0, blue: 0, alpha: 0.6 }, shadow = null,
+  alignment = "center", placement = "bottom", ...unknown
+} = {}) {
+  const extra = Object.keys(unknown);
+  if (extra.length > 0) throw new TypeError(`unknown caption style settings ${extra.join(", ")}`);
+  for (const [name, flag] of Object.entries({ bold, italic, allCaps })) {
+    if (typeof flag !== "boolean") throw new TypeError(`${name} must be a boolean`);
+  }
+  if (!["left", "center", "right"].includes(alignment)) throw new RangeError("caption alignment is left, center or right");
+  if (!["bottom", "middle", "top"].includes(placement)) throw new RangeError("caption placement is bottom, middle or top");
+  return {
+    size: checkedRange(size, 0.02, 0.12, "caption size"),
+    bold, italic, allCaps,
+    fill: normalizedColor(fill, "fill"),
+    outline: outline === null ? null : { color: normalizedColor(outline.color, "outline.color"), width: checkedRange(outline.width, 0.01, 0.3, "outline width") },
+    background: background === null ? null : normalizedColor(background, "background"),
+    shadow: shadow === null ? null : normalizedColor(shadow, "shadow"),
+    alignment, placement,
+  };
+}
+
+/** Sets a sequence's caption style; null gives it the standard look. */
+export function setCaptionStyle({ sequenceId, style = null }) {
+  return { type: "setCaptionStyle", sequenceId, style: style === null ? null : captionStyleValue(style) };
+}
+
+/** Gives a caption track its own style; null makes it use the sequence's. */
+export function setCaptionTrackStyle({ sequenceId, index, style = null }) {
+  return { type: "setCaptionTrackStyle", sequenceId, index, style: style === null ? null : captionStyleValue(style) };
+}
+
 export function setTitleStyle({ sequenceId, titleId, style }) {
   return { type: "setTitleStyle", sequenceId, titleId, style: titleStyleValue(style) };
 }

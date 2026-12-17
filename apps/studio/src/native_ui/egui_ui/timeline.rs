@@ -37,6 +37,12 @@ impl View {
 }
 
 impl Studio {
+    /// Where the first track starts below the lanes' top: under the ruler
+    /// and, once there are captions, the caption lane.
+    pub(super) fn tracks_top(&self) -> f32 {
+        RULER_H + self.caption_lane_height()
+    }
+
     pub(super) fn timeline_group(&self, ui: &mut Ui, rect: Rect) {
         // One tab per sequence; the open one is in front.
         let hint = format!("{} clips", self.ui.get_clip_count());
@@ -79,7 +85,7 @@ impl Studio {
         let area = Rect::from_min_max(body.min, pos2(body.right(), scroll.top()));
         let tracks: Vec<TrackItem> = self.ui.get_tracks().iter().collect();
         #[allow(clippy::cast_precision_loss)]
-        let content = (RULER_H + tracks.len() as f32 * ROW_H + 12.0)
+        let content = (self.tracks_top() + tracks.len() as f32 * ROW_H + 12.0)
             .max(160.0)
             .max(area.height());
         let mut scroller = ui.new_child(egui::UiBuilder::new().max_rect(area));
@@ -100,6 +106,22 @@ impl Studio {
                     offset: self.ui.get_timeline_offset(),
                 };
                 self.lanes(ui, lanes, view, &tracks);
+                let lane = self.caption_lane_height();
+                if lane > 0.0 {
+                    let top = content.top() + RULER_H;
+                    self.caption_lane_header(
+                        ui,
+                        Rect::from_min_size(pos2(header.left(), top), vec2(HEADER_W, lane - 1.0)),
+                    );
+                    self.caption_lane(
+                        ui,
+                        Rect::from_min_size(
+                            pos2(lanes.left(), top),
+                            vec2(lanes.width(), lane - 1.0),
+                        ),
+                        view,
+                    );
+                }
                 self.ruler(
                     ui,
                     Rect::from_min_size(lanes.min, vec2(lanes.width(), RULER_H)),
@@ -186,7 +208,7 @@ impl Studio {
         }
         for (index, track) in tracks.iter().enumerate() {
             #[allow(clippy::cast_precision_loss)]
-            let top = rect.top() + RULER_H + track.display_row as f32 * ROW_H;
+            let top = rect.top() + self.tracks_top() + track.display_row as f32 * ROW_H;
             let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), ROW_H - 1.0));
             self.probe.borrow_mut().track_header(index, row);
             self.track_header(ui, row, i32::try_from(index).unwrap_or(-1), track);
@@ -194,7 +216,7 @@ impl Studio {
         let videos = self.ui.get_video_track_count();
         if videos > 0 && usize::try_from(videos).unwrap_or(0) < tracks.len() {
             #[allow(clippy::cast_precision_loss)]
-            let y = rect.top() + RULER_H + videos as f32 * ROW_H - 3.0;
+            let y = rect.top() + self.tracks_top() + videos as f32 * ROW_H - 3.0;
             painter.rect_filled(
                 Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 4.0)),
                 0.0,

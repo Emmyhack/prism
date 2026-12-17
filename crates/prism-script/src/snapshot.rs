@@ -105,6 +105,8 @@ pub struct SequenceSnapshotDto {
     pub active_caption_track: usize,
     /// Position of the track shown with the active one, if any.
     pub caption_track_shown_with: Option<usize>,
+    /// The sequence's caption style, or null for the standard look.
+    pub caption_style: Option<super::CaptionStyleDto>,
 }
 
 /// One track. The flags mirror the project's own track state.
@@ -378,6 +380,7 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
         caption_tracks: super::caption_dtos::caption_track_dtos(project, sequence.id),
         active_caption_track: project.caption_track_names(sequence.id).1,
         caption_track_shown_with: project.caption_track_shown_with(sequence.id),
+        caption_style: project.caption_style(sequence.id).map(Into::into),
         links: project
             .clip_links()
             .filter(|link| link.sequence_id == sequence.id)

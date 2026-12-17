@@ -138,7 +138,7 @@ impl Studio {
             let row = Rect::from_min_size(
                 pos2(
                     lanes.left(),
-                    lanes.top() + RULER_H + track.display_row as f32 * ROW_H,
+                    lanes.top() + self.tracks_top() + track.display_row as f32 * ROW_H,
                 ),
                 vec2(lanes.width(), ROW_H - 1.0),
             );
@@ -161,14 +161,17 @@ impl Studio {
         let videos = self.ui.get_video_track_count();
         if videos > 0 && usize::try_from(videos).unwrap_or(0) < tracks.len() {
             #[allow(clippy::cast_precision_loss)]
-            let y = lanes.top() + RULER_H + videos as f32 * ROW_H - 3.0;
+            let y = lanes.top() + self.tracks_top() + videos as f32 * ROW_H - 3.0;
             painter.rect_filled(
                 Rect::from_min_size(pos2(lanes.left(), y), vec2(lanes.width(), 4.0)),
                 0.0,
                 theme::GUTTER,
             );
         }
-        let area = Rect::from_min_max(pos2(lanes.left(), lanes.top() + RULER_H), lanes.max);
+        let area = Rect::from_min_max(
+            pos2(lanes.left(), lanes.top() + self.tracks_top()),
+            lanes.max,
+        );
         self.probe.borrow_mut().lanes = Some((area, view));
         self.lane_background(ui, area, view);
         let clips = self.ui.get_timeline_clips();

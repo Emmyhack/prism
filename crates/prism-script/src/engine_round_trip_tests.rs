@@ -177,6 +177,66 @@ fn caption_tracks_run_through_the_engine(
     assert_eq!(main["captionTracks"].as_array().map(Vec::len), Some(1));
     assert_eq!(main["captions"], serde_json::json!([hola]));
     assert!(main["captionTrackShownWith"].is_null());
+    caption_styles_run_through_the_engine(project, sequence)
+}
+
+/// Caption styles: a partial sequence style takes Standard's other
+/// settings, a track gets its own, and unknown settings are refused.
+fn caption_styles_run_through_the_engine(
+    project: &mut Project,
+    sequence: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let request = |revision: u64,
+                   operations: serde_json::Value|
+     -> Result<TransactionRequest, serde_json::Error> {
+        serde_json::from_value(serde_json::json!({
+            "requestId": "styles", "apiVersion": API_VERSION,
+            "expectedRevision": revision, "label": "Styles", "dryRun": false,
+            "operations": operations
+        }))
+    };
+    let transaction = request(project.revision(), serde_json::json!([
+        {"type": "setCaptionStyle", "sequenceId": sequence,
+            "style": {"size": 0.06, "placement": "top", "background": null}},
+        {"type": "addCaptionTrack", "sequenceId": sequence, "name": "Second"},
+        {"type": "setCaptionTrackStyle", "sequenceId": sequence, "index": 1,
+            "style": {"italic": true, "outline": {"color": {"red": 0, "green": 0, "blue": 0, "alpha": 1}, "width": 0.1}}}
+    ]))?
+    .into_transaction()?;
+    CommandEngine::execute_transaction(project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&*project))?;
+    let main = &snapshot["sequences"][0];
+    let style = &main["captionStyle"];
+    assert_eq!(style["placement"], "top");
+    assert!(style["background"].is_null());
+    assert_eq!(style["bold"], true, "Standard's other settings");
+    assert!(main["captionTracks"][0]["style"].is_null());
+    assert_eq!(main["captionTracks"][1]["style"]["italic"], true);
+    assert!(
+        (main["captionTracks"][1]["style"]["outline"]["width"]
+            .as_f64()
+            .unwrap_or(0.0)
+            - 0.1)
+            .abs()
+            < 1e-6
+    );
+
+    assert!(
+        request(
+            project.revision(),
+            serde_json::json!([{"type": "setCaptionStyle", "sequenceId": sequence,
+            "style": {"font": "Arial"}}])
+        )
+        .is_err(),
+        "unknown style settings are refused"
+    );
+    let too_big = request(
+        project.revision(),
+        serde_json::json!([{"type": "setCaptionStyle",
+        "sequenceId": sequence, "style": {"size": 0.5}}]),
+    )?
+    .into_transaction()?;
+    assert!(CommandEngine::execute_transaction(project, too_big.label, too_big.commands).is_err());
     Ok(())
 }
 

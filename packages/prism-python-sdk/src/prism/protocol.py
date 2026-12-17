@@ -1361,6 +1361,88 @@ class SetCaptionTrackLanguage:
 
 
 @dataclass(frozen=True)
+class CaptionOutline:
+    """A caption outline: colour and width as a fraction of the text size (0.01 to 0.3)."""
+
+    color: RgbaColor
+    width: float
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"color": self.color.as_dict(), "width": _within(self.width, 0.01, 0.3, "outline width")}
+
+
+@dataclass(frozen=True)
+class CaptionStyle:
+    """How captions look (docs/QUESTIONS.md, "Caption style scripting"). The
+    defaults are the Standard preset: size is the text height as a fraction
+    of the picture (0.02 to 0.12); outline, background (a box) and shadow are
+    None for off; alignment is left, center or right; placement is bottom,
+    middle or top."""
+
+    size: float = 0.05
+    bold: bool = True
+    italic: bool = False
+    all_caps: bool = False
+    fill: RgbaColor = RgbaColor(1.0, 1.0, 1.0, 1.0)
+    outline: CaptionOutline | None = None
+    background: RgbaColor | None = RgbaColor(0.0, 0.0, 0.0, 0.6)
+    shadow: RgbaColor | None = None
+    alignment: str = "center"
+    placement: str = "bottom"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.alignment not in ("left", "center", "right"):
+            raise ValueError("caption alignment is left, center or right")
+        if self.placement not in ("bottom", "middle", "top"):
+            raise ValueError("caption placement is bottom, middle or top")
+        return {
+            "size": _within(self.size, 0.02, 0.12, "caption size"),
+            "bold": bool(self.bold), "italic": bool(self.italic), "allCaps": bool(self.all_caps),
+            "fill": self.fill.as_dict(),
+            "outline": None if self.outline is None else self.outline.as_dict(),
+            "background": None if self.background is None else self.background.as_dict(),
+            "shadow": None if self.shadow is None else self.shadow.as_dict(),
+            "alignment": self.alignment, "placement": self.placement,
+        }
+
+
+CAPTION_STYLE_PRESETS: dict[str, CaptionStyle] = {
+    "Standard": CaptionStyle(),
+    "Broadcast": CaptionStyle(size=0.045, bold=False, background=RgbaColor(0.0, 0.0, 0.0, 0.85)),
+    "Outline": CaptionStyle(outline=CaptionOutline(RgbaColor(0.0, 0.0, 0.0, 1.0), 0.12), background=None,
+                            shadow=RgbaColor(0.0, 0.0, 0.0, 0.6)),
+    "Social": CaptionStyle(size=0.08, all_caps=True, fill=RgbaColor(1.0, 0.86, 0.2, 1.0),
+                           outline=CaptionOutline(RgbaColor(0.0, 0.0, 0.0, 1.0), 0.16), background=None,
+                           placement="middle"),
+}
+
+
+@dataclass(frozen=True)
+class SetCaptionStyle:
+    """Sets a sequence's caption style; None gives it the standard look."""
+
+    sequence_id: str
+    style: CaptionStyle | None
+
+    def as_dict(self) -> dict[str, Any]:
+        style = None if self.style is None else self.style.as_dict()
+        return {"type": "setCaptionStyle", "sequenceId": self.sequence_id, "style": style}
+
+
+@dataclass(frozen=True)
+class SetCaptionTrackStyle:
+    """Gives a caption track its own style; None makes it use the sequence's."""
+
+    sequence_id: str
+    index: int
+    style: CaptionStyle | None
+
+    def as_dict(self) -> dict[str, Any]:
+        style = None if self.style is None else self.style.as_dict()
+        return {"type": "setCaptionTrackStyle", "sequenceId": self.sequence_id, "index": self.index, "style": style}
+
+
+@dataclass(frozen=True)
 class ReplaceTrackCaptions:
     """Replaces every caption of one caption track, active or not."""
 
