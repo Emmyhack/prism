@@ -105,7 +105,8 @@ export interface DeleteTrackOperation { readonly type: "deleteTrack"; readonly s
 export interface MoveClipToTrackOperation { readonly type: "moveClipToTrack"; readonly sequenceId: string; readonly clipId: string; readonly fromTrackId: string; readonly toTrackId: string; readonly timelineStart: RationalTime; }
 export interface SetClipSpeedOperation { readonly type: "setClipSpeed"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly speed: RationalTime; }
 /** One caption: `text` shown from `start` for `duration` (lines split by \n). */
-export interface CaptionValue { readonly id: string; readonly start: RationalTime; readonly duration: RationalTime; readonly text: string; }
+/** One caption. `style` gives it a look of its own; null or left out uses its track's (docs/QUESTIONS.md, "Caption styles for one caption"). */
+export interface CaptionValue { readonly id: string; readonly start: RationalTime; readonly duration: RationalTime; readonly text: string; readonly style?: CaptionStyle | null; }
 export type CaptionOperation =
   | { readonly type: "addCaption" | "updateCaption"; readonly sequenceId: string; readonly caption: CaptionValue }
   | { readonly type: "deleteCaption"; readonly sequenceId: string; readonly captionId: string }

@@ -154,6 +154,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::caption_tracks::SHOWN_TABLE)?;
     connection.execute_batch(super::caption_tracks::LANGUAGE_TABLE)?;
     connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
+    connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -600,6 +601,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Caption track styles: every track uses its sequence's style.
         connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
         connection.execute_batch("PRAGMA user_version = 54;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 54 {
+        // Captions' own styles: every caption uses its track's style.
+        connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 55;")?;
     }
     Ok(())
 }

@@ -128,6 +128,7 @@ fn place(
             duration: end.checked_sub(start)?,
             text,
             words: timed,
+            style: None,
         });
     }
     Ok(placed)
@@ -210,6 +211,7 @@ mod tests {
             duration: RationalTime::new(end.0, end.1)?.checked_sub(start)?,
             text: text.to_owned(),
             words: Vec::new(),
+            style: None,
         })
     }
 

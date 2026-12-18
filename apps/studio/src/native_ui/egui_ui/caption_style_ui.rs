@@ -6,6 +6,8 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::native_ui::captions_ui::StyleScope;
+use crate::native_ui::toolkit::Model as _;
 use egui::{Grid, Id, Slider, Ui};
 use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, RgbaColor, TitleAlignment};
 
@@ -97,7 +99,7 @@ impl Studio {
             .unwrap_or(saved);
         let mut reset = false;
         ui.set_min_width(300.0);
-        let own = self.caption_style_scope(ui);
+        let scope = self.caption_style_scope(ui);
         ui.horizontal(|ui| {
             for (name, preset) in CaptionStyle::PRESETS {
                 let button = Action::new(name)
@@ -128,18 +130,18 @@ impl Studio {
             });
         ui.separator();
         ui.horizontal(|ui| {
-            let hint = if own {
-                "Give this track the standard look"
-            } else {
-                "Clear this sequence's caption style"
+            let hint = match scope {
+                StyleScope::Caption => "Give this caption the standard look",
+                StyleScope::Track => "Give this track the standard look",
+                StyleScope::Sequence => "Clear this sequence's caption style",
             };
             if ui.button("Use Standard").on_hover_text(hint).clicked() {
                 reset = true;
             }
-            let note = if own {
-                "Saved with this track; Program and burn-in use it."
-            } else {
-                "Saved with the sequence; Program and burn-in use it."
+            let note = match scope {
+                StyleScope::Caption => "Saved with this caption; Program and burn-in use it.",
+                StyleScope::Track => "Saved with this track; Program and burn-in use it.",
+                StyleScope::Sequence => "Saved with the sequence; Program and burn-in use it.",
             };
             ui.label(
                 egui::RichText::new(note)
@@ -150,50 +152,62 @@ impl Studio {
         self.finish_caption_style(ui, saved, style, reset);
     }
 
-    /// Whether the style applies to all caption tracks or only the active
-    /// one; shown once the sequence has more than one track or the active
-    /// track has a style of its own. Returns whether it is the track's own.
-    fn caption_style_scope(&self, ui: &mut Ui) -> bool {
-        let Some((name, own)) = self.runtime.active_track_style() else {
-            return false;
+    /// Whether the style applies to all caption tracks, only the active
+    /// one or only the selected caption. The track choice shows once the
+    /// sequence has more than one track or the track has a style of its
+    /// own; the caption choice once a caption is selected. Returns which
+    /// style is edited.
+    fn caption_style_scope(&self, ui: &mut Ui) -> StyleScope {
+        let Some((name, _)) = self.runtime.active_track_style() else {
+            return StyleScope::Sequence;
         };
-        let own = own.is_some();
-        if self.ui.caption_tracks().0.len() < 2 && !own {
-            return false;
+        let scope = self.runtime.style_scope(&self.ui);
+        let track = self.ui.caption_tracks().0.len() > 1 || scope == StyleScope::Track;
+        let caption = usize::try_from(self.ui.get_selected_caption())
+            .is_ok_and(|index| index < self.ui.get_captions().row_count());
+        if !track && !caption {
+            return scope;
         }
-        let (all, only) = ui
+        let mut choices = vec![(StyleScope::Sequence, "All Tracks".to_owned())];
+        if track {
+            choices.push((StyleScope::Track, format!("{name} Only")));
+        }
+        if caption {
+            choices.push((StyleScope::Caption, "This Caption".to_owned()));
+        }
+        let responses = ui
             .horizontal(|ui| {
                 ui.label(
                     egui::RichText::new("Applies to")
                         .size(11.0)
                         .color(theme::TEXT_DIM),
                 );
-                (
-                    ui.selectable_label(!own, "All Tracks"),
-                    ui.selectable_label(own, format!("{name} Only")),
-                )
+                choices
+                    .iter()
+                    .map(|(choice, label)| (*choice, ui.selectable_label(scope == *choice, label)))
+                    .collect::<Vec<_>>()
             })
             .inner;
         ui.separator();
         #[cfg(test)]
         {
-            self.probe.borrow_mut().caption_style_scope = vec![all.rect, only.rect];
+            self.probe.borrow_mut().caption_style_scope = responses
+                .iter()
+                .map(|(_, response)| response.rect)
+                .collect();
         }
-        let change = if all.clicked() {
-            Some(false)
-        } else if only.clicked() {
-            Some(true)
-        } else {
-            None
-        };
-        if let Some(own) = change {
+        let change = responses
+            .iter()
+            .find(|(_, response)| response.clicked())
+            .map(|(choice, _)| *choice);
+        if let Some(choice) = change {
             ui.ctx()
                 .data_mut(|data| data.remove::<CaptionStyle>(draft_id()));
-            if let Err(error) = self.runtime.set_track_style_scope(&self.ui, own) {
+            if let Err(error) = self.runtime.set_style_scope(&self.ui, choice) {
                 self.ui.set_feedback(error.into());
             }
         }
-        own
+        scope
     }
 
     /// Saves the edited style once the pointer is up; keeps it as a draft

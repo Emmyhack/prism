@@ -171,6 +171,7 @@ mod tests {
             duration: RationalTime::from_integer(duration),
             text: "x".to_owned(),
             words: Vec::new(),
+            style: None,
         }
     }
 

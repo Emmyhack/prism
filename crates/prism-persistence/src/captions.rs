@@ -1,5 +1,6 @@
 //! Storage for captions (schema v19), one row per caption, and their
-//! recognised word timing (v49), one row per word.
+//! recognised word timing (v49), one row per word. A caption's own style
+//! is stored in `caption_own_style` (v55).
 
 use super::{PersistenceError, Project, Transaction, parse_uuid, read_time};
 use prism_core::{CaptionId, SequenceId};
@@ -61,6 +62,7 @@ pub(super) fn write_caption(
             caption.text,
         ],
     )?;
+    super::caption_styles::write_caption_style(transaction, caption.id, caption.style.as_ref())?;
     for (ordinal, word) in caption.words.iter().enumerate() {
         transaction.execute(
             "INSERT INTO caption_word(caption_id, ordinal, offset_value, offset_scale, duration_value, duration_scale, text)
@@ -114,13 +116,16 @@ pub(super) fn read_captions(
                 duration: read_time(duration, duration_scale, "caption.duration_scale")?,
                 text,
                 words: Vec::new(),
+                style: None,
             });
     }
     let mut words = read_words(connection)?;
+    let mut styles = super::caption_styles::read_caption_styles(connection)?;
     for list in captions.values_mut() {
         list.sort_by(|a, b| (a.start, a.id).cmp(&(b.start, b.id)));
         for caption in list {
             caption.words = words.remove(&caption.id).unwrap_or_default();
+            caption.style = styles.remove(&caption.id);
         }
     }
     Ok(captions)

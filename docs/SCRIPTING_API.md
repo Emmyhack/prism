@@ -187,7 +187,12 @@ text size)}, background, shadow, alignment ("left" | "center" | "right"),
 placement ("bottom" | "middle" | "top")}`; settings left out take the
 Standard preset's value, null turns an outline, box or shadow off, and
 unknown settings are refused. Snapshots add `captionStyle` per sequence and
-`style` per caption track. Python: `CaptionStyle`, `CaptionOutline`,
+`style` per caption track. A caption may carry its own `style` in
+`addCaption`, `updateCaption` and the caption lists (`docs/QUESTIONS.md`,
+"Caption styles for one caption"); null or left out uses its track's, so an
+`updateCaption` without it clears the caption's own style. Snapshots list
+each caption's `style` (null when it has none); the SDKs' caption values
+take an optional style. Python: `CaptionStyle`, `CaptionOutline`,
 `CAPTION_STYLE_PRESETS`, `SetCaptionStyle`, `SetCaptionTrackStyle`;
 JavaScript: `captionStyleValue`, `CAPTION_STYLE_PRESETS`, `setCaptionStyle`,
 `setCaptionTrackStyle`; TypeScript: `CaptionStyle`, `setCaptionStyle`,

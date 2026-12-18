@@ -83,6 +83,7 @@ fn project(media: &Path) -> TestResult<(Project, SequenceId)> {
             duration: RationalTime::from_integer(1),
             text: "Hello there".to_owned(),
             words: Vec::new(),
+            style: None,
         }],
     );
     project.validate()?;
@@ -212,6 +213,7 @@ fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
             duration: RationalTime::new(1, 2)?,
             text: "Hola".to_owned(),
             words: Vec::new(),
+            style: None,
         }],
     );
     project.set_caption_track_language(sequence_id, 1, Some("spa"))?;

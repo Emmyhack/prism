@@ -114,7 +114,7 @@ impl Studio {
             #[cfg(test)]
             self.probe.borrow_mut().caption_other_blocks.push(block);
             let id = ui.id().with(("caption-lane-other", track, index));
-            paint_block(&painter, block, Look::Other, caption.text.as_str());
+            paint_block(&painter, block, Look::Other, caption);
             let response = ui
                 .interact(block, id, Sense::click())
                 .on_hover_text(caption.text.as_str());
@@ -226,7 +226,7 @@ impl Studio {
             } else {
                 Look::Plain
             };
-            paint_block(&painter, shown, look, caption.text.as_str());
+            paint_block(&painter, shown, look, &caption);
             let last = self.ui.get_captions().row_count().saturating_sub(1);
             body.context_menu(|ui| self.caption_lane_menu(ui, index, last));
             if body.hovered() {
@@ -365,8 +365,15 @@ enum Look {
 }
 
 /// One caption's block: filled when selected, faded on another track's
-/// lane, with its text clipped inside.
-fn paint_block(painter: &egui::Painter, block: Rect, look: Look, text: &str) {
+/// lane, with its text clipped inside and a dot in the corner when the
+/// caption has a style of its own (`docs/QUESTIONS.md`, "Caption styles
+/// for one caption").
+fn paint_block(
+    painter: &egui::Painter,
+    block: Rect,
+    look: Look,
+    caption: &crate::native_ui::CaptionItem,
+) {
     let (fill, stroke, colour) = match look {
         Look::Chosen => (theme::ACCENT, theme::ACCENT_TEXT, theme::ON_ACCENT),
         Look::Plain => (theme::SELECTED, theme::ACCENT_TEXT, theme::TEXT),
@@ -378,11 +385,17 @@ fn paint_block(painter: &egui::Painter, block: Rect, look: Look, text: &str) {
     };
     painter.rect_filled(block, 3.0, fill);
     painter.rect_stroke(block, 3.0, Stroke::new(1.0, stroke), StrokeKind::Inside);
-    painter.with_clip_rect(block.shrink(3.0)).text(
+    let dot = caption.own_style && block.width() >= 12.0;
+    let right = if dot { 10.0 } else { 3.0 };
+    let text_clip = Rect::from_min_max(block.min + vec2(3.0, 3.0), block.max - vec2(right, 3.0));
+    painter.with_clip_rect(text_clip).text(
         block.left_center() + vec2(5.0, 0.0),
         Align2::LEFT_CENTER,
-        text,
+        caption.text.as_str(),
         theme::font(11.0),
         colour,
     );
+    if dot {
+        painter.circle_filled(block.right_top() + vec2(-5.0, 5.0), 2.5, colour);
+    }
 }

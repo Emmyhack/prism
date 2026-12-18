@@ -2,12 +2,12 @@
 //! caption track, kept per sequence beside its titles. Captions on one
 //! sequence never overlap, like clips on a track.
 
-use super::{Project, ProjectError, ProjectValidationError};
+use super::{CaptionStyle, Project, ProjectError, ProjectValidationError};
 use prism_core::{CaptionId, SequenceId};
 use prism_timeline::RationalTime;
 
 /// One caption: text shown from `start` for `duration`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Caption {
     /// Stable caption identifier.
     pub id: CaptionId,
@@ -20,6 +20,10 @@ pub struct Caption {
     /// When each word is spoken, from speech recognition; empty when the
     /// timing is not known (imported or typed captions).
     pub words: Vec<CaptionWord>,
+    /// The caption's own look, replacing its track's and the sequence's;
+    /// `None` uses theirs (`docs/QUESTIONS.md`, "Caption styles for one
+    /// caption").
+    pub style: Option<CaptionStyle>,
 }
 
 /// One recognised word of a caption, timed from the caption's start.
@@ -51,6 +55,7 @@ impl Caption {
             && !self.text.trim().is_empty()
             && self.end().is_ok()
             && self.words_are_valid()
+            && self.style.is_none_or(|style| style.is_valid())
     }
 
     /// The caption with `text`. A correction with the same number of words
@@ -230,6 +235,7 @@ mod tests {
             duration: RationalTime::from_integer(duration),
             text: text.to_owned(),
             words: Vec::new(),
+            style: None,
         }
     }
 

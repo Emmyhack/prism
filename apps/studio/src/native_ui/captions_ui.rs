@@ -11,6 +11,17 @@ use prism_project::{Caption, Project, read_srt};
 use prism_timeline::RationalTime;
 use std::io::Write as _;
 
+/// Which style the Captions panel's Style popup edits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StyleScope {
+    /// The sequence's style, used by every track without its own.
+    Sequence,
+    /// The active track's own style.
+    Track,
+    /// The selected caption's own style.
+    Caption,
+}
+
 /// How long a caption added at the playhead lasts, when there is room.
 const NEW_CAPTION: RationalTime = RationalTime::from_integer(2);
 
@@ -66,6 +77,7 @@ fn caption_rows(
             duration: super::timing_text(caption.duration),
             ratio: ratio(caption.start),
             width_ratio: ratio(caption.duration),
+            own_style: caption.style.is_some(),
         })
         .collect()
 }
@@ -93,10 +105,37 @@ impl NativeExportRuntime {
         ))
     }
 
+    /// Which style the Style popup edits: the selected caption's own, the
+    /// active track's own, or the sequence's.
+    pub(super) fn style_scope(&self, ui: &PrismStudio) -> StyleScope {
+        if matches!(
+            self.selected_caption(ui),
+            Ok(Caption { style: Some(_), .. })
+        ) {
+            StyleScope::Caption
+        } else if matches!(self.active_track_style(), Some((_, Some(_)))) {
+            StyleScope::Track
+        } else {
+            StyleScope::Sequence
+        }
+    }
+
+    /// How the edited captions look: the selected caption's own style when
+    /// it has one, else how the active track's captions look.
+    pub(super) fn caption_style(&self, ui: &PrismStudio) -> prism_project::CaptionStyle {
+        if let Ok(Caption {
+            style: Some(style), ..
+        }) = self.selected_caption(ui)
+        {
+            return style;
+        }
+        self.track_look(ui)
+    }
+
     /// How the active track's captions look: the track's own style, the
     /// sequence's, or the one older view preferences describe when neither
     /// has one.
-    pub(super) fn caption_style(&self, ui: &PrismStudio) -> prism_project::CaptionStyle {
+    fn track_look(&self, ui: &PrismStudio) -> prism_project::CaptionStyle {
         if let Some((_, Some(style))) = self.active_track_style() {
             return style;
         }
@@ -112,34 +151,48 @@ impl NativeExportRuntime {
     }
 
     /// Sets the caption style as one undoable step, then redraws Program so
-    /// the change shows at once. A track with its own style gets the change
-    /// (`None` gives it the standard look); otherwise the sequence's style
-    /// is set or cleared.
+    /// the change shows at once. A selected caption with its own style gets
+    /// the change, then a track with its own style (`None` gives either the
+    /// standard look); otherwise the sequence's style is set or cleared.
     pub(super) fn set_caption_style(
         &self,
         ui: &PrismStudio,
         style: Option<prism_project::CaptionStyle>,
     ) -> Result<(), String> {
         let sequence_id = self.sequence_id()?;
-        let command = if let Some((_, Some(own))) = self.active_track_style() {
-            let style = style.unwrap_or(prism_project::CaptionStyle::STANDARD);
-            if own == style {
-                return Ok(());
-            }
-            self.track_style_command(sequence_id, Some(style))?
-        } else {
-            if self
-                .project
-                .borrow()
-                .as_ref()
-                .and_then(|project| project.caption_style(sequence_id))
-                == style
-            {
-                return Ok(());
-            }
-            CaptionCommand::SetStyle { sequence_id, style }
-        };
+        let selected = self.selected_caption(ui).ok();
+        let command =
+            if let Some(caption) = selected.clone().filter(|caption| caption.style.is_some()) {
+                let style = Some(style.unwrap_or(prism_project::CaptionStyle::STANDARD));
+                if caption.style == style {
+                    return Ok(());
+                }
+                CaptionCommand::Update {
+                    sequence_id,
+                    caption: Caption { style, ..caption },
+                }
+            } else if let Some((_, Some(own))) = self.active_track_style() {
+                let style = style.unwrap_or(prism_project::CaptionStyle::STANDARD);
+                if own == style {
+                    return Ok(());
+                }
+                self.track_style_command(sequence_id, Some(style))?
+            } else {
+                if self
+                    .project
+                    .borrow()
+                    .as_ref()
+                    .and_then(|project| project.caption_style(sequence_id))
+                    == style
+                {
+                    return Ok(());
+                }
+                CaptionCommand::SetStyle { sequence_id, style }
+            };
         self.commit_commands(ui, vec![Command::Caption(command)], "Change caption style")?;
+        if let Some(caption) = selected {
+            self.restore_caption_selection(ui, sequence_id, caption.id);
+        }
         self.seek_time(ui, self.playhead.get());
         Ok(())
     }
@@ -162,34 +215,77 @@ impl NativeExportRuntime {
         })
     }
 
-    /// Gives the active track a style of its own, starting from how it
-    /// looks now, or makes it use the sequence's style again
-    /// (`docs/QUESTIONS.md`, "Caption track styles").
-    pub(super) fn set_track_style_scope(&self, ui: &PrismStudio, own: bool) -> Result<(), String> {
+    /// Changes which style the Style popup edits, as one undoable step:
+    /// the selected caption gets a style of its own starting from how it
+    /// looks now (`docs/QUESTIONS.md`, "Caption styles for one caption"),
+    /// or the active track does (`docs/QUESTIONS.md`, "Caption track
+    /// styles"); leaving either makes it use the next one out again.
+    pub(super) fn set_style_scope(
+        &self,
+        ui: &PrismStudio,
+        scope: StyleScope,
+    ) -> Result<(), String> {
         let sequence_id = self.sequence_id()?;
-        let has_own = matches!(self.active_track_style(), Some((_, Some(_))));
-        if own == has_own {
+        if scope == self.style_scope(ui) {
             return Ok(());
         }
-        let style = own.then(|| self.caption_style(ui));
-        let (label, feedback) = if own {
-            (
+        let selected = self.selected_caption(ui).ok();
+        let selected_id = selected.as_ref().map(|caption| caption.id);
+        let mut commands = Vec::new();
+        let mut track_changed = false;
+        if scope == StyleScope::Caption {
+            let caption = selected.ok_or("Select a caption first")?;
+            let style = Some(self.caption_style(ui));
+            commands.push(CaptionCommand::Update {
+                sequence_id,
+                caption: Caption { style, ..caption },
+            });
+        } else {
+            if let Some(caption) = selected.filter(|caption| caption.style.is_some()) {
+                commands.push(CaptionCommand::Update {
+                    sequence_id,
+                    caption: Caption {
+                        style: None,
+                        ..caption
+                    },
+                });
+            }
+            let track_own = matches!(self.active_track_style(), Some((_, Some(_))));
+            track_changed = (scope == StyleScope::Track) != track_own;
+            if track_changed {
+                let style = (scope == StyleScope::Track).then(|| self.track_look(ui));
+                commands.push(self.track_style_command(sequence_id, style)?);
+            }
+        }
+        let (label, feedback) = match (scope, track_changed) {
+            (StyleScope::Caption, _) => {
+                ("Style caption", "This caption now has a style of its own")
+            }
+            (StyleScope::Track, true) => (
                 "Style caption track",
                 "This caption track now has a style of its own",
-            )
-        } else {
-            (
+            ),
+            (StyleScope::Track, false) => (
+                "Use track caption style",
+                "This caption uses its track's style again",
+            ),
+            (StyleScope::Sequence, true) => (
                 "Use sequence caption style",
                 "This caption track uses the sequence's style again",
-            )
+            ),
+            (StyleScope::Sequence, false) => (
+                "Use sequence caption style",
+                "This caption uses the sequence's style again",
+            ),
         };
         self.commit_commands(
             ui,
-            vec![Command::Caption(
-                self.track_style_command(sequence_id, style)?,
-            )],
+            commands.into_iter().map(Command::Caption).collect(),
             label,
         )?;
+        if let Some(id) = selected_id {
+            self.restore_caption_selection(ui, sequence_id, id);
+        }
         ui.set_feedback(feedback.into());
         self.seek_time(ui, self.playhead.get());
         Ok(())
@@ -442,6 +538,7 @@ impl NativeExportRuntime {
                 duration,
                 text: "New caption".to_owned(),
                 words: Vec::new(),
+                style: None,
             },
         })
     }

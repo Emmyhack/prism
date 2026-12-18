@@ -3241,3 +3241,26 @@ Resolved 2026-12-18:
   that caption.
 - **No ruler strip.** The thin caption bars along the ruler's bottom edge
   are gone: the lanes directly below show the same captions.
+
+## Caption styles for one caption
+
+Resolved 2026-12-18:
+
+- **Where.** A caption can have a style of its own, replacing its
+  track's and the sequence's. In the Captions panel's Style popup, "Applies
+  to" offers This Caption once a caption is selected, beside All Tracks
+  and the track's own choice; choosing it starts from how the caption looks
+  now, and the popup then edits only that caption. All Tracks or the
+  track's choice makes it use the track's style again. Each change is one
+  undoable step, saved with the project.
+- **What it covers.** The whole style: size, weight, colour, outline, box,
+  shadow, alignment and placement. Words inside a caption cannot be styled
+  separately.
+- **Seen.** Program and burn-in draw the caption in its own style. On the
+  timeline, a caption with its own style has a dot in its block's corner.
+  With a second track shown, only captions placed the same way stack.
+- **Kept.** Splitting gives both parts the style; text-based cuts and
+  regrouping into single words keep it; merging keeps the first caption's.
+  Imported and transcribed captions have none.
+- **Scripts.** `addCaption`, `updateCaption` and the caption lists take an
+  optional `style`; snapshots list it per caption.

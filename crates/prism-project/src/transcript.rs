@@ -236,6 +236,7 @@ pub fn cut_captions(
                 duration: end.checked_sub(start).ok()?,
                 text,
                 words,
+                style: caption.style,
             };
             caption.is_valid().then_some(caption)
         })
@@ -323,6 +324,7 @@ pub fn regroup_captions(
                 .collect::<Vec<_>>()
                 .join(" "),
             words: timed,
+            style: caption.style,
         };
         if grouped.is_valid() {
             for word in words {
@@ -397,6 +399,7 @@ mod tests {
                     word(800, 400, "we"),
                     word(1300, 600, "start"),
                 ],
+                style: None,
             },
             Caption {
                 id: CaptionId::new(),
@@ -404,6 +407,7 @@ mod tests {
                 duration: ms(1000),
                 text: "Next part".to_owned(),
                 words: Vec::new(),
+                style: None,
             },
         ]
     }
