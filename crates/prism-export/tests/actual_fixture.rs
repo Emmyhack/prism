@@ -18,6 +18,18 @@ use prism_timeline::RationalTime;
 use std::{fs, path::PathBuf};
 use uuid::Uuid;
 
+/// Checks frame hashes against the known goldens. Encoders and scalers
+/// change their exact output between `FFmpeg` releases, so each golden is
+/// kept per release (`FFmpeg` 9.0.2, then 9.1); the export must match one
+/// of them completely. The export-versus-preview error limits after each
+/// check are the same for every release.
+fn assert_golden<const N: usize>(actual: &[String], goldens: &[[&str; N]]) {
+    assert!(
+        goldens.iter().any(|golden| actual == golden.as_slice()),
+        "{actual:?} matches no known golden: {goldens:?}"
+    );
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
 fn exports_validated_source_range_and_decodes_result() -> Result<(), Box<dyn std::error::Error>> {
@@ -489,23 +501,46 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
         stereo.extend([sample, sample]);
     }
     let loudness = measure_integrated_loudness(&stereo, 48_000)?;
-    assert_eq!(
-        hashes,
-        [
-            "1f074eedf2368d896e5fd91ca01323e41aaa885b1aa0f49cad59d3cd613c0caa",
-            "b0c544047ee931f6b0d1ee20960d5954aee158bd2417903c47a619dae872bf36",
-            "ff20fb4bc1aef07a15f8dd4d4fc6f5c4f5680396f1a2ce970b613bb479e30b2d",
-            "1c339bf57c4e7f2f34ba5b607922d98a4edc131274f26ce6c1535f64f60d01c2",
-            "e6124509df1f35e8cc19c12c691f8cc83dadb92364d236cb2b67506713c9b56a",
-        ]
+    assert_golden(
+        &hashes,
+        &[
+            [
+                "1f074eedf2368d896e5fd91ca01323e41aaa885b1aa0f49cad59d3cd613c0caa",
+                "b0c544047ee931f6b0d1ee20960d5954aee158bd2417903c47a619dae872bf36",
+                "ff20fb4bc1aef07a15f8dd4d4fc6f5c4f5680396f1a2ce970b613bb479e30b2d",
+                "1c339bf57c4e7f2f34ba5b607922d98a4edc131274f26ce6c1535f64f60d01c2",
+                "e6124509df1f35e8cc19c12c691f8cc83dadb92364d236cb2b67506713c9b56a",
+            ],
+            [
+                "14ae411a0189834cac00a7b1131f2b93d6038539101e7af3098057082bdc0c75",
+                "8424ece87166a02a7ffcc3640510318734422624cd05a4fd95b349d790bc1c1f",
+                "af011dd62188b9fea726fdd765ecdc7391758fd25fbbeb415d0485d0a746c3c9",
+                "de8fbcb1e8043e1b0efea17c6bc2cdbc799330a57dc0906e5e9b16e331ba8236",
+                "7f38c869ae0e5f8752622822bc9dd0ea9c2677eaff4559fbe56b36b4e9cc4d52",
+            ],
+        ],
     );
     // Task 8: audio is rendered by the shared mix renderer, which maps the
     // mono fixture to both channels at full level. The previous FFmpeg graph
     // used FFmpeg's mono-to-stereo upmix, 3 dB lower, so these gates moved
     // from peak 0.184210 / -15.039 LUFS by about +3 dB (+2.998 LU measured;
     // 20 log10(sqrt 2) = 3.010).
-    assert!((analysis.peak - 0.264_041).abs() <= 0.000_010);
-    assert!((loudness.lufs - -12.041).abs() <= 0.010);
+    // The decoded AAC peak and loudness also differ by FFmpeg release
+    // (9.0.2, then 9.1).
+    assert!(
+        [0.264_041, 0.261_215]
+            .iter()
+            .any(|peak| (analysis.peak - peak).abs() <= 0.000_010),
+        "peak {}",
+        analysis.peak
+    );
+    assert!(
+        [-12.041, -12.028]
+            .iter()
+            .any(|lufs| (loudness.lufs - lufs).abs() <= 0.010),
+        "loudness {} LUFS",
+        loudness.lufs
+    );
     fs::remove_file(&output)?;
     fs::remove_dir(&test_directory)?;
     Ok(())
@@ -614,9 +649,12 @@ fn exports_command_applied_keyframed_transform_with_golden_frame()
     let decoder = FfmpegReferenceDecoder::new(ffmpeg);
     let sample_time = RationalTime::new(7, 30)?;
     let frame = decoder.decode_video_frame_rgba(&output, 0, sample_time, 320, 180)?;
-    assert_eq!(
-        frame.sha256(),
-        "fc125d20abf4f0edcbbcaa61207ab782778c87dfd5f79da36d631d1e51a9bf12"
+    assert_golden(
+        &[frame.sha256()],
+        &[
+            ["fc125d20abf4f0edcbbcaa61207ab782778c87dfd5f79da36d631d1e51a9bf12"],
+            ["4ba8dec64ea48fdd011ba828bccb8b9f4379aff93b969d8aa894f00483e0a24d"],
+        ],
     );
     let mut preview_graph = "[0:v:0]setpts=PTS-STARTPTS[program_raw];".to_owned();
     preview_graph.push_str(&prism_render::ffmpeg_composited_clip_transform_filter(
@@ -643,9 +681,12 @@ fn exports_command_applied_keyframed_transform_with_golden_frame()
             cancelled: &cancelled,
         },
     )?;
-    assert_eq!(
-        preview.sha256(),
-        "6b56d6381cab737209cced82928cae5040f094e2c4e0403bf0f929d2ab9fbb8b"
+    assert_golden(
+        &[preview.sha256()],
+        &[
+            ["6b56d6381cab737209cced82928cae5040f094e2c4e0403bf0f929d2ab9fbb8b"],
+            ["eb08f759ca24a28bc1d1214fd6b9eef275c6d81ed133572d6e29a88b5a74ca48"],
+        ],
     );
     let absolute_error: u64 = frame
         .rgba
@@ -770,9 +811,12 @@ fn exports_command_applied_title_with_preview_equivalence() -> Result<(), Box<dy
     let exported = decoder.decode_video_frame_rgba(&output, 0, timeline_time, 320, 180)?;
     // Every line's background is drawn before any text, so the second
     // line's box no longer dims the bottom of the first line's letters.
-    assert_eq!(
-        exported.sha256(),
-        "467569f11157afbdc779cd9c6b4a12dcfbf716c3625b03774b0ec8bb2425da0d"
+    assert_golden(
+        &[exported.sha256()],
+        &[
+            ["467569f11157afbdc779cd9c6b4a12dcfbf716c3625b03774b0ec8bb2425da0d"],
+            ["6fd2c2d45fa91f9bb40265a2907df2fb89862fc07cc45d2f3e53140755394233"],
+        ],
     );
 
     let source_time = RationalTime::new(7, 20)?;
