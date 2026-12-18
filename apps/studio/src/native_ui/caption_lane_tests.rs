@@ -93,5 +93,53 @@ pub(super) fn exercise(
     assert!(trimmed[last].1 > before[last].1, "{}", ui.get_feedback());
     ui.invoke_command_invoked("edit.undo".into());
     assert_eq!(timings(runtime), before);
+    snap_and_split(ui, runtime, window, &before)
+}
+
+/// A move ending a few points from the playhead lands exactly on it, and
+/// the lane's menu splits a caption at the playhead.
+fn snap_and_split(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+    before: &[(RationalTime, RationalTime)],
+) -> TestResult {
+    let (start, duration) = before[0];
+    // Off the frame grid, so only snapping can land there.
+    let playhead = start.checked_add(RationalTime::new(1, 7)?)?;
+    runtime.seek_time(ui, playhead);
+    draw(window, "CAPTION_LANE_PLAYHEAD");
+    let shape = block(window, 0)?;
+    #[allow(clippy::cast_possible_truncation)]
+    let per_second = shape.width() / duration.as_seconds_f64() as f32;
+    let reach = per_second / 7.0 - 3.0;
+    let from = shape.center();
+    drag(
+        window,
+        from,
+        pos2(from.x + reach, from.y),
+        "CAPTION_LANE_SNAP",
+    )?;
+    assert!(ui.get_snap_enabled());
+    assert_eq!(timings(runtime)[0].0, playhead, "{}", ui.get_feedback());
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(timings(runtime), before);
+
+    draw(window, "CAPTION_LANE_UNSNAPPED");
+    window.right_click(block(window, 0)?.center())?;
+    draw(window, "CAPTION_LANE_MENU");
+    let split = window
+        .probe()
+        .caption_lane_menu
+        .first()
+        .copied()
+        .ok_or("missing lane menu")?;
+    window.click(split.center())?;
+    draw(window, "CAPTION_LANE_SPLIT");
+    let parts = timings(runtime);
+    assert_eq!(parts.len(), before.len() + 1, "{}", ui.get_feedback());
+    assert_eq!(parts[1].0, playhead);
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(timings(runtime), before);
     Ok(())
 }

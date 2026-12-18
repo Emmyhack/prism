@@ -1,7 +1,8 @@
 //! The caption lane (`docs/QUESTIONS.md`, "Caption lane"): the active caption
 //! track drawn between the ruler and the tracks once it has captions. Click
 //! a caption to select it, drag it to move it, or drag an edge to change
-//! where it starts or ends; each change is one undoable step.
+//! where it starts or ends; each change is one undoable step. Right-click
+//! for Split at Playhead, Merge with Next and Delete.
 
 use super::timeline::View;
 use super::{Studio, theme};
@@ -136,8 +137,9 @@ impl Studio {
                         Grab::Out => caption.ratio + caption.width_ratio + dx * per_point,
                     };
                     self.ui.set_focused_panel("timeline".into());
+                    let lane_px = view.width * view.zoom;
                     self.ui.invoke_command_invoked(
-                        format!("{} {index} {ratio}", grab.command()).into(),
+                        format!("{} {index} {ratio} {lane_px}", grab.command()).into(),
                     );
                 }
             } else if body.clicked() {
@@ -145,9 +147,42 @@ impl Studio {
                 self.select_caption_row(index, &caption);
             }
             paint_block(&painter, shown, index == selected, caption.text.as_str());
+            let last = self.ui.get_captions().row_count().saturating_sub(1);
+            body.context_menu(|ui| self.caption_lane_menu(ui, index, last));
             if body.hovered() {
                 body.on_hover_text(caption.text.as_str());
             }
+        }
+    }
+}
+
+impl Studio {
+    /// A lane caption's right-click menu; acting on it selects it first.
+    fn caption_lane_menu(&self, ui: &mut Ui, index: i32, last: usize) {
+        let has_next = usize::try_from(index).is_ok_and(|index| index < last);
+        let split = ui.button("Split at Playhead");
+        let merge = ui.add_enabled(has_next, egui::Button::new("Merge with Next"));
+        let delete = ui.button("Delete");
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_lane_menu = vec![split.rect, merge.rect, delete.rect];
+        }
+        let action = if split.clicked() {
+            Some(self.runtime.split_caption_at_playhead(&self.ui, index))
+        } else if merge.clicked() {
+            Some(self.runtime.merge_caption_with_next(&self.ui, index))
+        } else if delete.clicked() {
+            self.ui.set_selected_caption(index);
+            self.ui.invoke_command_invoked("caption.delete".into());
+            Some(Ok(()))
+        } else {
+            None
+        };
+        if let Some(result) = action {
+            if let Err(error) = result {
+                self.ui.set_feedback(error.into());
+            }
+            ui.close();
         }
     }
 }

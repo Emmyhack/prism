@@ -132,6 +132,10 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The caption lane's blocks, one per caption of the active track.
     #[cfg(test)]
     pub(in crate::native_ui) caption_lane_blocks: Vec<Rect>,
+    /// A lane caption's open menu: Split at Playhead, Merge with Next,
+    /// Delete.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_lane_menu: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]
