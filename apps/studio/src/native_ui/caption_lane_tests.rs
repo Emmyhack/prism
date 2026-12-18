@@ -141,5 +141,48 @@ fn snap_and_split(
     assert_eq!(parts[1].0, playhead);
     ui.invoke_command_invoked("edit.undo".into());
     assert_eq!(timings(runtime), before);
+    edit_text(ui, runtime, window)
+}
+
+fn first_text(runtime: &NativeExportRuntime) -> Option<String> {
+    let project = runtime.project.borrow();
+    let project = project.as_ref()?;
+    let id = *project.sequences.keys().next()?;
+    Some(project.captions(id).first()?.text.clone())
+}
+
+/// Double-clicking a caption edits its text in place: Enter saves (lines
+/// typed as `one / two`), Escape cancels.
+fn edit_text(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    let original = first_text(runtime).ok_or("no caption")?;
+    let depth = runtime.undo.borrow().len();
+    window.double_click(block(window, 0)?.center())?;
+    draw(window, "CAPTION_LANE_EDIT");
+    assert!(
+        window.probe().caption_lane_editor.is_some(),
+        "the field opens"
+    );
+    window.key(egui::Key::A, egui::Modifiers::COMMAND)?;
+    window.type_text("Lane edit / Second")?;
+    window.key(egui::Key::Enter, egui::Modifiers::NONE)?;
+    draw(window, "CAPTION_LANE_EDITED");
+    assert_eq!(
+        first_text(runtime).as_deref(),
+        Some("Lane edit\nSecond"),
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(first_text(runtime), Some(original.clone()));
+
+    draw(window, "CAPTION_LANE_EDIT_AGAIN");
+    window.double_click(block(window, 0)?.center())?;
+    draw(window, "CAPTION_LANE_EDIT_OPEN");
+    window.type_text(" discarded")?;
+    window.key(egui::Key::Escape, egui::Modifiers::NONE)?;
+    draw(window, "CAPTION_LANE_EDIT_CANCELLED");
+    assert_eq!(first_text(runtime), Some(original));
+    assert_eq!(runtime.undo.borrow().len(), depth);
     Ok(())
 }

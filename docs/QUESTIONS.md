@@ -3193,9 +3193,9 @@ Resolved 2026-12-17:
   through the same caption update the Captions panel uses.
 - **One track.** The lane shows the active track; choose another in the
   Captions panel's track menu.
-- **Not yet.** Several caption tracks as separate lanes and editing text
-  in the lane. The lane's menu and snapping came later; see "Caption lane
-  menu and snapping".
+- **Not yet.** Several caption tracks as separate lanes. The lane's menu
+  and snapping came later (see "Caption lane menu and snapping"), and so
+  did editing text in place (see "Caption text on the lane").
 
 ## Caption lane menu and snapping
 
@@ -3210,3 +3210,16 @@ Resolved 2026-12-18:
 - **Menu.** Right-clicking a caption on the lane offers Split at Playhead,
   Merge with Next and Delete, the same actions as the Captions panel's
   rows, each one undoable step.
+
+## Caption text on the lane
+
+Resolved 2026-12-18:
+
+- **Double-click to edit.** Double-clicking a caption on the timeline's
+  caption lane selects it and opens a text field over it. Enter, or
+  clicking elsewhere, saves; Escape cancels. A caption's lines show as
+  `one / two` in the field and are saved as separate lines.
+- **Same edit as the panel.** Saving runs the Captions panel's Apply on
+  the selected caption, so it is one undoable step, an empty text is not
+  saved, and a correction with the same number of words keeps their
+  recognised timing.

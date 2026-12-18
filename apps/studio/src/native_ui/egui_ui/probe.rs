@@ -136,6 +136,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// Delete.
     #[cfg(test)]
     pub(in crate::native_ui) caption_lane_menu: Vec<Rect>,
+    /// The lane's text field while a caption is edited in place.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_lane_editor: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_rows: Vec<Rect>,
     #[cfg(test)]
