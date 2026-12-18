@@ -107,6 +107,17 @@ impl TestWindow {
         self.click_with(pos, PointerButton::Primary, Modifiers::NONE)
     }
 
+    /// Two quick left clicks at `pos`.
+    pub(in crate::native_ui) fn double_click(&self, pos: Pos2) -> TestResult {
+        let press = |pressed| Self::button(pos, PointerButton::Primary, pressed, Modifiers::NONE);
+        self.frame(vec![Event::PointerMoved(pos)])?;
+        for pressed in [true, false, true, false] {
+            self.frame(vec![press(pressed)])?;
+        }
+        self.frame(Vec::new())?;
+        Ok(())
+    }
+
     pub(in crate::native_ui) fn right_click(&self, pos: Pos2) -> TestResult {
         self.click_with(pos, PointerButton::Secondary, Modifiers::NONE)
     }

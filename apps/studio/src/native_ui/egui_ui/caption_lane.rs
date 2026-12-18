@@ -1,8 +1,12 @@
-//! The caption lane (`docs/QUESTIONS.md`, "Caption lane"): the active caption
-//! track drawn between the ruler and the tracks once it has captions. Click
+//! The caption lanes (`docs/QUESTIONS.md`, "Caption lane"): the active caption
+//! track drawn between the ruler and the tracks once it has captions, with
+//! a lane for each other track that has captions (`docs/QUESTIONS.md`,
+//! "Caption lanes for every track"). Clicking a caption on another track's
+//! lane makes that track active. On the active lane, click
 //! a caption to select it, drag it to move it, or drag an edge to change
 //! where it starts or ends; each change is one undoable step. Right-click
-//! for Split at Playhead, Merge with Next and Delete.
+//! for Split at Playhead, Merge with Next and Delete; double-click to edit
+//! the text in place (`docs/QUESTIONS.md`, "Caption text on the lane").
 
 use super::timeline::View;
 use super::{Studio, theme};
@@ -33,31 +37,101 @@ impl Grab {
 }
 
 impl Studio {
-    /// The lane's height: none until the active track has captions.
+    /// The lanes' height together: none until a track has captions, then
+    /// one lane for the active track and one for each other track with
+    /// captions.
     pub(super) fn caption_lane_height(&self) -> f32 {
-        if self.ui.get_captions().row_count() > 0 {
-            CAPTION_LANE_H
-        } else {
-            0.0
+        let others = self.ui.caption_lanes().len();
+        if others == 0 && self.ui.get_captions().row_count() == 0 {
+            return 0.0;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let lanes = (others + 1) as f32;
+        CAPTION_LANE_H * lanes
+    }
+
+    /// Every caption lane in track order from `top`: each label in the
+    /// header column at `header_left`, each lane across `lanes`.
+    pub(super) fn caption_lanes(
+        &self,
+        ui: &mut Ui,
+        header_left: f32,
+        lanes: Rect,
+        top: f32,
+        view: View,
+    ) {
+        let (names, active) = self.ui.caption_tracks();
+        let mut rows: Vec<(usize, Option<Vec<crate::native_ui::CaptionItem>>)> = self
+            .ui
+            .caption_lanes()
+            .into_iter()
+            .map(|(track, captions)| (track, Some(captions)))
+            .collect();
+        rows.push((active, None));
+        rows.sort_by_key(|(track, _)| *track);
+        #[cfg(test)]
+        {
+            let mut probe = self.probe.borrow_mut();
+            probe.caption_other_blocks.clear();
+            probe.caption_lanes.clear();
+        }
+        let mut y = top;
+        for (track, captions) in rows {
+            let name = names.get(track).map_or("Captions", String::as_str);
+            let header = Rect::from_min_size(
+                pos2(header_left, y),
+                vec2(super::timeline::HEADER_W, CAPTION_LANE_H - 1.0),
+            );
+            let lane = Rect::from_min_size(
+                pos2(lanes.left(), y),
+                vec2(lanes.width(), CAPTION_LANE_H - 1.0),
+            );
+            #[cfg(test)]
+            self.probe.borrow_mut().caption_lanes.push(lane);
+            lane_header(ui, header, name, captions.is_none());
+            match captions {
+                None => self.caption_lane(ui, lane, view),
+                Some(captions) => self.other_caption_lane(ui, lane, view, track, &captions),
+            }
+            y += CAPTION_LANE_H;
         }
     }
 
-    /// The lane's label in the track header column.
-    pub(super) fn caption_lane_header(&self, ui: &Ui, rect: Rect) {
-        let (names, active) = self.ui.caption_tracks();
-        let painter = ui.painter();
+    /// Another track's lane: its captions faded; clicking one makes the
+    /// track active and selects that caption.
+    fn other_caption_lane(
+        &self,
+        ui: &mut Ui,
+        rect: Rect,
+        view: View,
+        track: usize,
+        captions: &[crate::native_ui::CaptionItem],
+    ) {
+        let painter = ui.painter().with_clip_rect(rect);
         painter.rect_filled(rect, 0.0, theme::SUNKEN);
-        painter.text(
-            rect.left_center() + vec2(8.0, 0.0),
-            Align2::LEFT_CENTER,
-            names.get(active).map_or("Captions", String::as_str),
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
+        for (index, caption) in captions.iter().enumerate() {
+            let block = block_rect(rect, view, caption);
+            #[cfg(test)]
+            self.probe.borrow_mut().caption_other_blocks.push(block);
+            let id = ui.id().with(("caption-lane-other", track, index));
+            paint_block(&painter, block, Look::Other, caption.text.as_str());
+            let response = ui
+                .interact(block, id, Sense::click())
+                .on_hover_text(caption.text.as_str());
+            if response.clicked() {
+                self.ui.set_focused_panel("timeline".into());
+                self.ui
+                    .invoke_command_invoked(format!("caption.track_select_{track}").into());
+                let row = self.ui.get_captions().row_data(index);
+                if let (Ok(index), Some(row)) = (i32::try_from(index), row) {
+                    self.select_caption_row(index, &row);
+                }
+            }
+        }
     }
 
     /// The captions as blocks across the lane.
-    pub(super) fn caption_lane(&self, ui: &mut Ui, rect: Rect, view: View) {
+    fn caption_lane(&self, ui: &mut Ui, rect: Rect, view: View) {
         let painter = ui.painter().with_clip_rect(rect);
         painter.rect_filled(rect, 0.0, theme::SUNKEN);
         let selected = self.ui.get_selected_caption();
@@ -66,12 +140,8 @@ impl Studio {
         let per_point = 1.0 / (view.width * view.zoom).max(1.0);
         for (index, caption) in self.ui.get_captions().iter().enumerate() {
             let index = i32::try_from(index).unwrap_or(-1);
-            let left = view.x(caption.ratio);
-            let width = (caption.width_ratio * view.zoom * view.width).max(4.0);
-            let block = Rect::from_min_size(
-                pos2(left, rect.top() + 3.0),
-                vec2(width, rect.height() - 6.0),
-            );
+            let block = block_rect(rect, view, &caption);
+            let width = block.width();
             #[cfg(test)]
             self.probe.borrow_mut().caption_lane_blocks.push(block);
             let id = ui.id().with(("caption-lane", index));
@@ -146,7 +216,17 @@ impl Studio {
                 self.ui.set_focused_panel("timeline".into());
                 self.select_caption_row(index, &caption);
             }
-            paint_block(&painter, shown, index == selected, caption.text.as_str());
+            // A click to select just before counts toward a triple click.
+            let open = body.double_clicked() || body.triple_clicked();
+            if self.caption_lane_editor(ui, block, index, &caption, open) {
+                continue;
+            }
+            let look = if index == selected {
+                Look::Chosen
+            } else {
+                Look::Plain
+            };
+            paint_block(&painter, shown, look, caption.text.as_str());
             let last = self.ui.get_captions().row_count().saturating_sub(1);
             body.context_menu(|ui| self.caption_lane_menu(ui, index, last));
             if body.hovered() {
@@ -156,7 +236,70 @@ impl Studio {
     }
 }
 
+/// Where the lane keeps the caption being edited and its draft text.
+fn editor_id() -> egui::Id {
+    egui::Id::new("caption-lane-editor")
+}
+
 impl Studio {
+    /// The text field over caption `index` while it is edited: Enter or a
+    /// click elsewhere saves through the Captions panel's Apply, Escape
+    /// cancels. Lines show as `one / two`. Returns whether it is shown.
+    fn caption_lane_editor(
+        &self,
+        ui: &mut Ui,
+        block: Rect,
+        index: i32,
+        caption: &crate::native_ui::CaptionItem,
+        open: bool,
+    ) -> bool {
+        if open {
+            self.select_caption_row(index, caption);
+            let draft = caption.editor_text.replace('\n', " / ");
+            ui.data_mut(|data| data.insert_temp(editor_id(), (index, draft)));
+        }
+        let Some((editing, mut draft)) =
+            ui.data(|data| data.get_temp::<(i32, String)>(editor_id()))
+        else {
+            return false;
+        };
+        if editing != index {
+            return false;
+        }
+        let area = Rect::from_min_size(block.min, vec2(block.width().max(200.0), block.height()));
+        let field = ui.put(
+            area,
+            // A fixed ID keeps the focus from frame to frame.
+            egui::TextEdit::singleline(&mut draft)
+                .id(editor_id().with(index))
+                .font(theme::font(11.0))
+                .margin(vec2(4.0, 1.0)),
+        );
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_lane_editor = Some(field.rect);
+        }
+        if !field.has_focus() && !field.lost_focus() {
+            field.request_focus();
+        }
+        let cancelled = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        if field.lost_focus() || cancelled {
+            ui.data_mut(|data| data.remove::<(i32, String)>(editor_id()));
+            let text = draft
+                .split(" / ")
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !cancelled && !text.trim().is_empty() {
+                self.ui.set_caption_text(text.into());
+                self.ui.invoke_command_invoked("caption.apply".into());
+            }
+        } else {
+            ui.data_mut(|data| data.insert_temp(editor_id(), (index, draft)));
+        }
+        true
+    }
+
     /// A lane caption's right-click menu; acting on it selects it first.
     fn caption_lane_menu(&self, ui: &mut Ui, index: i32, last: usize) {
         let has_next = usize::try_from(index).is_ok_and(|index| index < last);
@@ -187,25 +330,54 @@ impl Studio {
     }
 }
 
-/// One caption's block: filled when selected, with its text clipped inside.
-fn paint_block(painter: &egui::Painter, block: Rect, chosen: bool, text: &str) {
-    let fill = if chosen {
-        theme::ACCENT
-    } else {
-        theme::SELECTED
+/// A lane's label in the track header column; the active track's is
+/// brighter.
+fn lane_header(ui: &Ui, rect: Rect, name: &str, active: bool) {
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, theme::SUNKEN);
+    painter.text(
+        rect.left_center() + vec2(8.0, 0.0),
+        Align2::LEFT_CENTER,
+        name,
+        theme::font(11.0),
+        if active { theme::TEXT } else { theme::TEXT_DIM },
+    );
+}
+
+/// Where a caption's block sits on a lane.
+fn block_rect(lane: Rect, view: View, caption: &crate::native_ui::CaptionItem) -> Rect {
+    let width = (caption.width_ratio * view.zoom * view.width).max(4.0);
+    Rect::from_min_size(
+        pos2(view.x(caption.ratio), lane.top() + 3.0),
+        vec2(width, lane.height() - 6.0),
+    )
+}
+
+/// How a caption's block is drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// The active track's selected caption.
+    Chosen,
+    /// Another caption of the active track.
+    Plain,
+    /// A caption of another track.
+    Other,
+}
+
+/// One caption's block: filled when selected, faded on another track's
+/// lane, with its text clipped inside.
+fn paint_block(painter: &egui::Painter, block: Rect, look: Look, text: &str) {
+    let (fill, stroke, colour) = match look {
+        Look::Chosen => (theme::ACCENT, theme::ACCENT_TEXT, theme::ON_ACCENT),
+        Look::Plain => (theme::SELECTED, theme::ACCENT_TEXT, theme::TEXT),
+        Look::Other => (
+            theme::SELECTED.gamma_multiply(0.5),
+            theme::ACCENT_TEXT.gamma_multiply(0.4),
+            theme::TEXT_DIM,
+        ),
     };
     painter.rect_filled(block, 3.0, fill);
-    painter.rect_stroke(
-        block,
-        3.0,
-        Stroke::new(1.0, theme::ACCENT_TEXT),
-        StrokeKind::Inside,
-    );
-    let colour = if chosen {
-        theme::ON_ACCENT
-    } else {
-        theme::TEXT
-    };
+    painter.rect_stroke(block, 3.0, Stroke::new(1.0, stroke), StrokeKind::Inside);
     painter.with_clip_rect(block.shrink(3.0)).text(
         block.left_center() + vec2(5.0, 0.0),
         Align2::LEFT_CENTER,
