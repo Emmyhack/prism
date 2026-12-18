@@ -1233,17 +1233,23 @@ class SetClipSource:
 
 @dataclass(frozen=True)
 class CaptionValue:
-    """One caption: `text` shown from `start` for `duration` (lines split by \\n)."""
+    """One caption: `text` shown from `start` for `duration` (lines split by \\n).
+    `style` gives it a look of its own; None uses its track's
+    (docs/QUESTIONS.md, "Caption styles for one caption")."""
 
     id: str
     start: RationalTime
     duration: RationalTime
     text: str
+    style: CaptionStyle | None = None
 
     def as_dict(self) -> dict[str, Any]:
         if not self.text.strip():
             raise ValueError("caption text must not be empty")
-        return {"id": self.id, "start": self.start.as_dict(), "duration": self.duration.as_dict(), "text": self.text}
+        value = {"id": self.id, "start": self.start.as_dict(), "duration": self.duration.as_dict(), "text": self.text}
+        if self.style is not None:
+            value["style"] = self.style.as_dict()
+        return value
 
 
 @dataclass(frozen=True)

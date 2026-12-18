@@ -220,5 +220,73 @@ fn other_lanes(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWin
         ui.invoke_command_invoked("edit.undo".into());
     }
     assert_eq!(ui.caption_tracks().0, ["Captions"]);
+    own_style(ui, runtime, window)
+}
+
+/// The selected caption's own style and the sequence's.
+fn styles(
+    runtime: &NativeExportRuntime,
+) -> Option<(
+    Vec<Option<prism_project::CaptionStyle>>,
+    Option<prism_project::CaptionStyle>,
+)> {
+    let project = runtime.project.borrow();
+    let project = project.as_ref()?;
+    let id = *project.sequences.keys().next()?;
+    Some((
+        project
+            .captions(id)
+            .iter()
+            .map(|caption| caption.style)
+            .collect(),
+        project.caption_style(id),
+    ))
+}
+
+/// The Style popup's This Caption choice styles only the selected caption;
+/// All Tracks makes it use the sequence's style again.
+fn own_style(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    let depth = runtime.undo.borrow().len();
+    let (before, sequence) = styles(runtime).ok_or("no project")?;
+    assert!(before.iter().all(Option::is_none));
+    window.click(block(window, 0)?.center())?;
+    draw(window, "CAPTION_OWN_STYLE_SELECT");
+    let button = window
+        .probe()
+        .caption_style
+        .ok_or("missing caption Style button")?;
+    window.click(button.center())?;
+    draw(window, "CAPTION_OWN_STYLE_OPEN");
+    let scope = window.probe().caption_style_scope;
+    assert_eq!(scope.len(), 2, "All Tracks and This Caption");
+    window.click(scope[1].center())?;
+    draw(window, "CAPTION_OWN_STYLE_ON");
+    let broadcast = window
+        .probe()
+        .caption_presets
+        .iter()
+        .find(|(name, _)| *name == "Broadcast")
+        .map(|(_, rect)| rect.center())
+        .ok_or("missing Broadcast preset")?;
+    window.click(broadcast)?;
+    draw(window, "CAPTION_OWN_STYLE_BROADCAST");
+    let (own, after) = styles(runtime).ok_or("no project")?;
+    assert_eq!(
+        own[0],
+        Some(prism_project::CaptionStyle::PRESETS[1].1),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(own[1..].iter().all(Option::is_none), "only that caption");
+    assert_eq!(after, sequence, "the sequence's style stays put");
+
+    window.click(window.probe().caption_style_scope[0].center())?;
+    draw(window, "CAPTION_OWN_STYLE_OFF");
+    assert_eq!(styles(runtime).ok_or("no project")?.0, before);
+    window.key(egui::Key::Escape, egui::Modifiers::NONE)?;
+    draw(window, "CAPTION_OWN_STYLE_DONE");
+    while runtime.undo.borrow().len() > depth {
+        ui.invoke_command_invoked("edit.undo".into());
+    }
     Ok(())
 }

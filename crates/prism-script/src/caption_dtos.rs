@@ -18,6 +18,10 @@ pub struct CaptionDto {
     pub duration: RationalTimeDto,
     /// Non-empty text; lines are separated by `\n`.
     pub text: String,
+    /// Its own caption style, or null (or missing) when it uses its track's
+    /// (`docs/QUESTIONS.md`, "Caption styles for one caption").
+    #[serde(default)]
+    pub style: Option<super::CaptionStyleDto>,
 }
 
 impl TryFrom<CaptionDto> for Caption {
@@ -30,6 +34,7 @@ impl TryFrom<CaptionDto> for Caption {
             duration: value.duration.try_into()?,
             text: value.text,
             words: Vec::new(),
+            style: value.style.map(Into::into),
         })
     }
 }
@@ -111,6 +116,7 @@ pub(super) fn caption_dto(caption: &Caption) -> CaptionDto {
         start: super::clipboard_dtos::time(caption.start),
         duration: super::clipboard_dtos::time(caption.duration),
         text: caption.text.clone(),
+        style: caption.style.map(Into::into),
     }
 }
 

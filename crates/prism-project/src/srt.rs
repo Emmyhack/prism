@@ -202,6 +202,7 @@ fn read_cues(text: &str, webvtt: bool) -> Result<Vec<Caption>, SrtError> {
                 duration,
                 text,
                 words: Vec::new(),
+                style: None,
             },
         ));
     }
@@ -371,6 +372,7 @@ mod tests {
             duration: RationalTime::from_integer(1),
             text: "Third".to_owned(),
             words: Vec::new(),
+            style: None,
         };
         assert!(write_srt(&[caption]).starts_with("1\n00:00:00,333 --> 00:00:01,333\n"));
     }
@@ -392,6 +394,7 @@ mod webvtt_tests {
                     duration: RationalTime::new(length, 1_000)?,
                     text: text.to_owned(),
                     words: Vec::new(),
+                    style: None,
                 })
             };
         let captions = vec![

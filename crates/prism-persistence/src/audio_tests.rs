@@ -382,6 +382,7 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
             duration: RationalTime::new(3, 2)?,
             text: "Hello\nthere".to_owned(),
             words: Vec::new(),
+            style: None,
         },
         prism_project::Caption {
             id: prism_core::CaptionId::new(),
@@ -400,6 +401,7 @@ fn captions_round_trip_and_v18_projects_open_without_any() -> TestResult {
                     text: "now".to_owned(),
                 },
             ],
+            style: None,
         },
     ];
     project.set_captions(sequence_id, captions.clone());

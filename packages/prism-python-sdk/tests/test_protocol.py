@@ -499,6 +499,14 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 SetCaptionStyle("s", bad).as_dict()
 
+    def test_emits_a_caption_with_its_own_style(self) -> None:
+        plain = CaptionValue("c", RationalTime(0, 1), RationalTime(1, 1), "Hi")
+        self.assertNotIn("style", plain.as_dict())
+        styled = CaptionValue("c", RationalTime(0, 1), RationalTime(1, 1), "Hi", CAPTION_STYLE_PRESETS["Social"])
+        self.assertEqual(UpdateCaption("s", styled).as_dict()["caption"]["style"]["placement"], "middle")
+        with self.assertRaises(ValueError):
+            CaptionValue("c", RationalTime(0, 1), RationalTime(1, 1), "Hi", CaptionStyle(size=0.5)).as_dict()
+
     def test_emits_clip_source(self) -> None:
         self.assertEqual(
             SetClipSource("s", "t", "c", "m", RationalTime(7, 1)).as_dict(),

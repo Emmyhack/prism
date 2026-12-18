@@ -425,6 +425,14 @@ test("caption styles are checked and default to Standard", () => {
   }
 });
 
+test("a caption can carry its own style", () => {
+  const at = { id: "c", start: new RationalTime(0, 1), duration: new RationalTime(1, 1), text: "Hi" };
+  assert.equal("style" in caption(at), false);
+  const styled = updateCaption({ sequenceId: "s", caption: caption({ ...at, style: CAPTION_STYLE_PRESETS.Social }) });
+  assert.equal(styled.caption.style.placement, "middle");
+  assert.throws(() => caption({ ...at, style: { size: 0.5 } }));
+});
+
 test("renames, duplicates and deletes sequences", () => {
   assert.deepEqual(renameSequence({ sequenceId: "s", name: "Cut 2" }), { type: "renameSequence", sequenceId: "s", name: "Cut 2" });
   assert.deepEqual(deleteSequence({ sequenceId: "s" }), { type: "deleteSequence", sequenceId: "s" });

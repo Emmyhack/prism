@@ -324,8 +324,9 @@ const SHOWN_WITH_GAP_EM: f32 = 0.3;
 
 /// Every caption overlay a sequence shows in Program and burn-in: the
 /// active track's captions, then those of the track shown with it
-/// (`docs/QUESTIONS.md`, "Two caption tracks at once"). Each track uses
-/// its own style when it has one, then the sequence's, then `style`
+/// (`docs/QUESTIONS.md`, "Two caption tracks at once"). Each caption uses
+/// its own style when it has one (`docs/QUESTIONS.md`, "Caption styles for
+/// one caption"), then its track's, then the sequence's, then `style`
 /// (`docs/QUESTIONS.md`, "Caption track styles").
 #[must_use]
 pub fn caption_overlays(
@@ -343,22 +344,41 @@ pub fn caption_overlays(
     let (_, active_index) = project.caption_track_names(sequence_id);
     let active_style = track_style(Some(active_index));
     let active = project.captions(sequence_id);
+    let placements: Vec<CaptionPlacement> = active
+        .iter()
+        .map(|caption| caption.style.unwrap_or(active_style).placement)
+        .collect();
     let mut overlays: Vec<_> = active
         .iter()
-        .map(|caption| caption_overlay(caption, frame_height, active_style))
+        .map(|caption| {
+            caption_overlay(caption, frame_height, caption.style.unwrap_or(active_style))
+        })
         .collect();
     let shown_style = track_style(project.caption_track_shown_with(sequence_id));
-    // Only a second track placed like the active one has to make room.
-    let beside = if shown_style.placement == active_style.placement {
-        active
-    } else {
-        &[]
+    let beside = Beside {
+        captions: active,
+        overlays: &overlays,
+        placements: &placements,
     };
-    for caption in project.shown_with_captions(sequence_id).unwrap_or_default() {
-        let overlay = shown_with_overlay(caption, beside, &overlays, frame_height, shown_style);
-        overlays.push(overlay);
-    }
+    let shown: Vec<_> = project
+        .shown_with_captions(sequence_id)
+        .unwrap_or_default()
+        .iter()
+        .map(|caption| {
+            let style = caption.style.unwrap_or(shown_style);
+            shown_with_overlay(caption, &beside, frame_height, style)
+        })
+        .collect();
+    overlays.extend(shown);
     overlays
+}
+
+/// The active track's captions as drawn, for the track shown with it to
+/// make room beside.
+struct Beside<'a> {
+    captions: &'a [Caption],
+    overlays: &'a [(Title, TitleStyle)],
+    placements: &'a [CaptionPlacement],
 }
 
 /// A caption of the track shown with the active one: beside the tallest
@@ -366,18 +386,24 @@ pub fn caption_overlays(
 /// or in the usual place when none is.
 fn shown_with_overlay(
     caption: &Caption,
-    active: &[Caption],
-    active_overlays: &[(Title, TitleStyle)],
+    active: &Beside<'_>,
     frame_height: usize,
     style: CaptionStyle,
 ) -> (Title, TitleStyle) {
     let (title, mut title_style) = caption_overlay(caption, frame_height, style);
     let end = caption.end().unwrap_or(caption.start);
+    // Only an active caption placed like this one has to make room.
     let beside = active
+        .captions
         .iter()
-        .zip(active_overlays)
-        .filter(|(other, _)| other.start < end && other.end().is_ok_and(|e| e > caption.start))
-        .filter_map(|(_, (other, other_style))| {
+        .zip(active.overlays)
+        .zip(active.placements)
+        .filter(|((other, _), placement)| {
+            **placement == style.placement
+                && other.start < end
+                && other.end().is_ok_and(|e| e > caption.start)
+        })
+        .filter_map(|((_, (other, other_style)), _)| {
             Some((
                 title_text_height(other, other_style).ok()?,
                 other_style.offset[1],
@@ -555,6 +581,42 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_with_its_own_style_draws_in_it() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, sequence_id) = project();
+        let own = CaptionStyle {
+            size: 0.03,
+            placement: CaptionPlacement::Top,
+            ..CaptionStyle::STANDARD
+        };
+        let mut styled = caption("Styled");
+        styled.style = Some(own);
+        let mut plain = caption("Plain");
+        plain.start = RationalTime::from_integer(5);
+        project.set_captions(sequence_id, vec![styled, plain]);
+        project.set_caption_track_style(sequence_id, 0, Some(CaptionStyle::PRESETS[1].1))?;
+        let tall = caption_overlays(&project, sequence_id, 1080, CaptionStyle::STANDARD);
+        assert!(
+            tall[0].0.font_size < tall[1].0.font_size,
+            "its own size wins over the track's"
+        );
+        let (top, _) =
+            drawn_span(&caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD)[..1])?;
+        assert!(top < 40, "and its own placement: {top}");
+
+        // A second-track caption placed at the bottom no longer makes room
+        // for the active caption placed at the top.
+        project.add_caption_track(sequence_id, "Second")?;
+        project.set_captions(sequence_id, vec![caption("Hola")]);
+        project.select_caption_track(sequence_id, 0)?;
+        project.show_caption_track_with(sequence_id, Some(1))?;
+        project.set_caption_track_style(sequence_id, 0, None)?;
+        let both = caption_overlays(&project, sequence_id, 180, CaptionStyle::STANDARD);
+        let alone = caption_overlay(&caption("Hola"), 180, CaptionStyle::STANDARD);
+        assert!((both[2].1.offset[1] - alone.1.offset[1]).abs() < 1e-6);
+        Ok(())
+    }
+
+    #[test]
     fn each_caption_track_gets_a_sidecar_named_after_it() -> Result<(), Box<dyn std::error::Error>>
     {
         let (mut project, sequence_id) = project();
@@ -599,6 +661,7 @@ mod tests {
             duration: RationalTime::from_integer(1),
             text: text.to_owned(),
             words: Vec::new(),
+            style: None,
         }
     }
 

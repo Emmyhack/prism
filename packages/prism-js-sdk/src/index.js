@@ -75,13 +75,17 @@ export function deleteTrack({ sequenceId, trackId }) {
   return { type: "deleteTrack", sequenceId, trackId };
 }
 
-/** One caption: `text` shown from `start` for `duration` (lines split by \n). */
-export function caption({ id, start, duration, text }) {
+/** One caption: `text` shown from `start` for `duration` (lines split by \n).
+ * `style` gives it a look of its own; null or left out uses its track's
+ * (docs/QUESTIONS.md, "Caption styles for one caption"). */
+export function caption({ id, start, duration, text, style = null }) {
   if (!(start instanceof RationalTime) || !(duration instanceof RationalTime)) {
     throw new TypeError("start and duration must be RationalTime");
   }
   if (!text?.trim()) throw new TypeError("caption text must not be empty");
-  return { id, start: start.toJSON(), duration: duration.toJSON(), text };
+  const value = { id, start: start.toJSON(), duration: duration.toJSON(), text };
+  if (style !== null) value.style = captionStyleValue(style);
+  return value;
 }
 
 export function addCaption({ sequenceId, caption: value }) {

@@ -88,7 +88,7 @@ fn captions_run_through_the_engine_and_show_in_the_snapshot()
         "00000000-0000-0000-0000-000000000012",
     );
     let time = |value: i64| serde_json::json!({"value": value, "timescale": 1});
-    let caption = |id: &str, start: i64, text: &str| serde_json::json!({"id": id, "start": time(start), "duration": time(1), "text": text});
+    let caption = |id: &str, start: i64, text: &str| serde_json::json!({"id": id, "start": time(start), "duration": time(1), "text": text, "style": null});
     let request: TransactionRequest = serde_json::from_value(serde_json::json!({
         "requestId": "captions",
         "apiVersion": API_VERSION,
@@ -99,7 +99,9 @@ fn captions_run_through_the_engine_and_show_in_the_snapshot()
             {"type": "createSequence", "id": sequence, "name": "Main"},
             {"type": "replaceCaptions", "sequenceId": sequence,
              "captions": [caption(second, 3, "Later"), caption(first, 1, "First")]},
-            {"type": "updateCaption", "sequenceId": sequence, "caption": caption(first, 1, "Hello")},
+            {"type": "updateCaption", "sequenceId": sequence,
+             "caption": {"id": first, "start": time(1), "duration": time(1), "text": "Hello",
+                         "style": {"placement": "top"}}},
             {"type": "deleteCaption", "sequenceId": sequence, "captionId": second}
         ]
     }))?;
@@ -107,10 +109,15 @@ fn captions_run_through_the_engine_and_show_in_the_snapshot()
     let mut project = Project::new("Protocol captions");
     CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
     let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let mut shown = snapshot["sequences"][0]["captions"].clone();
+    // The caption's own style: settings left out take Standard's.
+    let style = shown[0]["style"].take();
+    assert_eq!(style["placement"], "top");
     assert_eq!(
-        snapshot["sequences"][0]["captions"],
-        serde_json::json!([caption(first, 1, "Hello")])
+        style["size"],
+        serde_json::json!(prism_project::CaptionStyle::STANDARD.size)
     );
+    assert_eq!(shown, serde_json::json!([caption(first, 1, "Hello")]));
 
     // An overlapping caption is refused.
     let request: Request = serde_json::from_value(serde_json::json!({
@@ -133,7 +140,7 @@ fn caption_tracks_run_through_the_engine(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let time = |value: i64| serde_json::json!({"value": value, "timescale": 1});
     let hola = serde_json::json!({"id": "00000000-0000-0000-0000-000000000021",
-        "start": time(1), "duration": time(1), "text": "Hola"});
+        "start": time(1), "duration": time(1), "text": "Hola", "style": null});
     let request: TransactionRequest = serde_json::from_value(serde_json::json!({
         "requestId": "tracks", "apiVersion": API_VERSION, "expectedRevision": project.revision(),
         "label": "Tracks", "dryRun": false,

@@ -513,6 +513,7 @@ mod tests {
             duration: RationalTime::from_integer(1),
             text: text.to_owned(),
             words: Vec::new(),
+            style: None,
         }
     }
 

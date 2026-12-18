@@ -18,6 +18,7 @@ fn caption(start: i64, duration: i64, text: &str) -> Caption {
         duration: s(duration),
         text: text.to_owned(),
         words: Vec::new(),
+        style: None,
     }
 }
 
@@ -350,5 +351,41 @@ fn caption_track_styles_are_checked_and_undoable() -> TestResult {
     ));
     styled.undo.apply(&mut project)?;
     assert_eq!(project.caption_track_style(sequence_id, 0), None);
+    Ok(())
+}
+
+#[test]
+fn a_caption_keeps_its_own_style_and_bad_ones_are_refused() -> TestResult {
+    let (mut project, sequence_id, _, _) = project()?;
+    let added = caption(0, 2, "Hello");
+    CommandEngine::execute(
+        &mut project,
+        Command::Caption(CaptionCommand::Add {
+            sequence_id,
+            caption: added.clone(),
+        }),
+    )?;
+    let update = |style| {
+        Command::Caption(CaptionCommand::Update {
+            sequence_id,
+            caption: Caption {
+                style,
+                ..added.clone()
+            },
+        })
+    };
+    let social = prism_project::CaptionStyle::PRESETS[3].1;
+    let styled = CommandEngine::execute_transaction(
+        &mut project,
+        "Style caption",
+        vec![update(Some(social))],
+    )?;
+    assert_eq!(project.captions(sequence_id)[0].style, Some(social));
+    let mut bad = social;
+    bad.size = 1.0;
+    assert!(CommandEngine::execute(&mut project, update(Some(bad))).is_err());
+    assert_eq!(project.captions(sequence_id)[0].style, Some(social));
+    styled.undo.apply(&mut project)?;
+    assert_eq!(project.captions(sequence_id)[0].style, None);
     Ok(())
 }

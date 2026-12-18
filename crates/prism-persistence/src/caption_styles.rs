@@ -1,9 +1,10 @@
 //! Storage for caption styles (schema v50): one row per sequence with a
 //! style. A sequence without a row uses the standard look. Caption tracks
-//! with a style of their own have a row in `caption_track_style` (v54).
+//! with a style of their own have a row in `caption_track_style` (v54), and
+//! captions with one have a row in `caption_own_style` (v55).
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
-use prism_core::SequenceId;
+use prism_core::{CaptionId, SequenceId};
 use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, RgbaColor, TitleAlignment};
 use rusqlite::{Connection, Row, params_from_iter, types::Value};
 use std::collections::BTreeMap;
@@ -45,6 +46,16 @@ pub(super) const TRACK_TABLE: &str = concat!(
     style_columns!(),
     ",
      PRIMARY KEY(sequence_id, position)
+ );"
+);
+
+/// A caption's own style (schema v55), on any track.
+pub(super) const CAPTION_TABLE: &str = concat!(
+    "CREATE TABLE IF NOT EXISTS caption_own_style (
+     caption_id TEXT PRIMARY KEY NOT NULL REFERENCES caption(id) ON DELETE CASCADE,
+     ",
+    style_columns!(),
+    "
  );"
 );
 
@@ -131,6 +142,24 @@ pub(super) fn write(
             transaction.execute(&sql, params_from_iter(values))?;
         }
     }
+    Ok(())
+}
+
+/// Writes a caption's own style, if it has one.
+pub(super) fn write_caption_style(
+    transaction: &Transaction<'_>,
+    caption_id: CaptionId,
+    style: Option<&CaptionStyle>,
+) -> Result<(), PersistenceError> {
+    let Some(style) = style else {
+        return Ok(());
+    };
+    let mut values = vec![Value::Text(caption_id.as_uuid().to_string())];
+    values.extend(style_values(style));
+    transaction.execute(
+        &insert_sql("caption_own_style", "caption_id", 1),
+        params_from_iter(values),
+    )?;
     Ok(())
 }
 
@@ -223,6 +252,27 @@ pub(super) fn read_track_styles(
     Ok(styles)
 }
 
+/// Reads the captions' own styles by caption.
+pub(super) fn read_caption_styles(
+    connection: &Connection,
+) -> Result<BTreeMap<CaptionId, CaptionStyle>, PersistenceError> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT caption_id, {COLUMNS} FROM caption_own_style"
+    ))?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, read_style(row, 1)?))
+    })?;
+    let mut styles = BTreeMap::new();
+    for row in rows {
+        let (raw_id, style) = row?;
+        styles.insert(
+            CaptionId::from_uuid(parse_uuid("caption_own_style.caption_id", &raw_id)?),
+            style,
+        );
+    }
+    Ok(styles)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{load_from_connection, save_to_connection};
@@ -259,6 +309,61 @@ mod tests {
         connection.execute_batch("DROP TABLE caption_style; PRAGMA user_version = 49;")?;
         let migrated = load_from_connection(&connection)?;
         assert_eq!(migrated.caption_style(sequence_id), None);
+        Ok(())
+    }
+
+    #[test]
+    fn caption_own_styles_round_trip_on_every_track_and_v54_projects_open_without_any()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let caption = |start: i64, style: Option<CaptionStyle>| prism_project::Caption {
+            id: prism_core::CaptionId::new(),
+            start: prism_timeline::RationalTime::from_integer(start),
+            duration: prism_timeline::RationalTime::from_integer(1),
+            text: "Styled".to_owned(),
+            words: Vec::new(),
+            style,
+        };
+        let mut project = Project::new("Styled captions");
+        let sequence_id = prism_core::SequenceId::new();
+        project.sequences.insert(
+            sequence_id,
+            Sequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+                tracks: Vec::new(),
+                markers: Vec::new(),
+                titles: Vec::new(),
+                transitions: Vec::new(),
+            },
+        );
+        let social = CaptionStyle::PRESETS[3].1;
+        let outline = CaptionStyle::PRESETS[2].1;
+        project.set_captions(
+            sequence_id,
+            vec![caption(0, Some(social)), caption(2, None)],
+        );
+        project.add_caption_track(sequence_id, "Second")?;
+        project.set_captions(sequence_id, vec![caption(0, Some(outline))]);
+
+        let mut connection = Connection::open_in_memory()?;
+        save_to_connection(&mut connection, &project)?;
+        let loaded = load_from_connection(&connection)?;
+        assert_eq!(
+            loaded.caption_tracks(sequence_id),
+            project.caption_tracks(sequence_id)
+        );
+        assert_eq!(loaded.captions(sequence_id)[0].style, Some(outline));
+
+        connection.execute_batch("DROP TABLE caption_own_style; PRAGMA user_version = 54;")?;
+        let migrated = load_from_connection(&connection)?;
+        let tracks = migrated.caption_tracks(sequence_id);
+        assert!(
+            tracks
+                .tracks
+                .iter()
+                .flat_map(|track| &track.captions)
+                .all(|caption| caption.style.is_none())
+        );
         Ok(())
     }
 }

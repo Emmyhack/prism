@@ -60,6 +60,7 @@ pub(super) fn exercise(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestR
         duration: RationalTime::from_integer(1),
         text: "Hello from the transcript".to_owned(),
         words: Vec::new(),
+        style: None,
     }];
 
     // A result replaces the captions as one undoable step.

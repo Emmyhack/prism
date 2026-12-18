@@ -304,6 +304,7 @@ mod tests {
                 duration: RationalTime::from_integer(1),
                 text: "In chapter one we cook".to_owned(),
                 words: Vec::new(),
+                style: None,
             }],
         );
         Ok(project)
