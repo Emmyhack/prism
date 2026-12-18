@@ -106,21 +106,9 @@ impl Studio {
                     offset: self.ui.get_timeline_offset(),
                 };
                 self.lanes(ui, lanes, view, &tracks);
-                let lane = self.caption_lane_height();
-                if lane > 0.0 {
+                if self.caption_lane_height() > 0.0 {
                     let top = content.top() + RULER_H;
-                    self.caption_lane_header(
-                        ui,
-                        Rect::from_min_size(pos2(header.left(), top), vec2(HEADER_W, lane - 1.0)),
-                    );
-                    self.caption_lane(
-                        ui,
-                        Rect::from_min_size(
-                            pos2(lanes.left(), top),
-                            vec2(lanes.width(), lane - 1.0),
-                        ),
-                        view,
-                    );
+                    self.caption_lanes(ui, header.left(), lanes, top, view);
                 }
                 self.ruler(
                     ui,

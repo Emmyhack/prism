@@ -389,6 +389,13 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
             })
             .unwrap_or_default(),
     ));
+    ui.set_caption_lanes(
+        sequence
+            .map(|sequence| {
+                super::captions_ui::other_caption_lanes(project, sequence.id, frame_rate, duration)
+            })
+            .unwrap_or_default(),
+    );
     ui.set_caption_tracks(sequence.map_or_else(
         || (Vec::new(), 0),
         |sequence| project.caption_track_names(sequence.id),

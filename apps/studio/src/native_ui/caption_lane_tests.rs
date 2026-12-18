@@ -184,5 +184,41 @@ fn edit_text(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindo
     draw(window, "CAPTION_LANE_EDIT_CANCELLED");
     assert_eq!(first_text(runtime), Some(original));
     assert_eq!(runtime.undo.borrow().len(), depth);
+    other_lanes(ui, runtime, window)
+}
+
+/// Another track with captions gets its own lane; clicking a caption there
+/// makes that track active.
+fn other_lanes(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    let captions = timings(runtime);
+    let depth = runtime.undo.borrow().len();
+    ui.invoke_command_invoked("caption.track_add".into());
+    draw(window, "CAPTION_LANES");
+    let probe = window.probe();
+    assert_eq!(ui.caption_tracks().1, 1, "{}", ui.get_feedback());
+    assert_eq!(probe.caption_lanes.len(), 2, "Captions and the new track");
+    assert!(
+        probe.caption_lane_blocks.is_empty(),
+        "the new track is empty"
+    );
+    assert_eq!(probe.caption_other_blocks.len(), captions.len());
+
+    let other = probe
+        .caption_other_blocks
+        .first()
+        .copied()
+        .ok_or("no block")?;
+    window.click(other.center())?;
+    draw(window, "CAPTION_LANES_SWITCHED");
+    assert_eq!(ui.caption_tracks().1, 0, "{}", ui.get_feedback());
+    assert_eq!(ui.get_selected_caption(), 0);
+    let probe = window.probe();
+    assert_eq!(probe.caption_lanes.len(), 1, "the empty track has no lane");
+    assert_eq!(probe.caption_lane_blocks.len(), captions.len());
+
+    while runtime.undo.borrow().len() > depth {
+        ui.invoke_command_invoked("edit.undo".into());
+    }
+    assert_eq!(ui.caption_tracks().0, ["Captions"]);
     Ok(())
 }

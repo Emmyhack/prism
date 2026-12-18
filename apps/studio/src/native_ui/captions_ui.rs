@@ -21,6 +21,32 @@ pub(super) fn caption_items(
     frame_rate: RationalTime,
     duration: RationalTime,
 ) -> Vec<CaptionItem> {
+    caption_rows(project.captions(sequence_id), frame_rate, duration)
+}
+
+/// The tracks other than the active one that have captions, as the
+/// timeline's extra caption lanes: each track's position and its rows.
+pub(super) fn other_caption_lanes(
+    project: &Project,
+    sequence_id: SequenceId,
+    frame_rate: RationalTime,
+    duration: RationalTime,
+) -> Vec<(usize, Vec<CaptionItem>)> {
+    let tracks = project.caption_tracks(sequence_id);
+    tracks
+        .tracks
+        .iter()
+        .enumerate()
+        .filter(|(index, track)| *index != tracks.active && !track.captions.is_empty())
+        .map(|(index, track)| (index, caption_rows(&track.captions, frame_rate, duration)))
+        .collect()
+}
+
+fn caption_rows(
+    captions: &[Caption],
+    frame_rate: RationalTime,
+    duration: RationalTime,
+) -> Vec<CaptionItem> {
     let total = duration.as_seconds_f64();
     #[allow(clippy::cast_possible_truncation)]
     let ratio = |time: RationalTime| {
@@ -30,8 +56,7 @@ pub(super) fn caption_items(
             0.0
         }
     };
-    project
-        .captions(sequence_id)
+    captions
         .iter()
         .map(|caption| CaptionItem {
             editor_text: caption.text.as_str().into(),

@@ -3192,10 +3192,11 @@ Resolved 2026-12-17:
   neighbours rather than overlapping them. Each drag is one undoable step
   through the same caption update the Captions panel uses.
 - **One track.** The lane shows the active track; choose another in the
-  Captions panel's track menu.
-- **Not yet.** Several caption tracks as separate lanes. The lane's menu
-  and snapping came later (see "Caption lane menu and snapping"), and so
-  did editing text in place (see "Caption text on the lane").
+  Captions panel's track menu. Lanes for the other tracks came later
+  (see "Caption lanes for every track").
+- **Later.** The lane's menu and snapping came later (see "Caption lane
+  menu and snapping"), and so did editing text in place (see "Caption
+  text on the lane").
 
 ## Caption lane menu and snapping
 
@@ -3223,3 +3224,18 @@ Resolved 2026-12-18:
   the selected caption, so it is one undoable step, an empty text is not
   saved, and a correction with the same number of words keeps their
   recognised timing.
+
+## Caption lanes for every track
+
+Resolved 2026-12-18:
+
+- **Which lanes.** Once any caption track has captions, the timeline
+  shows a lane for the active track and one for every other track that
+  has captions, in the Captions panel's track order, each labelled with
+  its track's name. The active track's label is brighter; an empty
+  track other than the active one has no lane.
+- **Editing.** Only the active track's lane is edited: clicking, dragging,
+  trimming, the menu and double-click work there as before. Other tracks'
+  captions are drawn faded; clicking one makes its track active (one
+  undoable step, the same as choosing it in the track menu) and selects
+  that caption.
