@@ -2,7 +2,8 @@
 //! track drawn between the ruler and the tracks once it has captions. Click
 //! a caption to select it, drag it to move it, or drag an edge to change
 //! where it starts or ends; each change is one undoable step. Right-click
-//! for Split at Playhead, Merge with Next and Delete.
+//! for Split at Playhead, Merge with Next and Delete; double-click to edit
+//! the text in place (`docs/QUESTIONS.md`, "Caption text on the lane").
 
 use super::timeline::View;
 use super::{Studio, theme};
@@ -146,6 +147,11 @@ impl Studio {
                 self.ui.set_focused_panel("timeline".into());
                 self.select_caption_row(index, &caption);
             }
+            // A click to select just before counts toward a triple click.
+            let open = body.double_clicked() || body.triple_clicked();
+            if self.caption_lane_editor(ui, block, index, &caption, open) {
+                continue;
+            }
             paint_block(&painter, shown, index == selected, caption.text.as_str());
             let last = self.ui.get_captions().row_count().saturating_sub(1);
             body.context_menu(|ui| self.caption_lane_menu(ui, index, last));
@@ -156,7 +162,70 @@ impl Studio {
     }
 }
 
+/// Where the lane keeps the caption being edited and its draft text.
+fn editor_id() -> egui::Id {
+    egui::Id::new("caption-lane-editor")
+}
+
 impl Studio {
+    /// The text field over caption `index` while it is edited: Enter or a
+    /// click elsewhere saves through the Captions panel's Apply, Escape
+    /// cancels. Lines show as `one / two`. Returns whether it is shown.
+    fn caption_lane_editor(
+        &self,
+        ui: &mut Ui,
+        block: Rect,
+        index: i32,
+        caption: &crate::native_ui::CaptionItem,
+        open: bool,
+    ) -> bool {
+        if open {
+            self.select_caption_row(index, caption);
+            let draft = caption.editor_text.replace('\n', " / ");
+            ui.data_mut(|data| data.insert_temp(editor_id(), (index, draft)));
+        }
+        let Some((editing, mut draft)) =
+            ui.data(|data| data.get_temp::<(i32, String)>(editor_id()))
+        else {
+            return false;
+        };
+        if editing != index {
+            return false;
+        }
+        let area = Rect::from_min_size(block.min, vec2(block.width().max(200.0), block.height()));
+        let field = ui.put(
+            area,
+            // A fixed ID keeps the focus from frame to frame.
+            egui::TextEdit::singleline(&mut draft)
+                .id(editor_id().with(index))
+                .font(theme::font(11.0))
+                .margin(vec2(4.0, 1.0)),
+        );
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().caption_lane_editor = Some(field.rect);
+        }
+        if !field.has_focus() && !field.lost_focus() {
+            field.request_focus();
+        }
+        let cancelled = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        if field.lost_focus() || cancelled {
+            ui.data_mut(|data| data.remove::<(i32, String)>(editor_id()));
+            let text = draft
+                .split(" / ")
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !cancelled && !text.trim().is_empty() {
+                self.ui.set_caption_text(text.into());
+                self.ui.invoke_command_invoked("caption.apply".into());
+            }
+        } else {
+            ui.data_mut(|data| data.insert_temp(editor_id(), (index, draft)));
+        }
+        true
+    }
+
     /// A lane caption's right-click menu; acting on it selects it first.
     fn caption_lane_menu(&self, ui: &mut Ui, index: i32, last: usize) {
         let has_next = usize::try_from(index).is_ok_and(|index| index < last);
