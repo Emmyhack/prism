@@ -3239,6 +3239,8 @@ Resolved 2026-12-18:
   captions are drawn faded; clicking one makes its track active (one
   undoable step, the same as choosing it in the track menu) and selects
   that caption.
+- **No ruler strip.** The thin caption bars along the ruler's bottom edge
+  are gone: the lanes directly below show the same captions.
 
 ## Caption styles for one caption
 

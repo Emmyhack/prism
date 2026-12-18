@@ -574,15 +574,6 @@ impl Studio {
                 Stroke::new(1.0, theme::TEXT_FAINT),
             );
         }
-        for caption in self.ui.get_captions().iter() {
-            let left = view.x(caption.ratio);
-            let span = (caption.width_ratio * view.zoom * width).max(2.0);
-            painter.rect_filled(
-                Rect::from_min_size(pos2(left, rect.bottom() - 4.0), vec2(span, 3.0)),
-                0.0,
-                theme::ACCENT_TEXT,
-            );
-        }
         if self.ui.show_work_area() {
             self.work_area(ui, &painter, rect, view);
         }
