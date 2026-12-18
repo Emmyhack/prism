@@ -1,5 +1,5 @@
 //! Captions in Studio (`docs/QUESTIONS.md`, "Captions"): the Captions panel,
-//! the caption strip on the ruler, and SRT import and export. Each edit is
+//! the rows the timeline's caption lanes draw, and SRT import and export. Each edit is
 //! one undoable step.
 
 use super::{CaptionItem, NativeExportRuntime, PrismStudio, display_timecode_at_rate};
@@ -14,7 +14,7 @@ use std::io::Write as _;
 /// How long a caption added at the playhead lasts, when there is room.
 const NEW_CAPTION: RationalTime = RationalTime::from_integer(2);
 
-/// The Captions panel's rows (and the ruler strip), in time order.
+/// The Captions panel's rows (and the caption lane's blocks), in time order.
 pub(super) fn caption_items(
     project: &Project,
     sequence_id: SequenceId,
