@@ -3,10 +3,22 @@
   "language": "en",
   "words": [
     "ALSA",
+    "broll",
+    "colour",
+    "colours",
     "CoreAudio",
     "cpal",
+    "egui",
     "f32le",
+    "ffprobe",
+    "lavfi",
+    "lufs",
+    "ntsc",
+    "playhead",
     "timebase",
+    "timecode",
+    "timecodes",
+    "undoable",
     "WASAPI"
   ]
 }
