@@ -33,6 +33,7 @@ use std::rc::{Rc, Weak as RcWeak};
 struct Properties {
     palette_open: RefCell<bool>,
     focused_panel: RefCell<SharedString>,
+    maximized_panel: RefCell<SharedString>,
     home_filter: RefCell<SharedString>,
     palette_query: RefCell<SharedString>,
     palette_index: RefCell<i32>,
@@ -389,6 +390,7 @@ impl PrismStudio {
             properties: Properties {
                 palette_open: RefCell::new(false),
                 focused_panel: RefCell::new(SharedString::from("timeline")),
+                maximized_panel: RefCell::new(SharedString::default()),
                 home_filter: RefCell::new(SharedString::from("")),
                 palette_query: RefCell::new(SharedString::from("")),
                 palette_index: RefCell::new(0),
@@ -707,6 +709,9 @@ impl PrismStudio {
     pub fn set_palette_open(&self, value: bool) { *self.0.properties.palette_open.borrow_mut() = value; }
     pub fn get_focused_panel(&self) -> SharedString { self.0.properties.focused_panel.borrow().clone() }
     pub fn set_focused_panel(&self, value: SharedString) { *self.0.properties.focused_panel.borrow_mut() = value; }
+    /// The Edit panel group filling the workspace (`upper`, `program`, `lower` or `timeline`), or empty.
+    pub fn get_maximized_panel(&self) -> SharedString { self.0.properties.maximized_panel.borrow().clone() }
+    pub fn set_maximized_panel(&self, value: SharedString) { *self.0.properties.maximized_panel.borrow_mut() = value; }
     pub fn get_home_filter(&self) -> SharedString { self.0.properties.home_filter.borrow().clone() }
     pub fn set_home_filter(&self, value: SharedString) { *self.0.properties.home_filter.borrow_mut() = value; }
     pub fn get_palette_query(&self) -> SharedString { self.0.properties.palette_query.borrow().clone() }

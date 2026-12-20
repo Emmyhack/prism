@@ -1211,6 +1211,7 @@ mod mix_playback;
 mod mixer;
 mod nest_preview;
 mod nest_ui;
+mod panel_focus;
 mod paste_attributes;
 mod selection;
 mod snapping;
