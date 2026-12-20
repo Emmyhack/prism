@@ -69,6 +69,18 @@ pub(super) fn edit_layout(rect: Rect, assembly: bool, monitor_height: f32) -> Ed
     }
 }
 
+/// The tools, Timeline and meters filling `full` when the Timeline is
+/// maximized.
+fn maximized_timeline(full: Rect) -> (Rect, Rect, Rect) {
+    let tools = Rect::from_min_size(full.min, vec2(TOOLS, full.height()));
+    let meters = Rect::from_min_max(pos2(full.right() - METERS, full.top()), full.max);
+    let timeline = Rect::from_min_max(
+        pos2(tools.right() + GAP, full.top()),
+        pos2(meters.left() - GAP, full.bottom()),
+    );
+    (tools, timeline, meters)
+}
+
 /// Which panel the Source group shows in front.
 fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
     if inspector_open
@@ -95,6 +107,9 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
 impl Studio {
     pub(super) fn edit(&self, ui: &mut Ui) {
         let rect = ui.max_rect();
+        if self.maximized(ui, rect) {
+            return;
+        }
         let layout = edit_layout(
             rect,
             self.ui.get_layout_preset().as_str() == "Assembly",
@@ -111,6 +126,33 @@ impl Studio {
     }
 
     /// Drag to resize the monitors against the timeline.
+    /// Draws only the maximized panel group across the workspace
+    /// (`docs/QUESTIONS.md`, "Panel focus and maximize"); the Timeline
+    /// keeps its tools and meters. Returns whether a group is maximized.
+    fn maximized(&self, ui: &mut Ui, rect: Rect) -> bool {
+        let full = rect.shrink(GAP);
+        match self.ui.get_maximized_panel().as_str() {
+            "upper" => self.source_group(ui, full),
+            "program" => {
+                self.probe.borrow_mut().program = Some(full);
+                self.program_group(ui, full);
+            }
+            "lower" => self.project_group(ui, full),
+            "timeline" => {
+                let (tools, timeline, meters) = maximized_timeline(full);
+                self.tools_strip(ui, tools);
+                self.timeline_group(ui, timeline);
+                self.audio_meters(ui, meters);
+            }
+            _ => return false,
+        }
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().maximized = Some(full);
+        }
+        true
+    }
+
     fn monitor_splitter(&self, ui: &mut Ui, rect: Rect) {
         let response = ui
             .interact(rect, ui.id().with("monitor-splitter"), Sense::drag())

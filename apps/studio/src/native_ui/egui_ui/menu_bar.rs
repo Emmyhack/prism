@@ -566,7 +566,22 @@ impl Studio {
         let browser = self.ui.get_browser_tab();
         let panel =
             |tab: &str| self.ui.get_inspector_open() && self.ui.get_inspector_tab().as_str() == tab;
-        let mut entries = vec![Entry::Submenu("Workspaces", self.workspaces_menu()), S];
+        let mut entries = vec![
+            Entry::Submenu("Workspaces", self.workspaces_menu()),
+            S,
+            Entry::Item {
+                label: "Maximize Frame".to_owned(),
+                shortcut: "`",
+                enabled: true,
+                checked: Some(!self.ui.get_maximized_panel().is_empty()),
+                act: C("panel.maximize"),
+            },
+            keyed("Project Panel", "Shift 1", true, C("panel.focus_project")),
+            keyed("Source Panel", "Shift 2", true, C("panel.focus_source")),
+            keyed("Timeline Panel", "Shift 3", true, C("panel.focus_timeline")),
+            keyed("Program Panel", "Shift 4", true, C("panel.focus_program")),
+            S,
+        ];
         for (label, id) in [
             ("Home", "HOME"),
             ("Import", "IMPORT"),

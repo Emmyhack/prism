@@ -37,6 +37,46 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
     use Target::{Command as C, Tool as T};
     let mut rows = vec![
         binding(
+            "`",
+            false,
+            false,
+            "Maximize panel",
+            C("panel.maximize"),
+            "Fill the workspace with the focused panel group; press again to restore",
+        ),
+        binding(
+            "1",
+            false,
+            true,
+            "Project panel",
+            C("panel.focus_project"),
+            "Focus the Project group",
+        ),
+        binding(
+            "2",
+            false,
+            true,
+            "Source panel",
+            C("panel.focus_source"),
+            "Focus the Source group",
+        ),
+        binding(
+            "3",
+            false,
+            true,
+            "Timeline panel",
+            C("panel.focus_timeline"),
+            "Focus the Timeline",
+        ),
+        binding(
+            "4",
+            false,
+            true,
+            "Program panel",
+            C("panel.focus_program"),
+            "Focus the Program monitor",
+        ),
+        binding(
             "t",
             false,
             true,

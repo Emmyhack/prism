@@ -22,6 +22,27 @@ fn key_name(key: Key) -> String {
     }
 }
 
+/// Digits and the backquote key go by where they sit on the keyboard, so
+/// Shift+1 is still 1 (not `!`) and other layouts reach them too.
+fn by_place(key: Key, physical: Option<Key>) -> Key {
+    match physical {
+        Some(
+            place @ (Key::Backtick
+            | Key::Num0
+            | Key::Num1
+            | Key::Num2
+            | Key::Num3
+            | Key::Num4
+            | Key::Num5
+            | Key::Num6
+            | Key::Num7
+            | Key::Num8
+            | Key::Num9),
+        ) => place,
+        _ => key,
+    }
+}
+
 impl Studio {
     /// Handles this frame's key presses.
     pub(super) fn keyboard(&self, ctx: &egui::Context) {
@@ -33,10 +54,11 @@ impl Studio {
                 .filter_map(|event| match event {
                     egui::Event::Key {
                         key,
+                        physical_key,
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some((*key, *modifiers)),
+                    } => Some((by_place(*key, *physical_key), *modifiers)),
                     _ => None,
                 })
                 .collect()
@@ -121,8 +143,21 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
-    use super::key_name;
+    use super::{by_place, key_name};
     use egui::Key;
+
+    #[test]
+    fn shifted_digits_keep_their_place() {
+        assert_eq!(by_place(Key::Exclamationmark, Some(Key::Num1)), Key::Num1);
+        assert_eq!(by_place(Key::A, Some(Key::Q)), Key::A);
+        assert_eq!(by_place(Key::M, None), Key::M);
+        assert_eq!(key_name(Key::Num3), "3");
+        assert_eq!(key_name(Key::Backtick), "`");
+        assert!(
+            crate::edit_shortcuts::resolve(&key_name(Key::Num3), false, true, false, true)
+                .is_some()
+        );
+    }
 
     #[test]
     fn keys_are_named_as_the_shortcut_table_expects() {

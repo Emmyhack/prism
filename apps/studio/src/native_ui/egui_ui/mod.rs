@@ -44,6 +44,8 @@ mod mixer_record_tests;
 #[cfg(test)]
 mod offscreen;
 mod overlays;
+#[cfg(test)]
+mod panel_focus_tests;
 mod panels;
 pub(super) mod probe;
 mod program;

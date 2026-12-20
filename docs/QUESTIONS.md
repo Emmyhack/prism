@@ -3264,3 +3264,23 @@ Resolved 2026-12-18:
   Imported and transcribed captions have none.
 - **Scripts.** `addCaption`, `updateCaption` and the caption lists take an
   optional `style`; snapshots list it per caption.
+
+## Panel focus and maximize
+
+Resolved 2026-12-20:
+
+- **Focus keys.** In the Edit workspace, Shift+1 focuses the Project
+  group, Shift+2 the Source group (Source monitor and the panels sharing
+  it), Shift+3 the Timeline and Shift+4 the Program monitor, following
+  Premiere's order. Space, I and O then act on the focused group as they
+  do after a click. In Colour mode the keys switch to Edit first, and the
+  Window menu lists the same four from any workspace.
+- **Maximize.** The backquote key (`` ` ``), or Window › Maximize Frame,
+  makes the focused group fill the Edit workspace; pressing it again
+  restores the layout. A maximized Timeline keeps its tools and meters.
+  Focusing another group while maximized shows that group maximized
+  instead. The maximized state is not saved with the view.
+- **Keyboards.** Digits and the backquote key go by where they sit on the
+  keyboard, so Shift+1 is not read as `!` and other layouts reach them.
+- **Not yet.** Focus keys for single panels inside a group (Effect
+  Controls, Audio Track Mixer) and maximizing in other workspaces.
