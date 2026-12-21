@@ -31,6 +31,19 @@ fn shortcuts_focus_and_maximize_panel_groups() -> TestResult {
     settle(&mut screen, &studio, 2)?;
     assert!(studio.probe.borrow().program.is_none(), "Program is hidden");
 
+    // Shift+6 brings the Audio Track Mixer forward in the Source group,
+    // and Shift+8 the Media Browser in the Project group.
+    assert!(studio.key_pressed(Key::Num6, Modifiers::SHIFT, false));
+    assert_eq!(studio.ui.get_focused_panel().as_str(), "upper");
+    assert_eq!(studio.ui.get_maximized_panel().as_str(), "upper");
+    assert_eq!(studio.ui.get_inspector_tab().as_str(), "Mixer");
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "PANEL_MAXIMIZED_MIXER-1440");
+    assert!(studio.key_pressed(Key::Num8, Modifiers::SHIFT, false));
+    assert_eq!(studio.ui.get_browser_tab().as_str(), "Media Browser");
+    assert_eq!(studio.ui.get_maximized_panel().as_str(), "lower");
+    settle(&mut screen, &studio, 2)?;
+
     assert!(studio.key_pressed(Key::Num3, Modifiers::SHIFT, false));
     let image = settle(&mut screen, &studio, 2)?;
     snapshot(&image, "PANEL_MAXIMIZED_TIMELINE-1440");

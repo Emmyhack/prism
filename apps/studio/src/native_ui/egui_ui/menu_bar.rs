@@ -628,7 +628,22 @@ impl Studio {
                 Shows::B(tab) => (browser.as_str() == tab, Act::Browser(tab)),
                 Shows::Scopes => (panel("Scopes"), Act::Scopes),
             };
-            check(label, shown, true, act)
+            // The panels Shift+5 to Shift+9 bring forward show their key.
+            let shortcut = match label {
+                "Effect Controls" => "Shift 5",
+                "Audio Track Mixer" => "Shift 6",
+                "Effects" => "Shift 7",
+                "Media Browser" => "Shift 8",
+                "Audio Clip Mixer" => "Shift 9",
+                _ => "",
+            };
+            Entry::Item {
+                label: label.to_owned(),
+                shortcut,
+                enabled: true,
+                checked: Some(shown),
+                act,
+            }
         }));
         entries
     }
