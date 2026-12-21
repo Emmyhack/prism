@@ -3282,5 +3282,19 @@ Resolved 2026-12-20:
   instead. The maximized state is not saved with the view.
 - **Keyboards.** Digits and the backquote key go by where they sit on the
   keyboard, so Shift+1 is not read as `!` and other layouts reach them.
-- **Not yet.** Focus keys for single panels inside a group (Effect
-  Controls, Audio Track Mixer) and maximizing in other workspaces.
+- **Later.** Focus keys for single panels came later (see "Focus keys for
+  single panels"). Not yet: maximizing in other workspaces.
+
+## Focus keys for single panels
+
+Resolved 2026-12-21:
+
+- **Keys.** Shift+5 brings Effect Controls to the front, Shift+6 the Audio
+  Track Mixer, Shift+7 Effects, Shift+8 the Media Browser and Shift+9 the
+  Audio Clip Mixer, following Premiere's defaults; each focuses the group
+  the panel sits in. Shift+1 now brings the Project panel's Media tab to
+  the front and Shift+2 the Source monitor, rather than leaving whichever
+  tab was showing.
+- **Maximized.** With a group maximized, the key maximizes the panel's
+  group with that panel in front.
+- **Menu.** The Window menu shows each panel's key beside it.
