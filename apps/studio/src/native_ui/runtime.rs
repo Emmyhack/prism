@@ -938,10 +938,13 @@ impl NativeExportRuntime {
                 prism_export::CaptionSidecar::Srt
             },
             embed: ui.get_export_caption_embed(),
+            tracks: project.active_sequence().and_then(|sequence| {
+                super::launcher::export_caption_tracks(&project, sequence.id, ui)
+            }),
             style: ui.caption_style(),
         };
         let sidecars = project.active_sequence().map_or_else(Vec::new, |sequence| {
-            prism_export::sidecar_files(&project, sequence.id, &output, captions.sidecar_format)
+            prism_export::sidecar_files(&project, sequence.id, &output, &captions)
         });
         if let Some((sidecar, _)) = sidecars.iter().find(|(path, _)| path.exists())
             && captions.sidecar
@@ -964,7 +967,7 @@ impl NativeExportRuntime {
                 report.display()
             ));
         }
-        *self.queued_export.borrow_mut() = Some((project.clone(), preset, options));
+        *self.queued_export.borrow_mut() = Some((project.clone(), preset, options.clone()));
         let mut controller = self.controller.borrow_mut();
         controller.queue(output.clone());
         launch_default_export(

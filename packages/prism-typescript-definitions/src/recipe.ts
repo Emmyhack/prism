@@ -74,23 +74,32 @@ export interface ExportRequest {
 
 /** Captions on an export: burn the shown tracks in, write a caption file
  * per track beside the output, and/or embed each track as a subtitle
- * stream. */
+ * stream; `tracks` limits the file and the streams to those track
+ * indices. */
 export interface CaptionOptions {
   readonly burnIn?: boolean; readonly file?: "srt" | "vtt"; readonly embed?: boolean;
+  readonly tracks?: readonly number[];
 }
 
 /** Checks an export's caption options and keeps the ones set. */
 export function captionOptions(captions: CaptionOptions): CaptionOptions {
-  const unknown = Object.keys(captions).filter((key) => !["burnIn", "file", "embed"].includes(key));
+  const unknown = Object.keys(captions)
+    .filter((key) => !["burnIn", "file", "embed", "tracks"].includes(key));
   if (unknown.length > 0) throw new RangeError(`unknown caption options ${unknown.join(", ")}`);
-  const { file } = captions;
+  const { file, tracks } = captions;
   if (file !== undefined && file !== "srt" && file !== "vtt") {
     throw new RangeError(`unknown caption file ${JSON.stringify(file)}; use "srt" or "vtt"`);
+  }
+  if (tracks !== undefined && !(tracks.length > 0
+    && tracks.every((index) => Number.isSafeInteger(index) && index >= 0)
+    && new Set(tracks).size === tracks.length)) {
+    throw new RangeError("caption tracks must be a non-empty list of distinct track indices");
   }
   return {
     ...(captions.burnIn === true ? { burnIn: true } : {}),
     ...(file !== undefined ? { file } : {}),
     ...(captions.embed === true ? { embed: true } : {}),
+    ...(tracks !== undefined ? { tracks: [...tracks] } : {}),
   };
 }
 

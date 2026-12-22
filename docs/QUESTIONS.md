@@ -3098,8 +3098,8 @@ Resolved 2026-12-17:
   file that already exists stops the recipe before its transaction applies,
   and the command before it renders. The SDK builders check the options
   too.
-- **Not yet.** Choosing which tracks to write or embed; every track with
-  captions is included.
+- **Later.** Choosing which tracks to write or embed came later; see
+  "Caption tracks on export".
 
 ## Caption track languages
 
@@ -3298,3 +3298,27 @@ Resolved 2026-12-21:
 - **Maximized.** With a group maximized, the key maximizes the panel's
   group with that panel in front.
 - **Menu.** The Window menu shows each panel's key beside it.
+
+## Caption tracks on export
+
+Resolved 2026-12-22:
+
+- **Studio.** In the Export workspace, once a caption file or embedding is
+  on and two or more caption tracks have captions, a Tracks row lists them
+  with a checkbox each, all checked to begin with. An unchecked track gets
+  no caption file and no subtitle stream. The choice is kept by track name
+  (case ignored) for the session and for Retry, not saved with the project.
+- **Scripts and the command line.** A recipe export's `captions` takes
+  `tracks`, a list of track indices numbered from 0 as in the snapshot's
+  `captionTracks`; `export-sequence` takes `--caption-tracks 0,2`. Left out,
+  every track is included as before. An empty list or one naming a track
+  twice is refused before anything runs; a track the sequence does not have
+  is refused before the export renders.
+- **Order and names.** Files and streams keep their usual order (track
+  order for files, the active track first for streams) whatever the list's
+  order, and keep their names: with several tracks a file is still named
+  after its track (`Film.Español.srt`) even when it is the only one
+  written. If the active track is left out, the first embedded stream is
+  on by default.
+- **Burn-in unchanged.** Burning in still draws the active track and any
+  track shown with it.

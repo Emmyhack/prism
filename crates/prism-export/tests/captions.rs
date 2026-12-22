@@ -130,7 +130,14 @@ fn captions_burn_in_while_on_screen_and_write_a_sidecar() -> TestResult {
         ..CaptionExport::default()
     };
     let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
-    exporter.export_sequence_with_captions(&project, sequence_id, &request, both, None, |_| {})?;
+    exporter.export_sequence_with_captions(
+        &project,
+        sequence_id,
+        &request,
+        both.clone(),
+        None,
+        |_| {},
+    )?;
 
     // The caption's white text shows only from 1 s to 2 s; dark blue
     // otherwise.
@@ -262,6 +269,32 @@ fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
         .filter(|name| name != "blue.mp4" && name != "embedded.mp4")
         .collect();
     assert!(leftovers.is_empty(), "temporary files left: {leftovers:?}");
+
+    // Choosing one track embeds and writes only that one, on by default.
+    let chosen = SequenceMp4ExportRequest {
+        output: folder.join("spanish.mp4"),
+        ..request
+    };
+    let only_spanish = CaptionExport {
+        embed: true,
+        sidecar: true,
+        tracks: Some(vec![1]),
+        ..CaptionExport::default()
+    };
+    BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence_with_captions(
+        &project,
+        sequence_id,
+        &chosen,
+        only_spanish,
+        None,
+        |_| {},
+    )?;
+    assert_eq!(
+        subtitle_streams(&ffprobe, &chosen.output)?,
+        ["mov_text|1|spa|Español"]
+    );
+    assert!(folder.join("spanish.Español.srt").exists());
+    assert!(!folder.join("spanish.Captions.srt").exists());
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }

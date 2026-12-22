@@ -29,9 +29,9 @@ pub struct ExportSequenceArgs {
     pub loudness_report: bool,
     /// Limit true peaks to reach the target (`--limit`).
     pub limiter: bool,
-    /// Captions: `--burn-captions`, `--caption-file srt|vtt` and
-    /// `--embed-captions` (`docs/QUESTIONS.md`, "Captions on scripted
-    /// exports").
+    /// Captions: `--burn-captions`, `--caption-file srt|vtt`,
+    /// `--embed-captions` and `--caption-tracks 0,2` (`docs/QUESTIONS.md`,
+    /// "Captions on scripted exports" and "Caption tracks on export").
     pub captions: prism_export::CaptionExport,
     /// Encoder executable.
     pub ffmpeg: PathBuf,
@@ -48,6 +48,7 @@ struct Values {
     loudness: Option<OsString>,
     true_peak: Option<OsString>,
     caption_file: Option<OsString>,
+    caption_tracks: Option<OsString>,
     ffmpeg: Option<OsString>,
     ffprobe: Option<OsString>,
 }
@@ -153,6 +154,7 @@ pub fn parse_export_sequence(
             "--loudness" => &mut values.loudness,
             "--true-peak" => &mut values.true_peak,
             "--caption-file" => &mut values.caption_file,
+            "--caption-tracks" => &mut values.caption_tracks,
             "--ffmpeg" => &mut values.ffmpeg,
             "--ffprobe" => &mut values.ffprobe,
             _ => return Err(CliError::InvalidOption(flag.to_owned())),
@@ -166,16 +168,32 @@ pub fn parse_export_sequence(
         .caption_file
         .map(|value| text(value, "--caption-file"))
         .transpose()?;
+    if let Some(file) = &caption_file {
+        super::recipe_captions::caption_file(file).map_err(|_| CliError::InvalidValue {
+            option: "--caption-file",
+            value: file.clone(),
+        })?;
+    }
+    let tracks = values
+        .caption_tracks
+        .map(|value| text(value, "--caption-tracks"))
+        .transpose()?;
+    let bad_tracks = || CliError::InvalidValue {
+        option: "--caption-tracks",
+        value: tracks.clone().unwrap_or_default(),
+    };
     let captions = super::recipe_captions::RecipeCaptions {
         burn_in: burn_captions,
-        file: caption_file.clone(),
+        file: caption_file,
         embed: embed_captions,
+        tracks: tracks
+            .as_deref()
+            .map(super::recipe_captions::caption_tracks)
+            .transpose()
+            .map_err(|_| bad_tracks())?,
     }
     .options()
-    .map_err(|_| CliError::InvalidValue {
-        option: "--caption-file",
-        value: caption_file.unwrap_or_default(),
-    })?;
+    .map_err(|_| bad_tracks())?;
     let loudness = loudness(values.loudness, values.true_peak)?;
     if (loudness_report || limiter) && loudness.is_none() {
         return Err(CliError::MissingOption("--loudness"));
@@ -208,7 +226,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
             &project,
             parsed.sequence_id,
             &SequenceMp4ExportRequest::from_preset(parsed.preset, parsed.output),
-            SequenceExportOptions {
+            &SequenceExportOptions {
                 loudness: parsed.loudness,
                 loudness_report: parsed.loudness_report,
                 limiter: parsed.limiter,
@@ -326,6 +344,21 @@ mod tests {
             })
         ));
         assert!(parse_all(&["--embed-captions", "--embed-captions"]).is_err());
+        let some = parse_all(&["--embed-captions", "--caption-tracks", "1,0"])?.captions;
+        assert_eq!(some.tracks, Some(vec![1, 0]));
+        assert!(parse_all(&[])?.captions.tracks.is_none());
+        for refused in ["", "1,1", "a"] {
+            assert!(
+                matches!(
+                    parse_all(&["--caption-tracks", refused]),
+                    Err(CliError::InvalidValue {
+                        option: "--caption-tracks",
+                        ..
+                    })
+                ),
+                "{refused:?}"
+            );
+        }
         Ok(())
     }
 

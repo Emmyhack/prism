@@ -515,22 +515,24 @@ impl BasicMp4Exporter {
     /// # Errors
     ///
     /// Returns the same errors as [`Self::export_sequence`], plus
-    /// [`ExportError::SidecarExists`] before any work when the sidecar would
-    /// (or the loudness report) would replace a file, and
+    /// [`ExportError::SidecarExists`] before any work when a caption file
+    /// (or the loudness report) would replace a file,
+    /// [`ExportError::UnknownCaptionTrack`] when the chosen caption tracks
+    /// name one the sequence does not have, and
     /// [`ExportError::InvalidLoudnessTarget`].
     pub fn export_sequence_with_options<F>(
         &self,
         project: &Project,
         sequence_id: SequenceId,
         request: &SequenceMp4ExportRequest,
-        options: super::SequenceExportOptions,
+        options: &super::SequenceExportOptions,
         cancellation: Option<&ExportCancellation>,
         progress: F,
     ) -> Result<super::SequenceExport, ExportError>
     where
         F: Fn(u8),
     {
-        let captions = options.captions;
+        let captions = &options.captions;
         if options.loudness.is_some_and(|target| !target.is_valid()) {
             return Err(ExportError::InvalidLoudnessTarget);
         }
@@ -602,7 +604,13 @@ impl BasicMp4Exporter {
             });
         }
         if captions.embed {
-            super::embedded_captions::embed(&self.ffmpeg, project, sequence_id, guard.path())?;
+            super::embedded_captions::embed(
+                &self.ffmpeg,
+                project,
+                sequence_id,
+                captions,
+                guard.path(),
+            )?;
         }
         progress(90);
         let report = if mix_audio.is_none() {
@@ -612,12 +620,7 @@ impl BasicMp4Exporter {
         };
         guard.finalize(&request.output)?;
         if captions.sidecar {
-            super::captions::write_sidecar(
-                project,
-                sequence_id,
-                &request.output,
-                captions.sidecar_format,
-            )?;
+            super::captions::write_sidecar(project, sequence_id, &request.output, captions)?;
         }
         let loudness_report =
             super::loudness_export::write_report(options, loudness, &request.output)?;

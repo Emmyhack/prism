@@ -1,7 +1,8 @@
 //! Captions on scripted and command-line exports (`docs/QUESTIONS.md`,
 //! "Captions on scripted exports"): burn them in, write a caption file
-//! beside the video (`srt` or `vtt`), and/or embed every caption track as a
-//! subtitle stream.
+//! beside the video (`srt` or `vtt`), and/or embed each caption track as a
+//! subtitle stream; `tracks` limits the file and the streams to some tracks
+//! (`docs/QUESTIONS.md`, "Caption tracks on export").
 
 use super::CliError;
 use prism_export::{CaptionExport, CaptionSidecar};
@@ -22,6 +23,40 @@ pub(super) struct RecipeCaptions {
     /// Embed each caption track as a subtitle stream.
     #[serde(default)]
     pub embed: bool,
+    /// The caption tracks, by index, that get a caption file and a subtitle
+    /// stream; every track when left out.
+    #[serde(default)]
+    pub tracks: Option<Vec<usize>>,
+}
+
+/// The caption tracks `value` lists, such as `0,2`.
+pub(super) fn caption_tracks(value: &str) -> Result<Vec<usize>, CliError> {
+    value
+        .split(',')
+        .map(|index| {
+            index.trim().parse().map_err(|_| {
+                CliError::Command(format!(
+                    "caption track {index:?} is not a track index such as 0 or 2"
+                ))
+            })
+        })
+        .collect()
+}
+
+/// Refuses an empty track list or one naming a track twice.
+fn check_tracks(tracks: &[usize]) -> Result<(), CliError> {
+    if tracks.is_empty() {
+        return Err(CliError::Command(
+            "caption tracks list no track; leave out file and embed instead".to_owned(),
+        ));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    match tracks.iter().find(|&&index| !seen.insert(index)) {
+        Some(index) => Err(CliError::Command(format!(
+            "caption track {index} is listed twice"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The caption file format `value` names: `srt`, or `vtt` (`webvtt`).
@@ -40,11 +75,15 @@ impl RecipeCaptions {
     /// used for burn-in.
     pub(super) fn options(&self) -> Result<CaptionExport, CliError> {
         let format = self.file.as_deref().map(caption_file).transpose()?;
+        if let Some(tracks) = &self.tracks {
+            check_tracks(tracks)?;
+        }
         Ok(CaptionExport {
             burn_in: self.burn_in,
             sidecar: format.is_some(),
             sidecar_format: format.unwrap_or_default(),
             embed: self.embed,
+            tracks: self.tracks.clone(),
             ..CaptionExport::default()
         })
     }
@@ -68,7 +107,7 @@ impl RecipeCaptions {
 
 #[cfg(test)]
 mod tests {
-    use super::{RecipeCaptions, caption_file};
+    use super::{RecipeCaptions, caption_file, caption_tracks};
     use prism_export::CaptionSidecar;
     use std::path::Path;
 
@@ -101,6 +140,23 @@ mod tests {
             "unknown fields are refused"
         );
         assert_eq!(caption_file("webvtt")?, CaptionSidecar::WebVtt);
+        let some = parse(r#"{"file": "srt", "embed": true, "tracks": [2, 0]}"#)?
+            .export(Path::new("missing/out.mp4"))?;
+        assert_eq!(some.tracks, Some(vec![2, 0]));
+        assert!(some.includes(0) && !some.includes(1) && some.includes(2));
+        assert!(none.includes(7), "no list means every track");
+        for refused in [r#"{"tracks": []}"#, r#"{"tracks": [1, 1]}"#] {
+            assert!(
+                parse(refused)?
+                    .export(Path::new("missing/out.mp4"))
+                    .is_err(),
+                "{refused}"
+            );
+        }
+        assert!(parse(r#"{"tracks": [-1]}"#).is_err());
+        assert_eq!(caption_tracks("0, 2")?, [0, 2]);
+        assert!(caption_tracks("0,two").is_err());
+        assert!(caption_tracks("").is_err());
         let directory =
             std::env::temp_dir().join(format!("prism-recipe-captions-{}", std::process::id()));
         std::fs::create_dir_all(&directory)?;

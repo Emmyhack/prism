@@ -383,6 +383,10 @@ pub enum ExportError {
     /// The caption sidecar or loudness report would replace an existing file.
     #[error("{0} already exists; Prism does not replace files")]
     SidecarExists(PathBuf),
+    /// The caption tracks chosen for export name one the sequence does not
+    /// have.
+    #[error("the sequence has no caption track {0}")]
+    UnknownCaptionTrack(usize),
     /// A dissolve touches a held clip, which export does not blend yet.
     #[error("a dissolve touches a held clip; remove the dissolve or the frame hold to export")]
     DissolveOnHeldClip,

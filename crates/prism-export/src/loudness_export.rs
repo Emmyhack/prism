@@ -150,7 +150,7 @@ impl LoudnessReport {
 }
 
 /// Options for [`BasicMp4Exporter::export_sequence_with_options`].
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SequenceExportOptions {
     /// How the sequence's captions are carried.
     pub captions: CaptionExport,
@@ -237,7 +237,7 @@ pub fn loudness_report_text(file: &str, target: LoudnessTarget, report: Loudness
 /// Refuses an export whose loudness report would replace a file; called
 /// before any work starts.
 pub(super) fn check_report(
-    options: SequenceExportOptions,
+    options: &SequenceExportOptions,
     output: &Path,
 ) -> Result<(), ExportError> {
     let path = loudness_report_path(output);
@@ -250,7 +250,7 @@ pub(super) fn check_report(
 /// Writes the report after the export is in place, when one was asked for
 /// and the mix was normalised; never replaces a file.
 pub(super) fn write_report(
-    options: SequenceExportOptions,
+    options: &SequenceExportOptions,
     report: Option<LoudnessReport>,
     output: &Path,
 ) -> Result<Option<PathBuf>, ExportError> {
@@ -545,7 +545,7 @@ impl BasicMp4Exporter {
             project,
             sequence_id,
             request,
-            options,
+            &options,
             cancellation,
             progress,
         )
@@ -633,25 +633,25 @@ mod tests {
             (
                 SequenceExportOptions {
                     loudness: None,
-                    ..asked
+                    ..asked.clone()
                 },
                 Some(report),
             ),
-            (asked, None),
+            (asked.clone(), None),
         ] {
-            assert_eq!(write_report(options, report, &output)?, None);
+            assert_eq!(write_report(&options, report, &output)?, None);
         }
         assert!(!path.exists());
-        check_report(asked, &output)?;
+        check_report(&asked, &output)?;
         assert_eq!(
-            write_report(asked, Some(report), &output)?,
+            write_report(&asked, Some(report), &output)?,
             Some(path.clone())
         );
         assert!(std::fs::read_to_string(&path)?.contains("File: Episode.mp4\n"));
         // A second export to the same name is refused up front.
-        assert!(check_report(asked, &output).is_err());
-        assert!(write_report(asked, Some(report), &output).is_err());
-        assert!(check_report(SequenceExportOptions::default(), &output).is_ok());
+        assert!(check_report(&asked, &output).is_err());
+        assert!(write_report(&asked, Some(report), &output).is_err());
+        assert!(check_report(&SequenceExportOptions::default(), &output).is_ok());
         std::fs::remove_dir_all(folder)?;
         Ok(())
     }

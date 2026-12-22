@@ -9,7 +9,7 @@
 //! picture and sound are copied, not encoded again, so the step is quick
 //! and is not cancelled midway.
 
-use super::ExportError;
+use super::{CaptionExport, ExportError};
 use prism_core::SequenceId;
 use prism_project::{CaptionTrack, Project, write_srt};
 use std::ffi::OsString;
@@ -17,16 +17,20 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The tracks to embed, active first, each with its name, language and
-/// captions.
+/// captions: those with captions that `options` includes.
 #[must_use]
-pub fn embedded_tracks(project: &Project, sequence_id: SequenceId) -> Vec<CaptionTrack> {
+pub fn embedded_tracks(
+    project: &Project,
+    sequence_id: SequenceId,
+    options: &CaptionExport,
+) -> Vec<CaptionTrack> {
     let tracks = project.caption_tracks(sequence_id);
     let active = tracks.active;
     let mut ordered: Vec<(usize, CaptionTrack)> = tracks
         .tracks
         .into_iter()
         .enumerate()
-        .filter(|(_, track)| !track.captions.is_empty())
+        .filter(|(index, track)| !track.captions.is_empty() && options.includes(*index))
         .collect();
     ordered.sort_by_key(|(index, _)| (*index != active, *index));
     ordered.into_iter().map(|(_, track)| track).collect()
@@ -85,9 +89,10 @@ pub(super) fn embed(
     ffmpeg: &Path,
     project: &Project,
     sequence_id: SequenceId,
+    options: &CaptionExport,
     video: &Path,
 ) -> Result<(), ExportError> {
-    let tracks = embedded_tracks(project, sequence_id);
+    let tracks = embedded_tracks(project, sequence_id, options);
     if tracks.is_empty() {
         return Ok(());
     }
@@ -145,13 +150,13 @@ mod tests {
                 transitions: Vec::new(),
             },
         );
-        assert!(embedded_tracks(&project, id).is_empty());
+        assert!(embedded_tracks(&project, id, &CaptionExport::default()).is_empty());
         project.set_captions(id, vec![caption("Hello")]);
         project.add_caption_track(id, "Empty")?;
         project.add_caption_track(id, "Español")?;
         project.set_captions(id, vec![caption("Hola")]);
         project.set_caption_track_language(id, 2, Some("spa"))?;
-        let tracks = embedded_tracks(&project, id);
+        let tracks = embedded_tracks(&project, id, &CaptionExport::default());
         let names: Vec<&str> = tracks.iter().map(|track| track.name.as_str()).collect();
         assert_eq!(names, ["Español", "Captions"]);
 

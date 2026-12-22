@@ -84,6 +84,15 @@ class RecipeHelperTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recipe.export_request("s", "o.mp4", "youtube-1080p", captions=bad)
 
+    def test_caption_tracks_are_distinct_indices(self) -> None:
+        request = recipe.export_request("s", "o.mp4", "youtube-1080p",
+                                        captions={"embed": True, "tracks": [2, 0]})
+        self.assertEqual(request["captions"], {"embed": True, "tracks": [2, 0]})
+        for bad in ([], [1, 1], [-1], [True], ["0"], 0):
+            with self.assertRaises(ValueError):
+                recipe.export_request("s", "o.mp4", "youtube-1080p",
+                                      captions={"embed": True, "tracks": bad})
+
 
 if __name__ == "__main__":
     unittest.main()

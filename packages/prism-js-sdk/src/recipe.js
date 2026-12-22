@@ -151,19 +151,31 @@ export function exportRequest({
 }
 
 /** Checks an export's `captions` options (`{ burnIn, file: "srt" | "vtt",
- * embed }`) and keeps the ones set. */
+ * embed, tracks }`, `tracks` being the track indices that get a file and a
+ * stream) and keeps the ones set. */
 export function captionOptions(captions) {
-  const unknown = Object.keys(captions).filter((key) => !["burnIn", "file", "embed"].includes(key));
+  const unknown = Object.keys(captions)
+    .filter((key) => !["burnIn", "file", "embed", "tracks"].includes(key));
   if (unknown.length > 0) throw new RangeError(`unknown caption options ${unknown.join(", ")}`);
-  const { burnIn = false, file = null, embed = false } = captions;
+  const { burnIn = false, file = null, embed = false, tracks = null } = captions;
   if (file !== null && file !== "srt" && file !== "vtt") {
     throw new RangeError(`unknown caption file ${JSON.stringify(file)}; use "srt" or "vtt"`);
+  }
+  if (tracks !== null && !validTracks(tracks)) {
+    throw new RangeError("caption tracks must be a non-empty list of distinct track indices");
   }
   return {
     ...(burnIn === true ? { burnIn: true } : {}),
     ...(file !== null ? { file } : {}),
     ...(embed === true ? { embed: true } : {}),
+    ...(tracks !== null ? { tracks: [...tracks] } : {}),
   };
+}
+
+function validTracks(tracks) {
+  return Array.isArray(tracks) && tracks.length > 0
+    && tracks.every((index) => Number.isSafeInteger(index) && index >= 0)
+    && new Set(tracks).size === tracks.length;
 }
 
 /** Prints the recipe's answer: one transaction and up to eight exports
