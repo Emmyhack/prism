@@ -329,10 +329,11 @@ impl PreviewWorker {
                                 &request.cancelled,
                             )?;
                             if (incoming.width, incoming.height) == (frame.width, frame.height) {
-                                super::preview_dissolve::blend_rgba(
+                                super::preview_dissolve::transition_rgba(
                                     &mut frame.rgba,
                                     &incoming.rgba,
                                     blend.weight,
+                                    blend.kind,
                                 );
                             }
                         } else if !incoming_stream.as_ref().is_some_and(|stream| {
@@ -748,7 +749,12 @@ fn decode_program_frame(
     });
     let (mut frame, incoming) = (outgoing?, incoming?);
     if (incoming.width, incoming.height) == (frame.width, frame.height) {
-        super::preview_dissolve::blend_rgba(&mut frame.rgba, &incoming.rgba, blend.weight);
+        super::preview_dissolve::transition_rgba(
+            &mut frame.rgba,
+            &incoming.rgba,
+            blend.weight,
+            blend.kind,
+        );
     }
     Ok((frame, RationalTime::ZERO))
 }

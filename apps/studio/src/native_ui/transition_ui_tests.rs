@@ -1,6 +1,7 @@
-//! Audio crossfades in Studio: applied from the Effects browser, swapped and
-//! removed by command, drawn on the timeline and undone. Runs inside the
-//! offscreen workspace test on two adjacent clips of a new audio track.
+//! Transitions in Studio: audio crossfades and video dips applied from the
+//! Effects browser, swapped and removed by command, drawn on the timeline
+//! and undone. Runs inside the offscreen workspace test on two adjacent
+//! clips of a new audio track, then of a new video track.
 
 use super::egui_ui::test_window::TestWindow;
 use super::familiarity_tests::draw;
@@ -29,9 +30,13 @@ fn kinds(runtime: &NativeExportRuntime) -> Vec<TransitionKind> {
         })
 }
 
-/// Adds an audio track holding two adjacent half-second clips taken from the
-/// middle of the first media, so both sides of the cut have spare media.
-fn two_audio_clips(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult<ClipId> {
+/// Adds a track of `kind` holding two adjacent half-second clips taken from
+/// the middle of the first media, so both sides of the cut have spare media.
+fn two_clips(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    kind: TrackKind,
+) -> TestResult<ClipId> {
     let (sequence_id, media_id) = {
         let project = runtime.project.borrow();
         let project = project.as_ref().ok_or("no project")?;
@@ -45,7 +50,7 @@ fn two_audio_clips(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResul
     let mut commands = vec![Command::CreateTrack {
         sequence_id,
         id: track_id,
-        kind: TrackKind::Audio,
+        kind,
     }];
     for (id, start) in [(first, RationalTime::ZERO), (ClipId::new(), half)] {
         commands.push(Command::InsertClip {
@@ -58,7 +63,7 @@ fn two_audio_clips(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResul
             source_duration: half,
         });
     }
-    runtime.commit_commands(ui, commands, "Add audio clips")?;
+    runtime.commit_commands(ui, commands, "Add clips")?;
     Ok(first)
 }
 
@@ -81,7 +86,7 @@ pub(super) fn exercise(
 ) -> TestResult {
     let depth = runtime.undo.borrow().len();
     let before = kinds(runtime);
-    let first = two_audio_clips(ui, runtime)?;
+    let first = two_clips(ui, runtime, TrackKind::Audio)?;
     let index = index_of(runtime, first).ok_or("the audio clip is missing")?;
     ui.set_selected_clips(String::new().into());
     ui.invoke_clip_selected(index);
@@ -140,11 +145,61 @@ pub(super) fn exercise(
         kinds(runtime)[before.len()..],
         [TransitionKind::ConstantPower]
     );
+    let crossfades = kinds(runtime);
+    dips(ui, runtime, window, &crossfades)?;
 
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
     }
     assert_eq!(kinds(runtime), before);
     ui.set_browser_tab("Media".into());
+    Ok(())
+}
+
+/// Dip to Black from the browser's Video Transitions, swapped for Dip to
+/// White by command and removed (`docs/QUESTIONS.md`, "Dip transitions").
+fn dips(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+    before: &[TransitionKind],
+) -> TestResult {
+    let first = two_clips(ui, runtime, TrackKind::Video)?;
+    let index = index_of(runtime, first).ok_or("the video clip is missing")?;
+    ui.set_selected_clips(String::new().into());
+    ui.invoke_clip_selected(index);
+    assert!(!ui.get_selected_is_audio() && ui.get_selected_has_next());
+    draw(window, "DIP_BROWSER");
+    let apply = window
+        .probe()
+        .video_transition_apply
+        .iter()
+        .find(|(kind, _)| *kind == TransitionKind::DipToBlack)
+        .map(|(_, rect)| rect.center())
+        .ok_or("missing Dip to Black row")?;
+    window.click(apply)?;
+    assert_eq!(
+        kinds(runtime)[before.len()..],
+        [TransitionKind::DipToBlack],
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(ui.get_selected_transition().as_str(), "dip_to_black");
+    runtime.handle("timeline.transition.dip_to_white", ui)?;
+    assert_eq!(kinds(runtime)[before.len()..], [TransitionKind::DipToWhite]);
+    assert!(
+        ui.get_timeline_transitions()
+            .iter()
+            .any(|item| item.title.as_str() == "Dip to White")
+    );
+    draw(window, "DIP_TIMELINE");
+    runtime.handle("timeline.transition.dip_to_white", ui)?;
+    assert_eq!(kinds(runtime), before);
+    assert!(
+        runtime
+            .toggle_transition(ui, Some(TransitionKind::ConstantPower))
+            .is_err(),
+        "crossfades stay on audio"
+    );
     Ok(())
 }

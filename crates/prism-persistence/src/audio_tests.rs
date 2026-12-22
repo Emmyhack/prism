@@ -799,6 +799,34 @@ fn kinds(project: &Project) -> Vec<prism_project::TransitionKind> {
         .collect()
 }
 
+/// Rewrites the saved transition table to allow only `kinds` and marks the
+/// file as `version`, as an older Prism would have written it.
+fn downgrade_transitions(connection: &Connection, kinds: &str, version: u32) -> TestResult {
+    let sql: String = connection.query_row(
+        "SELECT sql FROM sqlite_master WHERE name = 'transition'",
+        [],
+        |row| row.get(0),
+    )?;
+    let current = "'dissolve', 'dip_to_black', 'dip_to_white', 'constant_power', 'constant_gain', 'exponential_fade'";
+    let old = sql.replace(current, kinds);
+    assert_ne!(old, sql, "{sql}");
+    let create = old
+        .replacen("CREATE TABLE \"transition\"", "CREATE TABLE transition", 1)
+        .replacen(
+            "CREATE TABLE transition_rebuilt",
+            "CREATE TABLE transition",
+            1,
+        );
+    connection.execute_batch(&format!(
+        "ALTER TABLE transition RENAME TO transition_old;
+         {create};
+         INSERT INTO transition SELECT * FROM transition_old;
+         DROP TABLE transition_old;
+         PRAGMA user_version = {version};"
+    ))?;
+    Ok(())
+}
+
 #[test]
 fn audio_crossfades_round_trip_and_v44_dissolves_migrate() -> TestResult {
     use prism_project::TransitionKind;
@@ -815,29 +843,7 @@ fn audio_crossfades_round_trip_and_v44_dissolves_migrate() -> TestResult {
         &mut connection,
         &joined(TrackKind::Video, TransitionKind::Dissolve)?,
     )?;
-    let sql: String = connection.query_row(
-        "SELECT sql FROM sqlite_master WHERE name = 'transition'",
-        [],
-        |row| row.get(0),
-    )?;
-    let old = sql.replace(
-        "'dissolve', 'constant_power', 'constant_gain', 'exponential_fade'",
-        "'dissolve'",
-    );
-    assert_ne!(old, sql);
-    connection.execute_batch(&format!(
-        "ALTER TABLE transition RENAME TO transition_v45;
-         {};
-         INSERT INTO transition SELECT * FROM transition_v45;
-         DROP TABLE transition_v45;
-         PRAGMA user_version = 44;",
-        old.replacen("CREATE TABLE transition_v45", "CREATE TABLE transition", 1)
-            .replacen(
-                "CREATE TABLE \"transition_v45\"",
-                "CREATE TABLE transition",
-                1
-            )
-    ))?;
+    downgrade_transitions(&connection, "'dissolve'", 44)?;
     let migrated = load_from_connection(&connection)?;
     assert_eq!(kinds(&migrated), vec![TransitionKind::Dissolve]);
     save_to_connection(
@@ -847,6 +853,43 @@ fn audio_crossfades_round_trip_and_v44_dissolves_migrate() -> TestResult {
     assert_eq!(
         kinds(&load_from_connection(&connection)?),
         vec![TransitionKind::ExponentialFade]
+    );
+    Ok(())
+}
+
+#[test]
+fn dips_round_trip_and_v55_transitions_migrate() -> TestResult {
+    use prism_project::TransitionKind;
+    for kind in TransitionKind::VIDEO {
+        let mut connection = Connection::open_in_memory()?;
+        save_to_connection(&mut connection, &joined(TrackKind::Video, kind)?)?;
+        assert_eq!(kinds(&load_from_connection(&connection)?), vec![kind]);
+    }
+    // A version 55 file allowed dissolves and crossfades only; migrating
+    // keeps its transitions and then accepts dips.
+    let mut connection = Connection::open_in_memory()?;
+    save_to_connection(
+        &mut connection,
+        &joined(TrackKind::Video, TransitionKind::Dissolve)?,
+    )?;
+    downgrade_transitions(
+        &connection,
+        "'dissolve', 'constant_power', 'constant_gain', 'exponential_fade'",
+        55,
+    )?;
+    assert_eq!(
+        kinds(&load_from_connection(&connection)?),
+        vec![TransitionKind::Dissolve]
+    );
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
+    save_to_connection(
+        &mut connection,
+        &joined(TrackKind::Video, TransitionKind::DipToWhite)?,
+    )?;
+    assert_eq!(
+        kinds(&load_from_connection(&connection)?),
+        vec![TransitionKind::DipToWhite]
     );
     Ok(())
 }

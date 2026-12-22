@@ -1021,11 +1021,15 @@ pub struct Marker {
 }
 
 /// Supported timeline transition type (`docs/QUESTIONS.md`, "Audio
-/// crossfades").
+/// crossfades" and "Dip transitions").
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransitionKind {
     /// Linear cross-dissolve between video clips.
     Dissolve,
+    /// The outgoing clip fades to black, then the incoming clip fades up.
+    DipToBlack,
+    /// The outgoing clip fades to white, then the incoming clip fades up.
+    DipToWhite,
     /// Audio crossfade whose two gains keep constant power (sine/cosine).
     ConstantPower,
     /// Audio crossfade whose two gains change linearly.
@@ -1042,11 +1046,16 @@ impl TransitionKind {
         Self::ExponentialFade,
     ];
 
+    /// The video transitions, in menu order.
+    pub const VIDEO: [Self; 3] = [Self::Dissolve, Self::DipToBlack, Self::DipToWhite];
+
     /// The stored and inspected name.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Dissolve => "dissolve",
+            Self::DipToBlack => "dip_to_black",
+            Self::DipToWhite => "dip_to_white",
             Self::ConstantPower => "constant_power",
             Self::ConstantGain => "constant_gain",
             Self::ExponentialFade => "exponential_fade",
@@ -1056,21 +1065,67 @@ impl TransitionKind {
     /// The kind called `name` by [`Self::name`].
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        [
-            Self::Dissolve,
-            Self::ConstantPower,
-            Self::ConstantGain,
-            Self::ExponentialFade,
-        ]
-        .into_iter()
-        .find(|kind| kind.name() == name)
+        Self::VIDEO
+            .into_iter()
+            .chain(Self::AUDIO)
+            .find(|kind| kind.name() == name)
+    }
+
+    /// The colour a dip passes through, as 8-bit RGB; None for the others.
+    #[must_use]
+    pub const fn dip_colour(self) -> Option<[u8; 3]> {
+        match self {
+            Self::DipToBlack => Some([0, 0, 0]),
+            Self::DipToWhite => Some([255, 255, 255]),
+            _ => None,
+        }
+    }
+
+    /// The shares of the outgoing frame, the incoming frame and the dip
+    /// colour at `progress` (0 at the transition's start, 1 at its end),
+    /// summing to 1. A dissolve mixes the two frames linearly. A dip uses
+    /// `FFmpeg`'s `xfade` `fadeblack`/`fadewhite` curve, which export renders
+    /// with, so Program preview matches it (`docs/QUESTIONS.md`, "Dip
+    /// transitions"): with `p = 1 - progress`, the outgoing share is
+    /// `smoothstep(0.8, 1, p) * p` and the incoming share
+    /// `(1 - smoothstep(0.2, 1, p)) * (1 - p)`. Audio crossfades give the
+    /// dissolve's shares.
+    #[must_use]
+    pub fn video_weights(self, progress: f32) -> [f32; 3] {
+        let progress = if progress.is_finite() {
+            progress.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if self.dip_colour().is_none() {
+            return [1.0 - progress, progress, 0.0];
+        }
+        let smoothstep = |edge0: f32, edge1: f32, x: f32| {
+            let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let remaining = 1.0 - progress;
+        let outgoing = smoothstep(0.8, 1.0, remaining) * remaining;
+        let incoming = (1.0 - smoothstep(0.2, 1.0, remaining)) * progress;
+        [outgoing, incoming, (1.0 - outgoing - incoming).max(0.0)]
+    }
+
+    /// The `FFmpeg` `xfade` transition export renders a video transition
+    /// with.
+    #[must_use]
+    pub const fn xfade_name(self) -> &'static str {
+        match self {
+            Self::DipToBlack => "fadeblack",
+            Self::DipToWhite => "fadewhite",
+            _ => "fade",
+        }
     }
 
     /// The track kind this transition belongs on.
     #[must_use]
     pub const fn track_kind(self) -> TrackKind {
         match self {
-            Self::Dissolve => TrackKind::Video,
+            Self::Dissolve | Self::DipToBlack | Self::DipToWhite => TrackKind::Video,
             Self::ConstantPower | Self::ConstantGain | Self::ExponentialFade => TrackKind::Audio,
         }
     }

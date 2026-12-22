@@ -63,6 +63,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) limit_next_effect: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) crossfade_apply: Vec<(prism_project::TransitionKind, Rect)>,
+    /// The Transitions tab's Apply to Cut buttons for video transitions.
+    #[cfg(test)]
+    pub(in crate::native_ui) video_transition_apply: Vec<(prism_project::TransitionKind, Rect)>,
     #[cfg(test)]
     pub(super) effect_presets_tab: Option<Rect>,
     #[cfg(test)]

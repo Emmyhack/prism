@@ -13,7 +13,7 @@ use prism_audio::MIX_SAMPLE_RATE;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_project::{
     ClipTransform, Project, Sequence, SequenceCanvas, Title, Track, TrackKind, Transition,
-    VideoEffect,
+    TransitionKind, VideoEffect,
 };
 use prism_render::{
     CpuFrame, ffmpeg_clip_transform_filter, ffmpeg_effect_filters,
@@ -128,8 +128,11 @@ pub enum SequenceVideoSegment {
         /// Video effects in the order they apply.
         effects: Vec<VideoEffect>,
     },
-    /// Linear dissolve rendered from two source ranges and their handles.
+    /// Video transition rendered from two source ranges and their handles:
+    /// a dissolve or a dip (`docs/QUESTIONS.md`, "Dip transitions").
     Dissolve {
+        /// How the two clips are mixed.
+        kind: TransitionKind,
         /// Outgoing clip.
         outgoing_clip: ClipId,
         /// Incoming clip.
@@ -382,6 +385,7 @@ fn dissolve_segment(
         return Err(ExportError::SourceHandleUnavailable(next.id));
     }
     Ok(SequenceVideoSegment::Dissolve {
+        kind: transition.kind,
         outgoing_clip: clip.id,
         incoming_clip: next.id,
         outgoing_media: clip.media_id,
@@ -1100,6 +1104,30 @@ fn validate_lut_sources(plan: &SequenceExportPlan) -> Result<(), ExportError> {
     Ok(())
 }
 
+/// The filter that mixes `outgoing` into `incoming` as `kind`, writing
+/// `label`. A dissolve fades in the clips' own format. A dip mixes in planar
+/// RGB with alpha, so black and white are the RGB colours: in limited-range
+/// YUV `xfade` would dip below black and above white, unlike Program
+/// preview (`docs/QUESTIONS.md`, "Dip transitions").
+fn xfade_filter(
+    kind: TransitionKind,
+    outgoing: &str,
+    incoming: &str,
+    label: &str,
+    duration: &str,
+) -> String {
+    let xfade = kind.xfade_name();
+    if kind.dip_colour().is_none() {
+        return format!(
+            "[{outgoing}][{incoming}]xfade=transition={xfade}:duration={duration}:offset=0,format=rgba[{label}];"
+        );
+    }
+    format!(
+        "[{outgoing}]format=gbrap[{label}_dipa];[{incoming}]format=gbrap[{label}_dipb];\
+         [{label}_dipa][{label}_dipb]xfade=transition={xfade}:duration={duration}:offset=0,format=rgba[{label}];"
+    )
+}
+
 /// The scope animated dissolve sides compile with, replaced per run.
 const RUN_SCOPE: &str = "fxscope";
 
@@ -1268,6 +1296,7 @@ fn build_filter(
                     );
                 }
                 SequenceVideoSegment::Dissolve {
+                    kind,
                     duration,
                     timeline_start,
                     outgoing_clip,
@@ -1364,11 +1393,13 @@ fn build_filter(
                                 (name, transform),
                             )?;
                         }
-                        let _ = write!(
-                            filter,
-                            "[{out}][{incoming_label}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
-                            format_timestamp(*duration)?
-                        );
+                        filter.push_str(&xfade_filter(
+                            *kind,
+                            &out,
+                            &incoming_label,
+                            &label,
+                            &format_timestamp(*duration)?,
+                        ));
                         continue;
                     }
                     if *outgoing_transform == ClipTransform::default()
@@ -1376,9 +1407,15 @@ fn build_filter(
                     {
                         let _ = write!(
                             filter,
-                            "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease{out_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease{in_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];[vo{track_index}_{segment_index}][vi{track_index}_{segment_index}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
-                            format_timestamp(*duration)?
+                            "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease{out_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease{in_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];"
                         );
+                        filter.push_str(&xfade_filter(
+                            *kind,
+                            &format!("vo{track_index}_{segment_index}"),
+                            &format!("vi{track_index}_{segment_index}"),
+                            &label,
+                            &format_timestamp(*duration)?,
+                        ));
                         continue;
                     }
                     let _ = write!(
@@ -1415,9 +1452,15 @@ fn build_filter(
                     );
                     let _ = write!(
                         filter,
-                        ";[{incoming_label}_transformed]setsar=1,format=rgba,setpts=PTS-STARTPTS[{incoming_label}];[{outgoing_label}][{incoming_label}]xfade=transition=fade:duration={}:offset=0,format=rgba[{label}];",
-                        format_timestamp(*duration)?
+                        ";[{incoming_label}_transformed]setsar=1,format=rgba,setpts=PTS-STARTPTS[{incoming_label}];"
                     );
+                    filter.push_str(&xfade_filter(
+                        *kind,
+                        &outgoing_label,
+                        &incoming_label,
+                        &label,
+                        &format_timestamp(*duration)?,
+                    ));
                 }
             }
         }

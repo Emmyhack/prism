@@ -1,5 +1,6 @@
-//! Transitions at a cut: the video Cross Dissolve and the audio crossfades
-//! (Constant Power, Constant Gain and Exponential Fade).
+//! Transitions at a cut: the video Cross Dissolve, Dip to Black and Dip to
+//! White, and the audio crossfades (Constant Power, Constant Gain and
+//! Exponential Fade).
 
 use super::*;
 use prism_project::{Clip, TransitionAlignment};
@@ -8,6 +9,8 @@ use prism_project::{Clip, TransitionAlignment};
 pub(super) const fn transition_title(kind: TransitionKind) -> &'static str {
     match kind {
         TransitionKind::Dissolve => "Cross Dissolve",
+        TransitionKind::DipToBlack => "Dip to Black",
+        TransitionKind::DipToWhite => "Dip to White",
         TransitionKind::ConstantPower => "Constant Power",
         TransitionKind::ConstantGain => "Constant Gain",
         TransitionKind::ExponentialFade => "Exponential Fade",

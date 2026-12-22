@@ -1,10 +1,12 @@
-//! Program preview inside a dissolve: the frame is a blend of the outgoing
-//! and incoming clips by the dissolve's progress, as export renders it.
+//! Program preview inside a video transition: the frame is a blend of the
+//! outgoing and incoming clips by the transition's progress, through black
+//! or white for a dip (`docs/QUESTIONS.md`, "Dip transitions"), as export
+//! renders it.
 
 use super::playback_resolution::PreviewScale;
 use crate::stream_preview::ClipLook;
 use prism_project::{
-    ClipBlendMode, ClipTransform, MediaAsset, Project, Sequence, Track, TrackKind,
+    ClipBlendMode, ClipTransform, MediaAsset, Project, Sequence, Track, TrackKind, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use std::path::PathBuf;
@@ -17,8 +19,10 @@ pub(super) struct PreviewBlend {
     pub(super) transform: ClipTransform,
     /// The clip's transform without keyframes, which continuous decoding uses.
     pub(super) static_transform: ClipTransform,
-    /// Share of the incoming frame, 0 at the dissolve's start to 1 at its end.
+    /// Progress through the transition, 0 at its start to 1 at its end.
     pub(super) weight: f32,
+    /// How the clips are mixed: a dissolve or a dip.
+    pub(super) kind: TransitionKind,
     /// Rate at which its continuous decoder steps through the source (the
     /// sequence rate divided by the clip's speed).
     pub(super) frame_rate: RationalTime,
@@ -169,6 +173,7 @@ pub(super) fn dissolve_on_track(
                     .transform(project.evaluate_clip_transform(incoming, clip_local(incoming))),
                 static_transform: scale.transform(incoming.transform),
                 weight,
+                kind: transition.kind,
                 frame_rate: rate(incoming),
                 effects: effects(incoming, "fxi"),
             },
@@ -191,6 +196,43 @@ pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
         // Rounded: (a*base + b*over + 128) / 256, always within 0-255.
         let mixed = (u32::from(*out) * base + u32::from(*inc) * over + 128) >> 8;
         *out = u8::try_from(mixed).unwrap_or(u8::MAX);
+    }
+}
+
+/// Mixes `incoming` into `outgoing` (same size, RGBA) as `kind` does at
+/// `progress`: a dissolve by [`blend_rgba`], a dip with its colour by
+/// [`TransitionKind::video_weights`], the curve export renders. Alpha dips
+/// through opaque.
+pub(super) fn transition_rgba(
+    outgoing: &mut [u8],
+    incoming: &[u8],
+    progress: f32,
+    kind: TransitionKind,
+) {
+    let Some(colour) = kind.dip_colour() else {
+        blend_rgba(outgoing, incoming, progress);
+        return;
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let [from, to, _] = kind
+        .video_weights(progress)
+        .map(|share| (share * 256.0).round() as u32);
+    let through = 256_u32.saturating_sub(from + to);
+    let colour = [
+        u32::from(colour[0]),
+        u32::from(colour[1]),
+        u32::from(colour[2]),
+        255,
+    ];
+    for (pixel, inc) in outgoing.chunks_exact_mut(4).zip(incoming.chunks_exact(4)) {
+        for channel in 0..4 {
+            let mixed = (u32::from(pixel[channel]) * from
+                + u32::from(inc[channel]) * to
+                + colour[channel] * through
+                + 128)
+                >> 8;
+            pixel[channel] = u8::try_from(mixed).unwrap_or(u8::MAX);
+        }
     }
 }
 
@@ -545,5 +587,33 @@ mod tests {
         let mut unchanged = vec![10, 20, 30, 255];
         blend_rgba(&mut unchanged, &[200, 200, 200, 255], 0.0);
         assert_eq!(unchanged, vec![10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn dips_pass_through_their_colour() {
+        use super::transition_rgba;
+        use prism_project::TransitionKind;
+        let mix = |kind, progress| {
+            let mut frame = vec![200, 100, 50, 255];
+            transition_rgba(&mut frame, &[20, 40, 240, 255], progress, kind);
+            frame
+        };
+        // A dissolve is the plain blend.
+        assert_eq!(mix(TransitionKind::Dissolve, 0.5), vec![110, 70, 145, 255]);
+        // Ends are the clips; the middle is mostly the colour (0.66 of it,
+        // as xfade's fadeblack and fadewhite give).
+        assert_eq!(
+            mix(TransitionKind::DipToBlack, 0.0),
+            vec![200, 100, 50, 255]
+        );
+        assert_eq!(mix(TransitionKind::DipToBlack, 1.0), vec![20, 40, 240, 255]);
+        let black = mix(TransitionKind::DipToBlack, 0.5);
+        assert!(black[..3].iter().all(|&value| value < 85), "{black:?}");
+        assert_eq!(black[3], 255, "alpha stays opaque");
+        let white = mix(TransitionKind::DipToWhite, 0.5);
+        assert!(white[..3].iter().all(|&value| value > 170), "{white:?}");
+        // Halfway through, nothing of the outgoing clip is left: blue is
+        // 0.34 (88/256 in the integer mix) of the incoming 240 over black.
+        assert_eq!(black[2], 83);
     }
 }

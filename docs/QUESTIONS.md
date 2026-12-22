@@ -2543,6 +2543,31 @@ Resolved 2026-12-15:
   open unchanged. Scripts and the CLI use `constantPower`, `constantGain` and
   `exponentialFade`. Playback and export mix them through the same mixer.
 
+## Dip transitions
+
+Resolved 2026-12-22 (issue #502, first part):
+
+- **Two dips.** Dip to Black and Dip to White join two video clips at a
+  cut: the outgoing clip fades into the colour, then the incoming clip
+  fades up out of it. They use the same lengths, alignment and source
+  handles as Cross Dissolve and replace one another (and a dissolve) at a
+  cut in one undo step; choosing the one already there removes it.
+- **One curve everywhere.** Export renders them with `FFmpeg`'s `xfade`
+  `fadeblack` and `fadewhite`, mixed in RGB so black and white are exactly
+  black and white (in limited-range YUV `xfade` dips past them). Program
+  preview mixes with the same curve: with `p` the share of the transition
+  still to come, the outgoing clip keeps `smoothstep(0.8, 1, p) * p`, the
+  incoming clip has `(1 - smoothstep(0.2, 1, p)) * (1 - p)`, and the rest is
+  the colour. Halfway through, about two thirds of the picture is the
+  colour and none is the outgoing clip.
+- **Where they come from.** The Effects browser's Transitions tab lists
+  them under Video Transitions after Cross Dissolve, each with Apply to Cut
+  for the selected video clip. Scripts use `dipToBlack` and `dipToWhite`,
+  and the CLI `dip_to_black` and `dip_to_white`.
+- **Saved** in projects (storage schema v56); older projects open
+  unchanged.
+- **Not yet.** Wipe, Push and Slide, and a choice of dip colour.
+
 ## Shapes in titles
 
 Resolved 2026-12-15:
