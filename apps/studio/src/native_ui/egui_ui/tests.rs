@@ -206,6 +206,46 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
     Ok(())
 }
 
+#[test]
+fn export_lists_caption_tracks_to_leave_out() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EXPORT".into());
+    studio.ui.set_export_caption_embed(true);
+    let caption = crate::native_ui::egui_state::CaptionItem {
+        text: "Hello".into(),
+        ..Default::default()
+    };
+    studio.ui.set_caption_tracks((
+        vec![
+            "Captions".to_owned(),
+            "Empty".to_owned(),
+            "Español".to_owned(),
+        ],
+        0,
+    ));
+    studio
+        .ui
+        .set_caption_lanes(vec![(2, vec![caption.clone()])]);
+    studio.ui.set_captions(toolkit::list(vec![caption]));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "EXPORT-TRACKS");
+    // Unchecking Español leaves it out; checking it again brings it back.
+    click(&mut screen, &studio, TRACK_X, TRACK_Y - MENU)?;
+    assert_eq!(studio.ui.export_caption_skipped(), ["Español"]);
+    click(&mut screen, &studio, TRACK_X, TRACK_Y - MENU)?;
+    assert!(studio.ui.export_caption_skipped().is_empty());
+    // With neither a caption file nor embedding, the tracks are not listed.
+    studio.ui.set_export_caption_embed(false);
+    settle(&mut screen, &studio, 2)?;
+    click(&mut screen, &studio, TRACK_X, TRACK_Y - MENU)?;
+    assert!(studio.ui.export_caption_skipped().is_empty());
+    Ok(())
+}
+
+const TRACK_X: f32 = 373.0;
+const TRACK_Y: f32 = 608.0;
+
 fn key(key: egui::Key) -> egui::Event {
     egui::Event::Key {
         key,

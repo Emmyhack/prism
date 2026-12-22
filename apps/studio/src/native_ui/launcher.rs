@@ -594,6 +594,29 @@ pub(super) fn filter_launcher(ui: &PrismStudio) {
     ui.set_command_items(super::toolkit::list(items));
 }
 
+/// The caption tracks, by index, an export writes and embeds: None for
+/// every track, or those not unchecked in the Export workspace
+/// (`docs/QUESTIONS.md`, "Caption tracks on export").
+pub(super) fn export_caption_tracks(
+    project: &prism_project::Project,
+    sequence_id: prism_core::SequenceId,
+    ui: &PrismStudio,
+) -> Option<Vec<usize>> {
+    let skipped: Vec<String> = ui
+        .export_caption_skipped()
+        .iter()
+        .map(|name| name.to_lowercase())
+        .collect();
+    let tracks = project.caption_tracks(sequence_id).tracks;
+    let included: Vec<usize> = tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, track)| !skipped.contains(&track.name.to_lowercase()))
+        .map(|(index, _)| index)
+        .collect();
+    (included.len() < tracks.len()).then_some(included)
+}
+
 pub(super) fn launch_default_export(
     controller: &mut ExportController,
     worker: &mut Option<ExportWorker>,
@@ -629,4 +652,35 @@ pub(super) fn launch_default_export(
         options,
     ));
     Ok(())
+}
+
+#[cfg(test)]
+mod caption_track_tests {
+    use super::export_caption_tracks;
+    use crate::native_ui::active_sequence::ActiveSequence as _;
+    use crate::native_ui::{PrismStudio, insert_video_into_project};
+    use prism_project::Project;
+    use prism_timeline::RationalTime;
+
+    #[test]
+    fn unchecked_caption_tracks_are_left_out_by_name() -> Result<(), Box<dyn std::error::Error>> {
+        let ui = PrismStudio::new()?;
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/media/av-ntsc-48k.mp4");
+        let mut project = Project::new("Tracks");
+        insert_video_into_project(&mut project, &fixture, RationalTime::new(1, 1)?)?;
+        let sequence = project.active_sequence().ok_or("no sequence")?.id;
+        project.add_caption_track(sequence, "Draft")?;
+        project.add_caption_track(sequence, "Español")?;
+        assert_eq!(export_caption_tracks(&project, sequence, &ui), None);
+        ui.set_export_caption_skipped(vec!["draft".to_owned(), "Gone".to_owned()]);
+        assert_eq!(
+            export_caption_tracks(&project, sequence, &ui),
+            Some(vec![0, 2]),
+            "case is ignored and a track no longer there changes nothing"
+        );
+        ui.set_export_caption_skipped(vec!["Gone".to_owned()]);
+        assert_eq!(export_caption_tracks(&project, sequence, &ui), None);
+        Ok(())
+    }
 }

@@ -4,6 +4,7 @@
 
 use super::widgets::{Action, field, panel_bar, text_elided};
 use super::{Studio, theme};
+use crate::native_ui::toolkit::Model as _;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 const GAP: f32 = 3.0;
@@ -230,6 +231,9 @@ impl Studio {
             {
                 self.ui.set_export_caption_embed(embed);
             }
+            if sidecar || embed {
+                self.export_caption_tracks(ui);
+            }
         });
         self.export_loudness(ui, busy);
         divider(ui);
@@ -245,6 +249,54 @@ impl Studio {
             theme::font(11.0),
             colour,
         );
+    }
+
+    /// A checkbox for each caption track with captions, once there are two
+    /// or more: unchecked tracks get no caption file and no subtitle stream
+    /// (`docs/QUESTIONS.md`, "Caption tracks on export").
+    fn export_caption_tracks(&self, ui: &mut Ui) {
+        let (names, active) = self.ui.caption_tracks();
+        let mut with_captions: Vec<usize> = self
+            .ui
+            .caption_lanes()
+            .into_iter()
+            .map(|(index, _)| index)
+            .collect();
+        if self.ui.get_captions().row_count() > 0 {
+            with_captions.push(active);
+        }
+        with_captions.sort_unstable();
+        with_captions.dedup();
+        if with_captions.len() < 2 {
+            return;
+        }
+        let mut skipped = self.ui.export_caption_skipped();
+        let mut changed = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(24.0);
+            text(ui, "Tracks:", theme::font(11.0), theme::TEXT_DIM);
+            for index in with_captions {
+                let Some(name) = names.get(index) else {
+                    continue;
+                };
+                let lower = name.to_lowercase();
+                let mut included = !skipped.iter().any(|skip| skip.to_lowercase() == lower);
+                if ui
+                    .checkbox(&mut included, name.as_str())
+                    .on_hover_text("Write a caption file and a subtitle stream for this track")
+                    .changed()
+                {
+                    skipped.retain(|skip| skip.to_lowercase() != lower);
+                    if !included {
+                        skipped.push(name.clone());
+                    }
+                    changed = true;
+                }
+            }
+        });
+        if changed {
+            self.ui.set_export_caption_skipped(skipped);
+        }
     }
 
     /// The loudness target and the Measure action.

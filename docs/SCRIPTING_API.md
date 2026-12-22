@@ -109,7 +109,11 @@ optional) burns the shown caption tracks into the picture in the sequence's
 caption style, writes a caption file per track beside the output, and/or
 embeds each track as a subtitle stream (`docs/QUESTIONS.md`, "Captions on
 scripted exports"); an unknown option or format is refused before the
-transaction applies, and so is a caption file that already exists.
+transaction applies, and so is a caption file that already exists. Add
+`"tracks": [0, 2]` to write and embed only those caption tracks, numbered from
+0 as in the snapshot's `captionTracks` (`docs/QUESTIONS.md`, "Caption tracks on
+export"); an empty list or a repeated track is refused before the transaction
+applies, and a track the sequence does not have before the export renders.
 Python `export_request(sequence_id, output, preset, loudness=None,
 loudness_report=False, limiter=False, captions=None)`, JavaScript and
 TypeScript `exportRequest({sequenceId, output, preset, loudness,

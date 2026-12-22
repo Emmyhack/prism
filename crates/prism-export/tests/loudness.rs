@@ -124,7 +124,7 @@ fn export_with(
             audio_bitrate_kbps: 256,
             output: output.to_path_buf(),
         },
-        SequenceExportOptions {
+        &SequenceExportOptions {
             loudness: Some(target),
             loudness_report: true,
             limiter,

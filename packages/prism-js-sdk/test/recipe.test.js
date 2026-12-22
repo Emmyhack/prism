@@ -62,4 +62,11 @@ test("export requests carry checked caption options", () => {
   assert.deepEqual(exportRequest({ ...base, captions }).captions, { burnIn: true, file: "vtt" });
   assert.throws(() => exportRequest({ ...base, captions: { file: "ass" } }), RangeError);
   assert.throws(() => exportRequest({ ...base, captions: { burn: true } }), RangeError);
+  assert.deepEqual(
+    exportRequest({ ...base, captions: { embed: true, tracks: [2, 0] } }).captions,
+    { embed: true, tracks: [2, 0] },
+  );
+  for (const tracks of [[], [1, 1], [-1], [0.5], ["0"], 0]) {
+    assert.throws(() => exportRequest({ ...base, captions: { tracks } }), RangeError);
+  }
 });

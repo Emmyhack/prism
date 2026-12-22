@@ -102,9 +102,10 @@ def export_request(sequence_id: str, output: str, preset: str,
     writes ``<name>.loudness.txt`` beside the output, and ``limiter`` lets a
     true-peak limiter turn peaks down (up to 12 dB) so the mix reaches the
     target; both need ``loudness``. ``captions`` is ``{"burnIn": bool,
-    "file": "srt" | "vtt", "embed": bool}``: burn the shown caption tracks
-    in, write a caption file per track beside the output, and/or embed each
-    track as a subtitle stream."""
+    "file": "srt" | "vtt", "embed": bool, "tracks": [int]}``: burn the shown
+    caption tracks in, write a caption file per track beside the output,
+    and/or embed each track as a subtitle stream; ``tracks`` limits the file
+    and the streams to those track indices."""
     request: dict[str, Any] = {"sequenceId": sequence_id, "output": output, "preset": preset}
     if captions is not None:
         request["captions"] = caption_options(captions)
@@ -133,7 +134,7 @@ def export_request(sequence_id: str, output: str, preset: str,
 
 def caption_options(captions: dict[str, Any]) -> dict[str, Any]:
     """Checks an export's ``captions`` options and keeps the ones set."""
-    unknown = set(captions) - {"burnIn", "file", "embed"}
+    unknown = set(captions) - {"burnIn", "file", "embed", "tracks"}
     if unknown:
         raise ValueError(f"unknown caption options {sorted(unknown)}")
     file = captions.get("file")
@@ -146,6 +147,14 @@ def caption_options(captions: dict[str, Any]) -> dict[str, Any]:
         options["file"] = file
     if captions.get("embed"):
         options["embed"] = True
+    tracks = captions.get("tracks")
+    if tracks is not None:
+        if (not isinstance(tracks, list) or not tracks
+                or any(isinstance(index, bool) or not isinstance(index, int) or index < 0
+                       for index in tracks)
+                or len(set(tracks)) != len(tracks)):
+            raise ValueError("caption tracks must be a non-empty list of distinct track indices")
+        options["tracks"] = list(tracks)
     return options
 
 

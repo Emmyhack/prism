@@ -121,6 +121,7 @@ struct Properties {
     export_caption_sidecar: RefCell<bool>,
     export_caption_webvtt: RefCell<bool>,
     export_caption_embed: RefCell<bool>,
+    export_caption_skipped: RefCell<Vec<String>>,
     export_loudness_index: RefCell<i32>,
     export_loudness_text: RefCell<SharedString>,
     timeline_transitions: RefCell<ModelRc<TimelineTransitionItem>>,
@@ -478,6 +479,7 @@ impl PrismStudio {
                 export_caption_sidecar: RefCell::new(false),
                 export_caption_webvtt: RefCell::new(false),
                 export_caption_embed: RefCell::new(false),
+                export_caption_skipped: RefCell::new(Vec::new()),
                 export_loudness_index: RefCell::new(0),
                 export_loudness_text: RefCell::new(Default::default()),
                 timeline_transitions: RefCell::new(Default::default()),
@@ -890,6 +892,9 @@ impl PrismStudio {
     pub fn set_export_caption_webvtt(&self, value: bool) { *self.0.properties.export_caption_webvtt.borrow_mut() = value; }
     pub fn get_export_caption_embed(&self) -> bool { *self.0.properties.export_caption_embed.borrow() }
     pub fn set_export_caption_embed(&self, value: bool) { *self.0.properties.export_caption_embed.borrow_mut() = value; }
+    /// The caption tracks, by name, left out of the export's caption files and subtitle streams.
+    pub fn export_caption_skipped(&self) -> Vec<String> { self.0.properties.export_caption_skipped.borrow().clone() }
+    pub fn set_export_caption_skipped(&self, value: Vec<String>) { *self.0.properties.export_caption_skipped.borrow_mut() = value; }
     pub fn get_export_loudness_index(&self) -> i32 { self.0.properties.export_loudness_index.borrow().clone() }
     pub fn set_export_loudness_index(&self, value: i32) { *self.0.properties.export_loudness_index.borrow_mut() = value; }
     pub fn get_export_loudness_text(&self) -> SharedString { self.0.properties.export_loudness_text.borrow().clone() }

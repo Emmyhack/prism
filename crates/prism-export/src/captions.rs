@@ -106,7 +106,7 @@ impl CaptionSidecar {
 }
 
 /// How an export carries the sequence's captions.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CaptionExport {
     /// Draw captions into the picture.
     pub burn_in: bool,
@@ -117,8 +117,24 @@ pub struct CaptionExport {
     /// Embed each caption track as a subtitle stream in the file
     /// (`docs/QUESTIONS.md`, "Embedded captions").
     pub embed: bool,
+    /// The caption tracks, by index, that get a caption file and a subtitle
+    /// stream; None for every track (`docs/QUESTIONS.md`, "Caption tracks
+    /// on export"). Burn-in always draws the active track and any shown
+    /// with it.
+    pub tracks: Option<Vec<usize>>,
     /// Formatting for burned-in captions.
     pub style: CaptionStyle,
+}
+
+impl CaptionExport {
+    /// Whether the track at `index` gets a caption file and a subtitle
+    /// stream.
+    #[must_use]
+    pub fn includes(&self, index: usize) -> bool {
+        self.tracks
+            .as_ref()
+            .is_none_or(|tracks| tracks.contains(&index))
+    }
 }
 
 /// Where the sidecar for `output` goes: the same name with the format's
@@ -145,16 +161,21 @@ fn track_tag(name: &str) -> String {
 /// The caption files an export writes beside `output`, with their captions.
 /// A sequence with one caption track writes [`sidecar_path`]. With several
 /// (`docs/QUESTIONS.md`, "Caption tracks"), each track with captions gets
-/// its own file named after it, such as `Film.English.vtt`.
+/// its own file named after it, such as `Film.English.vtt`. Only the
+/// tracks `options` includes are written.
 #[must_use]
 pub fn sidecar_files(
     project: &Project,
     sequence_id: SequenceId,
     output: &Path,
-    format: CaptionSidecar,
+    options: &CaptionExport,
 ) -> Vec<(PathBuf, Vec<Caption>)> {
+    let format = options.sidecar_format;
     let tracks = project.caption_tracks(sequence_id);
     if tracks.tracks.len() <= 1 {
+        if !options.includes(0) {
+            return Vec::new();
+        }
         return vec![(
             sidecar_path(output, format),
             project.captions(sequence_id).to_vec(),
@@ -163,7 +184,7 @@ pub fn sidecar_files(
     let mut used = std::collections::BTreeSet::new();
     let mut files = Vec::new();
     for (index, track) in tracks.tracks.into_iter().enumerate() {
-        if track.captions.is_empty() {
+        if track.captions.is_empty() || !options.includes(index) {
             continue;
         }
         let mut tag = track_tag(&track.name);
@@ -178,18 +199,28 @@ pub fn sidecar_files(
     files
 }
 
-/// Refuses an export whose caption files would replace an existing file;
-/// called before any work starts.
+/// Refuses an export that names a caption track the sequence does not have,
+/// or whose caption files would replace an existing file; called before any
+/// work starts.
 pub(super) fn check_sidecar(
-    options: CaptionExport,
+    options: &CaptionExport,
     project: &Project,
     sequence_id: SequenceId,
     output: &Path,
 ) -> Result<(), ExportError> {
+    let count = project.caption_tracks(sequence_id).tracks.len();
+    if let Some(&index) = options
+        .tracks
+        .iter()
+        .flatten()
+        .find(|&&index| index >= count)
+    {
+        return Err(ExportError::UnknownCaptionTrack(index));
+    }
     if !options.sidecar {
         return Ok(());
     }
-    match sidecar_files(project, sequence_id, output, options.sidecar_format)
+    match sidecar_files(project, sequence_id, output, options)
         .into_iter()
         .find(|(path, _)| path.exists())
     {
@@ -204,12 +235,12 @@ pub(super) fn write_sidecar(
     project: &Project,
     sequence_id: SequenceId,
     output: &Path,
-    format: CaptionSidecar,
+    options: &CaptionExport,
 ) -> Result<Vec<PathBuf>, ExportError> {
-    sidecar_files(project, sequence_id, output, format)
+    sidecar_files(project, sequence_id, output, options)
         .into_iter()
         .map(|(path, captions)| {
-            write_new(&path, &format.write(&captions))?;
+            write_new(&path, &options.sidecar_format.write(&captions))?;
             Ok(path)
         })
         .collect()
@@ -631,7 +662,10 @@ mod tests {
             &project,
             sequence_id,
             Path::new("out/Film.mp4"),
-            CaptionSidecar::WebVtt,
+            &CaptionExport {
+                sidecar_format: CaptionSidecar::WebVtt,
+                ..CaptionExport::default()
+            },
         );
         let names: Vec<_> = files
             .iter()
@@ -651,6 +685,73 @@ mod tests {
             ],
             "empty tracks are skipped and clashing names numbered"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn an_export_writes_only_the_chosen_caption_tracks() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut project, sequence_id) = project();
+        project.set_captions(sequence_id, vec![caption("Hello")]);
+        let output = Path::new("out/Film.mp4");
+        let only = |tracks: Vec<usize>| CaptionExport {
+            sidecar: true,
+            tracks: Some(tracks),
+            ..CaptionExport::default()
+        };
+        // One track: its file, or none when it is left out.
+        assert_eq!(
+            sidecar_files(&project, sequence_id, output, &only(vec![0])).len(),
+            1
+        );
+        assert!(sidecar_files(&project, sequence_id, output, &only(Vec::new())).is_empty());
+
+        project.add_caption_track(sequence_id, "Draft")?;
+        project.set_captions(sequence_id, vec![caption("Rough")]);
+        project.add_caption_track(sequence_id, "Español")?;
+        project.set_captions(sequence_id, vec![caption("Hola")]);
+        let names = |options: &CaptionExport| -> Vec<String> {
+            sidecar_files(&project, sequence_id, output, options)
+                .into_iter()
+                .map(|(path, _)| path.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            names(&only(vec![2, 0])),
+            ["out/Film.Captions.srt", "out/Film.Español.srt"],
+            "track order, whatever the list's order"
+        );
+        assert_eq!(names(&CaptionExport::default()).len(), 3);
+        let embedded: Vec<String> =
+            crate::embedded_tracks(&project, sequence_id, &only(vec![0, 1]))
+                .into_iter()
+                .map(|track| track.name)
+                .collect();
+        assert_eq!(
+            embedded,
+            ["Captions", "Draft"],
+            "the active track is left out"
+        );
+
+        // A track the sequence does not have is refused before any work.
+        assert!(matches!(
+            check_sidecar(&only(vec![0, 3]), &project, sequence_id, output),
+            Err(ExportError::UnknownCaptionTrack(3))
+        ));
+        let embed_only = CaptionExport {
+            embed: true,
+            tracks: Some(vec![5]),
+            ..CaptionExport::default()
+        };
+        assert!(matches!(
+            check_sidecar(&embed_only, &project, sequence_id, output),
+            Err(ExportError::UnknownCaptionTrack(5))
+        ));
+        check_sidecar(
+            &only(vec![1]),
+            &project,
+            sequence_id,
+            Path::new("missing/Film.mp4"),
+        )?;
         Ok(())
     }
 
@@ -682,8 +783,8 @@ mod tests {
         };
         let (mut project, sequence_id) = project();
         project.set_captions(sequence_id, vec![caption("Hi")]);
-        check_sidecar(options, &project, sequence_id, &output)?;
-        let paths = write_sidecar(&project, sequence_id, &output, CaptionSidecar::WebVtt)?;
+        check_sidecar(&options, &project, sequence_id, &output)?;
+        let paths = write_sidecar(&project, sequence_id, &output, &options)?;
         assert_eq!(paths, [folder.join("film.vtt")]);
         let path = &paths[0];
         assert_eq!(
@@ -691,16 +792,16 @@ mod tests {
             "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\nHi\n\n"
         );
         assert!(matches!(
-            check_sidecar(options, &project, sequence_id, &output),
+            check_sidecar(&options, &project, sequence_id, &output),
             Err(ExportError::SidecarExists(_))
         ));
-        assert!(write_sidecar(&project, sequence_id, &output, CaptionSidecar::WebVtt).is_err());
+        assert!(write_sidecar(&project, sequence_id, &output, &options).is_err());
         // An .srt beside it does not block a .vtt, and the other way round.
         let srt = CaptionExport {
             sidecar: true,
             ..CaptionExport::default()
         };
-        check_sidecar(srt, &project, sequence_id, &output)?;
+        check_sidecar(&srt, &project, sequence_id, &output)?;
         assert_eq!(
             CaptionSidecar::for_path(Path::new("a/B.VTT")),
             CaptionSidecar::WebVtt

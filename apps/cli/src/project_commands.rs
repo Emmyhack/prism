@@ -613,7 +613,7 @@ fn run_recipe_exports(
             project,
             SequenceId::from_uuid(export.sequence_id),
             &SequenceMp4ExportRequest::from_preset(preset, export.output),
-            options,
+            &options,
             None,
             |_| {},
         )?;

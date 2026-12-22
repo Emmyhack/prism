@@ -390,7 +390,11 @@ track shown with it, into the picture in the sequence's caption style;
 `--caption-file srt` or `--caption-file vtt` writes one caption file per track
 beside the video (for example `episode.srt`, then `episode.Español.srt`), never
 replacing one; and `--embed-captions` adds each track as a named subtitle
-stream, the active one on by default.
+stream, the active one on by default. `--caption-tracks 0,2` limits the caption
+files and subtitle streams to those tracks, numbered from 0 in the Captions
+panel's order (`docs/QUESTIONS.md`, "Caption tracks on export"); a list that is
+empty or names a track twice is refused, and so is a track the sequence does not
+have, before the export renders.
 
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With

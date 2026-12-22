@@ -703,7 +703,7 @@ impl ExportWorker {
                     &project,
                     sequence_id,
                     &request,
-                    options,
+                    &options,
                     Some(&cancellation),
                     |percent| progress.report(percent),
                 )
