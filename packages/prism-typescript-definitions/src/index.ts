@@ -292,7 +292,8 @@ export function renameCaptionTrack(sequenceId: string, index: number, name: stri
 export function deleteCaptionTrack(sequenceId: string, index: number): CaptionOperation { return { type: "deleteCaptionTrack", sequenceId, index }; }
 /** Shows a second caption track with the active one in Program and burn-in; null for none. */
 export function showCaptionTrackWith(sequenceId: string, index: number | null): CaptionOperation { return { type: "showCaptionTrackWith", sequenceId, index }; }
-/** Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); null clears it. */
+/** Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); null clears it.
+ * Only the shape is checked here; Prism refuses codes not on the ISO 639-2 list. */
 export function setCaptionTrackLanguage(sequenceId: string, index: number, language: string | null): CaptionOperation {
   if (language !== null && !/^[a-z]{3}$/.test(language)) throw new TypeError("a caption track language is three lowercase letters, such as \"eng\"");
   return { type: "setCaptionTrackLanguage", sequenceId, index, language };

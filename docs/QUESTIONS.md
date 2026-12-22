@@ -3118,13 +3118,36 @@ Resolved 2026-12-17:
   French, German, Italian, Portuguese, Dutch, Russian, Arabic, Hindi,
   Japanese, Chinese). Each choice is one undoable step.
 - **Scripts.** `setCaptionTrackLanguage` (`sequenceId`, `index`,
-  `language` or null) accepts any three-letter code, and the snapshot's
+  `language` or null) accepts an ISO 639-2 code, and the snapshot's
   `captionTracks` entries carry `language`. Python, JavaScript and
   TypeScript builders refuse other shapes.
 - **Saved** in projects (storage schema v53); older projects open with no
   languages set.
-- **Not yet.** Checking a code against the ISO 639-2 list (any three
-  lowercase letters are accepted) and typing a code in Studio.
+- **Later.** Checking codes against the ISO 639-2 list and typing a code
+  in Studio came later; see "Caption language codes".
+
+## Caption language codes
+
+Resolved 2026-12-22:
+
+- **The ISO 639-2 list.** Setting a caption track's language, from Studio,
+  the engine command or a script, needs a code from the Library of
+  Congress ISO 639-2 list: a bibliographic or terminologic code (both
+  `ger` and `deu` for German) or the local-use range `qaa` to `qtz`. Other
+  three-letter text, such as `xyz`, is refused, so embedded subtitle
+  streams carry only codes players can name.
+- **Older projects open.** A project saved earlier with an unlisted code
+  still opens and keeps it; the code is shown as it is.
+- **Studio.** Below the twelve languages, the Language menu has a Code
+  field: typing a code names the language under it (or says it is not an
+  ISO 639-2 code), and Set or Enter applies a listed one as one undoable
+  step. Capitals are read as lowercase. The track menu and feedback name
+  every listed language, such as Yoruba for `yor`.
+- **Scripts.** `setCaptionTrackLanguage` is checked by the engine; the
+  Python, JavaScript and TypeScript builders still check only the shape
+  (three lowercase letters), so they need not carry the list.
+- **Names.** Each code's English name is the list's first, such as
+  Spanish for `spa` ("Spanish; Castilian").
 
 ## Caption track styles
 

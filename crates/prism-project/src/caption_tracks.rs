@@ -7,6 +7,9 @@
 //! here until they are made active. A sequence with no entry has one track
 //! called [`DEFAULT_CAPTION_TRACK`].
 
+#[path = "iso639_2.rs"]
+mod iso639_2;
+
 use super::{Caption, CaptionStyle, Project};
 use prism_core::SequenceId;
 use prism_timeline::RationalTime;
@@ -57,7 +60,7 @@ pub enum CaptionTrackError {
     NotFound,
     /// A sequence keeps at least one track.
     LastTrack,
-    /// A language must be three lowercase letters (ISO 639-2).
+    /// A language must be an ISO 639-2 code (see [`language_name`]).
     BadLanguage,
     /// A style setting is out of range.
     BadStyle,
@@ -92,11 +95,26 @@ fn single() -> CaptionTracks {
     }
 }
 
-/// Whether `code` is a caption track language: three lowercase ASCII
-/// letters, as ISO 639-2 and MP4 subtitle streams use.
+/// Whether `code` has a caption track language's shape: three lowercase
+/// ASCII letters, as ISO 639-2 and MP4 subtitle streams use. Projects are
+/// checked with this when they open, so a code stored before the list was
+/// checked still opens; setting a language needs [`language_name`].
 #[must_use]
 pub fn is_caption_language(code: &str) -> bool {
     code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
+/// The English name of an ISO 639-2 language code
+/// (`docs/QUESTIONS.md`, "Caption language codes"): a bibliographic or
+/// terminologic code from the Library of Congress list, such as `ger` or
+/// `deu` for German, or "Local use" for the reserved `qaa` to `qtz`. None
+/// for any other text.
+#[must_use]
+pub fn language_name(code: &str) -> Option<&'static str> {
+    if let Ok(found) = iso639_2::CODES.binary_search_by(|(known, _)| (*known).cmp(code)) {
+        return Some(iso639_2::CODES[found].1);
+    }
+    (is_caption_language(code) && ("qaa"..="qtz").contains(&code)).then_some("Local use")
 }
 
 impl CaptionTracks {
@@ -295,7 +313,7 @@ impl Project {
             .tracks
             .get_mut(index)
             .ok_or(CaptionTrackError::NotFound)?;
-        if language.is_some_and(|code| !is_caption_language(code)) {
+        if language.is_some_and(|code| language_name(code).is_none()) {
             return Err(CaptionTrackError::BadLanguage);
         }
         track.language = language.map(str::to_owned);
@@ -633,7 +651,7 @@ mod tests {
             project.all_caption_tracks().contains_key(&id),
             "a language alone is stored"
         );
-        for bad in ["en", "ENG", "en1", "engl", ""] {
+        for bad in ["en", "ENG", "en1", "engl", "", "xyz", "qua", "qta "] {
             assert_eq!(
                 project.set_caption_track_language(id, 0, Some(bad)),
                 Err(CaptionTrackError::BadLanguage)
@@ -646,6 +664,20 @@ mod tests {
         project.add_caption_track(id, "Español")?;
         project.set_caption_track_language(id, 1, Some("spa"))?;
         project.select_caption_track(id, 0)?;
+        for (code, name) in [
+            ("ger", "German"),
+            ("deu", "German"),
+            ("yor", "Yoruba"),
+            ("zxx", "No linguistic content"),
+            ("qaa", "Local use"),
+            ("qtz", "Local use"),
+        ] {
+            assert_eq!(language_name(code), Some(name), "{code}");
+        }
+        assert!(
+            iso639_2::CODES.windows(2).all(|pair| pair[0].0 < pair[1].0),
+            "the table is sorted for the binary search"
+        );
         let languages: Vec<_> = project
             .caption_tracks(id)
             .tracks

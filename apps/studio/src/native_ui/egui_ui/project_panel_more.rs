@@ -217,6 +217,10 @@ impl Studio {
                 let item = ui.selectable_label(current.as_deref() == Some(code), name);
                 items.push((item, code.to_owned()));
             }
+            ui.separator();
+            if self.caption_language_code_field(ui) {
+                ui.close();
+            }
         });
         #[cfg(test)]
         {
@@ -229,6 +233,59 @@ impl Studio {
                 .invoke_command_invoked(format!("caption.track_language {code}").into());
             ui.close();
         }
+    }
+
+    /// A field for any ISO 639-2 code (`docs/QUESTIONS.md`, "Caption
+    /// language codes"): it names the language as the code is typed, and
+    /// Set or Enter sets a listed code on the active track. True once set.
+    fn caption_language_code_field(&self, ui: &mut Ui) -> bool {
+        let id = egui::Id::new("caption-language-code");
+        let mut draft = ui
+            .data_mut(|data| data.get_temp::<String>(id))
+            .unwrap_or_default();
+        let (field, set) = ui
+            .horizontal(|ui| {
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut draft)
+                        .desired_width(64.0)
+                        .char_limit(3)
+                        .hint_text("Code"),
+                );
+                let code = draft.trim().to_lowercase();
+                let known = prism_project::language_name(&code);
+                let set = ui
+                    .add_enabled(known.is_some(), egui::Button::new("Set"))
+                    .on_hover_text("Set an ISO 639-2 code, such as yor for Yoruba");
+                (field, set)
+            })
+            .inner;
+        let code = draft.trim().to_lowercase();
+        let known = prism_project::language_name(&code);
+        let hint = match known {
+            Some(name) => name,
+            None if code.is_empty() => "Any ISO 639-2 code, such as yor",
+            None => "Not an ISO 639-2 code",
+        };
+        ui.label(
+            egui::RichText::new(hint)
+                .font(theme::font(11.0))
+                .color(theme::TEXT_DIM),
+        );
+        ui.data_mut(|data| data.insert_temp(id, draft.clone()));
+        #[cfg(test)]
+        {
+            let mut probe = self.probe.borrow_mut();
+            probe.caption_language_code = Some(field.rect);
+            probe.caption_language_set = Some(set.rect);
+        }
+        let entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if known.is_some() && (set.clicked() || entered) {
+            ui.data_mut(|data| data.remove_temp::<String>(id));
+            self.ui
+                .invoke_command_invoked(format!("caption.track_language {code}").into());
+            return true;
+        }
+        false
     }
 
     /// The track menu at the footer's left: the active track's name and

@@ -1352,7 +1352,9 @@ class ShowCaptionTrackWith:
 
 @dataclass(frozen=True)
 class SetCaptionTrackLanguage:
-    """Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); None clears it."""
+    """Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); None clears it.
+
+    Only the shape is checked here; Prism refuses codes not on the ISO 639-2 list."""
 
     sequence_id: str
     index: int

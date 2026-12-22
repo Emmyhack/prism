@@ -136,7 +136,8 @@ export function showCaptionTrackWith({ sequenceId, index = null }) {
   return { type: "showCaptionTrackWith", sequenceId, index };
 }
 
-/** Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); null clears it. */
+/** Sets a caption track's ISO 639-2 language (three lowercase letters, such as "eng"); null clears it.
+ * Only the shape is checked here; Prism refuses codes not on the ISO 639-2 list. */
 export function setCaptionTrackLanguage({ sequenceId, index, language = null }) {
   if (language !== null && !/^[a-z]{3}$/.test(language)) {
     throw new TypeError("a caption track language is three lowercase letters, such as \"eng\"");

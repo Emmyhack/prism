@@ -171,8 +171,8 @@ numbered from 0: `addCaptionTrack` (`sequenceId`, `name`; made active),
 `renameCaptionTrack` (`sequenceId`, `index`, `name`),
 `showCaptionTrackWith` (`sequenceId`, `index` or null),
 `setCaptionTrackLanguage` (`sequenceId`, `index`, `language`: an ISO 639-2
-code of three lowercase letters such as `"eng"`, or null; `docs/QUESTIONS.md`,
-"Caption track languages") and `replaceTrackCaptions` (`sequenceId`,
+code such as `"eng"`, or null; codes not on the ISO 639-2 list are refused;
+`docs/QUESTIONS.md`, "Caption track languages" and "Caption language codes") and `replaceTrackCaptions` (`sequenceId`,
 `index`, `captions`). The caption operations above edit the active track.
 Snapshots add `captionTracks` (`{name, language, style, captions}`),
 `activeCaptionTrack` and `captionTrackShownWith`.

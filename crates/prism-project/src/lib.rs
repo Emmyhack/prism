@@ -40,7 +40,7 @@ pub use blend_modes::ClipBlendMode;
 pub use caption_style::{CaptionOutline, CaptionPlacement, CaptionStyle};
 pub use caption_tracks::{
     CaptionTrack, CaptionTrackError, CaptionTracks, DEFAULT_CAPTION_TRACK, MAX_CAPTION_TRACK_NAME,
-    is_caption_language,
+    is_caption_language, language_name,
 };
 pub use captions::{Caption, CaptionWord};
 pub use effects::{
