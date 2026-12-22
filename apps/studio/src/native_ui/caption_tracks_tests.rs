@@ -182,6 +182,41 @@ fn languages(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindo
         ui.get_feedback()
     );
 
+    // Any listed code can be typed: the field names it and Set applies it
+    // (`docs/QUESTIONS.md`, "Caption language codes").
+    open_menu(window, "CAPTION_TRACKS_LANGUAGE")?;
+    window.click(button.center())?;
+    draw(window, "CAPTION_TRACKS_LANGUAGES_AGAIN");
+    let probe = window.probe();
+    let (field, set) = (
+        probe.caption_language_code.ok_or("missing code field")?,
+        probe.caption_language_set.ok_or("missing Set button")?,
+    );
+    window.click(field.center())?;
+    window.type_text("YOR")?;
+    draw(window, "CAPTION_TRACKS_YORUBA_TYPED");
+    window.click(set.center())?;
+    draw(window, "CAPTION_TRACKS_YORUBA");
+    assert_eq!(language().as_deref(), Some("yor"), "{}", ui.get_feedback());
+    assert!(
+        ui.get_feedback().contains("Yoruba"),
+        "{}",
+        ui.get_feedback()
+    );
+    ui.invoke_command_invoked("edit.undo".into());
+    assert_eq!(language().as_deref(), Some("spa"));
+    ui.invoke_command_invoked("caption.track_language xyz".into());
+    assert_eq!(
+        language().as_deref(),
+        Some("spa"),
+        "an unlisted code is refused"
+    );
+    assert!(
+        ui.get_feedback().contains("ISO 639-2"),
+        "{}",
+        ui.get_feedback()
+    );
+
     ui.invoke_command_invoked("caption.track_language Spanish".into());
     assert!(
         ui.get_feedback().contains("ISO 639-2"),

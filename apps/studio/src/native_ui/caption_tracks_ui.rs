@@ -7,9 +7,10 @@ use super::{NativeExportRuntime, PrismStudio};
 use prism_commands::{CaptionCommand, Command};
 use prism_core::SequenceId;
 
-/// The languages the track menu offers, as ISO 639-2 codes with English
-/// names (`docs/QUESTIONS.md`, "Caption track languages"). Scripts may set
-/// any three-letter code.
+/// The languages the track menu lists, as ISO 639-2 codes with English
+/// names (`docs/QUESTIONS.md`, "Caption track languages"). Any other listed
+/// code can be typed in the menu or set by a script (`docs/QUESTIONS.md`,
+/// "Caption language codes").
 pub(super) const CAPTION_LANGUAGES: [(&str, &str); 12] = [
     ("eng", "English"),
     ("spa", "Spanish"),
@@ -25,12 +26,15 @@ pub(super) const CAPTION_LANGUAGES: [(&str, &str); 12] = [
     ("zho", "Chinese"),
 ];
 
-/// A language code's English name, or the code itself.
+/// A language code's English name: the menu's name, the ISO 639-2 list's,
+/// or the code itself for one stored before codes were checked.
 pub(super) fn language_name(code: &str) -> &str {
     CAPTION_LANGUAGES
         .iter()
         .find(|(known, _)| *known == code)
-        .map_or(code, |(_, name)| name)
+        .map(|(_, name)| *name)
+        .or_else(|| prism_project::language_name(code))
+        .unwrap_or(code)
 }
 
 impl NativeExportRuntime {
