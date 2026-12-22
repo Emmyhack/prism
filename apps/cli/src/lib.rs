@@ -127,6 +127,10 @@ struct RecipeExportRequest {
     /// Burn in, write beside the output and/or embed the captions.
     #[serde(default)]
     captions: Option<recipe_captions::RecipeCaptions>,
+    /// What to write, such as `prores-hq` (`docs/QUESTIONS.md`, "Export
+    /// formats"); absent writes H.264 in MP4.
+    #[serde(default)]
+    format: Option<String>,
 }
 
 /// What each recipe export encodes, validated before the transaction.
@@ -134,6 +138,7 @@ type RecipeExportPlan = (
     ExportPreset,
     Option<prism_export::LoudnessTarget>,
     prism_export::CaptionExport,
+    prism_export::ExportFormat,
 );
 
 #[derive(Debug, Deserialize)]
@@ -214,7 +219,18 @@ fn recipe_export_runtime(
                 .map(|captions| captions.export(&export.output))
                 .transpose()?
                 .unwrap_or_default();
-            Ok((ExportPreset::parse(&export.preset)?, loudness, captions))
+            let format = export
+                .format
+                .as_deref()
+                .map(|format| sequence_export_command::checked_format(format, &export.output))
+                .transpose()?
+                .unwrap_or_default();
+            Ok((
+                ExportPreset::parse(&export.preset)?,
+                loudness,
+                captions,
+                format,
+            ))
         })
         .collect::<Result<Vec<_>, CliError>>()?;
     Ok(Some((ffmpeg, ffprobe, plans)))

@@ -227,6 +227,7 @@ pub fn is_still_image(path: &Path) -> bool {
 }
 
 mod catalog;
+mod encoder_listing;
 mod h264;
 mod insight;
 mod probe;
@@ -240,6 +241,7 @@ pub use catalog::{
     StreamKind, StreamMetadata, VideoMetadata, decode_stereo_waveform_artifact,
     decode_thumbnail_artifact, decode_waveform_artifact,
 };
+pub use encoder_listing::{ffmpeg_encoder_listing, lists_encoder};
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
 pub use insight::{
     INSIGHT_VERSION, InsightRequest, MediaInsight, SIGNATURE_BYTES, analyse as analyse_media,

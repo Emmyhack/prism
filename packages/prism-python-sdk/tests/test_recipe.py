@@ -93,6 +93,15 @@ class RecipeHelperTests(unittest.TestCase):
                 recipe.export_request("s", "o.mp4", "youtube-1080p",
                                       captions={"embed": True, "tracks": bad})
 
+    def test_export_formats_are_checked_against_the_output(self) -> None:
+        self.assertNotIn("format", recipe.export_request("s", "o.mp4", "youtube-1080p"))
+        request = recipe.export_request("s", "Film.MOV", "youtube-1080p", format="prores-hq")
+        self.assertEqual(request["format"], "prores-hq")
+        self.assertEqual(recipe.export_request("s", "mix.wav", "youtube-1080p", format="wav")["format"], "wav")
+        for output, format in (("o.mp4", "prores"), ("o.avi", "avi"), ("o.mp3", "wav")):
+            with self.assertRaises(ValueError):
+                recipe.export_request("s", output, "youtube-1080p", format=format)
+
 
 if __name__ == "__main__":
     unittest.main()

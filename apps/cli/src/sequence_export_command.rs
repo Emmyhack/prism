@@ -1,16 +1,18 @@
 //! `export-sequence`: the complete-sequence export (every visible video
 //! track, the full mix) with a named preset, optionally normalised to a
-//! loudness target (`docs/QUESTIONS.md`, "CLI export loudness").
+//! loudness target (`docs/QUESTIONS.md`, "CLI export loudness"), in a
+//! chosen format (`--format`; "Export formats").
 
 use super::export_commands::{parse_uuid, required};
 use super::{CliError, CliOutcome};
 use prism_core::SequenceId;
 use prism_export::{
-    BasicMp4Exporter, ExportPreset, LoudnessTarget, SequenceExportOptions, SequenceMp4ExportRequest,
+    BasicMp4Exporter, ExportFormat, ExportPreset, LoudnessTarget, SequenceExportOptions,
+    SequenceMp4ExportRequest,
 };
 use prism_persistence::load;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Parsed `export-sequence` command.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,8 +23,10 @@ pub struct ExportSequenceArgs {
     pub sequence_id: SequenceId,
     /// Named preset.
     pub preset: ExportPreset,
-    /// New MP4 path.
+    /// New output path.
     pub output: PathBuf,
+    /// What to write (`--format`); H.264 in MP4 when left out.
+    pub format: ExportFormat,
     /// Loudness the mix is normalised to; None leaves it as mixed.
     pub loudness: Option<LoudnessTarget>,
     /// Write a loudness report beside the output (`--loudness-report`).
@@ -44,6 +48,7 @@ struct Values {
     project: Option<OsString>,
     sequence: Option<OsString>,
     preset: Option<OsString>,
+    format: Option<OsString>,
     output: Option<OsString>,
     loudness: Option<OsString>,
     true_peak: Option<OsString>,
@@ -109,6 +114,43 @@ pub(super) fn loudness(
     Ok(Some(target))
 }
 
+/// `--caption-file`, `--caption-tracks`, `--burn-captions` and
+/// `--embed-captions` as caption options.
+fn captions(
+    (caption_file, caption_tracks): (Option<OsString>, Option<OsString>),
+    burn_captions: bool,
+    embed_captions: bool,
+) -> Result<prism_export::CaptionExport, CliError> {
+    let caption_file = caption_file
+        .map(|value| text(value, "--caption-file"))
+        .transpose()?;
+    if let Some(file) = &caption_file {
+        super::recipe_captions::caption_file(file).map_err(|_| CliError::InvalidValue {
+            option: "--caption-file",
+            value: file.clone(),
+        })?;
+    }
+    let tracks = caption_tracks
+        .map(|value| text(value, "--caption-tracks"))
+        .transpose()?;
+    let bad_tracks = || CliError::InvalidValue {
+        option: "--caption-tracks",
+        value: tracks.clone().unwrap_or_default(),
+    };
+    super::recipe_captions::RecipeCaptions {
+        burn_in: burn_captions,
+        file: caption_file,
+        embed: embed_captions,
+        tracks: tracks
+            .as_deref()
+            .map(super::recipe_captions::caption_tracks)
+            .transpose()
+            .map_err(|_| bad_tracks())?,
+    }
+    .options()
+    .map_err(|_| bad_tracks())
+}
+
 /// Parses `export-sequence`.
 ///
 /// # Errors
@@ -116,7 +158,8 @@ pub(super) fn loudness(
 /// Returns [`CliError`] for missing, duplicate, unknown, or malformed
 /// options, including a loudness outside -40 to -5 LUFS, a true-peak
 /// ceiling outside -12 to 0 dBTP, or `--loudness-report` or `--limit`
-/// without `--loudness`.
+/// without `--loudness`, an unknown `--format`, or an `--output` that does
+/// not end in the format's extension.
 pub fn parse_export_sequence(
     arguments: impl IntoIterator<Item = OsString>,
 ) -> Result<ExportSequenceArgs, CliError> {
@@ -150,6 +193,7 @@ pub fn parse_export_sequence(
             "--project" => &mut values.project,
             "--sequence" => &mut values.sequence,
             "--preset" => &mut values.preset,
+            "--format" => &mut values.format,
             "--output" => &mut values.output,
             "--loudness" => &mut values.loudness,
             "--true-peak" => &mut values.true_peak,
@@ -164,40 +208,21 @@ pub fn parse_export_sequence(
         }
     }
     let preset = text(required(values.preset, "--preset")?, "--preset")?;
-    let caption_file = values
-        .caption_file
-        .map(|value| text(value, "--caption-file"))
-        .transpose()?;
-    if let Some(file) = &caption_file {
-        super::recipe_captions::caption_file(file).map_err(|_| CliError::InvalidValue {
-            option: "--caption-file",
-            value: file.clone(),
-        })?;
-    }
-    let tracks = values
-        .caption_tracks
-        .map(|value| text(value, "--caption-tracks"))
-        .transpose()?;
-    let bad_tracks = || CliError::InvalidValue {
-        option: "--caption-tracks",
-        value: tracks.clone().unwrap_or_default(),
-    };
-    let captions = super::recipe_captions::RecipeCaptions {
-        burn_in: burn_captions,
-        file: caption_file,
-        embed: embed_captions,
-        tracks: tracks
-            .as_deref()
-            .map(super::recipe_captions::caption_tracks)
-            .transpose()
-            .map_err(|_| bad_tracks())?,
-    }
-    .options()
-    .map_err(|_| bad_tracks())?;
+    let captions = captions(
+        (values.caption_file.take(), values.caption_tracks.take()),
+        burn_captions,
+        embed_captions,
+    )?;
     let loudness = loudness(values.loudness, values.true_peak)?;
     if (loudness_report || limiter) && loudness.is_none() {
         return Err(CliError::MissingOption("--loudness"));
     }
+    let output = PathBuf::from(required(values.output, "--output")?);
+    let format = values
+        .format
+        .map(|value| checked_format(&text(value, "--format")?, &output))
+        .transpose()?
+        .unwrap_or_default();
     Ok(ExportSequenceArgs {
         project: PathBuf::from(required(values.project, "--project")?),
         sequence_id: SequenceId::from_uuid(parse_uuid(
@@ -208,7 +233,8 @@ pub fn parse_export_sequence(
             option: "--preset",
             value: preset,
         })?,
-        output: PathBuf::from(required(values.output, "--output")?),
+        output,
+        format,
         loudness,
         loudness_report,
         limiter,
@@ -216,6 +242,29 @@ pub fn parse_export_sequence(
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
     })
+}
+
+/// The format named `value` (see [`ExportFormat::id`]), refused unless
+/// `output` ends in its extension, so a `ProRes` export is never written as
+/// `.mp4`.
+pub(super) fn checked_format(value: &str, output: &Path) -> Result<ExportFormat, CliError> {
+    let format = ExportFormat::from_id(value).ok_or_else(|| CliError::InvalidValue {
+        option: "--format",
+        value: value.to_owned(),
+    })?;
+    let extension = output.extension().and_then(|extension| extension.to_str());
+    if !extension.is_some_and(|extension| extension.eq_ignore_ascii_case(format.extension())) {
+        return Err(CliError::InvalidValue {
+            option: "--output",
+            value: format!(
+                "{} (a {} export ends in .{})",
+                output.display(),
+                format.id(),
+                format.extension()
+            ),
+        });
+    }
+    Ok(format)
 }
 
 pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome, CliError> {
@@ -231,6 +280,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 loudness_report: parsed.loudness_report,
                 limiter: parsed.limiter,
                 captions: parsed.captions,
+                format: parsed.format,
             },
             None,
             |_| {},
@@ -359,6 +409,53 @@ mod tests {
                 "{refused:?}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn the_format_parses_and_must_match_the_extension() -> Result<(), CliError> {
+        assert_eq!(parse_all(&[])?.format, prism_export::ExportFormat::H264Mp4);
+        let mut arguments = vec![
+            "export-sequence",
+            "--project",
+            "edit.prism",
+            "--sequence",
+            "11111111-1111-4111-8111-111111111111",
+            "--preset",
+            "youtube-1080p",
+            "--ffmpeg",
+            "ffmpeg",
+            "--ffprobe",
+            "ffprobe",
+            "--format",
+            "ProRes-HQ",
+            "--output",
+        ];
+        let parse_output = |arguments: &[&str], output: &str| {
+            let mut arguments: Vec<OsString> =
+                arguments.iter().copied().map(OsString::from).collect();
+            arguments.push(OsString::from(output));
+            parse_export_sequence(arguments)
+        };
+        assert_eq!(
+            parse_output(&arguments, "film.MOV")?.format,
+            prism_export::ExportFormat::ProRes(prism_export::ProResFlavour::Hq)
+        );
+        assert!(matches!(
+            parse_output(&arguments, "film.mp4"),
+            Err(CliError::InvalidValue {
+                option: "--output",
+                ..
+            })
+        ));
+        arguments[12] = "avi";
+        assert!(matches!(
+            parse_output(&arguments, "film.avi"),
+            Err(CliError::InvalidValue {
+                option: "--format",
+                ..
+            })
+        ));
         Ok(())
     }
 

@@ -1,10 +1,11 @@
 //! Complete multitrack sequence planning and feature-gated `FFmpeg` execution.
 
 use super::blend_export::{SequenceBlendWindow, blend_windows, write_track_composite};
+use super::format::VideoEncoder;
 use super::mix_export::MixAudioFile;
 use super::remap_export::{push_remapped_segments, remap_piece_at};
 use super::{
-    BasicMp4Exporter, ExportCancellation, ExportError, ExportPreset, ExportReport,
+    BasicMp4Exporter, ExportCancellation, ExportError, ExportFormat, ExportPreset, ExportReport,
     SingleAudioTrackExportPlan, TemporaryExport, format_timestamp, plan_single_audio_track,
     run_encoder, temporary_output_path, validate_output_path, validate_temporary_output,
     validate_temporary_output_with_audio,
@@ -541,6 +542,8 @@ impl BasicMp4Exporter {
         validate_output_path(&request.output)?;
         super::captions::check_sidecar(captions, project, sequence_id, &request.output)?;
         super::loudness_export::check_report(options, &request.output)?;
+        let format = options.format;
+        let chosen = self.format_encoder(options)?;
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
         }
@@ -553,22 +556,18 @@ impl BasicMp4Exporter {
         )?;
         let project = nests.project().unwrap_or(project);
         let mut plan = plan_sequence_export(project, sequence_id)?;
-        if request.width != plan.canvas.width || request.height != plan.canvas.height {
-            return Err(ExportError::SequenceCanvasMismatch {
-                canvas_width: plan.canvas.width,
-                canvas_height: plan.canvas.height,
-                requested_width: request.width,
-                requested_height: request.height,
-            });
+        if format.is_audio_only() {
+            return self.export_sequence_audio(
+                project,
+                sequence_id,
+                (request, options),
+                plan.duration,
+                cancellation,
+                progress,
+            );
         }
-        validate_lut_sources(&plan)?;
-        resolve_outgoing_holds(self, project, &mut plan)?;
-        if captions.burn_in {
-            let height =
-                usize::try_from(request.height).map_err(|_| ExportError::InvalidVideoSettings)?;
-            plan.captions =
-                super::captions::caption_overlays(project, sequence_id, height, captions.style);
-        }
+        self.prepare_picture(project, sequence_id, (request, captions), &mut plan)?;
+        let encoder = chosen.map_or_else(|| self.h264().map(VideoEncoder::H264), Ok)?;
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
@@ -592,7 +591,7 @@ impl BasicMp4Exporter {
             guard.path(),
             title_layers.paths(),
             mix_audio.as_ref().map(MixAudioFile::path),
-            self.h264()?,
+            (format, encoder),
         )?;
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
@@ -606,9 +605,9 @@ impl BasicMp4Exporter {
         if captions.embed {
             super::embedded_captions::embed(
                 &self.ffmpeg,
-                project,
-                sequence_id,
+                (project, sequence_id),
                 captions,
+                format,
                 guard.path(),
             )?;
         }
@@ -677,7 +676,7 @@ impl BasicMp4Exporter {
             guard.path(),
             title_layers.paths(),
             None,
-            self.h264()?,
+            (ExportFormat::H264Mp4, VideoEncoder::H264(self.h264()?)),
         )?;
         // Keep the inputs and the composited picture; replace the video
         // encoder with one PNG frame at `time`.
@@ -755,6 +754,56 @@ impl BasicMp4Exporter {
         }
         guard.finalize(output)?;
         Ok(())
+    }
+}
+
+impl BasicMp4Exporter {
+    /// Readies `plan` for a picture: the request matches the canvas, LUT
+    /// files exist, dissolve holds are resolved and burned-in captions are
+    /// laid out.
+    fn prepare_picture(
+        &self,
+        project: &Project,
+        sequence_id: SequenceId,
+        (request, captions): (&SequenceMp4ExportRequest, &super::CaptionExport),
+        plan: &mut SequenceExportPlan,
+    ) -> Result<(), ExportError> {
+        if request.width != plan.canvas.width || request.height != plan.canvas.height {
+            return Err(ExportError::SequenceCanvasMismatch {
+                canvas_width: plan.canvas.width,
+                canvas_height: plan.canvas.height,
+                requested_width: request.width,
+                requested_height: request.height,
+            });
+        }
+        validate_lut_sources(plan)?;
+        resolve_outgoing_holds(self, project, plan)?;
+        if captions.burn_in {
+            let height =
+                usize::try_from(request.height).map_err(|_| ExportError::InvalidVideoSettings)?;
+            plan.captions =
+                super::captions::caption_overlays(project, sequence_id, height, captions.style);
+        }
+        Ok(())
+    }
+
+    /// Checks `options.format` can be written before any work: captions in
+    /// the picture need a picture, and its encoders must be offered. Returns
+    /// the video encoder, or None for H.264 (detected as before, when the
+    /// encode starts) and audio-only formats.
+    fn format_encoder(
+        &self,
+        options: &super::SequenceExportOptions,
+    ) -> Result<Option<VideoEncoder>, ExportError> {
+        let format = options.format;
+        if format.is_audio_only() && (options.captions.burn_in || options.captions.embed) {
+            return Err(ExportError::CaptionsNeedPicture);
+        }
+        if format == ExportFormat::H264Mp4 {
+            return Ok(None);
+        }
+        let listing = prism_media::ffmpeg_encoder_listing(&self.ffmpeg)?;
+        format.encoders(&listing, || Err(ExportError::InvalidVideoSettings))
     }
 }
 
@@ -917,7 +966,7 @@ fn build_arguments(
     output: &std::path::Path,
     title_layers: &[PathBuf],
     mix_audio: Option<&Path>,
-    h264: prism_media::H264Encoder,
+    (format, encoder): (ExportFormat, VideoEncoder),
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
     let mut next_input = 0_usize;
@@ -1034,26 +1083,21 @@ fn build_arguments(
         OsString::from(rate(request.frame_rate)),
     ]);
     arguments.extend(
-        h264.bitrate_arguments(request.video_bitrate_kbps)
+        encoder
+            .arguments(request.video_bitrate_kbps)
             .into_iter()
             .map(OsString::from),
     );
     if mix_input.is_some() {
-        arguments.extend([
-            OsString::from("-c:a"),
-            OsString::from("aac"),
-            OsString::from("-b:a"),
-            OsString::from(format!("{}k", request.audio_bitrate_kbps)),
-        ]);
+        arguments.extend(
+            format
+                .audio_arguments(request.audio_bitrate_kbps)
+                .into_iter()
+                .map(OsString::from),
+        );
     }
-    arguments.extend([
-        OsString::from("-movflags"),
-        OsString::from("+faststart"),
-        OsString::from("-f"),
-        OsString::from("mp4"),
-        OsString::from("-y"),
-        output.as_os_str().to_owned(),
-    ]);
+    arguments.extend(format.container_arguments().into_iter().map(OsString::from));
+    arguments.extend([OsString::from("-y"), output.as_os_str().to_owned()]);
     Ok(arguments)
 }
 

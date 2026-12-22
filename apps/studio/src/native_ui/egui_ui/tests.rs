@@ -180,14 +180,14 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
     click(&mut screen, &studio, 1377.0, 841.0 - MENU)?;
     assert_eq!(commands.borrow().as_slice(), ["export.queue"]);
     // Embedding captions is one click.
-    click(&mut screen, &studio, 227.0, 582.0 - MENU)?;
+    click(&mut screen, &studio, 227.0, 608.0 - MENU)?;
     assert!(studio.ui.get_export_caption_embed());
     // Dragging the Custom level right raises it, ceiling unchanged.
     drag(
         &mut screen,
         &studio,
-        (254.0, 666.0 - MENU),
-        (284.0, 666.0 - MENU),
+        (254.0, 692.0 - MENU),
+        (284.0, 692.0 - MENU),
     )?;
     let custom = commands.borrow().last().cloned().unwrap_or_default();
     let values: Vec<f32> = custom
@@ -243,8 +243,35 @@ fn export_lists_caption_tracks_to_leave_out() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn export_format_menu_renames_the_destination_and_limits_captions() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EXPORT".into());
+    studio.ui.set_export_output("/tmp/Film.mp4".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 3)?;
+    // Open the Format menu and choose WAV audio.
+    click(&mut screen, &studio, FORMAT_X, FORMAT_Y - MENU)?;
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "EXPORT-FORMATS");
+    click(&mut screen, &studio, FORMAT_X, WAV_Y - MENU)?;
+    settle(&mut screen, &studio, 2)?;
+    assert_eq!(studio.ui.export_format(), prism_export::ExportFormat::Wav);
+    assert_eq!(studio.ui.get_export_output().as_str(), "/tmp/Film.wav");
+    // Embedding cannot be turned on for the mix alone.
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "EXPORT-WAV");
+    click(&mut screen, &studio, 227.0, 608.0 - MENU)?;
+    settle(&mut screen, &studio, 2)?;
+    assert!(!studio.ui.get_export_caption_embed());
+    Ok(())
+}
+
+const FORMAT_X: f32 = 300.0;
+const FORMAT_Y: f32 = 319.0;
+const WAV_Y: f32 = 491.0;
 const TRACK_X: f32 = 373.0;
-const TRACK_Y: f32 = 608.0;
+const TRACK_Y: f32 = 634.0;
 
 fn key(key: egui::Key) -> egui::Event {
     egui::Event::Key {
