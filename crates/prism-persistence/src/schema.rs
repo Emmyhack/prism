@@ -65,7 +65,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
              duration_value INTEGER NOT NULL CHECK(duration_value > 0),
              duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
              alignment TEXT NOT NULL DEFAULT 'centered' CHECK(alignment IN ('start_at_cut', 'centered', 'end_at_cut')),
-             kind TEXT NOT NULL CHECK(kind IN ('dissolve', 'dip_to_black', 'dip_to_white', 'constant_power', 'constant_gain', 'exponential_fade')),
+             kind TEXT NOT NULL CHECK(kind IN ('dissolve', 'dip_to_black', 'dip_to_white', 'wipe', 'push', 'slide', 'constant_power', 'constant_gain', 'exponential_fade')),
              UNIQUE(sequence_id, position)
          );
          CREATE TABLE IF NOT EXISTS title (
@@ -155,6 +155,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::caption_tracks::LANGUAGE_TABLE)?;
     connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
     connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
+    connection.execute_batch(super::transition_settings::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -582,11 +583,19 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         rebuild_transitions(connection, "dip_to_black", TRANSITION_KINDS)?;
         connection.execute_batch("PRAGMA user_version = 56;")?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 56 {
+        // Wipe, push and slide: transitions may also move, with their
+        // direction and softness beside them.
+        rebuild_transitions(connection, "slide", TRANSITION_KINDS)?;
+        connection.execute_batch(super::transition_settings::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 57;")?;
+    }
     Ok(())
 }
 
 /// The transition kinds the current schema stores.
-const TRANSITION_KINDS: &str = "'dissolve', 'dip_to_black', 'dip_to_white', 'constant_power', 'constant_gain', 'exponential_fade'";
+const TRANSITION_KINDS: &str = "'dissolve', 'dip_to_black', 'dip_to_white', 'wipe', 'push', 'slide', 'constant_power', 'constant_gain', 'exponential_fade'";
 
 /// Rebuilds the transition table so its kind may be any of `kinds`, unless
 /// its definition already names `newest`. `SQLite` cannot widen a CHECK in

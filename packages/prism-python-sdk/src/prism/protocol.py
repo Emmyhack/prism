@@ -863,10 +863,10 @@ class AddTransition:
     kind: str = "dissolve"
 
     def as_dict(self) -> dict[str, Any]:
-        if self.kind not in {"dissolve", "dipToBlack", "dipToWhite", "constantPower", "constantGain",
+        if self.kind not in {"dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide", "constantPower", "constantGain",
                              "exponentialFade"}:
             raise ValueError(
-                "kind must be dissolve, dipToBlack, dipToWhite, constantPower, constantGain or exponentialFade")
+                "kind must be dissolve, dipToBlack, dipToWhite, wipe, push, slide, constantPower, constantGain or exponentialFade")
         if self.alignment not in {"startAtCut", "centered", "endAtCut"}:
             raise ValueError("alignment must be startAtCut, centered, or endAtCut")
         return {"type": "addTransition", "sequenceId": self.sequence_id, "id": self.id, "outgoingClip": self.outgoing_clip, "incomingClip": self.incoming_clip, "duration": self.duration.as_dict(), "alignment": self.alignment, "kind": self.kind}
@@ -1210,6 +1210,52 @@ class SetClipBlendMode:
             "clipId": self.clip_id,
             "mode": self.mode,
         }
+
+
+VIDEO_TRANSITION_KINDS = ("dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide")
+TRANSITION_DIRECTIONS = ("left", "right", "up", "down")
+
+
+@dataclass(frozen=True)
+class SetTransitionStyle:
+    """Changes a video transition to another video kind, keeping its duration.
+
+    ``direction`` applies to wipe, push and slide (Prism defaults to left);
+    ``softness``, 0 to 50 percent, to wipe only (default 0, a hard edge).
+    """
+
+    sequence_id: str
+    transition_id: str
+    kind: str = "dissolve"
+    direction: str | None = None
+    softness: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in VIDEO_TRANSITION_KINDS:
+            raise ValueError(f"kind must be one of {', '.join(VIDEO_TRANSITION_KINDS)}")
+        if self.direction is not None:
+            if self.kind not in ("wipe", "push", "slide"):
+                raise ValueError("direction applies to wipe, push and slide")
+            if self.direction not in TRANSITION_DIRECTIONS:
+                raise ValueError(f"direction must be one of {', '.join(TRANSITION_DIRECTIONS)}")
+        if self.softness is not None:
+            if self.kind != "wipe":
+                raise ValueError("softness applies to wipe")
+            if isinstance(self.softness, bool) or not isinstance(self.softness, int) or not 0 <= self.softness <= 50:
+                raise ValueError("softness must be a whole number from 0 to 50")
+
+    def as_dict(self) -> dict[str, Any]:
+        value: dict[str, Any] = {
+            "type": "setTransitionStyle",
+            "sequenceId": self.sequence_id,
+            "transitionId": self.transition_id,
+            "kind": self.kind,
+        }
+        if self.direction is not None:
+            value["direction"] = self.direction
+        if self.softness is not None:
+            value["softness"] = self.softness
+        return value
 
 
 @dataclass(frozen=True)

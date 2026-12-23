@@ -200,6 +200,15 @@ pub enum Event {
         /// How many control points it has; zero when removed.
         points: usize,
     },
+    /// A video transition's kind or settings changed.
+    TransitionStyleChanged {
+        /// Updated transition.
+        id: prism_core::TransitionId,
+        /// New kind.
+        kind: prism_project::TransitionKind,
+        /// New direction and softness.
+        settings: prism_project::TransitionSettings,
+    },
     /// A video clip's blend mode changed.
     ClipBlendModeChanged {
         /// Updated clip.

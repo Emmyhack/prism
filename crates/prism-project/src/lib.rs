@@ -16,6 +16,7 @@ mod marker_colors;
 mod media_bins;
 mod media_log;
 mod transcript;
+mod transition_settings;
 pub use media_log::MediaLog;
 mod multicam;
 mod nesting;
@@ -70,6 +71,7 @@ pub use transcript::{
     TranscriptWord, cut_captions, filler_ranges, is_filler, merge as merge_ranges, pauses,
     regroup_captions, transcript_words,
 };
+pub use transition_settings::{MAX_WIPE_SOFTNESS, TransitionDirection, TransitionSettings};
 
 use prism_core::{
     ClipId, LinkId, LutId, MarkerId, MediaAssetId, ProjectId, SequenceId, TitleId, TrackId,
@@ -211,6 +213,7 @@ pub struct Project {
     clip_holds: BTreeMap<ClipId, RationalTime>,
     clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
+    transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
     captions: BTreeMap<SequenceId, Vec<Caption>>,
@@ -247,6 +250,7 @@ impl Project {
             clip_holds: BTreeMap::new(),
             clip_time_remaps: BTreeMap::new(),
             clip_blend_modes: BTreeMap::new(),
+            transition_settings: BTreeMap::new(),
             title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
             captions: BTreeMap::new(),
@@ -293,6 +297,7 @@ impl Project {
             clip_holds: state.clip_holds,
             clip_time_remaps: state.clip_time_remaps,
             clip_blend_modes: state.clip_blend_modes,
+            transition_settings: state.transition_settings,
             title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
             captions: state.captions,
@@ -579,6 +584,7 @@ impl Project {
         self.validate_time_remaps()?;
         self.validate_nests()?;
         self.validate_clip_blend_modes()?;
+        self.validate_transition_settings()?;
         self.validate_title_styles()?;
         self.validate_clip_audio_types()?;
         self.validate_clip_effects()?;
@@ -862,6 +868,9 @@ pub struct RestoredProject {
     pub clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     /// Blend modes other than Normal, keyed by video clip (schema v34).
     pub clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
+    /// Direction and softness of moving transitions other than the
+    /// defaults, keyed by transition (schema v57).
+    pub transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     /// Title styles other than the default, keyed by title (schema v40).
     pub title_styles: BTreeMap<TitleId, TitleStyle>,
     /// Audio clip types, keyed by audio clip (schema v35).
@@ -1021,7 +1030,7 @@ pub struct Marker {
 }
 
 /// Supported timeline transition type (`docs/QUESTIONS.md`, "Audio
-/// crossfades" and "Dip transitions").
+/// crossfades", "Dip transitions" and "Wipe, push and slide transitions").
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransitionKind {
     /// Linear cross-dissolve between video clips.
@@ -1030,6 +1039,13 @@ pub enum TransitionKind {
     DipToBlack,
     /// The outgoing clip fades to white, then the incoming clip fades up.
     DipToWhite,
+    /// An edge crosses the frame, revealing the incoming clip behind it.
+    Wipe,
+    /// The incoming clip pushes the outgoing clip off the frame.
+    Push,
+    /// The incoming clip slides in over the outgoing clip, which holds
+    /// still.
+    Slide,
     /// Audio crossfade whose two gains keep constant power (sine/cosine).
     ConstantPower,
     /// Audio crossfade whose two gains change linearly.
@@ -1047,7 +1063,14 @@ impl TransitionKind {
     ];
 
     /// The video transitions, in menu order.
-    pub const VIDEO: [Self; 3] = [Self::Dissolve, Self::DipToBlack, Self::DipToWhite];
+    pub const VIDEO: [Self; 6] = [
+        Self::Dissolve,
+        Self::DipToBlack,
+        Self::DipToWhite,
+        Self::Wipe,
+        Self::Push,
+        Self::Slide,
+    ];
 
     /// The stored and inspected name.
     #[must_use]
@@ -1056,6 +1079,9 @@ impl TransitionKind {
             Self::Dissolve => "dissolve",
             Self::DipToBlack => "dip_to_black",
             Self::DipToWhite => "dip_to_white",
+            Self::Wipe => "wipe",
+            Self::Push => "push",
+            Self::Slide => "slide",
             Self::ConstantPower => "constant_power",
             Self::ConstantGain => "constant_gain",
             Self::ExponentialFade => "exponential_fade",
@@ -1069,6 +1095,13 @@ impl TransitionKind {
             .into_iter()
             .chain(Self::AUDIO)
             .find(|kind| kind.name() == name)
+    }
+
+    /// Whether the transition moves across the frame (Wipe, Push or
+    /// Slide), with a direction in its [`TransitionSettings`].
+    #[must_use]
+    pub const fn moves(self) -> bool {
+        matches!(self, Self::Wipe | Self::Push | Self::Slide)
     }
 
     /// The colour a dip passes through, as 8-bit RGB; None for the others.
@@ -1088,8 +1121,9 @@ impl TransitionKind {
     /// with, so Program preview matches it (`docs/QUESTIONS.md`, "Dip
     /// transitions"): with `p = 1 - progress`, the outgoing share is
     /// `smoothstep(0.8, 1, p) * p` and the incoming share
-    /// `(1 - smoothstep(0.2, 1, p)) * (1 - p)`. Audio crossfades give the
-    /// dissolve's shares.
+    /// `(1 - smoothstep(0.2, 1, p)) * (1 - p)`. The moving kinds and audio
+    /// crossfades give the dissolve's shares; the moving kinds are drawn by
+    /// position instead (`prism_render::apply_video_transition`).
     #[must_use]
     pub fn video_weights(self, progress: f32) -> [f32; 3] {
         let progress = if progress.is_finite() {
@@ -1110,8 +1144,9 @@ impl TransitionKind {
         [outgoing, incoming, (1.0 - outgoing - incoming).max(0.0)]
     }
 
-    /// The `FFmpeg` `xfade` transition export renders a video transition
-    /// with.
+    /// The `FFmpeg` `xfade` transition export renders a dissolve or dip
+    /// with; the moving kinds use a custom expression
+    /// (`prism_render::ffmpeg_xfade_transition`).
     #[must_use]
     pub const fn xfade_name(self) -> &'static str {
         match self {
@@ -1125,7 +1160,12 @@ impl TransitionKind {
     #[must_use]
     pub const fn track_kind(self) -> TrackKind {
         match self {
-            Self::Dissolve | Self::DipToBlack | Self::DipToWhite => TrackKind::Video,
+            Self::Dissolve
+            | Self::DipToBlack
+            | Self::DipToWhite
+            | Self::Wipe
+            | Self::Push
+            | Self::Slide => TrackKind::Video,
             Self::ConstantPower | Self::ConstantGain | Self::ExponentialFade => TrackKind::Audio,
         }
     }

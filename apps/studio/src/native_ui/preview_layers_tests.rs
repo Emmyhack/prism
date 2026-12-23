@@ -212,3 +212,141 @@ fn stacked_program_frames_match_export_for_each_mode() -> TestResult {
     std::fs::remove_dir(&directory)?;
     Ok(())
 }
+
+/// Two parts of the fixture cut together at 0.5 s with a centred 10-frame
+/// `kind` transition with `settings` (frames 10 to 19).
+fn styled_cut(
+    media: &std::path::Path,
+    (kind, settings): (
+        prism_project::TransitionKind,
+        prism_project::TransitionSettings,
+    ),
+) -> TestResult<(Project, SequenceId)> {
+    let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("Styled cut");
+    project.media.insert(
+        media_id,
+        MediaAsset {
+            id: media_id,
+            source_path: media.to_string_lossy().into_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    let half = RationalTime::new(1, 2)?;
+    let first = Clip {
+        source_duration: half,
+        ..clip(media_id, ClipTransform::default())
+    };
+    let second = Clip {
+        timeline_start: half,
+        source_start: RationalTime::new(3, 5)?,
+        source_duration: RationalTime::new(2, 5)?,
+        ..clip(media_id, ClipTransform::default())
+    };
+    let transition = prism_project::Transition {
+        id: prism_core::TransitionId::new(),
+        outgoing_clip: first.id,
+        incoming_clip: second.id,
+        duration: RationalTime::new(1, 3)?,
+        alignment: prism_project::TransitionAlignment::Centered,
+        kind,
+    };
+    project.set_transition_settings(transition.id, settings);
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: vec![transition],
+            titles: Vec::new(),
+            tracks: vec![track(vec![first, second])],
+        },
+    );
+    project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
+    Ok((project, sequence_id))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+fn moving_transitions_show_in_the_program_monitor_as_in_export() -> TestResult {
+    use prism_project::{TransitionDirection, TransitionKind, TransitionSettings};
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let directory = std::env::temp_dir().join(format!(
+        "prism-styled-preview-{}",
+        SequenceId::new().as_uuid()
+    ));
+    std::fs::create_dir(&directory)?;
+    // The window's fourth frame: 30% through.
+    let playhead = RationalTime::new(13, 30)?;
+    let towards = |direction, softness| TransitionSettings {
+        direction,
+        softness,
+    };
+    for (index, style) in [
+        (TransitionKind::Wipe, towards(TransitionDirection::Down, 20)),
+        (TransitionKind::Push, towards(TransitionDirection::Left, 0)),
+        (TransitionKind::Slide, towards(TransitionDirection::Up, 0)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (project, sequence_id) = styled_cut(&fixture, style)?;
+        let output = directory.join(format!("styled-{index}.mp4"));
+        prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+            &project,
+            sequence_id,
+            &prism_export::SequenceMp4ExportRequest {
+                width: 320,
+                height: 180,
+                frame_rate: RationalTime::from_integer(30),
+                video_bitrate_kbps: 4_000,
+                audio_bitrate_kbps: 192,
+                output: output.clone(),
+            },
+        )?;
+        let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg)
+            .decode_video_frame_rgba(&output, 0, playhead, 320, 180)?;
+        let found = layers(&project, sequence_id, playhead);
+        assert_eq!(
+            found
+                .first()
+                .and_then(|layer| layer.dissolve.as_ref())
+                .map(|blend| (blend.kind, blend.settings)),
+            Some(style)
+        );
+        let worker = PreviewWorker::new();
+        worker.request_program_layers(found, playhead, Vec::new(), SequenceCanvas::new(320, 180)?);
+        let started = std::time::Instant::now();
+        let preview = loop {
+            if let Some(result) = worker.poll_decoded() {
+                break result?.0;
+            }
+            if started.elapsed() > std::time::Duration::from_secs(10) {
+                return Err("styled preview exceeded ten seconds".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        let error: u64 = exported
+            .rgba
+            .iter()
+            .zip(&preview.rgba)
+            .map(|(left, right)| u64::from(left.abs_diff(*right)))
+            .sum();
+        #[allow(clippy::cast_precision_loss)]
+        let mean = error as f64 / exported.rgba.len() as f64;
+        assert!(
+            mean <= 7.0,
+            "{style:?}: preview differs from export by {mean:.2}"
+        );
+        std::fs::remove_file(&output)?;
+    }
+    std::fs::remove_dir(&directory)?;
+    Ok(())
+}

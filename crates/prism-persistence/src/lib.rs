@@ -41,6 +41,7 @@ mod sync_lock;
 mod time_remap;
 mod title_shapes;
 mod title_styles;
+mod transition_settings;
 
 pub use autosave::{
     AutosaveCandidate, AutosaveResult, AutosaveRetentionReport, AutosaveScheduler, AutosaveSubmit,
@@ -51,7 +52,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 56;
+const STORAGE_SCHEMA_VERSION: u32 = 57;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -183,6 +184,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let luts = effects::read_luts(connection)?;
     let clip_audio_effects = audio_effects::read(connection)?;
     let clip_blend_modes = blend_modes::read(connection)?;
+    let transition_settings = transition_settings::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
     let mut title_styles = title_styles::read(connection)?;
@@ -213,6 +215,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         media_bins: media_bins::read(connection)?,
         clip_audio_effects,
         clip_blend_modes,
+        transition_settings,
         clip_audio_types,
         clip_time_remaps,
         title_styles,
@@ -421,6 +424,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     effect_keyframes::write(transaction, project)?;
     audio_effects::write(transaction, project)?;
     blend_modes::write(transaction, project)?;
+    transition_settings::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;
     keyframe_ease::write(transaction, project)?;

@@ -501,6 +501,30 @@ export function setClipBlendMode({ sequenceId, trackId, clipId, mode = "normal" 
   return { type: "setClipBlendMode", sequenceId, trackId, clipId, mode };
 }
 
+export const VIDEO_TRANSITION_KINDS = Object.freeze(["dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide"]);
+export const TRANSITION_DIRECTIONS = Object.freeze(["left", "right", "up", "down"]);
+
+/**
+ * Changes a video transition to another video kind, keeping its duration.
+ * `direction` applies to wipe, push and slide (Prism defaults to left);
+ * `softness`, 0 to 50 percent, to wipe only (default 0, a hard edge).
+ */
+export function setTransitionStyle({ sequenceId, transitionId, kind = "dissolve", direction, softness }) {
+  if (!VIDEO_TRANSITION_KINDS.includes(kind)) throw new TypeError(`kind must be one of ${VIDEO_TRANSITION_KINDS.join(", ")}`);
+  const operation = { type: "setTransitionStyle", sequenceId, transitionId, kind };
+  if (direction !== undefined) {
+    if (!["wipe", "push", "slide"].includes(kind)) throw new TypeError("direction applies to wipe, push and slide");
+    if (!TRANSITION_DIRECTIONS.includes(direction)) throw new TypeError(`direction must be one of ${TRANSITION_DIRECTIONS.join(", ")}`);
+    operation.direction = direction;
+  }
+  if (softness !== undefined) {
+    if (kind !== "wipe") throw new TypeError("softness applies to wipe");
+    if (!Number.isInteger(softness) || softness < 0 || softness > 50) throw new TypeError("softness must be a whole number from 0 to 50");
+    operation.softness = softness;
+  }
+  return operation;
+}
+
 export function setClipSpeed({ sequenceId, trackId, clipId, speed }) {
   if (!(speed instanceof RationalTime)) throw new TypeError("speed must be RationalTime");
   return { type: "setClipSpeed", sequenceId, trackId, clipId, speed: speed.toJSON() };
@@ -903,7 +927,7 @@ export function unlinkClips({ sequenceId, linkId }) {
 export function addTransition({ sequenceId, id, outgoingClip, incomingClip, duration, alignment = "centered", kind = "dissolve" }) {
   if (!(duration instanceof RationalTime)) throw new TypeError("duration must be RationalTime");
   if (!["startAtCut", "centered", "endAtCut"].includes(alignment)) throw new TypeError("invalid transition alignment");
-  if (!["dissolve", "dipToBlack", "dipToWhite", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, dipToBlack, dipToWhite, constantPower, constantGain or exponentialFade");
+  if (!["dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, dipToBlack, dipToWhite, wipe, push, slide, constantPower, constantGain or exponentialFade");
   return { type: "addTransition", sequenceId, id, outgoingClip, incomingClip, duration: duration.toJSON(), alignment, kind };
 }
 

@@ -2,7 +2,7 @@ use super::{
     AnimatedProperty, Clip, ClipId, ClipTransform, CommandError, Event, Marker, MarkerId,
     MediaAsset, MediaAssetId, Project, PropertyKeyframe, ProxySourceFingerprint, RationalTime,
     Sequence, SequenceCanvas, SequenceId, Title, TitleId, Track, TrackId, TrackKind, Transition,
-    TransitionId,
+    TransitionId, TransitionKind,
 };
 
 pub(super) fn import_media(
@@ -409,6 +409,47 @@ pub(super) fn delete_transition(
     Ok(Event::TransitionDeleted {
         sequence_id,
         id: transition_id,
+    })
+}
+
+/// Changes a video transition's kind and settings; refused for audio
+/// crossfades, settings the kind does not take, or a transition touching a
+/// locked track.
+pub(super) fn set_transition_style(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    transition_id: TransitionId,
+    kind: TransitionKind,
+    settings: prism_project::TransitionSettings,
+) -> Result<Event, CommandError> {
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    let index = sequence
+        .transitions
+        .iter()
+        .position(|transition| transition.id == transition_id)
+        .ok_or(CommandError::TransitionNotFound)?;
+    let outgoing = sequence.transitions[index].outgoing_clip;
+    if sequence.transitions[index].kind.track_kind() != TrackKind::Video
+        || kind.track_kind() != TrackKind::Video
+        || !settings.suits(kind)
+    {
+        return Err(CommandError::InvalidTransition);
+    }
+    let track = sequence
+        .tracks
+        .iter()
+        .find(|track| track.clips.iter().any(|clip| clip.id == outgoing))
+        .ok_or(CommandError::ClipNotFound)?;
+    ensure_track_editable(track)?;
+    sequence.transitions[index].kind = kind;
+    project.set_transition_settings(transition_id, settings);
+    Ok(Event::TransitionStyleChanged {
+        id: transition_id,
+        kind,
+        settings,
     })
 }
 

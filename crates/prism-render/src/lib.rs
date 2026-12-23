@@ -12,6 +12,8 @@ mod stylize;
 mod title;
 mod title_shadow;
 mod title_shapes;
+mod video_transitions;
+pub use video_transitions::{apply_video_transition, ffmpeg_xfade_transition};
 
 pub use clip_transform::{
     ClipTransformFilterError, ffmpeg_clip_transform_filter,

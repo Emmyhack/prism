@@ -571,6 +571,8 @@ pub enum Operation {
     SetClipTimeRemap(ClipTimeRemapDto),
     /// Set how a video clip combines with the tracks beneath it.
     SetClipBlendMode(ClipBlendModeDto),
+    /// Change a video transition's kind, direction and softness.
+    SetTransitionStyle(super::TransitionStyleChangeDto),
     /// Set or clear what an audio clip holds.
     SetClipAudioType(ClipAudioTypeDto),
     /// Replace a video clip's effect stack.
@@ -776,6 +778,12 @@ pub enum TransitionKindDto {
     DipToBlack,
     /// Dip through white (video tracks).
     DipToWhite,
+    /// An edge crosses the frame (video tracks).
+    Wipe,
+    /// The incoming clip pushes the outgoing clip off (video tracks).
+    Push,
+    /// The incoming clip slides in over the outgoing clip (video tracks).
+    Slide,
     /// Constant-power audio crossfade.
     ConstantPower,
     /// Linear audio crossfade.
@@ -818,6 +826,12 @@ pub enum ProtocolError {
     /// Recipe metadata or inputs failed validation.
     #[error("invalid recipe: {0}")]
     InvalidRecipe(RecipeError),
+    /// A transition change was for an audio kind, or had a direction or
+    /// softness its kind does not take, or a softness above 50 percent.
+    #[error(
+        "invalid transition style: direction applies to wipe, push and slide, softness (0-50) to wipe"
+    )]
+    InvalidTransitionStyle,
 }
 
 impl RecipeRequest {
@@ -1391,6 +1405,7 @@ impl Operation {
             Self::SetClipHold(dto) => dto.into_command()?,
             Self::SetClipTimeRemap(dto) => dto.into_command()?,
             Self::SetClipBlendMode(dto) => dto.into_command(),
+            Self::SetTransitionStyle(dto) => dto.into_command()?,
             Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),
             Self::SetClipAudioEffects(dto) => dto.into_command(),
@@ -1480,9 +1495,29 @@ impl From<TransitionKindDto> for prism_project::TransitionKind {
             TransitionKindDto::Dissolve => Self::Dissolve,
             TransitionKindDto::DipToBlack => Self::DipToBlack,
             TransitionKindDto::DipToWhite => Self::DipToWhite,
+            TransitionKindDto::Wipe => Self::Wipe,
+            TransitionKindDto::Push => Self::Push,
+            TransitionKindDto::Slide => Self::Slide,
             TransitionKindDto::ConstantPower => Self::ConstantPower,
             TransitionKindDto::ConstantGain => Self::ConstantGain,
             TransitionKindDto::ExponentialFade => Self::ExponentialFade,
+        }
+    }
+}
+
+impl From<prism_project::TransitionKind> for TransitionKindDto {
+    fn from(value: prism_project::TransitionKind) -> Self {
+        use prism_project::TransitionKind;
+        match value {
+            TransitionKind::Dissolve => Self::Dissolve,
+            TransitionKind::DipToBlack => Self::DipToBlack,
+            TransitionKind::DipToWhite => Self::DipToWhite,
+            TransitionKind::Wipe => Self::Wipe,
+            TransitionKind::Push => Self::Push,
+            TransitionKind::Slide => Self::Slide,
+            TransitionKind::ConstantPower => Self::ConstantPower,
+            TransitionKind::ConstantGain => Self::ConstantGain,
+            TransitionKind::ExponentialFade => Self::ExponentialFade,
         }
     }
 }

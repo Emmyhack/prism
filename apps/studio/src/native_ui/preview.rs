@@ -332,8 +332,9 @@ impl PreviewWorker {
                                 super::preview_dissolve::transition_rgba(
                                     &mut frame.rgba,
                                     &incoming.rgba,
+                                    (frame.width, frame.height),
                                     blend.weight,
-                                    blend.kind,
+                                    (blend.kind, blend.settings),
                                 );
                             }
                         } else if !incoming_stream.as_ref().is_some_and(|stream| {
@@ -752,8 +753,9 @@ fn decode_program_frame(
         super::preview_dissolve::transition_rgba(
             &mut frame.rgba,
             &incoming.rgba,
+            (frame.width, frame.height),
             blend.weight,
-            blend.kind,
+            (blend.kind, blend.settings),
         );
     }
     Ok((frame, RationalTime::ZERO))

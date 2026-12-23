@@ -130,10 +130,13 @@ pub enum SequenceVideoSegment {
         effects: Vec<VideoEffect>,
     },
     /// Video transition rendered from two source ranges and their handles:
-    /// a dissolve or a dip (`docs/QUESTIONS.md`, "Dip transitions").
+    /// a dissolve, a dip, or a wipe, push or slide (`docs/QUESTIONS.md`,
+    /// "Dip transitions" and "Wipe, push and slide transitions").
     Dissolve {
         /// How the two clips are mixed.
         kind: TransitionKind,
+        /// Direction and softness of a moving kind.
+        settings: prism_project::TransitionSettings,
         /// Outgoing clip.
         outgoing_clip: ClipId,
         /// Incoming clip.
@@ -387,6 +390,7 @@ fn dissolve_segment(
     }
     Ok(SequenceVideoSegment::Dissolve {
         kind: transition.kind,
+        settings: project.transition_settings(transition.id),
         outgoing_clip: clip.id,
         incoming_clip: next.id,
         outgoing_media: clip.media_id,
@@ -1152,23 +1156,26 @@ fn validate_lut_sources(plan: &SequenceExportPlan) -> Result<(), ExportError> {
 /// `label`. A dissolve fades in the clips' own format. A dip mixes in planar
 /// RGB with alpha, so black and white are the RGB colours: in limited-range
 /// YUV `xfade` would dip below black and above white, unlike Program
-/// preview (`docs/QUESTIONS.md`, "Dip transitions").
+/// preview (`docs/QUESTIONS.md`, "Dip transitions"). A wipe, push or slide
+/// also works in planar RGB, whose planes are all full size, so its
+/// expression moves every plane alike, as Program preview does
+/// (`docs/QUESTIONS.md`, "Wipe, push and slide transitions").
 fn xfade_filter(
-    kind: TransitionKind,
+    (kind, settings): (TransitionKind, prism_project::TransitionSettings),
     outgoing: &str,
     incoming: &str,
     label: &str,
     duration: &str,
 ) -> String {
-    let xfade = kind.xfade_name();
-    if kind.dip_colour().is_none() {
+    let xfade = prism_render::ffmpeg_xfade_transition(kind, settings);
+    if kind == TransitionKind::Dissolve {
         return format!(
-            "[{outgoing}][{incoming}]xfade=transition={xfade}:duration={duration}:offset=0,format=rgba[{label}];"
+            "[{outgoing}][{incoming}]xfade={xfade}:duration={duration}:offset=0,format=rgba[{label}];"
         );
     }
     format!(
         "[{outgoing}]format=gbrap[{label}_dipa];[{incoming}]format=gbrap[{label}_dipb];\
-         [{label}_dipa][{label}_dipb]xfade=transition={xfade}:duration={duration}:offset=0,format=rgba[{label}];"
+         [{label}_dipa][{label}_dipb]xfade={xfade}:duration={duration}:offset=0,format=rgba[{label}];"
     )
 }
 
@@ -1341,6 +1348,7 @@ fn build_filter(
                 }
                 SequenceVideoSegment::Dissolve {
                     kind,
+                    settings,
                     duration,
                     timeline_start,
                     outgoing_clip,
@@ -1438,7 +1446,7 @@ fn build_filter(
                             )?;
                         }
                         filter.push_str(&xfade_filter(
-                            *kind,
+                            (*kind, *settings),
                             &out,
                             &incoming_label,
                             &label,
@@ -1454,7 +1462,7 @@ fn build_filter(
                             "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease{out_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease{in_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];"
                         );
                         filter.push_str(&xfade_filter(
-                            *kind,
+                            (*kind, *settings),
                             &format!("vo{track_index}_{segment_index}"),
                             &format!("vi{track_index}_{segment_index}"),
                             &label,
@@ -1499,7 +1507,7 @@ fn build_filter(
                         ";[{incoming_label}_transformed]setsar=1,format=rgba,setpts=PTS-STARTPTS[{incoming_label}];"
                     );
                     filter.push_str(&xfade_filter(
-                        *kind,
+                        (*kind, *settings),
                         &outgoing_label,
                         &incoming_label,
                         &label,

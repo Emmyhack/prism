@@ -1059,6 +1059,7 @@ impl Project {
             .retain(|clip_id, _| live.contains(clip_id));
         self.retain_live_clip_audio_effects(&live);
         self.retain_live_clip_blend_modes(&live);
+        self.retain_live_transition_settings();
         self.retain_live_clip_audio_types(&live);
         self.retain_matching_effect_keyframes();
         self.retain_used_luts();

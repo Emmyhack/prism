@@ -457,6 +457,7 @@ mod snapshot;
 mod source_dtos;
 mod time_remap_dtos;
 mod title_dtos;
+mod transition_style_dtos;
 
 pub use audio_dtos::{
     ClipFadesDto, DuckingDto, MasterGainDto, TrackDuckingDto, TrackEffectsDto, TrackGainDto,
@@ -504,6 +505,8 @@ pub use title_dtos::{
     RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleShapeDto,
     TitleShapeKindDto, TitleStrokeDto, TitleStyleDto,
 };
+
+pub use transition_style_dtos::{TransitionDirectionDto, TransitionStyleChangeDto};
 
 #[cfg(test)]
 mod clip_look_tests;
