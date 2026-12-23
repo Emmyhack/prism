@@ -312,6 +312,7 @@ impl NativeExportRuntime {
                 );
                 Ok(())
             }
+            "project.new_adjustment_layer" => self.new_adjustment_layer(ui),
             "view.matte" => {
                 ui.set_show_matte(!ui.get_show_matte());
                 self.seek_time(ui, self.playhead.get());
@@ -1319,6 +1320,19 @@ impl NativeExportRuntime {
         }
     }
 
+    /// The Program monitor's decode size: the playback setting while
+    /// playing, full size when paused.
+    fn program_resolution(
+        &self,
+        ui: &PrismStudio,
+    ) -> super::playback_resolution::PlaybackResolution {
+        if self.playing.get() {
+            ui.get_playback_resolution()
+        } else {
+            super::playback_resolution::PlaybackResolution::Full
+        }
+    }
+
     pub(super) fn seek_time(&self, ui: &PrismStudio, time: RationalTime) {
         let project = self.project.borrow();
         let sequence = project.as_ref().and_then(|p| p.active_sequence());
@@ -1336,11 +1350,7 @@ impl NativeExportRuntime {
         };
         ui.set_playhead_ratio(ratio);
         self.keep_playhead_visible(ui, ratio);
-        let resolution = if self.playing.get() {
-            ui.get_playback_resolution()
-        } else {
-            super::playback_resolution::PlaybackResolution::Full
-        };
+        let resolution = self.program_resolution(ui);
         let target = sequence.and_then(|s| {
             program_preview_target(
                 project.as_ref()?,
@@ -1381,6 +1391,13 @@ impl NativeExportRuntime {
                     });
             if in_dissolve {
                 // Blended frames are requested one at a time above.
+            } else if self.playing.get()
+                && let (Some(project), Some(sequence)) = (project.as_ref(), sequence)
+                && super::preview::adjustment_at(project, sequence, time)
+            {
+                // An adjustment layer changes the layers beneath it, so each
+                // frame is stacked like a paused frame (never the matte).
+                self.request_paused_program(project, sequence, target, time, false);
             } else if self.playing.get() && (target.held || target.animated_effects) {
                 // A held frame, or effect settings that change each frame,
                 // decode like a paused frame (`docs/QUESTIONS.md`,

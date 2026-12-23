@@ -98,12 +98,8 @@ fn new_path_mask(points: &[MaskPoint]) -> Option<VideoEffectKind> {
         .iter()
         .find(|kind| matches!(kind, VideoEffectKind::PathMask { .. }))?
         .values();
-    let values: Vec<f32> = defaults
-        .iter()
-        .take(PATH_MASK_SETTINGS)
-        .copied()
-        .chain(clamped(points).iter().flat_map(|point| point.values()))
-        .collect();
+    let values =
+        prism_project::path_mask_values(defaults.get(..PATH_MASK_SETTINGS)?, &clamped(points));
     VideoEffectKind::path_mask_from_values(&values).filter(VideoEffectKind::is_valid)
 }
 

@@ -320,11 +320,15 @@ inverted),
 `pathMask` (`points`: 3 to 16 points in order around a closed shape, each
 `{x, y}` from -1 to 2 as fractions of the picture, with optional bezier
 handles `inX`, `inY`, `outX`, `outY` from -2 to 2 as offsets from the point,
-default 0 for a sharp corner; `feather` 0 to 0.5 picture, default 0.02, a
+default 0 for a sharp corner, and an optional `feather` 0 to 0.5 picture,
+default 0 and not sent back when 0, added to the mask's feather at that
+point and blended along the edge to the next point's; `feather` 0 to 0.5 picture, default 0.02, a
 soft edge inside the path; `expansion` -0.5 to 0.5 picture, default 0, grows
 or shrinks the shape; `invert` 0 to 1, default 0; keyframes may name its
 settings by index: 0 feather, 1 expansion, 2 invert, then six per point in
-the order `x`, `y`, `inX`, `inY`, `outX`, `outY`; optional `shapes` splits
+the order `x`, `y`, `inX`, `inY`, `outX`, `outY`, then each point's
+`feather` in point order (for a path of `n` points, point `i`'s feather is
+setting `3 + 6n + i`); optional `shapes` splits
 the points, in order, into up to 4 closed shapes, each
 `{points, mode}` with at least 3 points and `mode` `add`, `subtract` or
 `intersect` for how it combines with the shapes before it, the first
@@ -503,6 +507,19 @@ contain itself is refused, as are importing, relinking or proxying a nest, and
 deleting a sequence while clips nest it. Sequence export renders nests (a clip
 showing past the end of its nested sequence is refused); single-track and
 still-frame export refuse them. SDKs: `nestSequence` (JavaScript, TypeScript) and `NestSequence`
+(Python).
+
+`addAdjustmentLayer` (`id` for a new media asset) adds an adjustment layer
+(`docs/QUESTIONS.md`, "Adjustment layers"): media with no picture whose
+clips, placed on video tracks with `insertClip` and the other clip
+operations like any media and of any length, apply their effects and opacity
+(keyframes included) to every video track beneath them during their span.
+The asset's `sourcePath` is `prism-adjustment:<id>` and snapshots report
+`adjustmentLayer: true`. Importing that path, relinking or proxying the
+asset, placing it on an audio track, or a transition touching one of its
+clips at export is refused. Sequence export and still-frame export render
+adjustment layers; single-track export refuses them. SDKs:
+`addAdjustmentLayer` (JavaScript, TypeScript) and `AddAdjustmentLayer`
 (Python).
 
 Sequence output geometry is exposed through `setSequenceCanvas`. Width and

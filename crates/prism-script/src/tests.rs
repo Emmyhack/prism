@@ -123,6 +123,12 @@ fn converts_sequence_rename_duplicate_and_delete() -> Result<(), Box<dyn std::er
             },
         ),
         (
+            serde_json::json!({"type": "addAdjustmentLayer", "id": id}),
+            prism_commands::Command::AddAdjustmentLayer {
+                id: prism_core::MediaAssetId::from_uuid(Uuid::parse_str(id)?),
+            },
+        ),
+        (
             serde_json::json!({"type": "deleteSequence", "sequenceId": id}),
             prism_commands::Command::DeleteSequence { sequence_id },
         ),

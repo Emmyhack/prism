@@ -221,6 +221,38 @@ fn shapes_word(kind: &VideoEffectKind) -> Option<String> {
     })
 }
 
+/// Schema v60: path masks saved before points had a feather of their own
+/// get a zero feather per point after their points' numbers, the layout
+/// [`VideoEffectKind::values`] now has. Rows that do not parse as the old
+/// layout are left alone for loading to report.
+pub(super) fn add_point_feathers(connection: &Connection) -> Result<(), PersistenceError> {
+    let rows: Vec<(i64, String)> = {
+        let mut statement =
+            connection.prepare("SELECT rowid, params FROM clip_effect WHERE kind = 'path_mask'")?;
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?
+    };
+    for (row, params) in rows {
+        let values = params
+            .split_whitespace()
+            .filter(|word| !word.starts_with(SHAPES_WORD))
+            .count();
+        let Some(numbers) = values.checked_sub(prism_project::PATH_MASK_SETTINGS) else {
+            continue;
+        };
+        if !numbers.is_multiple_of(prism_project::MASK_POINT_VALUES) {
+            continue;
+        }
+        let feathers = " 0".repeat(numbers / prism_project::MASK_POINT_VALUES);
+        connection.execute(
+            "UPDATE clip_effect SET params = ?1 WHERE rowid = ?2",
+            params![format!("{params}{feathers}"), row],
+        )?;
+    }
+    Ok(())
+}
+
 /// Whether a kind keeps its values in `params`.
 const fn uses_params(kind: &VideoEffectKind) -> bool {
     matches!(

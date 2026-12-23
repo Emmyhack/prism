@@ -4,6 +4,11 @@
 //! Each layer is decoded with its transparency and the layers are combined
 //! with the CPU compositor (`prism_compositor::composite_over`), the
 //! equation export's blend branches reproduce.
+//!
+//! An adjustment layer (`docs/QUESTIONS.md`, "Adjustment layers") has no
+//! picture: when the stack reaches it, the picture so far goes through its
+//! effects, as export filters its windows, and the result is laid back over
+//! at the layer's opacity.
 
 use super::media_tool;
 use super::playback_resolution::PreviewScale;
@@ -30,6 +35,9 @@ pub(super) struct PreviewLayer {
     pub(super) mode: ClipBlendMode,
     /// Inside a dissolve: the incoming clip blended over this one.
     pub(super) dissolve: Option<PreviewBlend>,
+    /// An adjustment layer: `effects` and the opacity apply to the layers
+    /// beneath, and `path` is unused.
+    pub(super) adjustment: bool,
 }
 
 /// Every visible video track's picture at `time`, bottom track first.
@@ -67,6 +75,7 @@ pub(super) fn layers_at(
                 effects: dissolve.outgoing_effects,
                 mode: dissolve.mode,
                 dissolve: Some(dissolve.blend),
+                adjustment: false,
             });
             continue;
         }
@@ -110,6 +119,7 @@ pub(super) fn layers_at(
             ),
             mode: project.clip_blend_mode(clip.id),
             dissolve: None,
+            adjustment: project.is_adjustment_media(clip.media_id),
         });
     }
     layers
@@ -121,7 +131,7 @@ pub(super) fn needs_stacking(layers: &[PreviewLayer]) -> bool {
     layers.len() > 1
         || layers
             .iter()
-            .any(|layer| layer.mode != ClipBlendMode::Normal)
+            .any(|layer| layer.mode != ClipBlendMode::Normal || layer.adjustment)
 }
 
 /// The compositor's equation for `mode`.
@@ -218,7 +228,15 @@ pub(super) fn decode_stacked(
     let frames = std::thread::scope(|scope| {
         let handles: Vec<_> = layers
             .iter()
-            .map(|layer| scope.spawn(move || decode_layer(layer, canvas, cancelled)))
+            .map(|layer| {
+                scope.spawn(move || {
+                    if layer.adjustment {
+                        Ok(None)
+                    } else {
+                        decode_layer(layer, canvas, cancelled).map(Some)
+                    }
+                })
+            })
             .collect();
         handles
             .into_iter()
@@ -238,11 +256,86 @@ pub(super) fn decode_stacked(
         ),
     };
     for (layer, frame) in layers.iter().zip(&frames) {
+        let adjusted;
+        let frame = if let Some(frame) = frame {
+            frame
+        } else {
+            let Some(frame) = adjust(&picture, layer, cancelled)? else {
+                continue;
+            };
+            adjusted = frame;
+            &adjusted
+        };
         if (frame.width, frame.height) == (picture.width, picture.height) {
             stack_rgba(&mut picture.rgba, &frame.rgba, layer.mode)?;
         }
     }
     Ok(picture)
+}
+
+/// `picture` through adjustment layer `layer`'s effects, its transparency
+/// scaled by the layer's opacity, ready to lay over `picture`; `None` when
+/// the layer changes nothing (no effects, or fully clear).
+fn adjust(
+    picture: &DecodedVideoFrame,
+    layer: &PreviewLayer,
+    cancelled: &AtomicBool,
+) -> Result<Option<DecodedVideoFrame>, String> {
+    // Layers decode one after another, but other previews may run at once.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let opacity = layer.transform.opacity.clamp(0.0, 1.0);
+    if layer.effects.is_empty() || opacity <= 0.0 {
+        return Ok(None);
+    }
+    let folder = std::env::temp_dir().join("prism-adjustment");
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file = folder.join(format!("{}-{serial}.png", std::process::id()));
+    write_png(&file, picture)?;
+    let graph = format!("[0:v:0]format=rgba{},format=rgba[adjusted]", layer.effects);
+    let decoded = FfmpegReferenceDecoder::new(media_tool("ffmpeg"))
+        .decode_video_frame_rgba_filtered_with_control(
+            &file,
+            RationalTime::ZERO,
+            picture.width,
+            picture.height,
+            &graph,
+            "adjusted",
+            MediaProcessControl {
+                timeout: Duration::from_secs(5),
+                cancelled,
+            },
+        )
+        .map_err(|error| error.to_string());
+    let _ = std::fs::remove_file(&file);
+    let mut adjusted = decoded?;
+    if opacity < 1.0 {
+        for pixel in adjusted.rgba.chunks_exact_mut(4) {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let alpha = (f32::from(pixel[3]) * opacity).round() as u8;
+            pixel[3] = alpha;
+        }
+    }
+    Ok(Some(adjusted))
+}
+
+/// Writes `frame` as a quickly compressed PNG with its transparency, which
+/// `FFmpeg` reads as a still (a PAM cannot be read from a seek).
+fn write_png(path: &Path, frame: &DecodedVideoFrame) -> Result<(), String> {
+    use image::ImageEncoder as _;
+    let file = std::fs::File::create(path).map_err(|error| error.to_string())?;
+    image::codecs::png::PngEncoder::new_with_quality(
+        std::io::BufWriter::new(file),
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::NoFilter,
+    )
+    .write_image(
+        &frame.rgba,
+        frame.width,
+        frame.height,
+        image::ExtendedColorType::Rgba8,
+    )
+    .map_err(|error| error.to_string())
 }
 
 /// `layer`'s matte: its transparency as an opaque grey picture, white where

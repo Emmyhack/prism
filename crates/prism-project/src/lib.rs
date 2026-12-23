@@ -19,6 +19,7 @@ mod stabilise;
 mod transcript;
 mod transition_settings;
 pub use media_log::MediaLog;
+mod adjustment;
 pub use stabilise::{
     ClipStabilisation, MAX_ANALYSED_FRAMES, StabilisationAnalysis, StabiliseSettings,
 };
@@ -36,6 +37,7 @@ mod title_shapes;
 mod title_style;
 mod titles;
 
+pub use adjustment::{ADJUSTMENT_LAYER_SCHEME, adjustment_layer_path};
 pub use audio::{
     AudioSubmix, ClipFades, Ducking, MAX_AUDIO_GAIN, MAX_TRACK_AUDIO_EFFECTS, ProjectAudio,
     TrackAudio, TrackAutomationMode, TrackGainKeyframe, is_valid_gain,
@@ -61,8 +63,9 @@ pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use nesting::{NESTED_SEQUENCE_SCHEME, nested_sequence_path};
 pub use path_mask::{
     DEFAULT_MASK_POINTS, DEFAULT_PATH_POINTS, MASK_POINT_VALUES, MAX_MASK_POINTS, MAX_MASK_SHAPES,
-    MIN_MASK_POINTS, MaskPoint, MaskPoints, MaskShapes, PATH_MASK_SETTINGS, ShapeMode,
-    flatten_path, mask_points,
+    MAX_POINT_FEATHER, MIN_MASK_POINTS, MaskPoint, MaskPoints, MaskShapes, PATH_MASK_SETTINGS,
+    ShapeMode, flatten_feathered_path, flatten_path, mask_points, path_mask_values,
+    points_from_values,
 };
 pub use prism_effects::{BezierEase, KeyframeInterpolation};
 pub use sequences::DuplicateSequenceError;
@@ -595,6 +598,7 @@ impl Project {
         self.validate_clip_holds()?;
         self.validate_time_remaps()?;
         self.validate_nests()?;
+        self.validate_adjustment_layers()?;
         self.validate_clip_blend_modes()?;
         self.validate_transition_settings()?;
         self.validate_title_styles()?;
@@ -1480,6 +1484,12 @@ pub enum ProjectValidationError {
     /// A nested sequence is missing, malformed or contains itself.
     #[error("invalid nested sequence: {reason}")]
     InvalidNest {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// An adjustment layer is malformed or sits on an audio track.
+    #[error("invalid adjustment layer: {reason}")]
+    InvalidAdjustmentLayer {
         /// Which rule failed.
         reason: &'static str,
     },

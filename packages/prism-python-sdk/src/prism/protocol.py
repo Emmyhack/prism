@@ -118,6 +118,17 @@ class NestSequence:
 
 
 @dataclass(frozen=True)
+class AddAdjustmentLayer:
+    """Adds an adjustment layer: media with no picture whose clips apply their
+    effects and opacity to the video tracks beneath them."""
+
+    id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "addAdjustmentLayer", "id": self.id}
+
+
+@dataclass(frozen=True)
 class DeleteSequence:
     sequence_id: str
 

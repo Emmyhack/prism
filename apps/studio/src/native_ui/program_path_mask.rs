@@ -309,6 +309,7 @@ pub(super) fn clamped(points: &[MaskPoint]) -> Vec<MaskPoint> {
             in_y: point.in_y.clamp(-2.0, 2.0),
             out_x: point.out_x.clamp(-2.0, 2.0),
             out_y: point.out_y.clamp(-2.0, 2.0),
+            feather: point.feather.clamp(0.0, prism_project::MAX_POINT_FEATHER),
         })
         .collect()
 }
@@ -365,12 +366,12 @@ impl NativeExportRuntime {
             ui,
             (overlay.clip, overlay.effect),
             |shown| {
-                shown
-                    .iter()
-                    .take(prism_project::PATH_MASK_SETTINGS)
-                    .copied()
-                    .chain(points.iter().flat_map(|point| point.values()))
-                    .collect()
+                prism_project::path_mask_values(
+                    shown
+                        .get(..prism_project::PATH_MASK_SETTINGS)
+                        .unwrap_or_default(),
+                    &points,
+                )
             },
             label,
         )

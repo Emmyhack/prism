@@ -113,7 +113,11 @@ impl Studio {
                 });
                 ui.close();
             }
-            for (label, command) in [("Title", "timeline.add_title"), ("Caption", "caption.add")] {
+            for (label, command) in [
+                ("Title", "timeline.add_title"),
+                ("Caption", "caption.add"),
+                ("Adjustment Layer", "project.new_adjustment_layer"),
+            ] {
                 if ui
                     .add_enabled(has_sequence, egui::Button::new(label))
                     .clicked()

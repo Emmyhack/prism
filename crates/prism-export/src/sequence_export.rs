@@ -186,6 +186,10 @@ pub struct SequenceVideoTrackPlan {
     pub segments: Vec<SequenceVideoSegment>,
     /// Where the track's clips blend with a mode other than Normal.
     pub blend_windows: Vec<SequenceBlendWindow>,
+    /// The track's adjustment layer clips (`docs/QUESTIONS.md`,
+    /// "Adjustment layers"), which show as gaps in `segments` and apply
+    /// their effects to the tracks beneath.
+    pub adjustments: Vec<super::adjustment_export::AdjustmentWindow>,
 }
 
 /// Deterministic audible plan for one unmuted audio track.
@@ -287,6 +291,7 @@ fn plan_video_track(
     sequence_duration: RationalTime,
 ) -> Result<SequenceVideoTrackPlan, ExportError> {
     let mut segments = Vec::new();
+    let mut adjustments = Vec::new();
     let mut cursor = RationalTime::ZERO;
     for (index, clip) in track.clips.iter().enumerate() {
         let incoming = index
@@ -296,6 +301,23 @@ fn plan_video_track(
             .clips
             .get(index.saturating_add(1))
             .and_then(|next| transition_between(sequence, clip.id, next.id));
+        if project.is_adjustment_media(clip.media_id) {
+            // No picture of its own: the gap before the next clip covers it.
+            if incoming.is_some() || outgoing.is_some() {
+                return Err(ExportError::TransitionOnAdjustmentLayer(clip.id));
+            }
+            adjustments.extend(super::adjustment_export::adjustment_windows(
+                project,
+                sequence.id,
+                clip,
+            )?);
+            continue;
+        }
+        if let Some(next) = outgoing.and_then(|_| track.clips.get(index.saturating_add(1)))
+            && project.is_adjustment_media(next.media_id)
+        {
+            return Err(ExportError::TransitionOnAdjustmentLayer(next.id));
+        }
         let incoming_after = incoming
             .map(Transition::handles)
             .transpose()?
@@ -357,6 +379,7 @@ fn plan_video_track(
         track_id: track.id,
         blend_windows: blend_windows(project, &segments)?,
         segments,
+        adjustments,
     })
 }
 
@@ -1666,7 +1689,13 @@ fn build_filter(
             &track.blend_windows,
             &next,
         )?;
-        composed = next;
+        composed = super::adjustment_export::write_adjustments(
+            &mut filter,
+            next,
+            track_index,
+            &track.adjustments,
+            &plan.luts,
+        )?;
     }
     // Titles, then captions, each shown only in its own time window.
     let windows = plan

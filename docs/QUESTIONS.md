@@ -3584,6 +3584,56 @@ the compositing plan):
   correction treats non-uniform Motion scale as uniform when it turns the
   picture.
 
+## Adjustment layers
+
+Resolved 2026-12-22 (issue #505, part 3 of four; approved with the rest of
+the compositing plan):
+
+- **What it is.** An adjustment layer is media with no picture: an asset
+  whose source path is `prism-adjustment:<its own id>`, added by the
+  engine's `AddAdjustmentLayer`. Its clips go on video tracks like any clip,
+  at any length, and are edited, linked, copied, saved and scripted the
+  same way (no schema change). It cannot be imported, relinked, proxied or
+  placed on an audio track.
+- **What it does.** During its span a clip of it puts its effects (in
+  order, bypass respected, keyframes evaluated) on the picture made by every
+  video track beneath it, then lays the result over that picture at its
+  opacity. Tracks above are untouched. Its Motion and crop settings and its
+  blend mode do nothing.
+- **Export.** Sequence export composites the tracks beneath, filters the
+  span (per frame when the clip has keyframes) and overlays it back. A
+  still frame is filtered the same way. A transition touching an adjustment
+  clip, and single-track export of a sequence holding one, are refused.
+- **Studio.** The Project panel's New Item › Adjustment Layer and the
+  command palette's New adjustment layer add one and place a 5-second clip at the
+  playhead on the first video track above everything playing there, or on
+  a new top video track, selected, as one undo step. Effects go on it from
+  the Effects panel as on any clip. The Project panel and the timeline name
+  it "Adjustment Layer" and show it online. Paused Program frames stack the
+  layers beneath, run the picture through its effects with `FFmpeg` and lay
+  it back at its opacity; during playback each frame is made the same way,
+  so frames may drop. Masks and tracking on the layer are refused.
+- **Scripts.** `addAdjustmentLayer` (`id`), in the JavaScript, Python and
+  TypeScript SDKs; snapshots report `adjustmentLayer: true` on its media.
+
+## Per-point mask feather
+
+Resolved 2026-12-23 (#505, part 2 of 4; see also "Compositing (#505)"):
+
+- **Model.** Each Path Mask point has a feather of its own, 0 to 0.5
+  picture, added to the mask's Feather at that point. Between two points
+  it blends linearly along the edge, so one stretch can be soft while the
+  rest stays sharp. It applies to whichever shape the point belongs to.
+- **Keyframes.** Point feathers come after every point's six numbers in
+  the effect's settings (point `i` of `n` is setting `3 + 6n + i`), so
+  settings keyframed before they existed keep their meaning. They
+  keyframe like any setting.
+- **Studio.** With points selected on the paused Program monitor, a
+  feather field below the shape bar sets their feather in one undo step;
+  on a keyframed path it sets keyframes at the playhead, as moving a point
+  does.
+- **Storage.** Schema v60; masks saved before open with no point feather.
+
 ## Timeline interchange (#506)
 
 Resolved 2026-12-23. A new crate, `prism-interchange`, in pure Rust: no

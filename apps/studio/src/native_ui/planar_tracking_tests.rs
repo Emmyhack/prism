@@ -213,6 +213,7 @@ fn square_path() -> Option<VideoEffectKind> {
         in_y: 0.0,
         out_x: 0.05,
         out_y: 0.0,
+        feather: 0.0,
     });
     VideoEffectKind::path_mask(&points, 0.0, 0.0, 0.0)
 }
