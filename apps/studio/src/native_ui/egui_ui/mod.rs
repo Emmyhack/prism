@@ -88,6 +88,7 @@ mod transcribe_button;
 mod transcript_view;
 #[cfg(test)]
 mod transcript_view_tests;
+mod transition_controls;
 mod webdav;
 mod widgets;
 

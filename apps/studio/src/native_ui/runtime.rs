@@ -858,6 +858,12 @@ impl NativeExportRuntime {
                 .remove()
                 .map_err(|error| error.to_string()),
             "timeline.toggle_dissolve" => self.toggle_transition(ui, None),
+            _ if command.starts_with("timeline.restyle_transition.") => {
+                match super::transition_ui::parse_restyle_command(command) {
+                    Some((kind, settings)) => self.restyle_transition(ui, kind, settings),
+                    None => Err("This command is not available".to_owned()),
+                }
+            }
             _ => match command
                 .strip_prefix("timeline.crossfade.")
                 .or_else(|| command.strip_prefix("timeline.transition."))

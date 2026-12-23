@@ -204,3 +204,78 @@ fn set_clip_time_remap_runs_through_the_engine_and_shows_in_the_snapshot()
     );
     Ok(())
 }
+
+#[test]
+fn set_transition_style_runs_through_the_engine_and_shows_in_the_snapshot()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let media = "00000000-0000-0000-0000-000000000003";
+    let (first, second) = (
+        "00000000-0000-0000-0000-000000000004",
+        "00000000-0000-0000-0000-000000000005",
+    );
+    let transition = "00000000-0000-0000-0000-000000000006";
+    let time =
+        |value: i64, timescale: u32| serde_json::json!({"value": value, "timescale": timescale});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "style",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Wipe",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": media, "sourcePath": "source.mp4"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": track, "kind": "video"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": first, "mediaId": media,
+             "timelineStart": time(0, 1), "sourceStart": time(0, 1), "sourceDuration": time(3, 1)},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": second, "mediaId": media,
+             "timelineStart": time(3, 1), "sourceStart": time(4, 1), "sourceDuration": time(3, 1)},
+            {"type": "addTransition", "sequenceId": sequence, "id": transition, "outgoingClip": first,
+             "incomingClip": second, "duration": time(1, 1), "alignment": "centered", "kind": "dissolve"},
+            {"type": "setTransitionStyle", "sequenceId": sequence, "transitionId": transition,
+             "kind": "wipe", "direction": "up", "softness": 20}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol style");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let shown = &snapshot["sequences"][0]["transitions"][0];
+    assert_eq!(shown["kind"], "wipe");
+    assert_eq!(shown["direction"], "up");
+    assert_eq!(shown["softness"], 20);
+
+    // A direction on a dip, or a softness on a push, is refused before it
+    // reaches the engine.
+    for operation in [
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "dipToBlack", "direction": "left"}),
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "push", "softness": 0}),
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "wipe", "softness": 51}),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "bad", "apiVersion": API_VERSION, "operation": operation
+        }))?;
+        assert!(matches!(
+            request.into_command(),
+            Err(super::ProtocolError::InvalidTransitionStyle)
+        ));
+    }
+
+    // A dissolve shows its kind but no direction or softness.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "dissolve", "apiVersion": API_VERSION,
+        "operation": {"type": "setTransitionStyle", "sequenceId": sequence,
+                      "transitionId": transition, "kind": "dissolve"}
+    }))?;
+    CommandEngine::execute_transaction(&mut project, "Dissolve", vec![request.into_command()?])?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let shown = &snapshot["sequences"][0]["transitions"][0];
+    assert_eq!(shown["kind"], "dissolve");
+    assert!(shown.get("direction").is_none() && shown.get("softness").is_none());
+    Ok(())
+}

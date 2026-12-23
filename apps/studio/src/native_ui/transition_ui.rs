@@ -1,9 +1,9 @@
-//! Transitions at a cut: the video Cross Dissolve, Dip to Black and Dip to
-//! White, and the audio crossfades (Constant Power, Constant Gain and
-//! Exponential Fade).
+//! Transitions at a cut: the video Cross Dissolve, Dip to Black, Dip to
+//! White, Wipe, Push and Slide, and the audio crossfades (Constant Power,
+//! Constant Gain and Exponential Fade).
 
 use super::*;
-use prism_project::{Clip, TransitionAlignment};
+use prism_project::{Clip, TransitionAlignment, TransitionDirection, TransitionSettings};
 
 /// The name a transition kind has in menus and on the timeline.
 pub(super) const fn transition_title(kind: TransitionKind) -> &'static str {
@@ -11,10 +11,41 @@ pub(super) const fn transition_title(kind: TransitionKind) -> &'static str {
         TransitionKind::Dissolve => "Cross Dissolve",
         TransitionKind::DipToBlack => "Dip to Black",
         TransitionKind::DipToWhite => "Dip to White",
+        TransitionKind::Wipe => "Wipe",
+        TransitionKind::Push => "Push",
+        TransitionKind::Slide => "Slide",
         TransitionKind::ConstantPower => "Constant Power",
         TransitionKind::ConstantGain => "Constant Gain",
         TransitionKind::ExponentialFade => "Exponential Fade",
     }
+}
+
+/// The command that sets the selected cut's video transition to `kind` with
+/// `settings` (`docs/QUESTIONS.md`, "Wipe, push and slide transitions").
+pub(super) fn restyle_command(kind: TransitionKind, settings: TransitionSettings) -> String {
+    format!(
+        "timeline.restyle_transition.{}.{}.{}",
+        kind.name(),
+        settings.direction.name(),
+        settings.softness
+    )
+}
+
+/// The kind and settings named by a [`restyle_command`].
+pub(super) fn parse_restyle_command(command: &str) -> Option<(TransitionKind, TransitionSettings)> {
+    let mut parts = command
+        .strip_prefix("timeline.restyle_transition.")?
+        .split('.');
+    let kind = TransitionKind::from_name(parts.next()?)?;
+    let direction = TransitionDirection::from_name(parts.next()?)?;
+    let softness = parts.next()?.parse().ok()?;
+    parts.next().is_none().then_some((
+        kind,
+        TransitionSettings {
+            direction,
+            softness,
+        },
+    ))
 }
 
 /// What toggling a cut does.
@@ -49,6 +80,49 @@ impl NativeExportRuntime {
             ui.set_feedback(note.into());
         }
         Ok(())
+    }
+
+    /// Sets the video transition at the cut after the selected clip to
+    /// `kind` with `settings`, in one undoable step.
+    pub(super) fn restyle_transition(
+        &self,
+        ui: &PrismStudio,
+        kind: TransitionKind,
+        settings: TransitionSettings,
+    ) -> Result<(), String> {
+        let selected = usize::try_from(ui.get_selected_clip_index())
+            .map_err(|_| "Select a clip at a cut first".to_owned())?;
+        let operation = {
+            let project = self.project.borrow();
+            let project = project
+                .as_ref()
+                .ok_or_else(|| "No sequence available".to_owned())?;
+            let sequence = project
+                .active_sequence()
+                .ok_or_else(|| "No sequence available".to_owned())?;
+            let outgoing = sequence
+                .tracks
+                .iter()
+                .flat_map(|track| &track.clips)
+                .nth(selected)
+                .ok_or_else(|| "Selected clip is unavailable".to_owned())?;
+            let transition = sequence
+                .transitions
+                .iter()
+                .find(|transition| transition.outgoing_clip == outgoing.id)
+                .ok_or_else(|| "The cut after the selected clip has no transition".to_owned())?;
+            Command::SetTransitionStyle {
+                sequence_id: sequence.id,
+                transition_id: transition.id,
+                kind,
+                settings,
+            }
+        };
+        self.commit_commands(
+            ui,
+            vec![operation],
+            &format!("Change {}", transition_title(kind)),
+        )
     }
 
     fn cut_edit(
@@ -90,6 +164,29 @@ impl NativeExportRuntime {
         if let Some(existing) = sequence.transitions.iter().find(|transition| {
             transition.outgoing_clip == outgoing.id && transition.incoming_clip == incoming.id
         }) {
+            if !audio && kind.is_some_and(|kind| kind != existing.kind) {
+                // Another video kind: changed in place, keeping the
+                // duration, and the direction from one moving kind to the
+                // next.
+                let settings = TransitionSettings {
+                    direction: if chosen.moves() {
+                        project.transition_settings(existing.id).direction
+                    } else {
+                        TransitionDirection::default()
+                    },
+                    softness: 0,
+                };
+                return Ok(CutEdit {
+                    operations: vec![Command::SetTransitionStyle {
+                        sequence_id: sequence.id,
+                        transition_id: existing.id,
+                        kind: chosen,
+                        settings,
+                    }],
+                    label: format!("Change to {}", transition_title(chosen)),
+                    note: None,
+                });
+            }
             operations.push(Command::DeleteTransition {
                 sequence_id: sequence.id,
                 transition_id: existing.id,

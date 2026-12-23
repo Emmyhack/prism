@@ -1,12 +1,14 @@
 //! Program preview inside a video transition: the frame is a blend of the
 //! outgoing and incoming clips by the transition's progress, through black
-//! or white for a dip (`docs/QUESTIONS.md`, "Dip transitions"), as export
-//! renders it.
+//! or white for a dip (`docs/QUESTIONS.md`, "Dip transitions"), or by
+//! position for a wipe, push or slide ("Wipe, push and slide transitions"),
+//! as export renders it.
 
 use super::playback_resolution::PreviewScale;
 use crate::stream_preview::ClipLook;
 use prism_project::{
     ClipBlendMode, ClipTransform, MediaAsset, Project, Sequence, Track, TrackKind, TransitionKind,
+    TransitionSettings,
 };
 use prism_timeline::RationalTime;
 use std::path::PathBuf;
@@ -21,8 +23,10 @@ pub(super) struct PreviewBlend {
     pub(super) static_transform: ClipTransform,
     /// Progress through the transition, 0 at its start to 1 at its end.
     pub(super) weight: f32,
-    /// How the clips are mixed: a dissolve or a dip.
+    /// How the clips are mixed: a dissolve, a dip, a wipe, push or slide.
     pub(super) kind: TransitionKind,
+    /// Direction and softness of a wipe, push or slide.
+    pub(super) settings: TransitionSettings,
     /// Rate at which its continuous decoder steps through the source (the
     /// sequence rate divided by the clip's speed).
     pub(super) frame_rate: RationalTime,
@@ -174,6 +178,7 @@ pub(super) fn dissolve_on_track(
                 static_transform: scale.transform(incoming.transform),
                 weight,
                 kind: transition.kind,
+                settings: project.transition_settings(transition.id),
                 frame_rate: rate(incoming),
                 effects: effects(incoming, "fxi"),
             },
@@ -199,16 +204,27 @@ pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
     }
 }
 
-/// Mixes `incoming` into `outgoing` (same size, RGBA) as `kind` does at
-/// `progress`: a dissolve by [`blend_rgba`], a dip with its colour by
-/// [`TransitionKind::video_weights`], the curve export renders. Alpha dips
-/// through opaque.
+/// Mixes `incoming` into `outgoing` (same size, RGBA, `width` × `height`)
+/// as `kind` does at `progress`: a dissolve by [`blend_rgba`], a dip with
+/// its colour by [`TransitionKind::video_weights`], the curve export
+/// renders, and a wipe, push or slide by
+/// [`prism_render::apply_video_transition`], the expression export renders.
+/// Alpha dips through opaque.
 pub(super) fn transition_rgba(
     outgoing: &mut [u8],
     incoming: &[u8],
+    (width, height): (u32, u32),
     progress: f32,
-    kind: TransitionKind,
+    (kind, settings): (TransitionKind, TransitionSettings),
 ) {
+    if kind.moves() {
+        let size = (
+            usize::try_from(width).unwrap_or(0),
+            usize::try_from(height).unwrap_or(0),
+        );
+        prism_render::apply_video_transition(outgoing, incoming, size, progress, kind, settings);
+        return;
+    }
     let Some(colour) = kind.dip_colour() else {
         blend_rgba(outgoing, incoming, progress);
         return;
@@ -595,7 +611,13 @@ mod tests {
         use prism_project::TransitionKind;
         let mix = |kind, progress| {
             let mut frame = vec![200, 100, 50, 255];
-            transition_rgba(&mut frame, &[20, 40, 240, 255], progress, kind);
+            transition_rgba(
+                &mut frame,
+                &[20, 40, 240, 255],
+                (1, 1),
+                progress,
+                (kind, prism_project::TransitionSettings::default()),
+            );
             frame
         };
         // A dissolve is the plain blend.

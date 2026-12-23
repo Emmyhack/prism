@@ -246,6 +246,9 @@ struct Properties {
     selected_has_next: RefCell<bool>,
     selected_has_transition: RefCell<bool>,
     selected_transition: RefCell<SharedString>,
+    /// Direction and softness of the video transition at the selected cut;
+    /// None when there is none.
+    selected_transition_settings: RefCell<Option<prism_project::TransitionSettings>>,
     clip_start: RefCell<SharedString>,
     paired_start: RefCell<SharedString>,
     paired_source_in: RefCell<SharedString>,
@@ -605,6 +608,7 @@ impl PrismStudio {
                 selected_has_next: RefCell::new(false),
                 selected_has_transition: RefCell::new(false),
                 selected_transition: RefCell::new(SharedString::default()),
+                selected_transition_settings: RefCell::new(None),
                 clip_start: RefCell::new(SharedString::from("0")),
                 paired_start: RefCell::new(SharedString::from("0")),
                 paired_source_in: RefCell::new(SharedString::from("0")),
@@ -1206,6 +1210,8 @@ impl PrismStudio {
     pub fn set_selected_has_transition(&self, value: bool) { *self.0.properties.selected_has_transition.borrow_mut() = value; }
     pub fn get_selected_transition(&self) -> SharedString { self.0.properties.selected_transition.borrow().clone() }
     pub fn set_selected_transition(&self, value: SharedString) { *self.0.properties.selected_transition.borrow_mut() = value; }
+    pub fn get_selected_transition_settings(&self) -> Option<prism_project::TransitionSettings> { *self.0.properties.selected_transition_settings.borrow() }
+    pub fn set_selected_transition_settings(&self, value: Option<prism_project::TransitionSettings>) { *self.0.properties.selected_transition_settings.borrow_mut() = value; }
     pub fn get_clip_start(&self) -> SharedString { self.0.properties.clip_start.borrow().clone() }
     pub fn set_clip_start(&self, value: SharedString) { *self.0.properties.clip_start.borrow_mut() = value; }
     pub fn get_paired_start(&self) -> SharedString { self.0.properties.paired_start.borrow().clone() }

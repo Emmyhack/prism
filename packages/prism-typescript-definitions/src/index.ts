@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -90,7 +90,7 @@ export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly s
 export type TransitionAlignment = "startAtCut" | "centered" | "endAtCut";
 /** `dissolve` joins video clips; the other three crossfade audio clips. */
 export type TransitionKind =
-  | "dissolve" | "dipToBlack" | "dipToWhite" | "constantPower" | "constantGain" | "exponentialFade";
+  | "dissolve" | "dipToBlack" | "dipToWhite" | "wipe" | "push" | "slide" | "constantPower" | "constantGain" | "exponentialFade";
 export interface AddTransitionOperation { readonly type: "addTransition"; readonly sequenceId: string; readonly id: string; readonly outgoingClip: string; readonly incomingClip: string; readonly duration: RationalTime; readonly alignment: TransitionAlignment; readonly kind: TransitionKind; }
 export interface DeleteTransitionOperation { readonly type: "deleteTransition"; readonly sequenceId: string; readonly transitionId: string; }
 export interface ImportMediaOperation { readonly type: "importMedia"; readonly id: string; readonly sourcePath: string; }
@@ -198,6 +198,12 @@ export function setClipAudioType(sequenceId: string, trackId: string, clipId: st
 /** How a video clip combines with the tracks beneath it. */
 export type BlendMode = "normal" | "multiply" | "screen" | "add" | "overlay";
 /** Sets a video clip's blend mode. */
+/** A video transition kind. */
+export type VideoTransitionKind = "dissolve" | "dipToBlack" | "dipToWhite" | "wipe" | "push" | "slide";
+/** The way a wipe's edge or a pushed or sliding picture moves. */
+export type TransitionDirection = "left" | "right" | "up" | "down";
+/** `direction` applies to wipe, push and slide; `softness` (0-50 percent) to wipe only. */
+export interface SetTransitionStyleOperation { readonly type: "setTransitionStyle"; readonly sequenceId: string; readonly transitionId: string; readonly kind: VideoTransitionKind; readonly direction?: TransitionDirection; readonly softness?: number; }
 export interface SetClipBlendModeOperation { readonly type: "setClipBlendMode"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mode: BlendMode; }
 export interface TimeRemapPoint { readonly time: RationalTime; readonly source: RationalTime; }
 export interface SetClipTimeRemapOperation { readonly type: "setClipTimeRemap"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly points: readonly TimeRemapPoint[] | null; }
@@ -319,6 +325,13 @@ export function setClipHold(sequenceId: string, trackId: string, clipId: string,
 }
 export function setClipBlendMode(sequenceId: string, trackId: string, clipId: string, mode: BlendMode): SetClipBlendModeOperation {
   return { type: "setClipBlendMode", sequenceId, trackId, clipId, mode };
+}
+/** Changes a video transition to another video kind, keeping its duration. Throws for a direction or softness the kind does not take. */
+export function setTransitionStyle(sequenceId: string, transitionId: string, kind: VideoTransitionKind, options: { readonly direction?: TransitionDirection; readonly softness?: number } = {}): SetTransitionStyleOperation {
+  const { direction, softness } = options;
+  if (direction !== undefined && kind !== "wipe" && kind !== "push" && kind !== "slide") throw new TypeError("direction applies to wipe, push and slide");
+  if (softness !== undefined && (kind !== "wipe" || !Number.isInteger(softness) || softness < 0 || softness > 50)) throw new TypeError("softness applies to wipe and must be a whole number from 0 to 50");
+  return { type: "setTransitionStyle", sequenceId, transitionId, kind, ...(direction === undefined ? {} : { direction }), ...(softness === undefined ? {} : { softness }) };
 }
 export function setTrackLocked(sequenceId: string, trackId: string, locked: boolean): SetTrackLockedOperation {
   if (typeof locked !== "boolean") throw new TypeError("locked must be a boolean");
@@ -480,7 +493,7 @@ export function rippleDeleteClips(sequenceId: string, clips: readonly ClipRef[])
   return { type: "rippleDeleteClips", sequenceId, clips: clipRefs(clips) };
 }
 export function addTransition(sequenceId: string, id: string, outgoingClip: string, incomingClip: string, duration: RationalTime, alignment: TransitionAlignment = "centered", kind: TransitionKind = "dissolve"): AddTransitionOperation {
-  if (!["dissolve", "dipToBlack", "dipToWhite", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, dipToBlack, dipToWhite, constantPower, constantGain or exponentialFade");
+  if (!["dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, dipToBlack, dipToWhite, wipe, push, slide, constantPower, constantGain or exponentialFade");
   return { type: "addTransition", sequenceId, id, outgoingClip, incomingClip, duration, alignment, kind };
 }
 export function deleteTransition(sequenceId: string, transitionId: string): DeleteTransitionOperation { return { type: "deleteTransition", sequenceId, transitionId }; }

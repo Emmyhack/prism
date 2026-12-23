@@ -139,6 +139,7 @@ impl Studio {
         self.time_remap_section(ui, !locked);
         self.clip_keyframes(ui, !locked);
         self.keyframe_graph(ui, !locked);
+        self.transition_controls(ui, !locked);
         self.clip_edits(ui, !locked);
         self.linked_av(ui);
         self.precision_edits(ui, !locked);

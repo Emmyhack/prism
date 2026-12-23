@@ -807,7 +807,7 @@ fn downgrade_transitions(connection: &Connection, kinds: &str, version: u32) -> 
         [],
         |row| row.get(0),
     )?;
-    let current = "'dissolve', 'dip_to_black', 'dip_to_white', 'constant_power', 'constant_gain', 'exponential_fade'";
+    let current = "'dissolve', 'dip_to_black', 'dip_to_white', 'wipe', 'push', 'slide', 'constant_power', 'constant_gain', 'exponential_fade'";
     let old = sql.replace(current, kinds);
     assert_ne!(old, sql, "{sql}");
     let create = old

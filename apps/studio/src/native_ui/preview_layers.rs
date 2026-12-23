@@ -190,7 +190,13 @@ fn decode_layer(
             cancelled,
         )?;
         if (incoming.width, incoming.height) == (frame.width, frame.height) {
-            transition_rgba(&mut frame.rgba, &incoming.rgba, blend.weight, blend.kind);
+            transition_rgba(
+                &mut frame.rgba,
+                &incoming.rgba,
+                (frame.width, frame.height),
+                blend.weight,
+                (blend.kind, blend.settings),
+            );
         }
     }
     Ok(frame)

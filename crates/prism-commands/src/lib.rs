@@ -167,6 +167,19 @@ pub enum Command {
         /// Transition to remove.
         transition_id: TransitionId,
     },
+    /// Changes a video transition to another video kind and sets its
+    /// direction and softness, keeping its placement and duration
+    /// (`docs/QUESTIONS.md`, "Wipe, push and slide transitions").
+    SetTransitionStyle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Video transition to update.
+        transition_id: TransitionId,
+        /// New video kind.
+        kind: TransitionKind,
+        /// Direction and softness; the defaults for kinds that do not move.
+        settings: prism_project::TransitionSettings,
+    },
     /// Adds a track to an existing sequence.
     CreateTrack {
         /// Owning sequence.
@@ -969,6 +982,12 @@ impl CommandEngine {
                 sequence_id,
                 transition_id,
             } => delete_transition(project, sequence_id, transition_id),
+            Command::SetTransitionStyle {
+                sequence_id,
+                transition_id,
+                kind,
+                settings,
+            } => set_transition_style(project, sequence_id, transition_id, kind, settings),
             Command::CreateTrack {
                 sequence_id,
                 id,
@@ -1488,7 +1507,8 @@ use operations::{
     insert_clip, relink_media, reorder_track, roll_edit, set_clip_audio_type, set_clip_blend_mode,
     set_clip_hold, set_clip_keyframe, set_clip_source, set_clip_transform, set_media_proxy,
     set_sequence_canvas, set_sequence_frame_rate, set_track_locked, set_track_muted,
-    set_track_sync_lock, set_track_visible, slide_edit, slip_clip, update_title,
+    set_track_sync_lock, set_track_visible, set_transition_style, slide_edit, slip_clip,
+    update_title,
 };
 
 #[cfg(test)]
@@ -1541,3 +1561,5 @@ mod tests;
 mod time_remap_tests;
 #[cfg(test)]
 mod track_tests;
+#[cfg(test)]
+mod transition_style_tests;

@@ -2568,6 +2568,36 @@ Resolved 2026-12-22 (issue #502, first part):
   unchanged.
 - **Not yet.** Wipe, Push and Slide, and a choice of dip colour.
 
+## Wipe, push and slide transitions
+
+Resolved 2026-12-23 (issue #502, second part). Dip to Black and Dip to White
+merged first as transition kinds (#514), so the moving transitions follow
+them as kinds too:
+
+- **Three kinds.** Wipe (an edge crosses the frame, revealing the incoming
+  clip), Push (the incoming clip pushes the outgoing one off) and Slide
+  (the incoming clip slides in over the outgoing one, which holds still).
+  Each moves left, right, up or down (default left); a wipe's edge can be
+  softened by 0 to 50 percent of the frame (default 0, a hard edge). They
+  use Cross Dissolve's lengths, alignment and source handles.
+- **Settings beside the transition.** Direction and softness are kept per
+  transition and saved in their own table (storage schema v57); the
+  defaults are not stored. Settings a kind does not take are refused.
+- **Changing a transition.** `SetTransitionStyle` changes a video
+  transition to any other video kind with its settings in one undo step,
+  keeping its ID, duration and alignment. The Effects browser now changes
+  one video kind into another in place this way (keeping the direction
+  between moving kinds) instead of removing and re-adding it. Effect
+  Controls shows a Transition section (Type, Direction, Softness) when the
+  cut after the selected video clip has a transition.
+- **One expression everywhere.** Export renders them with `xfade`'s custom
+  expressions in planar RGB with alpha; Program preview evaluates the same
+  expression on the CPU (`prism_render::apply_video_transition`), so frames
+  match within the export's chroma subsampling. A moving transition costs
+  about 3.4 s per second of window to export at 1080p; preview draws a
+  1080p frame in 12 to 19 ms in release builds.
+- **Not yet.** Other wipe shapes (iris, clock) and a choice of dip colour.
+
 ## Shapes in titles
 
 Resolved 2026-12-15:

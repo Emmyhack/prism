@@ -106,7 +106,7 @@ impl NativeExportRuntime {
                 .position(|item| item.id == clip.id)
                 .and_then(|index| track.clips.get(index + 1));
             ui.set_selected_has_next(next.is_some());
-            Self::show_cut(ui, sequence, clip.id, next.map(|next| next.id));
+            Self::show_cut(ui, project, sequence, clip.id, next.map(|next| next.id));
         } else {
             Self::clear_clip_inspector(ui);
         }
@@ -115,6 +115,7 @@ impl NativeExportRuntime {
     /// Whether the cut after the selected clip has a transition, and which.
     fn show_cut(
         ui: &PrismStudio,
+        project: &prism_project::Project,
         sequence: &prism_project::Sequence,
         clip: ClipId,
         next: Option<ClipId>,
@@ -130,6 +131,11 @@ impl NativeExportRuntime {
                 .map(|transition| transition.kind.name())
                 .unwrap_or_default()
                 .into(),
+        );
+        ui.set_selected_transition_settings(
+            at_cut
+                .filter(|transition| transition.kind.track_kind() == TrackKind::Video)
+                .map(|transition| project.transition_settings(transition.id)),
         );
     }
 
@@ -164,6 +170,7 @@ impl NativeExportRuntime {
         ui.set_selected_has_next(false);
         ui.set_selected_has_transition(false);
         ui.set_selected_transition("".into());
+        ui.set_selected_transition_settings(None);
         set_transform_fields(ui, ClipTransform::default());
     }
 
