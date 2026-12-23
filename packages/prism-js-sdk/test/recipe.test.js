@@ -70,3 +70,13 @@ test("export requests carry checked caption options", () => {
     assert.throws(() => exportRequest({ ...base, captions: { tracks } }), RangeError);
   }
 });
+
+test("export formats are checked against the output", () => {
+  const base = { sequenceId: "s", output: "o.mp4", preset: "youtube-1080p" };
+  assert.equal(exportRequest(base).format, undefined);
+  assert.equal(exportRequest({ ...base, output: "Film.MOV", format: "prores-hq" }).format, "prores-hq");
+  assert.equal(exportRequest({ ...base, output: "mix.mp3", format: "mp3" }).format, "mp3");
+  for (const [output, format] of [["o.mp4", "prores"], ["o.avi", "avi"], ["o.mp3", "wav"], ["o.mp4", "toString"]]) {
+    assert.throws(() => exportRequest({ ...base, output, format }), RangeError);
+  }
+});

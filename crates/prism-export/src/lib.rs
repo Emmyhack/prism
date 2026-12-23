@@ -4,6 +4,7 @@
 //! explicitly configured `FFmpeg` executable. Multi-clip timeline rendering,
 //! effects, and production codec distribution remain separate milestones.
 
+mod audio_only_export;
 mod blend_export;
 mod captions;
 mod clip_audio_kind;
@@ -14,6 +15,8 @@ pub use clip_audio_kind::detect_clip_audio_kind;
 pub use clip_hum::detect_clip_hum;
 pub use clip_loudness::measure_clip_loudness;
 mod codec;
+mod format;
+pub use format::{ExportFormat, ProResFlavour};
 mod inputs;
 mod loudness_export;
 pub use loudness_export::{
@@ -307,6 +310,23 @@ pub struct SingleAudioTrackExportPlan {
 /// Basic export failures.
 #[derive(Debug, Error)]
 pub enum ExportError {
+    /// The configured `FFmpeg` offers no encoder this format can use.
+    #[error("{format} export needs one of these FFmpeg encoders: {wanted}")]
+    NoEncoder {
+        /// The format, as Studio names it.
+        format: &'static str,
+        /// The encoders that would do, in order of preference.
+        wanted: String,
+    },
+
+    /// An audio-only export of a sequence with nothing audible.
+    #[error("the sequence has no audible audio to export")]
+    NoAudio,
+
+    /// Burned-in or embedded captions asked of an audio-only export.
+    #[error("audio-only exports carry captions only as caption files")]
+    CaptionsNeedPicture,
+
     /// User supplied an unsupported export preset identifier.
     #[error("unknown export preset: {0}")]
     UnknownPreset(String),

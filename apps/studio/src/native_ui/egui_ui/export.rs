@@ -20,6 +20,19 @@ fn preset_detail(index: i32) -> &'static str {
     }
 }
 
+/// What each export format writes.
+const fn format_detail(format: prism_export::ExportFormat) -> &'static str {
+    use prism_export::ExportFormat;
+    match format {
+        ExportFormat::H264Mp4 => "AAC audio · plays almost everywhere",
+        ExportFormat::H265Mp4 => "AAC audio · smaller files at the same quality",
+        ExportFormat::ProRes(_) => "24-bit PCM audio · for finishing in other editors",
+        ExportFormat::Vp9WebM => "Opus audio · for the web",
+        ExportFormat::Wav => "24-bit PCM · the mix alone",
+        ExportFormat::Mp3 => "320 kb/s · the mix alone",
+    }
+}
+
 fn text(ui: &mut Ui, text: &str, font: egui::FontId, colour: egui::Color32) {
     ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(colour)).wrap());
 }
@@ -114,7 +127,7 @@ impl Studio {
                 ui,
                 &self.icons,
                 &mut output,
-                "Choose an MP4 destination",
+                "Choose a destination",
                 false,
                 width,
             );
@@ -150,33 +163,77 @@ impl Studio {
             }
         });
         text(ui, preset_detail(current), theme::font(12.0), theme::TEXT);
-        text(ui, "Format", theme::font(11.0), theme::TEXT_DIM);
-        text(
-            ui,
-            "H.264 (MP4) with AAC audio",
-            theme::font(12.0),
-            theme::TEXT,
-        );
+        self.export_format(ui, busy, width);
         divider(ui);
         self.export_summaries(ui);
+    }
+
+    /// The Format menu (`docs/QUESTIONS.md`, "Export formats"). Choosing a
+    /// format gives the destination that format's extension.
+    fn export_format(&self, ui: &mut Ui, busy: bool, width: f32) {
+        text(ui, "Format", theme::font(11.0), theme::TEXT_DIM);
+        let current = self.ui.export_format();
+        let mut chosen = current;
+        ui.add_enabled_ui(!busy, |ui| {
+            egui::ComboBox::from_id_salt("export-format")
+                .width(width)
+                .selected_text(current.label())
+                .show_ui(ui, |ui| {
+                    for format in prism_export::ExportFormat::ALL {
+                        ui.selectable_value(&mut chosen, format, format.label());
+                    }
+                });
+        });
+        text(ui, format_detail(current), theme::font(12.0), theme::TEXT);
+        if chosen == current {
+            return;
+        }
+        let index = prism_export::ExportFormat::ALL
+            .iter()
+            .position(|format| *format == chosen)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(0);
+        self.ui.set_export_format_index(index);
+        let output = self.ui.get_export_output().to_string();
+        if !output.trim().is_empty() {
+            let renamed = std::path::Path::new(&output).with_extension(chosen.extension());
+            self.ui
+                .set_export_output(renamed.display().to_string().into());
+        }
+    }
+
+    /// The Video summary: what the picture will be, or none for audio-only
+    /// formats.
+    fn export_video_summary(&self, ui: &mut Ui, audio_only: bool) {
+        text(ui, "Video", theme::bold(12.0), theme::TEXT_STRONG);
+        if audio_only {
+            text(
+                ui,
+                "None: this format writes the mix alone.",
+                theme::font(11.0),
+                theme::TEXT_DIM,
+            );
+        } else {
+            text(
+                ui,
+                &self.ui.get_export_video_summary(),
+                theme::font(11.0),
+                theme::TEXT_DIM,
+            );
+            text(
+                ui,
+                "Composites every visible video track and renders dissolves.",
+                theme::font(11.0),
+                theme::TEXT_FAINT,
+            );
+        }
     }
 
     /// Video, audio and caption summaries, and the preflight result.
     fn export_summaries(&self, ui: &mut Ui) {
         let busy = self.ui.get_export_can_cancel();
-        text(ui, "Video", theme::bold(12.0), theme::TEXT_STRONG);
-        text(
-            ui,
-            &self.ui.get_export_video_summary(),
-            theme::font(11.0),
-            theme::TEXT_DIM,
-        );
-        text(
-            ui,
-            "Composites every visible video track and renders dissolves.",
-            theme::font(11.0),
-            theme::TEXT_FAINT,
-        );
+        let audio_only = self.ui.export_format().is_audio_only();
+        self.export_video_summary(ui, audio_only);
         text(ui, "Audio", theme::bold(12.0), theme::TEXT_STRONG);
         text(
             ui,
@@ -192,9 +249,12 @@ impl Studio {
         );
         text(ui, "Captions", theme::bold(12.0), theme::TEXT_STRONG);
         ui.add_enabled_ui(!busy, |ui| {
-            let mut burn = self.ui.get_export_burn_captions();
+            let mut burn = self.ui.get_export_burn_captions() && !audio_only;
             if ui
-                .checkbox(&mut burn, "Burn captions into the picture")
+                .add_enabled(
+                    !audio_only,
+                    egui::Checkbox::new(&mut burn, "Burn captions into the picture"),
+                )
                 .changed()
             {
                 self.ui.set_export_burn_captions(burn);
@@ -221,12 +281,16 @@ impl Studio {
                     }
                 });
             });
-            let mut embed = self.ui.get_export_caption_embed();
+            let mut embed = self.ui.get_export_caption_embed() && !audio_only;
             if ui
-                .checkbox(&mut embed, "Embed captions as subtitle tracks")
+                .add_enabled(
+                    !audio_only,
+                    egui::Checkbox::new(&mut embed, "Embed captions as subtitle tracks"),
+                )
                 .on_hover_text(
                     "One subtitle stream per caption track, named after it; players list them in their subtitle menu",
                 )
+                .on_disabled_hover_text("Audio-only exports carry captions only as caption files")
                 .changed()
             {
                 self.ui.set_export_caption_embed(embed);

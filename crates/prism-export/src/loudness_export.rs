@@ -163,6 +163,9 @@ pub struct SequenceExportOptions {
     /// so the mix reaches the target instead of the ceiling holding the
     /// gain back.
     pub limiter: bool,
+    /// What to write (`docs/QUESTIONS.md`, "Export formats"); H.264 in MP4
+    /// by default.
+    pub format: super::ExportFormat,
 }
 
 /// A finished sequence export.

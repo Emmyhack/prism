@@ -1,6 +1,6 @@
 //! Captions embedded in the exported file (`docs/QUESTIONS.md`, "Embedded
-//! captions"): one MP4 timed-text (`mov_text`) subtitle stream per caption
-//! track with captions, named after the track, the active track first and
+//! captions"): one subtitle stream per caption track with captions (MP4 and
+//! MOV timed text, `mov_text`, or `WebVTT` in `WebM`; "Export formats"), named after the track, the active track first and
 //! on by default, tagged with the track's language when it has one
 //! (`docs/QUESTIONS.md`, "Caption track languages"). Players list them in
 //! their subtitle menu.
@@ -9,7 +9,7 @@
 //! picture and sound are copied, not encoded again, so the step is quick
 //! and is not cancelled midway.
 
-use super::{CaptionExport, ExportError};
+use super::{CaptionExport, ExportError, ExportFormat};
 use prism_core::SequenceId;
 use prism_project::{CaptionTrack, Project, write_srt};
 use std::ffi::OsString;
@@ -52,7 +52,7 @@ impl Drop for CaptionFiles {
 fn arguments(
     video: &Path,
     files: &[PathBuf],
-    tracks: &[CaptionTrack],
+    (tracks, format): (&[CaptionTrack], ExportFormat),
     output: &Path,
 ) -> Vec<OsString> {
     let mut arguments: Vec<OsString> = ["-v", "error", "-i"].map(OsString::from).to_vec();
@@ -66,11 +66,17 @@ fn arguments(
         arguments.push(OsString::from("-map"));
         arguments.push(OsString::from(format!("{input}:0")));
     }
-    arguments.extend(["-c", "copy", "-c:s", "mov_text"].map(OsString::from));
+    let (codec, name_key) = if format.is_quicktime() {
+        // MP4 and MOV keep a stream's name as its handler name, which
+        // players list.
+        ("mov_text", "handler_name")
+    } else {
+        ("webvtt", "title")
+    };
+    arguments.extend(["-c", "copy", "-c:s", codec].map(OsString::from));
     for (stream, track) in tracks.iter().enumerate() {
-        // MP4 keeps a stream's name as its handler name, which players list.
         arguments.push(OsString::from(format!("-metadata:s:s:{stream}")));
-        arguments.push(OsString::from(format!("handler_name={}", track.name)));
+        arguments.push(OsString::from(format!("{name_key}={}", track.name)));
         if let Some(language) = &track.language {
             arguments.push(OsString::from(format!("-metadata:s:s:{stream}")));
             arguments.push(OsString::from(format!("language={language}")));
@@ -78,7 +84,8 @@ fn arguments(
         arguments.push(OsString::from(format!("-disposition:s:{stream}")));
         arguments.push(OsString::from(if stream == 0 { "default" } else { "0" }));
     }
-    arguments.extend(["-movflags", "+faststart", "-f", "mp4", "-y"].map(OsString::from));
+    arguments.extend(format.container_arguments().into_iter().map(OsString::from));
+    arguments.push(OsString::from("-y"));
     arguments.push(output.as_os_str().to_owned());
     arguments
 }
@@ -87,9 +94,9 @@ fn arguments(
 /// nothing when no track has captions.
 pub(super) fn embed(
     ffmpeg: &Path,
-    project: &Project,
-    sequence_id: SequenceId,
+    (project, sequence_id): (&Project, SequenceId),
     options: &CaptionExport,
+    format: ExportFormat,
     video: &Path,
 ) -> Result<(), ExportError> {
     let tracks = embedded_tracks(project, sequence_id, options);
@@ -102,10 +109,15 @@ pub(super) fn embed(
         std::fs::write(&path, write_srt(&track.captions)).map_err(ExportError::Io)?;
         files.0.push(path);
     }
-    let muxed = video.with_extension("embedded.mp4");
+    let muxed = video.with_extension(format!("embedded.{}", format.extension()));
     files.0.push(muxed.clone());
     let mut command = Command::new(ffmpeg);
-    command.args(arguments(video, &files.0[..tracks.len()], &tracks, &muxed));
+    command.args(arguments(
+        video,
+        &files.0[..tracks.len()],
+        (&tracks, format),
+        &muxed,
+    ));
     let output = super::run_encoder(command, None)?;
     if !output.status.success() {
         return Err(ExportError::Encoder {
@@ -161,11 +173,15 @@ mod tests {
         assert_eq!(names, ["Español", "Captions"]);
 
         let files = [PathBuf::from("a.srt"), PathBuf::from("b.srt")];
-        let arguments: Vec<String> =
-            arguments(Path::new("v.mp4"), &files, &tracks, Path::new("o.mp4"))
-                .into_iter()
-                .map(|argument| argument.to_string_lossy().into_owned())
-                .collect();
+        let arguments: Vec<String> = arguments(
+            Path::new("v.mp4"),
+            &files,
+            (&tracks, ExportFormat::H264Mp4),
+            Path::new("o.mp4"),
+        )
+        .into_iter()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
         let joined = arguments.join(" ");
         assert!(
             joined.contains("-map 0 -map 1:0 -map 2:0 -c copy -c:s mov_text"),
@@ -182,6 +198,23 @@ mod tests {
         assert!(
             joined.ends_with("-disposition:s:1 0 -movflags +faststart -f mp4 -y o.mp4"),
             "{joined}"
+        );
+        // WebM carries WebVTT streams named by title.
+        let webm = super::arguments(
+            Path::new("v.webm"),
+            &files,
+            (&tracks, ExportFormat::Vp9WebM),
+            Path::new("o.webm"),
+        )
+        .into_iter()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+        assert!(webm.contains("-c copy -c:s webvtt"), "{webm}");
+        assert!(webm.contains("-metadata:s:s:0 title=Español"), "{webm}");
+        assert!(
+            webm.ends_with("-disposition:s:1 0 -f webm -y o.webm"),
+            "{webm}"
         );
         Ok(())
     }

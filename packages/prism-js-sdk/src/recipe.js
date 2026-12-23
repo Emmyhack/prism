@@ -116,16 +116,33 @@ export function probe(path) {
   };
 }
 
+/** Export formats (docs/QUESTIONS.md, "Export formats") and the extension
+ * each writes. */
+export const EXPORT_FORMATS = Object.freeze({
+  h264: "mp4", h265: "mp4", "prores-hq": "mov", prores: "mov", "prores-lt": "mov",
+  "prores-proxy": "mov", vp9: "webm", wav: "wav", mp3: "mp3",
+});
+
 /** One export for `emit`. `loudness` normalises the mix: "web" (-14 LUFS),
  * "broadcast" (-23 LUFS), or { lufs: -40 to -5, truePeakDbtp: -12 to 0
  * (default -1) }. `loudnessReport` also writes `<name>.loudness.txt` beside
  * the output, and `limiter` lets a true-peak limiter turn peaks down (up to
- * 12 dB) so the mix reaches the target; both need `loudness`. */
+ * 12 dB) so the mix reaches the target; both need `loudness`. `format` is a
+ * key of `EXPORT_FORMATS` (H.264 MP4 when left out); `output` must end in its
+ * extension. */
 export function exportRequest({
   sequenceId, output, preset, loudness = null, loudnessReport = false, limiter = false,
-  captions = null,
+  captions = null, format = null,
 }) {
   const request = { sequenceId, output, preset };
+  if (format !== null) {
+    const extension = Object.hasOwn(EXPORT_FORMATS, format) ? EXPORT_FORMATS[format] : null;
+    if (extension === null) throw new RangeError(`unknown export format ${JSON.stringify(format)}`);
+    if (!output.toLowerCase().endsWith(`.${extension}`)) {
+      throw new RangeError(`a ${format} export ends in .${extension}`);
+    }
+    request.format = format;
+  }
   if (captions !== null) request.captions = captionOptions(captions);
   if (loudnessReport) {
     if (loudness === null) throw new RangeError("loudnessReport needs a loudness target");

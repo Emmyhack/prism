@@ -114,10 +114,17 @@ transaction applies, and so is a caption file that already exists. Add
 0 as in the snapshot's `captionTracks` (`docs/QUESTIONS.md`, "Caption tracks on
 export"); an empty list or a repeated track is refused before the transaction
 applies, and a track the sequence does not have before the export renders.
+`"format"` chooses what to write (`docs/QUESTIONS.md`, "Export formats"):
+`"h264"` (the default), `"h265"`, `"prores-hq"`, `"prores"`, `"prores-lt"`,
+`"prores-proxy"`, `"vp9"`, `"wav"` or `"mp3"`, as `export-sequence --format`
+in `docs/CLI.md`; the output must end in the format's extension, and an
+unknown format or a mismatched extension is refused before the transaction
+applies. Python `EXPORT_FORMATS` and JavaScript/TypeScript `EXPORT_FORMATS`
+map each format to its extension.
 Python `export_request(sequence_id, output, preset, loudness=None,
-loudness_report=False, limiter=False, captions=None)`, JavaScript and
-TypeScript `exportRequest({sequenceId, output, preset, loudness,
-loudnessReport, limiter, captions})` build and check one. The TypeScript
+loudness_report=False, limiter=False, captions=None, format=None)`, JavaScript
+and TypeScript `exportRequest({sequenceId, output, preset, loudness,
+loudnessReport, limiter, captions, format})` build and check one. The TypeScript
 SDK's `reframe` helper copies a sequence to a new canvas with cover framing.
 
 First-party recipes live in `recipes/`, each with a manifest, entry and short

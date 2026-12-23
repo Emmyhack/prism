@@ -3370,3 +3370,32 @@ Resolved 2026-12-22:
   on by default.
 - **Burn-in unchanged.** Burning in still draws the active track and any
   track shown with it.
+
+## Export formats
+
+Resolved 2026-12-22:
+
+- **Formats.** A sequence export writes H.264 and AAC in MP4 (the default,
+  unchanged), H.265 and AAC in MP4, ProRes 422 HQ, 422, LT or Proxy with
+  24-bit PCM in MOV, VP9 and Opus in WebM, or the mix alone as 24-bit WAV
+  or 320 kb/s MP3. AV1 and ProRes 4444 with transparency come later.
+- **Encoders.** Each encoder is picked at run time from what the configured
+  FFmpeg offers, so a build without GPL components still exports: H.265
+  uses `libx265`, then VideoToolbox; ProRes uses `prores_ks`, then
+  VideoToolbox; VP9 uses `libvpx-vp9`; MP3 uses `libmp3lame`. H.264 keeps
+  its own choice (ADR-012). A format whose encoders are all missing is
+  refused before any work, naming them.
+- **Captions.** Embedded captions are `mov_text` streams in MP4 and MOV and
+  WebVTT streams in WebM, named as before. WAV and MP3 take caption files
+  only; burning in or embedding is refused for them.
+- **Loudness.** Targets, the limiter and the report apply to every format.
+  An audio-only export of a sequence with nothing audible is refused.
+- **Studio.** The Export panel's Format menu lists the formats; choosing one
+  gives the destination that format's extension, and the save dialog
+  offers it. For WAV and MP3 the Video summary says there is no picture and
+  the burn-in and embed checkboxes are greyed out (their settings come back
+  for video formats). The choice lasts for the session.
+- **Scripts and the command line.** `export-sequence --format prores-hq` and
+  a recipe export's `"format"` take `h264`, `h265`, `prores-hq`, `prores`,
+  `prores-lt`, `prores-proxy`, `vp9`, `wav` or `mp3`; the output must end in
+  that format's extension. Left out, H.264 MP4 as before.

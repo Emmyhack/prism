@@ -818,10 +818,12 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "export.destination" => {
+                let format = ui.export_format();
+                let extension = format.extension();
                 if let Some(path) = rfd::FileDialog::new()
-                    .set_title("Export video")
-                    .set_file_name("Prism export.mp4")
-                    .add_filter("MP4 video", &["mp4"])
+                    .set_title("Export")
+                    .set_file_name(format!("Prism export.{extension}"))
+                    .add_filter(format.label(), &[extension])
                     .save_file()
                 {
                     ui.set_export_output(path.display().to_string().into());
@@ -930,15 +932,16 @@ impl NativeExportRuntime {
         if !ui.get_can_export() {
             return Err(ui.get_export_preflight().to_string());
         }
+        let format = ui.export_format();
         let captions = prism_export::CaptionExport {
-            burn_in: ui.get_export_burn_captions(),
+            burn_in: ui.get_export_burn_captions() && !format.is_audio_only(),
             sidecar: ui.get_export_caption_sidecar(),
             sidecar_format: if ui.get_export_caption_webvtt() {
                 prism_export::CaptionSidecar::WebVtt
             } else {
                 prism_export::CaptionSidecar::Srt
             },
-            embed: ui.get_export_caption_embed(),
+            embed: ui.get_export_caption_embed() && !format.is_audio_only(),
             tracks: project.active_sequence().and_then(|sequence| {
                 super::launcher::export_caption_tracks(&project, sequence.id, ui)
             }),
@@ -960,6 +963,7 @@ impl NativeExportRuntime {
             loudness: super::loudness_ui::chosen_target(ui),
             loudness_report: ui.export_loudness_report(),
             limiter: ui.export_loudness_limiter(),
+            format,
         };
         let report = prism_export::loudness_report_path(&output);
         if options.loudness_report && options.loudness.is_some() && report.exists() {
