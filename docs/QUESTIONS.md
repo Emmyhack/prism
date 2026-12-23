@@ -3601,3 +3601,54 @@ Resolved 2026-12-23 (#505, part 2 of 4; see also "Compositing (#505)"):
   on a keyframed path it sets keyframes at the playhead, as moving a point
   does.
 - **Storage.** Schema v60; masks saved before open with no point feather.
+
+## Timeline interchange (#506)
+
+Resolved 2026-12-23. A new crate, `prism-interchange`, in pure Rust: no
+Python OpenTimelineIO is needed to run Prism. Three parts, each its own pull
+request.
+
+- **OpenTimelineIO.** `.otio` export and import, written and read directly
+  as OTIO's JSON (`Timeline.1`, `Track.1`, `Clip.2`, also `Clip.1` when
+  reading).
+- **FCPXML.** FCPXML 1.10 export and import, read and written with the
+  MIT-licensed `quick-xml` crate.
+- **EDL and the way in.** CMX 3600 EDL export for one video track, Studio's
+  File › Export Timeline and Import Timeline, and a `prism-cli` command.
+
+What is carried: clips with their source ranges and media paths, gaps,
+dissolves (and audio crossfades), sequence markers and markers on the clips'
+media, constant speed, frame holds, track enable, mute and lock, and track and
+clip names. Effects, masks, keyframes, Motion, blend modes, fades, titles and
+captions are not carried. Dips, wipes, pushes and slides are written as
+dissolves. Each export and import lists what it left out or changed in a
+report of plain sentences, so nothing is dropped silently.
+
+Prism's own details that a format has no field for, such as a locked track,
+linked clips, a dip's kind or a marker's exact colour, go in the format's
+metadata (`metadata.prism` in OTIO), so a Prism-to-Prism round trip keeps
+them; other editors ignore them.
+
+Import makes a new sequence in the open project as one undoable step. Media
+already in the project is reused by path; other files are added, with
+relative paths resolved against the file's own folder. A file that is not
+found is added offline, to be relinked, and the report says how many.
+
+What Prism cannot play is changed and reported, not refused:
+
+- A transition whose incoming clip has too little media before its in-point
+  moves to start at the cut.
+- An off-centre transition is centred.
+- A transition not between two clips is left out.
+- A speed outside 0.1× to 10× is limited to that range.
+- A reversed clip plays forward; Clip › Reverse reverses it.
+- A frozen audio clip plays normally.
+- A clip with no media file becomes a gap.
+
+Times come back exact: OTIO's floating-point frame counts are read at the
+NTSC rates (24000/1001 and the like) or whole rates, exact on whole frames.
+Audio times written at the sample rate read exactly too.
+
+Round-trip tests use fixture timelines in `fixtures/interchange/`. With
+`PRISM_PYTHON` naming a Python that has `opentimelineio`, the library itself
+also reads Prism's file and writes it back for Prism to read again.

@@ -1,0 +1,346 @@
+//! A sequence written as `OpenTimelineIO` and imported back is the same
+//! sequence, and an import is one undoable step.
+
+use prism_commands::{Command, CommandEngine, SourceMarkerCommand};
+use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
+use prism_interchange::{import_commands, read_otio, timeline_from_project, write_otio};
+use prism_project::{MarkerColor, Project, TrackKind, TransitionAlignment, TransitionKind};
+use prism_timeline::RationalTime;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn seconds(value: i64, timescale: u32) -> Result<RationalTime, Box<dyn std::error::Error>> {
+    Ok(RationalTime::new(value, timescale)?)
+}
+
+/// A sequence using everything interchange carries, and a title it does
+/// not.
+#[allow(clippy::too_many_lines)]
+fn edited() -> Result<(Project, SequenceId), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Interchange");
+    let sequence_id = SequenceId::new();
+    let (v1, v2, a1) = (TrackId::new(), TrackId::new(), TrackId::new());
+    let (shot, other, still) = (
+        MediaAssetId::new(),
+        MediaAssetId::new(),
+        MediaAssetId::new(),
+    );
+    let (first, second, third, held, sound) = (
+        ClipId::new(),
+        ClipId::new(),
+        ClipId::new(),
+        ClipId::new(),
+        ClipId::new(),
+    );
+    let marker = MarkerId::new();
+    let insert =
+        |track_id, id, media_id, start, source_start, source_duration| Command::InsertClip {
+            sequence_id,
+            track_id,
+            id,
+            media_id,
+            timeline_start: start,
+            source_start,
+            source_duration,
+        };
+    let mut commands = vec![
+        Command::CreateSequence {
+            id: sequence_id,
+            name: "Cut".to_owned(),
+        },
+        Command::SetSequenceFrameRate {
+            sequence_id,
+            frame_rate: RationalTime::new(25, 1)?,
+        },
+        Command::CreateTrack {
+            sequence_id,
+            id: v1,
+            kind: TrackKind::Video,
+        },
+        Command::CreateTrack {
+            sequence_id,
+            id: v2,
+            kind: TrackKind::Video,
+        },
+        Command::CreateTrack {
+            sequence_id,
+            id: a1,
+            kind: TrackKind::Audio,
+        },
+        Command::ImportMedia {
+            id: shot,
+            source_path: "/clips/shot one.mov".to_owned(),
+        },
+        Command::ImportMedia {
+            id: other,
+            source_path: "/clips/other.mov".to_owned(),
+        },
+        Command::ImportMedia {
+            id: still,
+            source_path: "/clips/still.mov".to_owned(),
+        },
+    ];
+    commands.extend([
+        insert(
+            v1,
+            first,
+            shot,
+            seconds(1, 1)?,
+            seconds(2, 1)?,
+            seconds(3, 1)?,
+        ),
+        insert(
+            v1,
+            second,
+            other,
+            seconds(4, 1)?,
+            seconds(2, 1)?,
+            seconds(4, 1)?,
+        ),
+        Command::SetClipSpeed {
+            sequence_id,
+            track_id: v1,
+            clip_id: second,
+            speed: seconds(2, 1)?,
+        },
+        insert(
+            v1,
+            third,
+            shot,
+            seconds(6, 1)?,
+            seconds(10, 1)?,
+            seconds(1, 1)?,
+        ),
+        insert(
+            v2,
+            held,
+            still,
+            seconds(2, 1)?,
+            RationalTime::ZERO,
+            seconds(3, 2)?,
+        ),
+        Command::SetClipHold {
+            sequence_id,
+            track_id: v2,
+            clip_id: held,
+            hold: Some(seconds(1, 2)?),
+        },
+        insert(
+            a1,
+            sound,
+            shot,
+            seconds(1, 1)?,
+            seconds(2, 1)?,
+            seconds(3, 1)?,
+        ),
+        Command::LinkClips {
+            sequence_id,
+            link_id: LinkId::new(),
+            clip_ids: vec![first, sound],
+        },
+        Command::AddTransition {
+            sequence_id,
+            id: TransitionId::new(),
+            outgoing_clip: first,
+            incoming_clip: second,
+            duration: seconds(1, 1)?,
+            alignment: TransitionAlignment::Centered,
+            kind: TransitionKind::DipToBlack,
+        },
+        Command::AddTransition {
+            sequence_id,
+            id: TransitionId::new(),
+            outgoing_clip: second,
+            incoming_clip: third,
+            duration: seconds(2, 5)?,
+            alignment: TransitionAlignment::StartAtCut,
+            kind: TransitionKind::Dissolve,
+        },
+        Command::AddMarker {
+            sequence_id,
+            id: marker,
+            time: seconds(3, 1)?,
+            label: "Act two".to_owned(),
+        },
+        Command::SetMarkerDuration {
+            marker_id: marker,
+            duration: seconds(1, 1)?,
+        },
+        Command::SetMarkerComment {
+            marker_id: marker,
+            comment: "Lift the music".to_owned(),
+        },
+        Command::SetMarkerColor {
+            marker_id: marker,
+            color: MarkerColor::Violet,
+        },
+        Command::SourceMarker(SourceMarkerCommand::Add {
+            id: MarkerId::new(),
+            media_id: shot,
+            time: seconds(3, 1)?,
+            label: "Good take".to_owned(),
+        }),
+        Command::SetTrackVisible {
+            sequence_id,
+            track_id: v2,
+            visible: false,
+        },
+        Command::SetTrackLocked {
+            sequence_id,
+            track_id: a1,
+            locked: true,
+        },
+    ]);
+    CommandEngine::execute_transaction(&mut project, "Edit", commands)?;
+    Ok((project, sequence_id))
+}
+
+#[test]
+fn a_sequence_comes_back_from_otio_unchanged() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let (timeline, report) = timeline_from_project(&project, sequence_id)?;
+    assert_eq!(
+        report.lines(),
+        ["1 dip, wipe, push or slide was written as a dissolve"]
+    );
+    let text = write_otio(&timeline);
+    let (read, report) = read_otio(&text)?;
+    assert!(report.is_empty(), "{:?}", report.lines());
+    let media_before = project.media.len();
+    let source_markers_before = project.source_markers().len();
+    let revision = project.revision();
+    let plan = import_commands(&project, &read, None)?;
+    // Every file is already in the project; none is offline.
+    assert!(plan.report.is_empty(), "{:?}", plan.report.lines());
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    assert_eq!(project.revision(), revision + 1);
+    assert_eq!(project.media.len(), media_before);
+    assert_eq!(project.source_markers().len(), source_markers_before);
+    let (again, _) = timeline_from_project(&project, imported)?;
+    assert_eq!(again, timeline);
+    // Links became link groups again, and the locked track is locked.
+    assert_eq!(
+        project
+            .clip_links()
+            .filter(|link| link.sequence_id == imported)
+            .count(),
+        1
+    );
+    let tracks = &project.sequences[&imported].tracks;
+    assert!(tracks[2].locked);
+    assert!(!tracks[1].visible);
+    Ok(())
+}
+
+#[test]
+fn a_new_project_gets_the_media_offline() -> TestResult {
+    let (project, sequence_id) = edited()?;
+    let (timeline, _) = timeline_from_project(&project, sequence_id)?;
+    let mut fresh = Project::new("Elsewhere");
+    let plan = import_commands(&fresh, &timeline, None)?;
+    assert_eq!(
+        plan.report.lines(),
+        ["3 media files were not found and are offline: relink them"]
+    );
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut fresh, "Import Timeline", plan.commands)?;
+    assert_eq!(fresh.media.len(), 3);
+    assert_eq!(fresh.source_markers().len(), 1);
+    let (again, _) = timeline_from_project(&fresh, imported)?;
+    assert_eq!(again, timeline);
+    Ok(())
+}
+
+#[test]
+fn relative_paths_resolve_against_the_files_folder() -> TestResult {
+    let text = include_str!("../../../fixtures/interchange/other_editor.otio");
+    let (timeline, _) = read_otio(text)?;
+    let mut project = Project::new("Imported");
+    let plan = import_commands(
+        &project,
+        &timeline,
+        Some(std::path::Path::new("/projects/x")),
+    )?;
+    let (sequence_id, report) = (plan.sequence_id, plan.report);
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let paths: Vec<&str> = project
+        .media
+        .values()
+        .map(|asset| asset.source_path.as_str())
+        .collect();
+    assert!(paths.contains(&"/projects/x/music.wav"), "{paths:?}");
+    assert!(paths.contains(&"/Volumes/Shoot Day/A001_C002.mov"));
+    assert_eq!(
+        report.lines(),
+        [
+            "3 media files were not found and are offline: relink them",
+            "1 transition now starts at its cut: the incoming clip has too little media before it"
+        ]
+    );
+    let sequence = &project.sequences[&sequence_id];
+    assert_eq!(sequence.transitions.len(), 1);
+    assert_eq!(
+        sequence.transitions[0].alignment,
+        TransitionAlignment::StartAtCut
+    );
+    assert!(sequence.tracks[1].muted);
+    Ok(())
+}
+
+/// With `PRISM_PYTHON` naming a Python that has `opentimelineio`, the
+/// library itself reads Prism's file, checks what it holds, and writes it
+/// back; Prism reads that and gets the same timeline. Skipped otherwise.
+#[test]
+fn opentimelineio_itself_reads_and_rewrites_the_file() -> TestResult {
+    let Some(python) = std::env::var_os("PRISM_PYTHON") else {
+        return Ok(());
+    };
+    let has_otio = std::process::Command::new(&python)
+        .args(["-c", "import opentimelineio"])
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !has_otio {
+        return Ok(());
+    }
+    let (project, sequence_id) = edited()?;
+    let (timeline, _) = timeline_from_project(&project, sequence_id)?;
+    let folder = std::env::temp_dir().join(format!("prism-otio-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let (written, rewritten) = (folder.join("cut.otio"), folder.join("again.otio"));
+    std::fs::write(&written, write_otio(&timeline))?;
+    let script = r#"
+import sys, opentimelineio as otio
+t = otio.core.deserialize_json_from_file(sys.argv[1])
+assert t.name == "Cut", t.name
+assert [k.kind for k in t.tracks] == ["Video", "Video", "Audio"]
+v1 = t.tracks[0]
+assert len(list(v1.find_clips())) == 3
+assert abs(v1.duration().to_seconds() - 7.0) < 1e-9, v1.duration()
+assert len(t.tracks.markers) == 1 and t.tracks.markers[0].color == "PURPLE"
+clip = list(v1.find_clips())[0]
+assert clip.media_reference.target_url == "file:///clips/shot%20one.mov"
+assert abs(clip.source_range.start_time.to_seconds() - 2.0) < 1e-9
+assert len(clip.markers) == 1
+fast = list(v1.find_clips())[1]
+assert fast.effects[0].time_scalar == 2.0
+assert not t.tracks[1].enabled
+otio.core.serialize_json_to_file(t, sys.argv[2])
+"#;
+    let output = std::process::Command::new(&python)
+        .arg("-c")
+        .arg(script)
+        .arg(&written)
+        .arg(&rewritten)
+        .output()?;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let (again, report) = read_otio(&std::fs::read_to_string(&rewritten)?)?;
+    std::fs::remove_dir_all(&folder)?;
+    assert!(report.is_empty(), "{:?}", report.lines());
+    assert_eq!(again, timeline);
+    Ok(())
+}
