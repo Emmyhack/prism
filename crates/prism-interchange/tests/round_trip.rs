@@ -5,7 +5,8 @@
 use prism_commands::{Command, CommandEngine, SourceMarkerCommand};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
 use prism_interchange::{
-    import_commands, read_fcpxml, read_otio, timeline_from_project, write_fcpxml, write_otio,
+    InterchangeError, export_timeline, import_commands, import_timeline, read_fcpxml, read_otio,
+    timeline_from_project, write_fcpxml, write_otio,
 };
 use prism_project::{MarkerColor, Project, TrackKind, TransitionAlignment, TransitionKind};
 use prism_timeline::RationalTime;
@@ -444,5 +445,85 @@ fn adjustment_layers_are_left_as_gaps() -> TestResult {
         prism_interchange::Item::Clip(clip) => clip.path == "/clips/still.mov",
         _ => true,
     }));
+    Ok(())
+}
+
+/// A folder of its own for one test's files.
+fn folder(name: &str) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+    let folder =
+        std::env::temp_dir().join(format!("prism-interchange-{name}-{}", std::process::id()));
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
+}
+
+#[test]
+fn timeline_files_are_written_by_extension_and_imported_back() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let folder = folder("files")?;
+    for (name, expected) in [
+        ("cut.otio", "\"OTIO_SCHEMA\": \"Timeline.1\""),
+        ("cut.FCPXML", "<fcpxml version=\"1.10\">"),
+        ("cut.edl", "FCM: NON-DROP FRAME"),
+    ] {
+        let path = folder.join(name);
+        let report = export_timeline(&project, sequence_id, &path)?;
+        assert!(std::fs::read_to_string(&path)?.contains(expected), "{name}");
+        if name == "cut.edl" {
+            assert!(
+                report
+                    .lines()
+                    .contains(&"1 other video track was left out: an EDL holds one".to_owned())
+            );
+        }
+        // An existing file is never replaced.
+        assert_eq!(
+            export_timeline(&project, sequence_id, &path),
+            Err(InterchangeError::Exists(path.clone()))
+        );
+    }
+    for name in ["cut.otio", "cut.FCPXML"] {
+        let plan = import_timeline(&project, &folder.join(name))?;
+        let imported = plan.sequence_id;
+        CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+        assert_eq!(project.sequences[&imported].name, "Cut");
+    }
+    assert_eq!(
+        import_timeline(&project, &folder.join("cut.edl")).err(),
+        Some(InterchangeError::ExportOnly)
+    );
+    assert_eq!(
+        export_timeline(&project, sequence_id, &folder.join("cut.xml")),
+        Err(InterchangeError::UnknownFormat("xml".to_owned()))
+    );
+    assert!(matches!(
+        import_timeline(&project, &folder.join("missing.otio")),
+        Err(InterchangeError::Io(_))
+    ));
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+fn an_imports_report_starts_with_what_the_file_held() -> TestResult {
+    let folder = folder("report")?;
+    let path = folder.join("other.otio");
+    std::fs::write(
+        &path,
+        include_str!("../../../fixtures/interchange/other_editor.otio"),
+    )?;
+    let plan = import_timeline(&Project::new("Elsewhere"), &path)?;
+    assert_eq!(
+        plan.report.lines(),
+        [
+            "1 clip with no media file was left as a gap",
+            "1 clip effect was left out",
+            "3 media files were not found and are offline: relink them",
+            "1 transition now starts at its cut: the incoming clip has too little media before it"
+        ]
+    );
+    std::fs::remove_dir_all(&folder)?;
     Ok(())
 }
