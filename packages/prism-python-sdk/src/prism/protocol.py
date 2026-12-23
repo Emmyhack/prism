@@ -1255,6 +1255,97 @@ class SetClipHold:
         }
 
 
+MAX_MULTICAM_ANGLES = 9
+
+
+@dataclass(frozen=True)
+class MulticamAngle:
+    """One angle of a multicam source: a media file and how far into the shared time it starts."""
+
+    media_id: str
+    delay: "RationalTime"
+
+    def __post_init__(self) -> None:
+        if self.delay.value < 0:
+            raise ValueError("delay must not be negative")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"mediaId": self.media_id, "delay": self.delay.as_dict()}
+
+
+@dataclass(frozen=True)
+class CreateMulticamSource:
+    """Adds a multicam source of 2 to 9 angles; `sound_angle` (from 0) keeps the sound on one angle."""
+
+    id: str
+    name: str
+    angles: tuple[MulticamAngle, ...]
+    sound_angle: int | None = None
+
+    def __post_init__(self) -> None:
+        if not 2 <= len(self.angles) <= MAX_MULTICAM_ANGLES:
+            raise ValueError("a multicam source needs 2 to 9 angles")
+        if self.sound_angle is not None and not 0 <= self.sound_angle < len(self.angles):
+            raise ValueError("sound_angle must be one of the angles, from 0")
+
+    def as_dict(self) -> dict[str, Any]:
+        operation: dict[str, Any] = {
+            "type": "createMulticamSource",
+            "id": self.id,
+            "name": self.name,
+            "angles": [angle.as_dict() for angle in self.angles],
+        }
+        if self.sound_angle is not None:
+            operation["soundAngle"] = self.sound_angle
+        return operation
+
+
+@dataclass(frozen=True)
+class RemoveMulticamSource:
+    """Removes a multicam source no clip uses."""
+
+    id: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "removeMulticamSource", "id": self.id}
+
+
+@dataclass(frozen=True)
+class SetMulticamSound:
+    """Keeps a multicam source's sound on one angle (from 0); `None` lets it follow the picture."""
+
+    id: str
+    sound_angle: int | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "setMulticamSound", "id": self.id, "soundAngle": self.sound_angle}
+
+
+@dataclass(frozen=True)
+class SetClipAngle:
+    """Plays an angle (from 0) of a multicam source in a clip, at the same moment."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    multicam_id: str
+    angle: int
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.angle < MAX_MULTICAM_ANGLES:
+            raise ValueError("angle must be from 0 to 8")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipAngle",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "multicamId": self.multicam_id,
+            "angle": self.angle,
+        }
+
+
 AUDIO_TYPES = ("dialogue", "music", "sfx", "ambience")
 
 

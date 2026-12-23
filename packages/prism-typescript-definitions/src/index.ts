@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | CreateMulticamSourceOperation | RemoveMulticamSourceOperation | SetMulticamSoundOperation | SetClipAngleOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -222,6 +222,11 @@ export interface SetTransitionStyleOperation { readonly type: "setTransitionStyl
 export interface SetClipBlendModeOperation { readonly type: "setClipBlendMode"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mode: BlendMode; }
 export interface TimeRemapPoint { readonly time: RationalTime; readonly source: RationalTime; }
 export interface SetClipTimeRemapOperation { readonly type: "setClipTimeRemap"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly points: readonly TimeRemapPoint[] | null; }
+export interface MulticamAngle { readonly mediaId: string; readonly delay: RationalTime; }
+export interface CreateMulticamSourceOperation { readonly type: "createMulticamSource"; readonly id: string; readonly name: string; readonly angles: readonly MulticamAngle[]; readonly soundAngle?: number; }
+export interface RemoveMulticamSourceOperation { readonly type: "removeMulticamSource"; readonly id: string; }
+export interface SetMulticamSoundOperation { readonly type: "setMulticamSound"; readonly id: string; readonly soundAngle: number | null; }
+export interface SetClipAngleOperation { readonly type: "setClipAngle"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly multicamId: string; readonly angle: number; }
 export interface SetClipHoldOperation { readonly type: "setClipHold"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly hold: RationalTime | null; }
 export interface SetTrackLockedOperation { readonly type: "setTrackLocked"; readonly sequenceId: string; readonly trackId: string; readonly locked: boolean; }
 /** Whether a track stays in sync when another track's edit shifts later material. */
@@ -336,6 +341,26 @@ export function setClipEffects(sequenceId: string, trackId: string, clipId: stri
 export function setClipTimeRemap(sequenceId: string, trackId: string, clipId: string, points: readonly TimeRemapPoint[] | null): SetClipTimeRemapOperation {
   return { type: "setClipTimeRemap", sequenceId, trackId, clipId, points };
 }
+/** Adds a multicam source of 2 to 9 angles; soundAngle (from 0) keeps the sound on one angle. */
+export function createMulticamSource(id: string, name: string, angles: readonly MulticamAngle[], soundAngle?: number): CreateMulticamSourceOperation {
+  return soundAngle === undefined ? { type: "createMulticamSource", id, name, angles } : { type: "createMulticamSource", id, name, angles, soundAngle };
+}
+
+/** Removes a multicam source no clip uses. */
+export function removeMulticamSource(id: string): RemoveMulticamSourceOperation {
+  return { type: "removeMulticamSource", id };
+}
+
+/** Keeps a multicam source's sound on one angle (from 0), or with null lets it follow the picture. */
+export function setMulticamSound(id: string, soundAngle: number | null): SetMulticamSoundOperation {
+  return { type: "setMulticamSound", id, soundAngle };
+}
+
+/** Plays an angle (from 0) of a multicam source in a clip, at the same moment. */
+export function setClipAngle(sequenceId: string, trackId: string, clipId: string, multicamId: string, angle: number): SetClipAngleOperation {
+  return { type: "setClipAngle", sequenceId, trackId, clipId, multicamId, angle };
+}
+
 export function setClipHold(sequenceId: string, trackId: string, clipId: string, hold: RationalTime | null): SetClipHoldOperation {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold };
 }

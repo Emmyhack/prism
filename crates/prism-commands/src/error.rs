@@ -74,6 +74,9 @@ pub enum CommandError {
     /// A media asset ID was not found.
     #[error("media asset not found")]
     MediaNotFound,
+    /// A multicam source or angle switch was refused, with the reason.
+    #[error("{0}")]
+    InvalidMulticam(String),
     /// A Stabilise analysis was refused, with the reason.
     #[error("{0}")]
     InvalidStabilisation(&'static str),

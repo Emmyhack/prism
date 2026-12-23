@@ -451,6 +451,7 @@ mod effect_dtos;
 mod hold_dtos;
 mod keyframe_dtos;
 mod marker_dtos;
+mod multicam_dtos;
 mod protocol;
 mod runtime;
 mod snapshot;
@@ -486,6 +487,10 @@ pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
 pub use effect_dtos::{ClipEffectsDto, LutDto, MaskPointDto, VideoEffectDto, VideoEffectKindDto};
 pub use hold_dtos::ClipHoldDto;
 pub use marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
+pub use multicam_dtos::{
+    ClipAngleChangeDto, ClipAngleDto, MulticamAngleDto, MulticamSoundDto, MulticamSourceDto,
+    RemoveMulticamSourceDto,
+};
 pub use protocol::{
     AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
     Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, TrackKindDto,

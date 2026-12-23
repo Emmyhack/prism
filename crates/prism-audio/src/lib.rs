@@ -17,6 +17,7 @@ mod live_loudness;
 mod loudness;
 mod mix;
 mod reverb;
+mod sync;
 mod track_inserts;
 mod true_peak;
 mod true_peak_limiter;
@@ -34,6 +35,7 @@ pub use mix::{
     MixLevels, MixPlan, MixReport, MixScratch, MixSource, MixTrack, TrackTap, render_mix,
     render_mix_metered, render_mix_tapped,
 };
+pub use sync::{ENVELOPE_RATE, SyncError, SyncMatch, find_offset};
 use thiserror::Error;
 pub use true_peak::TruePeak;
 pub use true_peak_limiter::TruePeakLimiter;

@@ -475,6 +475,42 @@ export function setClipHold({ sequenceId, trackId, clipId, hold }) {
   return { type: "setClipHold", sequenceId, trackId, clipId, hold: hold === null ? null : hold.toJSON() };
 }
 
+/** The most angles a multicam source holds. */
+export const MAX_MULTICAM_ANGLES = 9;
+
+/** One angle of a multicam source: a media file and how far into the shared time it starts. */
+export function multicamAngle(mediaId, delay = new RationalTime(0, 1)) {
+  if (!(delay instanceof RationalTime)) throw new TypeError("delay must be RationalTime");
+  if (delay.value < 0) throw new RangeError("delay must not be negative");
+  return { mediaId, delay: delay.toJSON() };
+}
+
+/** Adds a multicam source of 2 to 9 angles; soundAngle (from 0) keeps the sound on one angle, null lets it follow the picture. */
+export function createMulticamSource({ id, name, angles, soundAngle = null }) {
+  if (!Array.isArray(angles) || angles.length < 2 || angles.length > MAX_MULTICAM_ANGLES) throw new RangeError("a multicam source needs 2 to 9 angles");
+  if (soundAngle !== null && !(Number.isInteger(soundAngle) && soundAngle >= 0 && soundAngle < angles.length)) throw new RangeError("soundAngle must be one of the angles, from 0");
+  const operation = { type: "createMulticamSource", id, name, angles };
+  if (soundAngle !== null) operation.soundAngle = soundAngle;
+  return operation;
+}
+
+/** Removes a multicam source no clip uses. */
+export function removeMulticamSource({ id }) {
+  return { type: "removeMulticamSource", id };
+}
+
+/** Keeps a multicam source's sound on one angle (from 0), or with null lets it follow the picture. */
+export function setMulticamSound({ id, soundAngle }) {
+  if (soundAngle !== null && !(Number.isInteger(soundAngle) && soundAngle >= 0)) throw new RangeError("soundAngle must be an angle from 0, or null");
+  return { type: "setMulticamSound", id, soundAngle };
+}
+
+/** Plays an angle (from 0) of a multicam source in a clip, at the same moment. */
+export function setClipAngle({ sequenceId, trackId, clipId, multicamId, angle }) {
+  if (!(Number.isInteger(angle) && angle >= 0 && angle < MAX_MULTICAM_ANGLES)) throw new RangeError("angle must be from 0 to 8");
+  return { type: "setClipAngle", sequenceId, trackId, clipId, multicamId, angle };
+}
+
 /** The most control points a time remap may have. */
 export const MAX_TIME_REMAP_POINTS = 64;
 

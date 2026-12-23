@@ -154,6 +154,18 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// A multicam source was added, changed or removed.
+    MulticamSourceChanged {
+        /// The source.
+        id: prism_core::MulticamId,
+    },
+    /// A clip now plays another multicam angle.
+    ClipAngleChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// The angle, from 0.
+        angle: usize,
+    },
     /// A source's Stabilise analysis was stored or forgotten.
     StabilisationAnalysed {
         /// The source.

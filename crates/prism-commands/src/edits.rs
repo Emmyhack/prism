@@ -500,6 +500,7 @@ fn apply_cut(
     );
     if let Some(tail) = &tail_clip {
         project.copy_clip_hold(cut.clip.id, tail.id);
+        project.copy_clip_angle(cut.clip.id, tail.id);
         project.copy_clip_effects(cut.clip.id, tail.id);
     }
     Ok(())

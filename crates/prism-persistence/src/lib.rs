@@ -35,6 +35,7 @@ mod links;
 mod marker_colors;
 mod media_bins;
 mod media_log;
+mod multicam;
 mod schema;
 mod source_markers;
 mod stabilisation;
@@ -54,7 +55,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 60;
+const STORAGE_SCHEMA_VERSION: u32 = 61;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -216,6 +217,8 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         luts,
         media_logs: media_log::read(connection)?,
         stabilisation_analyses: stabilisation::read(connection)?,
+        multicam_sources: multicam::read_sources(connection)?,
+        clip_angles: multicam::read_clip_angles(connection)?,
         media_bins: media_bins::read(connection)?,
         clip_audio_effects,
         clip_blend_modes,
@@ -299,6 +302,7 @@ fn temporary_path(path: &Path) -> PathBuf {
 }
 
 fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
+    transaction.execute_batch(multicam::CLEAR)?;
     transaction.execute_batch(
         "DELETE FROM clip_audio_type;
          DELETE FROM clip_blend_mode;
@@ -438,6 +442,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     title_animations::write(transaction, project)?;
     media_log::write(transaction, project)?;
     stabilisation::write(transaction, project)?;
+    multicam::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())
 }

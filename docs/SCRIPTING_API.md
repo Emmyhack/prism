@@ -223,6 +223,34 @@ duplicates and pastes keep the hold; each clip in the project snapshot reports
 `hold` when it has one, and clipboard clips carry an optional `hold`. Python:
 `SetClipHold`; JavaScript and TypeScript: `setClipHold`.
 
+Multicam (`docs/QUESTIONS.md`, "Multicam (#508)") is exposed through four
+operations:
+
+- `createMulticamSource` (`id`, `name`, `angles`, optional `soundAngle`) adds
+  a source of 2 to 9 angles. Each angle is `{"mediaId": M, "delay": T}`: at
+  shared time `t`, file `M` shows its own time `t − T`, so the first camera to
+  roll has delay zero. `soundAngle`, counted from 0, keeps the sound on one
+  angle; without it the sound follows the picture.
+- `removeMulticamSource` (`id`) removes a source no clip uses.
+- `setMulticamSound` (`id`, `soundAngle` or null) changes where the sound
+  comes from.
+- `setClipAngle` (`sequenceId`, `trackId`, `clipId`, `multicamId`, `angle`)
+  plays an angle, counted from 0, in a clip at the same moment.
+  - The clip keeps its place and length. Its source start, hold and time
+    remap move by the difference between the delays.
+  - A clip of one of the source's files becomes a multicam clip.
+  - Sound linked to a picture clip switches with it unless the source keeps
+    its sound on one angle.
+  - An angle that was not recording at the clip's start is refused.
+
+Snapshots list `multicamSources`, a multicam clip reports its `angle`
+(`{"multicamId", "angle"}`), and clipboard clips carry it. Syncing angles by
+timecode or sound needs FFmpeg, so scripts give the delays themselves.
+Python: `MulticamAngle`, `CreateMulticamSource`, `RemoveMulticamSource`,
+`SetMulticamSound` and `SetClipAngle`. JavaScript: `multicamAngle`,
+`createMulticamSource`, `removeMulticamSource`, `setMulticamSound` and
+`setClipAngle`. TypeScript has the same functions except `multicamAngle`.
+
 Time remapping is exposed through `setClipTimeRemap` (`sequenceId`,
 `trackId`, `clipId`, `points`): each point is `{"time": T, "source": S}`, where
 clip-local timeline time `T` plays source time `S` measured from the clip's

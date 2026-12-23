@@ -57,6 +57,10 @@ pub struct ClipboardClip {
     pub blend_mode: prism_project::ClipBlendMode,
     /// What the clip holds (audio clips only).
     pub audio_type: Option<prism_project::AudioClipType>,
+    /// The multicam source and angle the clip plays, if it is a multicam
+    /// clip. A paste keeps it when the project has that source and the
+    /// angle plays the clip's file.
+    pub angle: Option<prism_project::ClipAngle>,
     /// Audio effects (audio clips only), in the order they apply.
     pub audio_effects: Vec<prism_project::AudioEffect>,
 }
@@ -146,6 +150,7 @@ pub fn copy_clips(
             blend_mode: project.clip_blend_mode(clip.id),
             audio_type: project.clip_audio_type(clip.id),
             audio_effects: project.clip_audio_effects(clip.id).to_vec(),
+            angle: project.clip_angle(clip.id),
         });
     }
     copied.sort_by_key(|clip| (clip.track_offset, clip.offset));
@@ -421,6 +426,13 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_audio_effects(id, clip.audio_effects.clone());
+        let angle = clip.angle.filter(|angle| {
+            project
+                .multicam_source(angle.source)
+                .and_then(|source| source.angles.get(angle.angle))
+                .is_some_and(|played| played.media_id == clip.media_id)
+        });
+        project.set_clip_angle(id, angle);
     }
     Ok(())
 }
