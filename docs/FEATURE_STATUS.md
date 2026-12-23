@@ -213,7 +213,7 @@ sliding and rolling pair of titles with it, worst mean difference 0.17
 
 ### Effect library
 
-The Effects browser lists 32 video effects in groups (Blur & Sharpen,
+The Effects browser lists 33 video effects in groups (Blur & Sharpen,
 Distort & Transform, Stylize, Masks, Colour), including Invert, Posterize,
 Mosaic, Directional Blur, Tint, Flip, Crop, Find Edges, Emboss, Lens
 Distortion, Gamma Correction, Corner Pin, Vibrance and Chromatic
@@ -235,6 +235,15 @@ and keys above it; Luma Mask and Colour Mask keep a brightness range or the
 colours near a key (picked from the Program monitor). "Follow Mask Below"
 in Motion keyframes the selected clip to move with the tracked mask on the
 clip beneath it (`docs/QUESTIONS.md`, "Masks, step 12").
+
+### Chroma key
+
+Chroma Key makes a green or blue screen transparent, matching on colour so
+shaded parts of the screen key too, and takes the screen's colour spill out
+of the subject. Its key is picked from the Program monitor or typed. View ›
+Show Matte (also under the key in Effect Controls) shows the top clip's
+transparency in grey on the paused Program monitor, white kept and black
+keyed out (`docs/QUESTIONS.md`, "Compositing (#505)").
 
 ### Multiline captions
 

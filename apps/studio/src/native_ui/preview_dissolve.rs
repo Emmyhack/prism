@@ -329,9 +329,10 @@ impl super::NativeExportRuntime {
         true
     }
 
-    /// Requests the paused Program frame for `target`: every visible layer
-    /// stacked when there is more than one or a clip blends, otherwise the
-    /// one clip, blending the outgoing and incoming clips inside a dissolve.
+    /// Requests the paused Program frame for `target`: with `matte`, the top
+    /// clip's matte; otherwise every visible layer stacked when there is
+    /// more than one or a clip blends, or else the one clip, blending the
+    /// outgoing and incoming clips inside a dissolve.
     /// During playback a held clip shows one still frame, decoded once per
     /// request like a paused frame; the last frame stays up meanwhile.
     pub(super) fn request_held_frame(&self, target: super::preview::ProgramPreviewTarget) {
@@ -351,6 +352,7 @@ impl super::NativeExportRuntime {
         sequence: &Sequence,
         target: super::preview::ProgramPreviewTarget,
         time: RationalTime,
+        matte: bool,
     ) {
         let path_of = |asset: &MediaAsset| {
             PathBuf::from(if self.use_proxy.get() && self.proxy_is_available(asset) {
@@ -368,6 +370,17 @@ impl super::NativeExportRuntime {
             self.frame_duration(),
             PreviewScale::FULL,
         );
+        if matte {
+            // The top clip at the playhead, which is where a key usually is.
+            if let Some(top) = layers.last() {
+                self.program_preview.request_program_matte(
+                    top.clone(),
+                    target.timeline_time,
+                    target.canvas,
+                );
+                return;
+            }
+        }
         if super::preview_layers::needs_stacking(&layers) {
             self.program_preview.request_program_layers(
                 layers,

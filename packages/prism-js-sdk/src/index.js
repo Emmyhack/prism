@@ -197,6 +197,7 @@ const VIDEO_EFFECTS = {
   refineEdge: { choke: [-20, 20], soften: [0, 30], contrast: [0, 1] },
   lumaMask: { low: [0, 1], high: [0, 1], softness: [0, 1], invert: [0, 1] },
   colourMask: { keyHue: [0, 360], keySaturation: [0, 1], keyLightness: [0, 1], range: [0.01, 1], softness: [0, 1], invert: [0, 1] },
+  chromaKey: { keyHue: [0, 360], keySaturation: [0, 1], keyLightness: [0, 1], range: [0.01, 1], softness: [0, 1], spill: [0, 1] },
 };
 
 // Settings that are lists of numbers: their length and each number's range.
@@ -209,7 +210,7 @@ const VIDEO_EFFECT_LISTS = {
 const OPTIONAL_SETTINGS = [
   "basicColor", "tone", "shapedVignette", "hslSecondary", "mask", "invert", "posterize", "mosaic",
   "directionalBlur", "tint", "flip", "crop", "lensDistortion", "gamma", "vibrance", "chromaticAberration",
-  "refineEdge", "lumaMask", "colourMask",
+  "refineEdge", "lumaMask", "colourMask", "chromaKey",
 ];
 
 /** Colour Wheels' wheels and Curves' curves; any left out are neutral. */

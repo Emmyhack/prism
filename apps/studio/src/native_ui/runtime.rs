@@ -311,6 +311,11 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "project.new_adjustment_layer" => self.new_adjustment_layer(ui),
+            "view.matte" => {
+                ui.set_show_matte(!ui.get_show_matte());
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             "view.properties" | "view.source" | "view.scopes" | "view.shortcuts" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_inspector_open(true);
@@ -1380,8 +1385,8 @@ impl NativeExportRuntime {
                 && super::preview::adjustment_at(project, sequence, time)
             {
                 // An adjustment layer changes the layers beneath it, so each
-                // frame is stacked like a paused frame.
-                self.request_paused_program(project, sequence, target, time);
+                // frame is stacked like a paused frame (never the matte).
+                self.request_paused_program(project, sequence, target, time, false);
             } else if self.playing.get() && (target.held || target.animated_effects) {
                 // A held frame, or effect settings that change each frame,
                 // decode like a paused frame (`docs/QUESTIONS.md`,
@@ -1405,7 +1410,8 @@ impl NativeExportRuntime {
                     ui.set_has_program_frame(false);
                 }
                 if let (Some(project), Some(sequence)) = (project.as_ref(), sequence) {
-                    self.request_paused_program(project, sequence, target, time);
+                    let matte = ui.get_show_matte();
+                    self.request_paused_program(project, sequence, target, time, matte);
                 }
             }
             ui.set_preview_status("Decoding frame…".into());

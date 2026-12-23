@@ -196,6 +196,7 @@ impl Studio {
                 theme::TEXT_FAINT,
             );
         }
+        self.matte_label(&painter, picture.unwrap_or(well));
         if self.ui.get_show_safe_guides() {
             let bounds = picture.unwrap_or(well);
             let guide = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xbc, 0xb6, 0xd4, 0x80));
@@ -277,6 +278,24 @@ impl Studio {
             }
         }
         picture.filter(|_| !comparing)
+    }
+
+    /// With Show Matte on, says what the picture shows.
+    fn matte_label(&self, painter: &egui::Painter, bounds: Rect) {
+        if !self.ui.get_show_matte() {
+            return;
+        }
+        painter.text(
+            bounds.left_top() + vec2(8.0, 6.0),
+            Align2::LEFT_TOP,
+            if self.ui.get_playing() {
+                "Matte shows when paused"
+            } else {
+                "Matte: white is opaque"
+            },
+            theme::font(11.0),
+            theme::ACCENT,
+        );
     }
 
     fn program_transport(&self, ui: &mut Ui, rect: Rect, has_clips: bool, marked: bool) {
