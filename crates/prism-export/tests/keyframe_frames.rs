@@ -1,5 +1,6 @@
 //! A keyframed clip exports every frame of its length, as a still one does,
-//! and its last frame shows the final keyframe's value (issue #522).
+//! and its last frame shows the final keyframe's value; a keyframed
+//! adjustment layer reaches every frame too (issue #522).
 //! Opt-in: needs `PRISM_FFMPEG` and `PRISM_FFPROBE`.
 
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
@@ -170,6 +171,124 @@ fn a_keyframed_clip_exports_every_frame_of_its_length() -> TestResult {
         last < 25.0,
         "the last frame shows the final keyframe (transparent over black): {last}"
     );
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+/// Mean colourfulness (|R-G| + |G-B|) of every frame in `file`, in order.
+fn frame_colour(ffmpeg: &Path, file: &Path) -> TestResult<Vec<f64>> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(file)
+        .args(["-vf", "scale=16:9,format=rgb24", "-f", "rawvideo", "-"])
+        .output()?;
+    Ok(output
+        .stdout
+        .chunks_exact(16 * 9 * 3)
+        .map(|frame| {
+            frame
+                .chunks_exact(3)
+                .map(|pixel| {
+                    let [red, green, blue] = [pixel[0], pixel[1], pixel[2]].map(f64::from);
+                    (red - green).abs() + (green - blue).abs()
+                })
+                .sum::<f64>()
+                / 144.0
+        })
+        .collect())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_keyframed_adjustment_layer_reaches_every_frame() -> TestResult {
+    use prism_commands::{Command as Edit, CommandEngine};
+    use prism_project::{VideoEffect, VideoEffectKind};
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-keyframe-adjust-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let red = folder.join("red.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=red:s=160x90:r=30:d=2")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv444p", "-qp", "0"])
+        .arg(&red)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    // Red on V1; over it, for the same 0.9 s, an adjustment layer with
+    // Black & White whose opacity is keyframed (at 1 throughout), so it is
+    // exported as one window per frame.
+    let mut project = Project::new("Keyframed adjustment");
+    let (red_id, layer, sequence_id) =
+        (MediaAssetId::new(), MediaAssetId::new(), SequenceId::new());
+    let (tracks, adjustment) = ([TrackId::new(), TrackId::new()], ClipId::new());
+    let length = RationalTime::new(27, 30)?;
+    let mut edits = vec![
+        Edit::ImportMedia {
+            id: red_id,
+            source_path: red.to_string_lossy().into_owned(),
+        },
+        Edit::AddAdjustmentLayer { id: layer },
+        Edit::CreateSequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+        },
+    ];
+    for id in tracks {
+        edits.push(Edit::CreateTrack {
+            sequence_id,
+            id,
+            kind: TrackKind::Video,
+        });
+    }
+    for (track_id, id, media_id) in [
+        (tracks[0], ClipId::new(), red_id),
+        (tracks[1], adjustment, layer),
+    ] {
+        edits.push(Edit::InsertClip {
+            sequence_id,
+            track_id,
+            id,
+            media_id,
+            timeline_start: RationalTime::ZERO,
+            source_start: RationalTime::ZERO,
+            source_duration: length,
+        });
+    }
+    edits.push(Edit::SetClipEffects {
+        sequence_id,
+        track_id: tracks[1],
+        clip_id: adjustment,
+        effects: vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+    });
+    CommandEngine::execute_transaction(&mut project, "Build", edits)?;
+    project.set_clip_keyframes(
+        adjustment,
+        [0, 26]
+            .into_iter()
+            .map(|frame| -> TestResult<PropertyKeyframe> {
+                Ok(PropertyKeyframe {
+                    property: AnimatedProperty::Opacity,
+                    time: RationalTime::new(frame, 30)?,
+                    value: 1.0,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+            })
+            .collect::<TestResult<Vec<_>>>()?,
+    );
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(160, 90)?)?;
+    project.validate()?;
+    let output = folder.join("adjusted.mp4");
+    export(&ffmpeg, &ffprobe, &project, sequence_id, &output)?;
+    assert_eq!(frame_count(&ffprobe, &output)?, 27);
+    let colour = frame_colour(&ffmpeg, &output)?;
+    for (frame, value) in colour.iter().enumerate() {
+        assert!(
+            *value < 20.0,
+            "frame {frame} is grey under the layer: {value}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
