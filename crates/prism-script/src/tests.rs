@@ -358,6 +358,55 @@ fn converts_title_operations_and_executes_through_command_engine()
 }
 
 #[test]
+fn title_animations_apply_keep_the_style_and_check_their_moves()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence_id = "00000000-0000-0000-0000-000000000001";
+    let title_id = "00000000-0000-0000-0000-000000000002";
+    let title = serde_json::json!({
+        "id": title_id, "text": "Credits", "fontFamily": "Inter", "fontSize": 48.0,
+        "fontWeight": "regular", "alignment": "center",
+        "fill": {"red": 1.0, "green": 1.0, "blue": 1.0, "alpha": 1.0},
+        "stroke": null, "background": null,
+        "start": {"value": 0, "timescale": 1}, "duration": {"value": 4, "timescale": 1}
+    });
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "animate", "apiVersion": API_VERSION, "expectedRevision": 0,
+        "label": "Animate title", "dryRun": false,
+        "operations": [
+            {"type": "createSequence", "id": sequence_id, "name": "Main"},
+            {"type": "addTitle", "sequenceId": sequence_id, "title": title},
+            {"type": "setTitleStyle", "sequenceId": sequence_id, "titleId": title_id,
+             "style": {"italic": true}},
+            {"type": "setTitleAnimation", "sequenceId": sequence_id, "titleId": title_id,
+             "animation": {"entrance": {"kind": "fade", "duration": {"value": 1, "timescale": 2}},
+                           "motion": "roll"}}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol title animation");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let style = project.title_style(prism_core::TitleId::from_uuid(title_id.parse()?));
+    assert!(style.italic, "the rest of the style stays");
+    assert_eq!(style.animation.motion, prism_project::TitleMotion::Roll);
+    assert_eq!(
+        style.animation.entrance.map(|entrance| entrance.kind),
+        Some(prism_project::TitleMoveKind::Fade)
+    );
+
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "broken", "apiVersion": API_VERSION,
+        "operation": {"type": "setTitleAnimation", "sequenceId": sequence_id, "titleId": title_id,
+                      "animation": {"exit": {"kind": "slide",
+                                             "duration": {"value": 1, "timescale": 1}}}}
+    }))?;
+    assert!(matches!(
+        request.into_command(),
+        Err(ProtocolError::InvalidTitleAnimation)
+    ));
+    Ok(())
+}
+
+#[test]
 fn converts_duplicate_clip_operation() -> Result<(), Box<dyn std::error::Error>> {
     let request: Request = serde_json::from_value(serde_json::json!({
         "requestId": "duplicate",

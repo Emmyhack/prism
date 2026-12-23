@@ -1,6 +1,7 @@
 //! The Properties panel's Shapes section for the chosen title
-//! (`docs/QUESTIONS.md`, "Shapes in titles"): add rectangles and ellipses,
-//! pick one, and set its place, size, turn, corners, fill and stroke. Like
+//! (`docs/QUESTIONS.md`, "Shapes in titles"): add rectangles, ellipses and
+//! lines, pick one, and set its place, size, turn, corners, fill, stroke
+//! and opacity. Like
 //! Text Style, the shapes are applied with the rest of the title by Apply
 //! Title.
 
@@ -21,6 +22,26 @@ const NEW_STROKE: TitleStroke = TitleStroke {
         alpha: 1.0,
     },
     width: 2.0,
+};
+
+/// A new line: four pixels of white across the lower third.
+const NEW_LINE: TitleShape = TitleShape {
+    kind: TitleShapeKind::Line,
+    center: [0.5, 0.75],
+    size: [0.6, 0.02],
+    rotation: 0.0,
+    corner_radius: 0.0,
+    fill: None,
+    stroke: Some(TitleStroke {
+        color: RgbaColor {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        },
+        width: 4.0,
+    }),
+    opacity: 1.0,
 };
 
 /// The colour as 8-bit sRGB with straight alpha, as the colour button takes
@@ -46,6 +67,7 @@ pub(super) fn shape_label(index: usize, shape: &TitleShape) -> String {
     let kind = match shape.kind {
         TitleShapeKind::Rectangle => "Rectangle",
         TitleShapeKind::Ellipse => "Ellipse",
+        TitleShapeKind::Line => "Line",
     };
     format!("{} {kind}", index + 1)
 }
@@ -67,6 +89,26 @@ fn percent(ui: &mut Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>, p
     }
 }
 
+/// A line's colour and thickness.
+fn line_stroke_row(ui: &mut Ui, shape: &mut TitleShape) {
+    let stroke = shape.stroke.get_or_insert(NEW_STROKE);
+    row(ui, "Line", |ui| {
+        let mut bytes = to_bytes(stroke.color);
+        if ui
+            .color_edit_button_srgba_unmultiplied(&mut bytes)
+            .changed()
+        {
+            stroke.color = from_bytes(bytes);
+        }
+        ui.add(
+            DragValue::new(&mut stroke.width)
+                .range(0.5..=200.0)
+                .speed(0.2)
+                .suffix(" px"),
+        );
+    });
+}
+
 impl Studio {
     /// Shapes under the chosen title's text.
     pub(super) fn title_shape_controls(&self, ui: &mut Ui) {
@@ -85,7 +127,7 @@ impl Studio {
         } else {
             note(
                 ui,
-                "Add a rectangle or ellipse to draw behind the title's text.",
+                "Add a rectangle, ellipse or line to draw behind the title's text.",
                 11.0,
                 theme::TEXT_FAINT,
             );
@@ -105,6 +147,7 @@ impl Studio {
             for (label, kind) in [
                 ("Rectangle", TitleShapeKind::Rectangle),
                 ("Ellipse", TitleShapeKind::Ellipse),
+                ("Line", TitleShapeKind::Line),
             ] {
                 let add = Action::new(label)
                     .quiet()
@@ -117,9 +160,13 @@ impl Studio {
                     self.probe.borrow_mut().add_ellipse = Some(add.rect);
                 }
                 if add.clicked() {
-                    style.shapes.push(TitleShape {
-                        kind,
-                        ..TitleShape::BAR
+                    style.shapes.push(if kind == TitleShapeKind::Line {
+                        NEW_LINE
+                    } else {
+                        TitleShape {
+                            kind,
+                            ..TitleShape::BAR
+                        }
                     });
                     *chosen = style.shapes.len() - 1;
                 }
@@ -176,15 +223,25 @@ impl Studio {
         }
     }
 
-    /// The chosen shape's place, size, turn, corners, fill and stroke.
+    /// The chosen shape's place, size, turn, corners, fill, stroke and
+    /// opacity. A line has a length instead of a size, and always its
+    /// stroke.
     fn shape_rows(&self, ui: &mut Ui, shape: &mut TitleShape) {
+        let line = shape.kind == TitleShapeKind::Line;
         row(ui, "Position", |ui| {
             percent(ui, &mut shape.center[0], -50.0..=150.0, "X ");
             percent(ui, &mut shape.center[1], -50.0..=150.0, "Y ");
         });
-        row(ui, "Size", |ui| {
-            percent(ui, &mut shape.size[0], 0.1..=200.0, "W ");
-            percent(ui, &mut shape.size[1], 0.1..=200.0, "H ");
+        row(ui, if line { "Length" } else { "Size" }, |ui| {
+            percent(
+                ui,
+                &mut shape.size[0],
+                0.1..=200.0,
+                if line { "" } else { "W " },
+            );
+            if !line {
+                percent(ui, &mut shape.size[1], 0.1..=200.0, "H ");
+            }
         });
         row(ui, "Rotation", |ui| {
             ui.add(
@@ -198,6 +255,13 @@ impl Studio {
             row(ui, "Roundness", |ui| {
                 percent(ui, &mut shape.corner_radius, 0.0..=50.0, "");
             });
+        }
+        row(ui, "Opacity", |ui| {
+            percent(ui, &mut shape.opacity, 0.0..=100.0, "");
+        });
+        if line {
+            line_stroke_row(ui, shape);
+            return;
         }
         row(ui, "Fill", |ui| {
             let on = shape.fill.is_some();
@@ -276,5 +340,7 @@ mod tests {
         let back = from_bytes(to_bytes(colour));
         assert!((back.green - 0.5).abs() < 0.01 && (back.alpha - 0.25).abs() < 0.01);
         assert_eq!(shape_label(0, &TitleShape::BAR), "1 Rectangle");
+        assert_eq!(shape_label(2, &NEW_LINE), "3 Line");
+        assert!(NEW_LINE.is_valid());
     }
 }

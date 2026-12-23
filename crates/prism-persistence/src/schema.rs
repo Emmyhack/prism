@@ -156,6 +156,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
     connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
     connection.execute_batch(super::transition_settings::TABLE)?;
+    connection.execute_batch(super::title_animations::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -590,6 +591,14 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         rebuild_transitions(connection, "slide", TRANSITION_KINDS)?;
         connection.execute_batch(super::transition_settings::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 57;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 57 {
+        // Animated titles and line shapes: titles may move, shapes may be
+        // lines and have an opacity (fully opaque in older projects).
+        super::title_shapes::add_lines_and_opacity(connection)?;
+        connection.execute_batch(super::title_animations::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 58;")?;
     }
     Ok(())
 }

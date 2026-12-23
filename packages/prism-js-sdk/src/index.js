@@ -651,28 +651,33 @@ function checkedRange(value, low, high, what) {
  * italic, allCaps and underline; tracking -0.2 to 1 em; leading 0.5 to 3;
  * offset [x, y] each -1 to 1 of the frame; and an optional shadow with a
  * colour, distance 0 to 200 px, angle 0 to 360 degrees and softness 0 to 50 px;
- * and shapes (titleShapeValue), at most 8, drawn under the text.
- * Settings left out are the defaults; the default style removes it. */
-export const TITLE_SHAPE_KINDS = Object.freeze(["rectangle", "ellipse"]);
+ * shapes (titleShapeValue), at most 8, drawn under the text; and an
+ * animation (titleAnimationValue). Settings left out are the defaults; the
+ * default style removes it. */
+export const TITLE_SHAPE_KINDS = Object.freeze(["rectangle", "ellipse", "line"]);
 export const MAX_TITLE_SHAPES = 8;
 
 /** A shape under a title's text (docs/QUESTIONS.md, "Shapes in titles"):
- * kind "rectangle" or "ellipse"; center [x, y] each -0.5 to 1.5 and size
- * [width, height] each above 0 to 2, in fractions of the frame; rotation
- * -360 to 360 degrees; cornerRadius 0 to 0.5 of the shorter side; and a fill
- * colour, a stroke ({ color, width } up to 200 px) or both. */
-export function titleShapeValue({ kind, center, size, rotation = 0, cornerRadius = 0, fill = null, stroke = null }) {
+ * kind "rectangle", "ellipse" or "line"; center [x, y] each -0.5 to 1.5 and
+ * size [width, height] each above 0 to 2, in fractions of the frame; rotation
+ * -360 to 360 degrees; cornerRadius 0 to 0.5 of the shorter side; a fill
+ * colour, a stroke ({ color, width } up to 200 px) or both; and opacity 0 to
+ * 1. A line runs across the box's width with the stroke's colour and width,
+ * so it needs a stroke. */
+export function titleShapeValue({ kind, center, size, rotation = 0, cornerRadius = 0, fill = null, stroke = null, opacity = 1 }) {
   if (!TITLE_SHAPE_KINDS.includes(kind)) throw new RangeError(`shape kind must be one of ${TITLE_SHAPE_KINDS.join(", ")}`);
   if (!Array.isArray(center) || center.length !== 2) throw new TypeError("center must be [x, y]");
   if (!Array.isArray(size) || size.length !== 2) throw new TypeError("size must be [width, height]");
   if (size.some((part) => part === 0)) throw new RangeError("size must be above 0");
   if (fill === null && stroke === null) throw new TypeError("a shape needs a fill, a stroke or both");
+  if (kind === "line" && stroke === null) throw new TypeError("a line needs a stroke");
   const shape = {
     kind,
     center: center.map((part) => checkedRange(part, -0.5, 1.5, "shape center")),
     size: size.map((part) => checkedRange(part, 0, 2, "shape size")),
     rotation: checkedRange(rotation, -360, 360, "shape rotation"),
     cornerRadius: checkedRange(cornerRadius, 0, 0.5, "shape cornerRadius"),
+    opacity: checkedRange(opacity, 0, 1, "shape opacity"),
   };
   if (fill !== null) shape.fill = normalizedColor(fill, "shape.fill");
   if (stroke !== null) {
@@ -683,7 +688,51 @@ export function titleShapeValue({ kind, center, size, rotation = 0, cornerRadius
   return shape;
 }
 
-export function titleStyleValue({ italic = false, allCaps = false, underline = false, tracking = 0, leading = 1, offset = [0, 0], shadow = null, shapes = [] } = {}) {
+/** Title moves in and out (docs/QUESTIONS.md, "Animated titles and credit
+ * rolls"): a slide takes an edge, a typewriter a unit. */
+export const TITLE_MOVE_KINDS = Object.freeze(["fade", "slide", "scale", "typewriter"]);
+export const TITLE_EDGES = Object.freeze(["left", "right", "top", "bottom"]);
+export const TITLE_REVEAL_UNITS = Object.freeze(["character", "word"]);
+export const TITLE_EASES = Object.freeze(["linear", "easeIn", "easeOut", "easeInOut"]);
+export const TITLE_MOTIONS = Object.freeze(["still", "roll", "crawl"]);
+
+/** A move in or out: kind, an edge for "slide" or a unit for "typewriter"
+ * (and neither otherwise), a RationalTime duration above 0 and at most 60
+ * seconds, and an ease. Moves that together outlast the title shorten to
+ * fit. */
+export function titleMoveValue({ kind, edge = null, unit = null, duration, ease = "linear" }) {
+  if (!TITLE_MOVE_KINDS.includes(kind)) throw new RangeError(`move kind must be one of ${TITLE_MOVE_KINDS.join(", ")}`);
+  if ((kind === "slide") !== (edge !== null)) throw new TypeError("a slide, and only a slide, takes an edge");
+  if ((kind === "typewriter") !== (unit !== null)) throw new TypeError("a typewriter, and only a typewriter, takes a unit");
+  if (edge !== null && !TITLE_EDGES.includes(edge)) throw new RangeError(`edge must be one of ${TITLE_EDGES.join(", ")}`);
+  if (unit !== null && !TITLE_REVEAL_UNITS.includes(unit)) throw new RangeError(`unit must be one of ${TITLE_REVEAL_UNITS.join(", ")}`);
+  if (!TITLE_EASES.includes(ease)) throw new RangeError(`ease must be one of ${TITLE_EASES.join(", ")}`);
+  if (!(duration instanceof RationalTime) || duration.value <= 0 || duration.value > 60 * duration.timescale) {
+    throw new RangeError("move duration must be a RationalTime above 0 and at most 60 seconds");
+  }
+  const move = { kind, duration: duration.toJSON(), ease };
+  if (edge !== null) move.edge = edge;
+  if (unit !== null) move.unit = unit;
+  return move;
+}
+
+/** A title's animation: an entrance and an exit (titleMoveValue, or null)
+ * and a motion: "still", "roll" (bottom to top over the whole title) or
+ * "crawl" (right to left). */
+export function titleAnimationValue({ entrance = null, exit = null, motion = "still" } = {}) {
+  if (!TITLE_MOTIONS.includes(motion)) throw new RangeError(`motion must be one of ${TITLE_MOTIONS.join(", ")}`);
+  const animation = { motion };
+  if (entrance !== null) animation.entrance = titleMoveValue(entrance);
+  if (exit !== null) animation.exit = titleMoveValue(exit);
+  return animation;
+}
+
+/** Animates a title, keeping the rest of its style. */
+export function setTitleAnimation({ sequenceId, titleId, animation = {} }) {
+  return { type: "setTitleAnimation", sequenceId, titleId, animation: titleAnimationValue(animation) };
+}
+
+export function titleStyleValue({ italic = false, allCaps = false, underline = false, tracking = 0, leading = 1, offset = [0, 0], shadow = null, shapes = [], animation = null } = {}) {
   for (const [name, flag] of Object.entries({ italic, allCaps, underline })) {
     if (typeof flag !== "boolean") throw new TypeError(`${name} must be a boolean`);
   }
@@ -706,6 +755,7 @@ export function titleStyleValue({ italic = false, allCaps = false, underline = f
   if (!Array.isArray(shapes)) throw new TypeError("shapes must be an array");
   if (shapes.length > MAX_TITLE_SHAPES) throw new RangeError(`a title holds at most ${MAX_TITLE_SHAPES} shapes`);
   if (shapes.length > 0) style.shapes = shapes.map(titleShapeValue);
+  if (animation !== null) style.animation = titleAnimationValue(animation);
   return style;
 }
 

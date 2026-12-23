@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -51,9 +51,18 @@ export interface DeleteTitleOperation { readonly type: "deleteTitle"; readonly s
 /** A title's drop shadow: distance 0 to 200 px, angle 0 to 360 degrees, softness 0 to 50 px. */
 export interface TitleShadow { readonly color: RgbaColor; readonly distance: number; readonly angle: number; readonly softness?: number; }
 /** A rectangle or ellipse under a title's text, placed and sized in fractions of the frame; it needs a fill, a stroke or both. */
-export interface TitleShape { readonly kind: "rectangle" | "ellipse"; readonly center: readonly [number, number]; readonly size: readonly [number, number]; readonly rotation?: number; readonly cornerRadius?: number; readonly fill?: RgbaColor; readonly stroke?: TitleStroke; }
+export interface TitleShape { readonly kind: "rectangle" | "ellipse" | "line"; readonly center: readonly [number, number]; readonly size: readonly [number, number]; readonly rotation?: number; readonly cornerRadius?: number; readonly fill?: RgbaColor; readonly stroke?: TitleStroke; readonly opacity?: number; }
 /** A title's text style; settings left out are the defaults. */
-export interface TitleStyle { readonly italic?: boolean; readonly allCaps?: boolean; readonly underline?: boolean; readonly tracking?: number; readonly leading?: number; readonly offset?: readonly [number, number]; readonly shadow?: TitleShadow; readonly shapes?: readonly TitleShape[]; }
+export interface TitleStyle { readonly italic?: boolean; readonly allCaps?: boolean; readonly underline?: boolean; readonly tracking?: number; readonly leading?: number; readonly offset?: readonly [number, number]; readonly shadow?: TitleShadow; readonly shapes?: readonly TitleShape[]; readonly animation?: TitleAnimation; }
+/** A title's move in or out (docs/QUESTIONS.md, "Animated titles and credit rolls"): a slide takes an edge, a typewriter a unit; the duration is above 0 and at most 60 seconds. */
+export type TitleMove =
+  | { readonly kind: "fade" | "scale"; readonly duration: RationalTime; readonly ease?: TitleEase; }
+  | { readonly kind: "slide"; readonly edge: "left" | "right" | "top" | "bottom"; readonly duration: RationalTime; readonly ease?: TitleEase; }
+  | { readonly kind: "typewriter"; readonly unit: "character" | "word"; readonly duration: RationalTime; readonly ease?: TitleEase; };
+export type TitleEase = "linear" | "easeIn" | "easeOut" | "easeInOut";
+/** A title's animation: a roll moves it bottom to top over the whole title, a crawl right to left. */
+export interface TitleAnimation { readonly entrance?: TitleMove; readonly exit?: TitleMove; readonly motion?: "still" | "roll" | "crawl"; }
+export interface SetTitleAnimationOperation { readonly type: "setTitleAnimation"; readonly sequenceId: string; readonly titleId: string; readonly animation: TitleAnimation; }
 export interface SetTitleStyleOperation { readonly type: "setTitleStyle"; readonly sequenceId: string; readonly titleId: string; readonly style: TitleStyle; }
 export interface DuplicateClipOperation { readonly type: "duplicateClip"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly newClipId: string; readonly timelineStart: RationalTime; readonly linkedIds?: readonly LinkedClipId[]; readonly newLinkId?: string; }
 export interface RippleDeleteOperation { readonly type: "rippleDelete"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; }
@@ -390,6 +399,8 @@ export function addTitle(sequenceId: string, title: Parameters<typeof titleValue
 export function updateTitle(sequenceId: string, title: Parameters<typeof titleValue>[0]): UpdateTitleOperation { return { type: "updateTitle", sequenceId, title: titleValue(title) }; }
 export function deleteTitle(sequenceId: string, titleId: string): DeleteTitleOperation { return { type: "deleteTitle", sequenceId, titleId }; }
 export function setTitleStyle(sequenceId: string, titleId: string, style: TitleStyle): SetTitleStyleOperation { return { type: "setTitleStyle", sequenceId, titleId, style }; }
+/** Animates a title, keeping the rest of its style. */
+export function setTitleAnimation(sequenceId: string, titleId: string, animation: TitleAnimation): SetTitleAnimationOperation { return { type: "setTitleAnimation", sequenceId, titleId, animation }; }
 export function bezierEase(outX: number, outY: number, inX: number, inY: number): BezierEase { return { bezier: { outX, outY, inX, inY } }; }
 function linkedFields(linkedIds: readonly LinkedClipId[], newLinkId: string | undefined): { linkedIds?: readonly LinkedClipId[]; newLinkId?: string } {
   const members = linkedIds.map((entry) => entry.clipId);

@@ -1,6 +1,6 @@
-//! Shapes in a title (`docs/QUESTIONS.md`, "Shapes in titles"): rectangles
-//! and ellipses drawn under the title's text, in order, each placed and
-//! sized in fractions of the frame so they keep their place at any
+//! Shapes in a title (`docs/QUESTIONS.md`, "Shapes in titles"): rectangles,
+//! ellipses and lines drawn under the title's text, in order, each placed
+//! and sized in fractions of the frame so they keep their place at any
 //! resolution.
 
 use super::{RgbaColor, TitleStroke};
@@ -15,6 +15,9 @@ pub enum TitleShapeKind {
     Rectangle,
     /// An ellipse filling the shape's box.
     Ellipse,
+    /// A straight line across the box's width through its centre, drawn
+    /// with the shape's stroke; the box's height and any fill are unused.
+    Line,
 }
 
 impl TitleShapeKind {
@@ -24,19 +27,20 @@ impl TitleShapeKind {
         match self {
             Self::Rectangle => "rectangle",
             Self::Ellipse => "ellipse",
+            Self::Line => "line",
         }
     }
 
     /// The kind called `name` by [`Self::name`].
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Rectangle, Self::Ellipse]
+        [Self::Rectangle, Self::Ellipse, Self::Line]
             .into_iter()
             .find(|kind| kind.name() == name)
     }
 }
 
-/// A rectangle or ellipse in a title.
+/// A rectangle, ellipse or line in a title.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TitleShape {
     /// Its outline.
@@ -56,6 +60,8 @@ pub struct TitleShape {
     pub fill: Option<RgbaColor>,
     /// A line just inside the edge, its width in output pixels up to 200.
     pub stroke: Option<TitleStroke>,
+    /// Opacity of the whole shape, fill and stroke together, 0 to 1.
+    pub opacity: f32,
 }
 
 impl TitleShape {
@@ -73,10 +79,11 @@ impl TitleShape {
             alpha: 1.0,
         }),
         stroke: None,
+        opacity: 1.0,
     };
 
     /// Whether every setting is finite and in range, and the shape draws
-    /// something (a fill, a stroke or both).
+    /// something (a fill, a stroke or both; a line needs its stroke).
     #[must_use]
     pub fn is_valid(&self) -> bool {
         let within =
@@ -88,7 +95,9 @@ impl TitleShape {
                 .all(|&value| within(value, 0.0, 2.0) && value > 0.0)
             && within(self.rotation, -360.0, 360.0)
             && within(self.corner_radius, 0.0, 0.5)
+            && within(self.opacity, 0.0, 1.0)
             && (self.fill.is_some() || self.stroke.is_some())
+            && (self.kind != TitleShapeKind::Line || self.stroke.is_some())
             && self.fill.is_none_or(RgbaColor::is_valid)
             && self.stroke.is_none_or(|stroke| {
                 stroke.color.is_valid() && within(stroke.width, 0.0, 200.0) && stroke.width > 0.0
@@ -142,7 +151,26 @@ mod tests {
             ..TitleShape::BAR
         };
         assert!(outlined.is_valid());
-        for kind in [TitleShapeKind::Rectangle, TitleShapeKind::Ellipse] {
+        assert!(
+            !TitleShape {
+                kind: TitleShapeKind::Line,
+                ..TitleShape::BAR
+            }
+            .is_valid(),
+            "a line needs a stroke"
+        );
+        assert!(
+            !TitleShape {
+                opacity: 1.5,
+                ..TitleShape::BAR
+            }
+            .is_valid()
+        );
+        for kind in [
+            TitleShapeKind::Rectangle,
+            TitleShapeKind::Ellipse,
+            TitleShapeKind::Line,
+        ] {
             assert_eq!(TitleShapeKind::from_name(kind.name()), Some(kind));
         }
         assert_eq!(TitleShapeKind::from_name("star"), None);

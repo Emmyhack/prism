@@ -3,10 +3,12 @@
 //! spacing, a drop shadow, and an offset that places the title as a layer.
 //! Kept beside the titles by ID, like clip effects, so a title without one
 //! looks as it always did. The style also holds the title's shapes
-//! (`title_shapes`), drawn under its text.
+//! (`title_shapes`), drawn under its text, and its animation
+//! (`title_animation`).
 
 use super::{
-    MAX_TITLE_SHAPES, Project, ProjectError, ProjectValidationError, RgbaColor, TitleShape,
+    MAX_TITLE_SHAPES, Project, ProjectError, ProjectValidationError, RgbaColor, TitleAnimation,
+    TitleShape,
 };
 use prism_core::TitleId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +47,8 @@ pub struct TitleStyle {
     /// Rectangles and ellipses drawn under the text, first at the back;
     /// at most [`MAX_TITLE_SHAPES`].
     pub shapes: Vec<TitleShape>,
+    /// How the title moves in, out and across the frame.
+    pub animation: TitleAnimation,
 }
 
 impl TitleStyle {
@@ -58,6 +62,7 @@ impl TitleStyle {
         offset: [0.0, 0.0],
         shadow: None,
         shapes: Vec::new(),
+        animation: TitleAnimation::NONE,
     };
 
     /// Whether every setting is finite and in range.
@@ -76,6 +81,7 @@ impl TitleStyle {
             })
             && self.shapes.len() <= MAX_TITLE_SHAPES
             && self.shapes.iter().all(TitleShape::is_valid)
+            && self.animation.is_valid()
     }
 
     /// The text as drawn: in capitals when `all_caps` is set.
