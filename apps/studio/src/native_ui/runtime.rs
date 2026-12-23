@@ -1320,6 +1320,19 @@ impl NativeExportRuntime {
         }
     }
 
+    /// The Program monitor's decode size: the playback setting while
+    /// playing, full size when paused.
+    fn program_resolution(
+        &self,
+        ui: &PrismStudio,
+    ) -> super::playback_resolution::PlaybackResolution {
+        if self.playing.get() {
+            ui.get_playback_resolution()
+        } else {
+            super::playback_resolution::PlaybackResolution::Full
+        }
+    }
+
     pub(super) fn seek_time(&self, ui: &PrismStudio, time: RationalTime) {
         let project = self.project.borrow();
         let sequence = project.as_ref().and_then(|p| p.active_sequence());
@@ -1337,11 +1350,7 @@ impl NativeExportRuntime {
         };
         ui.set_playhead_ratio(ratio);
         self.keep_playhead_visible(ui, ratio);
-        let resolution = if self.playing.get() {
-            ui.get_playback_resolution()
-        } else {
-            super::playback_resolution::PlaybackResolution::Full
-        };
+        let resolution = self.program_resolution(ui);
         let target = sequence.and_then(|s| {
             program_preview_target(
                 project.as_ref()?,
