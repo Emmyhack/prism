@@ -1639,9 +1639,14 @@ fn build_filter(
                 "[v{track_index}_{segment_index}][vd{track_index}_{segment_index}]"
             );
         }
+        // Each segment's length is written in decimal seconds, so the
+        // joined frames drift a little early, one piece at a time (a
+        // keyframed clip is one piece per frame). Snap them back onto the
+        // frame grid, or the last frame falls before the base picture's and
+        // is lost (issue #522).
         let _ = write!(
             filter,
-            "concat=n={}:v=1:a=1[vt{track_index}_raw][vda{track_index}];[vda{track_index}]anullsink;[vt{track_index}_raw]setpts=PTS-STARTPTS,trim=duration={}[vt{track_index}];",
+            "concat=n={}:v=1:a=1[vt{track_index}_raw][vda{track_index}];[vda{track_index}]anullsink;[vt{track_index}_raw]setpts=PTS-STARTPTS,fps={frame_rate}:round=near,trim=duration={}[vt{track_index}];",
             track.segments.len(),
             format_timestamp(plan.duration)?
         );
