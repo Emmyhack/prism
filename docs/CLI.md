@@ -460,6 +460,31 @@ cargo run -p prism-cli -- export-video-audio \
   --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
 ```
 
+## Timeline interchange
+
+Write a sequence for another editor, colourist or mixer. The output's
+extension picks the format: `.otio` (OpenTimelineIO), `.fcpxml` (Final Cut
+Pro XML 1.10) or `.edl` (CMX 3600, the first video track only). An existing
+file is never replaced. What the format cannot carry is printed beneath, one
+line each:
+
+```sh
+cargo run -p prism-cli -- export-timeline --project ./edit.prism \
+  --sequence 11111111-1111-4111-8111-111111111111 \
+  --output ./cut.fcpxml
+```
+
+Add an `.otio` or `.fcpxml` timeline to a project as a new sequence, in one
+revision. Media already in the project is reused by path. Relative paths
+resolve against the file's folder, and files that are not found are added
+offline, to relink. The new sequence's ID is printed, then what was left out
+or changed:
+
+```sh
+cargo run -p prism-cli -- import-timeline --project ./edit.prism \
+  --input ./from-resolve.otio
+```
+
 ## Prerequisites
 
 Install Rust 1.94.1 with rustfmt and Clippy. Media development will additionally

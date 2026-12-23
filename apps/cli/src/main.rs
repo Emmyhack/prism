@@ -224,6 +224,27 @@ fn main() -> ExitCode {
             println!("Updated {}: added marker {marker_id}", path.display());
             ExitCode::SUCCESS
         }
+        Ok(prism_cli::CliOutcome::TimelineExported { path, report }) => {
+            println!("Wrote {}", path.display());
+            for line in report {
+                println!("  {line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(prism_cli::CliOutcome::TimelineImported {
+            path,
+            sequence_id,
+            report,
+        }) => {
+            println!(
+                "Updated {}: imported sequence {sequence_id}",
+                path.display()
+            );
+            for line in report {
+                println!("  {line}");
+            }
+            ExitCode::SUCCESS
+        }
         Ok(prism_cli::CliOutcome::MarkerDeleted { path, marker_id }) => {
             println!("Updated {}: deleted marker {marker_id}", path.display());
             ExitCode::SUCCESS
