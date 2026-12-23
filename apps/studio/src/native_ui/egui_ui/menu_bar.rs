@@ -28,6 +28,7 @@ enum Act {
     Shortcuts,
     Scopes,
     SafeMargins,
+    Matte,
     ScopeOverlay,
 }
 
@@ -489,6 +490,7 @@ impl Studio {
                 true,
                 Act::SafeMargins,
             ),
+            check("Show Matte", self.ui.get_show_matte(), true, Act::Matte),
             check(
                 "Scope Overlay on Program",
                 self.ui.get_show_monitor_scope(),
@@ -686,6 +688,7 @@ impl Studio {
             Act::SafeMargins => self
                 .ui
                 .set_show_safe_guides(!self.ui.get_show_safe_guides()),
+            Act::Matte => self.ui.invoke_command_invoked("view.matte".into()),
             Act::ScopeOverlay => self
                 .ui
                 .set_show_monitor_scope(!self.ui.get_show_monitor_scope()),

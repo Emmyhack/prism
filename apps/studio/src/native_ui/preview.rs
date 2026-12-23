@@ -38,6 +38,9 @@ pub(super) struct PreviewRequest {
     /// A paused frame stacked from several layers, bottom first; when set
     /// it replaces `path`, `transform`, `effects` and `blend`.
     pub(super) layers: Vec<super::preview_layers::PreviewLayer>,
+    /// Show the one layer in `layers` as its matte: its transparency in
+    /// grey, white where it is opaque.
+    pub(super) matte: bool,
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
@@ -471,6 +474,7 @@ impl PreviewWorker {
             resolution,
             blend: None,
             layers: Vec::new(),
+            matte: false,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -520,6 +524,7 @@ impl PreviewWorker {
             resolution: PlaybackResolution::Full,
             blend,
             layers: Vec::new(),
+            matte: false,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -532,6 +537,27 @@ impl PreviewWorker {
         timeline_time: RationalTime,
         titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
         canvas: prism_project::SequenceCanvas,
+    ) {
+        self.request_layers(layers, timeline_time, titles, canvas, false);
+    }
+
+    /// Requests `layer`'s matte: its transparency in grey, without titles.
+    pub(super) fn request_program_matte(
+        &self,
+        layer: super::preview_layers::PreviewLayer,
+        timeline_time: RationalTime,
+        canvas: prism_project::SequenceCanvas,
+    ) {
+        self.request_layers(vec![layer], timeline_time, Vec::new(), canvas, true);
+    }
+
+    fn request_layers(
+        &self,
+        layers: Vec<super::preview_layers::PreviewLayer>,
+        timeline_time: RationalTime,
+        titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
+        canvas: prism_project::SequenceCanvas,
+        matte: bool,
     ) {
         let Some(top) = layers.last() else {
             return;
@@ -556,6 +582,7 @@ impl PreviewWorker {
             resolution: PlaybackResolution::Full,
             blend: None,
             layers,
+            matte,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -621,6 +648,7 @@ impl PreviewWorker {
                 resolution: PlaybackResolution::Full,
                 blend,
                 layers: Vec::new(),
+                matte: false,
                 cancelled: self.stream_control.request_token(),
             });
             self.flush();
@@ -647,6 +675,7 @@ impl PreviewWorker {
             resolution: PlaybackResolution::Full,
             blend: None,
             layers: Vec::new(),
+            matte: false,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -745,8 +774,11 @@ fn decode_program_frame(
     request: &PreviewRequest,
 ) -> Result<(prism_media::DecodedVideoFrame, RationalTime), String> {
     if let (false, Some(canvas)) = (request.layers.is_empty(), request.canvas) {
-        let frame =
-            super::preview_layers::decode_stacked(&request.layers, canvas, &request.cancelled)?;
+        let frame = if request.matte {
+            super::preview_layers::decode_matte(&request.layers[0], canvas, &request.cancelled)?
+        } else {
+            super::preview_layers::decode_stacked(&request.layers, canvas, &request.cancelled)?
+        };
         return Ok((frame, RationalTime::ZERO));
     }
     let (Some(blend), Some(canvas)) = (&request.blend, request.canvas) else {

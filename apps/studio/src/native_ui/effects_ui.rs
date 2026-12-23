@@ -61,6 +61,9 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
             "Shows the clip only where its brightness is in a range"
         }
         VideoEffectKind::ColourMask { .. } => "Shows the clip only where its colour is near a key",
+        VideoEffectKind::ChromaKey { .. } => {
+            "Makes a green or blue screen transparent and removes its colour spill"
+        }
     }
 }
 
@@ -87,7 +90,8 @@ pub(super) const fn group(kind: &VideoEffectKind) -> &'static str {
         | VideoEffectKind::PathMask { .. }
         | VideoEffectKind::RefineEdge { .. }
         | VideoEffectKind::LumaMask { .. }
-        | VideoEffectKind::ColourMask { .. } => "Masks",
+        | VideoEffectKind::ColourMask { .. }
+        | VideoEffectKind::ChromaKey { .. } => "Masks",
         _ => "Colour",
     }
 }
@@ -290,6 +294,14 @@ fn library_ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             ("Range", 0.01, 1.0),
             ("Softness", 0.0, 1.0),
             ("Invert", 0.0, 1.0),
+        ]),
+        VideoEffectKind::ChromaKey { .. } => labelled(&[
+            ("Key hue", 0.0, 360.0),
+            ("Key saturation", 0.0, 1.0),
+            ("Key lightness", 0.0, 1.0),
+            ("Similarity", 0.01, 1.0),
+            ("Softness", 0.0, 1.0),
+            ("Spill", 0.0, 1.0),
         ]),
         _ => Vec::new(),
     }
@@ -690,7 +702,7 @@ impl NativeExportRuntime {
         Ok(())
     }
 
-    /// Sets Colour Mask `index`'s key on the selected clip to a colour
+    /// Sets Colour Mask or Chroma Key `index`'s key on the selected clip to a colour
     /// picked from the Program picture, as one undoable step.
     pub(super) fn set_effect_key(
         &self,
@@ -708,8 +720,13 @@ impl NativeExportRuntime {
             let mut effects = project.clip_effects(clip.clip_id).to_vec();
             let effect = effects
                 .get_mut(index)
-                .filter(|effect| matches!(effect.kind, VideoEffectKind::ColourMask { .. }))
-                .ok_or("That Colour Mask is no longer on the clip")?;
+                .filter(|effect| {
+                    matches!(
+                        effect.kind,
+                        VideoEffectKind::ColourMask { .. } | VideoEffectKind::ChromaKey { .. }
+                    )
+                })
+                .ok_or("That key is no longer on the clip")?;
             effect.kind =
                 with_settings(&effect.kind, &[(0, hue), (1, saturation), (2, lightness)])?;
             set(sequence_id, clip, effects)

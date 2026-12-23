@@ -382,6 +382,13 @@ default 2; `contrast` 0 to 1, default 0), `lumaMask` (`low` and `high` 0 to
 `keySaturation`, `keyLightness`, `range` and `softness` as `hslSecondary`'s
 key, then `invert` 0 to 1, default 0).
 
+`chromaKey` makes a green or blue screen transparent and combines with
+masks the same way (`docs/QUESTIONS.md`, "Compositing (#505)"): `keyHue`
+default 120, `keySaturation` default 0.6, `keyLightness` default 0.45,
+`range` (similarity, 0.01 to 1) default 0.1 and `softness` 0 to 1 default
+0.05, all matched on colour rather than brightness; `spill` 0 to 1, default
+0.5, takes a green or blue key's colour out of what remains.
+
 Clip markers live on source media at an exact source time, so they show on
 every clip that uses that footage and survive splits, trims and speed
 changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a

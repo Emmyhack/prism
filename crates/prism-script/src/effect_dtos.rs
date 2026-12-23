@@ -320,6 +320,28 @@ pub enum VideoEffectKindDto {
         #[serde(default)]
         invert: f32,
     },
+    /// Makes a green or blue screen transparent, matching on colour, and
+    /// takes its colour out of what remains (`spill`, 0 to 1).
+    ChromaKey {
+        /// Key hue, 0 to 360; defaults to green.
+        #[serde(default = "screen_hue")]
+        key_hue: f32,
+        /// Key saturation, 0 to 1.
+        #[serde(default = "key_saturation")]
+        key_saturation: f32,
+        /// Key lightness, 0 to 1.
+        #[serde(default = "screen_lightness")]
+        key_lightness: f32,
+        /// How close a colour must be to the key, 0.01 to 1.
+        #[serde(default = "screen_range")]
+        range: f32,
+        /// How gradual the edge is, 0 to 1.
+        #[serde(default = "screen_softness")]
+        softness: f32,
+        /// How much of the screen's colour is taken out, 0 to 1.
+        #[serde(default = "half")]
+        spill: f32,
+    },
     /// Darkens the corners, 0 to 1.
     Vignette {
         /// Strength.
@@ -447,6 +469,22 @@ impl From<prism_project::HueRange> for HueRangeDto {
 
 const fn unit_gain() -> [f32; 3] {
     [1.0; 3]
+}
+
+const fn screen_hue() -> f32 {
+    prism_project::GREEN_SCREEN.hue
+}
+
+const fn screen_lightness() -> f32 {
+    prism_project::GREEN_SCREEN.lightness
+}
+
+const fn screen_range() -> f32 {
+    prism_project::GREEN_SCREEN.range
+}
+
+const fn screen_softness() -> f32 {
+    prism_project::GREEN_SCREEN.softness
 }
 
 const fn key_saturation() -> f32 {
@@ -875,6 +913,23 @@ impl From<VideoEffectDto> for VideoEffect {
                 },
                 invert,
             },
+            VideoEffectKindDto::ChromaKey {
+                key_hue,
+                key_saturation,
+                key_lightness,
+                range,
+                softness,
+                spill,
+            } => VideoEffectKind::ChromaKey {
+                key: prism_project::SecondaryKey {
+                    hue: key_hue,
+                    saturation: key_saturation,
+                    lightness: key_lightness,
+                    range,
+                    softness,
+                },
+                spill,
+            },
             VideoEffectKindDto::Vignette { amount } => VideoEffectKind::Vignette { amount },
             VideoEffectKindDto::ColorWheels {
                 shadows,
@@ -1094,6 +1149,14 @@ impl From<VideoEffect> for VideoEffectDto {
                 range: key.range,
                 softness: key.softness,
                 invert,
+            },
+            VideoEffectKind::ChromaKey { key, spill } => VideoEffectKindDto::ChromaKey {
+                key_hue: key.hue,
+                key_saturation: key.saturation,
+                key_lightness: key.lightness,
+                range: key.range,
+                softness: key.softness,
+                spill,
             },
             VideoEffectKind::Vignette { amount } => VideoEffectKindDto::Vignette { amount },
             VideoEffectKind::ColorWheels {

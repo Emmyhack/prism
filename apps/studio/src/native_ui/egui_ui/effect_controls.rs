@@ -603,7 +603,7 @@ impl Studio {
                     }
                 });
             }
-            if effect.name.as_str() == "Colour Mask" {
+            if matches!(effect.name.as_str(), "Colour Mask" | "Chroma Key") {
                 self.colour_mask_pick(ui, index, enabled);
             }
             if effect.can_limit {
@@ -658,8 +658,8 @@ impl Studio {
         }
     }
 
-    /// Arms the eyedropper for a Colour Mask: the next click on the Program
-    /// picture sets its key colour.
+    /// Arms the eyedropper for a Colour Mask or Chroma Key: the next click
+    /// on the Program picture sets its key colour.
     fn colour_mask_pick(&self, ui: &mut Ui, index: usize, enabled: bool) {
         let picking = self.ui.colour_picking() && self.ui.colour_pick_effect() == Some(index);
         row(ui, "Key colour", |ui| {
@@ -677,6 +677,24 @@ impl Studio {
             if response.clicked() {
                 self.ui.set_colour_pick_effect((!picking).then_some(index));
                 self.ui.set_colour_picking(!picking);
+            }
+        });
+        row(ui, "View", |ui| {
+            let matte = self.ui.get_show_matte();
+            let button = Action::new("Show Matte")
+                .quiet()
+                .active(matte)
+                .height(24.0)
+                .show(ui, &self.icons)
+                .on_hover_text(
+                    "Show the top clip's transparency on the Program monitor: white is kept, black keyed out",
+                );
+            #[cfg(test)]
+            {
+                self.probe.borrow_mut().show_matte = Some(button.rect);
+            }
+            if button.clicked() {
+                self.ui.invoke_command_invoked("view.matte".into());
             }
         });
     }

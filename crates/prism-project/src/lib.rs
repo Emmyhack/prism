@@ -46,9 +46,9 @@ pub use caption_tracks::{
 };
 pub use captions::{Caption, CaptionWord};
 pub use effects::{
-    CURVE_INPUTS, CURVE_NAMES, ColorWheel, HUE_RANGES, HueRange, IDENTITY_CURVE, MAX_CLIP_EFFECTS,
-    SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect, VideoEffectKind,
-    WHEEL_NAMES,
+    CURVE_INPUTS, CURVE_NAMES, ColorWheel, GREEN_SCREEN, HUE_RANGES, HueRange, IDENTITY_CURVE,
+    MAX_CLIP_EFFECTS, SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect,
+    VideoEffectKind, WHEEL_NAMES,
 };
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};

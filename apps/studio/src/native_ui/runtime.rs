@@ -310,6 +310,11 @@ impl NativeExportRuntime {
                 );
                 Ok(())
             }
+            "view.matte" => {
+                ui.set_show_matte(!ui.get_show_matte());
+                self.seek_time(ui, self.playhead.get());
+                Ok(())
+            }
             "view.properties" | "view.source" | "view.scopes" | "view.shortcuts" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_inspector_open(true);
@@ -1397,7 +1402,8 @@ impl NativeExportRuntime {
                     ui.set_has_program_frame(false);
                 }
                 if let (Some(project), Some(sequence)) = (project.as_ref(), sequence) {
-                    self.request_paused_program(project, sequence, target, time);
+                    let matte = ui.get_show_matte();
+                    self.request_paused_program(project, sequence, target, time, matte);
                 }
             }
             ui.set_preview_status("Decoding frame…".into());

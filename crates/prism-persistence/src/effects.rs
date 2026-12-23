@@ -104,6 +104,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::RefineEdge { .. } => "refine_edge",
         VideoEffectKind::LumaMask { .. } => "luma_mask",
         VideoEffectKind::ColourMask { .. } => "colour_mask",
+        VideoEffectKind::ChromaKey { .. } => "chroma_key",
     }
 }
 
@@ -265,6 +266,7 @@ const fn uses_params(kind: &VideoEffectKind) -> bool {
             | VideoEffectKind::Tint { .. }
             | VideoEffectKind::CornerPin { .. }
             | VideoEffectKind::ColourMask { .. }
+            | VideoEffectKind::ChromaKey { .. }
     )
 }
 
