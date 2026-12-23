@@ -11,6 +11,7 @@ members = [
     "crates/prism-timeline",
     "crates/prism-commands",
     "crates/prism-export",
+    "crates/prism-interchange",
     "crates/prism-effects",
     "crates/prism-audio",
     "crates/prism-audio-output",
