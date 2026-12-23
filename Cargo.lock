@@ -3014,6 +3014,18 @@ name = "prism-icns-packager"
 version = "0.1.0"
 
 [[package]]
+name = "prism-interchange"
+version = "0.1.0"
+dependencies = [
+ "prism-commands",
+ "prism-core",
+ "prism-project",
+ "prism-timeline",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "prism-license-inventory"
 version = "0.1.0"
 dependencies = [
