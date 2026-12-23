@@ -268,7 +268,28 @@ pub enum VideoEffectKind {
         /// 0 keeps the colour, 1 everything else; between mixes the two.
         invert: f32,
     },
+    /// Chroma Key (`docs/QUESTIONS.md`, "Chroma key"): makes the key colour
+    /// of a green or blue screen transparent, matching on colour rather
+    /// than brightness, and takes the screen's colour out of what remains.
+    ChromaKey {
+        /// The screen colour; `range` is how close a colour must be to it,
+        /// 0.01 to 1, and `softness` how gradual the edge is, 0 to 1.
+        key: SecondaryKey,
+        /// How much of the screen's colour spilt onto the subject is taken
+        /// out, 0 to 1. Only for keys whose strongest channel is green or
+        /// blue.
+        spill: f32,
+    },
 }
+
+/// Chroma Key's starting key: a typical green screen.
+pub const GREEN_SCREEN: SecondaryKey = SecondaryKey {
+    hue: 120.0,
+    saturation: 0.6,
+    lightness: 0.45,
+    range: 0.1,
+    softness: 0.05,
+};
 
 /// Corner Pin's corners when nothing is moved.
 pub const UNPINNED_CORNERS: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
@@ -322,7 +343,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 32] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 33] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -428,6 +449,10 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 32] = [
     VideoEffectKind::ColourMask {
         key: SecondaryKey::DEFAULT,
         invert: 0.0,
+    },
+    VideoEffectKind::ChromaKey {
+        key: GREEN_SCREEN,
+        spill: 0.5,
     },
 ];
 
@@ -552,6 +577,7 @@ impl VideoEffectKind {
             Self::RefineEdge { .. } => "Refine Edge",
             Self::LumaMask { .. } => "Luma Mask",
             Self::ColourMask { .. } => "Colour Mask",
+            Self::ChromaKey { .. } => "Chroma Key",
         }
     }
 

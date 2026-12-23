@@ -3454,3 +3454,35 @@ Resolved 2026-12-22:
   a recipe export's `"format"` take `h264`, `h265`, `prores-hq`, `prores`,
   `prores-lt`, `prores-proxy`, `vp9`, `wav` or `mp3`; the output must end in
   that format's extension. Left out, H.264 MP4 as before.
+
+## Compositing (#505)
+
+Resolved 2026-12-23. Four parts, each its own pull request.
+
+- **Chroma key.** A Chroma Key effect in the Masks group makes a green or
+  blue screen transparent. Its key colour (hue, saturation, lightness) is
+  picked with the eyedropper from the Program monitor or typed;
+  Similarity (0.01 to 1) says how close a colour must be and Softness (0 to
+  1) how gradual the edge is. The match is on colour, not brightness, so a
+  shaded part of the screen keys too. Spill (0 to 1, default 0.5) takes
+  the screen's colour out of what remains: for a green key, green is held
+  down toward the other channels; for a blue key, blue is. Spill does
+  nothing for a key that is neither green nor blue. It uses FFmpeg's
+  LGPL `chromakey` and `despill` filters. The key multiplies the clip's
+  transparency, so it combines with masks above it in the stack. Defaults
+  are a typical green screen.
+- **Show Matte.** View › Show Matte, or the Show Matte button under a key
+  in Effect Controls, shows the top clip at the playhead as its
+  transparency in grey on the paused Program monitor: white is kept and
+  black is keyed out. It is a view setting only, neither saved nor
+  exported; during playback the picture shows as usual.
+- **Per-point feather.** Each Path Mask point gets a feather added to the
+  mask's own, blended along the edge between points, and keyframable.
+- **Adjustment layers.** Project › New › Adjustment Layer makes a clip with
+  no media whose effects and opacity apply to the tracks beneath it during
+  its span, the same in paused preview and export.
+- **Stabilise.** A clip action analyses the source once with Prism's own
+  block matching (not the GPL vidstab) and caches the result by source
+  fingerprint. Smoothing strength and an automatic crop-zoom are the
+  settings. The correction is kept apart from the clip's Motion and
+  keyframes and applied on top of them.

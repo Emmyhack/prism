@@ -350,3 +350,129 @@ fn moving_transitions_show_in_the_program_monitor_as_in_export() -> TestResult {
     std::fs::remove_dir(&directory)?;
     Ok(())
 }
+
+#[test]
+fn a_matte_is_the_transparency_in_grey() {
+    let mut rgba = [10, 200, 30, 255, 10, 200, 30, 128, 10, 200, 30, 0];
+    super::matte_rgba(&mut rgba);
+    assert_eq!(rgba, [255, 255, 255, 255, 128, 128, 128, 255, 0, 0, 0, 255]);
+}
+
+/// Waits for the worker's next decoded frame.
+fn next_frame(worker: &PreviewWorker) -> TestResult<prism_media::DecodedVideoFrame> {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(result) = worker.poll_decoded() {
+            return Ok(result?.0);
+        }
+        if started.elapsed() > std::time::Duration::from_secs(10) {
+            return Err("the Program frame took over ten seconds".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG"]
+fn a_keyed_clip_shows_the_track_beneath_and_its_matte() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let directory =
+        std::env::temp_dir().join(format!("prism-matte-{}", SequenceId::new().as_uuid()));
+    std::fs::create_dir(&directory)?;
+    let (red, screen) = (directory.join("red.mp4"), directory.join("screen.mp4"));
+    for (path, picture) in [
+        (&red, "color=c=red:s=320x180:r=30"),
+        (
+            &screen,
+            "color=c=0x2EB82E:s=320x180:r=30,drawbox=x=120:y=50:w=80:h=80:color=0x96AA96:t=fill",
+        ),
+    ] {
+        let status = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i", picture, "-t", "1"])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv444p", "-qp", "0"])
+            .arg(path)
+            .status()?;
+        if !status.success() {
+            return Err("could not generate a source".into());
+        }
+    }
+    let (red_id, screen_id, sequence_id) =
+        (MediaAssetId::new(), MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("Matte");
+    for (id, path) in [(red_id, &red), (screen_id, &screen)] {
+        project.media.insert(
+            id,
+            MediaAsset {
+                id,
+                source_path: path.to_string_lossy().into_owned(),
+                proxy_path: None,
+                proxy_source_fingerprint: None,
+            },
+        );
+    }
+    let keyed = clip(screen_id, ClipTransform::default());
+    project.set_clip_effects(
+        keyed.id,
+        vec![prism_project::VideoEffect::new(
+            prism_project::VideoEffectKind::ChromaKey {
+                key: prism_project::GREEN_SCREEN,
+                spill: 1.0,
+            },
+        )],
+    );
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks: vec![
+                track(vec![clip(red_id, ClipTransform::default())]),
+                track(vec![keyed]),
+            ],
+        },
+    );
+    project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
+    let playhead = RationalTime::new(15, 30)?;
+    let found = layers(&project, sequence_id, playhead);
+    let canvas = SequenceCanvas::new(320, 180)?;
+    let at = |frame: &prism_media::DecodedVideoFrame, x: usize, y: usize| {
+        let index = (y * 320 + x) * 4;
+        [
+            frame.rgba[index],
+            frame.rgba[index + 1],
+            frame.rgba[index + 2],
+        ]
+    };
+    let worker = PreviewWorker::new();
+    worker.request_program_layers(found.clone(), playhead, Vec::new(), canvas);
+    let program = next_frame(&worker)?;
+    let [red_level, green_level, blue_level] = at(&program, 250, 20);
+    assert!(
+        red_level > 200 && green_level < 50 && blue_level < 50,
+        "the screen shows the red track: {:?}",
+        at(&program, 250, 20)
+    );
+    let [red_level, green_level, _] = at(&program, 160, 90);
+    assert!(
+        red_level > 120 && green_level.abs_diff(red_level) < 15,
+        "the subject stays, despilled: {:?}",
+        at(&program, 160, 90)
+    );
+    let top = found.last().ok_or("no layers")?.clone();
+    worker.request_program_matte(top, playhead, canvas);
+    let matte = next_frame(&worker)?;
+    assert!(
+        at(&matte, 250, 20).iter().all(|&level| level < 20),
+        "keyed out is black"
+    );
+    assert!(
+        at(&matte, 160, 90).iter().all(|&level| level > 235),
+        "kept is white"
+    );
+    std::fs::remove_dir_all(&directory)?;
+    Ok(())
+}

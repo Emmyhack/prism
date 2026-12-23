@@ -162,6 +162,7 @@ export type VideoEffect = { readonly enabled?: boolean; readonly limitsNext?: bo
   | { readonly type: "refineEdge"; readonly choke?: number; readonly soften?: number; readonly contrast?: number }
   | { readonly type: "lumaMask"; readonly low?: number; readonly high?: number; readonly softness?: number; readonly invert?: number }
   | { readonly type: "colourMask"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly invert?: number }
+  | { readonly type: "chromaKey"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly spill?: number }
 );
 /** One colour range's change in hueSaturation: hue -180 to 180, saturation and luminance -1 to 1. */
 export interface HueRange { readonly hue?: number; readonly saturation?: number; readonly luminance?: number; }

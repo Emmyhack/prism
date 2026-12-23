@@ -107,6 +107,7 @@ pub(super) fn exercise(
     run(ui, "effect.remove.0");
     assert_eq!(names(runtime), ["Gaussian Blur"]);
 
+    chroma_key(ui, runtime, window)?;
     effect_keyframes(ui, runtime);
     super::keyframe_graph_tests::exercise(ui, runtime, window)?;
 
@@ -139,6 +140,50 @@ pub(super) fn exercise(
     assert!(stack(runtime).is_empty());
     ui.set_selected_clip_index(-1);
     ui.set_browser_tab("Media".into());
+    Ok(())
+}
+
+/// Chroma Key's eyedropper sets its key colour as one undoable step, and
+/// Show Matte toggles a view setting without touching history.
+fn chroma_key(ui: &PrismStudio, runtime: &NativeExportRuntime, window: &TestWindow) -> TestResult {
+    let index = prism_project::VIDEO_EFFECTS
+        .iter()
+        .position(|kind| matches!(kind, VideoEffectKind::ChromaKey { .. }))
+        .ok_or("Chroma Key is in the catalogue")?;
+    ui.set_selected_clip_index(0);
+    ui.invoke_clip_selected(0);
+    run(ui, &format!("effect.apply.{index}"));
+    let at = stack(runtime).len() - 1;
+    assert_eq!(names(runtime)[at], "Chroma Key", "{}", ui.get_feedback());
+    let row = ui.get_clip_effects().row_data(at).ok_or("listed")?;
+    assert_eq!(
+        row.params.row_data(3).map(|param| param.label.to_string()),
+        Some("Similarity".to_owned())
+    );
+    let depth = runtime.undo.borrow().len();
+    runtime.set_effect_key(ui, at, [240.0, 0.8, 0.5])?;
+    assert_eq!(runtime.undo.borrow().len(), depth + 1, "one step");
+    assert!(matches!(
+        stack(runtime)[at].kind,
+        VideoEffectKind::ChromaKey { key, spill }
+            if (key.hue - 240.0).abs() < 1e-4 && (key.saturation - 0.8).abs() < 1e-4 && (spill - 0.5).abs() < 1e-6
+    ));
+    assert!(!ui.get_show_matte());
+    draw(window, "EFFECTS");
+    assert!(
+        window.probe().show_matte.is_some(),
+        "Effect Controls offers Show Matte under the key"
+    );
+    runtime.handle("view.matte", ui)?;
+    assert!(ui.get_show_matte());
+    runtime.handle("view.matte", ui)?;
+    assert!(!ui.get_show_matte());
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "a view setting only"
+    );
+    run(ui, &format!("effect.remove.{at}"));
     Ok(())
 }
 

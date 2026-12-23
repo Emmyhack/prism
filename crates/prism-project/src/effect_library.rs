@@ -65,6 +65,7 @@ impl VideoEffectKind {
                     && low <= high
             }
             Self::ColourMask { key, invert } => key.is_valid() && within(invert, 0.0, 1.0),
+            Self::ChromaKey { key, spill } => key.is_valid() && within(spill, 0.0, 1.0),
             _ => false,
         }
     }
@@ -119,6 +120,14 @@ impl VideoEffectKind {
                 key.range,
                 key.softness,
                 invert,
+            ],
+            Self::ChromaKey { key, spill } => vec![
+                key.hue,
+                key.saturation,
+                key.lightness,
+                key.range,
+                key.softness,
+                spill,
             ],
             _ => Vec::new(),
         }
@@ -182,6 +191,16 @@ impl VideoEffectKind {
                     softness: values[4],
                 },
                 invert: values[5],
+            },
+            Self::ChromaKey { .. } => Self::ChromaKey {
+                key: super::SecondaryKey {
+                    hue: values[0],
+                    saturation: values[1],
+                    lightness: values[2],
+                    range: values[3],
+                    softness: values[4],
+                },
+                spill: values[5],
             },
             _ => return None,
         })
