@@ -579,7 +579,8 @@ impl BasicMp4Exporter {
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
-        let title_layers = TitleLayerFiles::render(&plan, request, guard.path(), cancellation)?;
+        let title_layers =
+            TitleLayerFiles::render(&self.ffmpeg, &plan, request, guard.path(), cancellation)?;
         let mix_audio = MixAudioFile::render(
             (&self.ffmpeg, &self.ffprobe),
             project,
@@ -597,7 +598,7 @@ impl BasicMp4Exporter {
             &plan,
             request,
             guard.path(),
-            title_layers.paths(),
+            title_layers.layers(),
             mix_audio.as_ref().map(MixAudioFile::path),
             (format, encoder),
         )?;
@@ -676,13 +677,14 @@ impl BasicMp4Exporter {
         resolve_outgoing_holds(self, project, &mut plan)?;
         let temporary = temporary_output_path(output)?;
         let guard = TemporaryExport::new(temporary);
-        let title_layers = TitleLayerFiles::render(&plan, &request, guard.path(), None)?;
+        let title_layers =
+            TitleLayerFiles::render(&self.ffmpeg, &plan, &request, guard.path(), None)?;
         let mut arguments = build_arguments(
             project,
             &plan,
             &request,
             guard.path(),
-            title_layers.paths(),
+            title_layers.layers(),
             None,
             (ExportFormat::H264Mp4, VideoEncoder::H264(self.h264()?)),
         )?;
@@ -888,12 +890,20 @@ fn resolve_outgoing_holds(
     Ok(())
 }
 
+/// A drawn title or caption: a still picture, or for an animated title a
+/// clip whose first frame shows at `starts`.
+pub(super) struct TitleLayer {
+    path: PathBuf,
+    starts: Option<RationalTime>,
+}
+
 struct TitleLayerFiles {
-    paths: Vec<PathBuf>,
+    layers: Vec<TitleLayer>,
 }
 
 impl TitleLayerFiles {
     fn render(
+        ffmpeg: &Path,
         plan: &SequenceExportPlan,
         request: &SequenceMp4ExportRequest,
         temporary_output: &Path,
@@ -903,22 +913,48 @@ impl TitleLayerFiles {
             usize::try_from(request.width).map_err(|_| ExportError::InvalidVideoSettings)?;
         let height =
             usize::try_from(request.height).map_err(|_| ExportError::InvalidVideoSettings)?;
-        let mut paths = Vec::with_capacity(plan.titles.len() + plan.captions.len());
+        // Built up as it goes, so files already written are removed if a
+        // later one fails.
+        let mut files = Self {
+            layers: Vec::with_capacity(plan.titles.len() + plan.captions.len()),
+        };
         for (index, title) in plan.titles.iter().enumerate() {
             if cancellation.is_some_and(ExportCancellation::is_cancelled) {
                 return Err(ExportError::Cancelled);
             }
-            let path = temporary_output.with_extension(format!("title-{index}.pam"));
-            let mut frame = CpuFrame::transparent(width, height)
-                .map_err(|_| ExportError::InvalidVideoSettings)?;
             let style = plan
                 .title_styles
                 .get(&title.id)
                 .cloned()
                 .unwrap_or_default();
+            if style.animation.is_animated() {
+                let path = temporary_output.with_extension(format!("title-{index}.mkv"));
+                files.layers.push(TitleLayer {
+                    path: path.clone(),
+                    starts: None,
+                });
+                let starts = super::title_frames::render_animated_title(
+                    ffmpeg,
+                    (title, &style),
+                    (width, height),
+                    request.frame_rate,
+                    &path,
+                    cancellation,
+                )?;
+                if let Some(layer) = files.layers.last_mut() {
+                    layer.starts = Some(starts);
+                }
+                continue;
+            }
+            let path = temporary_output.with_extension(format!("title-{index}.pam"));
+            let mut frame = CpuFrame::transparent(width, height)
+                .map_err(|_| ExportError::InvalidVideoSettings)?;
             render_styled_titles(&mut frame, &[(title, style)], title.start)?;
+            files.layers.push(TitleLayer {
+                path: path.clone(),
+                starts: None,
+            });
             write_pam(&path, &frame)?;
-            paths.push(path);
         }
         for (index, (caption, style)) in plan.captions.iter().enumerate() {
             if cancellation.is_some_and(ExportCancellation::is_cancelled) {
@@ -928,21 +964,24 @@ impl TitleLayerFiles {
             let mut frame = CpuFrame::transparent(width, height)
                 .map_err(|_| ExportError::InvalidVideoSettings)?;
             render_styled_titles(&mut frame, &[(caption, style.clone())], caption.start)?;
+            files.layers.push(TitleLayer {
+                path: path.clone(),
+                starts: None,
+            });
             write_pam(&path, &frame)?;
-            paths.push(path);
         }
-        Ok(Self { paths })
+        Ok(files)
     }
 
-    fn paths(&self) -> &[PathBuf] {
-        &self.paths
+    fn layers(&self) -> &[TitleLayer] {
+        &self.layers
     }
 }
 
 impl Drop for TitleLayerFiles {
     fn drop(&mut self) {
-        for path in &self.paths {
-            let _ = std::fs::remove_file(path);
+        for layer in &self.layers {
+            let _ = std::fs::remove_file(&layer.path);
         }
     }
 }
@@ -972,7 +1011,7 @@ fn build_arguments(
     plan: &SequenceExportPlan,
     request: &SequenceMp4ExportRequest,
     output: &std::path::Path,
-    title_layers: &[PathBuf],
+    title_layers: &[TitleLayer],
     mix_audio: Option<&Path>,
     (format, encoder): (ExportFormat, VideoEncoder),
 ) -> Result<Vec<OsString>, ExportError> {
@@ -1046,18 +1085,19 @@ fn build_arguments(
         video_inputs.push(track_inputs);
     }
     let mut title_inputs = Vec::with_capacity(title_layers.len());
-    for path in title_layers {
-        arguments.extend([
-            OsString::from("-loop"),
-            OsString::from("1"),
-            OsString::from("-framerate"),
-            OsString::from(rate(request.frame_rate)),
-            OsString::from("-t"),
-            OsString::from(format_timestamp(plan.duration)?),
-            OsString::from("-i"),
-            path.as_os_str().to_owned(),
-        ]);
-        title_inputs.push(next_input);
+    for layer in title_layers {
+        if layer.starts.is_none() {
+            arguments.extend([
+                OsString::from("-loop"),
+                OsString::from("1"),
+                OsString::from("-framerate"),
+                OsString::from(rate(request.frame_rate)),
+                OsString::from("-t"),
+                OsString::from(format_timestamp(plan.duration)?),
+            ]);
+        }
+        arguments.extend([OsString::from("-i"), layer.path.as_os_str().to_owned()]);
+        title_inputs.push((next_input, layer.starts));
         next_input = next_input.saturating_add(1);
     }
     let mix_input = mix_audio.map(|path| {
@@ -1281,7 +1321,7 @@ fn build_filter(
     plan: &SequenceExportPlan,
     request: &SequenceMp4ExportRequest,
     video_inputs: &[Vec<Vec<usize>>],
-    title_inputs: &[usize],
+    title_inputs: &[(usize, Option<RationalTime>)],
 ) -> Result<String, ExportError> {
     let mut filter = String::new();
     let dimensions = format!("{}:{}", request.width, request.height);
@@ -1568,15 +1608,24 @@ fn build_filter(
                 .iter()
                 .map(|(caption, _)| (caption.start, caption.duration)),
         );
-    for (title_index, ((window_start, window_duration), input)) in
+    for (title_index, ((window_start, window_duration), &(input, starts))) in
         windows.zip(title_inputs).enumerate()
     {
         let next = format!("title_comp{title_index}");
         let start = format_timestamp(window_start)?;
         let end = format_timestamp(window_start.checked_add(window_duration)?)?;
+        // A still picture loops for the whole export; an animated title's
+        // clip is moved to its first frame and gone after its last.
+        let (timing, ending) = match starts {
+            Some(first) => (
+                format!(",setpts=PTS-STARTPTS+{}/TB", format_timestamp(first)?),
+                "eof_action=pass",
+            ),
+            None => (String::new(), "shortest=1"),
+        };
         let _ = write!(
             filter,
-            "[{input}:v:0]format=rgba[title{title_index}];[{composed}][title{title_index}]overlay=shortest=1:format=auto:enable='gte(t\\,{start})*lt(t\\,{end})'[{next}];"
+            "[{input}:v:0]format=rgba{timing}[title{title_index}];[{composed}][title{title_index}]overlay={ending}:format=auto:enable='gte(t\\,{start})*lt(t\\,{end})'[{next}];"
         );
         composed = next;
     }

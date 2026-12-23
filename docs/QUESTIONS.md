@@ -2647,6 +2647,49 @@ Resolved 2026-12-15:
   older projects open with no shapes. Scripts set them with `setTitleStyle`'s
   `shapes`.
 
+## Animated titles and credit rolls
+
+Resolved 2026-12-23 (issue #504); the user approved the proposal as made.
+Shapes already existed ("Shapes in titles"), so this adds what was missing:
+
+- **A move in and a move out.** Each title may have an In and an Out: Fade,
+  Slide (from or to the left, right, top or bottom, one frame's width or
+  height), Scale (grow from or shrink to nothing about the text's centre)
+  or Typewriter (by letter or by word; letters keep their places, and
+  shapes and backgrounds stay). Each has an exact length (up to 60 seconds)
+  and an ease: Linear, Ease In, Ease Out or Ease In and Out. When the two
+  together outlast the title, both shorten in proportion, so trimming a
+  title never makes it invalid.
+- **Rolls and crawls.** A title's Motion is Still, Roll (the text starts
+  just below the frame and ends just above it, as credits do) or Crawl
+  (from just past the right edge to just past the left). The whole title
+  is the journey, so its length sets the speed. Lines out of frame are not
+  drawn, which keeps long credit rolls quick.
+- **Lines and opacity.** A shape may be a Line, drawn across its box's
+  width with its stroke's colour and width, and every shape has an Opacity
+  that fades its fill and stroke together.
+- **Part of the title's style.** The animation is kept with the title's
+  text style and shapes, so Apply Title saves it, Duplicate and graphics
+  templates carry it, and undo takes it back with the rest. Project files
+  (schema 58) keep one row per animated title and rebuild the shape table
+  for lines and opacity; older projects open with still titles and opaque
+  shapes.
+- **One renderer, every frame.** The title renderer evaluates the
+  animation at the frame's time. The Program monitor already draws titles
+  at each frame's time, so it animates as it plays. Export draws a still
+  title once, as before, but draws an animated title at every export frame
+  in its window, keeps those frames as a lossless clip with transparency
+  (FFV1) and overlays it from the title's first frame. Frames that look the
+  same as the one before are drawn once. A real export of a fading and
+  sliding title over a half-opaque line, with a credit roll beneath it,
+  matches the renderer on every one of its 60 frames (worst mean difference
+  0.17 of 255).
+- **Scriptable.** `setTitleAnimation` changes only the animation;
+  `setTitleStyle` takes an `animation` with the rest of the style. All
+  three SDKs check the moves before sending them.
+- **Later, as its own step.** Free keyframes on titles (position, scale,
+  rotation and opacity over time), as clips have.
+
 ## Masks that limit an effect
 
 Resolved 2026-12-15:
@@ -3471,4 +3514,4 @@ Resolved 2026-12-23 (#505, part 2 of 4; see also "Compositing (#505)"):
   feather field below the shape bar sets their feather in one undo step;
   on a keyframed path it sets keyframes at the playhead, as moving a point
   does.
-- **Storage.** Schema v58; masks saved before open with no point feather.
+- **Storage.** Schema v59; masks saved before open with no point feather.

@@ -33,6 +33,7 @@ mod transcription;
 pub use mix_export::{render_sequence_audio, render_sequence_speech_wav};
 pub use transcription::SequenceTranscriber;
 mod sequence_export;
+mod title_frames;
 
 pub use blend_export::SequenceBlendWindow;
 pub use captions::{

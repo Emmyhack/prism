@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, setTrackAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addCaptionTrack, selectCaptionTrack, renameCaptionTrack, deleteCaptionTrack, showCaptionTrackWith, setCaptionTrackLanguage, CAPTION_STYLE_PRESETS, captionStyleValue, setCaptionStyle, setCaptionTrackStyle, replaceTrackCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setTransitionStyle, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, bezierEase } from "../src/index.js";
+import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, setTrackAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addCaptionTrack, selectCaptionTrack, renameCaptionTrack, deleteCaptionTrack, showCaptionTrackWith, setCaptionTrackLanguage, CAPTION_STYLE_PRESETS, captionStyleValue, setCaptionStyle, setCaptionTrackStyle, replaceTrackCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setTransitionStyle, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, setTitleAnimation, bezierEase } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -116,7 +116,7 @@ test("emits validated title shapes", () => {
   const bar = { kind: "rectangle", center: [0.5, 0.8], size: [0.6, 0.1], fill: { red: 1, green: 1, blue: 1, alpha: 1 } };
   const ring = { kind: "ellipse", center: [0.2, 0.2], size: [0.1, 0.1], rotation: 15, stroke: { color: { red: 1, green: 0, blue: 0, alpha: 1 }, width: 3 } };
   const styled = setTitleStyle({ sequenceId: "s", titleId: "x", style: { shapes: [bar, ring] } });
-  assert.deepEqual(styled.style.shapes[0], { kind: "rectangle", center: [0.5, 0.8], size: [0.6, 0.1], rotation: 0, cornerRadius: 0, fill: bar.fill });
+  assert.deepEqual(styled.style.shapes[0], { kind: "rectangle", center: [0.5, 0.8], size: [0.6, 0.1], rotation: 0, cornerRadius: 0, opacity: 1, fill: bar.fill });
   assert.equal(styled.style.shapes[1].stroke.width, 3);
   assert.equal(setTitleStyle({ sequenceId: "s", titleId: "x", style: {} }).style.shapes, undefined);
   const style = (shape) => ({ sequenceId: "s", titleId: "x", style: { shapes: [shape] } });
@@ -125,6 +125,34 @@ test("emits validated title shapes", () => {
   assert.throws(() => setTitleStyle(style({ ...bar, cornerRadius: 0.8 })), /cornerRadius/);
   assert.throws(() => setTitleStyle(style({ ...bar, fill: null })), /fill/);
   assert.throws(() => setTitleStyle({ sequenceId: "s", titleId: "x", style: { shapes: Array(9).fill(bar) } }), /at most 8/);
+  const rule = { kind: "line", center: [0.5, 0.9], size: [0.5, 0.01], stroke: ring.stroke, opacity: 0.5 };
+  assert.equal(setTitleStyle(style(rule)).style.shapes[0].opacity, 0.5);
+  assert.throws(() => setTitleStyle(style({ ...rule, stroke: null, fill: bar.fill })), /line needs a stroke/);
+  assert.throws(() => setTitleStyle(style({ ...bar, opacity: 2 })), /opacity/);
+});
+
+test("emits validated title animations", () => {
+  const half = new RationalTime(1, 2);
+  const operation = setTitleAnimation({
+    sequenceId: "s", titleId: "x",
+    animation: { entrance: { kind: "slide", edge: "left", duration: half, ease: "easeOut" }, exit: { kind: "typewriter", unit: "word", duration: half }, motion: "roll" },
+  });
+  assert.deepEqual(operation, {
+    type: "setTitleAnimation", sequenceId: "s", titleId: "x",
+    animation: {
+      motion: "roll",
+      entrance: { kind: "slide", edge: "left", duration: { value: 1, timescale: 2 }, ease: "easeOut" },
+      exit: { kind: "typewriter", unit: "word", duration: { value: 1, timescale: 2 }, ease: "linear" },
+    },
+  });
+  assert.deepEqual(setTitleAnimation({ sequenceId: "s", titleId: "x" }).animation, { motion: "still" });
+  const styled = setTitleStyle({ sequenceId: "s", titleId: "x", style: { animation: { motion: "crawl" } } });
+  assert.equal(styled.style.animation.motion, "crawl");
+  const animate = (animation) => setTitleAnimation({ sequenceId: "s", titleId: "x", animation });
+  assert.throws(() => animate({ entrance: { kind: "slide", duration: half } }), /edge/);
+  assert.throws(() => animate({ entrance: { kind: "fade", unit: "word", duration: half } }), /unit/);
+  assert.throws(() => animate({ exit: { kind: "fade", duration: new RationalTime(61, 1) } }), /60 seconds/);
+  assert.throws(() => animate({ motion: "spin" }), /motion/);
 });
 
 test("emits duplicate clip operation", () => {

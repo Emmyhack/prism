@@ -12,6 +12,7 @@ mod mask_refine;
 mod path_mask;
 mod stylize;
 mod title;
+mod title_motion;
 mod title_shadow;
 mod title_shapes;
 mod video_transitions;

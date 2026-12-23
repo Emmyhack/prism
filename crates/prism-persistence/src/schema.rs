@@ -156,6 +156,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
     connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
     connection.execute_batch(super::transition_settings::TABLE)?;
+    connection.execute_batch(super::title_animations::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
     Ok(())
 }
@@ -593,6 +594,14 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     }
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == 57 {
+        // Animated titles and line shapes: titles may move, shapes may be
+        // lines and have an opacity (fully opaque in older projects).
+        super::title_shapes::add_lines_and_opacity(connection)?;
+        connection.execute_batch(super::title_animations::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 58;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 58 {
         // Path mask points have a feather of their own: none in older
         // projects.
         let has_effects: bool = connection.query_row(
@@ -603,7 +612,7 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         if has_effects {
             super::effects::add_point_feathers(connection)?;
         }
-        connection.execute_batch("PRAGMA user_version = 58;")?;
+        connection.execute_batch("PRAGMA user_version = 59;")?;
     }
     Ok(())
 }

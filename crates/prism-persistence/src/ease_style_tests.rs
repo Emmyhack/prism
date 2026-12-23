@@ -1,6 +1,8 @@
 //! Custom keyframe eases (schema v39) and title styles (v40) survive a save
 //! and load, and a v38 project opens with built-in eases and plain titles.
 //! Shapes in titles (v46) round trip too, and a v45 project has none.
+//! Title animation, line shapes and shape opacity (v58) round trip, and a
+//! v57 project opens with still titles and opaque shapes.
 
 use prism_commands::{Command, CommandEngine};
 use prism_core::{ClipId, MediaAssetId, SequenceId, TitleId, TrackId};
@@ -58,6 +60,7 @@ fn style() -> TitleStyle {
             softness: 3.0,
         }),
         shapes: Vec::new(),
+        animation: prism_project::TitleAnimation::NONE,
     }
 }
 
@@ -203,6 +206,7 @@ fn title_shapes_round_trip_in_order_and_v45_projects_have_none() -> TestResult {
             },
             width: 6.0,
         }),
+        opacity: 1.0,
     };
     let rounded = TitleShape {
         corner_radius: 0.25,
@@ -249,5 +253,125 @@ fn title_shapes_round_trip_in_order_and_v45_projects_have_none() -> TestResult {
     assert_eq!(migrated.title_style(plain), TitleStyle::DEFAULT);
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
+    Ok(())
+}
+
+/// Turns a saved project back into v57: shapes without lines or opacity,
+/// and no animations.
+const TO_V57: &str = "PRAGMA foreign_keys = OFF;
+         DELETE FROM title_shape WHERE kind = 'line';
+         CREATE TABLE title_shape_v57 (
+             title_id TEXT NOT NULL REFERENCES title(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL CHECK(position >= 0),
+             kind TEXT NOT NULL CHECK(kind IN ('rectangle', 'ellipse')),
+             center_x REAL NOT NULL, center_y REAL NOT NULL,
+             width REAL NOT NULL, height REAL NOT NULL,
+             rotation REAL NOT NULL,
+             corner_radius REAL NOT NULL,
+             fill_red REAL, fill_green REAL, fill_blue REAL, fill_alpha REAL,
+             stroke_red REAL, stroke_green REAL, stroke_blue REAL, stroke_alpha REAL,
+             stroke_width REAL,
+             PRIMARY KEY(title_id, position)
+         );
+         INSERT INTO title_shape_v57 SELECT title_id, position, kind, center_x, center_y, width,
+             height, rotation, corner_radius, fill_red, fill_green, fill_blue, fill_alpha,
+             stroke_red, stroke_green, stroke_blue, stroke_alpha, stroke_width FROM title_shape;
+         DROP TABLE title_shape;
+         ALTER TABLE title_shape_v57 RENAME TO title_shape;
+         DROP TABLE title_animation;
+         PRAGMA foreign_keys = ON;
+         PRAGMA user_version = 57;";
+
+#[test]
+fn title_animations_lines_and_opacity_round_trip_and_v57_projects_open_still() -> TestResult {
+    use prism_project::{
+        TitleAnimation, TitleEase, TitleEdge, TitleMotion, TitleMove, TitleMoveKind,
+        TitleRevealUnit,
+    };
+    let (mut project, _, [styled, plain], _) = project()?;
+    let sequence_id = project
+        .sequences
+        .keys()
+        .next()
+        .copied()
+        .ok_or("no sequence")?;
+    let line = TitleShape {
+        kind: TitleShapeKind::Line,
+        fill: None,
+        stroke: Some(TitleStroke {
+            color: RgbaColor {
+                red: 1.0,
+                green: 1.0,
+                blue: 1.0,
+                alpha: 1.0,
+            },
+            width: 4.0,
+        }),
+        opacity: 0.5,
+        ..TitleShape::BAR
+    };
+    let animation = TitleAnimation {
+        entrance: Some(TitleMove {
+            kind: TitleMoveKind::Slide(TitleEdge::Bottom),
+            duration: RationalTime::new(3, 4)?,
+            ease: TitleEase::EaseOut,
+        }),
+        exit: Some(TitleMove {
+            kind: TitleMoveKind::Typewriter(TitleRevealUnit::Word),
+            duration: RationalTime::new(1_001, 1_000)?,
+            ease: TitleEase::Linear,
+        }),
+        motion: TitleMotion::Crawl,
+    };
+    let mut moving = style();
+    moving.shapes = vec![TitleShape::BAR, line];
+    moving.animation = animation;
+    let rolling = TitleAnimation {
+        motion: TitleMotion::Roll,
+        ..TitleAnimation::NONE
+    };
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Animate",
+        vec![
+            Command::SetTitleStyle {
+                sequence_id,
+                title_id: styled,
+                style: moving.clone(),
+            },
+            // Animating a plain title gives it a style of its own.
+            Command::SetTitleAnimation {
+                sequence_id,
+                title_id: plain,
+                animation: rolling,
+            },
+        ],
+    )?;
+    let mut connection = Connection::open_in_memory()?;
+    crate::save_to_connection(&mut connection, &project)?;
+    let restored = crate::load_from_connection(&connection)?;
+    assert_eq!(restored.title_style(styled), moving);
+    assert_eq!(restored.title_style(plain).animation, rolling);
+    crate::save_to_connection(&mut connection, &restored)?;
+    assert_eq!(
+        crate::load_from_connection(&connection)?.title_style(styled),
+        moving
+    );
+
+    // A v57 project: shapes without lines or opacity, and no animations.
+    connection.execute_batch(TO_V57)?;
+    let migrated = crate::load_from_connection(&connection)?;
+    let mut still = style();
+    still.shapes = vec![TitleShape::BAR];
+    assert_eq!(migrated.title_style(styled), still);
+    assert_eq!(migrated.title_style(plain), TitleStyle::DEFAULT);
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
+    // The rebuilt table takes lines again.
+    crate::save_to_connection(&mut connection, &restored)?;
+    assert_eq!(
+        crate::load_from_connection(&connection)?.title_style(styled),
+        moving
+    );
     Ok(())
 }

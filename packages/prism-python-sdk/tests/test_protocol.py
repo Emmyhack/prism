@@ -1,7 +1,7 @@
 import unittest
 
 from prism import (
-    RgbaColor, SetTitleStyle, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
+    RgbaColor, SetTitleAnimation, SetTitleStyle, TitleAnimation, TitleMove, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
     AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
@@ -185,7 +185,7 @@ class ProtocolTests(unittest.TestCase):
                           stroke=TitleStroke(RgbaColor(1, 0, 0, 1), 3))
         style = SetTitleStyle("s", "x", TitleStyle(shapes=(bar, ring))).as_dict()["style"]
         self.assertEqual(style["shapes"][0], {"kind": "rectangle", "center": [0.5, 0.8], "size": [0.6, 0.1],
-                                              "rotation": 0.0, "cornerRadius": 0.0,
+                                              "rotation": 0.0, "cornerRadius": 0.0, "opacity": 1.0,
                                               "fill": RgbaColor(1, 1, 1, 1).as_dict()})
         self.assertEqual(style["shapes"][1]["stroke"]["width"], 3)
         self.assertNotIn("shapes", SetTitleStyle("s", "x").as_dict()["style"])
@@ -198,6 +198,33 @@ class ProtocolTests(unittest.TestCase):
                 SetTitleStyle("s", "x", TitleStyle(shapes=(broken,))).as_dict()
         with self.assertRaises(ValueError):
             SetTitleStyle("s", "x", TitleStyle(shapes=(bar,) * 9)).as_dict()
+        rule = TitleShape("line", (0.5, 0.9), (0.5, 0.01), stroke=TitleStroke(RgbaColor(1, 1, 1, 1), 4), opacity=0.5)
+        self.assertEqual(SetTitleStyle("s", "x", TitleStyle(shapes=(rule,))).as_dict()["style"]["shapes"][0]["opacity"], 0.5)
+        for broken in (TitleShape("line", (0.5, 0.9), (0.5, 0.01), fill=RgbaColor(1, 1, 1, 1)),
+                       TitleShape("rectangle", (0.5, 0.5), (0.1, 0.1), fill=RgbaColor(1, 1, 1, 1), opacity=2)):
+            with self.assertRaises(ValueError):
+                SetTitleStyle("s", "x", TitleStyle(shapes=(broken,))).as_dict()
+
+    def test_emits_validated_title_animations(self) -> None:
+        half = RationalTime(1, 2)
+        animation = TitleAnimation(TitleMove("slide", half, edge="left", ease="easeOut"),
+                                   TitleMove("typewriter", half, unit="word"), "roll")
+        self.assertEqual(SetTitleAnimation("s", "x", animation).as_dict(), {
+            "type": "setTitleAnimation", "sequenceId": "s", "titleId": "x",
+            "animation": {"motion": "roll",
+                          "entrance": {"kind": "slide", "edge": "left", "duration": {"value": 1, "timescale": 2},
+                                       "ease": "easeOut"},
+                          "exit": {"kind": "typewriter", "unit": "word", "duration": {"value": 1, "timescale": 2},
+                                   "ease": "linear"}}})
+        self.assertEqual(SetTitleAnimation("s", "x").as_dict()["animation"], {"motion": "still"})
+        style = SetTitleStyle("s", "x", TitleStyle(animation=TitleAnimation(motion="crawl"))).as_dict()["style"]
+        self.assertEqual(style["animation"]["motion"], "crawl")
+        for broken in (TitleAnimation(TitleMove("slide", half)),
+                       TitleAnimation(TitleMove("fade", half, unit="word")),
+                       TitleAnimation(exit=TitleMove("fade", RationalTime(61, 1))),
+                       TitleAnimation(motion="spin")):
+            with self.assertRaises(ValueError):
+                SetTitleAnimation("s", "x", broken).as_dict()
 
     def test_emits_validated_keyframe_operations(self) -> None:
         time = RationalTime(1, 2)
