@@ -1180,6 +1180,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
 }
 
 mod active_sequence;
+mod adjustment_ui;
 mod audio_effects_ui;
 mod blend_ui;
 mod caption_lane_ui;

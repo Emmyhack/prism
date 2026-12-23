@@ -74,6 +74,12 @@ pub enum Command {
         /// Sequence to nest.
         sequence_id: SequenceId,
     },
+    /// Adds an adjustment layer asset: media with no picture whose clips
+    /// apply their effects and opacity to the video tracks beneath them.
+    AddAdjustmentLayer {
+        /// The new asset's ID.
+        id: MediaAssetId,
+    },
     /// Removes a sequence with its tracks, clips, markers, titles and
     /// captions, locked tracks included.
     DeleteSequence {
@@ -944,6 +950,7 @@ impl CommandEngine {
             Command::NestSequence { id, sequence_id } => {
                 nesting::nest_sequence(project, id, sequence_id)
             }
+            Command::AddAdjustmentLayer { id } => nesting::add_adjustment_layer(project, id),
             Command::DeleteSequence { sequence_id } => {
                 sequences::delete_sequence(project, sequence_id)
             }
@@ -1545,6 +1552,8 @@ use operations::{
     update_title,
 };
 
+#[cfg(test)]
+mod adjustment_tests;
 #[cfg(test)]
 mod audio_effect_tests;
 #[cfg(test)]

@@ -19,6 +19,7 @@ mod stabilise;
 mod transcript;
 mod transition_settings;
 pub use media_log::MediaLog;
+mod adjustment;
 pub use stabilise::{
     ClipStabilisation, MAX_ANALYSED_FRAMES, StabilisationAnalysis, StabiliseSettings,
 };
@@ -36,6 +37,7 @@ mod title_shapes;
 mod title_style;
 mod titles;
 
+pub use adjustment::{ADJUSTMENT_LAYER_SCHEME, adjustment_layer_path};
 pub use audio::{
     AudioSubmix, ClipFades, Ducking, MAX_AUDIO_GAIN, MAX_TRACK_AUDIO_EFFECTS, ProjectAudio,
     TrackAudio, TrackAutomationMode, TrackGainKeyframe, is_valid_gain,
@@ -596,6 +598,7 @@ impl Project {
         self.validate_clip_holds()?;
         self.validate_time_remaps()?;
         self.validate_nests()?;
+        self.validate_adjustment_layers()?;
         self.validate_clip_blend_modes()?;
         self.validate_transition_settings()?;
         self.validate_title_styles()?;
@@ -1481,6 +1484,12 @@ pub enum ProjectValidationError {
     /// A nested sequence is missing, malformed or contains itself.
     #[error("invalid nested sequence: {reason}")]
     InvalidNest {
+        /// Which rule failed.
+        reason: &'static str,
+    },
+    /// An adjustment layer is malformed or sits on an audio track.
+    #[error("invalid adjustment layer: {reason}")]
+    InvalidAdjustmentLayer {
         /// Which rule failed.
         reason: &'static str,
     },

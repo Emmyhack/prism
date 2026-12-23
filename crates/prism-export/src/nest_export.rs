@@ -16,7 +16,25 @@ const NEST_VIDEO_KBPS: u32 = 60_000;
 /// Audio bitrate of a nested sequence's intermediate render.
 const NEST_AUDIO_KBPS: u32 = 320;
 
-/// Refuses a sequence with a clip that nests another sequence.
+/// Refuses a sequence with an adjustment layer, for paths that render one
+/// track alone: an adjustment layer needs the tracks beneath it.
+pub(crate) fn refuse_adjustments(
+    project: &Project,
+    sequence: &Sequence,
+) -> Result<(), ExportError> {
+    match sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|clip| project.is_adjustment_media(clip.media_id))
+    {
+        Some(clip) => Err(ExportError::AdjustmentLayerNotExported(clip.id)),
+        None => Ok(()),
+    }
+}
+
+/// Refuses a sequence with a clip that nests another sequence whose render
+/// has not replaced it.
 pub(crate) fn refuse_nests(project: &Project, sequence: &Sequence) -> Result<(), ExportError> {
     match sequence
         .tracks

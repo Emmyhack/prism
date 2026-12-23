@@ -17,6 +17,10 @@ pub(super) fn streams(
     project: &Project,
     media_id: MediaAssetId,
 ) -> Option<(bool, bool, Option<RationalTime>)> {
+    // An adjustment layer is a picture of any length and no sound.
+    if project.is_adjustment_media(media_id) {
+        return Some((true, false, None));
+    }
     let inner = project.media.get(&media_id)?.nested_sequence()?;
     let sequence = project.sequences.get(&inner)?;
     let audio = sequence
@@ -26,10 +30,20 @@ pub(super) fn streams(
     Some((true, audio, sequence.duration().ok()))
 }
 
-/// Names nests in the Project panel after their sequence, and shows them as
-/// online: they have no file of their own.
+/// Names nests in the Project panel after their sequence, and adjustment
+/// layers as such, and shows them as online: they have no file of their own.
 pub(super) fn dress_cards(project: &Project, cards: &mut [MediaCard]) {
     for card in cards {
+        if card
+            .asset_id
+            .is_some_and(|id| project.is_adjustment_media(id))
+        {
+            card.name = ADJUSTMENT_LAYER.into();
+            card.offline = false;
+            card.file_size = ADJUSTMENT_LAYER.into();
+            card.status = "Applies its effects to the tracks beneath".into();
+            continue;
+        }
         let Some(inner) = card
             .asset_id
             .and_then(|id| project.media.get(&id))
@@ -53,11 +67,18 @@ pub(super) fn dress_cards(project: &Project, cards: &mut [MediaCard]) {
 pub(super) const PROGRAM_STATUS: &str =
     "Nested sequence: shown in export; Open Nested Sequence to view it here";
 
-/// The name of the sequence `asset` nests, for clip labels.
+/// What adjustment layers are called in the Project panel and on clips.
+pub(super) const ADJUSTMENT_LAYER: &str = "Adjustment Layer";
+
+/// The name of the sequence `asset` nests, or "Adjustment Layer" for an
+/// adjustment layer, for clip labels.
 pub(super) fn sequence_name<'a>(
     project: &'a Project,
     asset: &prism_project::MediaAsset,
 ) -> Option<&'a str> {
+    if asset.is_adjustment_layer() {
+        return Some(ADJUSTMENT_LAYER);
+    }
     let inner = asset.nested_sequence()?;
     project
         .sequences
@@ -68,6 +89,11 @@ pub(super) fn sequence_name<'a>(
 /// Whether `path` names a nested sequence rather than a file.
 pub(super) fn is_nest_path(path: &str) -> bool {
     path.starts_with(prism_project::NESTED_SEQUENCE_SCHEME)
+}
+
+/// Whether `path` names an adjustment layer rather than a file.
+pub(super) fn is_adjustment_path(path: &str) -> bool {
+    path.starts_with(prism_project::ADJUSTMENT_LAYER_SCHEME)
 }
 
 impl NativeExportRuntime {

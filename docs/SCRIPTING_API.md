@@ -509,6 +509,19 @@ showing past the end of its nested sequence is refused); single-track and
 still-frame export refuse them. SDKs: `nestSequence` (JavaScript, TypeScript) and `NestSequence`
 (Python).
 
+`addAdjustmentLayer` (`id` for a new media asset) adds an adjustment layer
+(`docs/QUESTIONS.md`, "Adjustment layers"): media with no picture whose
+clips, placed on video tracks with `insertClip` and the other clip
+operations like any media and of any length, apply their effects and opacity
+(keyframes included) to every video track beneath them during their span.
+The asset's `sourcePath` is `prism-adjustment:<id>` and snapshots report
+`adjustmentLayer: true`. Importing that path, relinking or proxying the
+asset, placing it on an audio track, or a transition touching one of its
+clips at export is refused. Sequence export and still-frame export render
+adjustment layers; single-track export refuses them. SDKs:
+`addAdjustmentLayer` (JavaScript, TypeScript) and `AddAdjustmentLayer`
+(Python).
+
 Sequence output geometry is exposed through `setSequenceCanvas`. Width and
 height are positive integer pixels, persist with the project, and define the
 coordinate space used by transforms, titles, preview, and export. Existing and

@@ -2,7 +2,10 @@
 
 use super::{CommandError, Event};
 use prism_core::{MediaAssetId, SequenceId};
-use prism_project::{MediaAsset, NESTED_SEQUENCE_SCHEME, Project, nested_sequence_path};
+use prism_project::{
+    ADJUSTMENT_LAYER_SCHEME, MediaAsset, NESTED_SEQUENCE_SCHEME, Project, adjustment_layer_path,
+    nested_sequence_path,
+};
 
 /// Adds the media asset that lets clips show `sequence_id` inside other
 /// sequences. Each sequence has at most one.
@@ -32,22 +35,55 @@ pub(super) fn nest_sequence(
     Ok(Event::SequenceNested { id, sequence_id })
 }
 
-/// Refuses a media path in the nested-sequence form: nests are made with
-/// `NestSequence`, never imported or relinked.
+/// Refuses a media path in the nested-sequence or adjustment-layer form:
+/// those are made with `NestSequence` and `AddAdjustmentLayer`, never
+/// imported or relinked.
 pub(super) fn refuse_nest_path(path: &str) -> Result<(), CommandError> {
     if path.starts_with(NESTED_SEQUENCE_SCHEME) {
         return Err(CommandError::InvalidNest(
             "nested sequences are made with NestSequence, not imported",
         ));
     }
+    if path.starts_with(ADJUSTMENT_LAYER_SCHEME) {
+        return Err(CommandError::InvalidAdjustmentLayer(
+            "adjustment layers are made with AddAdjustmentLayer, not imported",
+        ));
+    }
     Ok(())
 }
 
-/// Refuses to relink or proxy a nested sequence.
+/// Adds an adjustment layer asset (`docs/QUESTIONS.md`, "Adjustment
+/// layers"): media with no picture whose clips apply their effects to the
+/// tracks beneath.
+pub(super) fn add_adjustment_layer(
+    project: &mut Project,
+    id: MediaAssetId,
+) -> Result<Event, CommandError> {
+    if project.media.contains_key(&id) {
+        return Err(CommandError::DuplicateId);
+    }
+    project.media.insert(
+        id,
+        MediaAsset {
+            id,
+            source_path: adjustment_layer_path(id),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    Ok(Event::AdjustmentLayerAdded { id })
+}
+
+/// Refuses to relink or proxy a nested sequence or an adjustment layer.
 pub(super) fn refuse_nest_media(
     project: &Project,
     media_id: MediaAssetId,
 ) -> Result<(), CommandError> {
+    if project.is_adjustment_media(media_id) {
+        return Err(CommandError::InvalidAdjustmentLayer(
+            "an adjustment layer has no file to relink or proxy",
+        ));
+    }
     if project
         .media
         .get(&media_id)

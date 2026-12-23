@@ -727,6 +727,9 @@ impl NativeExportRuntime {
             .media
             .get(&clip.media_id)
             .ok_or("The clip's media is missing")?;
+        if asset.is_adjustment_layer() {
+            return Err("An adjustment layer has no picture of its own to track".to_owned());
+        }
         let path = self.program_media_path(project, asset);
         if super::nest_ui::is_nest_path(&path.to_string_lossy()) {
             return Err(

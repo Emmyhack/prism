@@ -456,7 +456,10 @@ impl NativeExportRuntime {
                 continue;
             }
             side.requested = Some(wanted);
-            if super::nest_ui::is_nest_path(&path.to_string_lossy()) {
+            let path_text = path.to_string_lossy();
+            if super::nest_ui::is_nest_path(&path_text)
+                || super::nest_ui::is_adjustment_path(&path_text)
+            {
                 side.image = None;
                 continue;
             }
