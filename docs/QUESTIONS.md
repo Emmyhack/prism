@@ -3584,6 +3584,24 @@ the compositing plan):
   correction treats non-uniform Motion scale as uniform when it turns the
   picture.
 
+## Per-point mask feather
+
+Resolved 2026-12-23 (#505, part 2 of 4; see also "Compositing (#505)"):
+
+- **Model.** Each Path Mask point has a feather of its own, 0 to 0.5
+  picture, added to the mask's Feather at that point. Between two points
+  it blends linearly along the edge, so one stretch can be soft while the
+  rest stays sharp. It applies to whichever shape the point belongs to.
+- **Keyframes.** Point feathers come after every point's six numbers in
+  the effect's settings (point `i` of `n` is setting `3 + 6n + i`), so
+  settings keyframed before they existed keep their meaning. They
+  keyframe like any setting.
+- **Studio.** With points selected on the paused Program monitor, a
+  feather field below the shape bar sets their feather in one undo step;
+  on a keyframed path it sets keyframes at the playhead, as moving a point
+  does.
+- **Storage.** Schema v60; masks saved before open with no point feather.
+
 ## Timeline interchange (#506)
 
 Resolved 2026-12-23. A new crate, `prism-interchange`, in pure Rust: no

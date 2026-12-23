@@ -385,6 +385,9 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("pathMask", { points: triangle.slice(0, 2) }), TypeError);
   assert.throws(() => videoEffect("pathMask", { points: [...triangle.slice(0, 2), { x: 3, y: 0 }] }), RangeError);
   assert.throws(() => videoEffect("pathMask", { points: triangle, feather: 0.6 }), RangeError);
+  const soft = [{ ...triangle[0], feather: 0.2 }, ...triangle.slice(1)];
+  assert.equal(videoEffect("pathMask", { points: soft }).points[0].feather, 0.2);
+  assert.throws(() => videoEffect("pathMask", { points: [{ ...triangle[0], feather: 0.6 }, ...triangle.slice(1)] }), RangeError);
   const holed = [...triangle, { x: 0.4, y: 0.3 }, { x: 0.6, y: 0.3 }, { x: 0.5, y: 0.5 }];
   const shapes = [{ points: 3, mode: "add" }, { points: 3, mode: "subtract" }];
   assert.deepEqual(videoEffect("pathMask", { points: holed, shapes }), { type: "pathMask", enabled: true, points: holed, shapes });

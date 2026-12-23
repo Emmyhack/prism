@@ -61,8 +61,9 @@ pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
 pub use nesting::{NESTED_SEQUENCE_SCHEME, nested_sequence_path};
 pub use path_mask::{
     DEFAULT_MASK_POINTS, DEFAULT_PATH_POINTS, MASK_POINT_VALUES, MAX_MASK_POINTS, MAX_MASK_SHAPES,
-    MIN_MASK_POINTS, MaskPoint, MaskPoints, MaskShapes, PATH_MASK_SETTINGS, ShapeMode,
-    flatten_path, mask_points,
+    MAX_POINT_FEATHER, MIN_MASK_POINTS, MaskPoint, MaskPoints, MaskShapes, PATH_MASK_SETTINGS,
+    ShapeMode, flatten_feathered_path, flatten_path, mask_points, path_mask_values,
+    points_from_values,
 };
 pub use prism_effects::{BezierEase, KeyframeInterpolation};
 pub use sequences::DuplicateSequenceError;

@@ -160,6 +160,7 @@ impl Studio {
             probe.program_path_selected = 0;
             probe.program_shape_modes.clear();
             probe.program_shape_remove = None;
+            probe.program_point_feather = None;
         }
         let overlay = picture.and_then(|_| self.runtime.program_path_mask(&self.ui));
         let (Some(picture), Some(overlay)) = (picture, overlay) else {
@@ -220,6 +221,7 @@ impl Studio {
         // Under the points, so a point the bar covers can still be reached.
         if drag.is_none() {
             self.shape_bar(ui, &overlay, picture);
+            self.point_feather_bar(ui, &overlay, picture);
         }
         self.path_handles(ui, &overlay, picture, &points, drag.as_ref());
         self.path_points(ui, &overlay, picture, &points, drag.as_ref());
@@ -531,6 +533,12 @@ impl Studio {
         {
             self.ui.set_feedback(error.into());
         }
+    }
+
+    /// Stores `points`, whose feathers changed, for the path `overlay`
+    /// shows.
+    pub(super) fn save_point_feather(&self, overlay: &PathOverlay, points: &[MaskPoint]) {
+        self.save_path(overlay, points, "Set point feather");
     }
 
     fn save_path(&self, overlay: &PathOverlay, points: &[MaskPoint], label: &str) {
