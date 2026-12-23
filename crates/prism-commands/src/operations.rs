@@ -99,7 +99,35 @@ pub(super) fn relink_media(
         .get_mut(&media_id)
         .ok_or(CommandError::MediaNotFound)?;
     asset.source_path = source_path;
+    // A different file has a different camera path.
+    project.set_stabilisation_analysis(media_id, None);
     Ok(Event::MediaRelinked { id: media_id })
+}
+
+pub(super) fn set_stabilisation_analysis(
+    project: &mut Project,
+    media_id: MediaAssetId,
+    analysis: Option<prism_project::StabilisationAnalysis>,
+) -> Result<Event, CommandError> {
+    let asset = project
+        .media
+        .get(&media_id)
+        .ok_or(CommandError::MediaNotFound)?;
+    if asset.is_nested_sequence() {
+        return Err(CommandError::InvalidStabilisation(
+            "A nested sequence has no source to analyse",
+        ));
+    }
+    if analysis
+        .as_ref()
+        .is_some_and(|analysis| !analysis.is_valid())
+    {
+        return Err(CommandError::InvalidStabilisation(
+            "The analysis is empty or holds numbers that are not finite",
+        ));
+    }
+    project.set_stabilisation_analysis(media_id, analysis);
+    Ok(Event::StabilisationAnalysed { id: media_id })
 }
 
 pub(super) fn create_sequence(

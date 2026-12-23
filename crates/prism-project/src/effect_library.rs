@@ -66,6 +66,9 @@ impl VideoEffectKind {
             }
             Self::ColourMask { key, invert } => key.is_valid() && within(invert, 0.0, 1.0),
             Self::ChromaKey { key, spill } => key.is_valid() && within(spill, 0.0, 1.0),
+            Self::Stabilise { smoothing, crop } => {
+                within(smoothing, 0.0, 1.0) && within(crop, 0.0, 1.0)
+            }
             _ => false,
         }
     }
@@ -129,6 +132,7 @@ impl VideoEffectKind {
                 key.softness,
                 spill,
             ],
+            Self::Stabilise { smoothing, crop } => vec![smoothing, crop],
             _ => Vec::new(),
         }
     }
@@ -201,6 +205,10 @@ impl VideoEffectKind {
                     softness: values[4],
                 },
                 spill: values[5],
+            },
+            Self::Stabilise { .. } => Self::Stabilise {
+                smoothing: values[0],
+                crop: values[1],
             },
             _ => return None,
         })

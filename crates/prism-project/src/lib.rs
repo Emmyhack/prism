@@ -15,9 +15,13 @@ mod luts;
 mod marker_colors;
 mod media_bins;
 mod media_log;
+mod stabilise;
 mod transcript;
 mod transition_settings;
 pub use media_log::MediaLog;
+pub use stabilise::{
+    ClipStabilisation, MAX_ANALYSED_FRAMES, StabilisationAnalysis, StabiliseSettings,
+};
 mod multicam;
 mod nesting;
 mod path_mask;
@@ -230,6 +234,7 @@ pub struct Project {
     marker_comments: BTreeMap<MarkerId, String>,
     luts: BTreeMap<LutId, String>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     media_bins: MediaBins,
     clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
     revision: u64,
@@ -267,6 +272,7 @@ impl Project {
             marker_comments: BTreeMap::new(),
             luts: BTreeMap::new(),
             media_logs: BTreeMap::new(),
+            stabilisation_analyses: BTreeMap::new(),
             media_bins: MediaBins::default(),
             clip_audio_effects: BTreeMap::new(),
             revision: 0,
@@ -314,6 +320,7 @@ impl Project {
             marker_comments: state.marker_comments,
             luts: state.luts,
             media_logs: state.media_logs,
+            stabilisation_analyses: state.stabilisation_analyses,
             media_bins: state.media_bins,
             clip_audio_effects: state.clip_audio_effects,
             revision: state.revision,
@@ -602,6 +609,7 @@ impl Project {
         {
             return Err(ProjectValidationError::OrphanMediaLog.into());
         }
+        self.validate_stabilisation()?;
         self.validate_captions()?;
         self.validate_caption_styles()?;
         self.validate_audio()
@@ -898,6 +906,8 @@ pub struct RestoredProject {
     pub luts: BTreeMap<LutId, String>,
     /// Logging fields keyed by source media.
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    /// Stabilise analyses keyed by source media (schema v59).
+    pub stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     /// Project panel folders and memberships.
     pub media_bins: MediaBins,
     /// Audio effect stacks keyed by clip, in the order they apply (schema v28).
@@ -1482,6 +1492,10 @@ pub enum ProjectValidationError {
     /// Logging fields refer to absent media.
     #[error("media log refers to unknown source media")]
     OrphanMediaLog,
+    /// A Stabilise analysis is for media the project does not hold, or is
+    /// malformed.
+    #[error("a stabilisation analysis is invalid or its media is missing")]
+    InvalidStabilisation,
     /// A project bin path, ancestor or assignment was invalid.
     #[error("invalid media bin structure")]
     InvalidMediaBins,

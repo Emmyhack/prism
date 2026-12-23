@@ -484,8 +484,11 @@ class ProtocolTests(unittest.TestCase):
                     VideoEffect("curves", {"luma": (0, 0.25, 0.5, 0.75, 1)})):
             with self.assertRaises(ValueError):
                 bad.as_dict()
+        self.assertEqual(VideoEffect("stabilise", {"smoothing": 0.8}).as_dict(),
+                         {"type": "stabilise", "enabled": True, "smoothing": 0.8})
         for bad in (VideoEffect("glow"), VideoEffect("vignette", {"amount": 2}), VideoEffect("sharpen"),
-                    VideoEffect("sharpen", {"amount": 1, "radius": 2}), VideoEffect("gaussianBlur", {"radius": float("nan")})):
+                    VideoEffect("sharpen", {"amount": 1, "radius": 2}), VideoEffect("gaussianBlur", {"radius": float("nan")}),
+                    VideoEffect("stabilise", {"crop": 2})):
             with self.assertRaises(ValueError):
                 bad.as_dict()
 

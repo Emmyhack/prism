@@ -95,7 +95,13 @@ pub(super) fn layers_at(
         layers.push(PreviewLayer {
             path: media_path(asset),
             time: source_time,
-            transform: scale.transform(project.evaluate_clip_transform(clip, local)),
+            transform: scale.transform(super::preview::picture_transform(
+                project,
+                sequence.id,
+                clip,
+                local,
+                source_time,
+            )),
             effects: prism_render::ffmpeg_preview_effect_filters(
                 &project.evaluate_clip_effects(clip, local),
                 scale.effect_scale(),

@@ -7,6 +7,7 @@ use prism_timeline::{RationalTime, TimeError};
 use thiserror::Error;
 
 mod bezier;
+pub mod stabilise;
 pub use bezier::BezierEase;
 
 /// Interpolation applied from one keyframe to the next.
