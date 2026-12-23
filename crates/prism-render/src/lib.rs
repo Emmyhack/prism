@@ -3,7 +3,9 @@
 //! Nodes contain only dependency metadata in this crate. Resource allocation,
 //! shader compilation, and CPU/GPU execution are backend responsibilities.
 
+mod clip_motion;
 mod clip_transform;
+pub use clip_motion::composite_clip_layer;
 mod effect_scope;
 mod effects;
 mod mask_refine;
@@ -16,7 +18,7 @@ mod video_transitions;
 pub use video_transitions::{apply_video_transition, ffmpeg_xfade_transition};
 
 pub use clip_transform::{
-    ClipTransformFilterError, ffmpeg_clip_transform_filter,
+    ClipTransformFilterError, ffmpeg_clip_layer_filter, ffmpeg_clip_transform_filter,
     ffmpeg_composited_clip_transform_filter, ffmpeg_timed_clip_transform_filter,
 };
 pub use effects::{

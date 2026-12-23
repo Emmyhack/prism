@@ -14,10 +14,51 @@ use std::{
 /// How a clip looks in the Program monitor: its transform and its effects
 /// compiled by [`prism_render::ffmpeg_effect_filters`]. A bare transform has
 /// no effects.
-#[derive(Clone, Debug, Default, PartialEq)]
+///
+/// `motion` is the transform a keyframed clip's keyframes give at this
+/// frame. With it, continuous playback decodes the clip's layer once (crop,
+/// fit, effects and anchor from `transform`) and finishes each frame with
+/// [`prism_render::composite_clip_layer`] (`docs/QUESTIONS.md`, "Keyframed
+/// visual motion during continuous playback"). A decoder session is reused
+/// whatever its value, as long as there is one.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ClipLook {
     pub transform: prism_project::ClipTransform,
     pub effects: String,
+    pub motion: Option<prism_project::ClipTransform>,
+}
+
+impl PartialEq for ClipLook {
+    fn eq(&self, other: &Self) -> bool {
+        self.transform == other.transform
+            && self.effects == other.effects
+            && self.motion.is_some() == other.motion.is_some()
+    }
+}
+
+impl ClipLook {
+    /// `frame` (the decoded layer when the look moves) as the Program
+    /// monitor shows it on a `canvas`-sized frame.
+    pub(crate) fn finish(
+        &self,
+        frame: DecodedVideoFrame,
+        canvas: prism_project::SequenceCanvas,
+    ) -> DecodedVideoFrame {
+        let Some(motion) = self.motion else {
+            return frame;
+        };
+        let size = |value: u32| usize::try_from(value).unwrap_or(0);
+        DecodedVideoFrame {
+            width: canvas.width,
+            height: canvas.height,
+            rgba: prism_render::composite_clip_layer(
+                &frame.rgba,
+                (size(frame.width), size(frame.height)),
+                motion,
+                (size(canvas.width), size(canvas.height)),
+            ),
+        }
+    }
 }
 
 impl From<prism_project::ClipTransform> for ClipLook {
@@ -25,8 +66,47 @@ impl From<prism_project::ClipTransform> for ClipLook {
         Self {
             transform,
             effects: String::new(),
+            motion: None,
         }
     }
+}
+
+/// Reads one PAM image (`P7` with `WIDTH`, `HEIGHT`, `DEPTH 4`): a moving
+/// clip's layer changes size with its crop and anchor, so each frame says
+/// its own.
+fn read_pam(reader: &mut impl Read) -> Result<DecodedVideoFrame, String> {
+    let mut header = Vec::new();
+    let mut byte = [0_u8; 1];
+    while !header.ends_with(b"ENDHDR\n") {
+        reader
+            .read_exact(&mut byte)
+            .map_err(|error| format!("Continuous video decode ended: {error}"))?;
+        header.push(byte[0]);
+        if header.len() > 256 {
+            return Err("Malformed layer frame header".into());
+        }
+    }
+    let text = String::from_utf8_lossy(&header);
+    let field = |name: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(name)?.trim().parse::<u32>().ok())
+            .ok_or_else(|| format!("Layer frame header lacks {name}"))
+    };
+    let (width, height, depth) = (field("WIDTH")?, field("HEIGHT")?, field("DEPTH")?);
+    if depth != 4 || width == 0 || height == 0 {
+        return Err("Layer frames must be RGBA".into());
+    }
+    let bytes = usize::try_from(u64::from(width) * u64::from(height) * 4)
+        .map_err(|error| error.to_string())?;
+    let mut rgba = vec![0; bytes];
+    reader
+        .read_exact(&mut rgba)
+        .map_err(|error| format!("Continuous video decode ended: {error}"))?;
+    Ok(DecodedVideoFrame {
+        width,
+        height,
+        rgba,
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -132,6 +212,66 @@ pub(crate) struct StreamPreview {
     control: StreamControl,
 }
 
+/// The filters and output format of a stream for `look` at `frame_rate` on
+/// a `width` × `height` canvas: the finished picture as raw RGBA, or for a
+/// moving look its layer as PAM images that carry their own size.
+fn picture_arguments(
+    command: &mut Command,
+    look: &ClipLook,
+    frame_rate: RationalTime,
+    (width, height): (u32, u32),
+) -> Result<(), String> {
+    if look.motion.is_some() {
+        let mut graph = format!(
+            "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];",
+            frame_rate.value(),
+            frame_rate.timescale()
+        );
+        graph.push_str(
+            &prism_render::ffmpeg_clip_layer_filter(
+                "rate",
+                "layer",
+                width,
+                height,
+                look.transform,
+                &look.effects,
+            )
+            .map_err(|error| error.to_string())?,
+        );
+        command.args(["-filter_complex", &graph, "-map", "[layer]"]);
+        command.args(["-c:v", "pam", "-f", "image2pipe"]);
+    } else if look.transform == prism_project::ClipTransform::default() {
+        command.args(["-map", "0:v:0", "-vf"]).arg(format!(
+            "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease{},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
+            frame_rate.value(),
+            frame_rate.timescale(),
+            look.effects
+        ));
+    } else {
+        let mut graph = format!(
+            "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];",
+            frame_rate.value(),
+            frame_rate.timescale()
+        );
+        graph.push_str(
+            &prism_render::ffmpeg_composited_clip_transform_filter(
+                "rate",
+                "program",
+                width,
+                height,
+                look.transform,
+                &look.effects,
+            )
+            .map_err(|error| error.to_string())?,
+        );
+        command.args(["-filter_complex", &graph, "-map", "[program]"]);
+    }
+    if look.motion.is_none() {
+        command.args(["-f", "rawvideo"]);
+    }
+    Ok(())
+}
+
 fn preview_size(width: u32, height: u32) -> Result<(u32, u32), String> {
     if width == 0 || height == 0 {
         return Err("Invalid source dimensions".into());
@@ -199,34 +339,9 @@ impl StreamPreview {
         command.args(["-nostdin", "-v", "error"]);
         open_input(&mut command, path, base);
         command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
-        if look.transform == prism_project::ClipTransform::default() {
-            command.args(["-map", "0:v:0", "-vf"]).arg(format!(
-                "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease{},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
-                frame_rate.value(),
-                frame_rate.timescale(),
-                look.effects
-            ));
-        } else {
-            let mut graph = format!(
-                "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];",
-                frame_rate.value(),
-                frame_rate.timescale()
-            );
-            graph.push_str(
-                &prism_render::ffmpeg_composited_clip_transform_filter(
-                    "rate",
-                    "program",
-                    width,
-                    height,
-                    look.transform,
-                    &look.effects,
-                )
-                .map_err(|error| error.to_string())?,
-            );
-            command.args(["-filter_complex", &graph, "-map", "[program]"]);
-        }
+        picture_arguments(&mut command, &look, frame_rate, (width, height))?;
         let mut child = command
-            .args(["-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"])
+            .args(["-pix_fmt", "rgba", "pipe:1"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -309,6 +424,11 @@ impl StreamPreview {
         while self.next_index <= target {
             if !self.control.active() {
                 return Err("Video playback stopped".into());
+            }
+            if self.look.motion.is_some() {
+                self.last = Some(read_pam(&mut self.stdout)?);
+                self.next_index += 1;
+                continue;
             }
             let bytes = usize::try_from(u64::from(self.width) * u64::from(self.height) * 4)
                 .map_err(|error| error.to_string())?;

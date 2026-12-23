@@ -431,6 +431,31 @@ qualification decision for the Task 1 ADR and Task 8 design.
 Resolved 2026-11-30: option (b) approved. Animated visual playback is deferred
 to Task 8; Task 6 is complete for paused/scrubbed preview and export.
 
+Revisited 2026-12-23 (issue #503): the owner approved CPU motion through the
+shared renderer. Two alternatives were measured and rejected: rendering
+playback chunks through export's own graph (export renders a keyframed clip
+as one filter segment per frame and managed 8.5 fps at 1080p, 16.5 s for 6 s
+at 540p), and sending per-frame values to the stream's filters with
+`sendcmd` (`rotate` refuses a frame whose size changes when `scale` does).
+Linking FFmpeg in process (ADR-013) was set aside because ADR-012 keeps
+FFmpeg a separate program pending legal review. What was approved:
+
+- **Shared first half.** The continuous decoder runs the clip transform
+  compiler's first half unchanged (crop, fit, the clip's effects, anchor
+  padding: none of these animate) and streams that layer.
+- **Per-frame second half on the CPU.** `prism-render` scales, rotates,
+  fades and positions each layer with the transform keyframes evaluate to
+  at that frame (`Project::evaluate_clip_transform`, as export), and
+  composites it over black, following `FFmpeg`'s `scale`, `rotate`,
+  `colorchannelmixer` and `overlay` arithmetic.
+- **Checked against export.** A real-media test compares playback frames
+  of a keyframed clip with export at the existing keyframed tolerance (mean
+  pixel difference at most 6); frame-time budgets go in
+  `docs/PERFORMANCE_BASELINES.md`.
+- **Keyframed effect settings** animate during playback by decoding each
+  frame as a paused frame would, which may drop frames; the transform path
+  stays real time.
+
 Should keyframed visual properties animate during continuous Program playback
 in Task 6, or is that deferred to the Task 8 library-backed playback pipeline?
 

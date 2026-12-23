@@ -27,6 +27,9 @@ pub(super) struct PreviewRequest {
     pub(super) transform: Option<prism_project::ClipTransform>,
     /// The clip's compiled effect filters (empty for none).
     pub(super) effects: String,
+    /// During playback of a keyframed clip, the transform at this frame
+    /// (see [`ClipLook`]).
+    pub(super) motion: Option<prism_project::ClipTransform>,
     pub(super) titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
     pub(super) resolution: PlaybackResolution,
@@ -64,6 +67,10 @@ pub(super) struct ProgramPreviewTarget {
     /// The effects with keyframes evaluated at the clip-local playhead, as
     /// export evaluates them for the same output frame.
     pub(super) evaluated_effects: String,
+    /// The clip has position, scale, rotation or opacity keyframes.
+    pub(super) animated_transform: bool,
+    /// The clip has effect keyframes.
+    pub(super) animated_effects: bool,
 }
 
 impl ProgramPreviewTarget {
@@ -72,16 +79,37 @@ impl ProgramPreviewTarget {
         ClipLook {
             transform: self.evaluated_transform,
             effects: self.evaluated_effects.clone(),
+            motion: None,
         }
     }
 
-    /// The clip's look for continuous playback (no keyframes).
+    /// The clip's look for continuous playback: the persisted transform and
+    /// effects, which key decoder reuse, and for a clip with transform
+    /// keyframes the transform at this frame, which the decoded layer is
+    /// finished with.
     pub(super) fn static_look(&self) -> ClipLook {
         ClipLook {
             transform: self.static_transform,
             effects: self.effects.clone(),
+            motion: self.animated_transform.then_some(self.evaluated_transform),
         }
     }
+}
+
+/// Whether `clip` has position, scale, rotation or opacity keyframes.
+pub(super) fn has_transform_keyframes(project: &Project, clip: prism_core::ClipId) -> bool {
+    use prism_project::AnimatedProperty;
+    project.clip_keyframes(clip).iter().any(|keyframe| {
+        matches!(
+            keyframe.property,
+            AnimatedProperty::PositionX
+                | AnimatedProperty::PositionY
+                | AnimatedProperty::ScaleX
+                | AnimatedProperty::ScaleY
+                | AnimatedProperty::Rotation
+                | AnimatedProperty::Opacity
+        )
+    })
 }
 
 /// The rate at which a clip at `speed` steps through its source while the
@@ -168,6 +196,8 @@ pub(super) fn program_preview_target(
                     project.luts(),
                     "fx",
                 ),
+                animated_transform: has_transform_keyframes(project, clip.id),
+                animated_effects: project.has_effect_keyframes(clip.id),
             })
         })
 }
@@ -279,6 +309,7 @@ impl PreviewWorker {
                         let transform = ClipLook {
                             transform: request.transform.unwrap_or_default(),
                             effects: request.effects.clone(),
+                            motion: request.motion,
                         };
                         // After a dissolve the incoming decoder carries on as
                         // the main one, so playback does not restart a decoder.
@@ -323,6 +354,7 @@ impl PreviewWorker {
                                 &ClipLook {
                                     transform: blend.static_transform,
                                     effects: blend.effects.clone(),
+                                    motion: blend.animated.then_some(blend.transform),
                                 },
                                 canvas,
                                 &decode_control,
@@ -433,6 +465,7 @@ impl PreviewWorker {
             frame_rate: RationalTime::from_integer(30),
             transform: None,
             effects: String::new(),
+            motion: None,
             titles: Vec::new(),
             canvas: None,
             resolution,
@@ -481,6 +514,7 @@ impl PreviewWorker {
             frame_rate: RationalTime::from_integer(30),
             transform: Some(look.transform),
             effects: look.effects,
+            motion: None,
             titles,
             canvas: Some(canvas),
             resolution: PlaybackResolution::Full,
@@ -516,6 +550,7 @@ impl PreviewWorker {
             frame_rate: RationalTime::from_integer(30),
             transform: None,
             effects: String::new(),
+            motion: None,
             titles,
             canvas: Some(canvas),
             resolution: PlaybackResolution::Full,
@@ -580,6 +615,7 @@ impl PreviewWorker {
                 frame_rate,
                 transform: Some(look.transform),
                 effects: look.effects,
+                motion: look.motion,
                 titles,
                 canvas: Some(canvas),
                 resolution: PlaybackResolution::Full,
@@ -605,6 +641,7 @@ impl PreviewWorker {
             frame_rate: RationalTime::from_integer(30),
             transform: None,
             effects: String::new(),
+            motion: None,
             titles: Vec::new(),
             canvas: None,
             resolution: PlaybackResolution::Full,
@@ -699,6 +736,7 @@ fn continuous_frame(
     decoder
         .frame(time)
         .or_else(|error| decoder.last_frame().ok_or(error))
+        .map(|(frame, duration)| (look.finish(frame, canvas), duration))
 }
 
 /// The paused Program frame for `request`: inside a dissolve, both clips are
