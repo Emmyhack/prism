@@ -136,6 +136,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     add_limits_next(connection)?;
     connection.execute_batch(LUT_TABLE)?;
     connection.execute_batch(super::media_log::TABLE)?;
+    connection.execute_batch(super::stabilisation::TABLE)?;
     add_audio_effect_columns(connection)?;
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
@@ -602,6 +603,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
     }
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == 58 {
+        // Stabilise: each analysed source's camera path.
+        connection.execute_batch(super::stabilisation::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 59;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 59 {
         // Path mask points have a feather of their own: none in older
         // projects.
         let has_effects: bool = connection.query_row(
@@ -612,7 +619,7 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         if has_effects {
             super::effects::add_point_feathers(connection)?;
         }
-        connection.execute_batch("PRAGMA user_version = 59;")?;
+        connection.execute_batch("PRAGMA user_version = 60;")?;
     }
     Ok(())
 }

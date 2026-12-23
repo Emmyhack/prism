@@ -105,6 +105,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::LumaMask { .. } => "luma_mask",
         VideoEffectKind::ColourMask { .. } => "colour_mask",
         VideoEffectKind::ChromaKey { .. } => "chroma_key",
+        VideoEffectKind::Stabilise { .. } => "stabilise",
     }
 }
 
@@ -220,7 +221,7 @@ fn shapes_word(kind: &VideoEffectKind) -> Option<String> {
     })
 }
 
-/// Schema v59: path masks saved before points had a feather of their own
+/// Schema v60: path masks saved before points had a feather of their own
 /// get a zero feather per point after their points' numbers, the layout
 /// [`VideoEffectKind::values`] now has. Rows that do not parse as the old
 /// layout are left alone for loading to report.

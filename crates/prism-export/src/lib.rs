@@ -33,6 +33,8 @@ mod transcription;
 pub use mix_export::{render_sequence_audio, render_sequence_speech_wav};
 pub use transcription::SequenceTranscriber;
 mod sequence_export;
+mod stabilise_analysis;
+pub use stabilise_analysis::analyse_stabilisation;
 mod title_frames;
 
 pub use blend_export::SequenceBlendWindow;
@@ -455,6 +457,9 @@ pub enum ExportError {
     /// The caller cancelled the encoder before finalization.
     #[error("export cancelled")]
     Cancelled,
+    /// A Stabilise analysis could not be made.
+    #[error("stabilise analysis failed: {0}")]
+    Stabilise(String),
     /// Independent output inspection failed.
     #[error("export validation probe failed: {0}")]
     Probe(#[from] MediaError),

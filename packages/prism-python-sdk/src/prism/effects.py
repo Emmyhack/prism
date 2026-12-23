@@ -52,6 +52,7 @@ _VIDEO_EFFECTS: dict[str, dict[str, tuple[float, float]]] = {
                    "range": (0.01, 1.0), "softness": (0.0, 1.0), "invert": (0.0, 1.0)},
     "chromaKey": {"keyHue": (0.0, 360.0), "keySaturation": (0.0, 1.0), "keyLightness": (0.0, 1.0),
                   "range": (0.01, 1.0), "softness": (0.0, 1.0), "spill": (0.0, 1.0)},
+    "stabilise": {"smoothing": (0.0, 1.0), "crop": (0.0, 1.0)},
 }
 
 # Settings that are lists of numbers: their length and each number's range.
@@ -64,7 +65,7 @@ _VIDEO_EFFECT_LISTS: dict[str, dict[str, tuple[int, float, float]]] = {
 _OPTIONAL_SETTINGS = (
     "basicColor", "tone", "shapedVignette", "hslSecondary", "mask", "invert", "posterize", "mosaic",
     "directionalBlur", "tint", "flip", "crop", "lensDistortion", "gamma", "vibrance", "chromaticAberration",
-    "refineEdge", "lumaMask", "colourMask", "chromaKey",
+    "refineEdge", "lumaMask", "colourMask", "chromaKey", "stabilise",
 )
 
 # Colour Wheels' wheels and Curves' curves; any left out are neutral.

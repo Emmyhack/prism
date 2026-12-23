@@ -1,4 +1,4 @@
-//! Schema v59: path mask points keep a feather of their own, and v58
+//! Schema v60: path mask points keep a feather of their own, and v59
 //! projects open with none while their keyframes keep pointing at the same
 //! settings.
 
@@ -15,7 +15,7 @@ use rusqlite::Connection;
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 #[test]
-fn point_feathers_round_trip_and_v58_masks_open_without_any() -> TestResult {
+fn point_feathers_round_trip_and_v59_masks_open_without_any() -> TestResult {
     let point = |x: f32, y: f32, feather: f32| MaskPoint {
         feather,
         ..MaskPoint::corner(x, y)
@@ -48,7 +48,7 @@ fn point_feathers_round_trip_and_v58_masks_open_without_any() -> TestResult {
         project.clip_effects(clip_id)
     );
 
-    // A v58 file has six numbers per point and no point feathers.
+    // A v59 file has six numbers per point and no point feathers.
     let params: String = connection.query_row(
         "SELECT params FROM clip_effect WHERE kind = 'path_mask'",
         [],
@@ -57,7 +57,7 @@ fn point_feathers_round_trip_and_v58_masks_open_without_any() -> TestResult {
     let words: Vec<&str> = params.split_whitespace().collect();
     let old = words[..words.len() - points.len()].join(" ");
     connection.execute("UPDATE clip_effect SET params = ?1", [&old])?;
-    connection.execute_batch("PRAGMA user_version = 58;")?;
+    connection.execute_batch("PRAGMA user_version = 59;")?;
     let migrated = load_from_connection(&connection)?;
     let VideoEffectKind::PathMask {
         points: loaded,

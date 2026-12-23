@@ -426,6 +426,8 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("vignette", { amount: 2 }), RangeError);
   assert.throws(() => videoEffect("sharpen"), TypeError);
   assert.throws(() => videoEffect("sharpen", { amount: 1, radius: 2 }), TypeError);
+  assert.deepEqual(videoEffect("stabilise", { smoothing: 0.8 }), { type: "stabilise", enabled: true, smoothing: 0.8 });
+  assert.throws(() => videoEffect("stabilise", { crop: 2 }), RangeError);
   assert.throws(() => setClipEffects({ sequenceId: "s", trackId: "t", clipId: "c", effects: [{ type: "vignette", amount: Number.NaN }] }), RangeError);
 });
 

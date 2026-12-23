@@ -342,6 +342,17 @@ pub enum VideoEffectKindDto {
         #[serde(default = "half")]
         spill: f32,
     },
+    /// Steadies a shaky clip from an analysis of its source
+    /// (`docs/QUESTIONS.md`, "Stabilise"); export analyses a source that
+    /// has none.
+    Stabilise {
+        /// How much movement is smoothed away, 0 to 1 (about two seconds).
+        #[serde(default = "half")]
+        smoothing: f32,
+        /// 1 zooms in so the edges never show, 0 leaves them.
+        #[serde(default = "full_crop")]
+        crop: f32,
+    },
     /// Darkens the corners, 0 to 1.
     Vignette {
         /// Strength.
@@ -726,6 +737,11 @@ const fn half() -> f32 {
     0.5
 }
 
+/// Stabilise crops by default, so its edges never show.
+const fn full_crop() -> f32 {
+    1.0
+}
+
 const fn enabled() -> bool {
     true
 }
@@ -930,6 +946,9 @@ impl From<VideoEffectDto> for VideoEffect {
                 },
                 spill,
             },
+            VideoEffectKindDto::Stabilise { smoothing, crop } => {
+                VideoEffectKind::Stabilise { smoothing, crop }
+            }
             VideoEffectKindDto::Vignette { amount } => VideoEffectKind::Vignette { amount },
             VideoEffectKindDto::ColorWheels {
                 shadows,
@@ -1158,6 +1177,9 @@ impl From<VideoEffect> for VideoEffectDto {
                 softness: key.softness,
                 spill,
             },
+            VideoEffectKind::Stabilise { smoothing, crop } => {
+                VideoEffectKindDto::Stabilise { smoothing, crop }
+            }
             VideoEffectKind::Vignette { amount } => VideoEffectKindDto::Vignette { amount },
             VideoEffectKind::ColorWheels {
                 wheels: [shadows, midtones, highlights],

@@ -389,6 +389,16 @@ default 120, `keySaturation` default 0.6, `keyLightness` default 0.45,
 0.05, all matched on colour rather than brightness; `spill` 0 to 1, default
 0.5, takes a green or blue key's colour out of what remains.
 
+`stabilise` steadies a shaky clip (`docs/QUESTIONS.md`, "Stabilise"):
+`smoothing` 0 to 1, default 0.5, is how much of the camera's movement is
+smoothed away (1 spreads it over about two seconds), and `crop` 0 to 1,
+default 1, zooms in just enough that the picture's edges never show (on
+from 0.5). It moves the picture on top of Motion rather than filtering it,
+so its place in the stack does not matter. Its source is analysed once;
+Studio analyses in the background and saves the analysis with the project,
+and an export analyses any stabilised source that has none, so a script can
+add `stabilise` and export straight away. Snapshots do not carry analyses.
+
 Clip markers live on source media at an exact source time, so they show on
 every clip that uses that footage and survive splits, trims and speed
 changes. `addClipMarker` takes `id`, `mediaId`, a non-negative `time` and a

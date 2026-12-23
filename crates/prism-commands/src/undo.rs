@@ -27,6 +27,22 @@ impl UndoRecord {
         &self.label
     }
 
+    /// Stores `analysis` of `media` in the state this record restores, when
+    /// that state holds the media (`docs/QUESTIONS.md`, "Stabilise"). An
+    /// analysis is measured from the source rather than edited, so it
+    /// belongs in every state, and undoing past the edit that needed it
+    /// must not throw it away.
+    pub fn keep_stabilisation_analysis(
+        &mut self,
+        media: prism_core::MediaAssetId,
+        analysis: &prism_project::StabilisationAnalysis,
+    ) {
+        if self.previous.media.contains_key(&media) {
+            self.previous
+                .set_stabilisation_analysis(media, Some(analysis.clone()));
+        }
+    }
+
     /// Restores the state before this transaction and returns a redo record.
     ///
     /// # Errors
