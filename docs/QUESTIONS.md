@@ -3497,3 +3497,35 @@ Resolved 2026-12-22:
   a recipe export's `"format"` take `h264`, `h265`, `prores-hq`, `prores`,
   `prores-lt`, `prores-proxy`, `vp9`, `wav` or `mp3`; the output must end in
   that format's extension. Left out, H.264 MP4 as before.
+
+## Adjustment layers
+
+Resolved 2026-12-22 (issue #505, part 3 of four; approved with the rest of
+the compositing plan):
+
+- **What it is.** An adjustment layer is media with no picture: an asset
+  whose source path is `prism-adjustment:<its own id>`, added by the
+  engine's `AddAdjustmentLayer`. Its clips go on video tracks like any clip,
+  at any length, and are edited, linked, copied, saved and scripted the
+  same way (no schema change). It cannot be imported, relinked, proxied or
+  placed on an audio track.
+- **What it does.** During its span a clip of it puts its effects (in
+  order, bypass respected, keyframes evaluated) on the picture made by every
+  video track beneath it, then lays the result over that picture at its
+  opacity. Tracks above are untouched. Its Motion and crop settings and its
+  blend mode do nothing.
+- **Export.** Sequence export composites the tracks beneath, filters the
+  span (per frame when the clip has keyframes) and overlays it back. A
+  still frame is filtered the same way. A transition touching an adjustment
+  clip, and single-track export of a sequence holding one, are refused.
+- **Studio.** The Project panel's New Item › Adjustment Layer and the
+  command palette's New adjustment layer add one and place a 5-second clip at the
+  playhead on the first video track above everything playing there, or on
+  a new top video track, selected, as one undo step. Effects go on it from
+  the Effects panel as on any clip. The Project panel and the timeline name
+  it "Adjustment Layer" and show it online. Paused Program frames stack the
+  layers beneath, run the picture through its effects with `FFmpeg` and lay
+  it back at its opacity; during playback each frame is made the same way,
+  so frames may drop. Masks and tracking on the layer are refused.
+- **Scripts.** `addAdjustmentLayer` (`id`), in the JavaScript, Python and
+  TypeScript SDKs; snapshots report `adjustmentLayer: true` on its media.

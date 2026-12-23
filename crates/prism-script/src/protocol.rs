@@ -99,6 +99,12 @@ pub enum Operation {
         /// Sequence to nest.
         sequence_id: Uuid,
     },
+    /// Add an adjustment layer: media with no picture whose clips apply
+    /// their effects and opacity to the video tracks beneath them.
+    AddAdjustmentLayer {
+        /// The new media asset's identifier, encoded as a UUID.
+        id: Uuid,
+    },
     /// Remove a sequence with its tracks, clips, markers, titles and captions.
     DeleteSequence {
         /// Sequence to remove.
@@ -985,6 +991,9 @@ impl Operation {
             Self::NestSequence { id, sequence_id } => Command::NestSequence {
                 id: MediaAssetId::from_uuid(id),
                 sequence_id: SequenceId::from_uuid(sequence_id),
+            },
+            Self::AddAdjustmentLayer { id } => Command::AddAdjustmentLayer {
+                id: MediaAssetId::from_uuid(id),
             },
             Self::DeleteSequence { sequence_id } => Command::DeleteSequence {
                 sequence_id: SequenceId::from_uuid(sequence_id),

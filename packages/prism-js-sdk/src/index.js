@@ -49,6 +49,12 @@ export function nestSequence({ id, sequenceId }) {
   return { type: "nestSequence", id, sequenceId };
 }
 
+/** Adds an adjustment layer `id`: media with no picture whose clips apply
+ * their effects and opacity to the video tracks beneath them. */
+export function addAdjustmentLayer({ id }) {
+  return { type: "addAdjustmentLayer", id };
+}
+
 export function deleteSequence({ sequenceId }) {
   return { type: "deleteSequence", sequenceId };
 }

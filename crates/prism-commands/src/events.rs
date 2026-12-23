@@ -51,6 +51,11 @@ pub enum Event {
         /// The sequence it shows.
         sequence_id: SequenceId,
     },
+    /// An adjustment layer asset was added.
+    AdjustmentLayerAdded {
+        /// The new media asset.
+        id: MediaAssetId,
+    },
     /// A sequence was removed.
     SequenceDeleted {
         /// Removed sequence.

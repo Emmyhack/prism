@@ -350,3 +350,143 @@ fn moving_transitions_show_in_the_program_monitor_as_in_export() -> TestResult {
     std::fs::remove_dir(&directory)?;
     Ok(())
 }
+
+/// Waits for the worker's next decoded frame.
+fn next_frame(worker: &PreviewWorker) -> TestResult<prism_media::DecodedVideoFrame> {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(result) = worker.poll_decoded() {
+            return Ok(result?.0);
+        }
+        if started.elapsed() > std::time::Duration::from_secs(10) {
+            return Err("the Program frame took over ten seconds".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// A red V1 clip from `red` under an adjustment layer with Black & White on
+/// V2, both from zero, and the layer's clip.
+fn adjusted_red(red: &std::path::Path) -> TestResult<(Project, SequenceId, prism_core::ClipId)> {
+    let (red_id, layer, sequence_id) =
+        (MediaAssetId::new(), MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("Adjust");
+    project.media.insert(
+        red_id,
+        MediaAsset {
+            id: red_id,
+            source_path: red.to_string_lossy().into_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    project.media.insert(
+        layer,
+        MediaAsset {
+            id: layer,
+            source_path: prism_project::adjustment_layer_path(layer),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    let adjustment = clip(layer, ClipTransform::default());
+    project.set_clip_effects(
+        adjustment.id,
+        vec![prism_project::VideoEffect::new(
+            prism_project::VideoEffectKind::BlackAndWhite,
+        )],
+    );
+    let adjustment_id = adjustment.id;
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks: vec![
+                track(vec![clip(red_id, ClipTransform::default())]),
+                track(vec![adjustment]),
+            ],
+        },
+    );
+    project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
+    Ok((project, sequence_id, adjustment_id))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG"]
+fn an_adjustment_layer_changes_the_layers_beneath_in_paused_frames() -> TestResult {
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let directory =
+        std::env::temp_dir().join(format!("prism-adjust-{}", SequenceId::new().as_uuid()));
+    std::fs::create_dir(&directory)?;
+    let red = directory.join("red.mp4");
+    let status = std::process::Command::new(&ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=320x180:r=30",
+            "-t",
+            "1",
+        ])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv444p", "-qp", "0"])
+        .arg(&red)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate a source".into());
+    }
+    let (mut project, sequence_id, adjustment_id) = adjusted_red(&red)?;
+    let canvas = SequenceCanvas::new(320, 180)?;
+    let playhead = RationalTime::new(15, 30)?;
+    let centre = |frame: &prism_media::DecodedVideoFrame| {
+        let index = (90 * 320 + 160) * 4;
+        [
+            frame.rgba[index],
+            frame.rgba[index + 1],
+            frame.rgba[index + 2],
+        ]
+    };
+    let worker = PreviewWorker::new();
+    let found = layers(&project, sequence_id, playhead);
+    assert!(found[1].adjustment && needs_stacking(&found));
+    worker.request_program_layers(found, playhead, Vec::new(), canvas);
+    let [r, g, b] = centre(&next_frame(&worker)?);
+    assert!(
+        r.abs_diff(g) < 12 && g.abs_diff(b) < 12 && r > 30,
+        "V1 turns grey under the layer: {:?}",
+        [r, g, b]
+    );
+    // At half opacity the red comes half back.
+    let half = ClipTransform {
+        opacity: 0.5,
+        ..ClipTransform::default()
+    };
+    if let Some(clip) = project
+        .sequences
+        .get_mut(&sequence_id)
+        .and_then(|sequence| sequence.tracks[1].clips.first_mut())
+        .filter(|clip| clip.id == adjustment_id)
+    {
+        clip.transform = half;
+    }
+    worker.request_program_layers(
+        layers(&project, sequence_id, playhead),
+        playhead,
+        Vec::new(),
+        canvas,
+    );
+    let [half_r, half_g, _] = centre(&next_frame(&worker)?);
+    assert!(
+        half_r > r + 40 && half_g < g,
+        "half way back to red: {:?}",
+        [half_r, half_g]
+    );
+    std::fs::remove_dir_all(&directory)?;
+    Ok(())
+}

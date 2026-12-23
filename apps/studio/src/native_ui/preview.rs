@@ -73,6 +73,22 @@ pub(super) struct ProgramPreviewTarget {
     pub(super) animated_effects: bool,
 }
 
+/// Whether an adjustment layer on a visible video track plays at `time`
+/// (`docs/QUESTIONS.md`, "Adjustment layers"): the frame is then stacked
+/// from every layer, also during playback.
+pub(super) fn adjustment_at(project: &Project, sequence: &Sequence, time: RationalTime) -> bool {
+    sequence
+        .tracks
+        .iter()
+        .filter(|track| track.visible && track.kind == TrackKind::Video)
+        .flat_map(|track| &track.clips)
+        .filter(|clip| project.is_adjustment_media(clip.media_id))
+        .any(|clip| {
+            clip.timeline_end()
+                .is_ok_and(|end| clip.timeline_start <= time && time < end)
+        })
+}
+
 impl ProgramPreviewTarget {
     /// The clip's look for paused frames (keyframes evaluated).
     pub(super) fn evaluated_look(&self) -> ClipLook {
@@ -142,6 +158,8 @@ pub(super) fn program_preview_target(
         .iter()
         .filter(|track| track.visible && track.kind == TrackKind::Video)
         .flat_map(|track| &track.clips)
+        // An adjustment layer has no picture of its own to show.
+        .filter(|clip| !project.is_adjustment_media(clip.media_id))
         .find_map(|clip| {
             let end = clip.timeline_end().ok()?;
             if time < clip.timeline_start || time >= end {

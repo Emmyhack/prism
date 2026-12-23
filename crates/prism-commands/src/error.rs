@@ -130,6 +130,9 @@ pub enum CommandError {
     /// project cannot hold.
     #[error("invalid nested sequence: {0}")]
     InvalidNest(&'static str),
+    /// An adjustment layer would be imported, relinked or proxied.
+    #[error("invalid adjustment layer: {0}")]
+    InvalidAdjustmentLayer(&'static str),
     /// A stable ID already exists.
     #[error("object identifier already exists")]
     DuplicateId,

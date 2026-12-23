@@ -420,6 +420,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "project.new_adjustment_layer",
+            "New adjustment layer",
+            "Add a layer whose effects change the tracks beneath it, at the playhead",
+            "",
+            true,
+        ),
+        (
             "view.scopes",
             "Show color scopes",
             "Inspect the decoded Program frame histogram, waveform and chroma",

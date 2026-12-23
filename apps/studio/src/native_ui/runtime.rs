@@ -310,6 +310,7 @@ impl NativeExportRuntime {
                 );
                 Ok(())
             }
+            "project.new_adjustment_layer" => self.new_adjustment_layer(ui),
             "view.properties" | "view.source" | "view.scopes" | "view.shortcuts" => {
                 ui.set_active_workspace("EDIT".into());
                 ui.set_inspector_open(true);
@@ -1374,6 +1375,13 @@ impl NativeExportRuntime {
                     });
             if in_dissolve {
                 // Blended frames are requested one at a time above.
+            } else if self.playing.get()
+                && let (Some(project), Some(sequence)) = (project.as_ref(), sequence)
+                && super::preview::adjustment_at(project, sequence, time)
+            {
+                // An adjustment layer changes the layers beneath it, so each
+                // frame is stacked like a paused frame.
+                self.request_paused_program(project, sequence, target, time);
             } else if self.playing.get() && (target.held || target.animated_effects) {
                 // A held frame, or effect settings that change each frame,
                 // decode like a paused frame (`docs/QUESTIONS.md`,

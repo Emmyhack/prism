@@ -4,6 +4,7 @@
 //! explicitly configured `FFmpeg` executable. Multi-clip timeline rendering,
 //! effects, and production codec distribution remain separate milestones.
 
+mod adjustment_export;
 mod audio_only_export;
 mod blend_export;
 mod captions;
@@ -35,6 +36,7 @@ pub use transcription::SequenceTranscriber;
 mod sequence_export;
 mod title_frames;
 
+pub use adjustment_export::AdjustmentWindow;
 pub use blend_export::SequenceBlendWindow;
 pub use captions::{
     CaptionExport, CaptionSidecar, CaptionSize, CaptionStyle, caption_overlay, caption_overlays,
@@ -369,6 +371,11 @@ pub enum ExportError {
     /// (`docs/QUESTIONS.md`, "Nested sequences").
     #[error("clip {0:?} nests a sequence, which only sequence export renders")]
     NestedSequenceNotExported(ClipId),
+    /// A clip is an adjustment layer on a path that renders one track alone
+    /// (`docs/QUESTIONS.md`, "Adjustment layers"); sequence export renders
+    /// them.
+    #[error("clip {0:?} is an adjustment layer, which only sequence export renders")]
+    AdjustmentLayerNotExported(ClipId),
     /// A nested clip shows past the end of the sequence it nests.
     #[error("clip {0:?} shows past the end of the sequence it nests")]
     NestRangeBeyondSequence(ClipId),
@@ -411,6 +418,10 @@ pub enum ExportError {
     /// A dissolve touches a held clip, which export does not blend yet.
     #[error("a dissolve touches a held clip; remove the dissolve or the frame hold to export")]
     DissolveOnHeldClip,
+    /// A transition touches an adjustment layer, which has no picture to
+    /// blend.
+    #[error("a transition touches adjustment layer clip {0:?}; remove the transition to export")]
+    TransitionOnAdjustmentLayer(ClipId),
     /// A dissolve touches a remapped clip, which export does not blend yet.
     #[error("a dissolve touches a time-remapped clip; remove the dissolve or the remap to export")]
     DissolveOnRemappedClip,
@@ -487,6 +498,7 @@ pub fn plan_single_video_track(
         .find(|track| track.id == track_id)
         .ok_or(ExportError::TrackNotFound)?;
     nest_export::refuse_nests(project, sequence)?;
+    nest_export::refuse_adjustments(project, sequence)?;
     if track.kind != TrackKind::Video {
         return Err(ExportError::TrackIsNotVideo);
     }
