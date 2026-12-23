@@ -1063,7 +1063,7 @@ fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestRe
     apply_dissolve_from_effects_browser(&mut screen, &studio)?;
     assert_eq!(
         commands.borrow().last().map(String::as_str),
-        Some("timeline.toggle_dissolve")
+        Some("timeline.transition.dissolve")
     );
     apply_preset_from_browser(&mut screen, &studio)?;
     assert_eq!(

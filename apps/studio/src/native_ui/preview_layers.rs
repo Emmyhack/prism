@@ -7,7 +7,7 @@
 
 use super::media_tool;
 use super::playback_resolution::PreviewScale;
-use super::preview_dissolve::{PreviewBlend, blend_rgba, dissolve_on_track};
+use super::preview_dissolve::{PreviewBlend, dissolve_on_track, transition_rgba};
 use prism_compositor::{BlendMode, Rgba, composite_over};
 use prism_media::{DecodedVideoFrame, FfmpegReferenceDecoder, MediaProcessControl};
 use prism_project::{
@@ -190,7 +190,7 @@ fn decode_layer(
             cancelled,
         )?;
         if (incoming.width, incoming.height) == (frame.width, frame.height) {
-            blend_rgba(&mut frame.rgba, &incoming.rgba, blend.weight);
+            transition_rgba(&mut frame.rgba, &incoming.rgba, blend.weight, blend.kind);
         }
     }
     Ok(frame)

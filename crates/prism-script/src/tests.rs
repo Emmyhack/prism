@@ -743,6 +743,18 @@ fn converts_transition_operations() -> Result<(), Box<dyn std::error::Error>> {
         )?;
         assert!(request.into_command().is_ok());
     }
+    // Dips (`docs/QUESTIONS.md`, "Dip transitions") convert to their kinds.
+    for (name, kind) in [
+        ("dipToBlack", prism_project::TransitionKind::DipToBlack),
+        ("dipToWhite", prism_project::TransitionKind::DipToWhite),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "dip", "apiVersion": API_VERSION,
+            "operation": {"type":"addTransition","sequenceId":"00000000-0000-0000-0000-000000000001","id":"00000000-0000-0000-0000-000000000002","outgoingClip":"00000000-0000-0000-0000-000000000003","incomingClip":"00000000-0000-0000-0000-000000000004","duration":{"value":1,"timescale":2},"kind":name}
+        }))?;
+        let rendered = format!("{:?}", request.into_command()?);
+        assert!(rendered.contains(&format!("kind: {kind:?}")), "{rendered}");
+    }
     Ok(())
 }
 

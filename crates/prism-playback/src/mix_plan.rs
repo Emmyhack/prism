@@ -104,7 +104,9 @@ fn clip_gain(project: &Project, clip: prism_core::ClipId) -> Vec<GainPoint> {
 /// The mix curve of an audio crossfade kind; `None` for video transitions.
 const fn crossfade_curve(kind: prism_project::TransitionKind) -> Option<CrossfadeCurve> {
     match kind {
-        prism_project::TransitionKind::Dissolve => None,
+        prism_project::TransitionKind::Dissolve
+        | prism_project::TransitionKind::DipToBlack
+        | prism_project::TransitionKind::DipToWhite => None,
         prism_project::TransitionKind::ConstantPower => Some(CrossfadeCurve::ConstantPower),
         prism_project::TransitionKind::ConstantGain => Some(CrossfadeCurve::ConstantGain),
         prism_project::TransitionKind::ExponentialFade => Some(CrossfadeCurve::Exponential),

@@ -860,6 +860,7 @@ impl NativeExportRuntime {
             "timeline.toggle_dissolve" => self.toggle_transition(ui, None),
             _ => match command
                 .strip_prefix("timeline.crossfade.")
+                .or_else(|| command.strip_prefix("timeline.transition."))
                 .and_then(TransitionKind::from_name)
             {
                 Some(kind) => self.toggle_transition(ui, Some(kind)),

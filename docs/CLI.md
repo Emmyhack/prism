@@ -258,9 +258,9 @@ cargo run -p prism-cli -- add-audio-clip --project ./edit.prism \
 ```
 
 Transitions are persisted as validated sequence objects. The CLI adds
-exact-duration transitions between adjacent clips: `--kind dissolve` for
-video, and `constant_power`, `constant_gain` or `exponential_fade` for audio
-crossfades:
+exact-duration transitions between adjacent clips: `--kind dissolve`,
+`dip_to_black` or `dip_to_white` for video, and `constant_power`,
+`constant_gain` or `exponential_fade` for audio crossfades:
 
 ```sh
 cargo run -p prism-cli -- add-transition --project ./edit.prism \

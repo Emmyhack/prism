@@ -229,6 +229,11 @@ class ProtocolTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             AddTransition("s", "x", "a", "b", RationalTime(1, 2), "unknown").as_dict()
+        for kind in ("dipToBlack", "dipToWhite"):
+            self.assertEqual(
+                AddTransition("s", "x", "a", "b", RationalTime(1, 2), kind=kind).as_dict()["kind"], kind)
+        with self.assertRaises(ValueError):
+            AddTransition("s", "x", "a", "b", RationalTime(1, 2), kind="dipToGrey").as_dict()
         self.assertEqual(DeleteTransition("s", "x").as_dict()["type"], "deleteTransition")
 
     def test_emits_validated_link_operations(self) -> None:

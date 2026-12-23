@@ -772,6 +772,10 @@ pub enum TrackKindDto {
 pub enum TransitionKindDto {
     /// Linear cross-dissolve (video tracks).
     Dissolve,
+    /// Dip through black (video tracks).
+    DipToBlack,
+    /// Dip through white (video tracks).
+    DipToWhite,
     /// Constant-power audio crossfade.
     ConstantPower,
     /// Linear audio crossfade.
@@ -1474,6 +1478,8 @@ impl From<TransitionKindDto> for prism_project::TransitionKind {
     fn from(value: TransitionKindDto) -> Self {
         match value {
             TransitionKindDto::Dissolve => Self::Dissolve,
+            TransitionKindDto::DipToBlack => Self::DipToBlack,
+            TransitionKindDto::DipToWhite => Self::DipToWhite,
             TransitionKindDto::ConstantPower => Self::ConstantPower,
             TransitionKindDto::ConstantGain => Self::ConstantGain,
             TransitionKindDto::ExponentialFade => Self::ExponentialFade,

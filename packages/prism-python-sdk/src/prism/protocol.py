@@ -863,8 +863,10 @@ class AddTransition:
     kind: str = "dissolve"
 
     def as_dict(self) -> dict[str, Any]:
-        if self.kind not in {"dissolve", "constantPower", "constantGain", "exponentialFade"}:
-            raise ValueError("kind must be dissolve, constantPower, constantGain or exponentialFade")
+        if self.kind not in {"dissolve", "dipToBlack", "dipToWhite", "constantPower", "constantGain",
+                             "exponentialFade"}:
+            raise ValueError(
+                "kind must be dissolve, dipToBlack, dipToWhite, constantPower, constantGain or exponentialFade")
         if self.alignment not in {"startAtCut", "centered", "endAtCut"}:
             raise ValueError("alignment must be startAtCut, centered, or endAtCut")
         return {"type": "addTransition", "sequenceId": self.sequence_id, "id": self.id, "outgoingClip": self.outgoing_clip, "incomingClip": self.incoming_clip, "duration": self.duration.as_dict(), "alignment": self.alignment, "kind": self.kind}

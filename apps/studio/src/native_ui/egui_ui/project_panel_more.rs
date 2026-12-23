@@ -690,7 +690,12 @@ impl Studio {
 
     fn transition_catalog(&self, ui: &mut Ui, list: Rect, query: &str) {
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(8.0)));
-        let video = effect_search_matches(query, "Video Transitions", "Cross Dissolve", "");
+        let video = TransitionKind::VIDEO
+            .into_iter()
+            .filter(|kind| {
+                effect_search_matches(query, "Video Transitions", transition_title(*kind), "dip")
+            })
+            .collect::<Vec<_>>();
         let fade_in = effect_search_matches(query, "Audio Transitions", "Fade In", "");
         let fade_out = effect_search_matches(query, "Audio Transitions", "Fade Out", "");
         let crossfades = TransitionKind::AUDIO
@@ -704,7 +709,7 @@ impl Studio {
                 )
             })
             .collect::<Vec<_>>();
-        if !(video || fade_in || fade_out || !crossfades.is_empty()) {
+        if video.is_empty() && !fade_in && !fade_out && crossfades.is_empty() {
             empty_state(
                 &rows,
                 list,
@@ -716,9 +721,11 @@ impl Studio {
         egui::ScrollArea::vertical()
             .id_salt("transitions")
             .show(&mut rows, |ui| {
-                if video {
+                if !video.is_empty() {
                     ui.label("Video Transitions");
-                    self.cross_dissolve(ui);
+                    for kind in &video {
+                        self.video_transition_row(ui, *kind);
+                    }
                 }
                 if fade_in || fade_out || !crossfades.is_empty() {
                     ui.label("Audio Transitions");
@@ -797,28 +804,37 @@ impl Studio {
         });
     }
 
-    fn cross_dissolve(&self, rows: &mut Ui) {
-        rows.label("Cross Dissolve");
+    /// A video transition at the cut after the selected video clip: applies
+    /// it, replaces another transition there, or removes it when already
+    /// applied (`docs/QUESTIONS.md`, "Dip transitions").
+    fn video_transition_row(&self, ui: &mut Ui, kind: TransitionKind) {
         let eligible = self.ui.get_has_project()
             && self.ui.get_selected_has_next()
             && !self.ui.get_selected_is_audio();
-        let applied = eligible && self.ui.get_selected_has_transition();
-        let apply = Action::new(if applied {
-            "Remove from Cut"
-        } else {
-            "Apply to Cut"
-        })
-        .enabled(eligible)
-        .hint("Select the outgoing video clip at a cut")
-        .show(rows, &self.icons);
-        #[cfg(test)]
-        {
-            self.probe.borrow_mut().dissolve_apply = Some(apply.rect);
-        }
-        if apply.clicked() {
-            self.ui
-                .invoke_command_invoked("timeline.toggle_dissolve".into());
-        }
+        let applied = eligible && self.ui.get_selected_transition().as_str() == kind.name();
+        ui.horizontal(|ui| {
+            ui.label(transition_title(kind));
+            let apply = Action::new(if applied {
+                "Remove from Cut"
+            } else {
+                "Apply to Cut"
+            })
+            .enabled(eligible)
+            .hint("Select the outgoing video clip at a cut")
+            .show(ui, &self.icons);
+            #[cfg(test)]
+            {
+                let mut probe = self.probe.borrow_mut();
+                if kind == TransitionKind::Dissolve {
+                    probe.dissolve_apply = Some(apply.rect);
+                }
+                probe.video_transition_apply.push((kind, apply.rect));
+            }
+            if apply.clicked() {
+                self.ui
+                    .invoke_command_invoked(format!("timeline.transition.{}", kind.name()).into());
+            }
+        });
     }
 
     fn effect_preset_buttons(&self, ui: &mut Ui, list: Rect, query: &str) {

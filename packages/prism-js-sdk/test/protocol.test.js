@@ -160,6 +160,10 @@ test("emits transition operations", () => {
   assert.equal(addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2) }).alignment, "centered");
   assert.equal(addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2), alignment: "endAtCut" }).alignment, "endAtCut");
   assert.throws(() => addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2), alignment: "unknown" }), /alignment/);
+  for (const kind of ["dipToBlack", "dipToWhite"]) {
+    assert.equal(addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2), kind }).kind, kind);
+  }
+  assert.throws(() => addTransition({ sequenceId: "s", id: "x", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 2), kind: "dipToGrey" }), /kind/);
   assert.deepEqual(deleteTransition({ sequenceId: "s", transitionId: "x" }), { type: "deleteTransition", sequenceId: "s", transitionId: "x" });
 });
 

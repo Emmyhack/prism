@@ -240,3 +240,46 @@ fn transition_alignment_derives_exact_visible_spans_and_handles() -> Result<(), 
     assert_eq!(end.incoming_preroll, RationalTime::new(1, 2)?);
     Ok(())
 }
+
+#[test]
+fn dips_follow_the_xfade_curve_and_round_trip_by_name() {
+    for kind in TransitionKind::VIDEO
+        .into_iter()
+        .chain(TransitionKind::AUDIO)
+    {
+        assert_eq!(TransitionKind::from_name(kind.name()), Some(kind));
+    }
+    assert_eq!(TransitionKind::DipToBlack.track_kind(), TrackKind::Video);
+    assert_eq!(TransitionKind::DipToWhite.xfade_name(), "fadewhite");
+    assert_eq!(TransitionKind::Dissolve.xfade_name(), "fade");
+    assert_eq!(TransitionKind::DipToWhite.dip_colour(), Some([255; 3]));
+    assert_eq!(TransitionKind::Dissolve.dip_colour(), None);
+    let close =
+        |left: [f32; 3], right: [f32; 3]| left.iter().zip(right).all(|(a, b)| (a - b).abs() < 1e-4);
+    assert!(close(
+        TransitionKind::Dissolve.video_weights(0.25),
+        [0.75, 0.25, 0.0]
+    ));
+    let dip = TransitionKind::DipToBlack;
+    assert!(close(dip.video_weights(0.0), [1.0, 0.0, 0.0]));
+    assert!(close(dip.video_weights(1.0), [0.0, 1.0, 0.0]));
+    // p = 0.5: no outgoing left; smoothstep(0.2, 1, 0.5) = 0.31640625, so
+    // the incoming share is 0.68359375 * 0.5.
+    assert!(close(
+        dip.video_weights(0.5),
+        [0.0, 0.341_796_9, 0.658_203_1]
+    ));
+    // p = 0.9: smoothstep(0.8, 1, 0.9) = 0.5 gives 0.45 outgoing.
+    let early = dip.video_weights(0.1);
+    assert!((early[0] - 0.45).abs() < 1e-4, "{early:?}");
+    for step in 0..=20 {
+        #[allow(clippy::cast_precision_loss)]
+        let weights = dip.video_weights(step as f32 / 20.0);
+        assert!(
+            (weights.iter().sum::<f32>() - 1.0).abs() < 1e-5,
+            "{weights:?}"
+        );
+        assert!(weights.iter().all(|share| (0.0..=1.0).contains(share)));
+    }
+    assert!(close(dip.video_weights(f32::NAN), [1.0, 0.0, 0.0]));
+}
