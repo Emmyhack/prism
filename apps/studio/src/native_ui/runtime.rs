@@ -1374,12 +1374,15 @@ impl NativeExportRuntime {
                     });
             if in_dissolve {
                 // Blended frames are requested one at a time above.
-            } else if self.playing.get() && target.held {
+            } else if self.playing.get() && (target.held || target.animated_effects) {
+                // A held frame, or effect settings that change each frame,
+                // decode like a paused frame (`docs/QUESTIONS.md`,
+                // "Keyframed visual motion during continuous playback").
                 self.request_held_frame(target);
             } else if self.playing.get() {
-                // Keep the last completed frame visible while the next one decodes.
-                // The continuous decoder bakes one transform into its session, so
-                // keyframed motion during playback remains an open question.
+                // Keep the last completed frame visible while the next one
+                // decodes. A clip with transform keyframes streams its layer
+                // and each frame is finished with the transform at that frame.
                 self.program_preview.request_playback(
                     target.path.clone(),
                     target.source_time,

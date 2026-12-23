@@ -21,6 +21,9 @@ pub(super) struct PreviewBlend {
     pub(super) transform: ClipTransform,
     /// The clip's transform without keyframes, which continuous decoding uses.
     pub(super) static_transform: ClipTransform,
+    /// The clip has transform keyframes, so continuous decoding finishes
+    /// each frame with `transform`.
+    pub(super) animated: bool,
     /// Progress through the transition, 0 at its start to 1 at its end.
     pub(super) weight: f32,
     /// How the clips are mixed: a dissolve, a dip, a wipe, push or slide.
@@ -44,6 +47,8 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_time: RationalTime,
     pub(super) outgoing_transform: ClipTransform,
     pub(super) outgoing_static_transform: ClipTransform,
+    /// The outgoing clip has transform keyframes.
+    pub(super) outgoing_animated: bool,
     /// Rate at which the outgoing clip's decoder steps through its source.
     pub(super) outgoing_frame_rate: RationalTime,
     /// The outgoing clip's compiled effect filters.
@@ -166,6 +171,7 @@ pub(super) fn dissolve_on_track(
             outgoing_transform: scale
                 .transform(project.evaluate_clip_transform(outgoing, clip_local(outgoing))),
             outgoing_static_transform: scale.transform(outgoing.transform),
+            outgoing_animated: super::preview::has_transform_keyframes(project, outgoing.id),
             outgoing_frame_rate: rate(outgoing),
             outgoing_effects: effects(outgoing, "fxo"),
             animated_effects: project.has_effect_keyframes(outgoing.id)
@@ -176,6 +182,7 @@ pub(super) fn dissolve_on_track(
                 transform: scale
                     .transform(project.evaluate_clip_transform(incoming, clip_local(incoming))),
                 static_transform: scale.transform(incoming.transform),
+                animated: super::preview::has_transform_keyframes(project, incoming.id),
                 weight,
                 kind: transition.kind,
                 settings: project.transition_settings(transition.id),
@@ -293,6 +300,7 @@ impl super::NativeExportRuntime {
                 ClipLook {
                     transform: dissolve.outgoing_transform,
                     effects: dissolve.outgoing_effects,
+                    motion: None,
                 },
                 target.timeline_time,
                 target.titles.clone(),
@@ -309,6 +317,9 @@ impl super::NativeExportRuntime {
             ClipLook {
                 transform: dissolve.outgoing_static_transform,
                 effects: dissolve.outgoing_effects,
+                motion: dissolve
+                    .outgoing_animated
+                    .then_some(dissolve.outgoing_transform),
             },
             target.timeline_time,
             target.titles.clone(),
@@ -382,6 +393,7 @@ impl super::NativeExportRuntime {
                 ClipLook {
                     transform: dissolve.outgoing_transform,
                     effects: dissolve.outgoing_effects,
+                    motion: None,
                 },
                 target.timeline_time,
                 target.titles,

@@ -43,16 +43,10 @@ pub fn ffmpeg_clip_transform_filter(
         ));
     }
     let angle = f64::from(transform.rotation_degrees).to_radians();
-    let mut filter = String::new();
+    let mut filter = layer_prefix(input_label, width, height, transform, effects);
     let _ = write!(
         filter,
-        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0,scale=iw*{scale_x:.9}:ih*{scale_y:.9},rotate={angle:.12}:ow=rotw({angle:.12}):oh=roth({angle:.12}):c=none,colorchannelmixer=aa={opacity:.9}[{output_label}_layer];color=c=black@0:s={width}x{height},format=rgba[{output_label}_canvas];[{output_label}_canvas][{output_label}_layer]overlay=x=(W-w)/2+{position_x:.9}:y=(H-h)/2+{position_y:.9}:shortest=1:format=auto[{output_label}]",
-        left = transform.crop_left,
-        right = transform.crop_right,
-        top = transform.crop_top,
-        bottom = transform.crop_bottom,
-        anchor_x = transform.anchor_x,
-        anchor_y = transform.anchor_y,
+        ",scale=iw*{scale_x:.9}:ih*{scale_y:.9},rotate={angle:.12}:ow=rotw({angle:.12}):oh=roth({angle:.12}):c=none,colorchannelmixer=aa={opacity:.9}[{output_label}_layer];color=c=black@0:s={width}x{height},format=rgba[{output_label}_canvas];[{output_label}_canvas][{output_label}_layer]overlay=x=(W-w)/2+{position_x:.9}:y=(H-h)/2+{position_y:.9}:shortest=1:format=auto[{output_label}]",
         scale_x = transform.scale_x,
         scale_y = transform.scale_y,
         opacity = transform.opacity,
@@ -60,6 +54,56 @@ pub fn ffmpeg_clip_transform_filter(
         position_y = transform.position_y,
     );
     Ok(filter)
+}
+
+/// The first half of [`ffmpeg_clip_transform_filter`]: crop, fit, `effects`
+/// and the transparent padding that centres the anchor. None of these
+/// animate, so continuous playback runs this half once per clip and
+/// finishes each frame with [`crate::composite_clip_layer`].
+fn layer_prefix(
+    input_label: &str,
+    width: u32,
+    height: u32,
+    transform: ClipTransform,
+    effects: &str,
+) -> String {
+    format!(
+        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0",
+        left = transform.crop_left,
+        right = transform.crop_right,
+        top = transform.crop_top,
+        bottom = transform.crop_bottom,
+        anchor_x = transform.anchor_x,
+        anchor_y = transform.anchor_y,
+    )
+}
+
+/// The layer a keyframed clip's continuous playback decodes: the first half
+/// of [`ffmpeg_clip_transform_filter`] for `transform`'s crop and anchor,
+/// writing `output_label` (`docs/QUESTIONS.md`, "Keyframed visual motion
+/// during continuous playback").
+///
+/// # Errors
+///
+/// Returns an error for zero dimensions or an invalid transform.
+pub fn ffmpeg_clip_layer_filter(
+    input_label: &str,
+    output_label: &str,
+    width: u32,
+    height: u32,
+    transform: ClipTransform,
+    effects: &str,
+) -> Result<String, ClipTransformFilterError> {
+    if width == 0 || height == 0 {
+        return Err(ClipTransformFilterError::InvalidDimensions);
+    }
+    if !transform.is_valid() {
+        return Err(ClipTransformFilterError::InvalidTransform);
+    }
+    Ok(format!(
+        "{}[{output_label}]",
+        layer_prefix(input_label, width, height, transform, effects)
+    ))
 }
 
 /// Compiles a transform whose transparent canvas has an exact finite duration.

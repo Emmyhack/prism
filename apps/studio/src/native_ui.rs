@@ -1329,6 +1329,8 @@ mod mixer_tests;
 #[cfg(test)]
 mod paste_attributes_tests;
 #[cfg(test)]
+mod playback_motion_tests;
+#[cfg(test)]
 mod program_mask_tests;
 #[cfg(test)]
 mod program_titles_tests;

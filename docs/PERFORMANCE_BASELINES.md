@@ -75,6 +75,23 @@ Risk: Studio runs `save_atomic` synchronously on the UI thread after every edit.
 At about 14 ms p95 for Medium it consumes most of a 16 ms frame and will grow
 with project size. Moving it off the UI thread is not part of Task 7.
 
+## Keyframed playback: 2026-12-23
+
+Issue #503, Apple M5 Pro, release build, FFmpeg 9.1. Continuous Program
+playback of a 1920x1080 30 fps H.264 clip on a 1920x1080 canvas, 25 steady
+frames after the decoder opens (`keyframed_playback_frame_times_at_1080p` in
+`apps/studio/src/native_ui/playback_motion_tests.rs`):
+
+| Clip | First frame | Steady mean | Steady worst |
+| --- | ---: | ---: | ---: |
+| No keyframes | 110.1 ms | 10.2 ms | 12.2 ms |
+| Position, scale, rotation and opacity keyframed | 110.1 ms | 18.6 ms | 21.9 ms |
+
+Both stay inside the 33.3 ms budget of a 30 fps frame. The CPU second half of
+the transform (`composite_clip_layer`) takes 8.5 ms for a scaled, rotated and
+faded 1080p layer. For comparison, export renders the same keyframed clip at
+about 8.5 fps (21 s for 6 s), because it builds one filter segment per frame.
+
 ## Initial budgets
 
 These are hypotheses, not achieved results:
