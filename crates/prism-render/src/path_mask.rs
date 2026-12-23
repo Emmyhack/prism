@@ -9,9 +9,14 @@
 //! A path of several shapes (step 10) is drawn shape by shape, each with
 //! the mask's feather and expansion on its own edge, and the shapes are
 //! combined in order by their modes before the whole is inverted.
+//!
+//! Each point's own feather adds to the mask's at that point and blends
+//! along the edge to the next point's, so one stretch of the edge can be
+//! soft while the rest stays sharp (`docs/QUESTIONS.md`, "Compositing
+//! (#505)").
 
 use super::effects::filter_path;
-use prism_project::{MaskPoint, MaskShapes, VideoEffectKind, flatten_path};
+use prism_project::{MaskPoint, MaskShapes, ShapeMode, VideoEffectKind, flatten_feathered_path};
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -37,21 +42,29 @@ pub(crate) struct PathMaskShape<'a> {
 impl PathMaskShape<'_> {
     fn key(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        "prism-path-mask-1".hash(&mut hasher);
+        "prism-path-mask-2".hash(&mut hasher);
         self.shapes.hash(&mut hasher);
-        for value in self.points.iter().flat_map(|point| point.values()).chain([
-            self.feather,
-            self.expansion,
-            self.invert,
-        ]) {
+        for value in self
+            .points
+            .iter()
+            .flat_map(|point| point.values().into_iter().chain([point.feather]))
+            .chain([self.feather, self.expansion, self.invert])
+        {
             value.to_bits().hash(&mut hasher);
         }
         hasher.finish()
     }
 }
 
+/// One corner of a shape's outline: x and y in picture fractions, and the
+/// point feather there.
+type Corner = (f64, f64, f64);
+
+/// A shape's closed outline.
+type Outline = [Corner];
+
 /// Whether picture point (`x`, `y`) is inside the closed `outline` (even-odd).
-fn inside(outline: &[(f64, f64)], x: f64, y: f64) -> bool {
+fn inside(outline: &Outline, x: f64, y: f64) -> bool {
     let mut inside = false;
     let mut previous = outline.last().copied().unwrap_or_default();
     for &point in outline {
@@ -67,9 +80,10 @@ fn inside(outline: &[(f64, f64)], x: f64, y: f64) -> bool {
     inside
 }
 
-/// Distance from (`x`, `y`) to the nearest edge of the closed `outline`.
-fn distance(outline: &[(f64, f64)], x: f64, y: f64) -> f64 {
-    let mut nearest = f64::INFINITY;
+/// Distance from (`x`, `y`) to the nearest edge of the closed `outline`,
+/// and the point feather at that nearest place.
+fn distance(outline: &Outline, x: f64, y: f64) -> (f64, f64) {
+    let mut nearest = (f64::INFINITY, 0.0);
     let mut previous = outline.last().copied().unwrap_or_default();
     for &point in outline {
         let (dx, dy) = (point.0 - previous.0, point.1 - previous.1);
@@ -79,21 +93,27 @@ fn distance(outline: &[(f64, f64)], x: f64, y: f64) -> f64 {
         } else {
             0.0
         };
-        nearest = nearest.min((x - previous.0 - t * dx).hypot(y - previous.1 - t * dy));
+        let away = (x - previous.0 - t * dx).hypot(y - previous.1 - t * dy);
+        if away < nearest.0 {
+            nearest = (away, previous.2 + (point.2 - previous.2) * t);
+        }
         previous = point;
     }
     nearest
 }
 
 /// How much of one shape's `outline` covers (`x`, `y`), 0 to 1, with the
-/// edge grown by `expansion` and softened over `feather`.
-fn shape_amount(outline: &[(f64, f64)], (x, y): (f64, f64), feather: f64, expansion: f64) -> f64 {
+/// edge grown by `expansion` and softened over `feather` plus the point
+/// feather nearest.
+fn shape_amount(outline: &Outline, (x, y): (f64, f64), feather: f64, expansion: f64) -> f64 {
     let within = inside(outline, x, y);
-    if feather <= 0.0 && expansion == 0.0 {
+    let feathered = outline.iter().any(|corner| corner.2 > 0.0);
+    if feather <= 0.0 && expansion == 0.0 && !feathered {
         return if within { 1.0 } else { 0.0 };
     }
     // Signed: positive inside the grown or shrunk edge.
-    let edge = distance(outline, x, y);
+    let (edge, own) = distance(outline, x, y);
+    let feather = feather + own.max(0.0);
     let signed = if within { edge } else { -edge } + expansion;
     if feather > 0.0 {
         0.5 - 0.5 * (std::f64::consts::PI * (signed / feather).clamp(0.0, 1.0)).cos()
@@ -106,7 +126,7 @@ fn shape_amount(outline: &[(f64, f64)], (x, y): (f64, f64), feather: f64, expans
 
 /// The mask's coverage, 0 to 255, row by row over a [`RASTER`]-square grid.
 pub(crate) fn coverage(shape: &PathMaskShape<'_>) -> Vec<u8> {
-    let outlines: Vec<(Vec<(f64, f64)>, prism_project::ShapeMode)> = shape
+    let outlines: Vec<(Vec<Corner>, ShapeMode)> = shape
         .shapes
         .shapes()
         .into_iter()
@@ -114,7 +134,7 @@ pub(crate) fn coverage(shape: &PathMaskShape<'_>) -> Vec<u8> {
             shape
                 .points
                 .get(range)
-                .map(|points| (flatten_path(points, CURVE_STEPS), mode))
+                .map(|points| (flatten_feathered_path(points, CURVE_STEPS), mode))
         })
         .collect();
     let feather = f64::from(shape.feather.max(0.0));
@@ -259,6 +279,48 @@ mod tests {
             ..hard
         });
         assert_eq!((at(&grown, 0.2, 0.5), at(&grown, 0.1, 0.5)), (255, 0));
+    }
+
+    #[test]
+    fn point_feathers_soften_their_stretch_of_the_edge() {
+        // The two left corners feather 0.1; the right ones none. The left
+        // edge is soft, the right edge sharp, and the top edge blends.
+        let feathered = |x: f32, y: f32, feather: f32| MaskPoint {
+            feather,
+            ..MaskPoint::corner(x, y)
+        };
+        let square = [
+            feathered(0.25, 0.25, 0.1),
+            feathered(0.75, 0.25, 0.0),
+            feathered(0.75, 0.75, 0.0),
+            feathered(0.25, 0.75, 0.1),
+        ];
+        let pixels = coverage(&PathMaskShape {
+            points: &square,
+            shapes: MaskShapes::one(4),
+            feather: 0.0,
+            expansion: 0.0,
+            invert: 0.0,
+        });
+        let left = at(&pixels, 0.3, 0.5);
+        let right = at(&pixels, 0.74, 0.5);
+        assert!(
+            left > 100 && left < 155,
+            "half way in the left feather: {left}"
+        );
+        assert_eq!(right, 255, "the right edge is sharp");
+        // Along the top edge, 0.02 inside: softer toward the left.
+        let (near_left, near_right) = (at(&pixels, 0.35, 0.27), at(&pixels, 0.65, 0.27));
+        assert!(near_left < near_right, "{near_left} < {near_right}");
+        // With the mask's own feather added on top, the left is softer still.
+        let both = coverage(&PathMaskShape {
+            points: &square,
+            shapes: MaskShapes::one(4),
+            feather: 0.1,
+            expansion: 0.0,
+            invert: 0.0,
+        });
+        assert!(at(&both, 0.3, 0.5) < left);
     }
 
     /// Two squares side by side, then a small one in the middle of the

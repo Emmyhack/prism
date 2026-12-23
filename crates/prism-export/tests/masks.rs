@@ -246,6 +246,39 @@ fn a_path_mask_shows_the_track_beneath_outside_its_path() -> TestResult {
 
 #[test]
 #[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_path_masks_point_feathers_soften_only_their_edge() -> TestResult {
+    let ffmpeg = tool("PRISM_FFMPEG")?;
+    // A square over most of the picture whose left corners feather 0.2.
+    let corner = |x: f32, y: f32, feather: f32| MaskPoint {
+        feather,
+        ..MaskPoint::corner(x, y)
+    };
+    let square = [
+        corner(0.1, 0.1, 0.2),
+        corner(0.9, 0.1, 0.0),
+        corner(0.9, 0.9, 0.0),
+        corner(0.1, 0.9, 0.2),
+    ];
+    let (output, folder) = export("point-feather", |invert| {
+        VideoEffectKind::path_mask(&square, 0.0, 0.0, invert)
+            .unwrap_or(VideoEffectKind::BlackAndWhite)
+    })?;
+    // Half way into the left feather the clip and the track beneath blend;
+    // just inside the sharp right edge the clip shows whole.
+    let [red, _, blue] = pixel(&ffmpeg, &output, 0.5, 64, 90)?;
+    assert!(
+        red > 60 && blue > 60,
+        "the left edge is soft: {:?}",
+        [red, blue]
+    );
+    let right = pixel(&ffmpeg, &output, 0.5, 284, 90)?;
+    assert!(is_blue(right), "the right edge is sharp: {right:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
 fn a_path_mask_of_two_shapes_cuts_a_hole() -> TestResult {
     let ffmpeg = tool("PRISM_FFMPEG")?;
     // A large square with a smaller one cut out of its middle.
