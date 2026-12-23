@@ -525,16 +525,29 @@ pub fn evaluate_video_frame(
                 continue;
             }
             let offset = sequence_time.checked_sub(clip.timeline_start)?;
+            // A held clip shows one source frame for its whole length.
+            let source_time = match project.clip_hold(clip.id) {
+                Some(frame) => frame,
+                None => clip.source_start.checked_add(clip.source_span(offset)?)?,
+            };
+            let transform = project.evaluate_clip_transform(clip, offset);
             sources.push(VideoSourceRequest {
                 track_id: track.id,
                 clip_id: clip.id,
                 media_id: clip.media_id,
-                // A held clip shows one source frame for its whole length.
-                source_time: match project.clip_hold(clip.id) {
-                    Some(frame) => frame,
-                    None => clip.source_start.checked_add(clip.source_span(offset)?)?,
-                },
-                transform: project.evaluate_clip_transform(clip, offset),
+                source_time,
+                // Stabilise's correction goes on top (`docs/QUESTIONS.md`,
+                // "Stabilise").
+                transform: project
+                    .sequence_canvas(sequence_id)
+                    .map_or(transform, |canvas| {
+                        project.stabilised_transform(
+                            clip,
+                            transform,
+                            source_time,
+                            (canvas.width, canvas.height),
+                        )
+                    }),
             });
             break;
         }

@@ -174,6 +174,8 @@ export type VideoEffect = { readonly enabled?: boolean; readonly limitsNext?: bo
   | { readonly type: "lumaMask"; readonly low?: number; readonly high?: number; readonly softness?: number; readonly invert?: number }
   | { readonly type: "colourMask"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly invert?: number }
   | { readonly type: "chromaKey"; readonly keyHue?: number; readonly keySaturation?: number; readonly keyLightness?: number; readonly range?: number; readonly softness?: number; readonly spill?: number }
+  /** Steadies a shaky clip from an analysis of its source; export analyses a source that has none. */
+  | { readonly type: "stabilise"; readonly smoothing?: number; readonly crop?: number }
 );
 /** One colour range's change in hueSaturation: hue -180 to 180, saturation and luminance -1 to 1. */
 export interface HueRange { readonly hue?: number; readonly saturation?: number; readonly luminance?: number; }

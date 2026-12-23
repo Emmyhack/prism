@@ -99,6 +99,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
     pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
+    pub(super) stabilise_jobs: RefCell<super::stabilise_ui::StabiliseJobs>,
     /// Source frame sizes for drawing masks on the Program monitor.
     pub(super) frame_sizes: RefCell<super::program_mask::FrameSizes>,
     /// The mask being tracked, if any.
@@ -228,6 +229,7 @@ impl NativeExportRuntime {
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
             nest_previews: RefCell::default(),
+            stabilise_jobs: RefCell::default(),
             frame_sizes: RefCell::default(),
             mask_tracking: RefCell::default(),
             transcription: RefCell::new(None),

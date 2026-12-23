@@ -64,6 +64,9 @@ fn detail(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::ChromaKey { .. } => {
             "Makes a green or blue screen transparent and removes its colour spill"
         }
+        VideoEffectKind::Stabilise { .. } => {
+            "Steadies shaky footage; the source is analysed once, in the background"
+        }
     }
 }
 
@@ -92,6 +95,7 @@ pub(super) const fn group(kind: &VideoEffectKind) -> &'static str {
         | VideoEffectKind::LumaMask { .. }
         | VideoEffectKind::ColourMask { .. }
         | VideoEffectKind::ChromaKey { .. } => "Masks",
+        VideoEffectKind::Stabilise { .. } => "Repair",
         _ => "Colour",
     }
 }
@@ -303,6 +307,9 @@ fn library_ranges(kind: &VideoEffectKind) -> Vec<(String, f32, f32)> {
             ("Softness", 0.0, 1.0),
             ("Spill", 0.0, 1.0),
         ]),
+        VideoEffectKind::Stabilise { .. } => {
+            labelled(&[("Smoothing", 0.0, 1.0), ("Crop to fill", 0.0, 1.0)])
+        }
         _ => Vec::new(),
     }
 }

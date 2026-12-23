@@ -154,6 +154,11 @@ pub enum Event {
         /// Updated clip.
         id: ClipId,
     },
+    /// A source's Stabilise analysis was stored or forgotten.
+    StabilisationAnalysed {
+        /// The source.
+        id: prism_core::MediaAssetId,
+    },
     /// Logging fields changed for a source asset.
     MediaLogChanged {
         /// Updated source asset.

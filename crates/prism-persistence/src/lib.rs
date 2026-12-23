@@ -37,6 +37,7 @@ mod media_bins;
 mod media_log;
 mod schema;
 mod source_markers;
+mod stabilisation;
 mod sync_lock;
 mod time_remap;
 mod title_animations;
@@ -53,7 +54,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 58;
+const STORAGE_SCHEMA_VERSION: u32 = 59;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -214,6 +215,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         marker_comments: marker_colors::read_marker_comments(connection)?,
         luts,
         media_logs: media_log::read(connection)?,
+        stabilisation_analyses: stabilisation::read(connection)?,
         media_bins: media_bins::read(connection)?,
         clip_audio_effects,
         clip_blend_modes,
@@ -306,6 +308,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM media_bin_member;
          DELETE FROM media_bin;
          DELETE FROM media_log;
+         DELETE FROM stabilisation_analysis;
          DELETE FROM lut;
          DELETE FROM marker_duration;
          DELETE FROM marker_comment;
@@ -434,6 +437,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     title_shapes::write(transaction, project)?;
     title_animations::write(transaction, project)?;
     media_log::write(transaction, project)?;
+    stabilisation::write(transaction, project)?;
     media_bins::write(transaction, project)?;
     Ok(())
 }

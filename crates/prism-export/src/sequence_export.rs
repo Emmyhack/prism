@@ -430,13 +430,25 @@ fn dissolve_segment(
         outgoing_postroll: handles.outgoing_postroll,
         incoming_hold,
         outgoing_hold: RationalTime::ZERO,
-        outgoing_transform: project
-            .evaluate_clip_transform(clip, normal_end.checked_sub(clip.timeline_start)?),
-        incoming_transform: project.evaluate_clip_transform(
+        // Through a dissolve each side's correction holds where it is at
+        // the cut, as keyframed Motion does.
+        outgoing_transform: stabilised(
+            project,
+            clip,
+            project.evaluate_clip_transform(clip, normal_end.checked_sub(clip.timeline_start)?),
+            clip.source_start
+                .checked_add(clip.source_span(normal_end.checked_sub(clip.timeline_start)?)?)?,
+        ),
+        incoming_transform: stabilised(
+            project,
             next,
-            normal_end
-                .checked_sub(next.timeline_start)
-                .unwrap_or(RationalTime::ZERO),
+            project.evaluate_clip_transform(
+                next,
+                normal_end
+                    .checked_sub(next.timeline_start)
+                    .unwrap_or(RationalTime::ZERO),
+            ),
+            next.source_start,
         ),
         outgoing_effects: project.clip_effects(clip.id).to_vec(),
         incoming_effects: project.clip_effects(next.id).to_vec(),
@@ -453,7 +465,8 @@ fn push_clip_segments(
     duration: RationalTime,
 ) -> Result<(), ExportError> {
     let hold = project.clip_hold(clip.id);
-    if project.clip_keyframes(clip.id).is_empty() {
+    // A stabilised clip moves on every frame, as a keyframed one does.
+    if project.clip_keyframes(clip.id).is_empty() && project.clip_stabilisation(clip).is_none() {
         if push_remapped_segments(segments, project, clip, timeline_start, duration)? {
             return Ok(());
         }
@@ -480,24 +493,57 @@ fn push_clip_segments(
         let segment_timeline = timeline_start.checked_add(elapsed)?;
         let local_time = segment_timeline.checked_sub(clip.timeline_start)?;
         let piece = remap_piece_at(project, clip, local_time, segment_duration)?;
+        let segment_source = match (hold, piece) {
+            (Some(frame), _) => frame,
+            (None, Some(piece)) => clip.source_start.checked_add(piece.source_offset)?,
+            (None, None) => source_start.checked_add(clip.source_span(elapsed)?)?,
+        };
         segments.push(SequenceVideoSegment::Clip {
             clip_id: clip.id,
             media_id: clip.media_id,
             timeline_start: segment_timeline,
-            source_start: match (hold, piece) {
-                (Some(frame), _) => frame,
-                (None, Some(piece)) => clip.source_start.checked_add(piece.source_offset)?,
-                (None, None) => source_start.checked_add(clip.source_span(elapsed)?)?,
-            },
+            source_start: segment_source,
             duration: segment_duration,
             speed: piece.map_or(clip.speed, |piece| piece.speed),
-            transform: project.evaluate_clip_transform(clip, local_time),
+            transform: stabilised(
+                project,
+                clip,
+                project.evaluate_clip_transform(clip, local_time),
+                segment_source,
+            ),
             held: hold.is_some() || piece.is_some_and(|piece| piece.held),
             effects: project.evaluate_clip_effects(clip, local_time),
         });
         elapsed = elapsed.checked_add(segment_duration)?;
     }
     Ok(())
+}
+
+/// `transform` with `clip`'s Stabilise correction for `source_time` on top,
+/// on the canvas of the sequence holding it (`docs/QUESTIONS.md`,
+/// "Stabilise").
+fn stabilised(
+    project: &Project,
+    clip: &prism_project::Clip,
+    transform: prism_project::ClipTransform,
+    source_time: RationalTime,
+) -> prism_project::ClipTransform {
+    if project.clip_stabilise(clip.id).is_none() {
+        return transform;
+    }
+    let canvas = project
+        .sequences
+        .values()
+        .find(|sequence| {
+            sequence
+                .tracks
+                .iter()
+                .any(|track| track.clips.iter().any(|other| other.id == clip.id))
+        })
+        .and_then(|sequence| project.sequence_canvas(sequence.id));
+    canvas.map_or(transform, |canvas| {
+        project.stabilised_transform(clip, transform, source_time, (canvas.width, canvas.height))
+    })
 }
 
 fn transition_between(
@@ -578,6 +624,8 @@ impl BasicMp4Exporter {
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
         }
+        let analysed = self.with_stabilise_analyses(project, cancellation)?;
+        let project = analysed.as_ref().unwrap_or(project);
         let nests = super::nest_export::NestRenders::render(
             self,
             project,
@@ -665,6 +713,21 @@ impl BasicMp4Exporter {
 }
 
 impl BasicMp4Exporter {
+    /// `project` with an analysis of every stabilised source that has
+    /// none, made here, so a clip stabilised by a script exports at once
+    /// (`docs/QUESTIONS.md`, "Stabilise"); `None` when none was missing.
+    fn with_stabilise_analyses(
+        &self,
+        project: &Project,
+        cancellation: Option<&ExportCancellation>,
+    ) -> Result<Option<Project>, ExportError> {
+        super::stabilise_analysis::with_missing_analyses(
+            (&self.ffmpeg, &self.ffprobe),
+            project,
+            cancellation,
+        )
+    }
+
     /// Writes the sequence frame at `time` as a PNG at the canvas size,
     /// composited exactly as a video export renders it: every visible track,
     /// transforms, keyframes, dissolves and titles. An existing file is
@@ -683,6 +746,8 @@ impl BasicMp4Exporter {
         output: &Path,
     ) -> Result<(), ExportError> {
         validate_output_path(output)?;
+        let analysed = self.with_stabilise_analyses(project, None)?;
+        let project = analysed.as_ref().unwrap_or(project);
         let mut plan = plan_sequence_export(project, sequence_id)?;
         if time.is_negative() || time >= plan.duration {
             return Err(ExportError::InvalidVideoSettings);
