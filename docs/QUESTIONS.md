@@ -3529,3 +3529,57 @@ Resolved 2026-12-23. Four parts, each its own pull request.
   fingerprint. Smoothing strength and an automatic crop-zoom are the
   settings. The correction is kept apart from the clip's Motion and
   keyframes and applied on top of them.
+
+## Stabilise
+
+Resolved 2026-12-23 (issue #505, part 4 of four; approved with the rest of
+the compositing plan):
+
+- **The effect.** Stabilise is an effect in the Effects browser's Repair
+  group, with Smoothing (0 to 1, default 0.5) and Crop to fill (0 or 1,
+  default on). It moves the picture rather than filtering it: its
+  correction goes on top of the clip's Motion and keyframes as one
+  transform, wherever it sits in the stack, so masks and other effects
+  move with the picture. The first enabled Stabilise counts; its settings
+  are not keyframed. Bypassing it turns it off.
+- **Analysis.** Prism's own block matching, not the GPL vidstab
+  (ADR-012). The source is decoded at its own frame rate, grey, 320
+  pixels on its longer side. In each frame up to 48 spots, the most
+  corner-like in each cell of a grid over the middle 80%, are matched
+  against the frame before, coarse to fine over three sizes with
+  sub-pixel refinement. Edges alone and flat areas are skipped, since
+  they match anywhere along themselves. A shift and a small turn are
+  fitted by consensus: the movement most spots agree with is the start,
+  and spots that disagree, such as a passer-by, are left out. The
+  movements add up to the camera path. A frame with too little to match
+  counts as still.
+- **Smoothing and crop.** The path is smoothed with a Gaussian whose
+  sigma is Smoothing × 2 seconds. Past each end, the path is reflected
+  about a straight line fitted to its last frames, so a steady pan carries
+  on and a shaken end frame does not pull its neighbours. Each frame is
+  moved from where it is to where the smoothed path puts it. Crop to fill
+  zooms about the centre just enough that no frame of the clip shows an
+  edge, up to 2×; past that the edges show.
+- **Storage and caching.** The analysis belongs to the source, not the
+  clip: it is saved with the project (schema v59), tied to the source's
+  fingerprint, and shared by every clip of that source. Studio also caches
+  it in the project's cache folder under the fingerprint, so the same file
+  is never decoded twice. Relinking a source forgets its analysis.
+- **Studio.** When a clip has Stabilise and its source has no analysis,
+  Studio analyses it in the background, one source at a time, with
+  progress on the feedback line. Until it finishes, the clip plays as
+  shot. A finished analysis is measured, not edited, so it adds no undo
+  step: it goes into the project and into every undo and redo state that
+  holds the source. Undoing past the edit that added Stabilise therefore
+  keeps it. Paused frames, playback (each frame placed on its own, as with
+  Motion keyframes), dissolves, stacked layers and mask outlines all use
+  the corrected transform.
+- **Export.** A stabilised clip is exported frame by frame with its
+  correction. Through a dissolve, each side's correction holds where it
+  is at the cut, as keyframed Motion does. An export analyses any
+  stabilised source that has no analysis, so a script can add Stabilise
+  and export at once.
+- **Not yet.** No rolling-shutter or zoom correction. Analyses are not
+  checked against a source file changed in place (relinking is). The
+  correction treats non-uniform Motion scale as uniform when it turns the
+  picture.

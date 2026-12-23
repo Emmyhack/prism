@@ -75,6 +75,7 @@ impl NativeExportRuntime {
 
     pub(super) fn open_project_at(&self, ui: &PrismStudio, path: &Path) -> Result<(), String> {
         let project = prism_persistence::load(path).map_err(|error| error.to_string())?;
+        self.cancel_stabilise_analysis();
         apply_project_summary(ui, &project, path);
         ui.set_export_output(
             path.with_extension("export.mp4")

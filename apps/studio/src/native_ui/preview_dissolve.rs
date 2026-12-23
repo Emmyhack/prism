@@ -168,10 +168,15 @@ pub(super) fn dissolve_on_track(
         Some(DissolveFrame {
             outgoing_path: media_path(outgoing_asset),
             outgoing_time,
-            outgoing_transform: scale
-                .transform(project.evaluate_clip_transform(outgoing, clip_local(outgoing))),
+            outgoing_transform: scale.transform(super::preview::picture_transform(
+                project,
+                sequence.id,
+                outgoing,
+                clip_local(outgoing),
+                outgoing_time,
+            )),
             outgoing_static_transform: scale.transform(outgoing.transform),
-            outgoing_animated: super::preview::has_transform_keyframes(project, outgoing.id),
+            outgoing_animated: super::preview::moves_every_frame(project, outgoing),
             outgoing_frame_rate: rate(outgoing),
             outgoing_effects: effects(outgoing, "fxo"),
             animated_effects: project.has_effect_keyframes(outgoing.id)
@@ -179,10 +184,15 @@ pub(super) fn dissolve_on_track(
             blend: PreviewBlend {
                 path: media_path(incoming_asset),
                 time: incoming_time,
-                transform: scale
-                    .transform(project.evaluate_clip_transform(incoming, clip_local(incoming))),
+                transform: scale.transform(super::preview::picture_transform(
+                    project,
+                    sequence.id,
+                    incoming,
+                    clip_local(incoming),
+                    incoming_time,
+                )),
                 static_transform: scale.transform(incoming.transform),
-                animated: super::preview::has_transform_keyframes(project, incoming.id),
+                animated: super::preview::moves_every_frame(project, incoming),
                 weight,
                 kind: transition.kind,
                 settings: project.transition_settings(transition.id),
