@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.10">
+    <resources>
+        <format id="r1" name="FFVideoFormat1080p2398" frameDuration="1001/24000s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+        <asset id="r2" name="Interview" uid="A1B2" start="0s" duration="120120/24000s" hasVideo="1" format="r1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" sig="A1B2" src="file:///Volumes/Shoot%20Day/Interview.mov"/>
+        </asset>
+        <asset id="r3" name="B-roll" start="0s" duration="240240/24000s" hasVideo="1" format="r1" hasAudio="0">
+            <media-rep kind="original-media" src="file:///Volumes/Shoot%20Day/B-roll.mov"/>
+        </asset>
+        <asset id="r4" name="Music" start="0s" duration="480s" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+            <media-rep kind="original-media" src="file:///Volumes/Shoot%20Day/Music.wav"/>
+        </asset>
+        <asset id="r5" name="Wide" start="0s" duration="240240/24000s" hasVideo="1" format="r1" hasAudio="1">
+            <media-rep kind="proxy-media" src="file:///Proxies/Wide.mov"/>
+            <media-rep kind="original-media" src="file:///Volumes/Shoot%20Day/Wide.mov"/>
+        </asset>
+        <effect id="r6" name="Cross Dissolve" uid="FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265"/>
+    </resources>
+    <library>
+        <event name="Day one">
+            <project name="Interview cut">
+                <sequence format="r1" duration="216216/24000s" tcStart="3600s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+                    <spine>
+                        <asset-clip ref="r2" offset="3600s" name="Interview" start="24024/24000s" duration="96096/24000s" tcFormat="NDF">
+                            <asset-clip ref="r3" lane="1" offset="48048/24000s" name="B-roll" start="0s" duration="24024/24000s"/>
+                            <spine lane="2" offset="24024/24000s">
+                                <asset-clip ref="r3" offset="24024/24000s" name="Detail" start="48048/24000s" duration="24024/24000s"/>
+                                <transition name="Cross Dissolve" offset="42042/24000s" duration="12012/24000s">
+                                    <filter-video ref="r6" name="Cross Dissolve"/>
+                                </transition>
+                                <asset-clip ref="r5" offset="48048/24000s" name="Wide" start="72072/24000s" duration="24024/24000s" srcEnable="video"/>
+                            </spine>
+                            <asset-clip ref="r4" lane="-1" offset="24024/24000s" name="Music" start="0s" duration="96096/24000s" audioRole="music"/>
+                            <marker start="48048/24000s" duration="1001/24000s" value="Good answer" note="use this"/>
+                            <chapter-marker start="72072/24000s" value="Chapter two" posterOffset="11/24s"/>
+                        </asset-clip>
+                        <gap name="Gap" offset="86496096/24000s" start="3600s" duration="24024/24000s">
+                            <marker start="86412012/24000s" value="Act two"/>
+                        </gap>
+                        <clip name="Wide, fast" offset="86520120/24000s" start="0s" duration="48048/24000s" format="r1" tcFormat="NDF">
+                            <timeMap>
+                                <timept time="0s" value="24024/24000s" interp="linear"/>
+                                <timept time="48048/24000s" value="120120/24000s" interp="linear"/>
+                            </timeMap>
+                            <video ref="r5" offset="0s" start="0s" duration="240240/24000s"/>
+                            <audio ref="r5" lane="-1" offset="0s" start="0s" duration="48048/24000s" role="dialogue"/>
+                        </clip>
+                        <sync-clip name="Synced" offset="86568168/24000s" start="0s" duration="24024/24000s"/>
+                        <asset-clip ref="r9" offset="86592192/24000s" name="Gone" start="0s" duration="24024/24000s"/>
+                    </spine>
+                </sequence>
+            </project>
+        </event>
+    </library>
+</fcpxml>

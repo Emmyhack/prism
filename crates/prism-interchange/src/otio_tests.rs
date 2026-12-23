@@ -36,6 +36,7 @@ fn sample() -> Timeline {
     Timeline {
         name: "Edit".to_owned(),
         frame_rate: RationalTime::new(30_000, 1001).unwrap_or(RationalTime::ZERO),
+        canvas: Some((1920, 1080)),
         markers: vec![marker("Act two", time(4, 1), MarkerColor::Violet)],
         tracks: vec![
             Track {
@@ -152,18 +153,6 @@ fn another_editors_file_reads_with_a_report() -> Result<(), InterchangeError> {
         ]
     );
     Ok(())
-}
-
-#[test]
-fn urls_and_paths_convert_both_ways() {
-    assert_eq!(file_url("/a b/ç.mov"), "file:///a%20b/%C3%A7.mov");
-    assert_eq!(file_url("C:\\clips\\x.mov"), "file:///C:/clips/x.mov");
-    assert_eq!(file_url("clips/x.mov"), "clips/x.mov");
-    assert_eq!(path_of_url("file:///a%20b/%C3%A7.mov"), "/a b/ç.mov");
-    assert_eq!(path_of_url("file://localhost/x.mov"), "/x.mov");
-    assert_eq!(path_of_url("file:///C:/clips/x.mov"), "C:/clips/x.mov");
-    assert_eq!(path_of_url("plain/path.mov"), "plain/path.mov");
-    assert_eq!(path_of_url("file:///bad%zzname"), "/bad%zzname");
 }
 
 #[test]

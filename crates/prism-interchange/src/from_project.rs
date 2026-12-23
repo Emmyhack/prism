@@ -68,6 +68,9 @@ pub fn timeline_from_project(
         Timeline {
             name: sequence.name.clone(),
             frame_rate,
+            canvas: project
+                .sequence_canvas(sequence_id)
+                .map(|canvas| (canvas.width, canvas.height)),
             markers,
             tracks,
         },

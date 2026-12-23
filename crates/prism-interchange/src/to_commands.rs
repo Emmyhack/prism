@@ -5,7 +5,9 @@ use crate::model::{Clip, Item, Marker, Timeline, Track};
 use crate::{InterchangeError, Report};
 use prism_commands::{Command, SourceMarkerCommand};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
-use prism_project::{MarkerColor, Project, TrackKind, TransitionAlignment, TransitionKind};
+use prism_project::{
+    MarkerColor, Project, SequenceCanvas, TrackKind, TransitionAlignment, TransitionKind,
+};
 use prism_timeline::RationalTime;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -58,6 +60,15 @@ pub fn import_commands(
         source_markers: Vec::new(),
         links: BTreeMap::new(),
     };
+    if let Some(canvas) = timeline
+        .canvas
+        .and_then(|(width, height)| SequenceCanvas::new(width, height).ok())
+    {
+        builder.commands.push(Command::SetSequenceCanvas {
+            sequence_id,
+            canvas,
+        });
+    }
     for track in &timeline.tracks {
         builder.track(track)?;
     }

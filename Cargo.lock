@@ -3022,6 +3022,7 @@ dependencies = [
  "prism-core",
  "prism-project",
  "prism-timeline",
+ "quick-xml",
  "serde_json",
  "thiserror 2.0.21",
 ]

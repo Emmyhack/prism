@@ -5,11 +5,11 @@
 
 use crate::model::{Clip, Item, Marker, Timeline, Track, Transition};
 use crate::time::{exact_rate, exact_speed, from_frames, rate_f64, speed_f64, to_frames};
+use crate::url::{file_url, path_of_url};
 use crate::{InterchangeError, Report};
 use prism_project::{MarkerColor, TrackKind, TransitionKind};
 use prism_timeline::RationalTime;
 use serde_json::{Map, Value, json};
-use std::fmt::Write as _;
 
 const FORMAT: &str = "OpenTimelineIO";
 
@@ -22,9 +22,13 @@ pub fn write_otio(timeline: &Timeline) -> String {
         .iter()
         .map(|track| write_track(track, rate))
         .collect();
+    let mut prism = Map::new();
+    if let Some((width, height)) = timeline.canvas {
+        prism.insert("canvas".to_owned(), json!([width, height]));
+    }
     let document = json!({
         "OTIO_SCHEMA": "Timeline.1",
-        "metadata": {},
+        "metadata": metadata(prism),
         "name": timeline.name,
         "global_start_time": null,
         "tracks": {
@@ -217,11 +221,24 @@ pub fn read_otio(text: &str) -> Result<(Timeline, Report), InterchangeError> {
                 .unwrap_or("Imported timeline")
                 .to_owned(),
             frame_rate,
+            canvas: canvas(&document),
             markers,
             tracks,
         },
         report,
     ))
+}
+
+/// The canvas a Prism file records, as width and height.
+fn canvas(document: &Value) -> Option<(u32, u32)> {
+    let size = prism_field(document, "canvas")?.as_array()?;
+    let dimension = |index: usize| {
+        size.get(index)?
+            .as_u64()
+            .and_then(|length| u32::try_from(length).ok())
+            .filter(|length| *length > 0)
+    };
+    Some((dimension(0)?, dimension(1)?))
 }
 
 fn malformed(reason: String) -> InterchangeError {
@@ -558,62 +575,6 @@ fn media_reference(clip: &Value) -> Option<&Value> {
     }
     clip.get("media_reference")
         .filter(|reference| !reference.is_null())
-}
-
-/// A path as a `file:` URL, with anything but unreserved characters and `/`
-/// percent-encoded. A relative path stays relative.
-fn file_url(path: &str) -> String {
-    let normalised = path.replace('\\', "/");
-    let mut encoded = String::with_capacity(normalised.len());
-    for byte in normalised.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    if normalised.starts_with('/') {
-        format!("file://{encoded}")
-    } else if normalised.as_bytes().get(1) == Some(&b':') {
-        format!("file:///{encoded}")
-    } else {
-        encoded
-    }
-}
-
-/// The path a `target_url` names: a `file:` URL decoded, or a plain path.
-fn path_of_url(url: &str) -> String {
-    let Some(rest) = url.strip_prefix("file://") else {
-        return percent_decode(url.strip_prefix("file:").unwrap_or(url));
-    };
-    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
-    let path = percent_decode(rest);
-    // file:///C:/clip.mov is C:/clip.mov.
-    if path.as_bytes().get(2) == Some(&b':') && path.starts_with('/') {
-        path[1..].to_owned()
-    } else {
-        path
-    }
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%'
-            && let Some(byte) = text
-                .get(index + 1..index + 3)
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-        {
-            decoded.push(byte);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 const fn is_audio_kind(kind: TransitionKind) -> bool {

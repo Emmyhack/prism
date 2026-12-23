@@ -1,9 +1,12 @@
-//! A sequence written as `OpenTimelineIO` and imported back is the same
-//! sequence, and an import is one undoable step.
+//! A sequence written as `OpenTimelineIO` or FCPXML and imported back is
+//! the same sequence, less what the format cannot carry, and an import is
+//! one undoable step.
 
 use prism_commands::{Command, CommandEngine, SourceMarkerCommand};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
-use prism_interchange::{import_commands, read_otio, timeline_from_project, write_otio};
+use prism_interchange::{
+    import_commands, read_fcpxml, read_otio, timeline_from_project, write_fcpxml, write_otio,
+};
 use prism_project::{MarkerColor, Project, TrackKind, TransitionAlignment, TransitionKind};
 use prism_timeline::RationalTime;
 
@@ -342,5 +345,68 @@ otio.core.serialize_json_to_file(t, sys.argv[2])
     std::fs::remove_dir_all(&folder)?;
     assert!(report.is_empty(), "{:?}", report.lines());
     assert_eq!(again, timeline);
+    Ok(())
+}
+
+#[test]
+fn a_sequence_comes_back_from_fcpxml_less_locks_and_colours() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let (timeline, _) = timeline_from_project(&project, sequence_id)?;
+    let (text, report) = write_fcpxml(&timeline);
+    assert_eq!(
+        report.lines(),
+        [
+            "1 track lock was left out: FCPXML has no locked tracks",
+            "1 marker colour was left out: FCPXML markers have no colour"
+        ]
+    );
+    let (read, report) = read_fcpxml(&text)?;
+    assert!(report.is_empty(), "{:?}", report.lines());
+    let plan = import_commands(&project, &read, None)?;
+    assert!(plan.report.is_empty(), "{:?}", plan.report.lines());
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let (again, _) = timeline_from_project(&project, imported)?;
+    let mut expected = timeline;
+    for track in &mut expected.tracks {
+        track.locked = false;
+    }
+    for marker in &mut expected.markers {
+        marker.color = MarkerColor::default();
+    }
+    assert_eq!(again, expected);
+    Ok(())
+}
+
+#[test]
+fn a_final_cut_timeline_imports_as_a_sequence() -> TestResult {
+    let text = include_str!("../../../fixtures/interchange/final_cut.fcpxml");
+    let (timeline, _) = read_fcpxml(text)?;
+    let mut project = Project::new("From Final Cut");
+    let plan = import_commands(&project, &timeline, None)?;
+    assert_eq!(
+        plan.report.lines(),
+        ["4 media files were not found and are offline: relink them"]
+    );
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let sequence = &project.sequences[&imported];
+    assert_eq!(sequence.tracks.len(), 5);
+    assert_eq!(sequence.transitions.len(), 1);
+    assert_eq!(
+        project.sequence_frame_rate(imported),
+        Some(RationalTime::new(24_000, 1001)?)
+    );
+    // The interview's picture and sound are one link group.
+    assert_eq!(
+        project
+            .clip_links()
+            .filter(|link| link.sequence_id == imported)
+            .count(),
+        1
+    );
+    // Its two markers are on its media, once, though picture and sound
+    // both carry them.
+    assert_eq!(project.source_markers().len(), 2);
     Ok(())
 }

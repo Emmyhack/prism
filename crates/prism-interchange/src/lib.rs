@@ -8,12 +8,17 @@
 //! or Prism cannot carry is listed in a [`Report`] rather than dropped
 //! silently.
 
+mod fcpxml;
+mod fcpxml_read;
 mod from_project;
 mod model;
 mod otio;
 mod time;
 mod to_commands;
+mod url;
 
+pub use fcpxml::write_fcpxml;
+pub use fcpxml_read::read_fcpxml;
 pub use from_project::timeline_from_project;
 pub use model::{Clip, Item, Marker, Timeline, Track, Transition};
 pub use otio::{read_otio, write_otio};
