@@ -68,6 +68,9 @@ pub fn timeline_from_project(
         Timeline {
             name: sequence.name.clone(),
             frame_rate,
+            canvas: project
+                .sequence_canvas(sequence_id)
+                .map(|canvas| (canvas.width, canvas.height)),
             markers,
             tracks,
         },
@@ -104,7 +107,7 @@ fn track_items(
     let mut items = Vec::new();
     let mut at = RationalTime::ZERO;
     let mut previous: Option<ClipId> = None;
-    let mut nests = 0;
+    let (mut nests, mut adjustments) = (0, 0);
     for clip in clips {
         let duration = clip.timeline_duration()?;
         if clip.timeline_start > at {
@@ -117,8 +120,12 @@ fn track_items(
             previous = None;
             continue;
         };
-        if media.is_nested_sequence() {
-            nests += 1;
+        if media.is_nested_sequence() || media.is_adjustment_layer() {
+            if media.is_nested_sequence() {
+                nests += 1;
+            } else {
+                adjustments += 1;
+            }
             items.push(Item::Gap(duration));
             previous = None;
             continue;
@@ -153,6 +160,12 @@ fn track_items(
         "nested sequence clip",
         "nested sequence clips",
         "left as a gap: export the nested sequence on its own",
+    );
+    report.count(
+        adjustments,
+        "adjustment layer was",
+        "adjustment layers were",
+        "left as a gap",
     );
     Ok(items)
 }

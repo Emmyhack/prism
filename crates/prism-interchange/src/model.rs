@@ -10,6 +10,8 @@ pub struct Timeline {
     pub name: String,
     /// Frames per second.
     pub frame_rate: RationalTime,
+    /// The picture's width and height, when the file gives them.
+    pub canvas: Option<(u32, u32)>,
     /// Sequence markers, at sequence times.
     pub markers: Vec<Marker>,
     /// Tracks, video and audio, each kind bottom to top.

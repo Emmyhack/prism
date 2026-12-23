@@ -3652,7 +3652,8 @@ What is carried: clips with their source ranges and media paths, gaps,
 dissolves (and audio crossfades), sequence markers and markers on the clips'
 media, constant speed, frame holds, track enable, mute and lock, and track and
 clip names. Effects, masks, keyframes, Motion, blend modes, fades, titles and
-captions are not carried. Dips, wipes, pushes and slides are written as
+captions are not carried. Nested sequences and adjustment layers are
+written as gaps. Dips, wipes, pushes and slides are written as
 dissolves. Each export and import lists what it left out or changed in a
 report of plain sentences, so nothing is dropped silently.
 
@@ -3684,3 +3685,34 @@ Audio times written at the sample rate read exactly too.
 Round-trip tests use fixture timelines in `fixtures/interchange/`. With
 `PRISM_PYTHON` naming a Python that has `opentimelineio`, the library itself
 also reads Prism's file and writes it back for Prism to read again.
+
+FCPXML (part 2), settled while building it:
+
+- **Writing.** Final Cut's magnetic timeline has no tracks, so Prism keeps
+  every track's timing exact this way:
+  - The primary storyline is one gap as long as the sequence.
+  - Each track is a storyline connected to that gap on a lane of its own:
+    video lanes upward from 1, audio lanes downward from -1. The track's
+    clips, gaps and transitions are in order inside it.
+  - Sequence markers sit on the gap.
+  - Clips carry `srcEnable`, so a picture clip brings no sound of its own.
+  - Speed and frame holds are written as a `timeMap`.
+  - Link groups are written as `com.prism.link` metadata.
+  - FCPXML has no locked tracks and no marker colours, so the report lists
+    them as left out.
+- **Reading** turns the magnetic timeline into tracks:
+  - The primary storyline is V1, and each lane of connected clips or
+    storylines is a track of its own. Where a lane's clips overlap, they
+    spill onto another track.
+  - A picture clip that also carries its sound brings that sound onto an
+    audio track beneath, linked to it.
+  - `clip` elements play the `video` or `audio` inside them, and a
+    `timeMap` gives speed or a frozen frame; a changing speed plays at its
+    average.
+  - Synchronised, multicam, compound and generated clips become gaps, and
+    the report says how many.
+  - Times are exact rationals in FCPXML, so they read exactly. A start
+    timecode (such as 01:00:00:00) is allowed for.
+- **Validation.** With `PRISM_FCPXML_DTD` naming an FCPXML 1.10 DTD,
+  `xmllint` checks what Prism writes. Apple ships its DTD only inside Final
+  Cut Pro, so it is not included.
