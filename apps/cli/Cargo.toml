@@ -9,6 +9,7 @@ license.workspace = true
 prism-commands = { path = "../../crates/prism-commands" }
 prism-core = { path = "../../crates/prism-core" }
 prism-export = { path = "../../crates/prism-export" }
+prism-interchange = { path = "../../crates/prism-interchange" }
 prism-media = { path = "../../crates/prism-media" }
 prism-persistence = { path = "../../crates/prism-persistence" }
 prism-project = { path = "../../crates/prism-project" }

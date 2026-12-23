@@ -20,6 +20,11 @@ pub(super) fn set_active(id: Option<SequenceId>) {
     ACTIVE.with(|active| active.set(id));
 }
 
+/// The sequence the user last opened, as set, whether or not it exists.
+pub(super) fn active() -> Option<SequenceId> {
+    ACTIVE.with(Cell::get)
+}
+
 /// The sequence the user opened, if it is still in `project`, or else the
 /// first sequence.
 fn active_id(project: &Project) -> Option<SequenceId> {

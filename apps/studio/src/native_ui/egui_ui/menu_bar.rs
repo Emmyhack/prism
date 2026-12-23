@@ -133,6 +133,7 @@ impl Studio {
             ),
             S,
             keyed("Import…", "Ctrl/⌘ I", true, C("project.import_media")),
+            item("Import Timeline…", project, C("project.import_timeline")),
             item(
                 "Relink Media…",
                 self.ui.get_selected_media_index() >= 0,
@@ -140,6 +141,11 @@ impl Studio {
             ),
             S,
             item("Export Media…", project, Act::Workspace("EXPORT")),
+            item(
+                "Export Timeline…",
+                self.ui.get_has_project(),
+                C("project.export_timeline"),
+            ),
             item(
                 "Export Frame…",
                 self.ui.get_clip_count() > 0,

@@ -313,6 +313,8 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "project.new_adjustment_layer" => self.new_adjustment_layer(ui),
+            "project.export_timeline" => self.export_timeline(ui),
+            "project.import_timeline" => self.import_timeline(ui),
             "view.matte" => {
                 ui.set_show_matte(!ui.get_show_matte());
                 self.seek_time(ui, self.playhead.get());

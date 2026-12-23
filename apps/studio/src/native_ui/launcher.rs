@@ -420,6 +420,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "project.export_timeline",
+            "Export timeline",
+            "Write the open sequence as OpenTimelineIO, FCPXML or an EDL",
+            "",
+            true,
+        ),
+        (
+            "project.import_timeline",
+            "Import timeline",
+            "Add an OpenTimelineIO or FCPXML timeline as a new sequence",
+            "",
+            true,
+        ),
+        (
             "project.new_adjustment_layer",
             "New adjustment layer",
             "Add a layer whose effects change the tracks beneath it, at the playhead",

@@ -3716,3 +3716,30 @@ FCPXML (part 2), settled while building it:
 - **Validation.** With `PRISM_FCPXML_DTD` naming an FCPXML 1.10 DTD,
   `xmllint` checks what Prism writes. Apple ships its DTD only inside Final
   Cut Pro, so it is not included.
+
+EDL and the way in (part 3), settled while building it:
+
+- **EDL export.** A CMX 3600 EDL holds one video track, so Prism writes the
+  first one. The report lists other tracks as left out.
+  - Every event uses reel `AX`, with `* FROM CLIP NAME:` and
+    `* SOURCE FILE:` comments naming the file, as other editors write them.
+  - The record side starts at 01:00:00:00. Timecode is non-drop-frame,
+    counting 30 frames a second at 29.97 fps. Times between frames round to
+    the nearest frame, and the report says so.
+  - An EDL dissolve begins at its cut. A Prism dissolve that starts before
+    the cut moves the cut back to where the dissolve starts, and the
+    incoming clip shows its media from that point; Prism already requires
+    that media.
+  - Speed and frame holds are `M2` lines.
+  - Sequence markers within a clip are `* LOC:` comments after its event.
+    Markers on media, and sequence markers in gaps, are reported as left
+    out.
+  - EDLs are export only.
+- **Studio.** File › Export Timeline… writes the open sequence; the chosen
+  file's extension picks the format. File › Import Timeline… adds an
+  `.otio` or `.fcpxml` file as a new sequence, in one undo step, and opens
+  it. Both say on the feedback line what was left out. Both are in the
+  command palette.
+- **`prism-cli`.** `export-timeline --project --sequence --output` and
+  `import-timeline --project --input` do the same, printing each report
+  line. `docs/CLI.md` has examples.
