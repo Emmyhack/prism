@@ -46,6 +46,7 @@ struct Properties {
     selected_source_path: RefCell<SharedString>,
     marker_label: RefCell<SharedString>,
     export_preset_index: RefCell<i32>,
+    export_format_index: RefCell<i32>,
     sequence_width: RefCell<i32>,
     sequence_height: RefCell<i32>,
     can_export: RefCell<bool>,
@@ -404,6 +405,7 @@ impl PrismStudio {
                 selected_source_path: RefCell::new(SharedString::from("")),
                 marker_label: RefCell::new(SharedString::from("")),
                 export_preset_index: RefCell::new(0),
+                export_format_index: RefCell::new(0),
                 sequence_width: RefCell::new(1920),
                 sequence_height: RefCell::new(1080),
                 can_export: RefCell::new(false),
@@ -738,6 +740,15 @@ impl PrismStudio {
     pub fn set_marker_label(&self, value: SharedString) { *self.0.properties.marker_label.borrow_mut() = value; }
     pub fn get_export_preset_index(&self) -> i32 { self.0.properties.export_preset_index.borrow().clone() }
     pub fn set_export_preset_index(&self, value: i32) { *self.0.properties.export_preset_index.borrow_mut() = value; }
+    pub fn get_export_format_index(&self) -> i32 { *self.0.properties.export_format_index.borrow() }
+    pub fn set_export_format_index(&self, value: i32) { *self.0.properties.export_format_index.borrow_mut() = value; }
+    /// The format chosen in the Export panel (`docs/QUESTIONS.md`, "Export formats").
+    pub fn export_format(&self) -> prism_export::ExportFormat {
+        usize::try_from(self.get_export_format_index())
+            .ok()
+            .and_then(|index| prism_export::ExportFormat::ALL.get(index).copied())
+            .unwrap_or_default()
+    }
     pub fn get_sequence_width(&self) -> i32 { self.0.properties.sequence_width.borrow().clone() }
     pub fn set_sequence_width(&self, value: i32) { *self.0.properties.sequence_width.borrow_mut() = value; }
     pub fn get_sequence_height(&self) -> i32 { self.0.properties.sequence_height.borrow().clone() }

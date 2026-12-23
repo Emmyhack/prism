@@ -92,10 +92,18 @@ def probe(path: str | Path) -> dict[str, Any]:
     }
 
 
+EXPORT_FORMATS = {
+    "h264": "mp4", "h265": "mp4", "prores-hq": "mov", "prores": "mov", "prores-lt": "mov",
+    "prores-proxy": "mov", "vp9": "webm", "wav": "wav", "mp3": "mp3",
+}
+"""Export formats (docs/QUESTIONS.md, "Export formats") and the extension each writes."""
+
+
 def export_request(sequence_id: str, output: str, preset: str,
                    loudness: str | dict[str, float] | None = None,
                    loudness_report: bool = False, limiter: bool = False,
-                   captions: dict[str, Any] | None = None) -> dict[str, Any]:
+                   captions: dict[str, Any] | None = None,
+                   format: str | None = None) -> dict[str, Any]:  # noqa: A002
     """One export for ``emit``. ``loudness`` normalises the mix: ``"web"``
     (-14 LUFS), ``"broadcast"`` (-23 LUFS), or ``{"lufs": -40 to -5,
     "truePeakDbtp": -12 to 0 (default -1)}``. ``loudness_report`` also
@@ -105,8 +113,17 @@ def export_request(sequence_id: str, output: str, preset: str,
     "file": "srt" | "vtt", "embed": bool, "tracks": [int]}``: burn the shown
     caption tracks in, write a caption file per track beside the output,
     and/or embed each track as a subtitle stream; ``tracks`` limits the file
-    and the streams to those track indices."""
+    and the streams to those track indices. ``format`` is one of
+    ``EXPORT_FORMATS`` (H.264 MP4 when left out); ``output`` must end in its
+    extension, and ``wav`` and ``mp3`` take only caption files."""
     request: dict[str, Any] = {"sequenceId": sequence_id, "output": output, "preset": preset}
+    if format is not None:
+        extension = EXPORT_FORMATS.get(format)
+        if extension is None:
+            raise ValueError(f"unknown export format {format!r}")
+        if not output.lower().endswith("." + extension):
+            raise ValueError(f"a {format} export ends in .{extension}")
+        request["format"] = format
     if captions is not None:
         request["captions"] = caption_options(captions)
     if loudness_report:

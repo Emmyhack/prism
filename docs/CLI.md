@@ -396,6 +396,27 @@ panel's order (`docs/QUESTIONS.md`, "Caption tracks on export"); a list that is
 empty or names a track twice is refused, and so is a track the sequence does not
 have, before the export renders.
 
+`--format` chooses what to write (`docs/QUESTIONS.md`, "Export formats"):
+`h264` (the default, H.264 and AAC in MP4), `h265` (H.265 and AAC in MP4),
+`prores-hq`, `prores`, `prores-lt` or `prores-proxy` (ProRes 422 and 24-bit PCM
+in MOV), `vp9` (VP9 and Opus in WebM), `wav` (the mix alone as 24-bit PCM) or
+`mp3` (the mix alone at 320 kb/s). With `--format` the output must end in the
+format's extension (`.mp4`, `.mov`, `.webm`, `.wav` or `.mp3`). Each encoder is
+picked from what the configured FFmpeg offers (H.265: `libx265`, then
+VideoToolbox; ProRes: `prores_ks`, then VideoToolbox); a format whose encoders
+are all missing is refused before any work, naming them. `wav` and `mp3`
+refuse `--burn-captions` and `--embed-captions` but write caption files, and a
+sequence with nothing audible is refused.
+
+```sh
+cargo run -p prism-cli -- export-sequence \
+  --project ./edit.prism \
+  --sequence 11111111-1111-4111-8111-111111111111 \
+  --preset youtube-1080p --format prores-hq \
+  --output ./episode.mov \
+  --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
+```
+
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With
 `--loudness` (and optionally `--true-peak` and `--limit`, as above) it adds

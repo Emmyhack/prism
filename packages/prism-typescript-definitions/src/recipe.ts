@@ -62,8 +62,17 @@ export interface MediaProbe {
  * (-23 LUFS), or a custom target (-40 to -5 LUFS, ceiling -12 to 0 dBTP,
  * default -1). */
 export type LoudnessRequest = "web" | "broadcast" | { readonly lufs: number; readonly truePeakDbtp?: number };
+/** Export formats (docs/QUESTIONS.md, "Export formats") and the extension
+ * each writes. */
+export const EXPORT_FORMATS = {
+  h264: "mp4", h265: "mp4", "prores-hq": "mov", prores: "mov", "prores-lt": "mov",
+  "prores-proxy": "mov", vp9: "webm", wav: "wav", mp3: "mp3",
+} as const;
+export type ExportFormat = keyof typeof EXPORT_FORMATS;
 export interface ExportRequest {
   readonly sequenceId: string; readonly output: string; readonly preset: string;
+  /** What to write; H.264 MP4 when left out. `output` ends in its extension. */
+  readonly format?: ExportFormat;
   readonly loudness?: LoudnessRequest;
   /** Write `<name>.loudness.txt` beside the output; needs `loudness`. */
   readonly loudnessReport?: boolean;
@@ -209,10 +218,21 @@ export function probe(path: string): MediaProbe {
 /** One export for `emit`, with its loudness target checked. */
 export function exportRequest(options: {
   sequenceId: string; output: string; preset: string; loudness?: LoudnessRequest;
-  loudnessReport?: boolean; limiter?: boolean; captions?: CaptionOptions;
+  loudnessReport?: boolean; limiter?: boolean; captions?: CaptionOptions; format?: ExportFormat;
 }): ExportRequest {
   const { sequenceId, output, preset, loudness } = options;
+  if (options.format !== undefined) {
+    const extension: string | undefined = Object.hasOwn(EXPORT_FORMATS, options.format)
+      ? EXPORT_FORMATS[options.format] : undefined;
+    if (extension === undefined) {
+      throw new RangeError(`unknown export format ${JSON.stringify(options.format)}`);
+    }
+    if (!output.toLowerCase().endsWith(`.${extension}`)) {
+      throw new RangeError(`a ${options.format} export ends in .${extension}`);
+    }
+  }
   const report = {
+    ...(options.format !== undefined ? { format: options.format } : {}),
     ...(options.captions !== undefined ? { captions: captionOptions(options.captions) } : {}),
     ...(options.loudnessReport === true ? { loudnessReport: true } : {}),
     ...(options.limiter === true ? { limiter: true } : {}),
