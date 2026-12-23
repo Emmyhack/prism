@@ -66,7 +66,12 @@ fn load(path: &Path, start: RationalTime) -> Result<(Title, TitleStyle), String>
     let mut title = Title::try_from(file.title).map_err(|error| error.to_string())?;
     title.id = TitleId::new();
     title.start = start;
-    let style = file.style.map(TitleStyle::from).unwrap_or_default();
+    let style = file
+        .style
+        .map(TitleStyle::try_from)
+        .transpose()
+        .map_err(|_| "The graphics template contains an invalid title".to_owned())?
+        .unwrap_or_default();
     if !title.is_valid() || !style.is_valid() {
         return Err("The graphics template contains an invalid title".to_owned());
     }

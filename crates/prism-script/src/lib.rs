@@ -456,6 +456,7 @@ mod runtime;
 mod snapshot;
 mod source_dtos;
 mod time_remap_dtos;
+mod title_animation_dtos;
 mod title_dtos;
 mod transition_style_dtos;
 
@@ -501,6 +502,10 @@ pub use snapshot::{
 };
 pub use source_dtos::ClipSourceDto;
 pub use time_remap_dtos::{ClipTimeRemapDto, TimeRemapPointDto};
+pub use title_animation_dtos::{
+    TitleAnimationDto, TitleEaseDto, TitleEdgeDto, TitleMotionDto, TitleMoveDto, TitleMoveKindDto,
+    TitleRevealUnitDto,
+};
 pub use title_dtos::{
     RgbaColorDto, TitleAlignmentDto, TitleDto, TitleFontWeightDto, TitleShapeDto,
     TitleShapeKindDto, TitleStrokeDto, TitleStyleDto,

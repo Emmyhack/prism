@@ -1343,6 +1343,8 @@ mod tests;
 #[cfg(test)]
 mod text_panel_tests;
 #[cfg(test)]
+mod title_animation_tests;
+#[cfg(test)]
 mod title_shapes_tests;
 #[cfg(test)]
 mod transcript_edit_tests;

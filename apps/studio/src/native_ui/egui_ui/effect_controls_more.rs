@@ -77,6 +77,7 @@ impl Studio {
         }
         self.title_style_controls(ui);
         self.title_shape_controls(ui);
+        self.title_animation_controls(ui);
         self.title_appearance(ui);
         self.text_tools(ui);
     }

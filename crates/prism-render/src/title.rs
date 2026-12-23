@@ -9,7 +9,9 @@
 use crate::CpuFrame;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use prism_compositor::{BlendMode, Rgba, composite_over};
-use prism_project::{RgbaColor, Title, TitleAlignment, TitleFontWeight, TitleStyle};
+use prism_project::{
+    RgbaColor, Title, TitleAlignment, TitleAnimationState, TitleFontWeight, TitleMotion, TitleStyle,
+};
 use prism_timeline::RationalTime;
 use thiserror::Error;
 
@@ -91,7 +93,7 @@ pub fn render_styled_titles(
             .checked_add(title.duration)
             .map_err(|_| TitleRenderError::InvalidTiming)?;
         if time >= title.start && time < end {
-            render_title(frame, title, style)?;
+            render_title(frame, title, style, time)?;
         }
     }
     Ok(())
@@ -196,6 +198,8 @@ struct LineLayout {
     line_height: f32,
     tracking: f32,
     italic: bool,
+    /// How many of the line's characters to draw, from its start.
+    visible: usize,
 }
 
 /// How far italic letters lean: this much across per pixel up.
@@ -204,11 +208,80 @@ const ITALIC_SLANT: f32 = 0.2;
 const UNDERLINE_THICKNESS_EM: f32 = 0.06;
 const UNDERLINE_DEPTH_EM: f32 = 0.12;
 
+/// Draws `title` as its animation has it at `time`: straight onto the
+/// frame while it is fully opaque and full size, otherwise through a layer
+/// that is scaled about the text's centre and faded as a whole.
 fn render_title(
     frame: &mut CpuFrame,
     title: &Title,
     style: &TitleStyle,
+    time: RationalTime,
 ) -> Result<(), TitleRenderError> {
+    let state = style.animation.state_at(title.start, title.duration, time);
+    if state.opacity <= 0.0 || state.scale <= 0.0 {
+        return Ok(());
+    }
+    if state.opacity >= 1.0 && state.scale >= 1.0 {
+        return draw_title(frame, title, style, &state).map(|_| ());
+    }
+    let mut layer = CpuFrame::transparent(frame.width, frame.height)
+        .map_err(|_| TitleRenderError::InvalidInput)?;
+    let anchor = draw_title(&mut layer, title, style, &state)?;
+    crate::title_motion::composite_layer(frame, &layer, anchor, state.scale, state.opacity);
+    Ok(())
+}
+
+/// Where a title's text sits at rest, in pixels.
+#[derive(Clone, Copy)]
+struct TextBlock {
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+}
+
+/// How far `state` moves a title whose text rests at `block` in a frame
+/// `size` pixels across, by its slide and its roll or crawl; and the margin
+/// past the text that holds its background, stroke, shadow and slant.
+fn movement(
+    title: &Title,
+    style: &TitleStyle,
+    state: &TitleAnimationState,
+    block: TextBlock,
+    (width, height): (f32, f32),
+) -> ([f32; 2], f32) {
+    let margin = title.font_size * (BACKGROUND_PADDING_EM + ITALIC_SLANT)
+        + title.stroke.map_or(0.0, |stroke| stroke.width)
+        + style
+            .shadow
+            .map_or(0.0, |shadow| shadow.distance + shadow.softness * 3.0)
+        + 2.0;
+    let mut motion = [state.slide[0] * width, state.slide[1] * height];
+    match style.animation.motion {
+        TitleMotion::Still => {}
+        TitleMotion::Roll => {
+            let from = height - (block.top - margin);
+            let to = -(block.bottom + margin);
+            motion[1] += from + (to - from) * state.motion;
+        }
+        TitleMotion::Crawl => {
+            let from = width - (block.left - margin);
+            let to = -(block.right + margin);
+            motion[0] += from + (to - from) * state.motion;
+        }
+    }
+    (motion, margin)
+}
+
+/// Draws a title's shapes, background, shadow, stroke and fill onto
+/// `frame`, moved and revealed as `state` says; returns the centre of its
+/// text as drawn.
+fn draw_title(
+    frame: &mut CpuFrame,
+    title: &Title,
+    style: &TitleStyle,
+    state: &TitleAnimationState,
+) -> Result<[f32; 2], TitleRenderError> {
     let bytes = match title.font_weight {
         TitleFontWeight::Regular => REGULAR_FONT,
         TitleFontWeight::Bold => BOLD_FONT,
@@ -220,7 +293,6 @@ fn render_title(
     if !line_height.is_finite() || line_height <= 0.0 {
         return Err(TitleRenderError::InvalidInput);
     }
-    crate::title_shapes::draw_shapes(frame, &style.shapes);
     let text = style.shown_text(&title.text);
     let lines = text.split('\n').collect::<Vec<_>>();
     let total_height = line_height * lines.len() as f32;
@@ -231,19 +303,46 @@ fn render_title(
     let safe_bottom = frame.height as f32 * (1.0 - SAFE_INSET) + shift_y;
     let top = safe_bottom - total_height;
     let tracking = style.tracking * title.font_size;
+    let placed = place_lines(
+        &scaled,
+        &lines,
+        tracking,
+        title.alignment,
+        (safe_left, safe_right),
+    );
+    let block_left = placed
+        .iter()
+        .map(|&(left, _)| left)
+        .fold(f32::INFINITY, f32::min);
+    let block_right = placed
+        .iter()
+        .map(|&(left, width)| left + width)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let (width, height) = (frame.width as f32, frame.height as f32);
+    let block = TextBlock {
+        left: block_left,
+        right: block_right,
+        top,
+        bottom: top + total_height,
+    };
+    let (motion, margin) = movement(title, style, state, block, (width, height));
+    crate::title_shapes::draw_shapes(frame, &style.shapes, motion);
+    let mut remaining = crate::title_motion::visible_characters(&text, state.reveal);
     let pixel_count = frame
         .width
         .checked_mul(frame.height)
         .ok_or(TitleRenderError::InvalidInput)?;
     let mut fill = vec![0.0_f32; pixel_count];
-    for (line_index, line) in lines.iter().enumerate() {
-        let width = line_advance(&scaled, line, tracking);
-        let left = match title.alignment {
-            TitleAlignment::Left => safe_left,
-            TitleAlignment::Center => (safe_left + safe_right - width) * 0.5,
-            TitleAlignment::Right => safe_right - width,
-        };
-        let line_top = top + line_index as f32 * line_height;
+    for (line_index, (line, &(left, width))) in lines.iter().zip(&placed).enumerate() {
+        let visible = remaining.min(line.chars().count());
+        remaining -= visible;
+        let left = left + motion[0];
+        let line_top = top + line_index as f32 * line_height + motion[1];
+        // Lines wholly out of frame draw nothing, which keeps long rolls
+        // quick.
+        if line_top + line_height + margin < 0.0 || line_top - margin > height {
+            continue;
+        }
         if let Some(color) = title.background {
             let padding = title.font_size * BACKGROUND_PADDING_EM;
             fill_rectangle(
@@ -261,27 +360,72 @@ fn render_title(
             line_height,
             tracking,
             italic: style.italic,
+            visible,
         };
         let baseline = rasterize_line(&mut fill, frame.width, &font, scale, line, &layout);
-        if style.underline && width > 0.0 {
+        let underlined = if visible < line.chars().count() {
+            let shown = line.chars().take(visible).collect::<String>();
+            line_advance(&scaled, &shown, tracking)
+        } else {
+            width
+        };
+        if style.underline && underlined > 0.0 {
             let depth = baseline + title.font_size * UNDERLINE_DEPTH_EM;
             let thickness = (title.font_size * UNDERLINE_THICKNESS_EM).max(1.0);
             mark_rectangle(
                 &mut fill,
                 frame.width,
-                [left, depth, left + width, depth + thickness],
+                [left, depth, left + underlined, depth + thickness],
             );
         }
     }
+    paint_text(frame, &fill, title, style)?;
+    Ok([
+        (block_left + block_right) * 0.5 + motion[0],
+        top + total_height * 0.5 + motion[1],
+    ])
+}
+
+/// Each line's left edge and width where the title rests, aligned within
+/// `(safe_left, safe_right)`.
+fn place_lines<F: Font>(
+    scaled: &ab_glyph::PxScaleFont<&F>,
+    lines: &[&str],
+    tracking: f32,
+    alignment: TitleAlignment,
+    (safe_left, safe_right): (f32, f32),
+) -> Vec<(f32, f32)> {
+    lines
+        .iter()
+        .map(|line| {
+            let width = line_advance(scaled, line, tracking);
+            let left = match alignment {
+                TitleAlignment::Left => safe_left,
+                TitleAlignment::Center => (safe_left + safe_right - width) * 0.5,
+                TitleAlignment::Right => safe_right - width,
+            };
+            (left, width)
+        })
+        .collect()
+}
+
+/// Paints the text's coverage `fill`: its shadow, then its stroke, then
+/// its fill colour.
+fn paint_text(
+    frame: &mut CpuFrame,
+    fill: &[f32],
+    title: &Title,
+    style: &TitleStyle,
+) -> Result<(), TitleRenderError> {
     if let Some(shadow) = style.shadow {
-        let mask = crate::title_shadow::shadow_mask(&fill, frame.width, frame.height, &shadow);
+        let mask = crate::title_shadow::shadow_mask(fill, frame.width, frame.height, &shadow);
         composite_mask(frame, &mask, shadow.color)?;
     }
     if let Some(stroke) = title.stroke {
-        let stroke_mask = dilate_mask(&fill, frame.width, frame.height, stroke.width);
+        let stroke_mask = dilate_mask(fill, frame.width, frame.height, stroke.width);
         composite_mask(frame, &stroke_mask, stroke.color)?;
     }
-    composite_mask(frame, &fill, title.fill)
+    composite_mask(frame, fill, title.fill)
 }
 
 fn line_advance<F: Font>(font: &ab_glyph::PxScaleFont<&F>, line: &str, tracking: f32) -> f32 {
@@ -330,7 +474,7 @@ fn rasterize_line(
     let height = if width == 0 { 0 } else { mask.len() / width };
     let mut cursor = layout.left;
     let mut previous = None;
-    for character in line.chars() {
+    for character in line.chars().take(layout.visible) {
         let glyph_id = scaled.glyph_id(character);
         if let Some(prior) = previous {
             cursor += scaled.kern(prior, glyph_id) + layout.tracking;
@@ -630,6 +774,173 @@ mod tests {
         assert!((min_x + max_x).abs_diff(319) <= 2);
         assert!(min_y > 100);
         assert!(max_y < 180);
+        Ok(())
+    }
+
+    /// The 320 × 180 frame `style`'s title draws at `tenths` of a second
+    /// into it (it starts at 2 s and lasts 3).
+    fn animated(style: &TitleStyle, tenths: i64) -> Result<CpuFrame, Box<dyn std::error::Error>> {
+        let mut frame = transparent_frame(320, 180)?;
+        render_styled_titles(
+            &mut frame,
+            &[(&title(), style.clone())],
+            RationalTime::new(20 + tenths, 10)?,
+        )?;
+        Ok(frame)
+    }
+
+    fn coverage(frame: &CpuFrame) -> f32 {
+        frame.pixels.iter().map(|pixel| pixel.alpha).sum()
+    }
+
+    fn animation(
+        entrance: Option<prism_project::TitleMoveKind>,
+        exit: Option<prism_project::TitleMoveKind>,
+        motion: TitleMotion,
+    ) -> Result<TitleStyle, Box<dyn std::error::Error>> {
+        let second = |kind| -> Result<_, prism_timeline::TimeError> {
+            Ok(prism_project::TitleMove {
+                kind,
+                duration: RationalTime::new(1, 1)?,
+                ease: prism_project::TitleEase::Linear,
+            })
+        };
+        Ok(TitleStyle {
+            animation: prism_project::TitleAnimation {
+                entrance: entrance.map(second).transpose()?,
+                exit: exit.map(second).transpose()?,
+                motion,
+            },
+            ..TitleStyle::DEFAULT
+        })
+    }
+
+    #[test]
+    fn moves_in_and_out_change_the_drawing_and_rest_as_a_still_title()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::{TitleEdge, TitleMoveKind, TitleRevealUnit};
+        let still = animated(&TitleStyle::DEFAULT, 15)?;
+        let faded = animation(Some(TitleMoveKind::Fade), None, TitleMotion::Still)?;
+        assert_eq!(animated(&faded, 15)?.pixels, still.pixels, "at rest");
+        assert!(
+            coverage(&animated(&faded, 0)?) <= 0.0,
+            "hidden at the start"
+        );
+        let half = coverage(&animated(&faded, 5)?) / coverage(&still);
+        assert!((half - 0.5).abs() < 0.01, "half faded in: {half}");
+
+        let slid = animation(
+            None,
+            Some(TitleMoveKind::Slide(TitleEdge::Left)),
+            TitleMotion::Still,
+        )?;
+        assert_eq!(animated(&slid, 15)?.pixels, still.pixels);
+        let leaving = animated(&slid, 25)?;
+        let rightmost = |frame: &CpuFrame| {
+            frame
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(_, pixel)| pixel.alpha > 0.0)
+                .map(|(index, _)| index % 320)
+                .max()
+        };
+        assert_eq!(
+            rightmost(&leaving)
+                .zip(rightmost(&still))
+                .map(|(a, b)| b - a),
+            Some(160),
+            "half a frame to the left"
+        );
+
+        let grown = animation(Some(TitleMoveKind::Scale), None, TitleMotion::Still)?;
+        let quarter = coverage(&animated(&grown, 5)?) / coverage(&still);
+        assert!(
+            (quarter - 0.25).abs() < 0.03,
+            "half size covers a quarter: {quarter}"
+        );
+
+        let typed = animation(
+            Some(TitleMoveKind::Typewriter(TitleRevealUnit::Character)),
+            None,
+            TitleMotion::Still,
+        )?;
+        let plain = Title {
+            background: None,
+            stroke: None,
+            ..title()
+        };
+        let typed_frame = |tenths: i64| -> Result<CpuFrame, Box<dyn std::error::Error>> {
+            let mut frame = transparent_frame(320, 180)?;
+            render_styled_titles(
+                &mut frame,
+                &[(&plain, typed.clone())],
+                RationalTime::new(20 + tenths, 10)?,
+            )?;
+            Ok(frame)
+        };
+        // "Prism" at 0.4 s shows two letters, at the same place as in full.
+        let two = typed_frame(4)?;
+        let full = typed_frame(15)?;
+        assert!(coverage(&two) > 0.0 && coverage(&two) < coverage(&full) * 0.6);
+        let leftmost = |frame: &CpuFrame| {
+            frame
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(_, pixel)| pixel.alpha > 0.0)
+                .map(|(index, _)| index % 320)
+                .min()
+        };
+        assert_eq!(leftmost(&two), leftmost(&full), "letters keep their places");
+        Ok(())
+    }
+
+    #[test]
+    fn rolls_and_crawls_cross_the_frame_over_the_title() -> Result<(), Box<dyn std::error::Error>> {
+        let rows = |frame: &CpuFrame| {
+            let drawn = frame
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(_, pixel)| pixel.alpha > 0.0)
+                .map(|(index, _)| index / 320)
+                .collect::<Vec<_>>();
+            drawn.iter().min().copied().zip(drawn.iter().max().copied())
+        };
+        let roll = animation(None, None, TitleMotion::Roll)?;
+        assert_eq!(
+            rows(&animated(&roll, 0)?),
+            None,
+            "below the frame at the start"
+        );
+        let middle = rows(&animated(&roll, 15)?).ok_or("drawn halfway")?;
+        assert!(
+            middle.0 > 40 && middle.1 < 140,
+            "near the middle: {middle:?}"
+        );
+        let later = rows(&animated(&roll, 20)?).ok_or("drawn later")?;
+        assert!(later.1 < middle.1, "rolling up");
+
+        let crawl = animation(None, None, TitleMotion::Crawl)?;
+        assert!(
+            coverage(&animated(&crawl, 0)?) <= 0.0,
+            "past the right edge"
+        );
+        let early = animated(&crawl, 6)?;
+        let late = animated(&crawl, 24)?;
+        let centre = |frame: &CpuFrame| {
+            let (sum, count) = frame
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(_, pixel)| pixel.alpha > 0.0)
+                .fold((0.0, 0.0), |(sum, count), (index, _)| {
+                    (sum + (index % 320) as f32, count + 1.0)
+                });
+            sum / count
+        };
+        assert!(centre(&early) > centre(&late) + 100.0, "crawling left");
         Ok(())
     }
 }

@@ -161,6 +161,15 @@ pub enum Operation {
         /// The style; settings left out are the defaults.
         style: TitleStyleDto,
     },
+    /// Animate a title, keeping the rest of its style.
+    SetTitleAnimation {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Title identifier.
+        title_id: Uuid,
+        /// The animation; parts left out do not move.
+        animation: super::title_animation_dtos::TitleAnimationDto,
+    },
     /// Delete a timed text overlay.
     DeleteTitle {
         /// Owning sequence.
@@ -832,6 +841,12 @@ pub enum ProtocolError {
         "invalid transition style: direction applies to wipe, push and slide, softness (0-50) to wipe"
     )]
     InvalidTransitionStyle,
+    /// A title move had an edge or unit its kind does not take, or lacked
+    /// one it needs.
+    #[error(
+        "invalid title animation: a slide needs an edge, a typewriter a unit, and no other move takes either"
+    )]
+    InvalidTitleAnimation,
 }
 
 impl RecipeRequest {
@@ -1023,7 +1038,16 @@ impl Operation {
             } => Command::SetTitleStyle {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 title_id: TitleId::from_uuid(title_id),
-                style: style.into(),
+                style: style.try_into()?,
+            },
+            Self::SetTitleAnimation {
+                sequence_id,
+                title_id,
+                animation,
+            } => Command::SetTitleAnimation {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                title_id: TitleId::from_uuid(title_id),
+                animation: animation.try_into()?,
             },
             Self::DeleteTitle {
                 sequence_id,

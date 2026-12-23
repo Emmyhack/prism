@@ -201,6 +201,8 @@ pub enum TitleShapeKindDto {
     Rectangle,
     /// An ellipse.
     Ellipse,
+    /// A line across the box's width, drawn with the stroke.
+    Line,
 }
 
 /// A rectangle or ellipse under a title's text, placed and sized in
@@ -223,9 +225,12 @@ pub struct TitleShapeDto {
     /// Inside colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<RgbaColorDto>,
-    /// A line just inside the edge.
+    /// A line just inside the edge (a line shape's own colour and width).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stroke: Option<TitleStrokeDto>,
+    /// Opacity of the whole shape, 0 to 1; defaults to 1.
+    #[serde(default = "unit")]
+    pub opacity: f32,
 }
 
 impl From<TitleShapeDto> for prism_project::TitleShape {
@@ -234,6 +239,7 @@ impl From<TitleShapeDto> for prism_project::TitleShape {
             kind: match value.kind {
                 TitleShapeKindDto::Rectangle => prism_project::TitleShapeKind::Rectangle,
                 TitleShapeKindDto::Ellipse => prism_project::TitleShapeKind::Ellipse,
+                TitleShapeKindDto::Line => prism_project::TitleShapeKind::Line,
             },
             center: value.center,
             size: value.size,
@@ -241,6 +247,7 @@ impl From<TitleShapeDto> for prism_project::TitleShape {
             corner_radius: value.corner_radius,
             fill: value.fill.map(Into::into),
             stroke: value.stroke.map(Into::into),
+            opacity: value.opacity,
         }
     }
 }
@@ -251,6 +258,7 @@ impl From<&prism_project::TitleShape> for TitleShapeDto {
             kind: match shape.kind {
                 prism_project::TitleShapeKind::Rectangle => TitleShapeKindDto::Rectangle,
                 prism_project::TitleShapeKind::Ellipse => TitleShapeKindDto::Ellipse,
+                prism_project::TitleShapeKind::Line => TitleShapeKindDto::Line,
             },
             center: shape.center,
             size: shape.size,
@@ -261,6 +269,7 @@ impl From<&prism_project::TitleShape> for TitleShapeDto {
                 color: color(stroke.color),
                 width: stroke.width,
             }),
+            opacity: shape.opacity,
         }
     }
 }
@@ -281,6 +290,10 @@ impl From<&prism_project::TitleStyle> for TitleStyleDto {
                 softness: shadow.softness,
             }),
             shapes: style.shapes.iter().map(TitleShapeDto::from).collect(),
+            animation: style
+                .animation
+                .is_animated()
+                .then(|| style.animation.into()),
         }
     }
 }
@@ -313,15 +326,20 @@ pub struct TitleStyleDto {
     /// Shapes under the text, first at the back; at most 8.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shapes: Vec<TitleShapeDto>,
+    /// How the title moves in, out and across; none when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<super::title_animation_dtos::TitleAnimationDto>,
 }
 
 const fn unit() -> f32 {
     1.0
 }
 
-impl From<TitleStyleDto> for prism_project::TitleStyle {
-    fn from(value: TitleStyleDto) -> Self {
-        Self {
+impl TryFrom<TitleStyleDto> for prism_project::TitleStyle {
+    type Error = ProtocolError;
+
+    fn try_from(value: TitleStyleDto) -> Result<Self, Self::Error> {
+        Ok(Self {
             italic: value.italic,
             all_caps: value.all_caps,
             underline: value.underline,
@@ -335,7 +353,12 @@ impl From<TitleStyleDto> for prism_project::TitleStyle {
                 softness: shadow.softness,
             }),
             shapes: value.shapes.into_iter().map(Into::into).collect(),
-        }
+            animation: value
+                .animation
+                .map(TryInto::try_into)
+                .transpose()?
+                .unwrap_or_default(),
+        })
     }
 }
 
@@ -344,10 +367,10 @@ mod style_tests {
     use super::TitleStyleDto;
 
     #[test]
-    fn a_bare_style_is_the_default_and_settings_read() -> Result<(), serde_json::Error> {
+    fn a_bare_style_is_the_default_and_settings_read() -> Result<(), Box<dyn std::error::Error>> {
         let bare: TitleStyleDto = serde_json::from_str("{}")?;
         assert_eq!(
-            prism_project::TitleStyle::from(bare),
+            prism_project::TitleStyle::try_from(bare)?,
             prism_project::TitleStyle::DEFAULT
         );
         let styled: TitleStyleDto = serde_json::from_str(
@@ -355,7 +378,7 @@ mod style_tests {
                 "shadow": {"color": {"red": 0, "green": 0, "blue": 0, "alpha": 0.5},
                            "distance": 4, "angle": 45}}"#,
         )?;
-        let style = prism_project::TitleStyle::from(styled);
+        let style = prism_project::TitleStyle::try_from(styled)?;
         assert!(style.italic && style.is_valid());
         assert_eq!(
             style.offset.map(f32::to_bits),
@@ -366,7 +389,7 @@ mod style_tests {
     }
 
     #[test]
-    fn shapes_read_with_their_defaults() -> Result<(), serde_json::Error> {
+    fn shapes_read_with_their_defaults() -> Result<(), Box<dyn std::error::Error>> {
         let styled: TitleStyleDto = serde_json::from_str(
             r#"{"shapes": [
                 {"kind": "rectangle", "center": [0.5, 0.8], "size": [0.6, 0.1],
@@ -377,7 +400,7 @@ mod style_tests {
                  "stroke": {"color": {"red": 1, "green": 0, "blue": 0, "alpha": 1},
                             "width": 3}}]}"#,
         )?;
-        let style = prism_project::TitleStyle::from(styled);
+        let style = prism_project::TitleStyle::try_from(styled)?;
         assert!(style.is_valid());
         assert_eq!(style.shapes.len(), 2);
         assert_eq!(
@@ -388,7 +411,7 @@ mod style_tests {
         assert_eq!(style.shapes[1].kind, prism_project::TitleShapeKind::Ellipse);
         assert!(style.shapes[1].fill.is_none() && style.shapes[1].stroke.is_some());
         // Back to the wire and in again, unchanged.
-        let again = prism_project::TitleStyle::from(TitleStyleDto::from(&style));
+        let again = prism_project::TitleStyle::try_from(TitleStyleDto::from(&style))?;
         assert_eq!(again, style);
         Ok(())
     }

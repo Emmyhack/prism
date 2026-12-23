@@ -430,18 +430,43 @@ default 0), `leading` (line height multiple, 0.5 to 3, default 1), `offset`
 (`[x, y]`, each -1 to 1 of the frame, default `[0, 0]`) and `shadow`
 (`{color, distance, angle, softness}`: normalized RGBA, 0 to 200 output
 pixels, 0 to 360 degrees clockwise from right, and 0 to 50 pixels, default
-0) and `shapes` (`docs/QUESTIONS.md`, "Shapes in titles"; at most 8, drawn
-under the text, the first at the back). Each shape has `kind` (`rectangle` or
-`ellipse`), `center` (`[x, y]`, each -0.5 to 1.5 of the frame from its top
-left), `size` (`[width, height]`, each above 0 and up to 2 of the frame),
-`rotation` (-360 to 360 degrees clockwise, default 0), `cornerRadius` (0 to
-0.5 of the shorter side, rectangles only, default 0), and a `fill` colour, a
-`stroke` (`{color, width}`, width above 0 and up to 200 output pixels, drawn
-just inside the edge) or both. The default style removes the stored one;
-deleting a title removes its style. Python: `SetTitleStyle`, `TitleStyle`,
+0), `shapes` (`docs/QUESTIONS.md`, "Shapes in titles"; at most 8, drawn
+under the text, the first at the back) and `animation` (below; none when
+left out). Each shape has `kind` (`rectangle`, `ellipse` or `line`),
+`center` (`[x, y]`, each -0.5 to 1.5 of the frame from its top left), `size`
+(`[width, height]`, each above 0 and up to 2 of the frame), `rotation` (-360
+to 360 degrees clockwise, default 0), `cornerRadius` (0 to 0.5 of the
+shorter side, rectangles only, default 0), a `fill` colour, a `stroke`
+(`{color, width}`, width above 0 and up to 200 output pixels, drawn just
+inside the edge) or both, and `opacity` (0 to 1, default 1, fading fill and
+stroke together). A `line` runs across its box's width through the centre,
+drawn with its stroke's colour and width, so it needs a stroke; its height
+and fill are unused. The default style removes the stored one; deleting a
+title removes its style. Python: `SetTitleStyle`, `TitleStyle`,
 `TitleShadow`, `TitleShape`; JavaScript: `setTitleStyle`, `titleStyleValue`,
 `titleShapeValue`; TypeScript: `setTitleStyle`, `TitleStyle`, `TitleShadow`,
 `TitleShape`.
+
+`setTitleAnimation` (`sequenceId`, `titleId`, `animation`) animates a title
+and keeps the rest of its style (`docs/QUESTIONS.md`, "Animated titles and
+credit rolls"); `setTitleStyle` replaces the animation with the rest. An
+animation has an `entrance` and an `exit` (each optional) and a `motion`:
+`still` (the default), `roll` (from just below the frame to just above it
+over the whole title, as credits do) or `crawl` (from just past the right
+edge to just past the left). A move has `kind` (`fade`, `slide`, `scale` or
+`typewriter`), an `edge` (`left`, `right`, `top` or `bottom`) for a slide
+only, a `unit` (`character` or `word`) for a typewriter only, a `duration`
+(exact time above 0 and at most 60 seconds) and an `ease` (`linear`, the
+default, `easeIn`, `easeOut` or `easeInOut`). A slide travels one frame
+width or height; a scale grows from or shrinks to nothing about the text's
+centre; a typewriter types the text on, or takes it back off from the end,
+and leaves shapes and backgrounds in place. When the moves together outlast
+the title, both shorten in proportion. A move with an edge or unit it does
+not take, or without one it needs, is refused as `InvalidTitleAnimation`.
+Preview and export draw each frame with the same renderer. Python:
+`SetTitleAnimation`, `TitleAnimation`, `TitleMove`; JavaScript:
+`setTitleAnimation`, `titleAnimationValue`, `titleMoveValue`; TypeScript:
+`setTitleAnimation`, `TitleAnimation`, `TitleMove`.
 
 Sequences are renamed with `renameSequence` (`sequenceId`, a non-empty
 `name`) and removed with `deleteSequence` (`sequenceId`). Deleting removes the
