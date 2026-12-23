@@ -410,3 +410,39 @@ fn a_final_cut_timeline_imports_as_a_sequence() -> TestResult {
     assert_eq!(project.source_markers().len(), 2);
     Ok(())
 }
+
+#[test]
+fn adjustment_layers_are_left_as_gaps() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let track_id = project.sequences[&sequence_id].tracks[1].id;
+    let media_id = MediaAssetId::new();
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Adjustment layer",
+        vec![
+            Command::AddAdjustmentLayer { id: media_id },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: ClipId::new(),
+                media_id,
+                timeline_start: seconds(5, 1)?,
+                source_start: RationalTime::ZERO,
+                source_duration: seconds(1, 1)?,
+            },
+        ],
+    )?;
+    let (timeline, report) = timeline_from_project(&project, sequence_id)?;
+    assert!(
+        report
+            .lines()
+            .contains(&"1 adjustment layer was left as a gap".to_owned()),
+        "{:?}",
+        report.lines()
+    );
+    assert!(timeline.tracks[1].items.iter().all(|item| match item {
+        prism_interchange::Item::Clip(clip) => clip.path == "/clips/still.mov",
+        _ => true,
+    }));
+    Ok(())
+}

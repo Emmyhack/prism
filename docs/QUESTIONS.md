@@ -3652,7 +3652,8 @@ What is carried: clips with their source ranges and media paths, gaps,
 dissolves (and audio crossfades), sequence markers and markers on the clips'
 media, constant speed, frame holds, track enable, mute and lock, and track and
 clip names. Effects, masks, keyframes, Motion, blend modes, fades, titles and
-captions are not carried. Dips, wipes, pushes and slides are written as
+captions are not carried. Nested sequences and adjustment layers are
+written as gaps. Dips, wipes, pushes and slides are written as
 dissolves. Each export and import lists what it left out or changed in a
 report of plain sentences, so nothing is dropped silently.
 
