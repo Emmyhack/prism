@@ -441,10 +441,11 @@ MAX_TITLE_SHAPES = 8
 
 @dataclass(frozen=True)
 class TitleShape:
-    """A rectangle or ellipse under a title's text (docs/QUESTIONS.md,
+    """A rectangle, ellipse or line under a title's text (docs/QUESTIONS.md,
     "Shapes in titles"): center each -0.5 to 1.5 and size each above 0 to 2,
     in fractions of the frame; rotation -360 to 360 degrees; corner_radius 0
-    to 0.5 of the shorter side; a fill, a stroke or both."""
+    to 0.5 of the shorter side; a fill, a stroke or both; opacity 0 to 1. A
+    line runs across the box's width with the stroke, so it needs one."""
 
     kind: str
     center: tuple[float, float]
@@ -453,10 +454,13 @@ class TitleShape:
     corner_radius: float = 0.0
     fill: RgbaColor | None = None
     stroke: TitleStroke | None = None
+    opacity: float = 1.0
 
     def as_dict(self) -> dict[str, Any]:
-        if self.kind not in ("rectangle", "ellipse"):
-            raise ValueError("shape kind must be rectangle or ellipse")
+        if self.kind not in ("rectangle", "ellipse", "line"):
+            raise ValueError("shape kind must be rectangle, ellipse or line")
+        if self.kind == "line" and self.stroke is None:
+            raise ValueError("a line needs a stroke")
         if len(self.center) != 2 or len(self.size) != 2:
             raise ValueError("center and size must be pairs")
         if self.fill is None and self.stroke is None:
@@ -469,6 +473,7 @@ class TitleShape:
             "size": [_within(part, 0, 2, "shape size") for part in self.size],
             "rotation": _within(self.rotation, -360, 360, "shape rotation"),
             "cornerRadius": _within(self.corner_radius, 0, 0.5, "shape corner radius"),
+            "opacity": _within(self.opacity, 0, 1, "shape opacity"),
         }
         if self.fill is not None:
             shape["fill"] = self.fill.as_dict()
@@ -479,11 +484,87 @@ class TitleShape:
         return shape
 
 
+TITLE_MOVE_KINDS = ("fade", "slide", "scale", "typewriter")
+TITLE_EDGES = ("left", "right", "top", "bottom")
+TITLE_REVEAL_UNITS = ("character", "word")
+TITLE_EASES = ("linear", "easeIn", "easeOut", "easeInOut")
+TITLE_MOTIONS = ("still", "roll", "crawl")
+
+
+@dataclass(frozen=True)
+class TitleMove:
+    """A title's move in or out (docs/QUESTIONS.md, "Animated titles and
+    credit rolls"): a slide takes an edge, a typewriter a unit (character or
+    word), and no other kind takes either; the duration is above 0 and at
+    most 60 seconds. Moves that together outlast the title shorten to fit."""
+
+    kind: str
+    duration: RationalTime
+    edge: str | None = None
+    unit: str | None = None
+    ease: str = "linear"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.kind not in TITLE_MOVE_KINDS:
+            raise ValueError(f"move kind must be one of {', '.join(TITLE_MOVE_KINDS)}")
+        if (self.kind == "slide") != (self.edge is not None):
+            raise ValueError("a slide, and only a slide, takes an edge")
+        if (self.kind == "typewriter") != (self.unit is not None):
+            raise ValueError("a typewriter, and only a typewriter, takes a unit")
+        if self.edge is not None and self.edge not in TITLE_EDGES:
+            raise ValueError(f"edge must be one of {', '.join(TITLE_EDGES)}")
+        if self.unit is not None and self.unit not in TITLE_REVEAL_UNITS:
+            raise ValueError(f"unit must be one of {', '.join(TITLE_REVEAL_UNITS)}")
+        if self.ease not in TITLE_EASES:
+            raise ValueError(f"ease must be one of {', '.join(TITLE_EASES)}")
+        if self.duration.value <= 0 or self.duration.value > 60 * self.duration.timescale:
+            raise ValueError("move duration must be above 0 and at most 60 seconds")
+        move: dict[str, Any] = {"kind": self.kind, "duration": self.duration.as_dict(), "ease": self.ease}
+        if self.edge is not None:
+            move["edge"] = self.edge
+        if self.unit is not None:
+            move["unit"] = self.unit
+        return move
+
+
+@dataclass(frozen=True)
+class TitleAnimation:
+    """How a title moves: an entrance, an exit and a motion, "still", "roll"
+    (bottom to top over the whole title) or "crawl" (right to left)."""
+
+    entrance: TitleMove | None = None
+    exit: TitleMove | None = None
+    motion: str = "still"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.motion not in TITLE_MOTIONS:
+            raise ValueError(f"motion must be one of {', '.join(TITLE_MOTIONS)}")
+        animation: dict[str, Any] = {"motion": self.motion}
+        if self.entrance is not None:
+            animation["entrance"] = self.entrance.as_dict()
+        if self.exit is not None:
+            animation["exit"] = self.exit.as_dict()
+        return animation
+
+
+@dataclass(frozen=True)
+class SetTitleAnimation:
+    """Animates a title, keeping the rest of its style."""
+
+    sequence_id: str
+    title_id: str
+    animation: TitleAnimation = TitleAnimation()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"type": "setTitleAnimation", "sequenceId": self.sequence_id, "titleId": self.title_id,
+                "animation": self.animation.as_dict()}
+
+
 @dataclass(frozen=True)
 class TitleStyle:
     """A title's text style (docs/QUESTIONS.md, "Title text styles and
     layers"): tracking -0.2 to 1 em, leading 0.5 to 3, offset each -1 to 1 of
-    the frame, and up to 8 shapes drawn under the text."""
+    the frame, up to 8 shapes drawn under the text, and an animation."""
 
     italic: bool = False
     all_caps: bool = False
@@ -493,6 +574,7 @@ class TitleStyle:
     offset: tuple[float, float] = (0.0, 0.0)
     shadow: TitleShadow | None = None
     shapes: tuple[TitleShape, ...] = ()
+    animation: TitleAnimation | None = None
 
     def as_dict(self) -> dict[str, Any]:
         if len(self.offset) != 2:
@@ -509,6 +591,8 @@ class TitleStyle:
             raise ValueError(f"a title holds at most {MAX_TITLE_SHAPES} shapes")
         if self.shapes:
             style["shapes"] = [shape.as_dict() for shape in self.shapes]
+        if self.animation is not None:
+            style["animation"] = self.animation.as_dict()
         return style
 
 

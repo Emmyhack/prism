@@ -104,6 +104,17 @@ pub enum Command {
         /// The new style.
         style: prism_project::TitleStyle,
     },
+    /// Animates a title (`docs/QUESTIONS.md`, "Animated titles and credit
+    /// rolls"), keeping the rest of its style.
+    SetTitleAnimation {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Title to animate.
+        title_id: TitleId,
+        /// The new animation; [`prism_project::TitleAnimation::NONE`]
+        /// removes it.
+        animation: prism_project::TitleAnimation,
+    },
     /// Removes a timed text overlay.
     DeleteTitle {
         /// Owning sequence.
@@ -940,6 +951,17 @@ impl CommandEngine {
                 title_id,
                 style,
             } => operations::set_title_style(project, sequence_id, title_id, style),
+            Command::SetTitleAnimation {
+                sequence_id,
+                title_id,
+                animation,
+            } => {
+                let style = prism_project::TitleStyle {
+                    animation,
+                    ..project.title_style(title_id)
+                };
+                operations::set_title_style(project, sequence_id, title_id, style)
+            }
             Command::SetSequenceFrameRate {
                 sequence_id,
                 frame_rate,

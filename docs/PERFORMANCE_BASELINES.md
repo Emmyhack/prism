@@ -75,6 +75,16 @@ Risk: Studio runs `save_atomic` synchronously on the UI thread after every edit.
 At about 14 ms p95 for Medium it consumes most of a 16 ms frame and will grow
 with project size. Moving it off the UI thread is not part of Task 7.
 
+## Animated title export: 2026-12-23
+
+Issue #504, Apple M5 Pro, release build, FFmpeg 9.1. A 10 s credit roll of
+40 lines of 48 px text with a 2 px stroke, exported at 1920x1080 and 30 fps
+with nothing else in the sequence, took 6.37 s: every one of its 300 frames
+differs and is drawn by the title renderer, kept as a lossless clip and
+overlaid. Still titles are drawn once, as before, and frames of an animated
+title that look the same as the one before (between its moves in and out)
+are drawn once.
+
 ## Keyframed playback: 2026-12-23
 
 Issue #503, Apple M5 Pro, release build, FFmpeg 9.1. Continuous Program

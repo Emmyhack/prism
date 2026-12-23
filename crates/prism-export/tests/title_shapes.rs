@@ -44,6 +44,7 @@ fn style() -> TitleStyle {
                 corner_radius: 0.1,
                 fill: Some(colour(1.0, 0.0, 0.0)),
                 stroke: None,
+                opacity: 1.0,
             },
             TitleShape {
                 kind: TitleShapeKind::Ellipse,
@@ -56,6 +57,7 @@ fn style() -> TitleStyle {
                     color: colour(0.0, 1.0, 0.0),
                     width: 8.0,
                 }),
+                opacity: 1.0,
             },
         ],
         ..TitleStyle::DEFAULT

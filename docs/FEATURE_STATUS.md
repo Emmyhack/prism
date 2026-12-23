@@ -196,6 +196,20 @@ titles and captions as one undoable step, and Spelling, checked on this
 computer against the system word list and your own dictionary
 (`docs/QUESTIONS.md`, "Title text styles and layers").
 
+A title's Shapes section adds rectangles, ellipses and lines with an
+opacity each, and its Animation section gives it a move in and a move out
+(fade, slide from or to an edge, grow or shrink, or type on or off by
+letter or word, each with a length and an ease) and a motion: still, a
+credit roll up the frame or a crawl across it, at a speed set by the
+title's length. Apply Title saves them with the rest of the title as one
+undoable step (storage schema v58; older projects open with still titles
+and opaque shapes), and scripts set them with `setTitleAnimation` and
+`setTitleStyle`. The Program monitor and export draw every frame with the
+same renderer; an export test compares 60 exported frames of a fading,
+sliding and rolling pair of titles with it, worst mean difference 0.17
+(`crates/prism-export/tests/title_animation.rs`; `docs/QUESTIONS.md`,
+"Animated titles and credit rolls").
+
 ### Effect library
 
 The Effects browser lists 32 video effects in groups (Blur & Sharpen,

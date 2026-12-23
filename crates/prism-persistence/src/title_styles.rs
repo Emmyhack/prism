@@ -115,6 +115,7 @@ pub(super) fn read(
                 offset: [x, y],
                 shadow: shadow(shadow_values),
                 shapes: Vec::new(),
+                animation: prism_project::TitleAnimation::NONE,
             },
         );
     }
