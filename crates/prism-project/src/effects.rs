@@ -280,6 +280,17 @@ pub enum VideoEffectKind {
         /// blue.
         spill: f32,
     },
+    /// Stabilise (`docs/QUESTIONS.md`, "Stabilise"): steadies a shaky clip
+    /// from an analysis of its source. It moves the picture rather than
+    /// filtering it, on top of Motion, wherever it sits in the stack.
+    Stabilise {
+        /// How much of the camera's movement is smoothed away, 0 (none) to
+        /// 1 (movement over about two seconds).
+        smoothing: f32,
+        /// 1 zooms in just enough that the edges never show, 0 leaves
+        /// them; between counts as on from 0.5.
+        crop: f32,
+    },
 }
 
 /// Chroma Key's starting key: a typical green screen.
@@ -343,7 +354,7 @@ pub const WHEEL_NAMES: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
 pub const CURVE_NAMES: [&str; 4] = ["Master", "Red", "Green", "Blue"];
 
 /// The effects the browser offers, with their default parameters.
-pub const VIDEO_EFFECTS: [VideoEffectKind; 33] = [
+pub const VIDEO_EFFECTS: [VideoEffectKind; 34] = [
     VideoEffectKind::BasicColor {
         exposure: 0.0,
         contrast: 0.0,
@@ -453,6 +464,10 @@ pub const VIDEO_EFFECTS: [VideoEffectKind; 33] = [
     VideoEffectKind::ChromaKey {
         key: GREEN_SCREEN,
         spill: 0.5,
+    },
+    VideoEffectKind::Stabilise {
+        smoothing: 0.5,
+        crop: 1.0,
     },
 ];
 
@@ -578,6 +593,7 @@ impl VideoEffectKind {
             Self::LumaMask { .. } => "Luma Mask",
             Self::ColourMask { .. } => "Colour Mask",
             Self::ChromaKey { .. } => "Chroma Key",
+            Self::Stabilise { .. } => "Stabilise",
         }
     }
 

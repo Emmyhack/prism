@@ -99,6 +99,35 @@ impl ProgramPreviewTarget {
     }
 }
 
+/// `clip`'s transform at `local_time` with Stabilise's correction for the
+/// source frame at `source_time` on top, on the sequence's own canvas
+/// (`docs/QUESTIONS.md`, "Stabilise"), as export draws it.
+pub(super) fn picture_transform(
+    project: &Project,
+    sequence: prism_core::SequenceId,
+    clip: &prism_project::Clip,
+    local_time: RationalTime,
+    source_time: RationalTime,
+) -> prism_project::ClipTransform {
+    let transform = project.evaluate_clip_transform(clip, local_time);
+    project
+        .sequence_canvas(sequence)
+        .map_or(transform, |canvas| {
+            project.stabilised_transform(
+                clip,
+                transform,
+                source_time,
+                (canvas.width, canvas.height),
+            )
+        })
+}
+
+/// Whether `clip`'s picture moves on every frame: it has Motion keyframes
+/// or a working Stabilise, so playback places each frame on its own.
+pub(super) fn moves_every_frame(project: &Project, clip: &prism_project::Clip) -> bool {
+    has_transform_keyframes(project, clip.id) || project.clip_stabilisation(clip).is_some()
+}
+
 /// Whether `clip` has position, scale, rotation or opacity keyframes.
 pub(super) fn has_transform_keyframes(project: &Project, clip: prism_core::ClipId) -> bool {
     use prism_project::AnimatedProperty;
@@ -156,20 +185,26 @@ pub(super) fn program_preview_target(
             // A remapped clip plays each stretch at its own speed; a freeze
             // in the remap plays like a frame hold.
             let speed = project.clip_speed_at(clip, local_time);
+            let source_time = match hold {
+                Some(frame) => frame,
+                None => clip
+                    .source_start
+                    .checked_add(project.clip_source_offset(clip, local_time)?)
+                    .ok()?,
+            };
             Some(ProgramPreviewTarget {
                 path: media_path(asset),
-                source_time: match hold {
-                    Some(frame) => frame,
-                    None => clip
-                        .source_start
-                        .checked_add(project.clip_source_offset(clip, local_time)?)
-                        .ok()?,
-                },
+                source_time,
                 held: hold.is_some() || speed.is_zero(),
                 timeline_time: time,
                 static_transform: scale.transform(clip.transform),
-                evaluated_transform: scale
-                    .transform(project.evaluate_clip_transform(clip, local_time)),
+                evaluated_transform: scale.transform(picture_transform(
+                    project,
+                    sequence.id,
+                    clip,
+                    local_time,
+                    source_time,
+                )),
                 // Captions draw as titles in the sequence's caption style, as at export.
                 titles: sequence
                     .titles
@@ -199,7 +234,7 @@ pub(super) fn program_preview_target(
                     project.luts(),
                     "fx",
                 ),
-                animated_transform: has_transform_keyframes(project, clip.id),
+                animated_transform: moves_every_frame(project, clip),
                 animated_effects: project.has_effect_keyframes(clip.id),
             })
         })

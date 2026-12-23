@@ -351,6 +351,15 @@ pub enum Command {
         /// Replacement logging fields.
         log: prism_project::MediaLog,
     },
+    /// Stores, or with `None` forgets, a source's Stabilise analysis
+    /// (`docs/QUESTIONS.md`, "Stabilise"). A nested sequence has no source
+    /// to analyse.
+    SetStabilisationAnalysis {
+        /// Analysed source.
+        media_id: MediaAssetId,
+        /// Its camera path, or `None`.
+        analysis: Option<prism_project::StabilisationAnalysis>,
+    },
     /// Creates a Project panel folder at a canonical bin path.
     CreateMediaBin {
         /// Folder path with existing ancestors.
@@ -1124,6 +1133,9 @@ impl CommandEngine {
                 project.set_media_bin(id, path);
                 Ok(Event::MediaBinsChanged)
             }
+            Command::SetStabilisationAnalysis { media_id, analysis } => {
+                operations::set_stabilisation_analysis(project, media_id, analysis)
+            }
             Command::SetMediaLog { id, log } => {
                 if !project.media.contains_key(&id) {
                     return Err(CommandError::MediaNotFound);
@@ -1577,6 +1589,8 @@ mod sequence_tests;
 mod source_marker_tests;
 #[cfg(test)]
 mod speed_tests;
+#[cfg(test)]
+mod stabilise_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

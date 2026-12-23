@@ -105,6 +105,7 @@ const fn kind_name(kind: &VideoEffectKind) -> &'static str {
         VideoEffectKind::LumaMask { .. } => "luma_mask",
         VideoEffectKind::ColourMask { .. } => "colour_mask",
         VideoEffectKind::ChromaKey { .. } => "chroma_key",
+        VideoEffectKind::Stabilise { .. } => "stabilise",
     }
 }
 

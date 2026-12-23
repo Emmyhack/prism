@@ -337,10 +337,16 @@ impl NativeExportRuntime {
         }
         let local_time = time.checked_sub(clip.timeline_start).ok()?;
         let asset = project.media.get(&clip.media_id)?;
+        // The mask moves with the picture, so its outline follows Stabilise.
+        let source_time = project.clip_hold(clip.id).or_else(|| {
+            project
+                .clip_source_offset(clip, local_time)
+                .and_then(|span| clip.source_start.checked_add(span).ok())
+        })?;
         let map = PictureMap::new(
             self.frame_size(project, asset)?,
             project.sequence_canvas(sequence_id)?,
-            project.evaluate_clip_transform(clip, local_time),
+            super::preview::picture_transform(project, sequence_id, clip, local_time, source_time),
         )?;
         Some((reference, clip, local_time, map))
     }
