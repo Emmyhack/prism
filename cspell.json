@@ -1,6 +1,6 @@
 {
   "version": "0.2",
-  "language": "en",
+  "language": "en,en-GB",
   "words": [
     "ALSA",
     "broll",
@@ -8,17 +8,33 @@
     "colours",
     "CoreAudio",
     "cpal",
+    "crossfade",
+    "crossfades",
     "egui",
     "f32le",
+    "fadeblack",
+    "fadewhite",
     "ffprobe",
+    "keyframeable",
     "lavfi",
     "lufs",
+    "luts",
+    "multicam",
+    "nondecreasing",
     "ntsc",
     "playhead",
+    "postroll",
+    "preroll",
+    "retime",
+    "retimed",
+    "retiming",
+    "submix",
     "timebase",
     "timecode",
     "timecodes",
     "undoable",
-    "WASAPI"
+    "WASAPI",
+    "webvtt",
+    "xfade"
   ]
 }
