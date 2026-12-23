@@ -60,6 +60,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     #[cfg(test)]
     pub(in crate::native_ui) add_ellipse: Option<Rect>,
     #[cfg(test)]
+    pub(in crate::native_ui) show_matte: Option<Rect>,
+    #[cfg(test)]
     pub(in crate::native_ui) title_roll: Option<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) limit_next_effect: Option<Rect>,

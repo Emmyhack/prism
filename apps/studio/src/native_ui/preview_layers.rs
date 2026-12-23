@@ -239,6 +239,27 @@ pub(super) fn decode_stacked(
     Ok(picture)
 }
 
+/// `layer`'s matte: its transparency as an opaque grey picture, white where
+/// the layer is opaque and black where it is clear, so a key's edge and
+/// holes show plainly.
+pub(super) fn decode_matte(
+    layer: &PreviewLayer,
+    canvas: SequenceCanvas,
+    cancelled: &AtomicBool,
+) -> Result<DecodedVideoFrame, String> {
+    let mut frame = decode_layer(layer, canvas, cancelled)?;
+    matte_rgba(&mut frame.rgba);
+    Ok(frame)
+}
+
+/// Replaces each RGBA pixel by its alpha as opaque grey.
+pub(super) fn matte_rgba(rgba: &mut [u8]) {
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = pixel[3];
+        pixel.copy_from_slice(&[alpha, alpha, alpha, u8::MAX]);
+    }
+}
+
 /// Composites straight-alpha `layer` over `below` (same size, RGBA) with
 /// `mode`.
 pub(super) fn stack_rgba(

@@ -159,6 +159,7 @@ struct Properties {
     shortcut_items: RefCell<ModelRc<ShortcutItem>>,
     inspector_open: RefCell<bool>,
     show_safe_guides: RefCell<bool>,
+    show_matte: RefCell<bool>,
     program_loop: RefCell<bool>,
     program_ganged_source: RefCell<bool>,
     program_buttons: RefCell<Option<Vec<String>>>,
@@ -521,6 +522,7 @@ impl PrismStudio {
                 shortcut_items: RefCell::new(Default::default()),
                 inspector_open: RefCell::new(true),
                 show_safe_guides: RefCell::new(false),
+                show_matte: RefCell::new(false),
                 program_loop: RefCell::new(false),
                 program_ganged_source: RefCell::new(false),
                 program_buttons: RefCell::new(None),
@@ -1006,6 +1008,10 @@ impl PrismStudio {
     pub(super) fn set_program_ganged_source(&self, value: bool) { *self.0.properties.program_ganged_source.borrow_mut() = value; }
     pub fn get_show_safe_guides(&self) -> bool { self.0.properties.show_safe_guides.borrow().clone() }
     pub fn set_show_safe_guides(&self, value: bool) { *self.0.properties.show_safe_guides.borrow_mut() = value; }
+    /// Whether the paused Program monitor shows the top clip's transparency
+    /// in grey (the matte) instead of the picture.
+    pub fn get_show_matte(&self) -> bool { *self.0.properties.show_matte.borrow() }
+    pub fn set_show_matte(&self, value: bool) { *self.0.properties.show_matte.borrow_mut() = value; }
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }
     pub fn get_snap_enabled(&self) -> bool { self.0.properties.snap_enabled.borrow().clone() }
@@ -1041,7 +1047,8 @@ impl PrismStudio {
     /// Secondary key colour.
     pub(super) fn colour_picking(&self) -> bool { self.0.properties.colour_picking.get() }
     pub(super) fn set_colour_picking(&self, value: bool) { self.0.properties.colour_picking.set(value); }
-    /// The Colour Mask the eyedropper picks for; none for HSL Secondary.
+    /// The Colour Mask or Chroma Key the eyedropper picks for; none for HSL
+    /// Secondary.
     pub(super) fn colour_pick_effect(&self) -> Option<usize> { self.0.properties.colour_pick_effect.get() }
     pub(super) fn set_colour_pick_effect(&self, value: Option<usize>) { self.0.properties.colour_pick_effect.set(value); }
     /// The custom ease shown and set for the chosen keyframe.

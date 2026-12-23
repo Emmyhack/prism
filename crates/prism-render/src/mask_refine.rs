@@ -1,7 +1,7 @@
 //! Mask effects that work on the clip's transparency (`docs/QUESTIONS.md`,
 //! "Masks, step 12"): Refine Edge tidies the edge earlier masks and keys
-//! left, Luma Mask keeps a brightness range and Colour Mask keeps the
-//! colours near a key. Each is a graph branch that ends in `alphamerge`, so
+//! left, Luma Mask keeps a brightness range, Colour Mask keeps the
+//! colours near a key and Chroma Key clears a green or blue screen. Each is a graph branch that ends in `alphamerge`, so
 //! it composes with the masks above and below it in the stack.
 
 use crate::effects::filter_path;
@@ -31,6 +31,7 @@ pub(crate) fn mask_effect(
             invert,
         } => luma_mask(chain, labels, [low, high, softness, invert]),
         VideoEffectKind::ColourMask { key, invert } => colour_mask(chain, labels, key, invert),
+        VideoEffectKind::ChromaKey { key, spill } => chroma_key(chain, labels, key, spill),
         _ => return false,
     }
     true
@@ -140,6 +141,31 @@ fn colour_mask(chain: &mut String, labels: &str, key: SecondaryKey, invert: f32)
     );
 }
 
+/// `chromakey` clears the screen colour in a copy, matching on chroma so
+/// shading on the screen keys too; the copy's alpha multiplies the clip's.
+/// `despill` then takes the screen's colour out of the kept picture, for a
+/// green or blue key.
+fn chroma_key(chain: &mut String, labels: &str, key: SecondaryKey, spill: f32) {
+    let [red, green, blue] = key.rgb();
+    let despill = match (green.max(blue) > red, green >= blue) {
+        _ if spill <= 0.0 => String::new(),
+        (true, true) => format!("despill=type=green:green={:.6},", -spill),
+        (true, false) => format!("despill=type=blue:green=0:blue={:.6},", -spill),
+        (false, _) => String::new(),
+    };
+    let _ = write!(
+        chain,
+        ",format=rgba,split=3[{labels}a][{labels}b][{labels}c];\
+         [{labels}b]chromakey=color=0x{red:02x}{green:02x}{blue:02x}:similarity={:.6}:blend={:.6},\
+         format=rgba,alphaextract[{labels}m];\
+         [{labels}a]alphaextract[{labels}k];\
+         [{labels}k][{labels}m]blend=all_mode=multiply[{labels}n];\
+         [{labels}c]{despill}format=rgba[{labels}d];\
+         [{labels}d][{labels}n]alphamerge",
+        key.range, key.softness
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +223,29 @@ mod tests {
             &VideoEffectKind::FindEdges,
             1.0
         ));
+    }
+
+    #[test]
+    fn chroma_keys_multiply_the_alpha_and_despill_green_or_blue_screens() {
+        let key = |hue: f32, spill: f32| {
+            compiled(&VideoEffectKind::ChromaKey {
+                key: SecondaryKey {
+                    hue,
+                    ..prism_project::GREEN_SCREEN
+                },
+                spill,
+            })
+        };
+        let green = key(120.0, 0.5);
+        assert!(green.contains("chromakey=color=0x2eb82e:similarity=0.100000:blend=0.050000"));
+        assert!(green.contains("blend=all_mode=multiply"));
+        assert!(green.contains("despill=type=green:green=-0.500000,"));
+        assert!(green.ends_with("alphamerge"));
+        assert!(key(240.0, 1.0).contains("despill=type=blue:green=0:blue=-1.000000,"));
+        assert!(
+            !key(0.0, 1.0).contains("despill"),
+            "red keys have no despill"
+        );
+        assert!(!key(120.0, 0.0).contains("despill"), "no spill asked for");
     }
 }
