@@ -374,7 +374,10 @@ class ProtocolTests(unittest.TestCase):
             VideoEffect("pathMask", {"points": triangle, "feather": 0.1}).as_dict(),
             {"type": "pathMask", "enabled": True, "points": triangle, "feather": 0.1},
         )
-        for bad in ({"points": triangle[:2]}, {"points": [*triangle[:2], {"x": 3, "y": 0}]}, {"points": triangle, "feather": 0.6}):
+        soft = [{**triangle[0], "feather": 0.2}, *triangle[1:]]
+        self.assertEqual(VideoEffect("pathMask", {"points": soft}).as_dict()["points"][0]["feather"], 0.2)
+        for bad in ({"points": triangle[:2]}, {"points": [*triangle[:2], {"x": 3, "y": 0}]}, {"points": triangle, "feather": 0.6},
+                    {"points": [{**triangle[0], "feather": 0.6}, *triangle[1:]]}):
             with self.assertRaises(ValueError):
                 VideoEffect("pathMask", bad).as_dict()
         holed = [*triangle, {"x": 0.4, "y": 0.3}, {"x": 0.6, "y": 0.3}, {"x": 0.5, "y": 0.5}]

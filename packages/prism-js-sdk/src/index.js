@@ -342,7 +342,8 @@ function videoEffectBody(type, settings, enabled) {
 }
 
 /** A path mask's 3 to 16 points: `x` and `y` from -1 to 2 (picture fractions),
- * and optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2. */
+ * optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2, and an
+ * optional `feather` from 0 to 0.5 added to the mask's own at the point. */
 /** A path mask's shapes: up to 4 runs of the points, in order, each of at
  * least 3 points with a mode (`add`, `subtract` or `intersect`; the first adds),
  * together using every point. */
@@ -373,12 +374,12 @@ function pathMaskPoints(points) {
   return points.map((point) => {
     if (point === null || typeof point !== "object") throw new TypeError("each pathMask point is an object with x and y");
     for (const name of Object.keys(point)) {
-      if (!["x", "y", "inX", "inY", "outX", "outY"].includes(name)) throw new TypeError(`pathMask points have no ${JSON.stringify(name)}`);
+      if (!["x", "y", "inX", "inY", "outX", "outY", "feather"].includes(name)) throw new TypeError(`pathMask points have no ${JSON.stringify(name)}`);
     }
     if (!Object.hasOwn(point, "x") || !Object.hasOwn(point, "y")) throw new TypeError("each pathMask point needs x and y");
     const checked = {};
     for (const [name, value] of Object.entries(point)) {
-      const [low, high] = name === "x" || name === "y" ? [-1, 2] : [-2, 2];
+      const [low, high] = name === "x" || name === "y" ? [-1, 2] : name === "feather" ? [0, 0.5] : [-2, 2];
       checked[name] = checkedNumber(value, low, high, `pathMask point ${name}`);
     }
     return checked;

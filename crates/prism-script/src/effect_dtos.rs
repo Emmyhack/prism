@@ -526,6 +526,16 @@ pub struct MaskPointDto {
     /// Handle toward the next point, from the point.
     #[serde(default)]
     out_y: f32,
+    /// Feather added to the mask's own at this point, 0 to 0.5 picture;
+    /// left out, and not sent back, for none.
+    #[serde(default, skip_serializing_if = "no_feather")]
+    feather: f32,
+}
+
+/// Whether a point adds no feather of its own (by reference, for serde).
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn no_feather(feather: &f32) -> bool {
+    *feather == 0.0
 }
 
 impl From<MaskPointDto> for prism_project::MaskPoint {
@@ -537,6 +547,7 @@ impl From<MaskPointDto> for prism_project::MaskPoint {
             in_y: point.in_y,
             out_x: point.out_x,
             out_y: point.out_y,
+            feather: point.feather,
         }
     }
 }
@@ -550,6 +561,7 @@ impl From<prism_project::MaskPoint> for MaskPointDto {
             in_y: point.in_y,
             out_x: point.out_x,
             out_y: point.out_y,
+            feather: point.feather,
         }
     }
 }
@@ -1346,6 +1358,30 @@ mod tests {
             "shapes": [{"points": 4, "mode": "add"}, {"points": 3, "mode": "intersect"}],
         }))?;
         assert!(!VideoEffect::from(short).kind.is_valid());
+        Ok(())
+    }
+
+    /// A point's own feather is read and sent back, and left out when 0.
+    #[test]
+    fn path_mask_points_carry_their_feather() -> Result<(), Box<dyn std::error::Error>> {
+        let dto: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask",
+            "points": [{"x": 0.1, "y": 0.1, "feather": 0.2}, {"x": 0.9, "y": 0.1}, {"x": 0.5, "y": 0.9}],
+        }))?;
+        let effect = VideoEffect::from(dto);
+        assert!(effect.kind.is_valid());
+        let prism_project::VideoEffectKind::PathMask { points, .. } = effect.kind else {
+            return Err("not a path mask".into());
+        };
+        assert!((points[0].feather - 0.2).abs() < 1e-6);
+        let json = serde_json::to_value(VideoEffectDto::from(effect))?;
+        assert_eq!(json["points"][0]["feather"], serde_json::json!(0.2_f32));
+        assert!(json["points"][1].get("feather").is_none());
+        let too_soft: VideoEffectDto = serde_json::from_value(serde_json::json!({
+            "type": "pathMask",
+            "points": [{"x": 0.1, "y": 0.1, "feather": 0.6}, {"x": 0.9, "y": 0.1}, {"x": 0.5, "y": 0.9}],
+        }))?;
+        assert!(!VideoEffect::from(too_soft).kind.is_valid());
         Ok(())
     }
 }

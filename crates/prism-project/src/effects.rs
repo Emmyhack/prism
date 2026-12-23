@@ -703,7 +703,8 @@ impl VideoEffectKind {
             } => vec![
                 center_x, center_y, width, height, roundness, feather, invert,
             ],
-            // The settings, then each point's six numbers.
+            // The settings, each point's six numbers, then each point's
+            // feather.
             Self::PathMask {
                 points,
                 count,
@@ -711,15 +712,10 @@ impl VideoEffectKind {
                 expansion,
                 invert,
                 ..
-            } => [feather, expansion, invert]
-                .into_iter()
-                .chain(
-                    points
-                        .iter()
-                        .take(usize::from(count))
-                        .flat_map(|point| point.values()),
-                )
-                .collect(),
+            } => super::path_mask_values(
+                &[feather, expansion, invert],
+                &points[..usize::from(count).min(points.len())],
+            ),
             Self::HslSecondary {
                 key,
                 hue,
@@ -782,11 +778,10 @@ impl VideoEffectKind {
             },
             Self::PathMask { count, shapes, .. } => {
                 let mut points = [super::MaskPoint::default(); super::MAX_MASK_POINTS];
-                for (point, numbers) in points
-                    .iter_mut()
-                    .zip(values[super::PATH_MASK_SETTINGS..].chunks(super::MASK_POINT_VALUES))
-                {
-                    *point = super::MaskPoint::from_values(numbers)?;
+                for (point, from) in points.iter_mut().zip(super::points_from_values(
+                    &values[super::PATH_MASK_SETTINGS..],
+                )?) {
+                    *point = from;
                 }
                 Self::PathMask {
                     points,

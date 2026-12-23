@@ -123,7 +123,8 @@ export type CaptionOperation =
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
 /** One point of a path mask: `x` and `y` from -1 to 2 (picture fractions), and bezier handles as offsets from the point, -2 to 2 (default 0, a corner). */
-export interface MaskPoint { readonly x: number; readonly y: number; readonly inX?: number; readonly inY?: number; readonly outX?: number; readonly outY?: number; }
+/** A path mask point; `feather` (0 to 0.5) adds to the mask's own at the point. */
+export interface MaskPoint { readonly x: number; readonly y: number; readonly inX?: number; readonly inY?: number; readonly outX?: number; readonly outY?: number; readonly feather?: number; }
 /** One shape of a path mask: how many of the points, in order, it takes (at least 3) and how it combines with the shapes before it (the first adds). */
 export interface MaskShape { readonly points: number; readonly mode: "add" | "subtract" | "intersect"; }
 /** One video effect and its settings (docs/QUESTIONS.md, "Video effects"). `enabled: false` bypasses it. */

@@ -208,10 +208,10 @@ pub(super) fn exercise_path(
     exercise_path_selection(ui, runtime, window, clip_id)?;
     assert_eq!(
         runtime.undo.borrow().len(),
-        depth + 5,
-        "five edits, five undos"
+        depth + 6,
+        "six edits, six undos"
     );
-    for _ in 0..5 {
+    for _ in 0..6 {
         runtime.apply_history(ui, false)?;
     }
     assert_eq!(path_points(runtime, clip_id), Some(start));
@@ -375,6 +375,7 @@ fn exercise_path_selection(
     assert!(shift(0).0 > 0.0 && shift(0).1 > 0.0, "the points moved");
     assert!((shift(0).0 - shift(1).0).abs() < 1e-5 && (shift(0).1 - shift(1).1).abs() < 1e-5);
     assert_eq!(after[2..], before[2..], "the others stayed");
+    point_feather(ui, runtime, window, clip_id)?;
     let points = draw_until(ui, runtime, window, ready)?;
     window.click_with(
         points[2].center(),
@@ -386,6 +387,39 @@ fn exercise_path_selection(
     window.click(centre)?;
     window.draw("PROGRAM_PATH_SELECT")?;
     assert_eq!(window.probe().program_path_selected, 0, "a click clears");
+    Ok(())
+}
+
+/// With two points selected, dragging the feather bar's field sets both
+/// points' feather in one undoable step, leaving the others sharp. (The
+/// surrounding exercise undoes its edits at the end.)
+fn point_feather(
+    ui: &super::PrismStudio,
+    runtime: &super::NativeExportRuntime,
+    window: &super::egui_ui::test_window::TestWindow,
+    clip_id: ClipId,
+) -> TestResult {
+    let field = draw_until(ui, runtime, window, |probe| {
+        probe
+            .program_point_feather
+            .filter(|_| probe.program_path_selected == 2)
+    })?;
+    let depth = runtime.undo.borrow().len();
+    window.drag(field.center(), field.center() + egui::vec2(40.0, 0.0))?;
+    let points = path_points(runtime, clip_id).ok_or("the mask is gone")?;
+    assert!(
+        points[0].feather > 0.03 && (points[0].feather - points[1].feather).abs() < 1e-6,
+        "both selected points feather: {points:?}"
+    );
+    assert!(
+        points[2..].iter().all(|point| point.feather <= 0.0),
+        "the others stay sharp"
+    );
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 1,
+        "one step for the drag"
+    );
     Ok(())
 }
 

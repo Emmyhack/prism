@@ -202,6 +202,8 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) program_shape_modes: Vec<Rect>,
     /// The shape bar's Remove Shape button.
     pub(in crate::native_ui) program_shape_remove: Option<Rect>,
+    /// The feather field for the selected path points.
+    pub(in crate::native_ui) program_point_feather: Option<Rect>,
     /// The Add Shape button beside Redraw Mask.
     pub(in crate::native_ui) program_pen_add_shape: Option<Rect>,
     /// The Track Forward button for the selected clip's mask.

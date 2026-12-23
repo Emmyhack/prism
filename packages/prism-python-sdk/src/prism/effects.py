@@ -233,20 +233,25 @@ def _path_shapes(shapes: Any, point_count: int) -> list[dict[str, Any]]:
     return checked
 
 
+# A path mask point's ranges other than its handles' -2 to 2.
+_POINT_RANGES = {"x": (-1.0, 2.0), "y": (-1.0, 2.0), "feather": (0.0, 0.5)}
+
+
 def _path_points(points: Any) -> list[dict[str, float]]:
     """A path mask's 3 to 16 points: `x` and `y` from -1 to 2 (picture
-    fractions), and optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2."""
+    fractions), optional bezier handles `inX`, `inY`, `outX`, `outY` from -2 to 2,
+    and an optional `feather` from 0 to 0.5 added to the mask's own at the point."""
     if not isinstance(points, (list, tuple)) or not 3 <= len(points) <= 16:
         raise ValueError("pathMask needs 3 to 16 points")
     checked = []
     for point in points:
         if not isinstance(point, dict) or "x" not in point or "y" not in point:
             raise ValueError("each pathMask point needs 'x' and 'y'")
-        unknown = sorted(set(point) - {"x", "y", "inX", "inY", "outX", "outY"})
+        unknown = sorted(set(point) - {"x", "y", "inX", "inY", "outX", "outY", "feather"})
         if unknown:
             raise ValueError(f"pathMask points have no {unknown[0]!r}")
         checked.append({
-            name: _number(value, *((-1.0, 2.0) if name in ("x", "y") else (-2.0, 2.0)), f"pathMask point {name}")
+            name: _number(value, *_POINT_RANGES.get(name, (-2.0, 2.0)), f"pathMask point {name}")
             for name, value in point.items()
         })
     return checked

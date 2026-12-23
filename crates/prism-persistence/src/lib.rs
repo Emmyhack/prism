@@ -52,7 +52,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 57;
+const STORAGE_SCHEMA_VERSION: u32 = 58;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -1286,5 +1286,7 @@ mod effect_mask_tests;
 mod link_tests;
 #[cfg(test)]
 mod nest_tests;
+#[cfg(test)]
+mod point_feather_tests;
 #[cfg(test)]
 mod tests;

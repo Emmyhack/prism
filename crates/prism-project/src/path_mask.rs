@@ -8,6 +8,12 @@
 //! to, cuts from or intersects the shapes before it ([`MaskShapes`]). The
 //! split is structure, like the number of points, so it is not among the
 //! keyframeable values.
+//!
+//! Each point may soften the edge further (`docs/QUESTIONS.md`,
+//! "Compositing (#505)"): its feather adds to the mask's own, blended
+//! along the edge to the next point's. The point feathers come after every
+//! point's six numbers in [`super::VideoEffectKind::values`], so settings
+//! keyframed by index before they existed keep their meaning.
 
 /// Most points one path mask may have.
 pub const MAX_MASK_POINTS: usize = 16;
@@ -170,8 +176,12 @@ impl Default for MaskShapes {
 /// path mask: feather, expansion and invert.
 pub const PATH_MASK_SETTINGS: usize = 3;
 
-/// Numbers per point in [`super::VideoEffectKind::values`].
+/// Numbers per point in [`super::VideoEffectKind::values`], before the
+/// point feathers: position and handles.
 pub const MASK_POINT_VALUES: usize = 6;
+
+/// Most feather one point may add to the mask's own, in picture fractions.
+pub const MAX_POINT_FEATHER: f32 = 0.5;
 
 /// One point of a path mask: where it is, and its two bezier handles as
 /// offsets from it. Equal handles of zero make a sharp corner.
@@ -189,6 +199,10 @@ pub struct MaskPoint {
     pub out_x: f32,
     /// The handle toward the next point, -2 to 2 from the point.
     pub out_y: f32,
+    /// Feather added to the mask's own at this point, 0 to
+    /// [`MAX_POINT_FEATHER`] picture; between points it blends along the
+    /// edge.
+    pub feather: f32,
 }
 
 impl MaskPoint {
@@ -202,6 +216,7 @@ impl MaskPoint {
             in_y: 0.0,
             out_x: 0.0,
             out_y: 0.0,
+            feather: 0.0,
         }
     }
 
@@ -211,7 +226,8 @@ impl MaskPoint {
         [self.x, self.y, self.in_x, self.in_y, self.out_x, self.out_y]
     }
 
-    /// The point from its six numbers; `None` for the wrong count.
+    /// The point from its six numbers, with no feather of its own; `None`
+    /// for the wrong count.
     #[must_use]
     pub fn from_values(values: &[f32]) -> Option<Self> {
         let &[x, y, in_x, in_y, out_x, out_y] = values else {
@@ -224,6 +240,7 @@ impl MaskPoint {
             in_y,
             out_x,
             out_y,
+            feather: 0.0,
         })
     }
 
@@ -237,7 +254,40 @@ impl MaskPoint {
             && [self.in_x, self.in_y, self.out_x, self.out_y]
                 .into_iter()
                 .all(|value| within(value, -2.0, 2.0))
+            && within(self.feather, 0.0, MAX_POINT_FEATHER)
     }
+}
+
+/// A path mask's numbers in [`super::VideoEffectKind::values`] order:
+/// `settings` (feather, expansion, invert), each point's six numbers, then
+/// each point's feather.
+#[must_use]
+pub fn path_mask_values(settings: &[f32], points: &[MaskPoint]) -> Vec<f32> {
+    settings
+        .iter()
+        .copied()
+        .chain(points.iter().flat_map(|point| point.values()))
+        .chain(points.iter().map(|point| point.feather))
+        .collect()
+}
+
+/// The points from a path mask's numbers after its settings: six per
+/// point, then a feather per point. `None` when they do not make whole
+/// points.
+#[must_use]
+pub fn points_from_values(numbers: &[f32]) -> Option<Vec<MaskPoint>> {
+    if !numbers.len().is_multiple_of(MASK_POINT_VALUES + 1) {
+        return None;
+    }
+    let count = numbers.len() / (MASK_POINT_VALUES + 1);
+    let (geometry, feathers) = numbers.split_at(count * MASK_POINT_VALUES);
+    geometry
+        .chunks(MASK_POINT_VALUES)
+        .zip(feathers)
+        .map(|(values, &feather)| {
+            MaskPoint::from_values(values).map(|point| MaskPoint { feather, ..point })
+        })
+        .collect()
 }
 
 /// A path's points in a fixed-size array, unused places zero.
@@ -318,18 +368,12 @@ impl super::VideoEffectKind {
     }
 
     /// A one-shape path mask from its numbers as [`Self::values`] lists
-    /// them: feather, expansion and invert, then six per point. `None` when
-    /// the count does not make whole points.
+    /// them: feather, expansion and invert, then six per point, then a
+    /// feather per point. `None` when the count does not make whole points.
     #[must_use]
     pub fn path_mask_from_values(values: &[f32]) -> Option<Self> {
         let (settings, numbers) = values.split_at_checked(PATH_MASK_SETTINGS)?;
-        if numbers.len() % MASK_POINT_VALUES != 0 {
-            return None;
-        }
-        let points: Vec<MaskPoint> = numbers
-            .chunks(MASK_POINT_VALUES)
-            .map(MaskPoint::from_values)
-            .collect::<Option<_>>()?;
+        let points = points_from_values(numbers)?;
         Self::path_mask(&points, settings[0], settings[1], settings[2])
     }
 }
@@ -350,6 +394,7 @@ pub const DEFAULT_PATH_POINTS: [MaskPoint; 4] = {
             in_y: -handle,
             out_x: 0.0,
             out_y: handle,
+            feather: 0.0,
         },
         MaskPoint {
             x: centre,
@@ -358,6 +403,7 @@ pub const DEFAULT_PATH_POINTS: [MaskPoint; 4] = {
             in_y: 0.0,
             out_x: -handle,
             out_y: 0.0,
+            feather: 0.0,
         },
         MaskPoint {
             x: centre - radius,
@@ -366,6 +412,7 @@ pub const DEFAULT_PATH_POINTS: [MaskPoint; 4] = {
             in_y: handle,
             out_x: 0.0,
             out_y: -handle,
+            feather: 0.0,
         },
         MaskPoint {
             x: centre,
@@ -374,6 +421,7 @@ pub const DEFAULT_PATH_POINTS: [MaskPoint; 4] = {
             in_y: 0.0,
             out_x: handle,
             out_y: 0.0,
+            feather: 0.0,
         },
     ]
 };
@@ -393,6 +441,16 @@ pub const DEFAULT_MASK_POINTS: MaskPoints = {
 /// curve, in picture fractions.
 #[must_use]
 pub fn flatten_path(points: &[MaskPoint], steps: u32) -> Vec<(f64, f64)> {
+    flatten_feathered_path(points, steps)
+        .into_iter()
+        .map(|(x, y, _)| (x, y))
+        .collect()
+}
+
+/// As [`flatten_path`], each corner of the outline with its point feather,
+/// blended linearly along each curve from one point's to the next's.
+#[must_use]
+pub fn flatten_feathered_path(points: &[MaskPoint], steps: u32) -> Vec<(f64, f64, f64)> {
     let steps = steps.max(1);
     let mut outline = Vec::with_capacity(points.len() * steps as usize);
     for (index, from) in points.iter().enumerate() {
@@ -425,6 +483,7 @@ pub fn flatten_path(points: &[MaskPoint], steps: u32) -> Vec<(f64, f64)> {
             outline.push((
                 blend([p0.0, p1.0, p2.0, p3.0]),
                 blend([p0.1, p1.1, p2.1, p3.1]),
+                f64::from(from.feather) * rest + f64::from(to.feather) * along,
             ));
         }
     }
@@ -454,7 +513,7 @@ mod tests {
     fn a_path_mask_round_trips_through_its_values() {
         let kind = super::super::VideoEffectKind::path_mask(&DEFAULT_PATH_POINTS, 0.1, -0.05, 1.0);
         let values = kind.map(|kind| kind.values()).unwrap_or_default();
-        assert_eq!(values.len(), 3 + 4 * 6);
+        assert_eq!(values.len(), 3 + 4 * 7);
         let back = super::super::VideoEffectKind::path_mask_from_values(&values);
         assert_eq!(back, kind);
         assert!(back.is_some_and(|kind| kind.is_valid()));

@@ -591,6 +591,20 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         connection.execute_batch(super::transition_settings::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 57;")?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 57 {
+        // Path mask points have a feather of their own: none in older
+        // projects.
+        let has_effects: bool = connection.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'clip_effect'",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_effects {
+            super::effects::add_point_feathers(connection)?;
+        }
+        connection.execute_batch("PRAGMA user_version = 58;")?;
+    }
     Ok(())
 }
 
