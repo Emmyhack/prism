@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -107,6 +107,8 @@ export interface SetMediaProxyOperation { readonly type: "setMediaProxy"; readon
 export interface CreateSequenceOperation { readonly type: "createSequence"; readonly id: string; readonly name: string; }
 export interface RenameSequenceOperation { readonly type: "renameSequence"; readonly sequenceId: string; readonly name: string; }
 export interface NestSequenceOperation { readonly type: "nestSequence"; readonly id: string; readonly sequenceId: string; }
+/** Adds an adjustment layer: media with no picture whose clips apply their effects and opacity to the video tracks beneath them. */
+export interface AddAdjustmentLayerOperation { readonly type: "addAdjustmentLayer"; readonly id: string; }
 export interface DuplicateSequenceOperation { readonly type: "duplicateSequence"; readonly sequenceId: string; readonly id: string; readonly name: string; }
 export interface DeleteSequenceOperation { readonly type: "deleteSequence"; readonly sequenceId: string; }
 export interface SetSequenceCanvasOperation { readonly type: "setSequenceCanvas"; readonly sequenceId: string; readonly width: number; readonly height: number; }
@@ -132,7 +134,8 @@ export type CaptionOperation =
 /** Points a clip at other media and a new source start, keeping everything else. */
 export interface SetClipSourceOperation { readonly type: "setClipSource"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mediaId: string; readonly sourceStart: RationalTime; }
 /** One point of a path mask: `x` and `y` from -1 to 2 (picture fractions), and bezier handles as offsets from the point, -2 to 2 (default 0, a corner). */
-export interface MaskPoint { readonly x: number; readonly y: number; readonly inX?: number; readonly inY?: number; readonly outX?: number; readonly outY?: number; }
+/** A path mask point; `feather` (0 to 0.5) adds to the mask's own at the point. */
+export interface MaskPoint { readonly x: number; readonly y: number; readonly inX?: number; readonly inY?: number; readonly outX?: number; readonly outY?: number; readonly feather?: number; }
 /** One shape of a path mask: how many of the points, in order, it takes (at least 3) and how it combines with the shapes before it (the first adds). */
 export interface MaskShape { readonly points: number; readonly mode: "add" | "subtract" | "intersect"; }
 /** One video effect and its settings (docs/QUESTIONS.md, "Video effects"). `enabled: false` bypasses it. */
@@ -271,6 +274,7 @@ export function setMediaProxy(mediaId: string, proxyPath: string | null, sourceS
 export function createSequence(id: string, name: string): CreateSequenceOperation { return { type: "createSequence", id, name }; }
 export function renameSequence(sequenceId: string, name: string): RenameSequenceOperation { return { type: "renameSequence", sequenceId, name }; }
 export function nestSequence(id: string, sequenceId: string): NestSequenceOperation { return { type: "nestSequence", id, sequenceId }; }
+export function addAdjustmentLayer(id: string): AddAdjustmentLayerOperation { return { type: "addAdjustmentLayer", id }; }
 export function duplicateSequence(sequenceId: string, id: string, name: string): DuplicateSequenceOperation { return { type: "duplicateSequence", sequenceId, id, name }; }
 export function deleteSequence(sequenceId: string): DeleteSequenceOperation { return { type: "deleteSequence", sequenceId }; }
 export function setSequenceCanvas(sequenceId: string, width: number, height: number): SetSequenceCanvasOperation {

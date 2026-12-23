@@ -2,7 +2,7 @@ import unittest
 
 from prism import (
     RgbaColor, SetTitleAnimation, SetTitleStyle, TitleAnimation, TitleMove, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
-    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -401,7 +401,10 @@ class ProtocolTests(unittest.TestCase):
             VideoEffect("pathMask", {"points": triangle, "feather": 0.1}).as_dict(),
             {"type": "pathMask", "enabled": True, "points": triangle, "feather": 0.1},
         )
-        for bad in ({"points": triangle[:2]}, {"points": [*triangle[:2], {"x": 3, "y": 0}]}, {"points": triangle, "feather": 0.6}):
+        soft = [{**triangle[0], "feather": 0.2}, *triangle[1:]]
+        self.assertEqual(VideoEffect("pathMask", {"points": soft}).as_dict()["points"][0]["feather"], 0.2)
+        for bad in ({"points": triangle[:2]}, {"points": [*triangle[:2], {"x": 3, "y": 0}]}, {"points": triangle, "feather": 0.6},
+                    {"points": [{**triangle[0], "feather": 0.6}, *triangle[1:]]}):
             with self.assertRaises(ValueError):
                 VideoEffect("pathMask", bad).as_dict()
         holed = [*triangle, {"x": 0.4, "y": 0.3}, {"x": 0.6, "y": 0.3}, {"x": 0.5, "y": 0.5}]
@@ -682,6 +685,7 @@ class ProtocolTests(unittest.TestCase):
             DuplicateSequence("s", "c", " ").as_dict()
         self.assertEqual(NestSequence("m", "s").as_dict(),
                          {"type": "nestSequence", "id": "m", "sequenceId": "s"})
+        self.assertEqual(AddAdjustmentLayer("a").as_dict(), {"type": "addAdjustmentLayer", "id": "a"})
 
     def test_emits_a_time_remap(self) -> None:
         point = lambda t, s: TimeRemapPoint(RationalTime(t, 1), RationalTime(s, 1))

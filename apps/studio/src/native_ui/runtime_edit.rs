@@ -768,7 +768,11 @@ impl NativeExportRuntime {
         }
         *self.thumbnail_queue.borrow_mut() = media
             .iter()
-            .filter(|(_, asset)| video_media.contains(&asset.id) && !asset.is_nested_sequence())
+            .filter(|(_, asset)| {
+                video_media.contains(&asset.id)
+                    && !asset.is_nested_sequence()
+                    && !asset.is_adjustment_layer()
+            })
             .map(|(i, a)| (*i, PathBuf::from(&a.source_path)))
             .collect();
         self.thumbnail_total
@@ -850,8 +854,9 @@ impl NativeExportRuntime {
             .map(|mut item| {
                 item.uses = *usage.get(&item.index).unwrap_or(&0);
                 if let Some((path, log, _, proxy_assigned)) = sources.get(&item.index) {
-                    item.offline =
-                        !Path::new(path).is_file() && !super::nest_ui::is_nest_path(path);
+                    item.offline = !Path::new(path).is_file()
+                        && !super::nest_ui::is_nest_path(path)
+                        && !super::nest_ui::is_adjustment_path(path);
                     item.log = log.clone();
                     item.source_path = path.as_str().into();
                     item.proxy_assigned = *proxy_assigned;

@@ -299,8 +299,7 @@ mod tests {
     fn keyed_points_cannot_be_added_or_removed() -> TestResult {
         let path =
             VideoEffectKind::path_mask(&DEFAULT_PATH_POINTS, 0.02, 0.0, 0.0).ok_or("no path")?;
-        let mut fewer = path.values();
-        fewer.truncate(fewer.len() - 6);
+        let fewer = prism_project::path_mask_values(&[0.02, 0.0, 0.0], &DEFAULT_PATH_POINTS[..3]);
         let time = RationalTime::from_integer(1);
         // Points keyed: refused.
         let (project, sequence_id, clip) = fixture(&path, &[3])?;
@@ -334,8 +333,7 @@ mod tests {
             .ok_or("no path")?;
         let time = RationalTime::from_integer(1);
         let (project, sequence_id, clip) = fixture(&path, &[])?;
-        let mut fewer = path.values();
-        fewer.truncate(fewer.len() - 6);
+        let fewer = prism_project::path_mask_values(&[0.02, 0.0, 0.0], &points[..6]);
         assert!(mask_edit_commands(&project, sequence_id, clip, 0, time, &fewer).is_err());
         // Moving a point keeps the shapes.
         let mut moved = path.values();

@@ -1,0 +1,209 @@
+//! Adjustment layers in sequence export (`docs/QUESTIONS.md`, "Adjustment
+//! layers"). An adjustment clip draws nothing on its own track, which shows
+//! a transparent gap there. Once its track is composited, each of its
+//! windows takes the picture so far, applies the clip's effects to a copy of
+//! that stretch, fades the copy by the clip's opacity and lays it back over,
+//! so the effects reach every track beneath and none above. A clip with
+//! keyframes has one window per frame, each with its values at that frame,
+//! as keyframed clips are planned.
+
+use super::{ExportError, format_timestamp};
+use prism_core::{ClipId, SequenceId};
+use prism_project::{Clip, Project, VideoEffect};
+use prism_render::ffmpeg_effect_filters;
+use prism_timeline::RationalTime;
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+/// One stretch of an adjustment clip with fixed effects and opacity.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdjustmentWindow {
+    /// The adjustment clip.
+    pub clip_id: ClipId,
+    /// Where the stretch starts on the sequence.
+    pub timeline_start: RationalTime,
+    /// How long it lasts.
+    pub duration: RationalTime,
+    /// The clip's effects over the stretch.
+    pub effects: Vec<VideoEffect>,
+    /// The clip's opacity over the stretch, 0 to 1.
+    pub opacity: f32,
+}
+
+/// The windows of adjustment clip `clip`: one for the whole clip, or one per
+/// frame when it has keyframes.
+pub(super) fn adjustment_windows(
+    project: &Project,
+    sequence_id: SequenceId,
+    clip: &Clip,
+) -> Result<Vec<AdjustmentWindow>, ExportError> {
+    let duration = clip.timeline_end()?.checked_sub(clip.timeline_start)?;
+    if project.clip_keyframes(clip.id).is_empty() {
+        return Ok(vec![AdjustmentWindow {
+            clip_id: clip.id,
+            timeline_start: clip.timeline_start,
+            duration,
+            effects: project.clip_effects(clip.id).to_vec(),
+            opacity: clip.transform.opacity,
+        }]);
+    }
+    let frame = project
+        .sequence_frame_duration(sequence_id)
+        .ok_or(ExportError::InvalidVideoSettings)?;
+    let mut windows = Vec::new();
+    let mut elapsed = RationalTime::ZERO;
+    while elapsed < duration {
+        let length = duration.checked_sub(elapsed)?.min(frame);
+        windows.push(AdjustmentWindow {
+            clip_id: clip.id,
+            timeline_start: clip.timeline_start.checked_add(elapsed)?,
+            duration: length,
+            effects: project.evaluate_clip_effects(clip, elapsed),
+            opacity: project.evaluate_clip_transform(clip, elapsed).opacity,
+        });
+        elapsed = elapsed.checked_add(length)?;
+    }
+    Ok(windows)
+}
+
+/// Appends `windows` (track `track_index`'s adjustment clips) to `filter`,
+/// starting from the composite `composed`; the label of the result.
+pub(super) fn write_adjustments(
+    filter: &mut String,
+    composed: String,
+    track_index: usize,
+    windows: &[AdjustmentWindow],
+    luts: &BTreeMap<prism_core::LutId, String>,
+) -> Result<String, ExportError> {
+    let mut current = composed;
+    for (index, window) in windows.iter().enumerate() {
+        let enabled: Vec<VideoEffect> = window
+            .effects
+            .iter()
+            .filter(|effect| effect.enabled)
+            .copied()
+            .collect();
+        if enabled.is_empty() || window.opacity <= 0.0 {
+            continue;
+        }
+        let label = format!("aj{track_index}_{index}");
+        let effects = ffmpeg_effect_filters(&enabled, 1.0, luts, &label);
+        let fade = if window.opacity < 1.0 {
+            format!(",colorchannelmixer=aa={:.6}", window.opacity)
+        } else {
+            String::new()
+        };
+        let start = format_timestamp(window.timeline_start)?;
+        let _ = write!(
+            filter,
+            "[{current}]split=2[{label}a][{label}b];\
+             [{label}b]trim=start={start}:duration={},setpts=PTS-STARTPTS,format=rgba{effects},format=rgba{fade},setpts=PTS+{start}/TB[{label}f];\
+             [{label}a][{label}f]overlay=eof_action=pass:format=auto[{label}];",
+            format_timestamp(window.duration)?
+        );
+        current = label;
+    }
+    Ok(current)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{adjustment_windows, write_adjustments};
+    use prism_commands::{Command, CommandEngine};
+    use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
+    use prism_project::{
+        AnimatedProperty, KeyframeInterpolation, Project, PropertyKeyframe, TrackKind, VideoEffect,
+        VideoEffectKind,
+    };
+    use prism_timeline::RationalTime;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[test]
+    fn a_keyframed_layer_has_a_window_per_frame() -> TestResult {
+        let mut project = Project::new("Adjust");
+        let (layer, sequence_id, track_id, clip_id) = (
+            MediaAssetId::new(),
+            SequenceId::new(),
+            TrackId::new(),
+            ClipId::new(),
+        );
+        CommandEngine::execute_transaction(
+            &mut project,
+            "Build",
+            vec![
+                Command::AddAdjustmentLayer { id: layer },
+                Command::CreateSequence {
+                    id: sequence_id,
+                    name: "Main".to_owned(),
+                },
+                Command::CreateTrack {
+                    sequence_id,
+                    id: track_id,
+                    kind: TrackKind::Video,
+                },
+                Command::InsertClip {
+                    sequence_id,
+                    track_id,
+                    id: clip_id,
+                    media_id: layer,
+                    timeline_start: RationalTime::from_integer(1),
+                    source_start: RationalTime::ZERO,
+                    source_duration: RationalTime::from_integer(1),
+                },
+                Command::SetClipEffects {
+                    sequence_id,
+                    track_id,
+                    clip_id,
+                    effects: vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+                },
+            ],
+        )?;
+        let clip = project.sequences[&sequence_id].tracks[0].clips[0].clone();
+        let still = adjustment_windows(&project, sequence_id, &clip)?;
+        assert_eq!(still.len(), 1);
+        assert_eq!(still[0].timeline_start, RationalTime::from_integer(1));
+        let mut filter = String::new();
+        let label = write_adjustments(
+            &mut filter,
+            "comp0".to_owned(),
+            0,
+            &still,
+            &std::collections::BTreeMap::default(),
+        )?;
+        assert_eq!(label, "aj0_0");
+        assert!(filter.contains("trim=start=1.000000000:duration=1.000000000"));
+        assert!(filter.contains("hue=s=0"));
+        assert!(!filter.contains("colorchannelmixer"), "fully opaque");
+        // Opacity keyframed from 0 to 1 over the clip: a window per frame,
+        // fading in.
+        let fade = |seconds: i64, value: f32| PropertyKeyframe {
+            property: AnimatedProperty::Opacity,
+            time: RationalTime::from_integer(seconds),
+            value,
+            interpolation: KeyframeInterpolation::Linear,
+        };
+        project.set_clip_keyframes(clip_id, vec![fade(0, 0.0), fade(1, 1.0)]);
+        let frames = adjustment_windows(&project, sequence_id, &clip)?;
+        let frame = project
+            .sequence_frame_duration(sequence_id)
+            .ok_or("no frame rate")?;
+        // A second of frames of length value/timescale.
+        assert_eq!(
+            i64::try_from(frames.len())?,
+            i64::from(frame.timescale()) / frame.value()
+        );
+        assert!(frames[0].opacity <= 0.0 && frames[frames.len() - 1].opacity > 0.9);
+        let mut filter = String::new();
+        let label = write_adjustments(
+            &mut filter,
+            "comp0".to_owned(),
+            0,
+            &frames,
+            &std::collections::BTreeMap::default(),
+        )?;
+        assert_eq!(label, format!("aj0_{}", frames.len() - 1));
+        assert!(!filter.contains("aj0_0f"), "a clear frame draws nothing");
+        Ok(())
+    }
+}

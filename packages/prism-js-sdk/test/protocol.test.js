@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, setTrackAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addCaptionTrack, selectCaptionTrack, renameCaptionTrack, deleteCaptionTrack, showCaptionTrackWith, setCaptionTrackLanguage, CAPTION_STYLE_PRESETS, captionStyleValue, setCaptionStyle, setCaptionTrackStyle, replaceTrackCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setTransitionStyle, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, setTitleAnimation, bezierEase } from "../src/index.js";
+import { RationalTime, effectProperty, audioEffect, setClipAudioEffects, setTrackAudioEffects, videoEffect, addLut, relinkLut, setClipEffects, caption, addCaption, updateCaption, deleteCaption, replaceCaptions, addCaptionTrack, selectCaptionTrack, renameCaptionTrack, deleteCaptionTrack, showCaptionTrackWith, setCaptionTrackLanguage, CAPTION_STYLE_PRESETS, captionStyleValue, setCaptionStyle, setCaptionTrackStyle, replaceTrackCaptions, addClipMarker, renameClipMarker, deleteClipMarker, setMarkerColor, setMarkerDuration, setMarkerComment, setSequenceFrameRate, setClipFades, setMasterGain, setTrackLimiter, setTrackDucking, setTrackEffects, setTrackGain, setTrackPan, setTrackSolo, addMarker, addTitle, addTransition, clipTransform, createSequence, renameSequence, duplicateSequence, nestSequence, addAdjustmentLayer, deleteSequence, createTrack, deleteTrack, moveClipToTrack, setClipHold, setClipTimeRemap, timeRemapPoint, setClipBlendMode, setTransitionStyle, setClipAudioType, setClipSource, setClipSpeed, deleteClip, deleteClipKeyframe, deleteClips, deleteMarker, deleteTitle, deleteTransition, duplicateClip, extractRange, importMedia, insertClip, insertEdit, liftRange, linkClips, moveClip, moveClips, overwriteEdit, pasteClips, recipeRequest, reorderTrack, rippleDelete, rippleDeleteClips, rippleTrim, rollEdit, setClipKeyframe, setClipTransform, setMediaProxy, setSequenceCanvas, setTrackLocked, setTrackMuted, setTrackSyncLock, setTrackVisible, slideEdit, slipClip, splitClip, transaction, trimClip, unlinkClips, updateTitle, setTitleStyle, setTitleAnimation, bezierEase } from "../src/index.js";
 
 test("emits the shared exact-time transaction shape", () => {
   const request = transaction({
@@ -385,6 +385,9 @@ test("emits clip effect operations", () => {
   assert.throws(() => videoEffect("pathMask", { points: triangle.slice(0, 2) }), TypeError);
   assert.throws(() => videoEffect("pathMask", { points: [...triangle.slice(0, 2), { x: 3, y: 0 }] }), RangeError);
   assert.throws(() => videoEffect("pathMask", { points: triangle, feather: 0.6 }), RangeError);
+  const soft = [{ ...triangle[0], feather: 0.2 }, ...triangle.slice(1)];
+  assert.equal(videoEffect("pathMask", { points: soft }).points[0].feather, 0.2);
+  assert.throws(() => videoEffect("pathMask", { points: [{ ...triangle[0], feather: 0.6 }, ...triangle.slice(1)] }), RangeError);
   const holed = [...triangle, { x: 0.4, y: 0.3 }, { x: 0.6, y: 0.3 }, { x: 0.5, y: 0.5 }];
   const shapes = [{ points: 3, mode: "add" }, { points: 3, mode: "subtract" }];
   assert.deepEqual(videoEffect("pathMask", { points: holed, shapes }), { type: "pathMask", enabled: true, points: holed, shapes });
@@ -479,6 +482,7 @@ test("renames, duplicates and deletes sequences", () => {
   assert.deepEqual(duplicateSequence({ sequenceId: "s", id: "c", name: "B" }), { type: "duplicateSequence", sequenceId: "s", id: "c", name: "B" });
   assert.throws(() => duplicateSequence({ sequenceId: "s", id: "c", name: "" }), TypeError);
   assert.deepEqual(nestSequence({ id: "m", sequenceId: "s" }), { type: "nestSequence", id: "m", sequenceId: "s" });
+  assert.deepEqual(addAdjustmentLayer({ id: "a" }), { type: "addAdjustmentLayer", id: "a" });
 });
 
 test("emits a time remap and refuses a malformed one", () => {
