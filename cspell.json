@@ -37,7 +37,10 @@
     "webvtt",
     "xfade",
     "Français",
-    "accesskit"
+    "accesskit",
+    "keyframed",
+    "rawvideo",
+    "libx"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"
