@@ -2938,6 +2938,7 @@ dependencies = [
  "prism-commands",
  "prism-core",
  "prism-export",
+ "prism-interchange",
  "prism-media",
  "prism-persistence",
  "prism-playback",
@@ -3022,6 +3023,7 @@ dependencies = [
  "prism-core",
  "prism-project",
  "prism-timeline",
+ "quick-xml",
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -3146,6 +3148,7 @@ dependencies = [
  "prism-core",
  "prism-effects",
  "prism-export",
+ "prism-interchange",
  "prism-media",
  "prism-persistence",
  "prism-playback",

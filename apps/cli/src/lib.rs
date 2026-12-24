@@ -436,6 +436,22 @@ pub enum CliOutcome {
         /// Deleted marker ID.
         marker_id: String,
     },
+    /// A sequence was written as a timeline file.
+    TimelineExported {
+        /// The file written.
+        path: PathBuf,
+        /// What the format could not carry.
+        report: Vec<String>,
+    },
+    /// A timeline file was added as a new sequence and the project saved.
+    TimelineImported {
+        /// Updated project path.
+        path: PathBuf,
+        /// The new sequence's ID.
+        sequence_id: String,
+        /// What the file held that was left out or changed.
+        report: Vec<String>,
+    },
     /// A recipe manifest and its inputs were validated without execution.
     RecipeValidated {
         /// Stable recipe identifier.
@@ -452,9 +468,12 @@ pub enum CliOutcome {
 pub enum CliError {
     /// No supported subcommand was supplied.
     #[error(
-        "usage: prism-cli <create-project|inspect|create-video-sequence|add-video-clip|add-audio-clip|move-video-clip|trim-video-clip|split-video-clip|delete-video-clip|duplicate-video-clip|ripple-delete-video-clip|add-transition|delete-transition|generate-proxy|set-track-locked|set-track-visible|set-track-muted|reorder-track|add-marker|delete-marker|script-transaction|run-python-script|run-javascript-script|run-typescript-script|validate-recipe|run-recipe|backup-project|autosave-project|list-autosaves|recover-autosave|export-track|export-preset-track|export-video-audio|export-sequence|measure-loudness> ..."
+        "usage: prism-cli <create-project|inspect|create-video-sequence|add-video-clip|add-audio-clip|move-video-clip|trim-video-clip|split-video-clip|delete-video-clip|duplicate-video-clip|ripple-delete-video-clip|add-transition|delete-transition|generate-proxy|set-track-locked|set-track-visible|set-track-muted|reorder-track|add-marker|delete-marker|script-transaction|run-python-script|run-javascript-script|run-typescript-script|validate-recipe|run-recipe|backup-project|autosave-project|list-autosaves|recover-autosave|export-track|export-preset-track|export-video-audio|export-sequence|measure-loudness|export-timeline|import-timeline> ..."
     )]
     Usage,
+    /// A timeline file could not be written or read.
+    #[error("{0}")]
+    Interchange(String),
     /// A flag was unknown or repeated.
     #[error("unknown or duplicate option: {0}")]
     InvalidOption(String),
@@ -527,6 +546,8 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<CliOutcome, 
         Some("export-video-audio") => run_export_video_audio(arguments),
         Some("export-sequence") => sequence_export_command::run_export_sequence(arguments),
         Some("measure-loudness") => loudness_command::run_measure_loudness(arguments),
+        Some("export-timeline") => timeline_commands::run_export_timeline(&arguments),
+        Some("import-timeline") => timeline_commands::run_import_timeline(&arguments),
         Some("inspect") => run_inspect(&arguments),
         Some("create-project") => run_create_project(&arguments),
         Some("create-video-sequence") => run_create_video_sequence(&arguments),
@@ -569,6 +590,7 @@ mod recipe_captions;
 mod recipe_loudness;
 mod script_commands;
 mod sequence_export_command;
+mod timeline_commands;
 
 use edit_commands::{
     run_add_audio_clip, run_add_video_clip, run_create_project, run_create_video_sequence,

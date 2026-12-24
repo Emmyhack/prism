@@ -1,9 +1,13 @@
-//! A sequence written as `OpenTimelineIO` and imported back is the same
-//! sequence, and an import is one undoable step.
+//! A sequence written as `OpenTimelineIO` or FCPXML and imported back is
+//! the same sequence, less what the format cannot carry, and an import is
+//! one undoable step.
 
 use prism_commands::{Command, CommandEngine, SourceMarkerCommand};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
-use prism_interchange::{import_commands, read_otio, timeline_from_project, write_otio};
+use prism_interchange::{
+    InterchangeError, export_timeline, import_commands, import_timeline, read_fcpxml, read_otio,
+    timeline_from_project, write_fcpxml, write_otio,
+};
 use prism_project::{MarkerColor, Project, TrackKind, TransitionAlignment, TransitionKind};
 use prism_timeline::RationalTime;
 
@@ -342,5 +346,184 @@ otio.core.serialize_json_to_file(t, sys.argv[2])
     std::fs::remove_dir_all(&folder)?;
     assert!(report.is_empty(), "{:?}", report.lines());
     assert_eq!(again, timeline);
+    Ok(())
+}
+
+#[test]
+fn a_sequence_comes_back_from_fcpxml_less_locks_and_colours() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let (timeline, _) = timeline_from_project(&project, sequence_id)?;
+    let (text, report) = write_fcpxml(&timeline);
+    assert_eq!(
+        report.lines(),
+        [
+            "1 track lock was left out: FCPXML has no locked tracks",
+            "1 marker colour was left out: FCPXML markers have no colour"
+        ]
+    );
+    let (read, report) = read_fcpxml(&text)?;
+    assert!(report.is_empty(), "{:?}", report.lines());
+    let plan = import_commands(&project, &read, None)?;
+    assert!(plan.report.is_empty(), "{:?}", plan.report.lines());
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let (again, _) = timeline_from_project(&project, imported)?;
+    let mut expected = timeline;
+    for track in &mut expected.tracks {
+        track.locked = false;
+    }
+    for marker in &mut expected.markers {
+        marker.color = MarkerColor::default();
+    }
+    assert_eq!(again, expected);
+    Ok(())
+}
+
+#[test]
+fn a_final_cut_timeline_imports_as_a_sequence() -> TestResult {
+    let text = include_str!("../../../fixtures/interchange/final_cut.fcpxml");
+    let (timeline, _) = read_fcpxml(text)?;
+    let mut project = Project::new("From Final Cut");
+    let plan = import_commands(&project, &timeline, None)?;
+    assert_eq!(
+        plan.report.lines(),
+        ["4 media files were not found and are offline: relink them"]
+    );
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let sequence = &project.sequences[&imported];
+    assert_eq!(sequence.tracks.len(), 5);
+    assert_eq!(sequence.transitions.len(), 1);
+    assert_eq!(
+        project.sequence_frame_rate(imported),
+        Some(RationalTime::new(24_000, 1001)?)
+    );
+    // The interview's picture and sound are one link group.
+    assert_eq!(
+        project
+            .clip_links()
+            .filter(|link| link.sequence_id == imported)
+            .count(),
+        1
+    );
+    // Its two markers are on its media, once, though picture and sound
+    // both carry them.
+    assert_eq!(project.source_markers().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn adjustment_layers_are_left_as_gaps() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let track_id = project.sequences[&sequence_id].tracks[1].id;
+    let media_id = MediaAssetId::new();
+    CommandEngine::execute_transaction(
+        &mut project,
+        "Adjustment layer",
+        vec![
+            Command::AddAdjustmentLayer { id: media_id },
+            Command::InsertClip {
+                sequence_id,
+                track_id,
+                id: ClipId::new(),
+                media_id,
+                timeline_start: seconds(5, 1)?,
+                source_start: RationalTime::ZERO,
+                source_duration: seconds(1, 1)?,
+            },
+        ],
+    )?;
+    let (timeline, report) = timeline_from_project(&project, sequence_id)?;
+    assert!(
+        report
+            .lines()
+            .contains(&"1 adjustment layer was left as a gap".to_owned()),
+        "{:?}",
+        report.lines()
+    );
+    assert!(timeline.tracks[1].items.iter().all(|item| match item {
+        prism_interchange::Item::Clip(clip) => clip.path == "/clips/still.mov",
+        _ => true,
+    }));
+    Ok(())
+}
+
+/// A folder of its own for one test's files.
+fn folder(name: &str) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+    let folder =
+        std::env::temp_dir().join(format!("prism-interchange-{name}-{}", std::process::id()));
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
+}
+
+#[test]
+fn timeline_files_are_written_by_extension_and_imported_back() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let folder = folder("files")?;
+    for (name, expected) in [
+        ("cut.otio", "\"OTIO_SCHEMA\": \"Timeline.1\""),
+        ("cut.FCPXML", "<fcpxml version=\"1.10\">"),
+        ("cut.edl", "FCM: NON-DROP FRAME"),
+    ] {
+        let path = folder.join(name);
+        let report = export_timeline(&project, sequence_id, &path)?;
+        assert!(std::fs::read_to_string(&path)?.contains(expected), "{name}");
+        if name == "cut.edl" {
+            assert!(
+                report
+                    .lines()
+                    .contains(&"1 other video track was left out: an EDL holds one".to_owned())
+            );
+        }
+        // An existing file is never replaced.
+        assert_eq!(
+            export_timeline(&project, sequence_id, &path),
+            Err(InterchangeError::Exists(path.clone()))
+        );
+    }
+    for name in ["cut.otio", "cut.FCPXML"] {
+        let plan = import_timeline(&project, &folder.join(name))?;
+        let imported = plan.sequence_id;
+        CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+        assert_eq!(project.sequences[&imported].name, "Cut");
+    }
+    assert_eq!(
+        import_timeline(&project, &folder.join("cut.edl")).err(),
+        Some(InterchangeError::ExportOnly)
+    );
+    assert_eq!(
+        export_timeline(&project, sequence_id, &folder.join("cut.xml")),
+        Err(InterchangeError::UnknownFormat("xml".to_owned()))
+    );
+    assert!(matches!(
+        import_timeline(&project, &folder.join("missing.otio")),
+        Err(InterchangeError::Io(_))
+    ));
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+fn an_imports_report_starts_with_what_the_file_held() -> TestResult {
+    let folder = folder("report")?;
+    let path = folder.join("other.otio");
+    std::fs::write(
+        &path,
+        include_str!("../../../fixtures/interchange/other_editor.otio"),
+    )?;
+    let plan = import_timeline(&Project::new("Elsewhere"), &path)?;
+    assert_eq!(
+        plan.report.lines(),
+        [
+            "1 clip with no media file was left as a gap",
+            "1 clip effect was left out",
+            "3 media files were not found and are offline: relink them",
+            "1 transition now starts at its cut: the incoming clip has too little media before it"
+        ]
+    );
+    std::fs::remove_dir_all(&folder)?;
     Ok(())
 }

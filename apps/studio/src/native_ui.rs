@@ -1220,6 +1220,7 @@ mod stabilise_ui;
 mod targeting;
 mod text_panel;
 mod time_remap_ui;
+mod timeline_ui;
 pub(crate) mod toolkit;
 mod transcript_edit;
 // Kept one item per line; `rustfmt` would triple its length.

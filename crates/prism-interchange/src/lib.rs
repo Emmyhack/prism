@@ -8,12 +8,21 @@
 //! or Prism cannot carry is listed in a [`Report`] rather than dropped
 //! silently.
 
+mod edl;
+mod fcpxml;
+mod fcpxml_read;
+mod files;
 mod from_project;
 mod model;
 mod otio;
 mod time;
 mod to_commands;
+mod url;
 
+pub use edl::write_edl;
+pub use fcpxml::write_fcpxml;
+pub use fcpxml_read::read_fcpxml;
+pub use files::{Format, export_timeline, import_timeline};
 pub use from_project::timeline_from_project;
 pub use model::{Clip, Item, Marker, Timeline, Track, Transition};
 pub use otio::{read_otio, write_otio};
@@ -52,6 +61,13 @@ impl Report {
         &self.lines
     }
 
+    /// Adds `other`'s notes after these.
+    pub fn extend(&mut self, other: Self) {
+        for line in other.lines {
+            self.note(line);
+        }
+    }
+
     /// Whether everything was carried.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -73,6 +89,18 @@ pub enum InterchangeError {
         /// What was wrong.
         reason: String,
     },
+    /// The file's extension names no format Prism reads or writes.
+    #[error("Prism cannot read or write .{0} timelines: use .otio, .fcpxml or (export only) .edl")]
+    UnknownFormat(String),
+    /// An EDL was given to import: Prism only writes them.
+    #[error("Prism writes EDLs but cannot import them: use .otio or .fcpxml")]
+    ExportOnly,
+    /// The file to write already exists.
+    #[error("{} already exists", .0.display())]
+    Exists(std::path::PathBuf),
+    /// The file could not be read or written.
+    #[error("{0}")]
+    Io(String),
     /// A time could not be represented exactly.
     #[error("a time is out of range: {0}")]
     Time(String),
