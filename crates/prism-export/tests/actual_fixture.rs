@@ -21,7 +21,9 @@ use uuid::Uuid;
 /// Checks frame hashes against the known goldens. Encoders and scalers
 /// change their exact output between `FFmpeg` releases, so each golden is
 /// kept per release (`FFmpeg` 9.0.2, then 9.1); the export must match one
-/// of them completely. The export-versus-preview error limits after each
+/// of them completely. The 9.1 goldens of the keyframed and multitrack
+/// exports were taken again when each track was snapped to the frame grid
+/// (issue #522); their 9.0.2 goldens predate that. The export-versus-preview error limits after each
 /// check are the same for every release.
 fn assert_golden<const N: usize>(actual: &[String], goldens: &[[&str; N]]) {
     assert!(
@@ -512,11 +514,11 @@ fn exports_multitrack_dissolves_and_mixed_audio_with_golden_evidence()
                 "e6124509df1f35e8cc19c12c691f8cc83dadb92364d236cb2b67506713c9b56a",
             ],
             [
-                "14ae411a0189834cac00a7b1131f2b93d6038539101e7af3098057082bdc0c75",
-                "8424ece87166a02a7ffcc3640510318734422624cd05a4fd95b349d790bc1c1f",
-                "af011dd62188b9fea726fdd765ecdc7391758fd25fbbeb415d0485d0a746c3c9",
-                "de8fbcb1e8043e1b0efea17c6bc2cdbc799330a57dc0906e5e9b16e331ba8236",
-                "7f38c869ae0e5f8752622822bc9dd0ea9c2677eaff4559fbe56b36b4e9cc4d52",
+                "568abb4174f8d7956db35d5c0977060d788c1248a0c2976f6f92f74798b210de",
+                "6f95e7a078244345d685d95bd2f19acfc1ed662fa3d817d59003fba938b1f8d3",
+                "f9024e7f56007b9f2c8374f5bb00f91161006d76b925cca3e468733611ead99f",
+                "7aee695d74597ebbae13365fe6d6d3616c5ce8b1a73019ab848b20e8e4d9510d",
+                "db946d842fe09ec45ecb4413bf7d75f467c88cacdd28dbfa52717ba4e867474e",
             ],
         ],
     );
@@ -653,7 +655,7 @@ fn exports_command_applied_keyframed_transform_with_golden_frame()
         &[frame.sha256()],
         &[
             ["fc125d20abf4f0edcbbcaa61207ab782778c87dfd5f79da36d631d1e51a9bf12"],
-            ["4ba8dec64ea48fdd011ba828bccb8b9f4379aff93b969d8aa894f00483e0a24d"],
+            ["b78e2e5c92eedc53342016f51b5b9c3e9ad04b3a7440bd6f742c92850819e409"],
         ],
     );
     let mut preview_graph = "[0:v:0]setpts=PTS-STARTPTS[program_raw];".to_owned();

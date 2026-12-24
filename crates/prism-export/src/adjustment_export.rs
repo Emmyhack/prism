@@ -82,10 +82,9 @@ pub(super) fn write_adjustments(
     luts: &BTreeMap<prism_core::LutId, String>,
 ) -> Result<String, ExportError> {
     let mut current = composed;
-    let mut index = 0;
-    for clip in windows.chunk_by(|left, right| left.clip_id == right.clip_id) {
+    let clips = windows.chunk_by(|left, right| left.clip_id == right.clip_id);
+    for (index, clip) in clips.enumerate() {
         let label = format!("aj{track_index}_{index}");
-        index += 1;
         let looks: Vec<Option<String>> = clip
             .iter()
             .enumerate()
