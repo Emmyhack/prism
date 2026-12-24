@@ -42,6 +42,7 @@ mod mixer_loudness_tests;
 #[cfg(test)]
 mod mixer_record_tests;
 mod multicam;
+mod multicam_grid;
 #[cfg(test)]
 mod offscreen;
 mod overlays;

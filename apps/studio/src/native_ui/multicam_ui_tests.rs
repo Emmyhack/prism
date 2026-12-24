@@ -337,10 +337,6 @@ fn a_placed_source_switches_angle() -> TestResult {
     assert_eq!(ui.get_feedback(), "Already on angle 2");
     ui.invoke_command_invoked("multicam.angle.3".into());
     assert_eq!(ui.get_feedback(), "Stage has 2 angles, not 3");
-    runtime.playing.set(true);
-    ui.invoke_command_invoked("multicam.angle.1".into());
-    assert_eq!(ui.get_feedback(), "Pause playback to switch angle");
-    runtime.playing.set(false);
 
     // With the sound kept on angle 2, switching the picture leaves it.
     ui.invoke_command_invoked(format!("multicam.sound.{stage}.2").into());
@@ -508,5 +504,123 @@ fn the_window_lists_sources_shows_the_dialog_and_takes_angle_keys() -> TestResul
     window.key(Key::Num2, Modifiers::NONE)?;
     assert_eq!(ui.get_feedback(), "Angle 2 · side.mp4");
     window.draw("multicam-switched")?;
+    Ok(())
+}
+
+/// Polls the angle grid until its frames for the playhead are in.
+fn wait_for_grid(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
+    let started = Instant::now();
+    loop {
+        runtime.poll_multicam_grid(ui);
+        if !runtime.angle_grid_busy() && runtime.angle_tiles().is_some() {
+            return Ok(());
+        }
+        if started.elapsed() > Duration::from_secs(30) {
+            return Err("the angle grid took over 30 s".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn the_angle_grid_shows_every_angle_and_cuts_during_playback() -> TestResult {
+    use crate::native_ui::egui_ui::test_window::TestWindow;
+    use crate::native_ui::multicam_grid::AngleTile;
+    let (front_path, side_path) = cameras("grid")?;
+    let (ui, runtime) = open_editor("grid", &front_path, &side_path)?;
+    let (front, side) = (
+        media_id(&runtime, &front_path)?,
+        media_id(&runtime, &side_path)?,
+    );
+    let stage = make_source(
+        &ui,
+        &runtime,
+        (front, side),
+        (seconds(2, 5)?, seconds(3, 5)?),
+        "Stage",
+    )?;
+    let window = TestWindow::new(&ui, &runtime)?;
+    let at = seconds(1, 1)?;
+    runtime.seek_time(&ui, at);
+    ui.invoke_command_invoked(format!("multicam.insert.{stage}").into());
+    let depth = runtime.undo.borrow().len();
+
+    // Half a second into the clip, both angles have a frame.
+    runtime.seek_time(&ui, seconds(3, 2)?);
+    wait_for_grid(&ui, &runtime)?;
+    let tiles = runtime.angle_tiles().ok_or("no grid")?;
+    assert_eq!(tiles.len(), 2);
+    assert!(
+        tiles
+            .iter()
+            .all(|tile| matches!(tile, AngleTile::Frame(image) if image.pixels().is_some())),
+        "every angle decoded"
+    );
+    window.draw("multicam-grid")?;
+    let probe = window.probe();
+    assert_eq!(probe.angle_tiles.len(), 2, "two tiles drawn");
+    let (program, grid) = (
+        probe.program.ok_or("no Program monitor")?,
+        probe.angle_tiles[1],
+    );
+    assert!(
+        program.contains_rect(grid) && grid.right() <= program.center().x,
+        "the grid fills the left of Program, beside the picture"
+    );
+
+    // Paused, clicking angle 2 switches the whole clip.
+    window.click(probe.angle_tiles[1].center())?;
+    assert_eq!(ui.get_feedback(), "Angle 2 · side.mp4");
+    let moment = seconds(1, 5)?;
+    assert_eq!(
+        multicam_clips(&runtime, at),
+        vec![
+            (TrackKind::Video, side, moment),
+            (TrackKind::Audio, side, moment),
+        ]
+    );
+    assert_eq!(runtime.undo.borrow().len(), depth + 1);
+
+    // Playing, clicking angle 1 cuts to it at the playhead's frame.
+    runtime.playing.set(true);
+    window.draw("multicam-grid-playing")?;
+    window.click(window.probe().angle_tiles[0].center())?;
+    runtime.playing.set(false);
+    assert!(
+        ui.get_feedback()
+            .starts_with("Cut to angle 1 · front.mp4 at"),
+        "{}",
+        ui.get_feedback()
+    );
+    let cut = seconds(3, 2)?.snap_to_grid(runtime.frame_duration())?;
+    assert_eq!(
+        multicam_clips(&runtime, at),
+        vec![
+            (TrackKind::Video, side, moment),
+            (TrackKind::Audio, side, moment),
+        ],
+        "before the cut"
+    );
+    let into = cut.checked_sub(at)?;
+    assert_eq!(
+        multicam_clips(&runtime, cut),
+        vec![
+            (TrackKind::Video, front, into),
+            (TrackKind::Audio, front, into),
+        ],
+        "after the cut, the same moment of front"
+    );
+    assert_eq!(runtime.undo.borrow().len(), depth + 2, "one undo step");
+    runtime.apply_history(&ui, false)?;
+    assert!(
+        multicam_clips(&runtime, cut).is_empty(),
+        "Undo removes the cut"
+    );
+
+    // View › Multicam Angles in Program hides the grid.
+    ui.invoke_command_invoked("multicam.toggle_grid".into());
+    assert!(runtime.angle_tiles().is_none());
+    window.draw("multicam-grid-hidden")?;
+    assert!(window.probe().angle_tiles.is_empty());
     Ok(())
 }

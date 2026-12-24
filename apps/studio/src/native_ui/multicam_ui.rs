@@ -7,7 +7,9 @@
 //! of the Project panel; dropping it on the timeline, or Insert at
 //! Playhead, places angle 1's picture with the sound angle's sound as one
 //! linked multicam clip. Clip › Switch Angle and the keys 1 to 9 change the
-//! angle of the multicam clip under the playhead while playback is paused.
+//! angle of the multicam clip under the playhead; during playback they cut
+//! to that angle at the playhead. The Program monitor's angle grid is in
+//! `multicam_grid.rs`.
 
 use super::active_sequence::ActiveSequence as _;
 use super::link_edits;
@@ -123,6 +125,8 @@ pub(super) struct MulticamState {
     /// The last In point marked on each media item in the Source monitor,
     /// for lining up angles by In points.
     pub(super) in_points: RefCell<HashMap<MediaAssetId, RationalTime>>,
+    /// The Program monitor's angle grid.
+    pub(super) grid: super::multicam_grid::AngleGrid,
 }
 
 /// How long lining angles up by sound may take before it gives up.
@@ -303,6 +307,19 @@ impl NativeExportRuntime {
         match command {
             "multicam.new" => self.open_multicam_dialog(ui),
             "multicam.create" => self.create_multicam(ui),
+            "multicam.toggle_grid" => {
+                let shown = !self.multicam.grid.shown.get();
+                self.multicam.grid.shown.set(shown);
+                ui.set_feedback(
+                    if shown {
+                        "Program shows every angle beside the picture over a multicam clip"
+                    } else {
+                        "Program shows the picture only"
+                    }
+                    .into(),
+                );
+                Ok(())
+            }
             "multicam.close" => {
                 self.multicam.draft.borrow_mut().take();
                 Ok(())
@@ -645,13 +662,17 @@ impl NativeExportRuntime {
     }
 
     /// Switches the multicam clip under the playhead to `angle`, counted
-    /// from 0. Refused during playback.
+    /// from 0. During playback it cuts instead: the clip splits at the
+    /// playhead's frame and the part after it switches, in one undo step.
     pub(super) fn switch_angle(&self, ui: &PrismStudio, angle: usize) -> Result<(), String> {
-        if self.playing.get() {
-            return Err("Pause playback to switch angle".to_owned());
-        }
         let selected = self.selected_clip_id(ui);
-        let (command, name) = {
+        let playing = self.playing.get();
+        let cut_at = self
+            .playhead
+            .get()
+            .snap_to_grid(self.frame_duration())
+            .map_err(|error| error.to_string())?;
+        let (commands, name) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let sequence = project.active_sequence().ok_or("Open a sequence first")?;
@@ -673,21 +694,53 @@ impl NativeExportRuntime {
                 ui.set_feedback(format!("Already on angle {}", angle + 1).into());
                 return Ok(());
             }
-            (
-                Command::SetClipAngle {
-                    sequence_id: sequence.id,
-                    track_id,
-                    clip_id,
-                    multicam_id: source_id,
-                    angle,
-                },
-                media_name(project, target.media_id),
-            )
+            let mut commands = Vec::new();
+            let mut switched = clip_id;
+            let clip = sequence
+                .tracks
+                .iter()
+                .filter(|track| track.id == track_id)
+                .flat_map(|track| &track.clips)
+                .find(|clip| clip.id == clip_id);
+            if let Some(clip) = clip.filter(|clip| {
+                playing
+                    && clip.timeline_start < cut_at
+                    && clip.timeline_end().is_ok_and(|end| cut_at < end)
+            }) {
+                let split = link_edits::split_command(project, sequence, track_id, clip, cut_at);
+                if let Command::SplitClip { right_clip_id, .. } = &split {
+                    switched = *right_clip_id;
+                }
+                commands.push(split);
+            }
+            commands.push(Command::SetClipAngle {
+                sequence_id: sequence.id,
+                track_id,
+                clip_id: switched,
+                multicam_id: source_id,
+                angle,
+            });
+            (commands, media_name(project, target.media_id))
         };
-        self.commit_commands(ui, vec![command], "Switch Angle")?;
+        let cut = commands.len() > 1;
+        self.commit_commands(
+            ui,
+            commands,
+            if cut { "Multicam cut" } else { "Switch Angle" },
+        )?;
         self.update_inspector(ui);
-        self.seek_time(ui, self.playhead.get());
-        ui.set_feedback(format!("Angle {} · {name}", angle + 1).into());
+        ui.set_feedback(
+            if cut {
+                format!(
+                    "Cut to angle {} · {name} at {}",
+                    angle + 1,
+                    self.display_timecode(cut_at)
+                )
+            } else {
+                format!("Angle {} · {name}", angle + 1)
+            }
+            .into(),
+        );
         Ok(())
     }
 

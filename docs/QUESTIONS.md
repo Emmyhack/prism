@@ -3897,8 +3897,26 @@ Program monitor's angle grid and live switching.
     - The clip switched is the selected clip if it is a multicam clip under
       the playhead; otherwise the multicam clip on the highest video track
       there.
-    - Switching is refused during playback until part 3 turns it into a cut
-      at the playhead.
+    - During playback the same keys cut instead (part 3).
+- **The angle grid (part 3).** Settled while building it:
+  - *Where.* Over a multicam clip, the Program monitor shows every angle at
+    the playhead in its left half, 2 × 2 for up to four angles and 3 × 3
+    for more, and the picture in its right half. The current angle is
+    outlined. View › Multicam Angles in Program (also in the command
+    palette) turns the grid off; it is on by default and only appears over
+    a multicam clip.
+  - *Frames.* Each angle shows its own file at the moment the clip plays,
+    from its delay; an angle not recording then says so. Frames are decoded
+    at 320 × 180, letterboxed, all angles at once in the background. Paused,
+    the grid follows every playhead move; during playback it refreshes at
+    most every 0.4 s, so it does not compete with playback. Speed is taken
+    into account, but a time remap's curve is not, so a remapped clip's
+    grid shows its frames at constant speed.
+  - *Cuts.* Clicking an angle, or pressing 1 to 9, switches the whole clip
+    while paused. During playback it cuts: the clip, with its linked sound,
+    splits at the playhead's nearest frame and the part after it switches.
+    Each cut is one undo step and is saved at once, so playback carries on.
+    A cut at the clip's very start just switches it.
 
 ## Interface language (#510, part 1)
 
