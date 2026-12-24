@@ -1,6 +1,7 @@
 import unittest
 
 from prism import (
+    MulticamAngle, CreateMulticamSource, RemoveMulticamSource, SetMulticamSound, SetClipAngle,
     RgbaColor, SetTitleAnimation, SetTitleStyle, TitleAnimation, TitleMove, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
     AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
@@ -557,6 +558,30 @@ class ProtocolTests(unittest.TestCase):
             {"type": "setClipHold", "sequenceId": "s", "trackId": "t", "clipId": "c", "hold": {"value": 3, "timescale": 2}},
         )
         self.assertIsNone(SetClipHold("s", "t", "c", None).as_dict()["hold"])
+
+    def test_emits_multicam(self) -> None:
+        angles = (MulticamAngle("a", RationalTime(0, 1)), MulticamAngle("b", RationalTime(3, 2)))
+        self.assertEqual(
+            CreateMulticamSource("m", "Interview", angles).as_dict(),
+            {"type": "createMulticamSource", "id": "m", "name": "Interview", "angles": [
+                {"mediaId": "a", "delay": {"value": 0, "timescale": 1}},
+                {"mediaId": "b", "delay": {"value": 3, "timescale": 2}}]},
+        )
+        self.assertEqual(CreateMulticamSource("m", "I", angles, 1).as_dict()["soundAngle"], 1)
+        with self.assertRaises(ValueError):
+            CreateMulticamSource("m", "I", angles[:1])
+        with self.assertRaises(ValueError):
+            CreateMulticamSource("m", "I", angles, 2)
+        with self.assertRaises(ValueError):
+            MulticamAngle("a", RationalTime(-1, 1))
+        self.assertEqual(RemoveMulticamSource("m").as_dict(), {"type": "removeMulticamSource", "id": "m"})
+        self.assertEqual(SetMulticamSound("m", None).as_dict(), {"type": "setMulticamSound", "id": "m", "soundAngle": None})
+        self.assertEqual(
+            SetClipAngle("s", "t", "c", "m", 1).as_dict(),
+            {"type": "setClipAngle", "sequenceId": "s", "trackId": "t", "clipId": "c", "multicamId": "m", "angle": 1},
+        )
+        with self.assertRaises(ValueError):
+            SetClipAngle("s", "t", "c", "m", 9)
 
     def test_emits_clip_blend_mode(self) -> None:
         self.assertEqual(

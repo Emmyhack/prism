@@ -20,6 +20,7 @@ mod transcript;
 mod transition_settings;
 pub use media_log::MediaLog;
 mod adjustment;
+mod multicam_source;
 pub use stabilise::{
     ClipStabilisation, MAX_ANALYSED_FRAMES, StabilisationAnalysis, StabiliseSettings,
 };
@@ -60,6 +61,7 @@ pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};
 pub use media_bins::{MediaBins, valid_bin_path};
 pub use multicam::{CameraAngle, MulticamError, MulticamPlan, MulticamSwitch};
+pub use multicam_source::{ClipAngle, MAX_ANGLES, MulticamAngle, MulticamSource};
 pub use nesting::{NESTED_SEQUENCE_SCHEME, nested_sequence_path};
 pub use path_mask::{
     DEFAULT_MASK_POINTS, DEFAULT_PATH_POINTS, MASK_POINT_VALUES, MAX_MASK_POINTS, MAX_MASK_SHAPES,
@@ -238,6 +240,8 @@ pub struct Project {
     luts: BTreeMap<LutId, String>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
     stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
+    multicam_sources: BTreeMap<prism_core::MulticamId, MulticamSource>,
+    clip_angles: BTreeMap<ClipId, ClipAngle>,
     media_bins: MediaBins,
     clip_audio_effects: BTreeMap<ClipId, Vec<AudioEffect>>,
     revision: u64,
@@ -276,6 +280,8 @@ impl Project {
             luts: BTreeMap::new(),
             media_logs: BTreeMap::new(),
             stabilisation_analyses: BTreeMap::new(),
+            multicam_sources: BTreeMap::new(),
+            clip_angles: BTreeMap::new(),
             media_bins: MediaBins::default(),
             clip_audio_effects: BTreeMap::new(),
             revision: 0,
@@ -324,6 +330,8 @@ impl Project {
             luts: state.luts,
             media_logs: state.media_logs,
             stabilisation_analyses: state.stabilisation_analyses,
+            multicam_sources: state.multicam_sources,
+            clip_angles: state.clip_angles,
             media_bins: state.media_bins,
             clip_audio_effects: state.clip_audio_effects,
             revision: state.revision,
@@ -614,6 +622,7 @@ impl Project {
             return Err(ProjectValidationError::OrphanMediaLog.into());
         }
         self.validate_stabilisation()?;
+        self.validate_multicam()?;
         self.validate_captions()?;
         self.validate_caption_styles()?;
         self.validate_audio()
@@ -912,6 +921,10 @@ pub struct RestoredProject {
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
     /// Stabilise analyses keyed by source media (schema v59).
     pub stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
+    /// Multicam sources (schema v61).
+    pub multicam_sources: BTreeMap<prism_core::MulticamId, MulticamSource>,
+    /// The multicam source and angle of each multicam clip (schema v61).
+    pub clip_angles: BTreeMap<ClipId, ClipAngle>,
     /// Project panel folders and memberships.
     pub media_bins: MediaBins,
     /// Audio effect stacks keyed by clip, in the order they apply (schema v28).
@@ -1506,6 +1519,9 @@ pub enum ProjectValidationError {
     /// malformed.
     #[error("a stabilisation analysis is invalid or its media is missing")]
     InvalidStabilisation,
+    /// A multicam source or a clip's angle is invalid.
+    #[error("invalid multicam: {0}")]
+    InvalidMulticam(&'static str),
     /// A project bin path, ancestor or assignment was invalid.
     #[error("invalid media bin structure")]
     InvalidMediaBins,

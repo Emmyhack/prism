@@ -268,6 +268,7 @@ impl Project {
             self.audio.clip_fades.insert(to, fades);
         }
         self.copy_clip_hold(from, to);
+        self.copy_clip_angle(from, to);
         self.copy_clip_time_remap(from, to);
         self.copy_clip_effects(from, to);
         if let Some(mode) = self.clip_blend_modes.get(&from).copied() {

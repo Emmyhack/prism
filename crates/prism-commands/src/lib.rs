@@ -265,6 +265,43 @@ pub enum Command {
         /// New non-negative source start.
         source_start: RationalTime,
     },
+    /// Adds a multicam source (`docs/QUESTIONS.md`, "Multicam (#508)"):
+    /// 2 to 9 angles, each a media file in the project with the delay that
+    /// lines it up with the others.
+    CreateMulticamSource {
+        /// The source.
+        source: prism_project::MulticamSource,
+    },
+    /// Removes a multicam source no clip uses.
+    RemoveMulticamSource {
+        /// The source.
+        id: prism_core::MulticamId,
+    },
+    /// Makes the sound of a multicam source's clips follow the picture's
+    /// angle (`None`) or stay on one angle.
+    SetMulticamSound {
+        /// The source.
+        id: prism_core::MulticamId,
+        /// The angle whose sound plays, from 0, or `None`.
+        sound_angle: Option<usize>,
+    },
+    /// Plays an angle of a multicam source in a clip, which keeps its place
+    /// and length and shows the same moment from that angle. A clip of one
+    /// of the source's files becomes a multicam clip. When the source's
+    /// sound follows the picture, sound linked to a picture clip switches
+    /// with it.
+    SetClipAngle {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning track.
+        track_id: TrackId,
+        /// The clip.
+        clip_id: ClipId,
+        /// The multicam source.
+        multicam_id: prism_core::MulticamId,
+        /// The angle, from 0.
+        angle: usize,
+    },
     /// Holds a video clip on the frame at a source time (or releases it): the
     /// clip shows that frame for its whole length.
     SetClipHold {
@@ -880,6 +917,7 @@ impl CommandEngine {
         }
         staged.retain_live_clip_audio();
         staged.retain_live_clip_holds();
+        staged.retain_live_clip_angles();
         staged.retain_matching_time_remaps();
         staged.retain_live_clip_effects();
         staged
@@ -917,6 +955,7 @@ impl CommandEngine {
             .collect::<Result<Vec<_>, _>>()?;
         staged.retain_live_clip_audio();
         staged.retain_live_clip_holds();
+        staged.retain_live_clip_angles();
         staged.retain_matching_time_remaps();
         staged.retain_live_clip_effects();
         staged
@@ -1140,6 +1179,27 @@ impl CommandEngine {
                 project.set_media_bin(id, path);
                 Ok(Event::MediaBinsChanged)
             }
+            Command::CreateMulticamSource { source } => {
+                multicam::create_multicam_source(project, source)
+            }
+            Command::RemoveMulticamSource { id } => multicam::remove_multicam_source(project, id),
+            Command::SetMulticamSound { id, sound_angle } => {
+                multicam::set_multicam_sound(project, id, sound_angle)
+            }
+            Command::SetClipAngle {
+                sequence_id,
+                track_id,
+                clip_id,
+                multicam_id,
+                angle,
+            } => multicam::set_clip_angle(
+                project,
+                sequence_id,
+                track_id,
+                clip_id,
+                multicam_id,
+                angle,
+            ),
             Command::SetStabilisationAnalysis { media_id, analysis } => {
                 operations::set_stabilisation_analysis(project, media_id, analysis)
             }
@@ -1510,6 +1570,7 @@ mod marker_colors;
 mod marker_moves;
 pub use marker_moves::MarkerCommand;
 mod media_bins;
+mod multicam;
 mod ripple;
 mod ripple_delete;
 mod source_markers;
@@ -1584,6 +1645,8 @@ mod lift_tests;
 mod link_tests;
 #[cfg(test)]
 mod linked_edit_tests;
+#[cfg(test)]
+mod multicam_tests;
 #[cfg(test)]
 mod nesting_tests;
 #[cfg(test)]

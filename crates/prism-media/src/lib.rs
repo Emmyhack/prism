@@ -244,6 +244,7 @@ mod encoder_listing;
 mod h264;
 mod image_sequence;
 mod insight;
+mod multicam_sync;
 mod probe;
 mod proxy;
 mod reverse;
@@ -264,6 +265,10 @@ pub use image_sequence::{
 pub use insight::{
     INSIGHT_VERSION, InsightRequest, MediaInsight, SIGNATURE_BYTES, analyse as analyse_media,
     visual_distance, visual_tags,
+};
+pub use multicam_sync::{
+    MAX_SOUND_OFFSET_SECONDS, MulticamSyncError, delays_from_in_points, delays_from_sound,
+    delays_from_starts, delays_from_timecode, timecode_time,
 };
 pub use probe::{
     DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,

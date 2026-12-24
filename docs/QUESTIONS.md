@@ -3806,6 +3806,67 @@ building it:
   Import in the command palette stops it and leaves no partial file. The
   project must be saved first, because the cache sits beside it.
 
+## Multicam (#508)
+
+Approved as proposed. Built in three parts: (1) engine, storage, sync and
+scripting; (2) Studio's New Multicam Source and Switch Angle; (3) the
+Program monitor's angle grid and live switching.
+
+- **Model.** A multicam source is 2 to 9 angles. Each angle is a media file
+  in the project with a delay that lines it up with the others: at shared
+  time `t` the file shows its own time `t − delay`, and the first camera to
+  roll has no delay.
+  - A multicam clip is an ordinary clip of one angle's file that also
+    records its source and angle. Export, preview, playback, interchange and
+    every edit therefore work unchanged; a split, duplicate, copy or
+    duplicated sequence keeps the angle.
+  - The existing `MulticamPlan` validation types in `prism-project` describe
+    switch plans in the abstract; nothing used them, so they stay as they
+    were, and the model lives beside them.
+- **Switching.** Switching angle keeps the clip's place and length and
+  shows the same moment from the other angle: the source start moves by the
+  difference between the two delays, and so do a held frame and a time
+  remap's points.
+  - An angle that was not yet recording at the clip's start is refused, as
+    is an angle the source does not have.
+  - A clip of one of the source's files can be switched too; it becomes a
+    multicam clip.
+  - Giving a multicam clip another angle's file plays that angle; any other
+    file makes it an ordinary clip.
+- **Sound.** By default the sound follows the picture: switching a picture
+  clip switches the sound linked to it. A source can instead keep its sound
+  on one angle, and then switching the picture leaves the sound alone.
+- **Sync.** Each method finds when every file starts on a shared clock; the
+  delays count from the earliest.
+  - *Timecode*: the timecode each file's picture recorded, at its frame rate.
+    Drop-frame timecode (`;` or `.` before the frames) skips frame numbers 0
+    and 1 (0 to 3 at 59.94) each minute but every tenth.
+  - *In points*: one in point on the same moment in every angle, such as a
+    clap.
+  - *Sound*: each file's sound against angle 1's, using Prism's own
+    cross-correlation, within a minute either way, to the millisecond.
+    - The first ten minutes of each file are compared at 8 kHz, as onset
+      envelopes (how sharply loudness rises each millisecond). Different
+      microphones, gains and distances therefore still match.
+    - A match is refused unless its strength is at least 0.2 and it beats
+      every other match at least 150 ms away by a quarter.
+- **Commands.** Each is one undo step:
+  - `CreateMulticamSource`.
+  - `RemoveMulticamSource`, refused while clips use the source.
+  - `SetMulticamSound`.
+  - `SetClipAngle`.
+- **Storage.** Schema v61 adds three tables (`multicam_source`,
+  `multicam_angle`, `clip_angle`); older projects open with none.
+- **Scripting.** `createMulticamSource`, `removeMulticamSource`,
+  `setMulticamSound` and `setClipAngle` are in the protocol and all three
+  SDKs.
+  - Snapshots list `multicamSources`, and a multicam clip reports its
+    `angle`.
+  - Clipboard clips carry `angle`; a paste keeps it when the project has
+    that source.
+  - Sync needs FFmpeg, so it is not a protocol operation. Scripts give the
+    delays.
+
 ## Interface language (#510, part 1)
 
 The interface can be shown in another language. Settled while building it:

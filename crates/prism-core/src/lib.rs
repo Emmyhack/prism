@@ -108,6 +108,8 @@ pub enum LinkTag {}
 pub enum CaptionTag {}
 /// Marker for a look-up table (LUT) identifier.
 pub enum LutTag {}
+/// Marker for a multicam source identifier.
+pub enum MulticamTag {}
 
 /// Project identifier.
 pub type ProjectId = Id<ProjectTag>;
@@ -131,3 +133,5 @@ pub type LinkId = Id<LinkTag>;
 pub type CaptionId = Id<CaptionTag>;
 /// Stable identifier for a project LUT.
 pub type LutId = Id<LutTag>;
+/// Stable identifier for a multicam source.
+pub type MulticamId = Id<MulticamTag>;

@@ -79,6 +79,10 @@ pub struct ClipboardClipDto {
     /// Audio effects in the order they apply; absent means none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio_effects: Vec<super::AudioEffectDto>,
+    /// The multicam source and angle a multicam clip plays; absent for an
+    /// ordinary clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<super::multicam_dtos::ClipAngleDto>,
 }
 
 /// A link group among copied clips.
@@ -210,6 +214,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 audio_type: clip.audio_type.map(Into::into),
                 effects: clip.effects.iter().cloned().map(Into::into).collect(),
                 audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
+                angle: clip.angle.map(Into::into),
             });
         }
         let links = value
@@ -282,6 +287,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     audio_type: clip.audio_type.map(Into::into),
                     effects: clip.effects.iter().copied().map(Into::into).collect(),
                     audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
+                    angle: clip.angle.map(Into::into),
                 })
                 .collect(),
             links: value

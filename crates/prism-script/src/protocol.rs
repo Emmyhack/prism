@@ -582,6 +582,15 @@ pub enum Operation {
     SetMarkerComment(MarkerCommentChangeDto),
     /// Hold a video clip on one source frame, or release it.
     SetClipHold(ClipHoldDto),
+    /// Add a multicam source of 2 to 9 lined-up angles.
+    CreateMulticamSource(super::MulticamSourceDto),
+    /// Remove a multicam source no clip uses.
+    RemoveMulticamSource(super::RemoveMulticamSourceDto),
+    /// Make a multicam source's sound follow the picture or stay on one
+    /// angle.
+    SetMulticamSound(super::MulticamSoundDto),
+    /// Play an angle of a multicam source in a clip.
+    SetClipAngle(super::ClipAngleChangeDto),
     /// Reshape how source time flows inside a video clip, or remove that.
     SetClipTimeRemap(ClipTimeRemapDto),
     /// Set how a video clip combines with the tracks beneath it.
@@ -1436,6 +1445,10 @@ impl Operation {
             Self::RenameClipMarker(dto) => dto.into_command(),
             Self::DeleteClipMarker(dto) => dto.into_command(),
             Self::SetClipHold(dto) => dto.into_command()?,
+            Self::CreateMulticamSource(dto) => dto.into_command()?,
+            Self::RemoveMulticamSource(dto) => dto.into_command(),
+            Self::SetMulticamSound(dto) => dto.into_command(),
+            Self::SetClipAngle(dto) => dto.into_command(),
             Self::SetClipTimeRemap(dto) => dto.into_command()?,
             Self::SetClipBlendMode(dto) => dto.into_command(),
             Self::SetTransitionStyle(dto) => dto.into_command()?,

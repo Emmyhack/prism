@@ -137,6 +137,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(LUT_TABLE)?;
     connection.execute_batch(super::media_log::TABLE)?;
     connection.execute_batch(super::stabilisation::TABLE)?;
+    connection.execute_batch(super::multicam::TABLES)?;
     add_audio_effect_columns(connection)?;
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
@@ -620,6 +621,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
             super::effects::add_point_feathers(connection)?;
         }
         connection.execute_batch("PRAGMA user_version = 60;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 60 {
+        // Multicam sources and the angle each multicam clip plays.
+        connection.execute_batch(super::multicam::TABLES)?;
+        connection.execute_batch("PRAGMA user_version = 61;")?;
     }
     Ok(())
 }

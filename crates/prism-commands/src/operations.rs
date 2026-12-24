@@ -544,6 +544,15 @@ pub(super) fn set_clip_source(
         .ok_or(CommandError::ClipNotFound)?;
     clip.media_id = media_id;
     clip.source_start = source_start;
+    // A multicam clip given another angle's file plays that angle; given
+    // any other file, it is an ordinary clip.
+    let angle = project.clip_angle(clip_id).and_then(|current| {
+        let angle = project
+            .multicam_source(current.source)?
+            .angle_of(media_id)?;
+        Some(prism_project::ClipAngle { angle, ..current })
+    });
+    project.set_clip_angle(clip_id, angle);
     Ok(Event::ClipSourceChanged { id: clip_id })
 }
 
@@ -803,6 +812,7 @@ pub(super) fn duplicate_clip(
     let fades = project.clip_fades(clip_id);
     project.set_clip_fades(new_clip_id, fades);
     project.copy_clip_hold(clip_id, new_clip_id);
+    project.copy_clip_angle(clip_id, new_clip_id);
     project.copy_clip_time_remap(clip_id, new_clip_id);
     project.copy_clip_effects(clip_id, new_clip_id);
     Ok(Event::ClipDuplicated {
@@ -1309,6 +1319,7 @@ pub(super) fn split_clip(
     project.set_clip_keyframes(right_clip_id, right_keyframes);
     project.partition_clip_fades(clip_id, Some(clip_id), Some(right_clip_id));
     project.copy_clip_hold(clip_id, right_clip_id);
+    project.copy_clip_angle(clip_id, right_clip_id);
     project.copy_clip_effects(clip_id, right_clip_id);
     Ok(Event::ClipSplit {
         left_id: clip_id,

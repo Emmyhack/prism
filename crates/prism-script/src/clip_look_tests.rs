@@ -279,3 +279,66 @@ fn set_transition_style_runs_through_the_engine_and_shows_in_the_snapshot()
     assert!(shown.get("direction").is_none() && shown.get("softness").is_none());
     Ok(())
 }
+
+#[test]
+fn multicam_runs_through_the_engine_and_shows_in_the_snapshot()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let (wide, close) = (
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000005",
+    );
+    let clip = "00000000-0000-0000-0000-000000000004";
+    let multicam = "00000000-0000-0000-0000-000000000006";
+    let time =
+        |value: i64, timescale: u32| serde_json::json!({"value": value, "timescale": timescale});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "multicam",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Multicam",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": wide, "sourcePath": "wide.mp4"},
+            {"type": "importMedia", "id": close, "sourcePath": "close.mp4"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": track, "kind": "video"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": clip, "mediaId": wide,
+             "timelineStart": time(0, 1), "sourceStart": time(5, 1), "sourceDuration": time(3, 1)},
+            {"type": "createMulticamSource", "id": multicam, "name": "Interview", "angles": [
+                {"mediaId": wide, "delay": time(0, 1)},
+                {"mediaId": close, "delay": time(2, 1)}]},
+            {"type": "setMulticamSound", "id": multicam, "soundAngle": 0},
+            {"type": "setClipAngle", "sequenceId": sequence, "trackId": track, "clipId": clip,
+             "multicamId": multicam, "angle": 1}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol multicam");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    let shown = &snapshot["sequences"][0]["tracks"][0]["clips"][0];
+    assert_eq!(shown["mediaId"], close);
+    assert_eq!(shown["sourceStart"], time(3, 1));
+    assert_eq!(
+        shown["angle"],
+        serde_json::json!({"multicamId": multicam, "angle": 1})
+    );
+    assert_eq!(
+        snapshot["multicamSources"],
+        serde_json::json!([{"id": multicam, "name": "Interview", "soundAngle": 0, "angles": [
+            {"mediaId": wide, "delay": time(0, 1)},
+            {"mediaId": close, "delay": time(2, 1)}]}])
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "remove", "apiVersion": API_VERSION,
+        "operation": {"type": "removeMulticamSource", "id": multicam}
+    }))?;
+    assert!(
+        CommandEngine::execute_transaction(&mut project, "Remove", vec![request.into_command()?])
+            .is_err(),
+        "a source in use stays"
+    );
+    Ok(())
+}

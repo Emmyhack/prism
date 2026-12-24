@@ -28,6 +28,9 @@ pub struct ProjectSnapshotDto {
     /// LUT files that LUT effects use; omitted when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub luts: Vec<super::LutDto>,
+    /// Multicam sources; omitted when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub multicam_sources: Vec<super::MulticamSourceDto>,
 }
 
 /// One media asset.
@@ -192,6 +195,10 @@ pub struct ClipSnapshotDto {
     /// Audio effects in the order they apply; absent when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub audio_effects: Vec<super::AudioEffectDto>,
+    /// The multicam source and angle a multicam clip plays; absent for an
+    /// ordinary clip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub angle: Option<super::ClipAngleDto>,
     /// Visual transform.
     pub transform: ClipTransformDto,
     /// Audio fade-in length.
@@ -286,6 +293,7 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
             .copied()
             .map(Into::into)
             .collect(),
+        angle: project.clip_angle(clip.id).map(Into::into),
         transform: transform(clip.transform),
         fade_in: time(fades.fade_in),
         fade_out: time(fades.fade_out),
@@ -447,6 +455,7 @@ impl From<&Project> for ProjectSnapshotDto {
                     source_path: path.clone(),
                 })
                 .collect(),
+            multicam_sources: project.multicam_sources().map(Into::into).collect(),
             sequences: project
                 .sequences
                 .values()
