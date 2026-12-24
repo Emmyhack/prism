@@ -18,6 +18,8 @@ mod gpu;
 pub use gpu::GpuRenderer;
 pub use prism_compositor::BlendMode;
 
+pub use prism_project::{TransitionDirection, TransitionKind, TransitionSettings};
+
 use prism_project::ClipTransform;
 use std::sync::Arc;
 use thiserror::Error;
@@ -60,6 +62,38 @@ pub struct Layer {
     pub transform: ClipTransform,
     /// How it combines with the layers beneath.
     pub blend: BlendMode,
+    /// A transition into the next clip on the track, mixed in after both
+    /// pictures are placed and before the layer is blended.
+    pub transition: Option<Box<Transition>>,
+}
+
+impl Layer {
+    /// A layer with no transition.
+    #[must_use]
+    pub const fn new(picture: Picture, transform: ClipTransform, blend: BlendMode) -> Self {
+        Self {
+            picture,
+            transform,
+            blend,
+            transition: None,
+        }
+    }
+}
+
+/// A transition from a layer's picture to the incoming clip's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Transition {
+    /// The incoming clip's picture.
+    pub incoming: Picture,
+    /// Where it sits on the canvas.
+    pub transform: ClipTransform,
+    /// How far through the transition the frame is: 0 at its first frame,
+    /// 1 at its end.
+    pub progress: f32,
+    /// The transition.
+    pub kind: TransitionKind,
+    /// Its direction and softness.
+    pub settings: TransitionSettings,
 }
 
 /// One frame: layers stacked bottom first over opaque black.
@@ -113,14 +147,16 @@ fn check(plan: &FramePlan) -> Result<(), GpuError> {
     if plan.width == 0 || plan.height == 0 {
         return Err(GpuError::InvalidPlan("the canvas has no pixels"));
     }
-    for layer in &plan.layers {
-        if Picture::new(
-            layer.picture.width,
-            layer.picture.height,
-            Arc::clone(&layer.picture.rgba),
+    let pictures = plan.layers.iter().flat_map(|layer| {
+        std::iter::once(&layer.picture).chain(
+            layer
+                .transition
+                .as_deref()
+                .map(|transition| &transition.incoming),
         )
-        .is_none()
-        {
+    });
+    for picture in pictures {
+        if Picture::new(picture.width, picture.height, Arc::clone(&picture.rgba)).is_none() {
             return Err(GpuError::InvalidPlan(
                 "a picture's bytes do not match its size",
             ));
@@ -140,13 +176,27 @@ pub fn render_cpu(plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
     let mut canvas = black(plan.width, plan.height)?;
     let size = |value: u32| usize::try_from(value).map_err(|_| GpuError::InvalidPlan("size"));
     let canvas_size = (size(plan.width)?, size(plan.height)?);
-    for layer in &plan.layers {
-        let placed = prism_render::place_clip_layer(
-            &layer.picture.rgba,
-            (size(layer.picture.width)?, size(layer.picture.height)?),
-            layer.transform,
+    let place = |picture: &Picture, transform: ClipTransform| -> Result<Vec<u8>, GpuError> {
+        Ok(prism_render::place_clip_layer(
+            &picture.rgba,
+            (size(picture.width)?, size(picture.height)?),
+            transform,
             canvas_size,
-        );
+        ))
+    };
+    for layer in &plan.layers {
+        let mut placed = place(&layer.picture, layer.transform)?;
+        if let Some(transition) = &layer.transition {
+            let incoming = place(&transition.incoming, transition.transform)?;
+            prism_render::mix_transition(
+                &mut placed,
+                &incoming,
+                canvas_size,
+                transition.progress,
+                transition.kind,
+                transition.settings,
+            );
+        }
         prism_compositor::composite_rgba8(&mut canvas, &placed, layer.blend)
             .map_err(|error| GpuError::Gpu(error.to_string()))?;
     }

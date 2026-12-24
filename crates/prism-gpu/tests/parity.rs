@@ -2,7 +2,10 @@
 //! same pixels, each channel within 2/255. Skipped, with a note, on a
 //! machine with no GPU adapter.
 
-use prism_gpu::{BlendMode, FramePlan, GpuError, GpuRenderer, Layer, Picture, render_cpu};
+use prism_gpu::{
+    BlendMode, FramePlan, GpuError, GpuRenderer, Layer, Picture, Transition, TransitionDirection,
+    TransitionKind, TransitionSettings, render_cpu,
+};
 use prism_project::ClipTransform;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -40,11 +43,7 @@ fn picture(width: u32, height: u32, seed: u32, alpha: bool) -> Picture {
 }
 
 fn layer(picture: Picture, transform: ClipTransform, blend: BlendMode) -> Layer {
-    Layer {
-        picture,
-        transform,
-        blend,
-    }
+    Layer::new(picture, transform, blend)
 }
 
 /// The GPU renderer, or `None` (noted) on a machine without a GPU.
@@ -74,10 +73,12 @@ fn assert_matches(renderer: &GpuRenderer, name: &str, plan: &FramePlan) -> TestR
     let cpu = render_cpu(plan)?;
     assert_eq!(gpu.len(), cpu.len(), "{name}: size");
     let (most, count) = compare(&gpu, &cpu);
-    eprintln!(
-        "{name}: largest difference {most}/255, {count} of {} channels differ",
-        cpu.len()
-    );
+    if most > 0 {
+        eprintln!(
+            "{name}: largest difference {most}/255, {count} of {} channels differ",
+            cpu.len()
+        );
+    }
     assert!(
         most <= TOLERANCE,
         "{name}: a channel differs by {most}/255 ({count} differ)"
@@ -164,7 +165,11 @@ fn single_layers_match_the_cpu_through_every_transform() -> TestResult {
             let plan = FramePlan {
                 width: 192,
                 height: 108,
-                layers: vec![layer(picture(160, 90, 7, alpha), transform, BlendMode::Normal)],
+                layers: vec![layer(
+                    picture(160, 90, 7, alpha),
+                    transform,
+                    BlendMode::Normal,
+                )],
             };
             assert_matches(&renderer, &format!("{name}, alpha {alpha}"), &plan)?;
         }
@@ -188,7 +193,11 @@ fn stacked_layers_match_the_cpu_in_every_blend_mode() -> TestResult {
             width: 200,
             height: 120,
             layers: vec![
-                layer(picture(200, 120, 1, false), ClipTransform::default(), BlendMode::Normal),
+                layer(
+                    picture(200, 120, 1, false),
+                    ClipTransform::default(),
+                    BlendMode::Normal,
+                ),
                 layer(
                     picture(120, 80, 2, true),
                     ClipTransform {
@@ -217,6 +226,69 @@ fn stacked_layers_match_the_cpu_in_every_blend_mode() -> TestResult {
 }
 
 #[test]
+fn every_transition_matches_the_cpu() -> TestResult {
+    let Some(renderer) = renderer()? else {
+        return Ok(());
+    };
+    let directions = [
+        TransitionDirection::Left,
+        TransitionDirection::Right,
+        TransitionDirection::Up,
+        TransitionDirection::Down,
+    ];
+    for kind in TransitionKind::VIDEO {
+        for (index, direction) in directions.into_iter().enumerate() {
+            for softness in [0, 35] {
+                for progress in [0.0, 0.31, 0.5, 0.87, 1.0] {
+                    let mut outgoing = layer(
+                        picture(160, 90, 5, index % 2 == 0),
+                        ClipTransform {
+                            scale_x: 1.1,
+                            scale_y: 1.1,
+                            ..ClipTransform::default()
+                        },
+                        BlendMode::Normal,
+                    );
+                    outgoing.transition = Some(Box::new(Transition {
+                        incoming: picture(140, 100, 6, true),
+                        transform: ClipTransform {
+                            rotation_degrees: 8.0,
+                            opacity: 0.9,
+                            position_x: -11.0,
+                            ..ClipTransform::default()
+                        },
+                        progress,
+                        kind,
+                        settings: TransitionSettings {
+                            direction,
+                            softness,
+                        },
+                    }));
+                    let plan = FramePlan {
+                        width: 176,
+                        height: 99,
+                        layers: vec![
+                            layer(
+                                picture(176, 99, 9, false),
+                                ClipTransform::default(),
+                                BlendMode::Normal,
+                            ),
+                            outgoing,
+                        ],
+                    };
+                    assert_matches(
+                        &renderer,
+                        &format!("{kind:?} {direction:?} soft {softness} at {progress}"),
+                        &plan,
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn an_empty_canvas_or_a_malformed_picture_is_refused() {
     let plan = FramePlan {
         width: 0,
@@ -225,4 +297,68 @@ fn an_empty_canvas_or_a_malformed_picture_is_refused() {
     };
     assert!(matches!(render_cpu(&plan), Err(GpuError::InvalidPlan(_))));
     assert!(Picture::new(2, 2, vec![0; 15]).is_none());
+}
+
+/// Times a four-layer 4K frame on the GPU and the CPU.
+#[test]
+#[ignore = "timing; run in release with --nocapture"]
+fn a_4k_frame_on_the_gpu_and_the_cpu() -> TestResult {
+    let Some(renderer) = renderer()? else {
+        return Ok(());
+    };
+    let plan = FramePlan {
+        width: 3840,
+        height: 2160,
+        layers: vec![
+            layer(
+                picture(3840, 2160, 1, false),
+                ClipTransform::default(),
+                BlendMode::Normal,
+            ),
+            layer(
+                picture(3840, 2160, 2, true),
+                ClipTransform {
+                    scale_x: 0.5,
+                    scale_y: 0.5,
+                    rotation_degrees: 10.0,
+                    ..ClipTransform::default()
+                },
+                BlendMode::Screen,
+            ),
+            layer(
+                picture(1920, 1080, 3, false),
+                ClipTransform {
+                    scale_x: 1.2,
+                    scale_y: 1.2,
+                    opacity: 0.7,
+                    ..ClipTransform::default()
+                },
+                BlendMode::Normal,
+            ),
+            layer(
+                picture(1280, 720, 4, true),
+                ClipTransform {
+                    rotation_degrees: -30.0,
+                    position_x: 600.0,
+                    ..ClipTransform::default()
+                },
+                BlendMode::Multiply,
+            ),
+        ],
+    };
+    let _ = renderer.render(&plan)?;
+    let runs = 5;
+    let started = std::time::Instant::now();
+    for _ in 0..runs {
+        let _ = renderer.render(&plan)?;
+    }
+    let gpu = started.elapsed().as_secs_f64() * 1000.0 / f64::from(runs);
+    let started = std::time::Instant::now();
+    let cpu_frame = render_cpu(&plan)?;
+    let cpu = started.elapsed().as_secs_f64() * 1000.0;
+    let (most, _) = compare(&renderer.render(&plan)?, &cpu_frame);
+    eprintln!(
+        "4K, four layers: GPU {gpu:.1} ms a frame (with upload and readback), CPU {cpu:.1} ms; largest difference {most}/255"
+    );
+    Ok(())
 }

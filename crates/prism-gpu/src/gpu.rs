@@ -2,8 +2,9 @@
 //! place and blend onto the canvas), all on storage buffers of packed RGBA
 //! so every step can follow the CPU's integer arithmetic.
 
-use crate::{FramePlan, GpuError, Layer, black, check};
+use crate::{FramePlan, GpuError, Layer, Picture, Transition, black, check};
 use prism_compositor::BlendMode;
+use prism_project::ClipTransform;
 use std::borrow::Cow;
 use std::future::Future;
 use std::pin::pin;
@@ -63,6 +64,15 @@ struct Surface {
     height: usize,
 }
 
+/// A prepared picture and where it sits on the canvas.
+struct Positioned {
+    surface: Surface,
+    left: i64,
+    top: i64,
+    /// The opacity's alpha table, 256 `u32`s.
+    faded: wgpu::Buffer,
+}
+
 /// Renders [`FramePlan`]s on a wgpu device.
 pub struct GpuRenderer {
     device: wgpu::Device,
@@ -70,6 +80,8 @@ pub struct GpuRenderer {
     scale: wgpu::ComputePipeline,
     rotate: wgpu::ComputePipeline,
     stack: wgpu::ComputePipeline,
+    place: wgpu::ComputePipeline,
+    transition: wgpu::ComputePipeline,
     lost: Arc<AtomicBool>,
 }
 
@@ -91,12 +103,16 @@ impl GpuRenderer {
             ..wgpu::DeviceDescriptor::default()
         }))
         .map_err(|error| GpuError::NoDevice(error.to_string()))?;
-        Ok(Self::with_device(device, queue))
+        Self::with_device(device, queue)
     }
 
     /// A renderer on an existing device, such as the window's.
-    #[must_use]
-    pub fn with_device(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`GpuError::Gpu`] when the device cannot build the shaders.
+    pub fn with_device(device: wgpu::Device, queue: wgpu::Queue) -> Result<Self, GpuError> {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let pipeline = |label: &str, source: &'static str| {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
@@ -114,13 +130,22 @@ impl GpuRenderer {
         let lost = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&lost);
         device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Release));
-        Self {
+        let renderer = Self {
             scale: pipeline("prism-gpu scale", include_str!("shaders/scale.wgsl")),
             rotate: pipeline("prism-gpu rotate", include_str!("shaders/rotate.wgsl")),
             stack: pipeline("prism-gpu stack", include_str!("shaders/stack.wgsl")),
+            place: pipeline("prism-gpu place", include_str!("shaders/place.wgsl")),
+            transition: pipeline(
+                "prism-gpu transition",
+                include_str!("shaders/transition.wgsl"),
+            ),
             device,
             queue,
             lost,
+        };
+        match block_on(scope.pop()) {
+            Some(error) => Err(GpuError::Gpu(error.to_string())),
+            None => Ok(renderer),
         }
     }
 
@@ -195,7 +220,9 @@ impl GpuRenderer {
     /// Refuses buffers beyond the device's storage limits.
     fn fits(&self, size: u64) -> Result<(), GpuError> {
         let limits = self.device.limits();
-        let most = limits.max_storage_buffer_binding_size.min(limits.max_buffer_size);
+        let most = limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size);
         if size > most {
             return Err(GpuError::TooLarge(format!(
                 "a {size}-byte picture beyond the device's {most}"
@@ -243,11 +270,11 @@ impl GpuRenderer {
     fn scaled(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        layer: &Layer,
+        transform: ClipTransform,
         source: Surface,
     ) -> Result<Surface, GpuError> {
-        let width = prism_render::scaled_size_of(source.width, layer.transform.scale_x);
-        let height = prism_render::scaled_size_of(source.height, layer.transform.scale_y);
+        let width = prism_render::scaled_size_of(source.width, transform.scale_x);
+        let height = prism_render::scaled_size_of(source.height, transform.scale_y);
         if (width, height) == (source.width, source.height) {
             return Ok(source);
         }
@@ -262,7 +289,10 @@ impl GpuRenderer {
             }
             weights.extend(kernel);
         }
-        let weights: Vec<u8> = weights.iter().flat_map(|weight| weight.to_le_bytes()).collect();
+        let weights: Vec<u8> = weights
+            .iter()
+            .flat_map(|weight| weight.to_le_bytes())
+            .collect();
         let target = self.empty("prism-gpu scaled", width, height)?;
         let params = self.uniform(&uniform(&[
             u32_field(source.width)?,
@@ -287,13 +317,13 @@ impl GpuRenderer {
     fn rotated(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        layer: &Layer,
+        transform: ClipTransform,
         source: Surface,
     ) -> Result<Surface, GpuError> {
         let Some(steps) = prism_render::rotation_steps(
             source.width,
             source.height,
-            f64::from(layer.transform.rotation_degrees).to_radians(),
+            f64::from(transform.rotation_degrees).to_radians(),
         ) else {
             return Ok(source);
         };
@@ -325,6 +355,186 @@ impl GpuRenderer {
         Ok(target)
     }
 
+    /// `picture` scaled and turned by `transform`, with where it sits on a
+    /// `canvas`-sized frame and its fade table.
+    fn prepared(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        picture: &Picture,
+        transform: ClipTransform,
+        canvas: (usize, usize),
+    ) -> Result<Positioned, GpuError> {
+        self.fits(u64::try_from(picture.rgba.len()).unwrap_or(u64::MAX))?;
+        let source = Surface {
+            buffer: self.storage("prism-gpu picture", &picture.rgba),
+            width: usize::try_from(picture.width).unwrap_or(usize::MAX),
+            height: usize::try_from(picture.height).unwrap_or(usize::MAX),
+        };
+        let scaled = self.scaled(encoder, transform, source)?;
+        let surface = self.rotated(encoder, transform, scaled)?;
+        let (left, top) = prism_render::placement_offset(
+            canvas,
+            (surface.width, surface.height),
+            (transform.position_x, transform.position_y),
+        );
+        Ok(Positioned {
+            faded: self.fade_table(transform.opacity),
+            surface,
+            left,
+            top,
+        })
+    }
+
+    fn fade_table(&self, opacity: f32) -> wgpu::Buffer {
+        let faded: Vec<u8> = (0..=u8::MAX)
+            .flat_map(|alpha| u32::from(prism_render::faded_alpha(alpha, opacity)).to_le_bytes())
+            .collect();
+        self.storage("prism-gpu fade", &faded)
+    }
+
+    /// Placement parameters: canvas size, layer size, offsets and `extra`.
+    fn placement_params(
+        &self,
+        canvas: (usize, usize),
+        layer: &Positioned,
+        extra: u32,
+    ) -> Result<wgpu::Buffer, GpuError> {
+        Ok(self.uniform(&uniform(&[
+            u32_field(canvas.0)?,
+            u32_field(canvas.1)?,
+            u32_field(layer.surface.width)?,
+            u32_field(layer.surface.height)?,
+            i32_field(layer.left)?,
+            i32_field(layer.top)?,
+            extra.to_le_bytes(),
+            [0; 4],
+        ])))
+    }
+
+    /// `layer` laid on a transparent `canvas`-sized frame.
+    fn placed_on_clear(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        layer: &Positioned,
+        canvas: (usize, usize),
+    ) -> Result<Positioned, GpuError> {
+        let target = self.empty("prism-gpu placed", canvas.0, canvas.1)?;
+        let params = self.placement_params(canvas, layer, 0)?;
+        self.dispatch(
+            encoder,
+            &self.place,
+            &[&params, &layer.surface.buffer, &layer.faded, &target.buffer],
+            canvas,
+        )?;
+        Ok(Positioned {
+            surface: target,
+            left: 0,
+            top: 0,
+            faded: self.fade_table(1.0),
+        })
+    }
+
+    /// The layer's picture mixed with `transition`'s, both placed on
+    /// transparent `canvas`-sized frames.
+    fn transitioned(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        outgoing: &Positioned,
+        transition: &Transition,
+        canvas: (usize, usize),
+    ) -> Result<Positioned, GpuError> {
+        let outgoing = self.placed_on_clear(encoder, outgoing, canvas)?;
+        let incoming =
+            self.prepared(encoder, &transition.incoming, transition.transform, canvas)?;
+        let incoming = self.placed_on_clear(encoder, &incoming, canvas)?;
+        let (mode, shares, colour) =
+            match prism_render::mix_shares(transition.kind, transition.progress) {
+                Some((shares, colour)) => (0, shares, colour),
+                None if transition.kind == crate::TransitionKind::Wipe => (1, [0; 3], [0; 4]),
+                None if transition.kind == crate::TransitionKind::Push => (2, [0; 3], [0; 4]),
+                None => (3, [0; 3], [0; 4]),
+            };
+        #[allow(clippy::cast_possible_truncation)]
+        let weights: Vec<u8> = if mode == 1 {
+            prism_render::wipe_weights(canvas, transition.progress, transition.settings)
+                .into_iter()
+                .flat_map(|weight| (weight as f32).to_le_bytes())
+                .collect()
+        } else {
+            0.0_f32.to_le_bytes().to_vec()
+        };
+        let direction = transition.settings.direction;
+        let entering_low = matches!(
+            direction,
+            crate::TransitionDirection::Right | crate::TransitionDirection::Down
+        );
+        let packed = colour[0] | colour[1] << 8 | colour[2] << 16 | colour[3] << 24;
+        let params = self.uniform(&uniform(&[
+            u32_field(canvas.0)?,
+            u32_field(canvas.1)?,
+            u32::to_le_bytes(mode),
+            u32::to_le_bytes(u32::from(prism_render::moves_horizontally(direction))),
+            u32::to_le_bytes(u32::from(entering_low)),
+            u32_field(prism_render::moved_by(
+                canvas,
+                transition.progress,
+                direction,
+            ))?,
+            shares[0].to_le_bytes(),
+            shares[1].to_le_bytes(),
+            shares[2].to_le_bytes(),
+            packed.to_le_bytes(),
+            [0; 4],
+            [0; 4],
+        ]));
+        let weights = self.storage("prism-gpu wipe", &weights);
+        let target = self.empty("prism-gpu transition", canvas.0, canvas.1)?;
+        self.dispatch(
+            encoder,
+            &self.transition,
+            &[
+                &params,
+                &outgoing.surface.buffer,
+                &incoming.surface.buffer,
+                &weights,
+                &target.buffer,
+            ],
+            canvas,
+        )?;
+        Ok(Positioned {
+            surface: target,
+            left: 0,
+            top: 0,
+            faded: outgoing.faded,
+        })
+    }
+
+    /// Lays `layer` over the canvas.
+    fn stacked(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        layer: &Layer,
+        canvas: (&wgpu::Buffer, (usize, usize)),
+    ) -> Result<(), GpuError> {
+        let (buffer, size) = canvas;
+        let mut positioned = self.prepared(encoder, &layer.picture, layer.transform, size)?;
+        if let Some(transition) = &layer.transition {
+            positioned = self.transitioned(encoder, &positioned, transition, size)?;
+        }
+        let params = self.placement_params(size, &positioned, blend_index(layer.blend))?;
+        self.dispatch(
+            encoder,
+            &self.stack,
+            &[
+                &params,
+                &positioned.surface.buffer,
+                &positioned.faded,
+                buffer,
+            ],
+            size,
+        )
+    }
+
     fn encode_and_read(&self, plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
         let to_usize = |value: u32| usize::try_from(value).unwrap_or(usize::MAX);
         let canvas_size = (to_usize(plan.width), to_usize(plan.height));
@@ -335,42 +545,7 @@ impl GpuRenderer {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         for layer in &plan.layers {
-            self.fits(u64::try_from(layer.picture.rgba.len()).unwrap_or(u64::MAX))?;
-            let source = Surface {
-                buffer: self.storage("prism-gpu picture", &layer.picture.rgba),
-                width: to_usize(layer.picture.width),
-                height: to_usize(layer.picture.height),
-            };
-            let scaled = self.scaled(&mut encoder, layer, source)?;
-            let placed = self.rotated(&mut encoder, layer, scaled)?;
-            let (left, top) = prism_render::placement_offset(
-                canvas_size,
-                (placed.width, placed.height),
-                (layer.transform.position_x, layer.transform.position_y),
-            );
-            let faded: Vec<u8> = (0..=u8::MAX)
-                .flat_map(|alpha| {
-                    u32::from(prism_render::faded_alpha(alpha, layer.transform.opacity))
-                        .to_le_bytes()
-                })
-                .collect();
-            let params = self.uniform(&uniform(&[
-                u32_field(canvas_size.0)?,
-                u32_field(canvas_size.1)?,
-                u32_field(placed.width)?,
-                u32_field(placed.height)?,
-                i32_field(left)?,
-                i32_field(top)?,
-                blend_index(layer.blend).to_le_bytes(),
-                [0; 4],
-            ]));
-            let faded = self.storage("prism-gpu fade", &faded);
-            self.dispatch(
-                &mut encoder,
-                &self.stack,
-                &[&params, &placed.buffer, &faded, &canvas],
-                canvas_size,
-            )?;
+            self.stacked(&mut encoder, layer, (&canvas, canvas_size))?;
         }
         let size = u64::try_from(background.len()).unwrap_or(u64::MAX);
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {

@@ -211,14 +211,14 @@ pub(super) fn dissolve_on_track(
 /// Mixes `incoming` over `outgoing` (same size, RGBA) by `weight`, in
 /// integer arithmetic (a 1080p frame is 8 million bytes).
 pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let over = (weight.clamp(0.0, 1.0) * 256.0).round() as u32;
-    let base = 256 - over;
-    for (out, inc) in outgoing.iter_mut().zip(incoming) {
-        // Rounded: (a*base + b*over + 128) / 256, always within 0-255.
-        let mixed = (u32::from(*out) * base + u32::from(*inc) * over + 128) >> 8;
-        *out = u8::try_from(mixed).unwrap_or(u8::MAX);
-    }
+    prism_render::mix_transition(
+        outgoing,
+        incoming,
+        (0, 0),
+        weight,
+        TransitionKind::Dissolve,
+        TransitionSettings::default(),
+    );
 }
 
 /// Mixes `incoming` into `outgoing` (same size, RGBA, `width` × `height`)
@@ -234,39 +234,11 @@ pub(super) fn transition_rgba(
     progress: f32,
     (kind, settings): (TransitionKind, TransitionSettings),
 ) {
-    if kind.moves() {
-        let size = (
-            usize::try_from(width).unwrap_or(0),
-            usize::try_from(height).unwrap_or(0),
-        );
-        prism_render::apply_video_transition(outgoing, incoming, size, progress, kind, settings);
-        return;
-    }
-    let Some(colour) = kind.dip_colour() else {
-        blend_rgba(outgoing, incoming, progress);
-        return;
-    };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let [from, to, _] = kind
-        .video_weights(progress)
-        .map(|share| (share * 256.0).round() as u32);
-    let through = 256_u32.saturating_sub(from + to);
-    let colour = [
-        u32::from(colour[0]),
-        u32::from(colour[1]),
-        u32::from(colour[2]),
-        255,
-    ];
-    for (pixel, inc) in outgoing.chunks_exact_mut(4).zip(incoming.chunks_exact(4)) {
-        for channel in 0..4 {
-            let mixed = (u32::from(pixel[channel]) * from
-                + u32::from(inc[channel]) * to
-                + colour[channel] * through
-                + 128)
-                >> 8;
-            pixel[channel] = u8::try_from(mixed).unwrap_or(u8::MAX);
-        }
-    }
+    let size = (
+        usize::try_from(width).unwrap_or(0),
+        usize::try_from(height).unwrap_or(0),
+    );
+    prism_render::mix_transition(outgoing, incoming, size, progress, kind, settings);
 }
 
 impl super::NativeExportRuntime {
