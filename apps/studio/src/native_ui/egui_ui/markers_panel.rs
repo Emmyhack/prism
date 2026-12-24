@@ -74,6 +74,7 @@ impl Studio {
         selected: bool,
     ) {
         let (rect, response) = list_row(ui, 28.0, selected);
+        super::widgets::describe_row(&response, selected, &marker.label);
         #[cfg(test)]
         self.probe.borrow_mut().marker_rows.push((false, index));
         let painter = ui.painter();
@@ -96,7 +97,7 @@ impl Studio {
             Align2::RIGHT_CENTER,
             marker.timecode.as_str(),
             egui::FontId::monospace(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         if response.clicked() {
             self.ui.set_selected_clip_marker_index(-1);
@@ -224,7 +225,7 @@ impl Studio {
             Align2::LEFT_CENTER,
             "Clip markers",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let selected = self.ui.get_selected_clip_marker_index();
         for (index, marker) in markers.iter().enumerate() {
@@ -235,6 +236,7 @@ impl Studio {
             #[cfg(test)]
             self.probe.borrow_mut().marker_rows.push((true, index));
             let (rect, response) = list_row(ui, 28.0, selected == index);
+            super::widgets::describe_row(&response, selected == index, &marker.label);
             let painter = ui.painter();
             painter.circle_filled(rect.min + vec2(13.0, 14.0), 5.0, theme::color(marker.color));
             text_elided(
@@ -251,7 +253,7 @@ impl Studio {
                 Align2::RIGHT_CENTER,
                 marker.timecode.as_str(),
                 egui::FontId::monospace(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             if response.clicked() {
                 self.ui.set_selected_marker_index(-1);
@@ -347,7 +349,7 @@ impl Studio {
             Align2::LEFT_CENTER,
             "Colour",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         for (index, color) in prism_project::MarkerColor::ALL.into_iter().enumerate() {
             let look = crate::native_ui::marker_colors_ui::marker_rgb(color);
@@ -387,7 +389,7 @@ impl Studio {
                 painter.rect_stroke(
                     swatch,
                     3.0,
-                    Stroke::new(1.0, theme::TEXT_DIM),
+                    Stroke::new(1.0, theme::text_dim()),
                     egui::StrokeKind::Outside,
                 );
             }

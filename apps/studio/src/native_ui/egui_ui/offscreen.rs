@@ -81,6 +81,44 @@ impl Offscreen {
             .unwrap_or_default()
     }
 
+    /// The name of the control a screen reader says has the keyboard focus.
+    pub(in crate::native_ui) fn focused_name(&self) -> Option<String> {
+        let update = self.accessibility.as_ref()?;
+        update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == update.focus)
+            .and_then(|(_, node)| node.label().map(str::to_owned))
+    }
+
+    /// Every control a pointer can click that a screen reader cannot name,
+    /// as its role and bounds in points, from the last frame.
+    pub(in crate::native_ui) fn unnamed_controls(&self) -> Vec<String> {
+        let Some(update) = self.accessibility.as_ref() else {
+            return Vec::new();
+        };
+        update
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.supports_action(egui::accesskit::Action::Click)
+                    && node.label().is_none_or(str::is_empty)
+                    && node.value().is_none_or(str::is_empty)
+            })
+            .map(|(_, node)| {
+                let bounds = node.bounds().unwrap_or_default();
+                format!(
+                    "{:?} at ({:.0}, {:.0}) {:.0}×{:.0}",
+                    node.role(),
+                    bounds.x0,
+                    bounds.y0,
+                    bounds.width(),
+                    bounds.height()
+                )
+            })
+            .collect()
+    }
+
     /// The centre, in points, of the first element a screen reader names
     /// `name`, as the last frame laid it out.
     pub(in crate::native_ui) fn accessible_centre(&self, name: &str) -> Option<egui::Pos2> {

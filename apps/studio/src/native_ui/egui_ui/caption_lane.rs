@@ -340,7 +340,11 @@ fn lane_header(ui: &Ui, rect: Rect, name: &str, active: bool) {
         Align2::LEFT_CENTER,
         name,
         theme::font(11.0),
-        if active { theme::TEXT } else { theme::TEXT_DIM },
+        if active {
+            theme::TEXT
+        } else {
+            theme::text_dim()
+        },
     );
 }
 
@@ -380,7 +384,7 @@ fn paint_block(
         Look::Other => (
             theme::SELECTED.gamma_multiply(0.5),
             theme::ACCENT_TEXT.gamma_multiply(0.4),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         ),
     };
     painter.rect_filled(block, 3.0, fill);

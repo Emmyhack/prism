@@ -39,7 +39,7 @@ fn text(ui: &mut Ui, text: &str, font: egui::FontId, colour: egui::Color32) {
 
 fn divider(ui: &mut Ui) {
     let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(line, 0.0, theme::DIVIDER);
+    ui.painter().rect_filled(line, 0.0, theme::divider());
 }
 
 impl Studio {
@@ -66,7 +66,7 @@ impl Studio {
             Align2::LEFT_CENTER,
             "Destinations",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let row = Rect::from_min_size(rect.min + vec2(10.0, 38.0), vec2(rect.width() - 20.0, 32.0));
         painter.rect_filled(row, 3.0, theme::RAISED);
@@ -119,7 +119,7 @@ impl Studio {
             ui,
             "File Name and Location",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let mut output = self.ui.get_export_output().to_string();
         ui.add_enabled_ui(!busy, |ui| {
@@ -144,7 +144,7 @@ impl Studio {
             self.ui.invoke_command_invoked("export.destination".into());
         }
         ui.add_space(6.0);
-        text(ui, "Preset", theme::font(11.0), theme::TEXT_DIM);
+        text(ui, "Preset", theme::font(11.0), theme::text_dim());
         let current = self.ui.get_export_preset_index();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -171,7 +171,7 @@ impl Studio {
     /// The Format menu (`docs/QUESTIONS.md`, "Export formats"). Choosing a
     /// format gives the destination that format's extension.
     fn export_format(&self, ui: &mut Ui, busy: bool, width: f32) {
-        text(ui, "Format", theme::font(11.0), theme::TEXT_DIM);
+        text(ui, "Format", theme::font(11.0), theme::text_dim());
         let current = self.ui.export_format();
         let mut chosen = current;
         ui.add_enabled_ui(!busy, |ui| {
@@ -211,20 +211,20 @@ impl Studio {
                 ui,
                 "None: this format writes the mix alone.",
                 theme::font(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         } else {
             text(
                 ui,
                 &self.ui.get_export_video_summary(),
                 theme::font(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             text(
                 ui,
                 "Composites every visible video track and renders dissolves.",
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
     }
@@ -239,13 +239,13 @@ impl Studio {
             ui,
             &self.ui.get_export_audio_summary(),
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         text(
             ui,
             "Mixes every unmuted audio track.",
             theme::font(11.0),
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
         text(ui, "Captions", theme::bold(12.0), theme::TEXT_STRONG);
         ui.add_enabled_ui(!busy, |ui| {
@@ -338,7 +338,7 @@ impl Studio {
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             ui.add_space(24.0);
-            text(ui, "Tracks:", theme::font(11.0), theme::TEXT_DIM);
+            text(ui, "Tracks:", theme::font(11.0), theme::text_dim());
             for index in with_captions {
                 let Some(name) = names.get(index) else {
                     continue;
@@ -392,7 +392,7 @@ impl Studio {
                 ui,
                 "The mix is exported as it is.",
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
             return;
         };
@@ -406,7 +406,7 @@ impl Studio {
                 target.true_peak_ceiling_dbtp
             ),
             theme::font(11.0),
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
         let mut limit = self.ui.export_loudness_limiter();
         if ui
@@ -449,7 +449,7 @@ impl Studio {
                 .invoke_command_invoked("export.loudness_measure".into());
         }
         if !report.is_empty() {
-            text(ui, &report, theme::font(11.0), theme::TEXT_DIM);
+            text(ui, &report, theme::font(11.0), theme::text_dim());
         }
     }
 
@@ -522,7 +522,7 @@ impl Studio {
                 Align2::CENTER_CENTER,
                 hint,
                 theme::font(12.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         painter.text(
@@ -537,7 +537,7 @@ impl Studio {
             Align2::RIGHT_CENTER,
             format!("Duration {}", self.ui.get_duration_label()),
             egui::FontId::monospace(12.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         painter.rect_filled(progress, 0.0, theme::SUNKEN);
         #[allow(clippy::cast_precision_loss)]
@@ -570,7 +570,7 @@ impl Studio {
             Align2::LEFT_CENTER,
             format!("Export: {}", self.ui.get_export_status()),
             theme::font(12.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let busy = self.ui.get_export_can_cancel();
         let mut right = rect.right() - 10.0;
@@ -636,9 +636,9 @@ impl Studio {
         );
         let feedback = self.ui.get_feedback();
         let (message, colour) = if !help.is_empty() {
-            (help.to_owned(), theme::TEXT_DIM)
+            (help.to_owned(), theme::text_dim())
         } else if feedback.is_empty() {
-            (self.ui.get_project_summary().to_string(), theme::TEXT_DIM)
+            (self.ui.get_project_summary().to_string(), theme::text_dim())
         } else {
             (feedback.to_string(), theme::TEXT)
         };

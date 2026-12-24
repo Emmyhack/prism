@@ -90,7 +90,7 @@ impl Studio {
         let unity = travel.bottom() - travel.height() * fader_fraction("0");
         painter.line_segment(
             [pos2(x - 8.0, unity), pos2(x + 8.0, unity)],
-            Stroke::new(1.0, theme::TEXT_FAINT),
+            Stroke::new(1.0, theme::text_faint()),
         );
         let y = travel.bottom() - travel.height() * fraction;
         let cap = Rect::from_center_size(pos2(x, y), vec2(slot.width() - 6.0, 10.0));

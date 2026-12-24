@@ -1,7 +1,9 @@
 //! The window's keyboard handling: Escape
 //! closes Commands, Ctrl/Cmd+Shift+P toggles it, the Edit workspace's keys go
 //! through `edit-shortcut`, and Ctrl/Cmd Z, S, N, O, I and K work everywhere.
-//! Keys typed into a text field stay with the field.
+//! Keys typed into a text field stay with the field. While Tab has put the
+//! keyboard focus on a control, Space and Return press it and the arrows
+//! and Tab move the focus, so those keys do not also reach Studio.
 
 use super::Studio;
 use egui::{Key, Modifiers};
@@ -43,10 +45,28 @@ fn by_place(key: Key, physical: Option<Key>) -> Key {
     }
 }
 
+/// Keys a focused control uses: Space and Return press it, Tab and the
+/// arrows move the focus on (egui's own keyboard navigation).
+fn navigates(key: Key, modifiers: Modifiers) -> bool {
+    let plain = !(modifiers.command || modifiers.ctrl || modifiers.alt);
+    plain
+        && matches!(
+            key,
+            Key::Space
+                | Key::Enter
+                | Key::Tab
+                | Key::ArrowUp
+                | Key::ArrowDown
+                | Key::ArrowLeft
+                | Key::ArrowRight
+        )
+}
+
 impl Studio {
     /// Handles this frame's key presses.
     pub(super) fn keyboard(&self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
+        let focused = ctx.memory(|memory| memory.focused().is_some());
         let presses: Vec<(Key, Modifiers)> = ctx.input(|input| {
             input
                 .events
@@ -64,6 +84,9 @@ impl Studio {
                 .collect()
         });
         for (key, modifiers) in presses {
+            if focused && !typing && navigates(key, modifiers) {
+                continue;
+            }
             self.key_pressed(key, modifiers, typing);
         }
     }

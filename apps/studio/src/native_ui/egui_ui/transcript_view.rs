@@ -107,6 +107,7 @@ impl Studio {
                 .layout_no_wrap(format!("{} ", word.text), theme::font(13.0), colour);
         let (rect, response) =
             ui.allocate_exact_size(galley.size() + vec2(0.0, 4.0), Sense::click());
+        super::widgets::describe_as(&response, egui::WidgetType::Button, &word.text);
         #[cfg(test)]
         {
             self.probe.borrow_mut().transcript_words.push(rect);
@@ -152,7 +153,7 @@ impl Studio {
         painter.hline(
             footer.x_range(),
             footer.top() - 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         let (from, to) = (self.ui.get_transcript_from(), self.ui.get_transcript_to());
         let chosen = usize::try_from(from.min(to))
@@ -172,7 +173,7 @@ impl Studio {
             Align2::LEFT_CENTER,
             status,
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let has = chosen.is_some_and(|chosen| !chosen.is_empty());
         let selection = [

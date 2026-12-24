@@ -39,6 +39,7 @@ pub(super) fn section(
         Open::Bound(value, _) => *value,
     };
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+    super::widgets::describe(&response, egui::WidgetType::CollapsingHeader, title);
     let painter = ui.painter().clone();
     if response.hovered() {
         painter.rect_filled(rect, 0.0, theme::RAISED);
@@ -56,7 +57,7 @@ pub(super) fn section(
                 vec2(12.0, 12.0),
             ),
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
     }
     if badge {
@@ -65,7 +66,7 @@ pub(super) fn section(
             Align2::LEFT_CENTER,
             "fx",
             egui::FontId::proportional(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
     }
     let x = if badge { 38.0 } else { 20.0 };
@@ -178,7 +179,7 @@ fn text_field(
         text.to_owned()
     };
     let colour = if !enabled {
-        theme::TEXT_FAINT
+        theme::text_faint()
     } else if value && !was_focused {
         theme::ACCENT_TEXT
     } else {
@@ -191,7 +192,7 @@ fn text_field(
             .frame(egui::Frame::NONE)
             .font(theme::font(12.0))
             .text_color(colour)
-            .hint_text(egui::RichText::new(placeholder).color(theme::TEXT_FAINT))
+            .hint_text(egui::RichText::new(placeholder).color(theme::text_faint()))
             .vertical_align(egui::Align::Center)
             .desired_width(rect.width() - 14.0);
         ui.add(edit)
@@ -235,7 +236,7 @@ fn text_field(
     } else if value {
         Color32::TRANSPARENT
     } else {
-        theme::BORDER
+        theme::border()
     };
     painter.rect_stroke(rect, 3.0, Stroke::new(1.0, border), StrokeKind::Inside);
     FieldEdit {

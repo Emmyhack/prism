@@ -171,7 +171,7 @@ impl Studio {
             ui,
             "A roll or crawl takes the whole title, so a longer title moves more slowly. Moves in and out shorten to fit a short title.",
             11.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
         if style != self.ui.title_style_draft() {
             self.ui.set_title_style_draft(style);

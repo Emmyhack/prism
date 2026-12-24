@@ -51,7 +51,7 @@ impl Studio {
                         Align2::CENTER_TOP,
                         "No matching media",
                         theme::font(12.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                 }
                 #[allow(clippy::cast_precision_loss)]
@@ -88,6 +88,7 @@ impl Studio {
             self.probe.borrow_mut().media_rows.push(rect);
         }
         let selected = self.ui.get_selected_media_index() == card.index;
+        super::widgets::describe_row(response, selected, &card.name);
         let painter = ui.painter();
         if selected || response.hovered() {
             painter.rect_filled(rect, 3.0, theme::RAISED);
@@ -121,7 +122,7 @@ impl Studio {
                 Align2::CENTER_CENTER,
                 card.status.as_str(),
                 theme::font(10.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         text_elided(
@@ -138,7 +139,7 @@ impl Studio {
         } else {
             (
                 format!("{} · {} uses", card.file_size, card.uses),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             )
         };
         text_elided(

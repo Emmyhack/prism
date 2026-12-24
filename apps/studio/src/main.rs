@@ -1,5 +1,6 @@
 //! Desktop Prism Studio entry point.
 
+mod contrast;
 mod edit_shortcuts;
 mod i18n;
 mod media_insights;
@@ -31,6 +32,7 @@ fn main() {
     };
     if let Some(project) = graphical_project {
         i18n::set_language(i18n::load(i18n::default_store().as_deref()));
+        contrast::set_high_contrast(contrast::load(contrast::default_store().as_deref()));
         if let Err(error) = native_ui::launch(project) {
             eprintln!("Prism Studio: could not start desktop interface: {error}");
             std::process::exit(1);

@@ -174,6 +174,7 @@ impl Studio {
     /// Draws the whole window into `ui`.
     fn draw(&self, ui: &mut egui::Ui) {
         *self.probe.borrow_mut() = probe::LayoutProbe::default();
+        theme::refresh(ui.ctx());
         let help = widgets::take_context_help(ui.ctx());
         egui::Panel::top("menus")
             .exact_size(MENU_BAR)
@@ -198,6 +199,7 @@ impl Studio {
             });
         self.drag_label(ui.ctx());
         self.overlays(ui.ctx());
+        widgets::focus_ring(ui.ctx());
     }
 }
 

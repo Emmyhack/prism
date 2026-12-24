@@ -40,7 +40,7 @@ pub(super) fn panel_group(
     painter.hline(
         strip.x_range(),
         strip.bottom() - 0.5,
-        Stroke::new(1.0, theme::DIVIDER),
+        Stroke::new(1.0, theme::divider()),
     );
     let mut clicked = None;
     let mut x = strip.left() + 4.0;
@@ -119,7 +119,7 @@ pub(super) fn draw_tab(
     } else if response.hovered() {
         theme::TEXT
     } else {
-        theme::TEXT_DIM
+        theme::text_dim()
     };
     let font = if active {
         theme::bold(12.0)
@@ -185,6 +185,15 @@ impl ScrubBar<'_> {
             Sense::hover()
         };
         let response = ui.interact(rect, ui.id().with(id), sense);
+        let enabled = self.available;
+        let position = f64::from(self.position);
+        let label = crate::i18n::tr(if id.contains("program") {
+            "Program position"
+        } else {
+            "Source position"
+        })
+        .into_owned();
+        response.widget_info(|| egui::WidgetInfo::slider(enabled, position, &label));
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, theme::PANEL);
         painter.rect_filled(
@@ -223,7 +232,7 @@ impl ScrubBar<'_> {
                 painter.rect_filled(
                     Rect::from_min_size(pos2(edge, rect.top() + 2.0), vec2(1.0, 12.0)),
                     0.0,
-                    theme::TEXT_DIM,
+                    theme::text_dim(),
                 );
             }
         }

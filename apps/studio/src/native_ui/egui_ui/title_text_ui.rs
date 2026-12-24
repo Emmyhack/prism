@@ -197,7 +197,7 @@ impl Studio {
             ui,
             "Top of the list draws on top. ● shows at the playhead.",
             10.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 
@@ -276,7 +276,7 @@ impl Studio {
                 ui,
                 "Spell check needs the system word list, which this computer does not have.",
                 11.0,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             return;
         };
@@ -285,7 +285,7 @@ impl Studio {
                 ui,
                 "No unknown words in titles or captions.",
                 11.0,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             return;
         }
@@ -300,7 +300,7 @@ impl Studio {
                 ui.label(
                     egui::RichText::new(&misspelling.place)
                         .font(theme::font(10.0))
-                        .color(theme::TEXT_FAINT),
+                        .color(theme::text_faint()),
                 );
                 let add = Action::new("Add to Dictionary")
                     .quiet()
@@ -320,14 +320,14 @@ impl Studio {
                 ui,
                 &format!("And {} more.", words.len() - SPELLING_ROWS),
                 10.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         note(
             ui,
             "Checked on this computer against the system word list and your dictionary.",
             10.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 }

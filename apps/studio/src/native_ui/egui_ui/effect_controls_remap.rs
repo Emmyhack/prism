@@ -28,7 +28,7 @@ impl Studio {
                 ui,
                 "Plays at the clip's speed. Add a point at the playhead, then set each stretch's speed or freeze it.",
                 11.0,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
         let clicked = buttons(
@@ -60,7 +60,7 @@ impl Studio {
                 ui,
                 "A speed change takes the difference from the next stretch, so the clip keeps its length. Linked audio is not remapped.",
                 10.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
     }

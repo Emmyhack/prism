@@ -218,6 +218,7 @@ impl Studio {
         // Registered first so the header's buttons, added after, take their
         // own clicks; the row keeps the right-click menu.
         let response = ui.interact(row, ui.id().with(("track-header", index)), Sense::click());
+        super::widgets::describe_as(&response, egui::WidgetType::Button, &track.name);
         painter.rect_filled(row, 0.0, Color32::from_rgb(0x27, 0x27, 0x2f));
         painter.hline(
             row.x_range(),
@@ -547,6 +548,7 @@ impl Studio {
     /// to move the playhead.
     fn ruler(&self, ui: &mut Ui, rect: Rect, view: View) {
         let response = ui.interact(rect, ui.id().with("ruler"), Sense::click_and_drag());
+        super::widgets::describe(&response, egui::WidgetType::Slider, "Timeline ruler");
         let painter = ui.painter().with_clip_rect(rect);
         painter.rect_filled(rect, 0.0, theme::PANEL);
         let width = rect.width();
@@ -561,7 +563,7 @@ impl Studio {
                     Align2::LEFT_CENTER,
                     label.as_str(),
                     egui::FontId::monospace(10.0),
-                    theme::TEXT_DIM,
+                    theme::text_dim(),
                 );
             }
         }
@@ -571,7 +573,7 @@ impl Studio {
             painter.vline(
                 x,
                 (rect.bottom() - height)..=rect.bottom(),
-                Stroke::new(1.0, theme::TEXT_FAINT),
+                Stroke::new(1.0, theme::text_faint()),
             );
         }
         if self.ui.show_work_area() {
@@ -769,6 +771,7 @@ impl Studio {
             ui.id().with("timeline-scroll"),
             Sense::click_and_drag(),
         );
+        super::widgets::describe(&response, egui::WidgetType::ScrollBar, "Timeline scroll");
         let thumb = Rect::from_min_size(
             pos2(
                 track.left() + track.width() * self.ui.get_timeline_offset(),

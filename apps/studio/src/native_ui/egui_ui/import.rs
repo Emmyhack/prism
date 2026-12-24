@@ -55,7 +55,7 @@ impl Studio {
         ui.label(
             egui::RichText::new("Project")
                 .font(theme::font(11.0))
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         let (card, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
         let painter = ui.painter();
@@ -72,13 +72,13 @@ impl Studio {
             Align2::RIGHT_CENTER,
             self.ui.get_media_count().to_string(),
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         ui.add_space(10.0);
         ui.label(
             egui::RichText::new("Locations")
                 .font(theme::font(11.0))
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         if Action::new("Browse files…")
             .icon("folder-open")
@@ -96,7 +96,7 @@ impl Studio {
                 ui,
                 "Your original files stay in place. Prism saves references to your footage.",
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         });
     }
@@ -113,12 +113,12 @@ impl Studio {
         painter.hline(
             rect.x_range(),
             bar.bottom() + 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         painter.hline(
             rect.x_range(),
             footer.top() - 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         painter.text(
             pos2(bar.left() + 12.0, bar.center().y),
@@ -179,7 +179,7 @@ impl Studio {
                 self.ui.get_media_count()
             ),
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let button = |x: f32, w: f32| {
             Rect::from_min_size(pos2(footer.right() - x, footer.top() + 8.0), vec2(w, 32.0))
@@ -217,7 +217,7 @@ impl Studio {
             ui,
             "Clips are appended in selection order to the first unlocked video and audio tracks.",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         ui.label(
             egui::RichText::new("Save")
@@ -228,7 +228,7 @@ impl Studio {
             ui,
             "A new project asks where to save its .prism file; an open project saves after import.",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let selected = self.ui.get_selected_media();
         if !selected.is_empty() {

@@ -111,7 +111,7 @@ impl Studio {
                          Effect Controls.",
                     )
                     .font(theme::font(10.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
                 );
                 self.lut_section(ui);
                 self.basic_section(ui);
@@ -176,7 +176,7 @@ impl Studio {
         let missing = self.ui.get_colour_lut_missing();
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
         let (text, colour) = if name.is_empty() {
-            ("None".to_owned(), theme::TEXT_DIM)
+            ("None".to_owned(), theme::text_dim())
         } else if missing {
             (format!("{name} (missing)"), theme::WARNING)
         } else {
@@ -284,7 +284,7 @@ impl Studio {
                 Align2::LEFT_CENTER,
                 "Key colour",
                 theme::font(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             self.pick_button(
                 ui,
@@ -330,7 +330,7 @@ impl Studio {
                 "Hold a reference frame first (Program › Compare or the Reference Monitor)."
             })
             .font(theme::font(10.0))
-            .color(theme::TEXT_DIM),
+            .color(theme::text_dim()),
         );
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
         let slot = Rect::from_min_size(row.min, vec2(160.0, 28.0));
@@ -392,6 +392,8 @@ impl Studio {
             };
             let (rect, response) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click_and_drag());
+            let name = crate::i18n::tr(&label).into_owned();
+            response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(value), &name));
             let track = Rect::from_min_max(
                 pos2(rect.left() + 92.0, rect.center().y - 2.0),
                 pos2(rect.right() - 52.0, rect.center().y + 2.0),
@@ -472,6 +474,7 @@ impl Studio {
         let mut values = pending(ui, "curves").unwrap_or_else(|| stored.clone());
         let side = ui.available_width().min(240.0);
         let (graph, response) = ui.allocate_exact_size(vec2(side, side), Sense::click_and_drag());
+        super::widgets::describe(&response, egui::WidgetType::Other, "Curves");
         let to_screen = |x: f32, y: f32| pos2(graph.left() + x * side, graph.bottom() - y * side);
         let first = channel * 5;
         let handle_id = memory_id("curve-handle");
@@ -500,13 +503,13 @@ impl Studio {
         for step in 1..4 {
             #[allow(clippy::cast_precision_loss)]
             let at = step as f32 / 4.0;
-            let stroke = Stroke::new(1.0, theme::DIVIDER);
+            let stroke = Stroke::new(1.0, theme::divider());
             painter.line_segment([to_screen(at, 0.0), to_screen(at, 1.0)], stroke);
             painter.line_segment([to_screen(0.0, at), to_screen(1.0, at)], stroke);
         }
         painter.line_segment(
             [to_screen(0.0, 0.0), to_screen(1.0, 1.0)],
-            Stroke::new(1.0, theme::BORDER),
+            Stroke::new(1.0, theme::border()),
         );
         let points: [f32; 5] = [0, 1, 2, 3, 4].map(|point| values[first + point]);
         let colour = CHANNELS[channel].1;
@@ -551,6 +554,7 @@ impl Studio {
                 vec2(size, size),
             );
             let response = ui.interact(rect, memory_id(name), Sense::click_and_drag());
+            super::widgets::describe(&response, egui::WidgetType::Other, name);
             let radius = size / 2.0;
             let centre = rect.center();
             if response.double_clicked() {
@@ -625,7 +629,7 @@ fn paint_wheel(ui: &Ui, centre: Pos2, radius: f32, hue: f32, amount: f32) {
     }
     let painter = ui.painter();
     painter.add(egui::Shape::mesh(mesh));
-    painter.circle_stroke(centre, radius, Stroke::new(1.0, theme::BORDER));
+    painter.circle_stroke(centre, radius, Stroke::new(1.0, theme::border()));
     let angle = hue.to_radians();
     let puck = centre + vec2(angle.cos(), -angle.sin()) * radius * amount;
     painter.circle_filled(puck, 5.0, theme::TEXT_STRONG);

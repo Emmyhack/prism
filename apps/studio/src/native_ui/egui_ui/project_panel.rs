@@ -46,14 +46,14 @@ pub(super) fn column_header(ui: &Ui, rect: Rect, left: &str, right: &str) {
         Align2::LEFT_CENTER,
         left,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     painter.text(
         pos2(rect.right() - 10.0, rect.center().y),
         Align2::RIGHT_CENTER,
         right,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
 }
 
@@ -79,14 +79,14 @@ pub(super) fn list_frame(
     painter.hline(
         body.x_range(),
         footer.top() - 0.5,
-        Stroke::new(1.0, theme::DIVIDER),
+        Stroke::new(1.0, theme::divider()),
     );
     painter.text(
         pos2(footer.left() + 8.0, footer.center().y),
         Align2::LEFT_CENTER,
         summary,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     (header, list, editor, footer)
 }
@@ -159,7 +159,7 @@ fn paint_media_columns(
             rect.center().y,
             value.as_ref().lines().next().unwrap_or_default(),
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
             width,
         );
     }
@@ -368,7 +368,7 @@ impl Studio {
                         Align2::CENTER_CENTER,
                         "No matches",
                         theme::font(12.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     ui.vertical_centered(|ui| {
                         if Action::new("Clear filters")
@@ -401,18 +401,19 @@ impl Studio {
             Align2::LEFT_CENTER,
             heading,
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         ui.painter().text(
             pos2(header.right() - 8.0, header.center().y),
             Align2::RIGHT_CENTER,
             "Uses",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let sort_header = ui
             .interact(header, ui.id().with("media-sort"), Sense::click())
             .on_hover_text("Sort by name. Right-click to sort by label or choose columns.");
+        super::widgets::describe(&sort_header, egui::WidgetType::Button, "Sort media");
         self.media_columns_menu(&sort_header);
         if sort_header.clicked() {
             self.ui.set_media_sort((sort + 1) % 3);
@@ -549,6 +550,7 @@ impl Studio {
                     vec2(ui.available_width().max(width), 22.0),
                     Sense::click(),
                 );
+                super::widgets::describe(&header_click, egui::WidgetType::Button, "Sort media");
                 column_header(ui, header, "Name", "Uses");
                 paint_media_columns(
                     ui.painter(),
@@ -576,6 +578,11 @@ impl Studio {
             28.0,
             self.ui.get_selected_media_index() == card.index,
             Sense::click_and_drag(),
+        );
+        super::widgets::describe_row(
+            &response,
+            self.ui.get_selected_media_index() == card.index,
+            &card.name,
         );
         self.probe.borrow_mut().media_rows.push(rect);
         let painter = ui.painter().clone();
@@ -644,7 +651,7 @@ impl Studio {
             if card.offline {
                 theme::WARNING
             } else {
-                theme::TEXT_DIM
+                theme::text_dim()
             },
         );
         if response.clicked() {
@@ -691,16 +698,21 @@ impl Studio {
             &mut ui,
             &self.ui.get_project_summary(),
             11.0,
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         wrap(
             &mut ui,
             &format!("Workspace: {}", self.ui.get_workspace_status()),
             11.0,
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         wrap(&mut ui, "Location", 11.0, theme::TEXT);
-        wrap(&mut ui, &self.ui.get_project_path(), 11.0, theme::TEXT_DIM);
+        wrap(
+            &mut ui,
+            &self.ui.get_project_path(),
+            11.0,
+            theme::text_dim(),
+        );
         if self.ui.get_selected_clip_index() >= 0 {
             ui.add_space(8.0);
             wrap(&mut ui, "Selected clip", 12.0, theme::TEXT_STRONG);
@@ -713,7 +725,7 @@ impl Studio {
                 format!("Speed: {}", self.ui.get_clip_speed()),
                 format!("Source: {}", self.ui.get_inspector_path()),
             ] {
-                wrap(&mut ui, &line, 11.0, theme::TEXT_DIM);
+                wrap(&mut ui, &line, 11.0, theme::text_dim());
             }
         }
     }
@@ -725,14 +737,14 @@ impl Studio {
         ui.painter().hline(
             body.x_range(),
             footer.top() - 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         ui.painter().text(
             pos2(footer.left() + 8.0, footer.center().y),
             Align2::LEFT_CENTER,
             "Up to 50 edits this session",
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
@@ -754,6 +766,7 @@ impl Studio {
                 for (index, item) in items.iter().enumerate() {
                     let (rect, response) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+                    super::widgets::describe_row(&response, item.applied, &item.label);
                     if response.clicked() {
                         let target = if item.applied { index + 1 } else { index };
                         let current = applied_count;
@@ -771,7 +784,7 @@ impl Studio {
                     let colour = if item.applied {
                         theme::TEXT
                     } else {
-                        theme::TEXT_FAINT
+                        theme::text_faint()
                     };
                     text_elided(
                         ui.painter(),
@@ -819,7 +832,7 @@ impl Studio {
         ui.painter().hline(
             body.x_range(),
             footer.top() - 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         let mut content = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
@@ -844,7 +857,7 @@ impl Studio {
                     let colour = if row.contains("  Error  ") {
                         theme::ERROR
                     } else {
-                        theme::TEXT_DIM
+                        theme::text_dim()
                     };
                     text_elided(
                         ui.painter(),
@@ -917,6 +930,7 @@ impl Studio {
                                 .next()
                                 .unwrap_or(&media.source_path)
                         });
+                    super::widgets::describe_row(&response, selected, media_name);
                     text_elided(
                         ui.painter(),
                         rect.left() + 8.0,
@@ -943,7 +957,7 @@ impl Studio {
                                 .map_or(0, |row| row + 1)
                         ),
                         theme::font(10.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     if response.clicked() {
                         self.ui

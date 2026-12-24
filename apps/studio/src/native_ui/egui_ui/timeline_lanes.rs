@@ -211,7 +211,7 @@ impl Studio {
                     "Drag media here to start editing"
                 },
                 theme::font(12.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         if self.ui.get_active_tool().as_str() == "H" {
@@ -347,6 +347,7 @@ impl Studio {
     /// tool pans. Right-click adds tracks.
     fn lane_background(&self, ui: &mut Ui, area: Rect, view: View) {
         let response = ui.interact(area, ui.id().with("lanes"), Sense::click_and_drag());
+        super::widgets::describe(&response, egui::WidgetType::Other, "Timeline tracks");
         let tool = self.ui.get_active_tool();
         if response.clicked() {
             self.ui.set_focused_panel("timeline".into());
@@ -490,6 +491,7 @@ impl Studio {
             ),
         );
         let response = ui.interact(body, ui.id().with(("clip", index)), Sense::click_and_drag());
+        super::widgets::describe_as(&response, egui::WidgetType::Button, &clip.name);
         let response = if clip.linked {
             response.on_hover_text(format!("{} · Linked clip", clip.name))
         } else {
@@ -660,7 +662,7 @@ impl Studio {
         if keys.is_empty() {
             return;
         }
-        painter.hline(clip_rect.x_range(), y, Stroke::new(1.0, theme::DIVIDER));
+        painter.hline(clip_rect.x_range(), y, Stroke::new(1.0, theme::divider()));
         for (offset, item) in keys.iter().enumerate() {
             let center = pos2(clip_rect.left() + item.ratio * clip_rect.width(), y);
             let hit = Rect::from_center_size(center, vec2(12.0, 12.0)).intersect(lanes);
