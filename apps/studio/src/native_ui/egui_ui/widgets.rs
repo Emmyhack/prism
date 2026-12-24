@@ -9,7 +9,8 @@ use egui::{Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeK
 /// has focus; icon buttons, and text buttons with a hint, show a tooltip.
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct Action<'a> {
-    label: &'a str,
+    /// The label in the interface language.
+    label: std::borrow::Cow<'a, str>,
     icon: Option<&'static str>,
     icon_only: bool,
     trailing_icon: bool,
@@ -28,7 +29,7 @@ pub(super) struct Action<'a> {
 impl<'a> Action<'a> {
     pub(super) fn new(label: &'a str) -> Self {
         Self {
-            label,
+            label: crate::i18n::tr(label),
             icon: None,
             icon_only: false,
             trailing_icon: false,
@@ -62,7 +63,8 @@ impl<'a> Action<'a> {
     }
 
     pub(super) fn hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into());
+        let hint = hint.into();
+        self.hint = Some(crate::i18n::tr(&hint).into_owned());
         self
     }
 
@@ -98,7 +100,8 @@ impl<'a> Action<'a> {
         self
     }
 
-    fn natural_size(&self, ui: &Ui) -> egui::Vec2 {
+    /// The size the label and icon need, before any fixed `size`.
+    pub(super) fn natural_size(&self, ui: &Ui) -> egui::Vec2 {
         if self.icon_only {
             return vec2(self.height, self.height);
         }
@@ -109,7 +112,7 @@ impl<'a> Action<'a> {
         };
         let text = ui.fonts_mut(|fonts| {
             fonts
-                .layout_no_wrap(self.label.to_owned(), font, Color32::WHITE)
+                .layout_no_wrap(self.label.to_string(), font, Color32::WHITE)
                 .size()
                 .x
         });
@@ -128,7 +131,7 @@ impl<'a> Action<'a> {
     pub(super) fn show_at(self, ui: &mut Ui, icons: &Icons, rect: Rect) -> Response {
         let id = ui.id().with((
             "action",
-            self.label,
+            &self.label,
             rect.min.x.to_bits(),
             rect.min.y.to_bits(),
         ));
@@ -180,7 +183,7 @@ impl<'a> Action<'a> {
 
     fn paint(self, ui: &Ui, icons: &Icons, rect: Rect, response: Response) -> Response {
         let hovered = self.enabled && response.hovered();
-        let label = self.hint.clone().unwrap_or_else(|| self.label.to_owned());
+        let label = self.hint.clone().unwrap_or_else(|| self.label.to_string());
         let enabled = self.enabled;
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label.clone())
@@ -245,7 +248,7 @@ impl<'a> Action<'a> {
             painter.text(
                 egui::pos2(x, rect.center().y),
                 anchor,
-                self.label,
+                &self.label,
                 font,
                 foreground,
             );
@@ -263,7 +266,7 @@ impl<'a> Action<'a> {
         }
         let tooltip = self
             .hint
-            .or_else(|| self.icon_only.then(|| self.label.to_owned()));
+            .or_else(|| self.icon_only.then(|| self.label.to_string()));
         match tooltip {
             Some(text) if self.enabled => response.on_hover_text(text),
             _ => response,

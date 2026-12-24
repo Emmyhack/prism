@@ -101,22 +101,22 @@ impl Studio {
         painter.text(
             pos2(rect.left() + 56.0, rect.top() + 16.0),
             Align2::LEFT_CENTER,
-            if returning {
+            crate::i18n::tr(if returning {
                 "Welcome back"
             } else {
                 "Welcome to Prism"
-            },
+            }),
             theme::bold(24.0),
             theme::TEXT_STRONG,
         );
         painter.text(
             pos2(rect.left() + 56.0, rect.top() + 42.0),
             Align2::LEFT_CENTER,
-            if returning {
+            crate::i18n::tr(if returning {
                 "Pick up where you left off, or start something new."
             } else {
                 "Start a project, open one, or bring in footage to begin."
-            },
+            }),
             theme::font(13.0),
             theme::TEXT_DIM,
         );
@@ -137,7 +137,11 @@ impl Studio {
                 .interact(rect, ui.id().with(("home-tile", index)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tile.title)
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    true,
+                    crate::i18n::tr(tile.title),
+                )
             });
             self.draw_tile(ui, rect, tile, index == 0, response.hovered());
             if response.clicked() {
@@ -195,7 +199,7 @@ impl Studio {
             painter,
             text_left,
             rect.center().y - 9.0,
-            tile.title,
+            &crate::i18n::tr(tile.title),
             theme::bold(14.0),
             theme::TEXT_STRONG,
             text_width - 36.0,
@@ -204,7 +208,7 @@ impl Studio {
             painter,
             text_left,
             rect.center().y + 11.0,
-            tile.detail,
+            &crate::i18n::tr(tile.detail),
             theme::font(12.0),
             theme::TEXT_DIM,
             text_width,
@@ -246,7 +250,7 @@ impl Studio {
         painter.text(
             pos2(left, card.top() + 20.0),
             Align2::LEFT_CENTER,
-            "CURRENT PROJECT",
+            crate::i18n::tr("CURRENT PROJECT"),
             theme::bold(10.0),
             theme::ACCENT_TEXT,
         );
@@ -273,17 +277,17 @@ impl Studio {
         for part in summary.split(" · ").filter(|part| !part.is_empty()) {
             x += chip(&painter, pos2(x, card.top() + 84.0), part) + 6.0;
         }
-        let button = Rect::from_min_size(
-            pos2(card.right() - 182.0, card.center().y - 17.0),
-            vec2(162.0, 34.0),
-        );
-        if Action::new("Continue editing")
+        let action = Action::new("Continue editing")
             .icon("arrow-right")
             .trailing()
-            .primary()
-            .show_at(ui, &self.icons, button)
-            .clicked()
-        {
+            .primary();
+        // As wide as the label needs, so a longer translation still fits.
+        let width = action.natural_size(ui).x.max(162.0);
+        let button = Rect::from_min_size(
+            pos2(card.right() - 20.0 - width, card.center().y - 17.0),
+            vec2(width, 34.0),
+        );
+        if action.show_at(ui, &self.icons, button).clicked() {
             self.ui.set_active_workspace("EDIT".into());
         }
     }
@@ -307,9 +311,9 @@ impl Studio {
         painter.text(
             pos2(card.left() + 36.0, card.top() + 21.0),
             Align2::LEFT_CENTER,
-            format!(
+            crate::i18n::tr_with(
                 "Unsaved work can be recovered · revision {}",
-                self.ui.get_recovery_revision()
+                self.ui.get_recovery_revision().as_ref(),
             ),
             theme::font(12.5),
             theme::WARNING,
@@ -344,7 +348,7 @@ impl Studio {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.label(
-                    egui::RichText::new("Recent projects")
+                    egui::RichText::new(crate::i18n::tr("Recent projects"))
                         .font(theme::bold(16.0))
                         .color(theme::TEXT_STRONG),
                 );
@@ -362,7 +366,7 @@ impl Studio {
                         ui,
                         &self.icons,
                         &mut filter,
-                        "Filter recent projects",
+                        &crate::i18n::tr("Filter recent projects"),
                         true,
                         240.0,
                     );
@@ -402,7 +406,12 @@ impl Studio {
             } else {
                 ("No matches", "No recent project matches the filter.")
             };
-            empty_state(ui, rect, heading, detail);
+            empty_state(
+                ui,
+                rect,
+                &crate::i18n::tr(heading),
+                &crate::i18n::tr(detail),
+            );
             return;
         };
         let open_path = self
@@ -468,7 +477,7 @@ impl Studio {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
                 !project.missing,
-                format!("Open {}", project.name),
+                crate::i18n::tr_with("Open {}", &project.name),
             )
         });
         if response.clicked() {
@@ -537,7 +546,7 @@ impl Studio {
                 painter,
                 row.right() - 16.0,
                 y,
-                "Missing",
+                &crate::i18n::tr("Missing"),
                 RECOVERY_FILL,
                 theme::WARNING,
             );
@@ -567,7 +576,7 @@ impl Studio {
                 painter,
                 right,
                 y,
-                "Open now",
+                &crate::i18n::tr("Open now"),
                 theme::SELECTED,
                 theme::ACCENT_TEXT,
             );

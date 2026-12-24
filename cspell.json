@@ -35,6 +35,11 @@
     "undoable",
     "WASAPI",
     "webvtt",
-    "xfade"
+    "xfade",
+    "Français",
+    "accesskit"
+  ],
+  "ignorePaths": [
+    "apps/studio/locales/**"
   ]
 }

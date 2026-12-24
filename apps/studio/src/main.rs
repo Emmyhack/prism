@@ -1,6 +1,7 @@
 //! Desktop Prism Studio entry point.
 
 mod edit_shortcuts;
+mod i18n;
 mod media_insights;
 mod metadata_sets;
 // The runtime's submodules share their parent's imports with `use super::*`.
@@ -29,6 +30,7 @@ fn main() {
         _ => None,
     };
     if let Some(project) = graphical_project {
+        i18n::set_language(i18n::load(i18n::default_store().as_deref()));
         if let Err(error) = native_ui::launch(project) {
             eprintln!("Prism Studio: could not start desktop interface: {error}");
             std::process::exit(1);

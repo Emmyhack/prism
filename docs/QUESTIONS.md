@@ -3805,3 +3805,34 @@ building it:
 - **Running it.** In the background, one at a time; Cancel Image Sequence
   Import in the command palette stops it and leaves no partial file. The
   project must be saved first, because the cache sits beside it.
+
+## Interface language (#510, part 1)
+
+The interface can be shown in another language. Settled while building it:
+
+- **Second language.** French, as the first translation, chosen to prove
+  the mechanism; any other language is one more catalogue file and one
+  more `Language` variant.
+- **Catalogue.** `apps/studio/locales/fr.json` maps each English label to
+  its French text. It is built into the program, so nothing is downloaded
+  and a missing file cannot stop Studio starting. A label with no entry is
+  shown in English rather than left blank.
+- **Where it is translated.** In the shared builders, so every menu item,
+  submenu, menu title, `Action` button and hint, the launcher (command
+  palette) titles and descriptions, the header tabs and the Home page are
+  translated without each panel asking. Panel contents, status messages,
+  inspector fields and dialog text are still English; they follow in later
+  parts.
+- **Choosing it.** View › Language lists each language in its own name
+  (English, Français). The choice applies at once, without a restart, and
+  is saved in `language.json` beside the recent-projects list. With no
+  saved choice, Studio follows the system locale (`LC_ALL`,
+  `LC_MESSAGES`, `LANG`) and otherwise uses English.
+- **Screen readers.** Translated labels are what AccessKit reports, so a
+  screen reader announces the French names too.
+- **Kept complete.** A test reads the Studio source for every label the
+  builders show and fails when one has no French entry, or when the
+  catalogue holds an entry no label uses. An offscreen test switches to
+  French and checks the names a screen reader receives.
+- **Layout.** Header tabs and the Continue editing button size themselves
+  to their label, because French words are often longer.
