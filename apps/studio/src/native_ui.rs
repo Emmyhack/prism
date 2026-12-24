@@ -1198,6 +1198,7 @@ mod egui_ui;
 mod frame_export;
 mod frame_hold;
 mod graphic_templates;
+mod image_sequence_import;
 mod launcher;
 mod link_edits;
 mod lut_ui;
@@ -1312,6 +1313,8 @@ mod effects_ui_tests;
 mod familiarity_tests;
 #[cfg(test)]
 mod frame_hold_tests;
+#[cfg(test)]
+mod image_sequence_import_tests;
 #[cfg(test)]
 mod journey_more_tests;
 #[cfg(test)]

@@ -3775,3 +3775,33 @@ and sync drift by up to a frame. Settled while building it:
 - **Running it.** In the background, one at a time; Cancel Conform in the
   command palette stops it and leaves no partial file. The project must be
   saved first, because the cache sits beside the project file.
+
+## Image sequences (#507, part 2)
+
+Renders and animation often arrive as numbered pictures. Settled while
+building it:
+
+- **Finding the run.** Pick any one frame. Its name must end in a number
+  before the extension (`shot_0042.png`, `render.042.exr`). The run is
+  every picture in that folder with the same name before and after the
+  number and the same number of digits, from the picked one back and on
+  while no number is missing, so a gap ends the run. A run needs at least
+  two pictures. PNG, JPEG, TIFF and EXR are accepted.
+- **Frame rate.** File › Import Image Sequence › At Sequence Rate uses the
+  active sequence's rate; the same submenu offers 23.976, 24, 25, 29.97,
+  30, 50, 59.94 and 60 fps. Each picture is one frame.
+- **One movie.** The run is rendered once into ProRes 4444 (10-bit 4:4:4
+  with alpha, FFmpeg's LGPL `prores_ks`), so transparency is kept, and the
+  project uses that file. Preview, playback, export, proxies and every
+  other media feature then treat the sequence as ordinary video, with no
+  per-feature support needed. EXR pictures are converted to ProRes's video
+  range, so values above white are clipped.
+- **Where it goes.** The project cache, as
+  `sequences/<prefix>[first-last] <rate>fps.mov` (for example
+  `render.[001-120] 24fps.mov`), which is also its name in the Project
+  panel. It is added as one media item in one undo step. A run already
+  rendered at that rate is reused, and adding it twice at the same rate is
+  refused.
+- **Running it.** In the background, one at a time; Cancel Image Sequence
+  Import in the command palette stops it and leaves no partial file. The
+  project must be saved first, because the cache sits beside it.

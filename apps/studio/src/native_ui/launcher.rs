@@ -406,6 +406,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_selected_media_index() >= 0,
         ),
         (
+            "media.import_sequence",
+            "Import image sequence…",
+            "Import a numbered run of pictures as one clip at the sequence's frame rate",
+            "",
+            ui.get_has_project(),
+        ),
+        (
+            "media.import_sequence_cancel",
+            "Cancel image sequence import",
+            "Stop the image sequence import in progress",
+            "",
+            true,
+        ),
+        (
             "media.conform_cancel",
             "Cancel conform",
             "Stop the frame rate conform in progress",

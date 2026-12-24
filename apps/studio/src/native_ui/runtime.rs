@@ -99,6 +99,7 @@ pub(super) struct NativeExportRuntime {
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
     pub(super) media_conform: RefCell<Option<super::media_conform::ConformJob>>,
+    pub(super) sequence_import: RefCell<Option<super::image_sequence_import::SequenceImportJob>>,
     pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
     pub(super) stabilise_jobs: RefCell<super::stabilise_ui::StabiliseJobs>,
     /// Source frame sizes for drawing masks on the Program monitor.
@@ -230,6 +231,7 @@ impl NativeExportRuntime {
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
             media_conform: RefCell::new(None),
+            sequence_import: RefCell::new(None),
             nest_previews: RefCell::default(),
             stabilise_jobs: RefCell::default(),
             frame_sizes: RefCell::default(),
@@ -610,6 +612,9 @@ impl NativeExportRuntime {
             blend if blend.starts_with("clip.blend.") => self.blend_command(blend, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
             conform if conform.starts_with("media.conform") => self.conform_command(conform, ui),
+            images if images.starts_with("media.import_sequence") => {
+                self.sequence_import_command(images, ui)
+            }
             "caption.toggle_program" => {
                 ui.set_show_program_captions(!ui.show_program_captions());
                 self.seek_time(ui, self.playhead.get());

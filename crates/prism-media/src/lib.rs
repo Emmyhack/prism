@@ -127,6 +127,12 @@ pub enum MediaError {
     /// Proxy output parent is unavailable.
     #[error("proxy output parent is unavailable: {0}")]
     InvalidProxyOutputParent(PathBuf),
+    /// A picture is not part of a numbered sequence, or rendering one failed.
+    #[error("image sequence: {reason}")]
+    ImageSequence {
+        /// Why.
+        reason: String,
+    },
     /// Conforming to a constant frame rate failed.
     #[error("conforming failed: {stderr}")]
     Conform {
@@ -236,6 +242,7 @@ mod catalog;
 mod conform;
 mod encoder_listing;
 mod h264;
+mod image_sequence;
 mod insight;
 mod probe;
 mod proxy;
@@ -251,6 +258,9 @@ pub use catalog::{
 pub use conform::{ConformRequest, FfmpegConformer, conform_rate, nearest_standard_rate};
 pub use encoder_listing::{ffmpeg_encoder_listing, lists_encoder};
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
+pub use image_sequence::{
+    FfmpegImageSequenceRenderer, ImageSequence, ImageSequenceRequest, find_image_sequence,
+};
 pub use insight::{
     INSIGHT_VERSION, InsightRequest, MediaInsight, SIGNATURE_BYTES, analyse as analyse_media,
     visual_distance, visual_tags,

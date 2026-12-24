@@ -133,6 +133,18 @@ impl Studio {
             ),
             S,
             keyed("Import…", "Ctrl/⌘ I", true, C("project.import_media")),
+            Entry::Submenu("Import Image Sequence", {
+                let mut rates = vec![
+                    item("At Sequence Rate…", project, C("media.import_sequence")),
+                    S,
+                ];
+                rates.extend(
+                    crate::native_ui::image_sequence_import::SEQUENCE_RATES
+                        .iter()
+                        .map(|(label, command)| item(format!("{label}…"), project, C(command))),
+                );
+                rates
+            }),
             item("Import Timeline…", project, C("project.import_timeline")),
             item(
                 "Relink Media…",
