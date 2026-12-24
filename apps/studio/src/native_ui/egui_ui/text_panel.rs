@@ -105,7 +105,7 @@ impl Studio {
         painter.hline(
             footer.x_range(),
             footer.top() - 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         // Right to left: Import, Mark Range, Transcribe; Import's label
         // shortens and the count hides when the panel is narrow.
@@ -135,7 +135,7 @@ impl Studio {
                 Align2::LEFT_CENTER,
                 format!("{titles} titles · {} captions", items.row_count() - titles),
                 theme::font(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
         let import = Action::new(import_label)
@@ -243,6 +243,7 @@ impl Studio {
                     shown += 1;
                     let index = i32::try_from(index).unwrap_or(-1);
                     let (rect, response) = list_row(ui, 30.0, selected == index);
+                    super::widgets::describe_row(&response, selected == index, &item.text);
                     let painter = ui.painter();
                     let title = item.kind.as_str() == "Title";
                     let badge = Rect::from_min_size(rect.min + vec2(8.0, 7.0), vec2(22.0, 16.0));
@@ -277,7 +278,7 @@ impl Studio {
                         Align2::RIGHT_CENTER,
                         item.timecode.as_str(),
                         egui::FontId::monospace(11.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(
@@ -300,7 +301,7 @@ impl Studio {
                         Align2::CENTER_CENTER,
                         "No matches",
                         theme::font(12.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                 }
             });

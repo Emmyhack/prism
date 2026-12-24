@@ -1536,3 +1536,196 @@ mod colour_pick;
 
 #[path = "own_presets_tests.rs"]
 mod own_presets;
+
+#[test]
+fn the_interface_switches_to_french_for_sight_and_screen_readers() -> TestResult {
+    use crate::i18n::{Language, set_language};
+    let studio = studio()?;
+    studio.ui.set_has_project(true);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 2)?;
+    let names = screen.accessible_names();
+    assert!(
+        ["File", "Edit", "View"]
+            .iter()
+            .all(|menu| names.iter().any(|name| name == menu)),
+        "{names:?}"
+    );
+    set_language(Language::French);
+    settle(&mut screen, &studio, 2)?;
+    let names = screen.accessible_names();
+    for menu in [
+        "Fichier",
+        "Édition",
+        "Séquence",
+        "Affichage",
+        "Fenêtre",
+        "Aide",
+    ] {
+        assert!(names.iter().any(|name| name == menu), "{menu} in {names:?}");
+    }
+    assert!(
+        !names.iter().any(|name| name == "File"),
+        "no English menu is left: {names:?}"
+    );
+    for english in ["Colour", "Export", "New project", "Import footage"] {
+        assert!(
+            !names.iter().any(|name| name == english),
+            "{english} in {names:?}"
+        );
+    }
+    // View › Langue lists both languages, each in its own name. French
+    // titles are wider, so find Affichage where the screen reader says it is.
+    let view = screen
+        .accessible_centre("Affichage")
+        .ok_or("no Affichage menu")?;
+    click(&mut screen, &studio, view.x, view.y - MENU)?;
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "MENU_VIEW_FRENCH");
+    let names = screen.accessible_names();
+    assert!(
+        names.iter().any(|name| name.starts_with("Langue")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().any(|name| name.contains("Conformer"))
+            || names.iter().any(|name| name.contains("Marges de sécurité")),
+        "{names:?}"
+    );
+    set_language(Language::English);
+    Ok(())
+}
+
+/// One frame with `events`, run as the window runs it: keys, then drawing.
+fn frame_with_keys(
+    screen: &mut Offscreen,
+    studio: &Studio,
+    events: Vec<egui::Event>,
+) -> TestResult<egui::ColorImage> {
+    Ok(screen.frame(events, |ui| {
+        studio.keyboard(ui.ctx());
+        studio.draw(ui);
+    })?)
+}
+
+#[test]
+fn tab_reaches_home_with_a_visible_ring_and_return_presses() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 2)?;
+    let mut visited = Vec::new();
+    let mut image = None;
+    for _ in 0..40 {
+        let shown = frame_with_keys(&mut screen, &studio, vec![key(egui::Key::Tab)])?;
+        let shown = frame_with_keys(&mut screen, &studio, Vec::new()).unwrap_or(shown);
+        let name = screen.focused_name().unwrap_or_default();
+        visited.push(name.clone());
+        if name == "New project" {
+            image = Some(shown);
+            break;
+        }
+    }
+    let image = image.ok_or_else(|| format!("Tab never reached New project: {visited:?}"))?;
+    snapshot(&image, "HOME_FOCUS");
+    // The ring sits on the tile's edge.
+    let tile = screen
+        .accessible_centre("New project")
+        .ok_or("no New project tile")?;
+    let ring = (0u8..40)
+        .map(|dy| pixel(&image, tile.x, tile.y - MENU - 20.0 - f32::from(dy)))
+        .any(|colour| colour == theme::ACCENT_TEXT);
+    assert!(ring, "no focus ring above the tile");
+    assert!(commands.borrow().is_empty(), "{:?}", commands.borrow());
+    frame_with_keys(&mut screen, &studio, vec![key(egui::Key::Enter)])?;
+    frame_with_keys(&mut screen, &studio, Vec::new())?;
+    assert_eq!(commands.borrow().as_slice(), ["project.new"]);
+    Ok(())
+}
+
+#[test]
+fn view_high_contrast_brightens_secondary_text_and_lines() -> TestResult {
+    let studio = studio()?;
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 2)?;
+    let dim = theme::text_dim();
+    let view = screen.accessible_centre("View").ok_or("no View menu")?;
+    click(&mut screen, &studio, view.x, view.y - MENU)?;
+    settle(&mut screen, &studio, 2)?;
+    let item = screen
+        .accessible_names()
+        .into_iter()
+        .find(|name| name.contains("High Contrast"))
+        .ok_or("no High Contrast item")?;
+    let at = screen.accessible_centre(&item).ok_or("no item bounds")?;
+    click(&mut screen, &studio, at.x, at.y - MENU)?;
+    settle(&mut screen, &studio, 2)?;
+    assert!(crate::contrast::high_contrast());
+    assert_ne!(theme::text_dim(), dim, "secondary text is brighter");
+    assert_eq!(
+        screen
+            .ctx
+            .style_of(egui::Theme::Dark)
+            .visuals
+            .widgets
+            .noninteractive
+            .bg_stroke
+            .color,
+        theme::divider(),
+        "egui's own lines follow"
+    );
+    crate::contrast::set_high_contrast(false);
+    Ok(())
+}
+
+#[test]
+fn every_control_a_pointer_can_click_has_a_screen_reader_name() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_has_project(true);
+    studio.ui.set_clip_count(1);
+    studio.ui.set_tracks(toolkit::list(vec![
+        crate::native_ui::TrackItem {
+            name: "V1".into(),
+            visible: true,
+            ..Default::default()
+        },
+        crate::native_ui::TrackItem {
+            name: "A1".into(),
+            display_row: 1,
+            audio: true,
+            ..Default::default()
+        },
+    ]));
+    studio.ui.set_video_track_count(1);
+    studio
+        .ui
+        .set_timeline_clips(toolkit::list(vec![crate::native_ui::TimelineClipItem {
+            name: "interview.mp4".into(),
+            start_ratio: 0.1,
+            width_ratio: 0.4,
+            row: 0,
+            ..Default::default()
+        }]));
+    studio.ui.set_media_count(1);
+    studio
+        .ui
+        .set_media_cards(toolkit::list(vec![crate::native_ui::MediaCard {
+            index: 0,
+            name: "interview.mp4".into(),
+            ..Default::default()
+        }]));
+    studio.ui.set_inspector_open(true);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    for workspace in ["HOME", "IMPORT", "EDIT", "COLOUR", "EXPORT"] {
+        studio.ui.set_active_workspace(workspace.into());
+        studio.ui.set_source_ready(true);
+        settle(&mut screen, &studio, 3)?;
+        let unnamed = screen.unnamed_controls();
+        assert!(unnamed.is_empty(), "{workspace}: {unnamed:#?}");
+    }
+    Ok(())
+}

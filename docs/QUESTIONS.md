@@ -3866,3 +3866,70 @@ Program monitor's angle grid and live switching.
     that source.
   - Sync needs FFmpeg, so it is not a protocol operation. Scripts give the
     delays.
+
+## Interface language (#510, part 1)
+
+The interface can be shown in another language. Settled while building it:
+
+- **Second language.** French, as the first translation, chosen to prove
+  the mechanism; any other language is one more catalogue file and one
+  more `Language` variant.
+- **Catalogue.** `apps/studio/locales/fr.json` maps each English label to
+  its French text. It is built into the program, so nothing is downloaded
+  and a missing file cannot stop Studio starting. A label with no entry is
+  shown in English rather than left blank.
+- **Where it is translated.** In the shared builders, so every menu item,
+  submenu, menu title, `Action` button and hint, the launcher (command
+  palette) titles and descriptions, the header tabs and the Home page are
+  translated without each panel asking. Panel contents, status messages,
+  inspector fields and dialog text are still English; they follow in later
+  parts.
+- **Choosing it.** View › Language lists each language in its own name
+  (English, Français). The choice applies at once, without a restart, and
+  is saved in `language.json` beside the recent-projects list. With no
+  saved choice, Studio follows the system locale (`LC_ALL`,
+  `LC_MESSAGES`, `LANG`) and otherwise uses English.
+- **Screen readers.** Translated labels are what AccessKit reports, so a
+  screen reader announces the French names too.
+- **Kept complete.** A test reads the Studio source for every label the
+  builders show and fails when one has no French entry, or when the
+  catalogue holds an entry no label uses. An offscreen test switches to
+  French and checks the names a screen reader receives.
+- **Layout.** Header tabs and the Continue editing button size themselves
+  to their label, because French words are often longer.
+
+## Accessibility (#510, part 2)
+
+Settled while building it:
+
+- **Screen-reader names.** Every control a pointer can click carries a name
+  AccessKit reports. Hand-drawn controls are named where they are drawn:
+  the timeline ruler, tracks, clips and track headers, the Program monitor
+  and its position bar, the audio meters and clipping lamps, media cards
+  and rows, marker, caption, text, effect and history rows, colour wheels,
+  curves and sliders, section headers and transcript words. Search fields
+  are named by their placeholder. Names of things the user made (clips,
+  tracks, markers, words) are read as they are. Interface names are
+  translated. A test opens each workspace with a clip, a track and a media
+  item loaded and fails when any clickable control has no name.
+- **Keyboard reach and focus.** Tab and Shift+Tab move through the
+  controls, and the arrows move between them once one has focus. Space or
+  Return presses the focused control. While a control has the keyboard
+  focus, those keys go to it and do not also play or step the timeline.
+  Escape clears the focus. Clicking with the pointer gives a button no
+  focus, so editing shortcuts work as before.
+- **Visible focus.** The focused control gets a 2-point light-violet ring
+  (`ACCENT_TEXT`, at least 7:1 on every surface), drawn above everything,
+  so hand-drawn controls show focus too. Text fields keep their own violet
+  border.
+- **High contrast.** View › High Contrast keeps the violet/graphite palette
+  but brightens secondary text, faint text, borders and dividers. Secondary
+  and faint text then reach 4.5:1 and borders 3:1 on every surface,
+  hovered and selected rows included. It applies at once, egui's own menus
+  and windows included, and is saved in `contrast.json` beside the
+  recent-projects list. Tests check those ratios, and that the main text,
+  accent and status colours reach 4.5:1 (accent 3:1) in both modes.
+- **Still to do (#510).** Panel contents, status messages, inspector
+  fields and dialogs are still English. Values set by dragging (faders,
+  colour wheels, curves, the timeline) cannot yet be changed from the
+  keyboard.

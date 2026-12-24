@@ -46,7 +46,7 @@ impl Studio {
             let galley = painter.layout(
                 self.ui.get_project_name().to_string(),
                 theme::font(12.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
                 name.width(),
             );
             painter.galley(
@@ -55,7 +55,7 @@ impl Studio {
                     name.center().y - galley.size().y / 2.0,
                 ),
                 galley,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
         self.header_tools(ui, rect);
@@ -66,17 +66,26 @@ impl Studio {
         let at =
             |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(rect.min + vec2(x, y), vec2(w, h));
         let workspace = self.ui.get_active_workspace();
-        for (index, (id, label)) in [
+        // Each tab is as wide as its label in bold, so a longer translation
+        // is not cut off.
+        let mut x = 80.0;
+        for (id, label) in [
             ("IMPORT", "Import"),
             ("EDIT", "Edit"),
             ("COLOUR", "Colour"),
             ("EXPORT", "Export"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            #[allow(clippy::cast_precision_loss)]
-            let tab = at(80.0 + index as f32 * 64.0, 0.0, 60.0, HEIGHT);
+        ] {
+            let label = crate::i18n::tr(label);
+            let label = label.as_ref();
+            let text = ui.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(label.to_owned(), theme::bold(13.0), egui::Color32::WHITE)
+                    .size()
+                    .x
+            });
+            let width = (text + 16.0).max(60.0);
+            let tab = at(x, 0.0, width, HEIGHT);
+            x += width + 4.0;
             let response = ui.allocate_rect(tab, Sense::click());
             response.widget_info(|| {
                 egui::WidgetInfo::selected(
@@ -92,7 +101,7 @@ impl Studio {
             } else if response.hovered() {
                 theme::TEXT
             } else {
-                theme::TEXT_DIM
+                theme::text_dim()
             };
             let font = if current {
                 theme::bold(13.0)
@@ -108,14 +117,6 @@ impl Studio {
                     ),
                     0.0,
                     theme::TEXT_STRONG,
-                );
-            }
-            if response.has_focus() {
-                painter.rect_stroke(
-                    tab.shrink(4.0),
-                    3.0,
-                    Stroke::new(2.0, theme::ACCENT),
-                    egui::StrokeKind::Inside,
                 );
             }
             if response.clicked() {
@@ -140,7 +141,11 @@ impl Studio {
         }
         let workspaces = Action::new("Workspaces")
             .icon_only("workspaces")
-            .hint(format!("Workspaces · {}", self.ui.get_workspace_name()))
+            .hint(format!(
+                "{} · {}",
+                crate::i18n::tr("Workspaces"),
+                crate::i18n::tr(&self.ui.get_workspace_name())
+            ))
             .quiet()
             .show_at(ui, &self.icons, at(right - 70.0, 6.0, 28.0, 28.0));
         egui::Popup::menu(&workspaces).show(|ui| {
@@ -148,7 +153,10 @@ impl Studio {
             let current = self.ui.get_workspace_name();
             for preset in crate::native_ui::workspaces::PRESETS {
                 if ui
-                    .selectable_label(current.as_str() == preset.name, preset.name)
+                    .selectable_label(
+                        current.as_str() == preset.name,
+                        crate::i18n::tr(preset.name),
+                    )
                     .clicked()
                 {
                     self.ui

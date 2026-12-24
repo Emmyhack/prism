@@ -46,6 +46,7 @@ impl Studio {
         let mut values = pending(ui, "huesat").unwrap_or_else(|| stored.clone());
         let width = ui.available_width().min(360.0);
         let (graph, response) = ui.allocate_exact_size(vec2(width, 140.0), Sense::click_and_drag());
+        super::widgets::describe(&response, egui::WidgetType::Other, "Hue curves");
         let plot = Rect::from_min_max(graph.min, pos2(graph.right(), graph.bottom() - 14.0));
         let handle_id = memory_id("huesat-handle");
         if (response.drag_started() || response.clicked() || response.double_clicked())
@@ -95,7 +96,7 @@ fn paint(ui: &Ui, plot: Rect, graph: Rect, values: &[f32], unit: f32) {
             pos2(plot.left(), plot.center().y),
             pos2(plot.right(), plot.center().y),
         ],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::border()),
     );
     // The hue strip under the graph: each range's colour.
     let strip = Rect::from_min_max(pos2(graph.left(), plot.bottom() + 4.0), graph.max);

@@ -323,7 +323,7 @@ fn graticule(painter: &Painter, rect: Rect, lines: &[Level], labels: bool) {
                 if level.reference {
                     theme::WARNING
                 } else {
-                    theme::TEXT_FAINT
+                    theme::text_faint()
                 },
             );
         }
@@ -365,7 +365,7 @@ fn histogram(painter: &Painter, rect: Rect, bins: &[f32], lines: &[Level], label
                 if level.reference {
                     theme::WARNING
                 } else {
-                    theme::TEXT_FAINT
+                    theme::text_faint()
                 },
             );
         }

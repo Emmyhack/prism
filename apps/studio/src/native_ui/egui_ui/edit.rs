@@ -301,13 +301,13 @@ impl Studio {
             let galley = painter.layout(
                 self.ui.get_source_detail().to_string(),
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
                 well.width() - 20.0,
             );
             painter.galley(
                 well.center() - galley.size() / 2.0,
                 galley,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         let source = ui.interact(well, ui.id().with("source-well"), Sense::click());
@@ -340,7 +340,7 @@ impl Studio {
                 format!("Dropped frames: {dropped}"),
                 theme::font(9.0),
                 if dropped == 0 {
-                    theme::TEXT_DIM
+                    theme::text_dim()
                 } else {
                     theme::ERROR
                 },

@@ -5,6 +5,7 @@
 //! window's keyboard handling.
 
 use super::{Studio, theme};
+use crate::i18n::tr;
 use crate::native_ui::toolkit::Model;
 use egui::Ui;
 
@@ -30,6 +31,8 @@ enum Act {
     SafeMargins,
     Matte,
     ScopeOverlay,
+    Language(crate::i18n::Language),
+    HighContrast,
 }
 
 /// One menu entry.
@@ -531,6 +534,27 @@ impl Studio {
                 self.ui.get_proxy_status().as_str() == "AVAILABLE",
                 C("media.toggle_proxy"),
             ),
+            S,
+            check(
+                "High Contrast",
+                crate::contrast::high_contrast(),
+                true,
+                Act::HighContrast,
+            ),
+            Entry::Submenu(
+                "Language",
+                crate::i18n::Language::ALL
+                    .into_iter()
+                    .map(|language| {
+                        check(
+                            language.native_name(),
+                            crate::i18n::language() == language,
+                            true,
+                            Act::Language(language),
+                        )
+                    })
+                    .collect(),
+            ),
         ]
     }
 
@@ -720,6 +744,23 @@ impl Studio {
             Act::ScopeOverlay => self
                 .ui
                 .set_show_monitor_scope(!self.ui.get_show_monitor_scope()),
+            Act::Language(language) => {
+                crate::i18n::set_language(language);
+                // Kept for later sessions; tests never write the user's
+                // settings.
+                #[cfg(not(test))]
+                if let Some(store) = crate::i18n::default_store() {
+                    let _ = crate::i18n::save(&store, language);
+                }
+            }
+            Act::HighContrast => {
+                let high = !crate::contrast::high_contrast();
+                crate::contrast::set_high_contrast(high);
+                #[cfg(not(test))]
+                if let Some(store) = crate::contrast::default_store() {
+                    let _ = crate::contrast::save(&store, high);
+                }
+            }
         }
     }
 
@@ -731,7 +772,7 @@ impl Studio {
                 }
                 Entry::Submenu(label, inner) => {
                     // "›" rather than egui's arrow, which Inter does not have.
-                    let button = egui::Button::new(label).right_text("›");
+                    let button = egui::Button::new(tr(label)).right_text("›");
                     egui::containers::menu::SubMenuButton::from_button(button)
                         .ui(ui, |ui| self.entries(ui, inner));
                 }
@@ -742,10 +783,11 @@ impl Studio {
                     checked,
                     act,
                 } => {
+                    let label = tr(&label);
                     let text = match checked {
                         Some(true) => format!("✓ {label}"),
                         Some(false) => format!("   {label}"),
-                        None => label,
+                        None => label.into_owned(),
                     };
                     let button = egui::Button::new(text).shortcut_text(shortcut);
                     if ui.add_enabled(enabled, button).clicked() {
@@ -779,7 +821,7 @@ impl Studio {
                 ),
             ];
             for (title, entries) in menus {
-                ui.menu_button(title, |ui| {
+                ui.menu_button(tr(title), |ui| {
                     ui.set_min_width(220.0);
                     self.entries(ui, entries);
                 });

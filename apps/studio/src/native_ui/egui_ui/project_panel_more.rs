@@ -108,6 +108,7 @@ impl Studio {
                 for (index, caption) in captions.iter().enumerate() {
                     let index = i32::try_from(index).unwrap_or(-1);
                     let (rect, response) = list_row(ui, 28.0, selected == index);
+                    super::widgets::describe_row(&response, selected == index, &caption.text);
                     #[cfg(test)]
                     self.probe.borrow_mut().caption_rows.push(rect);
                     text_elided(
@@ -124,7 +125,7 @@ impl Studio {
                         Align2::RIGHT_CENTER,
                         caption.timecode.as_str(),
                         egui::FontId::monospace(11.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     if response.clicked() {
                         self.select_caption_row(index, &caption);
@@ -173,7 +174,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new("Also show")
                     .font(theme::font(11.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
             let none = ui.selectable_label(shown_with.is_none(), "No Second Track");
             items.push((none, "caption.track_with_none".to_owned()));
@@ -269,7 +270,7 @@ impl Studio {
         ui.label(
             egui::RichText::new(hint)
                 .font(theme::font(11.0))
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.data_mut(|data| data.insert_temp(id, draft.clone()));
         #[cfg(test)]
@@ -499,7 +500,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new("In")
                     .font(theme::font(11.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
             let edit = plain_field(
                 ui,
@@ -515,7 +516,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new("Length")
                     .font(theme::font(11.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
             let edit = plain_field(
                 ui,
@@ -626,7 +627,7 @@ impl Studio {
         painter.hline(
             body.x_range(),
             footer.top() - 0.5,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
         );
         let apply = Rect::from_min_size(
             pos2(footer.right() - 66.0, footer.top() + 2.0),
@@ -898,7 +899,7 @@ impl Studio {
         rows.label(
             egui::RichText::new("Your presets")
                 .font(theme::font(11.0))
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         for (index, preset) in shown {
             let kind = if preset.audio { "Audio" } else { "Video" };
@@ -956,13 +957,14 @@ impl Studio {
                     let (rect, response) =
                         list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
                     response.dnd_set_drag_payload(EffectDrag::Effect(item.index));
+                    super::widgets::describe_row(&response, selected == item.index, &item.name);
                     let painter = ui.painter();
                     painter.text(
                         rect.min + vec2(10.0, 4.0),
                         Align2::LEFT_TOP,
                         "fx",
                         egui::FontId::proportional(11.0),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     text_elided(
                         painter,
@@ -979,7 +981,7 @@ impl Studio {
                         rect.top() + 28.0,
                         &item.detail,
                         theme::font(10.0),
-                        theme::TEXT_FAINT,
+                        theme::text_faint(),
                         rect.width() - 40.0,
                     );
                     if response.clicked() {
@@ -1045,7 +1047,7 @@ impl Studio {
                         theme::ERROR
                     },
                 );
-                wrapped(ui, &self.ui.get_codec_detail(), 11.0, theme::TEXT_DIM);
+                wrapped(ui, &self.ui.get_codec_detail(), 11.0, theme::text_dim());
                 let thumbnails = self.ui.get_media_task_status();
                 wrapped(
                     ui,
@@ -1067,7 +1069,7 @@ impl Studio {
                     ui,
                     &format!("{}{pending}", self.ui.get_media_task_detail()),
                     11.0,
-                    theme::TEXT_DIM,
+                    theme::text_dim(),
                 );
                 let generating = self.ui.get_proxy_generating();
                 let proxy = if generating {
@@ -1100,7 +1102,7 @@ impl Studio {
             theme::TEXT
         };
         wrapped(ui, &format!("Cache: {cache}"), 12.0, colour);
-        wrapped(ui, &self.ui.get_cache_detail(), 11.0, theme::TEXT_DIM);
+        wrapped(ui, &self.ui.get_cache_detail(), 11.0, theme::text_dim());
         let label = if cleaning {
             "Cleaning Derived Cache…"
         } else {
@@ -1120,7 +1122,7 @@ impl Studio {
             12.0,
             theme::TEXT,
         );
-        wrapped(ui, &self.ui.get_export_output(), 11.0, theme::TEXT_DIM);
+        wrapped(ui, &self.ui.get_export_output(), 11.0, theme::text_dim());
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
         ui.painter().rect_filled(bar, 0.0, theme::SUNKEN);
         #[allow(clippy::cast_precision_loss)]

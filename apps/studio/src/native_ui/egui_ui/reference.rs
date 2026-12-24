@@ -67,7 +67,7 @@ impl Studio {
                 Align2::CENTER_CENTER,
                 "Capture a Program frame to hold it here",
                 theme::font(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
         let footer = Rect::from_min_max(pos2(body.left(), footer_top), body.max);

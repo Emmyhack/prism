@@ -9,7 +9,8 @@ use egui::{Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeK
 /// has focus; icon buttons, and text buttons with a hint, show a tooltip.
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct Action<'a> {
-    label: &'a str,
+    /// The label in the interface language.
+    label: std::borrow::Cow<'a, str>,
     icon: Option<&'static str>,
     icon_only: bool,
     trailing_icon: bool,
@@ -28,7 +29,7 @@ pub(super) struct Action<'a> {
 impl<'a> Action<'a> {
     pub(super) fn new(label: &'a str) -> Self {
         Self {
-            label,
+            label: crate::i18n::tr(label),
             icon: None,
             icon_only: false,
             trailing_icon: false,
@@ -62,7 +63,8 @@ impl<'a> Action<'a> {
     }
 
     pub(super) fn hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into());
+        let hint = hint.into();
+        self.hint = Some(crate::i18n::tr(&hint).into_owned());
         self
     }
 
@@ -98,7 +100,8 @@ impl<'a> Action<'a> {
         self
     }
 
-    fn natural_size(&self, ui: &Ui) -> egui::Vec2 {
+    /// The size the label and icon need, before any fixed `size`.
+    pub(super) fn natural_size(&self, ui: &Ui) -> egui::Vec2 {
         if self.icon_only {
             return vec2(self.height, self.height);
         }
@@ -109,7 +112,7 @@ impl<'a> Action<'a> {
         };
         let text = ui.fonts_mut(|fonts| {
             fonts
-                .layout_no_wrap(self.label.to_owned(), font, Color32::WHITE)
+                .layout_no_wrap(self.label.to_string(), font, Color32::WHITE)
                 .size()
                 .x
         });
@@ -128,7 +131,7 @@ impl<'a> Action<'a> {
     pub(super) fn show_at(self, ui: &mut Ui, icons: &Icons, rect: Rect) -> Response {
         let id = ui.id().with((
             "action",
-            self.label,
+            &self.label,
             rect.min.x.to_bits(),
             rect.min.y.to_bits(),
         ));
@@ -180,7 +183,7 @@ impl<'a> Action<'a> {
 
     fn paint(self, ui: &Ui, icons: &Icons, rect: Rect, response: Response) -> Response {
         let hovered = self.enabled && response.hovered();
-        let label = self.hint.clone().unwrap_or_else(|| self.label.to_owned());
+        let label = self.hint.clone().unwrap_or_else(|| self.label.to_string());
         let enabled = self.enabled;
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label.clone())
@@ -245,17 +248,9 @@ impl<'a> Action<'a> {
             painter.text(
                 egui::pos2(x, rect.center().y),
                 anchor,
-                self.label,
+                &self.label,
                 font,
                 foreground,
-            );
-        }
-        if response.has_focus() {
-            painter.rect_stroke(
-                rect.shrink(1.0),
-                radius,
-                Stroke::new(2.0, theme::ACCENT),
-                StrokeKind::Inside,
             );
         }
         if hovered && let Some(hint) = &self.hint {
@@ -263,7 +258,7 @@ impl<'a> Action<'a> {
         }
         let tooltip = self
             .hint
-            .or_else(|| self.icon_only.then(|| self.label.to_owned()));
+            .or_else(|| self.icon_only.then(|| self.label.to_string()));
         match tooltip {
             Some(text) if self.enabled => response.on_hover_text(text),
             _ => response,
@@ -314,20 +309,23 @@ fn field_with(
         egui::pos2(rect.left() + inner_left, rect.top() + 2.0),
         egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
     );
+    let placeholder = crate::i18n::tr(placeholder);
     let response = ui.put(
         edit_rect,
         egui::TextEdit::singleline(text)
             .lock_focus(lock_focus)
-            .hint_text(egui::RichText::new(placeholder).color(theme::TEXT_FAINT))
+            .hint_text(egui::RichText::new(placeholder.as_ref()).color(theme::text_faint()))
             .frame(egui::Frame::NONE)
             .font(theme::font(12.0))
             .vertical_align(egui::Align::Center)
             .desired_width(edit_rect.width()),
     );
+    // The placeholder names the field for a screen reader too.
+    describe(&response, egui::WidgetType::TextEdit, &placeholder);
     let border = if response.has_focus() {
         theme::ACCENT
     } else {
-        theme::BORDER
+        theme::border()
     };
     painter.set(
         background,
@@ -347,10 +345,57 @@ fn field_with(
                 vec2(14.0, 14.0),
             ),
             Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
     }
     response
+}
+
+/// Rings whichever control holds the keyboard focus, on top of everything,
+/// so every control reached with Tab shows where the focus is. Text fields
+/// show focus with their own accent border instead.
+pub(super) fn focus_ring(ctx: &egui::Context) {
+    let Some(id) = ctx.memory(egui::Memory::focused) else {
+        return;
+    };
+    if egui::TextEdit::load_state(ctx, id).is_some() {
+        return;
+    }
+    let Some(response) = ctx.read_response(id) else {
+        return;
+    };
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("focus-ring"),
+    ));
+    painter.rect_stroke(
+        response.rect,
+        CornerRadius::same(3),
+        Stroke::new(2.0, theme::ACCENT_TEXT),
+        StrokeKind::Inside,
+    );
+}
+
+/// Names a hand-drawn control for screen readers, in the interface
+/// language, so it is announced as `kind` called `label`.
+pub(super) fn describe(response: &Response, kind: egui::WidgetType, label: &str) {
+    describe_as(response, kind, &crate::i18n::tr(label));
+}
+
+/// Names a hand-drawn control for screen readers with `label` as it is: a
+/// clip, track or word, which is data and so never translated.
+pub(super) fn describe_as(response: &Response, kind: egui::WidgetType, label: &str) {
+    let enabled = response.enabled();
+    response.widget_info(|| egui::WidgetInfo::labeled(kind, enabled, label));
+}
+
+/// Names a list row for screen readers as `label`, selected or not. The
+/// label is data (a file, marker or caption), so it is not translated.
+pub(super) fn describe_row(response: &Response, selected: bool, label: &str) {
+    let enabled = response.enabled();
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, selected, label)
+    });
 }
 
 /// A centred heading and detail for an empty list, in `rect`.
@@ -362,14 +407,14 @@ pub(super) fn empty_state(ui: &Ui, rect: Rect, heading: &str, detail: &str) {
         Align2::CENTER_CENTER,
         heading,
         theme::font(13.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     painter.text(
         centre + vec2(0.0, 10.0),
         Align2::CENTER_CENTER,
         detail,
         theme::font(11.0),
-        theme::TEXT_FAINT,
+        theme::text_faint(),
     );
 }
 
@@ -403,10 +448,10 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
     painter.hline(
         rect.x_range(),
         rect.bottom() - 0.5,
-        Stroke::new(1.0, theme::DIVIDER),
+        Stroke::new(1.0, theme::divider()),
     );
     let detail_width = painter
-        .layout_no_wrap(detail.to_owned(), theme::font(11.0), theme::TEXT_DIM)
+        .layout_no_wrap(detail.to_owned(), theme::font(11.0), theme::text_dim())
         .size()
         .x;
     painter.text(
@@ -414,7 +459,7 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
         Align2::RIGHT_CENTER,
         detail,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     text_elided(
         painter,

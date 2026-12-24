@@ -132,6 +132,7 @@ impl Studio {
             .on_hover_text(
                 "Left and right levels of the mix. Click to open the Audio Track Mixer.",
             );
+        super::widgets::describe(&response, egui::WidgetType::Button, "Audio meters");
         let clipped = self.ui.master_clipped_channels();
         let height = rect.height() - 44.0;
         let left = Rect::from_min_size(rect.min + vec2(6.0, 20.0), vec2(7.0, height));
@@ -156,7 +157,7 @@ impl Studio {
                 Align2::CENTER_TOP,
                 label,
                 theme::font(8.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         self.meter_clip_lights(ui, rect, clipped);
@@ -168,7 +169,7 @@ impl Studio {
                     Align2::LEFT_CENTER,
                     db.to_string(),
                     theme::font(9.0),
-                    theme::TEXT_DIM,
+                    theme::text_dim(),
                 );
             }
         }
@@ -177,7 +178,7 @@ impl Studio {
             Align2::CENTER_CENTER,
             "dBFS",
             theme::font(9.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         if response.clicked() {
             self.ui.set_active_workspace("EDIT".into());
@@ -200,6 +201,15 @@ impl Studio {
                     Sense::click(),
                 )
                 .on_hover_text(format!("{label} clipping indicator · Click to reset"));
+            super::widgets::describe(
+                &response,
+                egui::WidgetType::Button,
+                if channel == 0 {
+                    "Left clipping indicator"
+                } else {
+                    "Right clipping indicator"
+                },
+            );
             ui.painter().rect_filled(
                 lamp,
                 0.0,

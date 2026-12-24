@@ -43,7 +43,7 @@ fn swatch(ui: &mut Ui, name: &str, colour: RgbaColor, chosen: bool) -> bool {
     let stroke = if chosen {
         egui::Stroke::new(2.0, theme::ACCENT)
     } else {
-        egui::Stroke::new(1.0, theme::BORDER)
+        egui::Stroke::new(1.0, theme::border())
     };
     ui.add(
         egui::Button::new("")
@@ -146,7 +146,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new(note)
                     .size(11.0)
-                    .color(theme::TEXT_FAINT),
+                    .color(theme::text_faint()),
             );
         });
         self.finish_caption_style(ui, saved, style, reset);
@@ -180,7 +180,7 @@ impl Studio {
                 ui.label(
                     egui::RichText::new("Applies to")
                         .size(11.0)
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 choices
                     .iter()

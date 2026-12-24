@@ -71,7 +71,7 @@ fn metadata_row(ui: &mut Ui, row: &MetadataRow) {
             Align2::LEFT_CENTER,
             row.label.as_str(),
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         // Values wrap and can be selected and copied.
         ui.add(

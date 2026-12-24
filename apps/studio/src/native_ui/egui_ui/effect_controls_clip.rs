@@ -137,7 +137,7 @@ impl Studio {
             ui,
             "Seconds, or an exact fraction such as 3/2.",
             10.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 
@@ -226,7 +226,7 @@ impl Studio {
                 ui,
                 "Time is from the clip's start, in seconds.",
                 10.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
             match buttons(
                 ui,
@@ -459,7 +459,7 @@ impl Studio {
         } else {
             "Precision edits affect the selected track"
         };
-        note(ui, detail, 10.0, theme::TEXT_FAINT);
+        note(ui, detail, 10.0, theme::text_faint());
         for (label, back, forward) in [
             ("Slip", "timeline.slip_left", "timeline.slip_right"),
             ("Roll In", "timeline.roll_in_left", "timeline.roll_in_right"),

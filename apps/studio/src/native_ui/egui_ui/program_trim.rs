@@ -78,7 +78,7 @@ impl Studio {
                     Align2::CENTER_CENTER,
                     "Decoding frame…",
                     theme::font(11.0),
-                    theme::TEXT_FAINT,
+                    theme::text_faint(),
                 );
             }
             let trimmed = match side {

@@ -612,21 +612,23 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
         .into_iter()
         .map(|(id, label, detail, shortcut, enabled)| CommandItem {
             id: id.into(),
-            label: label.into(),
-            detail: if enabled {
-                detail.into()
+            label: crate::i18n::tr(label).as_ref().into(),
+            detail: crate::i18n::tr(if enabled {
+                detail
             } else {
                 match id {
-                    "edit.undo" => "Nothing to undo in this session".into(),
-                    "edit.redo" => "Nothing to redo in this session".into(),
-                    "project.save" => "Open or create a project first".into(),
-                    "source.append" => "Select an available source and mark its range".into(),
+                    "edit.undo" => "Nothing to undo in this session",
+                    "edit.redo" => "Nothing to redo in this session",
+                    "project.save" => "Open or create a project first",
+                    "source.append" => "Select an available source and mark its range",
                     "playback.play_pause" | "timeline.add_marker" => {
-                        "Add clips to a sequence first".into()
+                        "Add clips to a sequence first"
                     }
-                    _ => "Select an unlocked timeline clip first".into(),
+                    _ => "Select an unlocked timeline clip first",
                 }
-            },
+            })
+            .as_ref()
+            .into(),
             shortcut: shortcut.into(),
             enabled,
         })

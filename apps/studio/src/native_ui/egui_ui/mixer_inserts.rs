@@ -56,7 +56,7 @@ impl Studio {
                     ui.label(
                         egui::RichText::new("None yet. They apply before the fader.")
                             .font(theme::font(11.0))
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                     );
                 }
                 for (slot, insert) in inserts.iter().enumerate() {
@@ -67,7 +67,7 @@ impl Studio {
                     ui.label(
                         egui::RichText::new("Add an insert")
                             .font(theme::font(11.0))
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                     );
                     ui.horizontal_wrapped(|ui| {
                         ui.set_max_width(220.0);
@@ -88,7 +88,7 @@ impl Studio {
                             "{MAX_TRACK_AUDIO_EFFECTS} inserts is the most a track holds"
                         ))
                         .font(theme::font(11.0))
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                     );
                 }
             });

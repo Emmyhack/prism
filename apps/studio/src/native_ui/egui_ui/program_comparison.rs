@@ -159,7 +159,7 @@ pub(super) fn comparison_panes(ui: &Ui, well: Rect, live_name: &str) -> (Rect, R
     let right = Rect::from_min_max(pos2(center + 3.0, top), well.max);
     ui.painter().line_segment(
         [pos2(center, well.top()), pos2(center, well.bottom())],
-        Stroke::new(1.0, theme::BORDER),
+        Stroke::new(1.0, theme::border()),
     );
     for (pane, name) in [(left, "Reference"), (right, live_name)] {
         ui.painter().text(
@@ -167,7 +167,7 @@ pub(super) fn comparison_panes(ui: &Ui, well: Rect, live_name: &str) -> (Rect, R
             Align2::LEFT_CENTER,
             name,
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
     }
     (left, right)
