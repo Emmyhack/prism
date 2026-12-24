@@ -1536,3 +1536,63 @@ mod colour_pick;
 
 #[path = "own_presets_tests.rs"]
 mod own_presets;
+
+#[test]
+fn the_interface_switches_to_french_for_sight_and_screen_readers() -> TestResult {
+    use crate::i18n::{Language, set_language};
+    let studio = studio()?;
+    studio.ui.set_has_project(true);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 2)?;
+    let names = screen.accessible_names();
+    assert!(
+        ["File", "Edit", "View"]
+            .iter()
+            .all(|menu| names.iter().any(|name| name == menu)),
+        "{names:?}"
+    );
+    set_language(Language::French);
+    settle(&mut screen, &studio, 2)?;
+    let names = screen.accessible_names();
+    for menu in [
+        "Fichier",
+        "Édition",
+        "Séquence",
+        "Affichage",
+        "Fenêtre",
+        "Aide",
+    ] {
+        assert!(names.iter().any(|name| name == menu), "{menu} in {names:?}");
+    }
+    assert!(
+        !names.iter().any(|name| name == "File"),
+        "no English menu is left: {names:?}"
+    );
+    for english in ["Colour", "Export", "New project", "Import footage"] {
+        assert!(
+            !names.iter().any(|name| name == english),
+            "{english} in {names:?}"
+        );
+    }
+    // View › Langue lists both languages, each in its own name. French
+    // titles are wider, so find Affichage where the screen reader says it is.
+    let view = screen
+        .accessible_centre("Affichage")
+        .ok_or("no Affichage menu")?;
+    click(&mut screen, &studio, view.x, view.y - MENU)?;
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "MENU_VIEW_FRENCH");
+    let names = screen.accessible_names();
+    assert!(
+        names.iter().any(|name| name.starts_with("Langue")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().any(|name| name.contains("Conformer"))
+            || names.iter().any(|name| name.contains("Marges de sécurité")),
+        "{names:?}"
+    );
+    set_language(Language::English);
+    Ok(())
+}

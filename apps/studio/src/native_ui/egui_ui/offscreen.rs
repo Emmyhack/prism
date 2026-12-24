@@ -30,6 +30,9 @@ pub(in crate::native_ui) struct Offscreen {
     /// Seconds since the first frame; each frame is 1/60 s later, so
     /// timed input such as double-clicks behaves as on screen.
     time: f64,
+    /// What a screen reader was told in the last frame, once
+    /// `enable_accessibility` has been called.
+    accessibility: Option<egui::accesskit::TreeUpdate>,
 }
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -54,7 +57,45 @@ impl Offscreen {
             size: [width, height],
             scale,
             time: 0.0,
+            accessibility: None,
         })
+    }
+
+    /// Builds the accessibility tree a screen reader reads, from the next
+    /// frame on, as the window does when a screen reader is running.
+    pub(in crate::native_ui) fn enable_accessibility(&mut self) {
+        self.ctx.enable_accesskit();
+    }
+
+    /// The names (labels) a screen reader would announce in the last frame.
+    pub(in crate::native_ui) fn accessible_names(&self) -> Vec<String> {
+        self.accessibility
+            .as_ref()
+            .map(|update| {
+                update
+                    .nodes
+                    .iter()
+                    .filter_map(|(_, node)| node.label().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The centre, in points, of the first element a screen reader names
+    /// `name`, as the last frame laid it out.
+    pub(in crate::native_ui) fn accessible_centre(&self, name: &str) -> Option<egui::Pos2> {
+        self.accessibility
+            .as_ref()?
+            .nodes
+            .iter()
+            .find_map(|(_, node)| {
+                let bounds = node.bounds().filter(|_| node.label() == Some(name))?;
+                #[allow(clippy::cast_possible_truncation)]
+                Some(egui::pos2(
+                    f64::midpoint(bounds.x0, bounds.x1) as f32,
+                    f64::midpoint(bounds.y0, bounds.y1) as f32,
+                ))
+            })
     }
 
     /// Draws at `width` × `height` points from the next frame.
@@ -97,7 +138,10 @@ impl Offscreen {
         draw: impl FnMut(&mut egui::Ui),
     ) -> Result<egui::ColorImage, String> {
         let input = self.input(events);
-        let output = self.ctx.run_ui(input, draw);
+        let mut output = self.ctx.run_ui(input, draw);
+        if let Some(update) = output.platform_output.accesskit_update.take() {
+            self.accessibility = Some(update);
+        }
         let jobs = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         for (id, delta) in &output.textures_delta.set {
             self.renderer
