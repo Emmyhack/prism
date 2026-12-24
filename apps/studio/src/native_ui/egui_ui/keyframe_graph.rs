@@ -121,7 +121,7 @@ impl Studio {
                 ui,
                 "Add a second keyframe to see how the value moves between them.",
                 11.0,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             return;
         }
@@ -175,7 +175,7 @@ impl Studio {
                 text.1,
                 format!("{:.2}", text.0),
                 theme::font(9.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         for (position, (ratio, key)) in keys.iter().enumerate() {
@@ -224,7 +224,7 @@ impl Studio {
                 ui,
                 "Click a keyframe with another after it to shape its ease.",
                 11.0,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             return;
         };
@@ -244,7 +244,7 @@ impl Studio {
         painter.rect_stroke(
             inner,
             0.0,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
             StrokeKind::Inside,
         );
         let curve: Vec<Pos2> = sample_ratios()
@@ -262,7 +262,7 @@ impl Studio {
         let mut changed = ease;
         let mut released = false;
         for (anchor, handle, name) in handles {
-            painter.line_segment([anchor, handle], Stroke::new(1.0, theme::TEXT_DIM));
+            painter.line_segment([anchor, handle], Stroke::new(1.0, theme::text_dim()));
             let response = ui.interact(
                 Rect::from_center_size(handle, vec2(14.0, 14.0)),
                 ui.id().with(("ease-handle", name)),
@@ -311,7 +311,7 @@ impl Studio {
                 (BezierEase::SCALE - in_x) / 10
             ),
             10.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 }
@@ -332,7 +332,7 @@ fn velocity_graph(ui: &mut Ui, keys: &[(f32, PropertyKeyframe)], seconds: f64) {
     painter.rect_filled(rect, 3.0, theme::WELL);
     painter.line_segment(
         [at(inner, 0.0, 0.5), at(inner, 1.0, 0.5)],
-        Stroke::new(1.0, theme::DIVIDER),
+        Stroke::new(1.0, theme::divider()),
     );
     let line: Vec<Pos2> = sample_ratios()
         .zip(&speeds)
@@ -347,7 +347,7 @@ fn velocity_graph(ui: &mut Ui, keys: &[(f32, PropertyKeyframe)], seconds: f64) {
         Align2::LEFT_TOP,
         format!("Velocity · up to {peak:.2}/s"),
         theme::font(9.0),
-        theme::TEXT_FAINT,
+        theme::text_faint(),
     );
 }
 

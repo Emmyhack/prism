@@ -467,6 +467,22 @@
     "No recent project matches the filter.": "Aucun projet récent ne correspond au filtre.",
     "Open {}": "Ouvrir {}",
     "Missing": "Introuvable",
-    "Open now": "Ouvert"
+    "Open now": "Ouvert",
+    "Sort media": "Trier les médias",
+    "Timeline ruler": "Règle de la timeline",
+    "Timeline scroll": "Défilement de la timeline",
+    "Timeline tracks": "Pistes de la timeline",
+    "Program monitor": "Moniteur Programme",
+    "Audio meters": "Vumètres audio",
+    "Left clipping indicator": "Témoin d’écrêtage gauche",
+    "Right clipping indicator": "Témoin d’écrêtage droit",
+    "Program position": "Position du Programme",
+    "Source position": "Position de la source",
+    "Hue curves": "Courbes de teinte",
+    "Curves": "Courbes",
+    "Shadows": "Ombres",
+    "Midtones": "Tons moyens",
+    "Highlights": "Hautes lumières",
+    "High Contrast": "Contraste élevé"
   }
 }

@@ -161,7 +161,7 @@ impl Studio {
                 Align2::CENTER_CENTER,
                 "No video clips in the sequence",
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
             return;
         }
@@ -203,6 +203,7 @@ impl Studio {
         current: bool,
     ) -> bool {
         let (rect, response) = ui.allocate_exact_size(CARD, Sense::click());
+        super::widgets::describe_row(&response, clip.item.selected, &clip.item.name);
         let painter = ui.painter();
         let fill = if clip.item.selected {
             theme::SELECTED
@@ -220,7 +221,7 @@ impl Studio {
                 Align2::CENTER_CENTER,
                 "No preview",
                 theme::font(9.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         let painter = ui.painter().with_clip_rect(rect.shrink(2.0));
@@ -250,7 +251,7 @@ impl Studio {
             if graded {
                 theme::ACCENT_TEXT
             } else {
-                theme::TEXT_FAINT
+                theme::text_faint()
             },
         );
         if current {
@@ -393,7 +394,7 @@ impl Studio {
                 Align2::LEFT_TOP,
                 *name,
                 theme::font(9.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
     }

@@ -36,7 +36,7 @@ impl Studio {
                                 ui,
                                 "Add an audio track to mix it here.",
                                 11.0,
-                                theme::TEXT_DIM,
+                                theme::text_dim(),
                             );
                         });
                     }
@@ -187,7 +187,7 @@ impl Studio {
             if track.loudness_source {
                 theme::ACCENT_TEXT
             } else {
-                theme::TEXT_DIM
+                theme::text_dim()
             },
         );
     }
@@ -509,7 +509,7 @@ impl Studio {
                 Align2::LEFT_TOP,
                 label,
                 theme::font(10.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             painter.text(
                 pos2(inner.left(), top + 14.0),
@@ -585,14 +585,14 @@ impl Studio {
         for lufs in [-10.0_f32, -20.0, -30.0, -40.0] {
             painter.line_segment(
                 [pos2(plot.left(), y(lufs)), pos2(plot.right(), y(lufs))],
-                Stroke::new(1.0, theme::BORDER),
+                Stroke::new(1.0, theme::border()),
             );
             painter.text(
                 pos2(plot.left() - 4.0, y(lufs)),
                 Align2::RIGHT_CENTER,
                 format!("{lufs:.0}"),
                 theme::font(9.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         if let Some((label, target)) = crate::native_ui::loudness_ui::target_label(&self.ui) {
@@ -673,7 +673,7 @@ impl Studio {
                 Align2::LEFT_TOP,
                 label,
                 theme::font(10.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             let shown = painter.text(
                 pos2(left, top + 14.0),
@@ -687,7 +687,7 @@ impl Studio {
                 Align2::LEFT_BOTTOM,
                 unit,
                 theme::font(9.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
     }
@@ -750,7 +750,7 @@ impl Studio {
             Align2::LEFT_TOP,
             label,
             theme::font(10.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let target_lufs = target.as_ref().map(|(_, target)| target.lufs);
         if let Some((gap, on_target)) = target
@@ -876,7 +876,7 @@ impl Studio {
             if let Some(measured) = &measured {
                 scope_view::draw(ui.painter(), plot.shrink(6.0), mode, measured, units, true, scope_view::BACKGROUND);
             } else {
-                ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::TEXT_FAINT);
+                ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::text_faint());
             }
             let explain = match mode {
                 0 => "Luma histogram: black on the left, the signal's peak on the right.",
@@ -884,16 +884,16 @@ impl Studio {
                 2 => "Vectorscope: neutral at the centre. Squares mark 100% colour bars, circles 75%; the amber line is the skin-tone line.",
                 _ => "RGB parade: red, green and blue waveforms side by side. Matching heights in a white or grey area mean it is neutral.",
             };
-            note(ui, explain, 11.0, theme::TEXT_DIM);
+            note(ui, explain, 11.0, theme::text_dim());
             let read = match scope_view::signal(self.ui.get_scope_signal()) {
                 prism_color::ScopeSignal::Rec709 => "Rec.709 SDR: BT.709 luma, levels on a 100-nit BT.1886 display.",
                 prism_color::ScopeSignal::Pq => "PQ (ST 2084): BT.2020 luma, absolute nits. Amber marks reference white (203 nits) and the 1,000-nit highlight limit.",
                 prism_color::ScopeSignal::Hlg => "HLG: BT.2020 luma, nits on the 1,000-nit reference display. Amber marks reference white at 75%.",
             };
-            note(ui, read, 10.0, theme::TEXT_FAINT);
+            note(ui, read, 10.0, theme::text_faint());
             if measured.is_some() {
                 let how = if self.ui.get_playing() { "65,536 pixels sampled during playback" } else { "every pixel of the paused frame" };
-                note(ui, &format!("Measures the decoded preview frame's code values ({how}). Pick the signal the clip was mastered in."), 10.0, theme::TEXT_FAINT);
+                note(ui, &format!("Measures the decoded preview frame's code values ({how}). Pick the signal the clip was mastered in."), 10.0, theme::text_faint());
             }
         });
     }
@@ -957,7 +957,7 @@ impl Studio {
                     }
                 }
             });
-            note(ui, "The standard layout uses the keys most editors share. Keys for commands Prism does not have yet stay reserved and say so. Save Layout keeps the choice with the project.", 11.0, theme::TEXT_DIM);
+            note(ui, "The standard layout uses the keys most editors share. Keys for commands Prism does not have yet stay reserved and say so. Save Layout keeps the choice with the project.", 11.0, theme::text_dim());
             let mut query = self.ui.get_shortcut_query().to_string();
             let width = ui.available_width();
             field(ui, &self.icons, &mut query, "Find a command or key", true, width);
@@ -967,18 +967,18 @@ impl Studio {
             }
             let items = self.ui.get_shortcut_items();
             if items.row_count() == 0 {
-                note(ui, "No matching shortcut", 11.0, theme::TEXT_DIM);
+                note(ui, "No matching shortcut", 11.0, theme::text_dim());
             }
             ui.spacing_mut().item_spacing.y = 0.0;
             for item in items.iter() {
                 let (rect, _) = ui.allocate_exact_size(vec2(width, 44.0), Sense::hover());
                 let painter = ui.painter();
-                painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::DIVIDER));
-                let (keys, name) = if item.available { (theme::ACCENT_TEXT, theme::TEXT) } else { (theme::TEXT_FAINT, theme::TEXT_DIM) };
+                painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::divider()));
+                let (keys, name) = if item.available { (theme::ACCENT_TEXT, theme::TEXT) } else { (theme::text_faint(), theme::text_dim()) };
                 text_elided(painter, rect.left() + 4.0, rect.top() + 12.0, &item.keys, egui::FontId::monospace(12.0), keys, 110.0);
                 text_elided(painter, rect.left() + 120.0, rect.top() + 12.0, &item.name, theme::font(12.0), name, rect.width() - 124.0);
                 let detail = if item.available { item.detail.to_string() } else { format!("Not built yet · {}", item.detail) };
-                text_elided(painter, rect.left() + 120.0, rect.top() + 29.0, &detail, theme::font(10.0), theme::TEXT_FAINT, rect.width() - 124.0);
+                text_elided(painter, rect.left() + 120.0, rect.top() + 29.0, &detail, theme::font(10.0), theme::text_faint(), rect.width() - 124.0);
             }
         });
     }

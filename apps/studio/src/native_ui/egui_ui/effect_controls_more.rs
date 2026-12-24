@@ -16,7 +16,7 @@ impl Studio {
         } else {
             format!("Title {} of {count}", selected + 1)
         };
-        note(ui, &summary, 11.0, theme::TEXT_DIM);
+        note(ui, &summary, 11.0, theme::text_dim());
         if count > 0 {
             match buttons(
                 ui,
@@ -161,7 +161,7 @@ impl Studio {
                 ui,
                 "Colours as #RRGGBBAA. Sizes in output pixels.",
                 10.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         if section(ui, &self.icons, "Time", &Open::Local(true), false, None).0 {
@@ -248,7 +248,7 @@ impl Studio {
             ui,
             &self.ui.get_source_preview_size(),
             11.0,
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         if section(
             ui,
@@ -329,7 +329,7 @@ impl Studio {
             self.ui.get_source_out_label(),
             self.ui.get_source_range_label()
         );
-        note(ui, &range, 11.0, theme::TEXT_DIM);
+        note(ui, &range, 11.0, theme::text_dim());
         match buttons(
             ui,
             &self.icons,
@@ -356,7 +356,7 @@ impl Studio {
             ui,
             "Insert and Overwrite use the targeted tracks; Insert shifts later clips on unlocked tracks. Original media stays untouched.",
             10.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 
@@ -365,7 +365,7 @@ impl Studio {
             ui,
             &self.ui.get_selected_source_path(),
             11.0,
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         if Action::new("Relink Source…")
             .show(ui, &self.icons)
@@ -379,12 +379,12 @@ impl Studio {
         } else {
             proxy.to_string()
         };
-        note(ui, &format!("Proxy: {proxy_text}"), 11.0, theme::TEXT_DIM);
+        note(ui, &format!("Proxy: {proxy_text}"), 11.0, theme::text_dim());
         let status = self.ui.get_proxy_status();
         let colour = match status.as_str() {
             "AVAILABLE" => theme::SUCCESS,
             "STALE" => theme::WARNING,
-            _ => theme::TEXT_DIM,
+            _ => theme::text_dim(),
         };
         note(ui, &format!("Status: {status}"), 11.0, colour);
         ui.horizontal(|ui| {

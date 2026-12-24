@@ -272,7 +272,7 @@ impl Studio {
         painter.rect_stroke(
             dialog,
             6.0,
-            Stroke::new(1.0, theme::BORDER),
+            Stroke::new(1.0, theme::border()),
             StrokeKind::Inside,
         );
         let inner = dialog.shrink(16.0);
@@ -369,13 +369,13 @@ impl Studio {
         let detail = ui.painter().layout(
             self.ui.get_speed_dialog_detail().to_string(),
             theme::font(10.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
             inner.width(),
         );
         ui.painter().galley(
             pos2(inner.left(), inner.top() + 134.0),
             detail,
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         let (cancel, ok) = self.dialog_buttons(ui, inner, true);
         if cancel {

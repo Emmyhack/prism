@@ -111,6 +111,7 @@ impl Studio {
                 Sense::click()
             },
         );
+        super::widgets::describe(&response, egui::WidgetType::Image, "Program monitor");
         if response.clicked() || response.drag_started() {
             self.ui.set_focused_panel("program".into());
         }

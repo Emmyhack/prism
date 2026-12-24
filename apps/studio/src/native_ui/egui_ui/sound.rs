@@ -54,7 +54,7 @@ impl Studio {
                              changes nothing by itself.",
                         )
                         .font(theme::font(11.0))
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                     );
                     return;
                 };
@@ -64,7 +64,7 @@ impl Studio {
                          Effect Controls.",
                     )
                     .font(theme::font(10.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
                 );
                 let amounts: Vec<f32> = self.ui.get_sound_controls().iter().collect();
                 for control in controls_for(kind) {
@@ -149,7 +149,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new(tag_text.as_str())
                     .font(theme::font(11.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         }
     }
@@ -190,7 +190,7 @@ impl Studio {
                     kind.map_or_else(|| "untyped".to_owned(), |kind| kind.label().to_lowercase()),
                 )
                 .font(theme::font(11.0))
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
             )
             .on_hover_text(
                 "Each audio type keeps its own target; every clip is matched to its own \
@@ -214,7 +214,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new("Targets")
                     .font(theme::font(11.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
             let current = self.ui.sound_match_targets();
             for (name, label, targets) in PRESETS {
@@ -235,7 +235,7 @@ impl Studio {
             ui.label(
                 egui::RichText::new(text.as_str())
                     .font(theme::font(11.0))
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         }
     }
@@ -266,7 +266,7 @@ impl Studio {
                 ui.label(
                     egui::RichText::new(text.as_str())
                         .font(theme::font(11.0))
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
             }
         });

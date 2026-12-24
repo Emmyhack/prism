@@ -105,7 +105,7 @@ impl Studio {
             rect.center().y,
             &text,
             theme::font(12.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
             rect.width() - 8.0,
         );
     }
@@ -126,7 +126,7 @@ impl Studio {
             egui::Align2::LEFT_CENTER,
             format!("{}{kind}", self.ui.get_inspector_track()),
             theme::font(11.0),
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
         if audio {
             self.waveform_strip(ui);
@@ -234,7 +234,7 @@ impl Studio {
             ui,
             "Position in pixels · scale 1 = 100% · rotation in degrees · anchor and crop 0–1 of the frame · opacity 0–1.",
             10.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 
@@ -396,7 +396,7 @@ impl Studio {
                 ui,
                 "Linear fades in seconds. Track gain and pan are in the Audio Track Mixer.",
                 10.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
     }
@@ -439,7 +439,7 @@ impl Studio {
                 ui,
                 "No effects. Add one from the Effects panel.",
                 10.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         if count > 0 {
@@ -533,6 +533,9 @@ impl Studio {
     ) {
         let (header, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::CollapsingHeader, true, &effect.name)
+        });
         let open_id = ui.id().with(("effect-open", index));
         let open = ui
             .ctx()
@@ -555,13 +558,13 @@ impl Studio {
                     vec2(12.0, 12.0),
                 ),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
         let name_colour = if effect.enabled {
             theme::TEXT
         } else {
-            theme::TEXT_FAINT
+            theme::text_faint()
         };
         text_elided(
             &painter,
@@ -654,7 +657,7 @@ impl Studio {
             } else {
                 format!("Limits {} to the inside of this mask.", effect.limits)
             };
-            super::property_list::note(ui, &text, 11.0, theme::TEXT_FAINT);
+            super::property_list::note(ui, &text, 11.0, theme::text_faint());
         }
     }
 

@@ -118,7 +118,7 @@ impl Studio {
                 "Start a project, open one, or bring in footage to begin."
             }),
             theme::font(13.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
     }
 
@@ -165,7 +165,7 @@ impl Studio {
                 if hovered {
                     theme::ACCENT
                 } else {
-                    theme::DIVIDER
+                    theme::divider()
                 },
             ),
             StrokeKind::Inside,
@@ -210,7 +210,7 @@ impl Studio {
             rect.center().y + 11.0,
             &crate::i18n::tr(tile.detail),
             theme::font(12.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
             text_width,
         );
         if !tile.shortcut.is_empty() {
@@ -219,7 +219,7 @@ impl Studio {
                 Align2::RIGHT_CENTER,
                 tile.shortcut,
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
     }
@@ -232,7 +232,7 @@ impl Studio {
         painter.rect_stroke(
             card,
             RADIUS,
-            Stroke::new(1.0, theme::DIVIDER),
+            Stroke::new(1.0, theme::divider()),
             StrokeKind::Inside,
         );
         painter.rect_filled(
@@ -269,7 +269,7 @@ impl Studio {
             card.top() + 66.0,
             &self.ui.get_project_path(),
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
             text_width,
         );
         let summary = self.ui.get_project_summary().to_string();
@@ -468,7 +468,7 @@ impl Studio {
             painter.hline(
                 (row.left() + 60.0)..=row.right(),
                 row.bottom() - 0.5,
-                Stroke::new(1.0, theme::DIVIDER),
+                Stroke::new(1.0, theme::divider()),
             );
         }
         self.recent_row_text(ui, row, project);
@@ -498,7 +498,7 @@ impl Studio {
                 Rect::from_center_size(badge.center(), vec2(16.0, 16.0)),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                 if project.missing {
-                    theme::TEXT_FAINT
+                    theme::text_faint()
                 } else {
                     theme::ACCENT_TEXT
                 },
@@ -512,7 +512,7 @@ impl Studio {
             &project.name,
             theme::font(13.0),
             if project.missing {
-                theme::TEXT_FAINT
+                theme::text_faint()
             } else {
                 theme::TEXT_STRONG
             },
@@ -524,7 +524,7 @@ impl Studio {
             row.center().y + 10.0,
             &project.path,
             theme::font(11.0),
-            theme::TEXT_FAINT,
+            theme::text_faint(),
             width,
         );
     }
@@ -567,7 +567,7 @@ impl Studio {
                 Align2::RIGHT_CENTER,
                 project.modified.as_str(),
                 theme::font(11.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             right -= text_width(painter, &project.modified) + 12.0;
         }
@@ -616,7 +616,7 @@ fn chip(painter: &egui::Painter, at: egui::Pos2, text: &str) -> f32 {
         Align2::CENTER_CENTER,
         text,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     width
 }

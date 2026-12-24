@@ -253,7 +253,7 @@ mod tests {
     /// Every English label the shared builders show: menu entries and
     /// submenus, `Action` buttons and hints, the menu titles and the
     /// command palette's titles and descriptions, and anything else passed
-    /// to `tr` as a literal.
+    /// to `tr` or `describe` as a literal.
     fn shown_labels() -> Result<std::collections::BTreeSet<String>, Box<dyn std::error::Error>> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/native_ui");
         let mut labels = std::collections::BTreeSet::new();
@@ -289,6 +289,18 @@ mod tests {
                     if let Some((label, _)) = literal(&source[at + opener.len()..]) {
                         labels.insert(label);
                     }
+                }
+            }
+            // Names given to hand-drawn controls: `describe(&response,
+            // egui::WidgetType::Button, "Audio meters")`.
+            for (at, _) in source.match_indices("WidgetType::") {
+                let rest = source[at + "WidgetType::".len()..]
+                    .trim_start_matches(|c: char| c.is_alphanumeric() || c == '_')
+                    .trim_start();
+                if let Some(rest) = rest.strip_prefix(',')
+                    && let Some((label, _)) = literal(rest)
+                {
+                    labels.insert(label);
                 }
             }
             if name == "menu_bar.rs" {

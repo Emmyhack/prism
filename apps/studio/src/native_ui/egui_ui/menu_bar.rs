@@ -32,6 +32,7 @@ enum Act {
     Matte,
     ScopeOverlay,
     Language(crate::i18n::Language),
+    HighContrast,
 }
 
 /// One menu entry.
@@ -534,6 +535,12 @@ impl Studio {
                 C("media.toggle_proxy"),
             ),
             S,
+            check(
+                "High Contrast",
+                crate::contrast::high_contrast(),
+                true,
+                Act::HighContrast,
+            ),
             Entry::Submenu(
                 "Language",
                 crate::i18n::Language::ALL
@@ -744,6 +751,14 @@ impl Studio {
                 #[cfg(not(test))]
                 if let Some(store) = crate::i18n::default_store() {
                     let _ = crate::i18n::save(&store, language);
+                }
+            }
+            Act::HighContrast => {
+                let high = !crate::contrast::high_contrast();
+                crate::contrast::set_high_contrast(high);
+                #[cfg(not(test))]
+                if let Some(store) = crate::contrast::default_store() {
+                    let _ = crate::contrast::save(&store, high);
                 }
             }
         }

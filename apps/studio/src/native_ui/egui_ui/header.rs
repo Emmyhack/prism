@@ -46,7 +46,7 @@ impl Studio {
             let galley = painter.layout(
                 self.ui.get_project_name().to_string(),
                 theme::font(12.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
                 name.width(),
             );
             painter.galley(
@@ -55,7 +55,7 @@ impl Studio {
                     name.center().y - galley.size().y / 2.0,
                 ),
                 galley,
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
         }
         self.header_tools(ui, rect);
@@ -101,7 +101,7 @@ impl Studio {
             } else if response.hovered() {
                 theme::TEXT
             } else {
-                theme::TEXT_DIM
+                theme::text_dim()
             };
             let font = if current {
                 theme::bold(13.0)
@@ -117,14 +117,6 @@ impl Studio {
                     ),
                     0.0,
                     theme::TEXT_STRONG,
-                );
-            }
-            if response.has_focus() {
-                painter.rect_stroke(
-                    tab.shrink(4.0),
-                    3.0,
-                    Stroke::new(2.0, theme::ACCENT),
-                    egui::StrokeKind::Inside,
                 );
             }
             if response.clicked() {

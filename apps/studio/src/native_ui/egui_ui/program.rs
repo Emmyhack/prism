@@ -193,7 +193,7 @@ impl Studio {
                 Align2::CENTER_CENTER,
                 self.ui.get_preview_status().as_str(),
                 theme::font(11.0),
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         self.matte_label(&painter, picture.unwrap_or(well));
@@ -224,7 +224,7 @@ impl Studio {
                 format!("Dropped frames: {dropped}"),
                 theme::font(9.0),
                 if dropped == 0 {
-                    theme::TEXT_DIM
+                    theme::text_dim()
                 } else {
                     theme::ERROR
                 },
@@ -244,7 +244,7 @@ impl Studio {
             painter.rect_stroke(
                 overlay,
                 2.0,
-                Stroke::new(1.0, theme::BORDER),
+                Stroke::new(1.0, theme::border()),
                 StrokeKind::Inside,
             );
             let mode = self.ui.get_program_scope_mode();
@@ -259,7 +259,7 @@ impl Studio {
                 Align2::LEFT_TOP,
                 format!("{name} · click to change"),
                 theme::font(8.0),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             scope_view::draw(
                 &painter,

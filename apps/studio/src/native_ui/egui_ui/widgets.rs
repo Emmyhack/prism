@@ -253,14 +253,6 @@ impl<'a> Action<'a> {
                 foreground,
             );
         }
-        if response.has_focus() {
-            painter.rect_stroke(
-                rect.shrink(1.0),
-                radius,
-                Stroke::new(2.0, theme::ACCENT),
-                StrokeKind::Inside,
-            );
-        }
         if hovered && let Some(hint) = &self.hint {
             set_context_help(ui.ctx(), hint);
         }
@@ -317,20 +309,23 @@ fn field_with(
         egui::pos2(rect.left() + inner_left, rect.top() + 2.0),
         egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
     );
+    let placeholder = crate::i18n::tr(placeholder);
     let response = ui.put(
         edit_rect,
         egui::TextEdit::singleline(text)
             .lock_focus(lock_focus)
-            .hint_text(egui::RichText::new(placeholder).color(theme::TEXT_FAINT))
+            .hint_text(egui::RichText::new(placeholder.as_ref()).color(theme::text_faint()))
             .frame(egui::Frame::NONE)
             .font(theme::font(12.0))
             .vertical_align(egui::Align::Center)
             .desired_width(edit_rect.width()),
     );
+    // The placeholder names the field for a screen reader too.
+    describe(&response, egui::WidgetType::TextEdit, &placeholder);
     let border = if response.has_focus() {
         theme::ACCENT
     } else {
-        theme::BORDER
+        theme::border()
     };
     painter.set(
         background,
@@ -350,10 +345,57 @@ fn field_with(
                 vec2(14.0, 14.0),
             ),
             Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
     }
     response
+}
+
+/// Rings whichever control holds the keyboard focus, on top of everything,
+/// so every control reached with Tab shows where the focus is. Text fields
+/// show focus with their own accent border instead.
+pub(super) fn focus_ring(ctx: &egui::Context) {
+    let Some(id) = ctx.memory(egui::Memory::focused) else {
+        return;
+    };
+    if egui::TextEdit::load_state(ctx, id).is_some() {
+        return;
+    }
+    let Some(response) = ctx.read_response(id) else {
+        return;
+    };
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("focus-ring"),
+    ));
+    painter.rect_stroke(
+        response.rect,
+        CornerRadius::same(3),
+        Stroke::new(2.0, theme::ACCENT_TEXT),
+        StrokeKind::Inside,
+    );
+}
+
+/// Names a hand-drawn control for screen readers, in the interface
+/// language, so it is announced as `kind` called `label`.
+pub(super) fn describe(response: &Response, kind: egui::WidgetType, label: &str) {
+    describe_as(response, kind, &crate::i18n::tr(label));
+}
+
+/// Names a hand-drawn control for screen readers with `label` as it is: a
+/// clip, track or word, which is data and so never translated.
+pub(super) fn describe_as(response: &Response, kind: egui::WidgetType, label: &str) {
+    let enabled = response.enabled();
+    response.widget_info(|| egui::WidgetInfo::labeled(kind, enabled, label));
+}
+
+/// Names a list row for screen readers as `label`, selected or not. The
+/// label is data (a file, marker or caption), so it is not translated.
+pub(super) fn describe_row(response: &Response, selected: bool, label: &str) {
+    let enabled = response.enabled();
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, selected, label)
+    });
 }
 
 /// A centred heading and detail for an empty list, in `rect`.
@@ -365,14 +407,14 @@ pub(super) fn empty_state(ui: &Ui, rect: Rect, heading: &str, detail: &str) {
         Align2::CENTER_CENTER,
         heading,
         theme::font(13.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     painter.text(
         centre + vec2(0.0, 10.0),
         Align2::CENTER_CENTER,
         detail,
         theme::font(11.0),
-        theme::TEXT_FAINT,
+        theme::text_faint(),
     );
 }
 
@@ -406,10 +448,10 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
     painter.hline(
         rect.x_range(),
         rect.bottom() - 0.5,
-        Stroke::new(1.0, theme::DIVIDER),
+        Stroke::new(1.0, theme::divider()),
     );
     let detail_width = painter
-        .layout_no_wrap(detail.to_owned(), theme::font(11.0), theme::TEXT_DIM)
+        .layout_no_wrap(detail.to_owned(), theme::font(11.0), theme::text_dim())
         .size()
         .x;
     painter.text(
@@ -417,7 +459,7 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
         Align2::RIGHT_CENTER,
         detail,
         theme::font(11.0),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     text_elided(
         painter,

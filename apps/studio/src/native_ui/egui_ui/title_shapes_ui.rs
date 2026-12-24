@@ -129,7 +129,7 @@ impl Studio {
                 ui,
                 "Add a rectangle, ellipse or line to draw behind the title's text.",
                 11.0,
-                theme::TEXT_FAINT,
+                theme::text_faint(),
             );
         }
         ui.ctx()
@@ -320,7 +320,7 @@ impl Studio {
             ui,
             "Shapes draw behind the text, the last on top. Roundness is a share of the shorter side.",
             11.0,
-            theme::TEXT_FAINT,
+            theme::text_faint(),
         );
     }
 }

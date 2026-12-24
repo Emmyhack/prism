@@ -15,7 +15,7 @@ fn rows(ui: &mut Ui, values: &[(&str, String)]) {
             Align2::LEFT_CENTER,
             *label,
             theme::font(11.0),
-            theme::TEXT_DIM,
+            theme::text_dim(),
         );
         painter.text(
             pos2(rect.left() + 90.0, rect.center().y),
@@ -32,7 +32,7 @@ fn readout(ui: &mut Ui, heading: &str, timecode: &str, size: f32, colour: egui::
     ui.label(
         egui::RichText::new(heading)
             .font(theme::font(11.0))
-            .color(theme::TEXT_DIM),
+            .color(theme::text_dim()),
     );
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size * 1.25), Sense::hover());
     ui.painter().text(
@@ -73,7 +73,7 @@ impl Studio {
                 ui.painter().hline(
                     line.x_range(),
                     line.center().y,
-                    Stroke::new(1.0, theme::DIVIDER),
+                    Stroke::new(1.0, theme::divider()),
                 );
                 let media = self.ui.get_selected_media();
                 let heading = if media.is_empty() {

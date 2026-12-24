@@ -45,7 +45,7 @@ impl Studio {
                             } else {
                                 ui.label(
                                     egui::RichText::new("No clip at playhead")
-                                        .color(theme::TEXT_DIM),
+                                        .color(theme::text_dim()),
                                 );
                                 ui.label("—");
                                 ui.label("—");
