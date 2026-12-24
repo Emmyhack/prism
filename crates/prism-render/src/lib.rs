@@ -20,8 +20,8 @@ mod title_shadow;
 mod title_shapes;
 mod video_transitions;
 pub use video_transitions::{
-    apply_video_transition, ffmpeg_xfade_transition, mix_shares, mix_transition,
-    moved_by, moves_horizontally, wipe_weights,
+    apply_video_transition, ffmpeg_xfade_transition, mix_shares, mix_transition, moved_by,
+    moves_horizontally, wipe_weights,
 };
 
 pub use clip_transform::{
@@ -29,7 +29,8 @@ pub use clip_transform::{
     ffmpeg_composited_clip_transform_filter, ffmpeg_timed_clip_transform_filter,
 };
 pub use effects::{
-    CubeLutKind, cube_lut_kind, ffmpeg_effect_filters, ffmpeg_preview_effect_filters,
+    CubeLutKind, colour_table_start, cube_lut_kind, ffmpeg_effect_filters,
+    ffmpeg_preview_effect_filters,
 };
 pub use title::{
     TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, TitleRenderError, render_styled_titles,

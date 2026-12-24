@@ -102,6 +102,23 @@ the transform (`composite_clip_layer`) takes 8.5 ms for a scaled, rotated and
 faded 1080p layer. For comparison, export renders the same keyframed clip at
 about 8.5 fps (21 s for 6 s), because it builds one filter segment per frame.
 
+## GPU frame compositing: 2026-12-25
+
+Issue #509 part 1, Apple M5 Pro (Metal), release build. One 3840x2160 frame
+of four layers: a full-frame picture, a 4K picture scaled to half and turned
+10 degrees in Screen, a 1080p picture enlarged 1.2 times at 70% opacity, and
+a 720p picture turned -30 degrees in Multiply
+(`a_4k_frame_on_the_gpu_and_the_cpu` in `crates/prism-gpu/tests/parity.rs`,
+mean of five frames):
+
+| Renderer | Per frame |
+| --- | ---: |
+| GPU (`prism-gpu`), with upload and readback | 33.1 ms |
+| CPU (`prism_gpu::render_cpu`) | 265.5 ms |
+
+The GPU time includes uploading the four pictures (about 78 MB) and reading
+the 33 MB canvas back. The two frames differ by at most 1/255 in any channel.
+
 ## Initial budgets
 
 These are hypotheses, not achieved results:

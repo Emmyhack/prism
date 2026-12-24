@@ -144,6 +144,52 @@ pub fn ffmpeg_preview_effect_filters(
     })
 }
 
+/// Where the trailing run of colour-only effects in `effects` starts: the
+/// effects that map each colour to another the same way wherever it is
+/// (Curves, Tone, Color Wheels, and Basic Color using only temperature and
+/// tint), whose filters run in RGB whatever the source. `FFmpeg` can run
+/// that run once over every colour to make a table a GPU looks colours up
+/// in (`prism-gpu`, `docs/QUESTIONS.md`, "GPU rendering (#509)"); the
+/// effects before it are still applied by `FFmpeg` to the picture. Returns
+/// `effects.len()` when the stack ends with any other effect.
+#[must_use]
+pub fn colour_table_start(effects: &[VideoEffect]) -> usize {
+    let mut start = effects.len();
+    for (index, effect) in effects.iter().enumerate().rev() {
+        if !effect.enabled {
+            start = index;
+            continue;
+        }
+        // A mask just before it limits it to an area.
+        let limited = effects[..index]
+            .iter()
+            .rev()
+            .find(|before| before.enabled)
+            .is_some_and(|before| before.limits_next && before.kind.can_limit_next());
+        if limited || !colour_only(&effect.kind) {
+            break;
+        }
+        start = index;
+    }
+    start
+}
+
+/// Whether `kind` only maps each colour to another, in RGB.
+fn colour_only(kind: &VideoEffectKind) -> bool {
+    match kind {
+        VideoEffectKind::Curves { .. }
+        | VideoEffectKind::Tone { .. }
+        | VideoEffectKind::ColorWheels { .. } => true,
+        VideoEffectKind::BasicColor {
+            exposure,
+            contrast,
+            saturation,
+            ..
+        } => *exposure == 0.0 && *contrast == 0.0 && *saturation == 0.0,
+        _ => false,
+    }
+}
+
 fn compile_effects<'a>(
     effects: &[VideoEffect],
     pixel_scale: f64,
@@ -550,6 +596,50 @@ mod tests {
     use super::{ffmpeg_effect_filters, ffmpeg_preview_effect_filters, filter_path};
     use prism_project::{VIDEO_EFFECTS, VideoEffect, VideoEffectKind};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn only_a_trailing_run_of_unlimited_colour_effects_goes_to_a_colour_table() {
+        use super::colour_table_start;
+        let curves = VideoEffect::new(VideoEffectKind::Curves {
+            curves: [prism_project::IDENTITY_CURVE; 4],
+        });
+        let warm = VideoEffect::new(VideoEffectKind::BasicColor {
+            exposure: 0.0,
+            contrast: 0.0,
+            saturation: 0.0,
+            temperature: 0.4,
+            tint: -0.2,
+        });
+        let brighter = VideoEffect::new(VideoEffectKind::BasicColor {
+            exposure: 0.5,
+            contrast: 0.0,
+            saturation: 0.0,
+            temperature: 0.0,
+            tint: 0.0,
+        });
+        let blur = VideoEffect::new(VideoEffectKind::GaussianBlur { radius: 4.0 });
+        assert_eq!(colour_table_start(&[]), 0);
+        assert_eq!(colour_table_start(&[blur, curves, warm]), 1);
+        // Exposure runs in floating point from the source, so it stays.
+        assert_eq!(colour_table_start(&[curves, brighter]), 2);
+        assert_eq!(colour_table_start(&[curves, blur]), 2);
+        // A bypassed effect changes nothing wherever it is.
+        let mut bypassed = blur;
+        bypassed.enabled = false;
+        assert_eq!(colour_table_start(&[blur, curves, bypassed]), 1);
+        // An effect a mask limits stays with its mask.
+        let mut mask = VideoEffect::new(VideoEffectKind::Mask {
+            center_x: 0.5,
+            center_y: 0.5,
+            width: 0.5,
+            height: 0.5,
+            roundness: 1.0,
+            feather: 0.0,
+            invert: 0.0,
+        });
+        mask.limits_next = true;
+        assert_eq!(colour_table_start(&[mask, curves, warm]), 2);
+    }
 
     #[test]
     fn effects_compile_in_stack_order_and_skip_neutral_or_bypassed_ones() {

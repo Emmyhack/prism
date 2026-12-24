@@ -208,25 +208,11 @@ pub(super) fn dissolve_on_track(
     })
 }
 
-/// Mixes `incoming` over `outgoing` (same size, RGBA) by `weight`, in
-/// integer arithmetic (a 1080p frame is 8 million bytes).
-pub(super) fn blend_rgba(outgoing: &mut [u8], incoming: &[u8], weight: f32) {
-    prism_render::mix_transition(
-        outgoing,
-        incoming,
-        (0, 0),
-        weight,
-        TransitionKind::Dissolve,
-        TransitionSettings::default(),
-    );
-}
-
 /// Mixes `incoming` into `outgoing` (same size, RGBA, `width` × `height`)
-/// as `kind` does at `progress`: a dissolve by [`blend_rgba`], a dip with
-/// its colour by [`TransitionKind::video_weights`], the curve export
-/// renders, and a wipe, push or slide by
-/// [`prism_render::apply_video_transition`], the expression export renders.
-/// Alpha dips through opaque.
+/// as `kind` does at `progress`, with [`prism_render::mix_transition`], the
+/// arithmetic the GPU renderer shares: a dissolve or dip by the curve export
+/// renders, a wipe, push or slide by the expression export renders. Alpha
+/// dips through opaque.
 pub(super) fn transition_rgba(
     outgoing: &mut [u8],
     incoming: &[u8],
@@ -410,7 +396,7 @@ impl super::NativeExportRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::{blend_rgba, dissolve_at};
+    use super::{dissolve_at, transition_rgba};
     use prism_commands::{Command, CommandEngine};
     use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId, TransitionId};
     use prism_project::{Project, TrackKind, TransitionAlignment, TransitionKind};
@@ -604,18 +590,20 @@ mod tests {
 
     #[test]
     fn blending_mixes_pixels_by_weight() {
+        let dissolve = (
+            TransitionKind::Dissolve,
+            prism_project::TransitionSettings::default(),
+        );
         let mut red = vec![255, 0, 0, 255];
-        blend_rgba(&mut red, &[0, 0, 255, 255], 0.5);
+        transition_rgba(&mut red, &[0, 0, 255, 255], (1, 1), 0.5, dissolve);
         assert_eq!(red, vec![128, 0, 128, 255]);
         let mut unchanged = vec![10, 20, 30, 255];
-        blend_rgba(&mut unchanged, &[200, 200, 200, 255], 0.0);
+        transition_rgba(&mut unchanged, &[200, 200, 200, 255], (1, 1), 0.0, dissolve);
         assert_eq!(unchanged, vec![10, 20, 30, 255]);
     }
 
     #[test]
     fn dips_pass_through_their_colour() {
-        use super::transition_rgba;
-        use prism_project::TransitionKind;
         let mix = |kind, progress| {
             let mut frame = vec![200, 100, 50, 255];
             transition_rgba(

@@ -2,16 +2,15 @@
 //! place and blend onto the canvas), all on storage buffers of packed RGBA
 //! so every step can follow the CPU's integer arithmetic.
 
-use crate::{FramePlan, GpuError, Layer, Picture, Transition, black, check};
+use crate::{Colour, FramePlan, GpuError, Layer, Picture, Transition, black, check};
 use prism_compositor::BlendMode;
 use prism_project::ClipTransform;
 use std::borrow::Cow;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
-use wgpu::util::DeviceExt as _;
 
 /// Runs a wgpu future to completion; native wgpu resolves them promptly.
 fn block_on<T>(future: impl Future<Output = T>) -> T {
@@ -64,6 +63,13 @@ struct Surface {
     height: usize,
 }
 
+/// A submitted frame's readback buffer, and where the result of mapping it
+/// arrives.
+type Submitted = (
+    wgpu::Buffer,
+    std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
+);
+
 /// A prepared picture and where it sits on the canvas.
 struct Positioned {
     surface: Surface,
@@ -82,6 +88,9 @@ pub struct GpuRenderer {
     stack: wgpu::ComputePipeline,
     place: wgpu::ComputePipeline,
     transition: wgpu::ComputePipeline,
+    colour: wgpu::ComputePipeline,
+    /// Colour tables already on the GPU, most recently used last.
+    tables: Mutex<Vec<(Arc<[u8]>, wgpu::Buffer)>>,
     lost: Arc<AtomicBool>,
 }
 
@@ -130,6 +139,10 @@ impl GpuRenderer {
         let lost = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&lost);
         device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Release));
+        // An error outside a render's error scopes (wgpu's default panics)
+        // retires the renderer instead.
+        let flag = Arc::clone(&lost);
+        device.on_uncaptured_error(Arc::new(move |_| flag.store(true, Ordering::Release)));
         let renderer = Self {
             scale: pipeline("prism-gpu scale", include_str!("shaders/scale.wgsl")),
             rotate: pipeline("prism-gpu rotate", include_str!("shaders/rotate.wgsl")),
@@ -139,6 +152,8 @@ impl GpuRenderer {
                 "prism-gpu transition",
                 include_str!("shaders/transition.wgsl"),
             ),
+            colour: pipeline("prism-gpu colour", include_str!("shaders/colour.wgsl")),
+            tables: Mutex::new(Vec::new()),
             device,
             queue,
             lost,
@@ -147,6 +162,12 @@ impl GpuRenderer {
             Some(error) => Err(GpuError::Gpu(error.to_string())),
             None => Ok(renderer),
         }
+    }
+
+    /// The device the renderer draws with.
+    #[must_use]
+    pub const fn device(&self) -> &wgpu::Device {
+        &self.device
     }
 
     /// Whether the device has been lost; a lost renderer only returns
@@ -164,12 +185,14 @@ impl GpuRenderer {
     /// a lost device or a GPU error. Render on the CPU instead.
     pub fn render(&self, plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
         check(plan)?;
+        // Delivers a pending loss.
+        let _ = self.device.poll(wgpu::PollType::Poll);
         if self.is_lost() {
             return Err(GpuError::DeviceLost);
         }
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let result = self.encode_and_read(plan);
+        let submitted = self.encode_and_submit(plan);
         let invalid = block_on(validation.pop());
         let exhausted = block_on(memory.pop());
         if self.is_lost() {
@@ -178,27 +201,58 @@ impl GpuRenderer {
         if let Some(error) = invalid.or(exhausted) {
             return Err(GpuError::Gpu(error.to_string()));
         }
-        result
+        let (readback, mapped) = submitted?;
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| GpuError::Gpu(error.to_string()))?;
+        match mapped.try_recv() {
+            Ok(Ok(())) if !self.is_lost() => {}
+            Ok(Ok(())) => return Err(GpuError::DeviceLost),
+            Ok(Err(error)) => {
+                return Err(if self.is_lost() {
+                    GpuError::DeviceLost
+                } else {
+                    GpuError::Gpu(error.to_string())
+                });
+            }
+            Err(_) => return Err(GpuError::Gpu("the frame was never read back".to_owned())),
+        }
+        let bytes = readback.slice(..).get_mapped_range().to_vec();
+        readback.unmap();
+        Ok(bytes)
+    }
+
+    /// A buffer holding `bytes`. Written through the queue rather than
+    /// mapped at creation, so a lost device reports an error instead of
+    /// panicking.
+    fn filled(&self, label: &str, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
+        let size = u64::try_from(bytes.len().next_multiple_of(4).max(4)).unwrap_or(u64::MAX);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        if bytes.len().is_multiple_of(4) {
+            self.queue.write_buffer(&buffer, 0, bytes);
+        } else {
+            let mut padded = bytes.to_vec();
+            padded.resize(bytes.len().next_multiple_of(4), 0);
+            self.queue.write_buffer(&buffer, 0, &padded);
+        }
+        buffer
     }
 
     fn storage(&self, label: &str, bytes: &[u8]) -> wgpu::Buffer {
-        self.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents: bytes,
-                usage: wgpu::BufferUsages::STORAGE
-                    | wgpu::BufferUsages::COPY_SRC
-                    | wgpu::BufferUsages::COPY_DST,
-            })
+        self.filled(
+            label,
+            bytes,
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        )
     }
 
     fn uniform(&self, bytes: &[u8]) -> wgpu::Buffer {
-        self.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("prism-gpu params"),
-                contents: bytes,
-                usage: wgpu::BufferUsages::UNIFORM,
-            })
+        self.filled("prism-gpu params", bytes, wgpu::BufferUsages::UNIFORM)
     }
 
     fn empty(&self, label: &str, width: usize, height: usize) -> Result<Surface, GpuError> {
@@ -355,12 +409,67 @@ impl GpuRenderer {
         Ok(target)
     }
 
+    /// The colour table's GPU copy, uploaded once and kept for the next
+    /// few frames.
+    fn table(&self, colour: &Colour) -> Result<wgpu::Buffer, GpuError> {
+        /// How many tables stay on the GPU (48 MiB each).
+        const KEPT: usize = 4;
+        let bytes = colour.table.bytes();
+        self.fits(u64::try_from(bytes.len()).unwrap_or(u64::MAX))?;
+        let mut tables = self
+            .tables
+            .lock()
+            .map_err(|_| GpuError::Gpu("the colour table cache was poisoned".to_owned()))?;
+        if let Some(index) = tables.iter().position(|(kept, _)| Arc::ptr_eq(kept, bytes)) {
+            let entry = tables.remove(index);
+            let buffer = entry.1.clone();
+            tables.push(entry);
+            return Ok(buffer);
+        }
+        let buffer = self.storage("prism-gpu colour table", bytes);
+        if tables.len() >= KEPT {
+            tables.remove(0);
+        }
+        tables.push((Arc::clone(bytes), buffer.clone()));
+        Ok(buffer)
+    }
+
+    /// Applies `colour` to `picture` in place.
+    fn coloured(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        picture: &Surface,
+        colour: &Colour,
+    ) -> Result<(), GpuError> {
+        let table = self.table(colour)?;
+        let params = self.uniform(&uniform(&[
+            u32_field(picture.width)?,
+            u32_field(picture.height)?,
+            colour.area.x.to_le_bytes(),
+            colour.area.y.to_le_bytes(),
+            colour.area.width.to_le_bytes(),
+            colour.area.height.to_le_bytes(),
+            [0; 4],
+            [0; 4],
+        ]));
+        let size = (
+            usize::try_from(colour.area.width).unwrap_or(usize::MAX),
+            usize::try_from(colour.area.height).unwrap_or(usize::MAX),
+        );
+        self.dispatch(
+            encoder,
+            &self.colour,
+            &[&params, &picture.buffer, &table],
+            size,
+        )
+    }
+
     /// `picture` scaled and turned by `transform`, with where it sits on a
     /// `canvas`-sized frame and its fade table.
     fn prepared(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        picture: &Picture,
+        (picture, colour): (&Picture, Option<&Colour>),
         transform: ClipTransform,
         canvas: (usize, usize),
     ) -> Result<Positioned, GpuError> {
@@ -370,6 +479,9 @@ impl GpuRenderer {
             width: usize::try_from(picture.width).unwrap_or(usize::MAX),
             height: usize::try_from(picture.height).unwrap_or(usize::MAX),
         };
+        if let Some(colour) = colour {
+            self.coloured(encoder, &source, colour)?;
+        }
         let scaled = self.scaled(encoder, transform, source)?;
         let surface = self.rotated(encoder, transform, scaled)?;
         let (left, top) = prism_render::placement_offset(
@@ -444,8 +556,12 @@ impl GpuRenderer {
         canvas: (usize, usize),
     ) -> Result<Positioned, GpuError> {
         let outgoing = self.placed_on_clear(encoder, outgoing, canvas)?;
-        let incoming =
-            self.prepared(encoder, &transition.incoming, transition.transform, canvas)?;
+        let incoming = self.prepared(
+            encoder,
+            (&transition.incoming, transition.colour.as_ref()),
+            transition.transform,
+            canvas,
+        )?;
         let incoming = self.placed_on_clear(encoder, &incoming, canvas)?;
         let (mode, shares, colour) =
             match prism_render::mix_shares(transition.kind, transition.progress) {
@@ -517,7 +633,12 @@ impl GpuRenderer {
         canvas: (&wgpu::Buffer, (usize, usize)),
     ) -> Result<(), GpuError> {
         let (buffer, size) = canvas;
-        let mut positioned = self.prepared(encoder, &layer.picture, layer.transform, size)?;
+        let mut positioned = self.prepared(
+            encoder,
+            (&layer.picture, layer.colour.as_ref()),
+            layer.transform,
+            size,
+        )?;
         if let Some(transition) = &layer.transition {
             positioned = self.transitioned(encoder, &positioned, transition, size)?;
         }
@@ -535,7 +656,10 @@ impl GpuRenderer {
         )
     }
 
-    fn encode_and_read(&self, plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
+    /// Encodes `plan`, submits it and asks for the canvas to be mapped:
+    /// the readback buffer and where the mapping's result arrives.
+    fn encode_and_submit(&self, plan: &FramePlan) -> Result<Submitted, GpuError> {
+        let (sender, mapped) = std::sync::mpsc::channel();
         let to_usize = |value: u32| usize::try_from(value).unwrap_or(usize::MAX);
         let canvas_size = (to_usize(plan.width), to_usize(plan.height));
         let background = black(plan.width, plan.height)?;
@@ -556,13 +680,11 @@ impl GpuRenderer {
         });
         encoder.copy_buffer_to_buffer(&canvas, 0, &readback, 0, size);
         self.queue.submit([encoder.finish()]);
-        let slice = readback.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| GpuError::Gpu(error.to_string()))?;
-        let bytes = slice.get_mapped_range().to_vec();
-        readback.unmap();
-        Ok(bytes)
+        readback
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = sender.send(result);
+            });
+        Ok((readback, mapped))
     }
 }

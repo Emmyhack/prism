@@ -3,8 +3,9 @@
 //! machine with no GPU adapter.
 
 use prism_gpu::{
-    BlendMode, FramePlan, GpuError, GpuRenderer, Layer, Picture, Transition, TransitionDirection,
-    TransitionKind, TransitionSettings, render_cpu,
+    Area, Backend, BlendMode, Colour, ColourTable, FramePlan, FrameRenderer, GpuError, GpuRenderer,
+    Layer, Picture, Transition, TransitionDirection, TransitionKind, TransitionSettings,
+    render_cpu,
 };
 use prism_project::ClipTransform;
 
@@ -251,6 +252,7 @@ fn every_transition_matches_the_cpu() -> TestResult {
                     );
                     outgoing.transition = Some(Box::new(Transition {
                         incoming: picture(140, 100, 6, true),
+                        colour: None,
                         transform: ClipTransform {
                             rotation_degrees: 8.0,
                             opacity: 0.9,
@@ -285,6 +287,105 @@ fn every_transition_matches_the_cpu() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// A table that inverts red, swaps green and blue, and halves blue.
+fn scrambled_table() -> Result<ColourTable, Box<dyn std::error::Error>> {
+    let mut rgb = Vec::with_capacity(ColourTable::BYTES);
+    for blue in 0..=u8::MAX {
+        for green in 0..=u8::MAX {
+            for red in 0..=u8::MAX {
+                rgb.extend_from_slice(&[u8::MAX - red, blue, green / 2]);
+            }
+        }
+    }
+    Ok(ColourTable::from_rgb24(rgb).ok_or("table size")?)
+}
+
+#[test]
+fn colour_tables_apply_within_their_area_on_the_gpu_as_on_the_cpu() -> TestResult {
+    let Some(renderer) = renderer()? else {
+        return Ok(());
+    };
+    let table = scrambled_table()?;
+    let mut graded = layer(
+        picture(150, 100, 11, true),
+        ClipTransform {
+            scale_x: 0.9,
+            scale_y: 0.9,
+            rotation_degrees: 5.0,
+            ..ClipTransform::default()
+        },
+        BlendMode::Normal,
+    );
+    graded.colour = Some(Colour {
+        table: table.clone(),
+        area: Area {
+            x: 10,
+            y: 5,
+            width: 120,
+            height: 300,
+        },
+    });
+    let mut whole = layer(
+        picture(80, 60, 12, false),
+        ClipTransform::default(),
+        BlendMode::Screen,
+    );
+    whole.colour = Some(Colour::whole(table, 80, 60));
+    let plan = FramePlan {
+        width: 160,
+        height: 120,
+        layers: vec![graded, whole],
+    };
+    assert_matches(&renderer, "colour tables", &plan)?;
+    // The table really changed the picture.
+    let mut ungraded = plan.clone();
+    for layer in &mut ungraded.layers {
+        layer.colour = None;
+    }
+    assert_ne!(render_cpu(&plan)?, render_cpu(&ungraded)?);
+    // And the identity table changes nothing.
+    let mut identity = plan.clone();
+    for layer in &mut identity.layers {
+        if let Some(colour) = &mut layer.colour {
+            colour.table = ColourTable::identity();
+        }
+    }
+    assert_eq!(renderer.render(&identity)?, render_cpu(&ungraded)?);
+    Ok(())
+}
+
+#[test]
+fn a_lost_device_hands_frames_to_the_cpu() -> TestResult {
+    let Some(gpu) = renderer()? else {
+        return Ok(());
+    };
+    let device = gpu.device().clone();
+    let mut renderer = FrameRenderer::on(gpu);
+    let plan = FramePlan {
+        width: 64,
+        height: 36,
+        layers: vec![layer(
+            picture(64, 36, 4, true),
+            ClipTransform::default(),
+            BlendMode::Normal,
+        )],
+    };
+    let (frame, backend) = renderer.render(&plan)?;
+    assert_eq!(backend, Backend::Gpu);
+    assert!(renderer.fallback().is_none());
+    device.destroy();
+    let (after, backend) = renderer.render(&plan)?;
+    assert_eq!(backend, Backend::Cpu);
+    assert!(renderer.fallback().is_some());
+    assert_eq!(after, render_cpu(&plan)?);
+    assert!(compare(&frame, &after).0 <= TOLERANCE);
+    // It stays on the CPU.
+    assert_eq!(renderer.render(&plan)?.1, Backend::Cpu);
+    // A CPU-only renderer never touches the GPU.
+    assert_eq!(FrameRenderer::cpu().render(&plan)?.1, Backend::Cpu);
     Ok(())
 }
 
