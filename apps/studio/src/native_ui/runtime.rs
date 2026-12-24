@@ -100,6 +100,9 @@ pub(super) struct NativeExportRuntime {
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
     pub(super) media_conform: RefCell<Option<super::media_conform::ConformJob>>,
     pub(super) sequence_import: RefCell<Option<super::image_sequence_import::SequenceImportJob>>,
+    /// New Multicam Source's dialog, its background sync and the In
+    /// points it lines angles up by.
+    pub(super) multicam: super::multicam_ui::MulticamState,
     pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
     pub(super) stabilise_jobs: RefCell<super::stabilise_ui::StabiliseJobs>,
     /// Source frame sizes for drawing masks on the Program monitor.
@@ -154,6 +157,7 @@ fn remembered_translation() -> bool {
 }
 
 impl NativeExportRuntime {
+    #[allow(clippy::too_many_lines)]
     pub(super) fn new(project: Option<Project>, project_path: Option<PathBuf>) -> Self {
         Self {
             project: RefCell::new(project),
@@ -232,6 +236,7 @@ impl NativeExportRuntime {
             clip_reverse: RefCell::new(None),
             media_conform: RefCell::new(None),
             sequence_import: RefCell::new(None),
+            multicam: super::multicam_ui::MulticamState::default(),
             nest_previews: RefCell::default(),
             stabilise_jobs: RefCell::default(),
             frame_sizes: RefCell::default(),
@@ -499,6 +504,9 @@ impl NativeExportRuntime {
                 }
                 self.source_in.set(RationalTime::ZERO);
                 self.source_out.set(self.source_duration.get());
+                if let Ok(media) = self.selected_media_id(ui) {
+                    self.multicam.in_points.borrow_mut().remove(&media);
+                }
                 self.update_source_labels(ui);
                 ui.set_feedback("Source range reset to the full clip".into());
                 Ok(())
@@ -513,6 +521,9 @@ impl NativeExportRuntime {
                         return Err("In point must be before Out".to_owned());
                     }
                     self.source_in.set(position);
+                    if let Ok(media) = self.selected_media_id(ui) {
+                        self.multicam.in_points.borrow_mut().insert(media, position);
+                    }
                 } else {
                     let end = position
                         .checked_add(self.frame_duration())
@@ -615,6 +626,7 @@ impl NativeExportRuntime {
             images if images.starts_with("media.import_sequence") => {
                 self.sequence_import_command(images, ui)
             }
+            multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
             "caption.toggle_program" => {
                 ui.set_show_program_captions(!ui.show_program_captions());
                 self.seek_time(ui, self.playhead.get());

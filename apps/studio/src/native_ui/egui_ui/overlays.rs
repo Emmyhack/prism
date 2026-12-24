@@ -1,6 +1,6 @@
 //! Windows drawn over the screen: Commands (the action
-//! palette), Clip Speed / Duration, Paste Attributes and Rename or Delete
-//! Sequence. Each dims the screen
+//! palette), Clip Speed / Duration, Paste Attributes, Rename or Delete
+//! Sequence and New Multicam Source (`multicam.rs`). Each dims the screen
 //! behind it; clicking the dimmed area closes it.
 
 use super::widgets::{Action, empty_state, field, text_elided};
@@ -21,7 +21,7 @@ const PALETTE_FOCUSED: &str = "prism-palette-focused";
 
 /// Whether a one-line field was submitted with Return this frame (egui may
 /// keep or drop the field's focus on Return).
-fn submitted(ui: &Ui, response: &egui::Response) -> bool {
+pub(super) fn submitted(ui: &Ui, response: &egui::Response) -> bool {
     (response.has_focus() || response.lost_focus())
         && ui.input(|input| input.key_pressed(egui::Key::Enter))
 }
@@ -60,7 +60,8 @@ impl Studio {
             || self.ui.get_speed_dialog_open()
             || self.ui.get_paste_attributes_open()
             || self.ui.get_workspace_save_open()
-            || !self.ui.get_sequence_dialog().is_empty();
+            || !self.ui.get_sequence_dialog().is_empty()
+            || self.runtime.multicam.draft.borrow().is_some();
         if !open {
             return;
         }
@@ -78,6 +79,8 @@ impl Studio {
                     self.workspace_save_dialog(ui);
                 } else if !self.ui.get_sequence_dialog().is_empty() {
                     self.sequence_dialog(ui);
+                } else if self.runtime.multicam.draft.borrow().is_some() {
+                    self.multicam_dialog(ui);
                 } else {
                     self.paste_attributes_dialog(ui);
                 }
@@ -258,7 +261,7 @@ impl Studio {
 
     /// A dialog box at the top centre, `width` × `height`; `None` if the
     /// backdrop was clicked (the caller cancels).
-    fn dialog_box(ui: &mut Ui, width: f32, height: f32, title: &str) -> Option<Rect> {
+    pub(super) fn dialog_box(ui: &mut Ui, width: f32, height: f32, title: &str) -> Option<Rect> {
         let screen = ui.ctx().content_rect();
         let dialog = Rect::from_min_size(
             pos2(screen.center().x - width / 2.0, 120.0),
@@ -287,7 +290,12 @@ impl Studio {
     }
 
     /// Cancel and OK at the bottom right of `inner`; returns (cancel, ok).
-    fn dialog_buttons(&self, ui: &mut Ui, inner: Rect, ok_enabled: bool) -> (bool, bool) {
+    pub(super) fn dialog_buttons(
+        &self,
+        ui: &mut Ui,
+        inner: Rect,
+        ok_enabled: bool,
+    ) -> (bool, bool) {
         let at = |x: f32| {
             Rect::from_min_size(
                 pos2(inner.right() - x, inner.bottom() - 30.0),

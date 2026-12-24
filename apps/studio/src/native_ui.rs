@@ -1212,6 +1212,7 @@ mod media_insight_ui;
 mod metadata;
 mod mix_playback;
 mod mixer;
+mod multicam_ui;
 mod nest_preview;
 mod nest_ui;
 mod panel_focus;
@@ -1335,6 +1336,8 @@ mod media_conform_tests;
 mod media_insight_tests;
 #[cfg(test)]
 mod mixer_tests;
+#[cfg(test)]
+mod multicam_ui_tests;
 #[cfg(test)]
 mod paste_attributes_tests;
 #[cfg(test)]

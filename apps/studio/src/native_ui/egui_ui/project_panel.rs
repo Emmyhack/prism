@@ -310,6 +310,15 @@ impl Studio {
         let bar = Rect::from_min_size(body.min, vec2(body.width(), 34.0));
         self.media_search_bar(ui, bar);
         let inner = Rect::from_min_max(pos2(body.left(), bar.bottom()), body.max);
+        // Multicam sources sit above the media.
+        let band = self.multicam_rows_height();
+        if band > 0.0 {
+            self.multicam_rows(
+                ui,
+                Rect::from_min_size(inner.min, vec2(inner.width(), band)),
+            );
+        }
+        let inner = Rect::from_min_max(pos2(inner.left(), inner.top() + band), inner.max);
         let (header, list, _, footer) = list_frame(
             ui,
             inner,

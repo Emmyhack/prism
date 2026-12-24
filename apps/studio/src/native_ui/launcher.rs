@@ -420,6 +420,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "multicam.new",
+            "New multicam source…",
+            "Line up 2 to 9 camera files by timecode, In points or sound as one switchable source",
+            "",
+            ui.get_has_project(),
+        ),
+        (
+            "multicam.cancel",
+            "Cancel lining up multicam angles",
+            "Stop lining up a new multicam source's angles",
+            "",
+            true,
+        ),
+        (
             "media.conform_cancel",
             "Cancel conform",
             "Stop the frame rate conform in progress",

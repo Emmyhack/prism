@@ -381,6 +381,30 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "Choose source files",
         ),
     ];
+    // 1 to 9 switch the multicam clip under the playhead to that angle.
+    rows.extend(
+        [
+            ("1", "multicam.angle.1"),
+            ("2", "multicam.angle.2"),
+            ("3", "multicam.angle.3"),
+            ("4", "multicam.angle.4"),
+            ("5", "multicam.angle.5"),
+            ("6", "multicam.angle.6"),
+            ("7", "multicam.angle.7"),
+            ("8", "multicam.angle.8"),
+            ("9", "multicam.angle.9"),
+        ]
+        .map(|(key, command)| {
+            binding(
+                key,
+                false,
+                false,
+                "Switch multicam angle",
+                C(command),
+                "Show this angle in the multicam clip under the playhead, while paused",
+            )
+        }),
+    );
     if premiere {
         rows.extend([
             binding(

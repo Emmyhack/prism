@@ -3866,6 +3866,39 @@ Program monitor's angle grid and live switching.
     that source.
   - Sync needs FFmpeg, so it is not a protocol operation. Scripts give the
     delays.
+- **Studio (part 2).** Settled while building it:
+  - *New Multicam Source.* It is in File, the Project panel's New Item menu
+    and the command palette. It opens a dialog with a name, the project's
+    media files to tick as angles, and the sync method.
+    - The Project panel selects one item at a time, so the selected item
+      starts ticked as angle 1, and angles are numbered in the order they
+      are ticked.
+    - In points come from the Source monitor: Mark In on a media item is
+      remembered for that item during the session, so marking the clap in
+      each angle and choosing *In points* lines them up at once.
+    - Timecode and sound are read in the background; *Cancel lining up
+      multicam angles* in the command palette stops it.
+    - A problem, such as an angle with no In point or no timecode, is shown
+      in the dialog or on the feedback line, and nothing is added.
+  - *In the Project panel.* Multicam sources are listed above the media,
+    with their angle count and sound angle. Each can be dragged onto the
+    timeline like media, or double-clicked to place it at the playhead. Its
+    right-click menu has Insert at Playhead, the sound choice (follows the
+    picture, or kept on one angle) and Remove.
+  - *Placing.* Angle 1's picture and the sound angle's sound are placed,
+    linked, as one multicam clip.
+    - The clip covers only the time when every angle was recording, so it
+      can switch to any angle at any point. Otherwise a camera that started
+      late or stopped early would refuse the switch.
+    - It overwrites what was there, in one undo step.
+  - *Switching.* Clip › Switch Angle lists the angles of the multicam clip
+    under the playhead, with the current one checked. Keys 1 to 9 do the
+    same; Shift+1 to 9 still focus panels.
+    - The clip switched is the selected clip if it is a multicam clip under
+      the playhead; otherwise the multicam clip on the highest video track
+      there.
+    - Switching is refused during playback until part 3 turns it into a cut
+      at the playhead.
 
 ## Interface language (#510, part 1)
 
