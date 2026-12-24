@@ -193,6 +193,7 @@ impl Studio {
             self.move_to_bin_menu(ui, card.index);
             self.media_label_menu(ui, card);
             item(ui, "Generate Proxy", !card.offline, "media.generate_proxy");
+            item(ui, "Conform Frame Rate", !card.offline, "media.conform");
             item(ui, "Analyse Media", !card.offline, "media.analyse");
             item(
                 ui,
