@@ -2,7 +2,37 @@
 
 use super::{NativeExportRuntime, PrismStudio, source_edit_commands, source_length, track_layout};
 use crate::native_ui::active_sequence::ActiveSequence as _;
+use prism_core::TrackId;
+use prism_project::Sequence;
 use prism_timeline::RationalTime;
+
+/// Where a drop lands: the frame at `ratio` of the sequence's length, and
+/// the unlocked track at screen `row` as the destination for its kind.
+pub(super) fn drop_point(
+    sequence: &Sequence,
+    frame: RationalTime,
+    ratio: f32,
+    row: i32,
+) -> Result<(RationalTime, Vec<TrackId>), String> {
+    let sequence_length = sequence.duration().unwrap_or(RationalTime::ZERO);
+    #[allow(clippy::cast_possible_truncation)]
+    let frames = (sequence_length.as_seconds_f64() * f64::from(ratio.max(0.0))
+        / frame.as_seconds_f64())
+    .round() as i64;
+    let start = frame
+        .checked_mul_i64(frames)
+        .map_err(|error| error.to_string())?;
+    let placements = track_layout::placements(&sequence.tracks);
+    let targets = usize::try_from(row)
+        .ok()
+        .and_then(|row| placements.iter().position(|placed| placed.row == row))
+        .and_then(|track| sequence.tracks.get(track))
+        .filter(|track| !track.locked)
+        .map(|track| track.id)
+        .into_iter()
+        .collect();
+    Ok((start, targets))
+}
 
 impl NativeExportRuntime {
     /// Overwrites media `index` onto the timeline where it was dropped:
@@ -18,6 +48,9 @@ impl NativeExportRuntime {
     ) -> Result<(), String> {
         if !ratio.is_finite() {
             return Err("Drop the media on a track".to_owned());
+        }
+        if let Some(source) = super::multicam_ui::dragged_source(index) {
+            return self.drop_multicam(ui, source, ratio, row);
         }
         let frame = self.frame_duration();
         let (commands, start, length) = {
@@ -51,24 +84,8 @@ impl NativeExportRuntime {
                     .unwrap_or_else(|| RationalTime::from_integer(5));
                 (RationalTime::ZERO, duration)
             };
-            let sequence_length = sequence.duration().unwrap_or(RationalTime::ZERO);
-            #[allow(clippy::cast_possible_truncation)]
-            let frames = (sequence_length.as_seconds_f64() * f64::from(ratio.max(0.0))
-                / frame.as_seconds_f64())
-            .round() as i64;
-            let start = frame
-                .checked_mul_i64(frames)
-                .map_err(|error| error.to_string())?;
             // The track under the pointer is the destination for its kind.
-            let placements = track_layout::placements(&sequence.tracks);
-            let targets: Vec<_> = usize::try_from(row)
-                .ok()
-                .and_then(|row| placements.iter().position(|placed| placed.row == row))
-                .and_then(|track| sequence.tracks.get(track))
-                .filter(|track| !track.locked)
-                .map(|track| track.id)
-                .into_iter()
-                .collect();
+            let (start, targets) = drop_point(sequence, frame, ratio, row)?;
             let commands = source_edit_commands(
                 project,
                 asset.id,

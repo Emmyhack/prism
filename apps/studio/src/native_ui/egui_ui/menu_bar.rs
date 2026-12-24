@@ -149,6 +149,7 @@ impl Studio {
                 rates
             }),
             item("Import Timeline…", project, C("project.import_timeline")),
+            item("New Multicam Source…", project, C("multicam.new")),
             item(
                 "Relink Media…",
                 self.ui.get_selected_media_index() >= 0,
@@ -224,6 +225,7 @@ impl Studio {
             item("Add Clip Marker", clip, C("clip.add_marker")),
             item("Reverse", clip, C("clip.reverse")),
             item("Open Nested Sequence", clip, C("clip.open_nest")),
+            Entry::Submenu("Switch Angle", self.switch_angle_entries()),
             Entry::Submenu(
                 "Frame Hold",
                 vec![
@@ -255,6 +257,27 @@ impl Studio {
                 ],
             ),
         ]
+    }
+
+    /// Clip › Switch Angle: one checked entry per angle of the multicam
+    /// clip under the playhead, keyed 1 to 9.
+    fn switch_angle_entries(&self) -> Vec<Entry> {
+        use crate::native_ui::multicam_ui::{ANGLE_COMMANDS, ANGLE_KEYS};
+        let Some((names, current)) = self.runtime.switch_angle_menu(&self.ui) else {
+            return vec![item("No multicam clip under the playhead", false, C(""))];
+        };
+        names
+            .iter()
+            .zip(ANGLE_COMMANDS.iter().zip(ANGLE_KEYS))
+            .enumerate()
+            .map(|(index, (name, (command, key)))| Entry::Item {
+                label: format!("Angle {} · {name}", index + 1),
+                shortcut: key,
+                enabled: true,
+                checked: Some(index == current),
+                act: C(command),
+            })
+            .collect()
     }
 
     /// Open Sequence's checked list and Insert Sequence's list, one entry

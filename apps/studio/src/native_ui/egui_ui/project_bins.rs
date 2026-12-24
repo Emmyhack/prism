@@ -126,6 +126,13 @@ impl Studio {
                     ui.close();
                 }
             }
+            if ui
+                .add_enabled(project_id.is_some(), egui::Button::new("Multicam Source…"))
+                .clicked()
+            {
+                self.ui.invoke_command_invoked("multicam.new".into());
+                ui.close();
+            }
         });
     }
 
