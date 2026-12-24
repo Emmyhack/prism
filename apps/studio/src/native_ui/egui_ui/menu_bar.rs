@@ -552,6 +552,12 @@ impl Studio {
                 Act::ScopeOverlay,
             ),
             check(
+                "Multicam Angles in Program",
+                self.runtime.multicam.grid.shown.get(),
+                true,
+                C("multicam.toggle_grid"),
+            ),
+            check(
                 "Use Proxies",
                 self.ui.get_proxy_active(),
                 self.ui.get_proxy_status().as_str() == "AVAILABLE",

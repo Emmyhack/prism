@@ -1212,6 +1212,7 @@ mod media_insight_ui;
 mod metadata;
 mod mix_playback;
 mod mixer;
+mod multicam_grid;
 mod multicam_ui;
 mod nest_preview;
 mod nest_ui;

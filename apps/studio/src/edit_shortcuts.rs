@@ -401,7 +401,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 "Switch multicam angle",
                 C(command),
-                "Show this angle in the multicam clip under the playhead, while paused",
+                "Show this angle in the multicam clip under the playhead; during playback, cut to it",
             )
         }),
     );

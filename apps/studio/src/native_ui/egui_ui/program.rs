@@ -20,7 +20,10 @@ impl Studio {
             pos2(body.left(), bar.top() - 24.0),
             vec2(body.width(), 24.0),
         );
-        let well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
+        let mut well = Rect::from_min_max(body.min, pos2(body.right(), times.top()));
+        if !self.trim_active() {
+            well = self.program_angle_grid(ui, well);
+        }
         if self.trim_active() {
             self.program_trim(ui, well);
         } else {

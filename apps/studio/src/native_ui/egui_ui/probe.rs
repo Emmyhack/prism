@@ -10,6 +10,8 @@ use egui::Rect;
 pub(in crate::native_ui) struct LayoutProbe {
     /// The Program monitor group.
     pub(in crate::native_ui) program: Option<Rect>,
+    /// The multicam angle grid's tiles, angle 1 first.
+    pub(in crate::native_ui) angle_tiles: Vec<Rect>,
     /// The maximized panel group's area, when one fills the workspace.
     #[cfg(test)]
     pub(in crate::native_ui) maximized: Option<Rect>,
