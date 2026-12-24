@@ -139,6 +139,16 @@ impl Studio {
                 self.ui.get_selected_media_index() >= 0,
                 C("media.relink_source"),
             ),
+            item(
+                "Conform Frame Rate",
+                self.ui.get_selected_media_index() >= 0,
+                C("media.conform"),
+            ),
+            item(
+                "Conform to Sequence Rate",
+                self.ui.get_selected_media_index() >= 0,
+                C("media.conform_sequence"),
+            ),
             S,
             item("Export Media…", project, Act::Workspace("EXPORT")),
             item(

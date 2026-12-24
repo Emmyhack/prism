@@ -180,7 +180,7 @@ fn seconds(time: RationalTime) -> String {
 }
 
 /// Runs one `FFmpeg` step, killing it if `cancelled` is set.
-fn run(command: &mut Command, cancelled: &AtomicBool) -> Result<(), MediaError> {
+pub(super) fn run(command: &mut Command, cancelled: &AtomicBool) -> Result<(), MediaError> {
     let mut child = command
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

@@ -1206,6 +1206,7 @@ mod marker_navigation;
 mod mask_keyframes;
 mod mask_tracking;
 mod media_browser;
+mod media_conform;
 mod media_insight_ui;
 mod metadata;
 mod mix_playback;
@@ -1325,6 +1326,8 @@ mod link_edit_tests;
 mod loudness_ui_tests;
 #[cfg(test)]
 mod marquee_tests;
+#[cfg(test)]
+mod media_conform_tests;
 #[cfg(test)]
 mod media_insight_tests;
 #[cfg(test)]

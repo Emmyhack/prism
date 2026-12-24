@@ -52,7 +52,20 @@ fn video_rows(rows: &mut Vec<MetadataRow>, codec: String, video: &prism_media::V
     if let (Some(width), Some(height)) = (video.width, video.height) {
         rows.push(row("Frame size", format!("{width} × {height}")));
     }
-    if let Some(rate) = video.nominal_frame_rate.or(video.average_frame_rate) {
+    if video.frame_rate_evidence == prism_media::FrameRateEvidence::VariableLikely {
+        // Uneven frame spacing: say so, with the average, and how to fix it
+        // (`docs/QUESTIONS.md`, "Variable frame rate").
+        if let Some(rate) = video.average_frame_rate {
+            rows.push(row(
+                "Frame rate",
+                format!("Variable, {} on average", frames_per_second(rate)),
+            ));
+        }
+        rows.push(row(
+            "Conform",
+            "File › Conform Frame Rate makes it constant",
+        ));
+    } else if let Some(rate) = video.nominal_frame_rate.or(video.average_frame_rate) {
         rows.push(row("Frame rate", frames_per_second(rate)));
     }
     if let Some(format) = &video.pixel_format {
@@ -322,6 +335,46 @@ mod tests {
         AudioMetadata, FrameRateEvidence, MediaMetadata, StreamKind, StreamMetadata, VideoMetadata,
     };
     use prism_timeline::RationalTime;
+
+    #[test]
+    fn a_variable_frame_rate_is_named_with_its_average() -> Result<(), Box<dyn std::error::Error>> {
+        let metadata = MediaMetadata {
+            format_names: vec!["mov".to_owned()],
+            duration: Some(RationalTime::from_integer(2)),
+            streams: vec![StreamMetadata {
+                index: 0,
+                codec: Some("h264".to_owned()),
+                time_base: None,
+                kind: StreamKind::Video(VideoMetadata {
+                    width: Some(1920),
+                    height: Some(1080),
+                    pixel_format: None,
+                    nominal_frame_rate: Some(RationalTime::from_integer(30)),
+                    average_frame_rate: Some(RationalTime::new(2_980, 100)?),
+                    frame_rate_evidence: FrameRateEvidence::VariableLikely,
+                    color_primaries: None,
+                    color_transfer: None,
+                    color_space: None,
+                    rotation_degrees: None,
+                    timecode: None,
+                }),
+            }],
+            camera: prism_media::CameraMetadata::default(),
+            tags: std::collections::BTreeMap::default(),
+        };
+        let rows = metadata_rows("/footage/phone.mp4", None, Some(&Ok(metadata)));
+        let find = |label: &str| {
+            rows.iter()
+                .find(|row| row.label.as_str() == label)
+                .map(|row| row.value.to_string())
+        };
+        assert_eq!(
+            find("Frame rate").as_deref(),
+            Some("Variable, 29.8 fps on average")
+        );
+        assert!(find("Conform").is_some_and(|text| text.contains("Conform Frame Rate")));
+        Ok(())
+    }
 
     #[test]
     fn rows_describe_the_file_and_each_stream() -> Result<(), Box<dyn std::error::Error>> {
