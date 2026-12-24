@@ -1,0 +1,17 @@
+[package]
+name = "prism-gpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "GPU rendering of Prism frame plans with wgpu, matched against the CPU path"
+
+[dependencies]
+prism-compositor = { path = "../prism-compositor" }
+prism-project = { path = "../prism-project" }
+prism-render = { path = "../prism-render" }
+thiserror.workspace = true
+wgpu = { version = "29.0.4", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[lints]
+workspace = true

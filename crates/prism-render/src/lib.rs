@@ -5,7 +5,10 @@
 
 mod clip_motion;
 mod clip_transform;
-pub use clip_motion::composite_clip_layer;
+pub use clip_motion::{
+    RotationSteps, composite_clip_layer, cubic_taps, faded_alpha, place_clip_layer,
+    placement_offset, rotation_steps, scaled_size_of,
+};
 mod effect_scope;
 mod effects;
 mod mask_refine;

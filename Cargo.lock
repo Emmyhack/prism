@@ -3012,6 +3012,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "prism-gpu"
+version = "0.1.0"
+dependencies = [
+ "prism-compositor",
+ "prism-project",
+ "prism-render",
+ "thiserror 2.0.21",
+ "wgpu",
+]
+
+[[package]]
 name = "prism-icns-packager"
 version = "0.1.0"
 

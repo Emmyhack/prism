@@ -56,6 +56,155 @@ pub fn composite_clip_layer(
     frame
 }
 
+/// Lays `layer` (RGBA, `layer_size`) on a transparent `canvas`-sized frame,
+/// scaled, rotated, faded and positioned by `transform`, as a stacked
+/// Program layer is made (`FFmpeg`'s `overlay` onto `color=black@0`, which
+/// keeps each covered pixel's colour and its faded alpha). Crop and anchor
+/// were applied when the layer was made. Returns the RGBA frame, or a
+/// transparent one when the layer is empty or the wrong size.
+#[must_use]
+pub fn place_clip_layer(
+    layer: &[u8],
+    layer_size: (usize, usize),
+    transform: ClipTransform,
+    canvas: (usize, usize),
+) -> Vec<u8> {
+    let (width, height) = canvas;
+    let mut frame = vec![0; width * height * 4];
+    let (layer_width, layer_height) = layer_size;
+    if layer_width == 0 || layer_height == 0 || layer.len() != layer_width * layer_height * 4 {
+        return frame;
+    }
+    let picture = Picture {
+        width: layer_width,
+        height: layer_height,
+        rgba: layer.to_vec(),
+    };
+    let scaled = scale(picture, transform.scale_x, transform.scale_y);
+    let mut rotated = rotate(&scaled, f64::from(transform.rotation_degrees).to_radians());
+    fade(&mut rotated, transform.opacity);
+    let (left, top) = placement_offset(
+        canvas,
+        (rotated.width, rotated.height),
+        (transform.position_x, transform.position_y),
+    );
+    for (ly, row) in rotated.rgba.chunks_exact(rotated.width * 4).enumerate() {
+        let Some(y) = canvas_index(top, ly, height) else {
+            continue;
+        };
+        for (lx, pixel) in row.chunks_exact(4).enumerate() {
+            let Some(x) = canvas_index(left, lx, width) else {
+                continue;
+            };
+            if pixel[3] != 0 {
+                let target = (y * width + x) * 4;
+                frame[target..target + 4].copy_from_slice(pixel);
+            }
+        }
+    }
+    frame
+}
+
+/// Where `overlay=x=(W-w)/2+px:y=(H-h)/2+py` puts a `layer`-sized picture
+/// on `canvas`: the left and top offsets, each truncated.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+pub fn placement_offset(
+    canvas: (usize, usize),
+    layer: (usize, usize),
+    position: (f32, f32),
+) -> (i64, i64) {
+    let offset = |canvas: usize, size: usize, shift: f32| {
+        ((canvas as f64 - size as f64) / 2.0 + f64::from(shift)) as i64
+    };
+    (
+        offset(canvas.0, layer.0, position.0),
+        offset(canvas.1, layer.1, position.1),
+    )
+}
+
+/// The alpha `colorchannelmixer=aa=opacity` leaves of `alpha`.
+#[must_use]
+pub fn faded_alpha(alpha: u8, opacity: f32) -> u8 {
+    if (opacity - 1.0).abs() < f32::EPSILON {
+        alpha
+    } else {
+        to_byte(f64::from(alpha) * f64::from(opacity))
+    }
+}
+
+/// The canvas index of layer index `index` placed at `offset`, if it is on
+/// a canvas `size` long.
+fn canvas_index(offset: i64, index: usize, size: usize) -> Option<usize> {
+    let at = offset.checked_add(i64::try_from(index).ok()?)?;
+    usize::try_from(at).ok().filter(|at| *at < size)
+}
+
+/// The size `scale=iw*factor` gives a side `size` long.
+#[must_use]
+pub fn scaled_size_of(size: usize, factor: f32) -> usize {
+    scaled_size(size, factor)
+}
+
+/// For each output sample, the first input sample and the normalised
+/// bicubic weights the CPU scale uses, from `input` to `output` samples.
+#[must_use]
+pub fn cubic_taps(input: usize, output: usize) -> Vec<(usize, Vec<f32>)> {
+    taps(input, output)
+}
+
+/// The 16.16 fixed-point stepping `rotate` uses for one picture: output
+/// size, per-step increments and the coordinates of output (0, 0).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RotationSteps {
+    /// Output width.
+    pub width: i64,
+    /// Output height.
+    pub height: i64,
+    /// `cos(angle)` in 16.16.
+    pub cos: i64,
+    /// `sin(angle)` in 16.16.
+    pub sin: i64,
+    /// Input x of output (0, 0), in 16.16.
+    pub origin_x: i64,
+    /// Input y of output (0, 0), in 16.16.
+    pub origin_y: i64,
+}
+
+/// [`RotationSteps`] for a `width` × `height` picture turned `angle`
+/// radians clockwise; `None` for no turn.
+#[must_use]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::similar_names
+)]
+pub fn rotation_steps(width: usize, height: usize, angle: f64) -> Option<RotationSteps> {
+    if angle == 0.0 {
+        return None;
+    }
+    let (in_width, in_height) = (i64::try_from(width).ok()?, i64::try_from(height).ok()?);
+    let (sin, cos) = angle.sin_cos();
+    let rotated_width = sin.abs() * in_height as f64 + cos.abs() * in_width as f64;
+    let rotated_height = sin.abs() * in_width as f64 + cos.abs() * in_height as f64;
+    let out_width = ((rotated_width + 0.5) as i64).max(1);
+    let out_height = ((rotated_height + 0.5) as i64).max(1);
+    let c = (cos * FIXP as f64) as i64;
+    let s = (sin * FIXP as f64) as i64;
+    let xi = -(out_width - 1) * c / 2;
+    let yi = (out_width - 1) * s / 2;
+    let xprime0 = -(out_height - 1) * s / 2;
+    let yprime0 = -(out_height - 1) * c / 2;
+    Some(RotationSteps {
+        width: out_width,
+        height: out_height,
+        cos: c,
+        sin: s,
+        origin_x: xprime0 + xi + FIXP * (in_width - 1) / 2,
+        origin_y: yprime0 + yi + FIXP * (in_height - 1) / 2,
+    })
+}
+
 /// `scale=iw*sx:ih*sy`: the expression is truncated, and a zero result keeps
 /// the input size.
 #[allow(
@@ -213,32 +362,22 @@ const FIXP: i64 = 1 << 16;
     clippy::many_single_char_names
 )]
 fn rotate(picture: &Picture, angle: f64) -> Picture {
-    if angle == 0.0 {
+    let Some(steps) = rotation_steps(picture.width, picture.height, angle) else {
         return Picture {
             width: picture.width,
             height: picture.height,
             rgba: picture.rgba.clone(),
         };
-    }
+    };
     let (in_width, in_height) = (picture.width as i64, picture.height as i64);
-    let (sin, cos) = angle.sin_cos();
-    let rotated_width = sin.abs() * in_height as f64 + cos.abs() * in_width as f64;
-    let rotated_height = sin.abs() * in_width as f64 + cos.abs() * in_height as f64;
-    let out_width = ((rotated_width + 0.5) as i64).max(1);
-    let out_height = ((rotated_height + 0.5) as i64).max(1);
-    let c = (cos * FIXP as f64) as i64;
-    let s = (sin * FIXP as f64) as i64;
-    let xi = -(out_width - 1) * c / 2;
-    let yi = (out_width - 1) * s / 2;
-    let xprime0 = -(out_height - 1) * s / 2;
-    let yprime0 = -(out_height - 1) * c / 2;
+    let (out_width, out_height, c, s) = (steps.width, steps.height, steps.cos, steps.sin);
     let mut rgba = vec![0; (out_width * out_height * 4) as usize];
     let (max_x, max_y) = (in_width - 1, in_height - 1);
     let source = &picture.rgba;
     parallel_rows(&mut rgba, (out_width * 4) as usize, |row, out| {
         let j = row as i64;
-        let mut x = xprime0 + j * s + xi + FIXP * (in_width - 1) / 2;
-        let mut y = yprime0 + j * c + yi + FIXP * (in_height - 1) / 2;
+        let mut x = steps.origin_x + j * s;
+        let mut y = steps.origin_y + j * c;
         for i in 0..out_width {
             let (x1, y1) = (x >> 16, y >> 16);
             if x1 >= -1 && x1 <= in_width && y1 >= -1 && y1 <= in_height {
@@ -280,9 +419,8 @@ fn fade(picture: &mut Picture, opacity: f32) {
     if (opacity - 1.0).abs() < f32::EPSILON {
         return;
     }
-    let opacity = f64::from(opacity);
     for alpha in picture.rgba.iter_mut().skip(3).step_by(4) {
-        *alpha = to_byte(f64::from(*alpha) * opacity);
+        *alpha = faded_alpha(*alpha, opacity);
     }
 }
 

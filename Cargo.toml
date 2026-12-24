@@ -18,6 +18,7 @@ members = [
     "crates/prism-cache",
     "crates/prism-color",
     "crates/prism-compositor",
+    "crates/prism-gpu",
     "crates/prism-plugin",
     "crates/prism-recipe",
     "crates/prism-render",
