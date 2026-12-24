@@ -838,6 +838,8 @@ pub(super) fn exercise(
     super::frame_hold_tests::exercise(ui, runtime)?;
     super::blend_ui_tests::exercise(ui, runtime)?;
     super::clip_reverse_tests::exercise(ui, runtime)?;
+    super::media_conform_tests::exercise(ui, runtime)?;
+    super::image_sequence_import_tests::exercise(ui, runtime)?;
     super::captions_ui_tests::exercise(ui, runtime, window)?;
     super::transcription_ui_tests::exercise(ui, runtime)?;
     super::media_insight_tests::exercise(ui, runtime, window)?;

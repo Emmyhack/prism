@@ -1001,6 +1001,8 @@ impl NativeExportRuntime {
         self.poll_shuttle(ui);
         self.poll_frame_export(ui);
         self.poll_clip_reverse(ui);
+        self.poll_media_conform(ui);
+        self.poll_sequence_import(ui);
         self.poll_nest_preview(ui);
         self.poll_stabilise(ui);
         self.poll_transcription(ui);

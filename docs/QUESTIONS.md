@@ -3744,6 +3744,68 @@ EDL and the way in (part 3), settled while building it:
   `import-timeline --project --input` do the same, printing each report
   line. `docs/CLI.md` has examples.
 
+## Variable frame rate (#507, part 1)
+
+Phone and screen recordings often space their frames unevenly. Prism's
+timing is exact rational time, so a clip of such media still trims at the
+right moment, but its frames don't land one per sequence frame, and cuts
+and sync drift by up to a frame. Settled while building it:
+
+- **Detection.** Inspection compares the stream's nominal rate with its
+  average rate. When they differ, the Metadata panel shows the frame rate as
+  "Variable, N fps on average" and points to File › Conform Frame Rate.
+  Packet timing (`inspect_video_packet_timing`) confirms it in the tests;
+  it isn't run on every import because it reads the whole file.
+- **Conform rate.** The stream's nominal rate when that is a standard rate
+  (23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60 or 120): phones record at
+  one and drift below it on average. Otherwise, the standard rate nearest the
+  average, by ratio. Conform to Sequence Rate uses the active sequence's rate
+  instead, for any video.
+- **The copy.** One frame on every tick of the rate, each the source frame
+  nearest that moment (`fps=…:round=near`), so frames keep their times and
+  clip ranges stay valid. Picture is ProRes 422 HQ (10-bit 4:2:2, from
+  FFmpeg's LGPL `prores_ks`); sound is copied to 24-bit PCM, unchanged. It
+  is written beside its destination first and never replaces a file.
+- **Where it goes.** The project cache, as
+  `conformed/<media ID>-<count>_<scale>.mov`, as reversed renders are. The
+  media item is relinked to the copy in one undo step, so every clip of it
+  uses the copy in preview, playback and export, and Undo goes back to the
+  original. A copy already made for that media and rate is reused, and a
+  conformed copy isn't conformed again.
+- **Running it.** In the background, one at a time; Cancel Conform in the
+  command palette stops it and leaves no partial file. The project must be
+  saved first, because the cache sits beside the project file.
+
+## Image sequences (#507, part 2)
+
+Renders and animation often arrive as numbered pictures. Settled while
+building it:
+
+- **Finding the run.** Pick any one frame. Its name must end in a number
+  before the extension (`shot_0042.png`, `render.042.exr`). The run is
+  every picture in that folder with the same name before and after the
+  number and the same number of digits, from the picked one back and on
+  while no number is missing, so a gap ends the run. A run needs at least
+  two pictures. PNG, JPEG, TIFF and EXR are accepted.
+- **Frame rate.** File › Import Image Sequence › At Sequence Rate uses the
+  active sequence's rate; the same submenu offers 23.976, 24, 25, 29.97,
+  30, 50, 59.94 and 60 fps. Each picture is one frame.
+- **One movie.** The run is rendered once into ProRes 4444 (10-bit 4:4:4
+  with alpha, FFmpeg's LGPL `prores_ks`), so transparency is kept, and the
+  project uses that file. Preview, playback, export, proxies and every
+  other media feature then treat the sequence as ordinary video, with no
+  per-feature support needed. EXR pictures are converted to ProRes's video
+  range, so values above white are clipped.
+- **Where it goes.** The project cache, as
+  `sequences/<prefix>[first-last] <rate>fps.mov` (for example
+  `render.[001-120] 24fps.mov`), which is also its name in the Project
+  panel. It is added as one media item in one undo step. A run already
+  rendered at that rate is reused, and adding it twice at the same rate is
+  refused.
+- **Running it.** In the background, one at a time; Cancel Image Sequence
+  Import in the command palette stops it and leaves no partial file. The
+  project must be saved first, because the cache sits beside it.
+
 ## Multicam (#508)
 
 Approved as proposed. Built in three parts: (1) engine, storage, sync and

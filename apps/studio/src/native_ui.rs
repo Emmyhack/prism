@@ -1198,6 +1198,7 @@ mod egui_ui;
 mod frame_export;
 mod frame_hold;
 mod graphic_templates;
+mod image_sequence_import;
 mod launcher;
 mod link_edits;
 mod lut_ui;
@@ -1206,6 +1207,7 @@ mod marker_navigation;
 mod mask_keyframes;
 mod mask_tracking;
 mod media_browser;
+mod media_conform;
 mod media_insight_ui;
 mod metadata;
 mod mix_playback;
@@ -1312,6 +1314,8 @@ mod familiarity_tests;
 #[cfg(test)]
 mod frame_hold_tests;
 #[cfg(test)]
+mod image_sequence_import_tests;
+#[cfg(test)]
 mod journey_more_tests;
 #[cfg(test)]
 mod journey_social_tests;
@@ -1325,6 +1329,8 @@ mod link_edit_tests;
 mod loudness_ui_tests;
 #[cfg(test)]
 mod marquee_tests;
+#[cfg(test)]
+mod media_conform_tests;
 #[cfg(test)]
 mod media_insight_tests;
 #[cfg(test)]

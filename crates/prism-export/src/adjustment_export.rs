@@ -68,6 +68,12 @@ pub(super) fn adjustment_windows(
 
 /// Appends `windows` (track `track_index`'s adjustment clips) to `filter`,
 /// starting from the composite `composed`; the label of the result.
+///
+/// Each clip takes one copy of the picture over its span and lays it back
+/// once. A keyframed clip's copy is cut by frame number into its one-frame
+/// windows, each with its own values, and merged again: chaining a copy and
+/// an overlay per frame instead makes `FFmpeg` schedule far too much work
+/// (issue #522).
 pub(super) fn write_adjustments(
     filter: &mut String,
     composed: String,
@@ -76,34 +82,90 @@ pub(super) fn write_adjustments(
     luts: &BTreeMap<prism_core::LutId, String>,
 ) -> Result<String, ExportError> {
     let mut current = composed;
-    for (index, window) in windows.iter().enumerate() {
-        let enabled: Vec<VideoEffect> = window
-            .effects
+    let clips = windows.chunk_by(|left, right| left.clip_id == right.clip_id);
+    for (index, clip) in clips.enumerate() {
+        let label = format!("aj{track_index}_{index}");
+        let looks: Vec<Option<String>> = clip
             .iter()
-            .filter(|effect| effect.enabled)
-            .copied()
+            .enumerate()
+            .map(|(window_index, window)| look(window, luts, &format!("{label}_{window_index}")))
             .collect();
-        if enabled.is_empty() || window.opacity <= 0.0 {
+        if looks.iter().all(Option::is_none) {
             continue;
         }
-        let label = format!("aj{track_index}_{index}");
-        let effects = ffmpeg_effect_filters(&enabled, 1.0, luts, &label);
-        let fade = if window.opacity < 1.0 {
-            format!(",colorchannelmixer=aa={:.6}", window.opacity)
-        } else {
-            String::new()
-        };
-        let start = format_timestamp(window.timeline_start)?;
+        let first = &clip[0];
+        let last = &clip[clip.len() - 1];
+        let start = format_timestamp(first.timeline_start)?;
+        let duration = format_timestamp(
+            last.timeline_start
+                .checked_add(last.duration)?
+                .checked_sub(first.timeline_start)?,
+        )?;
         let _ = write!(
             filter,
             "[{current}]split=2[{label}a][{label}b];\
-             [{label}b]trim=start={start}:duration={},setpts=PTS-STARTPTS,format=rgba{effects},format=rgba{fade},setpts=PTS+{start}/TB[{label}f];\
-             [{label}a][{label}f]overlay=eof_action=pass:format=auto[{label}];",
-            format_timestamp(window.duration)?
+             [{label}b]trim=start={start}:duration={duration},setpts=PTS-STARTPTS"
+        );
+        if let [only] = looks.as_slice() {
+            let only = only.as_deref().unwrap_or_default();
+            let _ = write!(filter, "{only}[{label}c];");
+        } else {
+            let _ = write!(filter, ",split={}", looks.len());
+            for piece in 0..looks.len() {
+                let _ = write!(filter, "[{label}_{piece}i]");
+            }
+            filter.push(';');
+            for (piece, look) in looks.iter().enumerate() {
+                // A window that draws nothing keeps its frame, cleared.
+                let look = look
+                    .as_deref()
+                    .unwrap_or(",format=rgba,colorchannelmixer=aa=0");
+                let _ = write!(
+                    filter,
+                    "[{label}_{piece}i]trim=start_frame={piece}:end_frame={}{look}[{label}_{piece}];",
+                    piece + 1
+                );
+            }
+            for piece in 0..looks.len() {
+                let _ = write!(filter, "[{label}_{piece}]");
+            }
+            // Each piece keeps its own time, so merging them in time order
+            // puts every frame back where it was.
+            let _ = write!(filter, "interleave=n={}[{label}c];", looks.len());
+        }
+        let _ = write!(
+            filter,
+            "[{label}c]setpts=PTS-STARTPTS+{start}/TB[{label}f];\
+             [{label}a][{label}f]overlay=eof_action=pass:format=auto[{label}];"
         );
         current = label;
     }
     Ok(current)
+}
+
+/// The filters `window` applies to its copy of the picture, or `None` when
+/// it changes nothing (no enabled effect, or fully transparent).
+fn look(
+    window: &AdjustmentWindow,
+    luts: &BTreeMap<prism_core::LutId, String>,
+    label: &str,
+) -> Option<String> {
+    let enabled: Vec<VideoEffect> = window
+        .effects
+        .iter()
+        .filter(|effect| effect.enabled)
+        .copied()
+        .collect();
+    if enabled.is_empty() || window.opacity <= 0.0 {
+        return None;
+    }
+    let effects = ffmpeg_effect_filters(&enabled, 1.0, luts, label);
+    let fade = if window.opacity < 1.0 {
+        format!(",colorchannelmixer=aa={:.6}", window.opacity)
+    } else {
+        String::new()
+    };
+    Some(format!(",format=rgba{effects},format=rgba{fade}"))
 }
 
 #[cfg(test)]
@@ -202,8 +264,17 @@ mod tests {
             &frames,
             &std::collections::BTreeMap::default(),
         )?;
-        assert_eq!(label, format!("aj0_{}", frames.len() - 1));
-        assert!(!filter.contains("aj0_0f"), "a clear frame draws nothing");
+        assert_eq!(label, "aj0_0");
+        assert_eq!(
+            filter.matches("overlay=").count(),
+            1,
+            "one overlay per clip"
+        );
+        assert!(filter.contains(&format!("split={}", frames.len())));
+        assert!(
+            filter.contains("[aj0_0_0i]trim=start_frame=0:end_frame=1,format=rgba,colorchannelmixer=aa=0[aj0_0_0]"),
+            "a clear frame draws nothing"
+        );
         Ok(())
     }
 }

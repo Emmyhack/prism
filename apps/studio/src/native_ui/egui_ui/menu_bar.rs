@@ -133,11 +133,33 @@ impl Studio {
             ),
             S,
             keyed("Import…", "Ctrl/⌘ I", true, C("project.import_media")),
+            Entry::Submenu("Import Image Sequence", {
+                let mut rates = vec![
+                    item("At Sequence Rate…", project, C("media.import_sequence")),
+                    S,
+                ];
+                rates.extend(
+                    crate::native_ui::image_sequence_import::SEQUENCE_RATES
+                        .iter()
+                        .map(|(label, command)| item(format!("{label}…"), project, C(command))),
+                );
+                rates
+            }),
             item("Import Timeline…", project, C("project.import_timeline")),
             item(
                 "Relink Media…",
                 self.ui.get_selected_media_index() >= 0,
                 C("media.relink_source"),
+            ),
+            item(
+                "Conform Frame Rate",
+                self.ui.get_selected_media_index() >= 0,
+                C("media.conform"),
+            ),
+            item(
+                "Conform to Sequence Rate",
+                self.ui.get_selected_media_index() >= 0,
+                C("media.conform_sequence"),
             ),
             S,
             item("Export Media…", project, Act::Workspace("EXPORT")),
