@@ -111,14 +111,18 @@ fn program_preview_target_evaluates_protocol_keyframes() -> Result<(), Box<dyn s
     Ok(())
 }
 
-#[test]
-#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
-fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn std::error::Error>>
-{
-    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
-    let ffprobe =
-        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
-    let project = build_through_protocol(&fixture())?;
+/// The Task 6 timeline at frame 7, exported and decoded, and drawn by
+/// the Program preview.
+fn export_and_preview(
+    project: &Project,
+    (ffmpeg, ffprobe): (&std::path::Path, &std::path::Path),
+) -> Result<
+    (
+        prism_media::DecodedVideoFrame,
+        prism_media::DecodedVideoFrame,
+    ),
+    Box<dyn std::error::Error>,
+> {
     let sequence = project
         .sequences
         .values()
@@ -130,8 +134,8 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
     ));
     std::fs::create_dir(&directory)?;
     let output = directory.join("visual-pipeline.mp4");
-    prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
-        &project,
+    prism_export::BasicMp4Exporter::new(ffmpeg, ffprobe).export_sequence(
+        project,
         sequence.id,
         &prism_export::SequenceMp4ExportRequest {
             width: CANVAS_WIDTH,
@@ -144,7 +148,7 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
     )?;
     // Frame 7 at 30 fps: the title is visible and opacity is mid-ramp.
     let playhead = RationalTime::new(7, 30)?;
-    let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg).decode_video_frame_rgba(
+    let exported = prism_media::FfmpegReferenceDecoder::new(ffmpeg).decode_video_frame_rgba(
         &output,
         0,
         playhead,
@@ -153,7 +157,7 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
     )?;
 
     let target = program_preview_target(
-        &project,
+        project,
         sequence,
         playhead,
         super::playback_resolution::PlaybackResolution::Full,
@@ -183,6 +187,18 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
     std::fs::remove_file(&output)?;
     std::fs::remove_dir(&directory)?;
 
+    Ok((exported, previewed))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, and the generated media fixture"]
+fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn std::error::Error>>
+{
+    let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
+    let ffprobe =
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
+    let project = build_through_protocol(&fixture())?;
+    let (exported, previewed) = export_and_preview(&project, (&ffmpeg, &ffprobe))?;
     assert_eq!(
         (previewed.width, previewed.height),
         (exported.width, exported.height)
@@ -205,13 +221,15 @@ fn protocol_built_visual_timeline_preview_matches_export() -> Result<(), Box<dyn
         absolute_error <= u64::try_from(exported.rgba.len())?.saturating_mul(7),
         "preview/export mean absolute pixel error exceeded 7: {mean_error:.4}"
     );
-    assert_eq!(
-        exported.sha256(),
-        "f923f7a713af69cdafd942ed50cfd9e91a067a1c71bc9cf809a02280e9b6bf14"
-    );
+    // Exact bytes depend on the FFmpeg build, so instead of pinned
+    // hashes, a second export and preview of the same project must repeat
+    // them (#544).
+    let (again_exported, again_previewed) = export_and_preview(&project, (&ffmpeg, &ffprobe))?;
+    assert_eq!(exported.sha256(), again_exported.sha256(), "export repeats");
     assert_eq!(
         previewed.sha256(),
-        "8be6a610b871e7d780d11ce6e3ff56dd59f217771ad41f84d717d58d68ba2c95"
+        again_previewed.sha256(),
+        "preview repeats"
     );
     Ok(())
 }
