@@ -4041,7 +4041,7 @@ kept identical to what the CPU and export draw?
   YUV source differs by up to 193/255 (exposure), 92 (blur), 29 (vignette),
   22 (Black & White), 21 (sharpen) and 5 (contrast and saturation). Matching
   them would mean re-implementing `FFmpeg`'s YUV arithmetic inside Prism.
-  Those filters are LGPL code (and `eq` is GPL-only), while Prism is
+  Those filters are LGPL code, while Prism is
   Apache-2.0 and calls `FFmpeg` only as a separate program. So `FFmpeg`
   applies them before upload, and only the colour-only effects after the
   last of them reach the GPU.
@@ -4136,3 +4136,47 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## LGPL filters (#539)
+
+**Question.** ADR-012 says Prism uses none of `FFmpeg`'s GPL-only filters,
+but two are in its graphs:
+- `eq`: Basic Color contrast and saturation, HSL Secondary brightness and
+  Stylize gamma.
+- `perspective`: the corner pin, which planar tracking also drives.
+
+With an LGPL build of `FFmpeg`, these effects fail. How should they be
+replaced?
+
+**Answer (approved 2026-12-25).** Replace both with LGPL filters that do the
+same arithmetic, so that the output does not change:
+
+- **`eq` → `lutyuv`.** The table copies `eq`'s 12-bit fixed-point contrast
+  and brightness (`process_c`), including the truncation of its C integer
+  steps, and applies the saturation to the chroma planes. Gamma, and a
+  contrast of 7.9 or more, use `eq`'s floating-point table. Values are read
+  back from the same six decimals `eq` read.
+- **`perspective` → `geq`.** It works out the same coefficients in the same
+  order (sense=destination). Positions are rounded to 1/256 pixel with
+  `lrint`'s halves-to-even and clamped at the edges as `perspective`
+  clamps them. Sampling uses `geq`'s bilinear interpolation, which is
+  exact in doubles for 1/256 fractions; its weighted sum is rounded as
+  `perspective` rounds it.
+  - An expression has only ten storage slots. Each thread works out the
+    nine coefficients once from `W` and `H` and keeps them. Both positions
+    are packed into the tenth slot.
+  - It costs time: a 1080p frame takes about 0.75 s against 0.03 s, and only a
+    corner-pinned layer pays it. A faster native corner pin, on the GPU, is
+    a later step.
+- **A check.** A test reads every Rust source file in the workspace, up to
+  its tests, and fails if any names a GPL-only filter (the list from
+  `FFmpeg`'s `configure`).
+- **ADR-012's filter table** now lists the effect filters. It also says how
+  the GPL-only filters are kept out.
+
+**Checked.** With a GPL build of `FFmpeg`, which still has both filters,
+the replacements give the same bytes:
+- `lutyuv` against `eq`: for yuv420p, yuv444p, RGBA and planar RGB input,
+  across contrast, saturation, brightness and gamma.
+- `geq` against `perspective`: at 320x180, 321x179 and 1280x720, for four
+  pins, including corners outside the picture.

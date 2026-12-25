@@ -11,6 +11,14 @@ pub use clip_motion::{
 };
 mod effect_scope;
 mod effects;
+mod lgpl_filters;
+pub use lgpl_filters::{GPL_ONLY_FILTERS, gpl_only_filters_in};
+/// The LGPL stand-ins themselves, for tests that compare them with the
+/// filters they replace.
+#[doc(hidden)]
+pub mod lgpl_filters_for_tests {
+    pub use super::lgpl_filters::{corner_pin_geq, eq_lut, gamma_lut};
+}
 mod mask_refine;
 mod path_mask;
 mod stylize;

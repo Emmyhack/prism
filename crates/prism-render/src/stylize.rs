@@ -58,7 +58,7 @@ pub(crate) fn stylize(chain: &mut String, kind: &VideoEffectKind, pixel_scale: f
         }
         VideoEffectKind::Gamma { gamma } => {
             if (gamma - 1.0).abs() > 1e-6 {
-                let _ = write!(chain, ",eq=gamma={gamma:.6}");
+                chain.push_str(&crate::lgpl_filters::gamma_lut(f64::from(gamma)));
             }
         }
         VideoEffectKind::CornerPin { corners } => corner_pin(chain, corners),
@@ -171,15 +171,7 @@ fn corner_pin(chain: &mut String, corners: [f32; 8]) {
         return;
     }
     chain.push_str(",format=rgba,drawbox=x=0:y=0:w=iw:h=ih:color=black@0:t=1:replace=1");
-    chain.push_str(",perspective=");
-    for (corner, pair) in corners.chunks(2).enumerate() {
-        let _ = write!(
-            chain,
-            "x{corner}=W*{:.6}:y{corner}=H*{:.6}:",
-            pair[0], pair[1]
-        );
-    }
-    chain.push_str("sense=destination:interpolation=linear");
+    chain.push_str(&crate::lgpl_filters::corner_pin_geq(corners));
 }
 
 #[cfg(test)]
