@@ -103,6 +103,13 @@ pub(super) struct NativeExportRuntime {
     /// New Multicam Source's dialog, its background sync and the In
     /// points it lines angles up by.
     pub(super) multicam: super::multicam_ui::MulticamState,
+    /// View › GPU Rendering.
+    pub(super) gpu_rendering: Cell<bool>,
+    /// When something last needed the Program frame's pixels (the scopes),
+    /// so GPU playback reads them back.
+    pub(super) program_pixels_wanted: Cell<Option<std::time::Instant>>,
+    /// The GPU's failure has been reported.
+    pub(super) gpu_failure_reported: Cell<bool>,
     pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
     pub(super) stabilise_jobs: RefCell<super::stabilise_ui::StabiliseJobs>,
     /// Source frame sizes for drawing masks on the Program monitor.
@@ -237,6 +244,9 @@ impl NativeExportRuntime {
             media_conform: RefCell::new(None),
             sequence_import: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
+            gpu_rendering: Cell::new(true),
+            program_pixels_wanted: Cell::new(None),
+            gpu_failure_reported: Cell::new(false),
             nest_previews: RefCell::default(),
             stabilise_jobs: RefCell::default(),
             frame_sizes: RefCell::default(),
@@ -627,6 +637,10 @@ impl NativeExportRuntime {
                 self.sequence_import_command(images, ui)
             }
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
+            "view.gpu_rendering" => {
+                self.toggle_gpu_rendering(ui);
+                Ok(())
+            }
             "caption.toggle_program" => {
                 ui.set_show_program_captions(!ui.show_program_captions());
                 self.seek_time(ui, self.playhead.get());
@@ -1404,14 +1418,9 @@ impl NativeExportRuntime {
                     .is_some_and(|(project, sequence)| {
                         self.preview_title_draft(project.id, sequence.id, time, &mut target.titles)
                     });
-            let in_dissolve = self.playing.get()
-                && project
-                    .as_ref()
-                    .zip(sequence)
-                    .is_some_and(|(project, sequence)| {
-                        self.request_dissolve_while_playing(project, sequence, &target, time)
-                    });
-            if in_dissolve {
+            // With GPU rendering every track plays; frames it cannot draw
+            // as export does take the paths below.
+            if self.request_playing_layers(project.as_ref(), sequence, &target, time) {
                 // Blended frames are requested one at a time above.
             } else if self.playing.get()
                 && let (Some(project), Some(sequence)) = (project.as_ref(), sequence)

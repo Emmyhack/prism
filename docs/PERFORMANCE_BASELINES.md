@@ -119,6 +119,26 @@ mean of five frames):
 The GPU time includes uploading the four pictures (about 78 MB) and reading
 the 33 MB canvas back. The two frames differ by at most 1/255 in any channel.
 
+## GPU Program playback: 2026-12-25
+
+Issue #509 part 2, Apple M5 Pro (Metal), release build. A 3840x2160 sequence
+of four tracks of 4K H.264 (`testsrc2`): full frame; half size in Screen;
+0.4 scale, turned 15 degrees at 80% opacity; 0.3 scale in Multiply. Each
+track streams from its own `FFmpeg` decoder through Studio's Program
+preview worker, and the stack is drawn without readback
+(`four_k_four_track_playback` in
+`apps/studio/src/native_ui/program_gpu_tests.rs`, mean of 59 frames after
+the first):
+
+| Stacking | Per frame | Frames per second |
+| --- | ---: | ---: |
+| GPU, into the Program texture | 49.4 ms | 20.2 |
+| CPU (`prism_gpu::render_cpu`), the fallback | 255.9 ms | 3.9 |
+
+Inside the worker, reading the four decoded 4K pictures took about 15 ms of
+each frame. Uploading and stacking them on the GPU took about 21 ms. The
+rest is the request and reply between the window and the worker.
+
 ## Initial budgets
 
 These are hypotheses, not achieved results:

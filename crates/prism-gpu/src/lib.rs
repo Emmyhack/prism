@@ -23,6 +23,7 @@ mod gpu;
 
 pub use gpu::GpuRenderer;
 pub use prism_compositor::BlendMode;
+pub use wgpu;
 
 pub use prism_project::{TransitionDirection, TransitionKind, TransitionSettings};
 

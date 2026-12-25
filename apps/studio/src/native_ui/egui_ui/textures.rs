@@ -11,6 +11,16 @@ use std::sync::Arc;
 #[derive(Default)]
 pub(super) struct Textures {
     loaded: RefCell<HashMap<usize, (Arc<egui::ColorImage>, TextureHandle)>>,
+    /// The Program GPU's texture, registered with egui's renderer.
+    gpu: RefCell<Option<GpuDisplay>>,
+}
+
+/// The texture GPU playback draws into, as egui shows it.
+pub(super) struct GpuDisplay {
+    gpu: Arc<crate::native_ui::program_gpu::ProgramGpu>,
+    renderer: Arc<egui::mutex::RwLock<eframe::egui_wgpu::Renderer>>,
+    /// The egui texture and the version of the GPU's texture it shows.
+    registered: std::cell::Cell<Option<(egui::TextureId, u64)>>,
 }
 
 impl Textures {
@@ -29,6 +39,50 @@ impl Textures {
             (Arc::clone(pixels), texture)
         });
         Some(entry.1.clone())
+    }
+
+    /// Shows GPU playback frames from `gpu` through `renderer`, egui's.
+    pub(super) fn show_gpu(
+        &self,
+        gpu: Arc<crate::native_ui::program_gpu::ProgramGpu>,
+        renderer: Arc<egui::mutex::RwLock<eframe::egui_wgpu::Renderer>>,
+    ) {
+        *self.gpu.borrow_mut() = Some(GpuDisplay {
+            gpu,
+            renderer,
+            registered: std::cell::Cell::new(None),
+        });
+    }
+
+    /// The texture holding the last GPU playback frame and its size in
+    /// pixels, registered with egui (again when the GPU made a new one).
+    pub(super) fn program_gpu(&self) -> Option<(egui::TextureId, egui::Vec2)> {
+        let display = self.gpu.borrow();
+        let display = display.as_ref()?;
+        let (texture, version) = display.gpu.texture()?;
+        let view = texture.create_view(&eframe::egui_wgpu::wgpu::TextureViewDescriptor::default());
+        let filter = eframe::egui_wgpu::wgpu::FilterMode::Linear;
+        let id = match display.registered.get() {
+            Some((id, shown)) if shown == version => id,
+            Some((id, _)) => {
+                display
+                    .renderer
+                    .write()
+                    .update_egui_texture_from_wgpu_texture(display.gpu.device(), &view, filter, id);
+                id
+            }
+            None => display.renderer.write().register_native_texture(
+                display.gpu.device(),
+                &view,
+                filter,
+            ),
+        };
+        display.registered.set(Some((id, version)));
+        #[allow(clippy::cast_precision_loss)]
+        Some((
+            id,
+            egui::vec2(texture.width() as f32, texture.height() as f32),
+        ))
     }
 
     /// Frees textures whose image only this cache still holds.

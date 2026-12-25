@@ -693,6 +693,70 @@ fn the_program_monitor_shows_the_frame_and_its_transport_works() -> TestResult {
 }
 
 #[test]
+fn gpu_playback_frames_show_from_the_gpu_texture() -> TestResult {
+    use crate::native_ui::program_gpu::ProgramGpu;
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_clip_count(1);
+    studio.ui.set_has_program_frame(true);
+    // The last CPU frame is green; the GPU's is magenta.
+    studio.ui.set_program_frame(toolkit::rgba_image(
+        &[0x20, 0xc0, 0x60, 0xff].repeat(16 * 9),
+        16,
+        9,
+    ));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    let (device, queue, renderer) = screen.gpu();
+    let gpu = std::sync::Arc::new(ProgramGpu::new(device, queue)?);
+    let magenta = prism_gpu::Picture::new(16, 9, [0xc0, 0x20, 0xa0, 0xff].repeat(16 * 9))
+        .ok_or("a picture")?;
+    gpu.show(
+        &prism_gpu::FramePlan {
+            width: 16,
+            height: 9,
+            layers: vec![prism_gpu::Layer::new(
+                magenta,
+                prism_project::ClipTransform::default(),
+                prism_gpu::BlendMode::Normal,
+            )],
+        },
+        false,
+    )?;
+    studio
+        .runtime
+        .program_preview
+        .set_gpu(Some(std::sync::Arc::clone(&gpu)));
+    studio.textures.show_gpu(gpu, renderer);
+
+    studio.ui.set_program_on_gpu(true);
+    let image = settle(&mut screen, &studio, 3)?;
+    assert_eq!(
+        pixel(&image, 1079.0, 200.0),
+        egui::Color32::from_rgb(0xc0, 0x20, 0xa0),
+        "the GPU's frame is drawn"
+    );
+    studio.ui.set_program_on_gpu(false);
+    let image = settle(&mut screen, &studio, 2)?;
+    assert_eq!(
+        pixel(&image, 1079.0, 200.0),
+        egui::Color32::from_rgb(0x20, 0xc0, 0x60),
+        "a CPU frame is drawn from its pixels"
+    );
+
+    // View › GPU Rendering turns it off and on.
+    assert!(studio.runtime.gpu_rendering.get() && studio.runtime.gpu_available());
+    studio
+        .ui
+        .invoke_command_invoked("view.gpu_rendering".into());
+    assert!(!studio.runtime.gpu_rendering.get());
+    studio
+        .ui
+        .invoke_command_invoked("view.gpu_rendering".into());
+    assert!(studio.runtime.gpu_rendering.get());
+    Ok(())
+}
+
+#[test]
 fn program_zoom_can_pan_and_return_to_fit() -> TestResult {
     let studio = studio()?;
     studio.ui.set_active_workspace("EDIT".into());

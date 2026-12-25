@@ -3159,6 +3159,7 @@ dependencies = [
  "prism-core",
  "prism-effects",
  "prism-export",
+ "prism-gpu",
  "prism-interchange",
  "prism-media",
  "prism-persistence",

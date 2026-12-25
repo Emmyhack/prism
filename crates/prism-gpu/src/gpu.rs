@@ -63,7 +63,7 @@ struct Surface {
     height: usize,
 }
 
-/// A submitted frame's readback buffer, and where the result of mapping it
+/// A submitted frame's download buffer, and where the result of mapping it
 /// arrives.
 type Submitted = (
     wgpu::Buffer,
@@ -89,6 +89,7 @@ pub struct GpuRenderer {
     place: wgpu::ComputePipeline,
     transition: wgpu::ComputePipeline,
     colour: wgpu::ComputePipeline,
+    present: wgpu::ComputePipeline,
     /// Colour tables already on the GPU, most recently used last.
     tables: Mutex<Vec<(Arc<[u8]>, wgpu::Buffer)>>,
     lost: Arc<AtomicBool>,
@@ -153,6 +154,7 @@ impl GpuRenderer {
                 include_str!("shaders/transition.wgsl"),
             ),
             colour: pipeline("prism-gpu colour", include_str!("shaders/colour.wgsl")),
+            present: pipeline("prism-gpu present", include_str!("shaders/present.wgsl")),
             tables: Mutex::new(Vec::new()),
             device,
             queue,
@@ -170,6 +172,12 @@ impl GpuRenderer {
         &self.device
     }
 
+    /// The queue the renderer submits to.
+    #[must_use]
+    pub const fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
     /// Whether the device has been lost; a lost renderer only returns
     /// [`GpuError::DeviceLost`].
     #[must_use]
@@ -184,6 +192,43 @@ impl GpuRenderer {
     /// [`GpuError`] for an invalid plan, a frame too large for the device,
     /// a lost device or a GPU error. Render on the CPU instead.
     pub fn render(&self, plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
+        self.draw(plan, None, true)?
+            .ok_or_else(|| GpuError::Gpu("the frame was never read back".to_owned()))
+    }
+
+    /// Renders `plan` into `texture` for display, with no download unless
+    /// `read_back` asks for the RGBA bytes too. The texture must be
+    /// `Rgba8Unorm`, the plan's size, with `STORAGE_BINDING` usage, and made
+    /// on this renderer's device.
+    ///
+    /// # Errors
+    ///
+    /// As [`GpuRenderer::render`], and [`GpuError::InvalidPlan`] for a
+    /// texture of another size or format.
+    pub fn render_to_texture(
+        &self,
+        plan: &FramePlan,
+        texture: &wgpu::Texture,
+        read_back: bool,
+    ) -> Result<Option<Vec<u8>>, GpuError> {
+        if texture.width() != plan.width
+            || texture.height() != plan.height
+            || texture.format() != wgpu::TextureFormat::Rgba8Unorm
+            || !texture
+                .usage()
+                .contains(wgpu::TextureUsages::STORAGE_BINDING)
+        {
+            return Err(GpuError::InvalidPlan("the texture does not fit the frame"));
+        }
+        self.draw(plan, Some(texture), read_back)
+    }
+
+    fn draw(
+        &self,
+        plan: &FramePlan,
+        texture: Option<&wgpu::Texture>,
+        read_back: bool,
+    ) -> Result<Option<Vec<u8>>, GpuError> {
         check(plan)?;
         // Delivers a pending loss.
         let _ = self.device.poll(wgpu::PollType::Poll);
@@ -192,7 +237,7 @@ impl GpuRenderer {
         }
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let submitted = self.encode_and_submit(plan);
+        let submitted = self.encode_and_submit(plan, texture, read_back);
         let invalid = block_on(validation.pop());
         let exhausted = block_on(memory.pop());
         if self.is_lost() {
@@ -201,7 +246,9 @@ impl GpuRenderer {
         if let Some(error) = invalid.or(exhausted) {
             return Err(GpuError::Gpu(error.to_string()));
         }
-        let (readback, mapped) = submitted?;
+        let Some((download, mapped)) = submitted? else {
+            return Ok(None);
+        };
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|error| GpuError::Gpu(error.to_string()))?;
@@ -217,9 +264,50 @@ impl GpuRenderer {
             }
             Err(_) => return Err(GpuError::Gpu("the frame was never read back".to_owned())),
         }
-        let bytes = readback.slice(..).get_mapped_range().to_vec();
-        readback.unmap();
-        Ok(bytes)
+        let bytes = download.slice(..).get_mapped_range().to_vec();
+        download.unmap();
+        Ok(Some(bytes))
+    }
+
+    /// Writes the finished `canvas` into `texture`.
+    fn present(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        canvas: &wgpu::Buffer,
+        texture: &wgpu::Texture,
+    ) {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let params = self.uniform(&uniform(&[
+            texture.width().to_le_bytes(),
+            texture.height().to_le_bytes(),
+            [0; 4],
+            [0; 4],
+        ]));
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.present.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: params.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: canvas.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: None,
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.present);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(groups(texture.width()), groups(texture.height()), 1);
     }
 
     /// A buffer holding `bytes`. Written through the queue rather than
@@ -657,8 +745,13 @@ impl GpuRenderer {
     }
 
     /// Encodes `plan`, submits it and asks for the canvas to be mapped:
-    /// the readback buffer and where the mapping's result arrives.
-    fn encode_and_submit(&self, plan: &FramePlan) -> Result<Submitted, GpuError> {
+    /// the download buffer and where the mapping's result arrives.
+    fn encode_and_submit(
+        &self,
+        plan: &FramePlan,
+        texture: Option<&wgpu::Texture>,
+        read_back: bool,
+    ) -> Result<Option<Submitted>, GpuError> {
         let (sender, mapped) = std::sync::mpsc::channel();
         let to_usize = |value: u32| usize::try_from(value).unwrap_or(usize::MAX);
         let canvas_size = (to_usize(plan.width), to_usize(plan.height));
@@ -671,20 +764,27 @@ impl GpuRenderer {
         for layer in &plan.layers {
             self.stacked(&mut encoder, layer, (&canvas, canvas_size))?;
         }
+        if let Some(texture) = texture {
+            self.present(&mut encoder, &canvas, texture);
+        }
+        if !read_back {
+            self.queue.submit([encoder.finish()]);
+            return Ok(None);
+        }
         let size = u64::try_from(background.len()).unwrap_or(u64::MAX);
-        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("prism-gpu readback"),
+        let download = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("prism-gpu download"),
             size,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        encoder.copy_buffer_to_buffer(&canvas, 0, &readback, 0, size);
+        encoder.copy_buffer_to_buffer(&canvas, 0, &download, 0, size);
         self.queue.submit([encoder.finish()]);
-        readback
+        download
             .slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 let _ = sender.send(result);
             });
-        Ok((readback, mapped))
+        Ok(Some((download, mapped)))
     }
 }

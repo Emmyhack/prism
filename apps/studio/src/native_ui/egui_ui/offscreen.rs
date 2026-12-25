@@ -24,7 +24,7 @@ pub(in crate::native_ui) struct Offscreen {
     pub(in crate::native_ui) ctx: egui::Context,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    renderer: egui_wgpu::Renderer,
+    renderer: std::sync::Arc<egui::mutex::RwLock<egui_wgpu::Renderer>>,
     size: [u32; 2],
     scale: f32,
     /// Seconds since the first frame; each frame is 1/60 s later, so
@@ -45,8 +45,11 @@ impl Offscreen {
             .map_err(|error| format!("no GPU adapter: {error}"))?;
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
             .map_err(|error| format!("no GPU device: {error}"))?;
-        let renderer =
-            egui_wgpu::Renderer::new(&device, FORMAT, egui_wgpu::RendererOptions::default());
+        let renderer = std::sync::Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(
+            &device,
+            FORMAT,
+            egui_wgpu::RendererOptions::default(),
+        )));
         let ctx = egui::Context::default();
         super::theme::install(&ctx);
         Ok(Self {
@@ -59,6 +62,22 @@ impl Offscreen {
             time: 0.0,
             accessibility: None,
         })
+    }
+
+    /// The device, queue and renderer, for drawing the Program monitor on
+    /// the GPU as the window does.
+    pub(in crate::native_ui) fn gpu(
+        &self,
+    ) -> (
+        wgpu::Device,
+        wgpu::Queue,
+        std::sync::Arc<egui::mutex::RwLock<egui_wgpu::Renderer>>,
+    ) {
+        (
+            self.device.clone(),
+            self.queue.clone(),
+            std::sync::Arc::clone(&self.renderer),
+        )
     }
 
     /// Builds the accessibility tree a screen reader reads, from the next
@@ -183,6 +202,7 @@ impl Offscreen {
         let jobs = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         for (id, delta) in &output.textures_delta.set {
             self.renderer
+                .write()
                 .update_texture(&self.device, &self.queue, *id, delta);
         }
         #[allow(
@@ -200,7 +220,7 @@ impl Offscreen {
         };
         let image = self.render(&jobs, &screen)?;
         for id in &output.textures_delta.free {
-            self.renderer.free_texture(id);
+            self.renderer.write().free_texture(id);
         }
         Ok(image)
     }
@@ -230,9 +250,13 @@ impl Offscreen {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let mut buffers =
-            self.renderer
-                .update_buffers(&self.device, &self.queue, &mut encoder, jobs, screen);
+        let mut buffers = self.renderer.write().update_buffers(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            jobs,
+            screen,
+        );
         {
             let mut pass = encoder
                 .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -249,7 +273,7 @@ impl Offscreen {
                     ..Default::default()
                 })
                 .forget_lifetime();
-            self.renderer.render(&mut pass, jobs, screen);
+            self.renderer.read().render(&mut pass, jobs, screen);
         }
         let row = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
             * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;

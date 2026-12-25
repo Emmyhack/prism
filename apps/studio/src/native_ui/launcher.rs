@@ -427,6 +427,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "view.gpu_rendering",
+            "GPU rendering",
+            "Play every track, stacked on the graphics card; off plays the top clip, decoded on the CPU",
+            "",
+            true,
+        ),
+        (
             "multicam.toggle_grid",
             "Multicam angles in Program",
             "Show every angle of the multicam clip under the playhead beside the Program picture",

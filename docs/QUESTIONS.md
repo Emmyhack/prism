@@ -4053,3 +4053,43 @@ kept identical to what the CPU and export draw?
   instead of panicking. A test destroys the device mid-session.
 - **Speed.** A four-layer 4K frame takes 33 ms on the GPU, with upload and
   readback, and 266 ms on the CPU (`PERFORMANCE_BASELINES.md`).
+
+**Part 2 notes.**
+
+- **Every track plays.** With View › GPU Rendering on, playback streams
+  each visible video track's clip from its own `FFmpeg` decoder and stacks
+  them on the GPU in Normal, Multiply, Screen, Overlay or Add. Transitions
+  mix the outgoing and incoming streams on the GPU. Titles and captions are
+  drawn on a transparent layer laid on top; that matches drawing them on the
+  frame within 2/255. Turned off, playback shows the top clip decoded on the
+  CPU, as before.
+- **Each layer is decoded as the CPU path decodes it.** A clip with no
+  transform is fitted on black, on any track, as export draws it. Any
+  other clip is decoded as a layer:
+  crop, fit, anchor and its effects are applied by `FFmpeg` before upload,
+  for the reasons in part 1. Scale, rotation, opacity and position are then
+  applied on the GPU.
+- **Shared device, no readback.** The renderer runs on egui's own wgpu
+  device. It draws into an `Rgba8Unorm` storage texture that egui's renderer
+  shows directly, so the frame is never read back. While the scopes are
+  showing, the pixels are read back so they can measure the frame.
+- **Frames that stay on the CPU.** Some frames take the existing CPU path,
+  where `FFmpeg` renders each layer as export does: one under an adjustment
+  layer (its effects run over the stack beneath), one with effect keyframes,
+  one in a held or frozen frame, and one in a nested sequence.
+- **Deviation: paused frames stay on the CPU.** The design put the Program
+  monitor on the GPU. Playback is on the GPU, but paused and scrubbed frames
+  still use the CPU path. That path renders every layer's transform with
+  `FFmpeg` exactly as export does. The eyedropper, Colour Match, reference
+  capture and the export well read its pixels. A paused frame costs one
+  frame of latency, not a stream, so the GPU would not be faster there.
+- **Fallback.** If the GPU reports an error or the device is lost, that frame
+  is drawn on the CPU from the same plan. Later frames use the CPU playback
+  path, and Studio says once that GPU rendering stopped. The choice is kept
+  in `gpu.json` beside the recent projects.
+- **Checked and measured.** Three tracks (full frame; half size in Normal,
+  Multiply or Screen; turned 20 degrees at 70% opacity), and a 16:9 clip
+  with no transform over a full 4:3 frame: the GPU playback frame is within
+  7/255 mean of the exported frame, and within 2/255 per channel of the
+  same frame drawn on the CPU. Four 4K tracks play at 20.2
+  fps on the GPU against 3.9 fps on the CPU (`PERFORMANCE_BASELINES.md`).

@@ -140,6 +140,8 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         requested_at: Cell::new(None),
         last_decode_elapsed: Cell::new(None),
         stream_control: super::StreamControl::default(),
+        gpu: std::sync::Arc::default(),
+        on_gpu: Cell::new(false),
     };
     let path = PathBuf::from("slow-video.mp4");
     worker.request_playback(
@@ -184,7 +186,7 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
             .unwrap(),
     ));
     assert!(worker.timed_out(std::time::Duration::from_secs(5)));
-    replies.send((first.generation, frame())).unwrap();
+    replies.send((first.generation, frame(), false)).unwrap();
     assert!(worker.poll_decoded().unwrap().is_ok());
     assert!(!worker.timed_out(std::time::Duration::ZERO));
     assert!(!worker.busy.get());
@@ -205,10 +207,10 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
     );
     let scrub = requests.recv().unwrap();
     assert_ne!(second.generation, scrub.generation);
-    replies.send((second.generation, frame())).unwrap();
+    replies.send((second.generation, frame(), false)).unwrap();
     assert!(worker.poll_decoded().is_none());
     assert!(worker.busy.get());
-    replies.send((scrub.generation, frame())).unwrap();
+    replies.send((scrub.generation, frame(), false)).unwrap();
     assert!(worker.poll_decoded().unwrap().is_ok());
     assert!(!worker.busy.get());
 }

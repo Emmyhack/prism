@@ -41,6 +41,8 @@ pub(super) struct PreviewRequest {
     /// Show the one layer in `layers` as its matte: its transparency in
     /// grey, white where it is opaque.
     pub(super) matte: bool,
+    /// GPU playback: every track's layer, drawn by `prism-gpu`.
+    pub(super) gpu: Option<super::program_gpu::GpuFrame>,
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
@@ -269,13 +271,18 @@ type PreviewReply = Result<PreviewPayload, String>;
 #[derive(Debug)]
 pub(super) struct PreviewWorker {
     pub(super) sender: SyncSender<PreviewRequest>,
-    pub(super) receiver: Receiver<(u64, PreviewReply)>,
+    /// Replies, each with whether its frame is in the GPU's texture.
+    pub(super) receiver: Receiver<(u64, PreviewReply, bool)>,
     pub(super) pending: RefCell<Option<PreviewRequest>>,
     pub(super) generation: Cell<u64>,
     pub(super) busy: Cell<bool>,
     pub(super) requested_at: Cell<Option<Instant>>,
     pub(super) last_decode_elapsed: Cell<Option<Duration>>,
     pub(super) stream_control: StreamControl,
+    /// The Program GPU, once the window has one.
+    pub(super) gpu: Arc<std::sync::Mutex<Option<Arc<super::program_gpu::ProgramGpu>>>>,
+    /// Whether the last frame polled is in the GPU's texture.
+    pub(super) on_gpu: Cell<bool>,
 }
 
 #[derive(Debug)]
@@ -303,7 +310,12 @@ impl PreviewWorker {
         let (replies, receiver) = mpsc::sync_channel(1);
         let stream_control = StreamControl::default();
         let decode_control = stream_control.clone();
+        let gpu: Arc<std::sync::Mutex<Option<Arc<super::program_gpu::ProgramGpu>>>> =
+            Arc::default();
+        let worker_gpu = Arc::clone(&gpu);
         std::thread::spawn(move || {
+            // Every track's decoder during GPU playback.
+            let mut layer_streams = super::program_gpu::Streams::default();
             let mut stream: Option<StreamPreview> = None;
             // The incoming clip's decoder while playing through a dissolve.
             let mut incoming_stream: Option<StreamPreview> = None;
@@ -317,6 +329,35 @@ impl PreviewWorker {
                 if !request.playback {
                     stream.take();
                     incoming_stream.take();
+                }
+                if request.gpu.is_none() {
+                    layer_streams.clear();
+                }
+                if let Some(frame) = &request.gpu {
+                    stream.take();
+                    incoming_stream.take();
+                    let program_gpu = worker_gpu.lock().ok().and_then(|gpu| gpu.clone());
+                    let drawn = super::program_gpu::draw(
+                        &mut layer_streams,
+                        frame,
+                        program_gpu.as_deref(),
+                        &decode_control,
+                        &request.cancelled,
+                    );
+                    if drawn.is_err() {
+                        layer_streams.clear();
+                    }
+                    let (reply, on_gpu) = match drawn {
+                        Ok(drawn) => (
+                            Ok((drawn.frame, RationalTime::ZERO, None, false)),
+                            drawn.on_gpu,
+                        ),
+                        Err(error) => (Err(error), false),
+                    };
+                    if replies.send((request.generation, reply, on_gpu)).is_err() {
+                        break;
+                    }
+                    continue;
                 }
                 let source_fingerprint = thumbnails
                     .then(|| fingerprint(&request.path).ok())
@@ -477,7 +518,7 @@ impl PreviewWorker {
                     stream.take();
                     incoming_stream.take();
                 }
-                if replies.send((request.generation, result)).is_err() {
+                if replies.send((request.generation, result, false)).is_err() {
                     break;
                 }
             }
@@ -491,6 +532,8 @@ impl PreviewWorker {
             requested_at: Cell::new(None),
             last_decode_elapsed: Cell::new(None),
             stream_control,
+            gpu,
+            on_gpu: Cell::new(false),
         }
     }
 
@@ -528,6 +571,7 @@ impl PreviewWorker {
             blend: None,
             layers: Vec::new(),
             matte: false,
+            gpu: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -578,6 +622,7 @@ impl PreviewWorker {
             blend,
             layers: Vec::new(),
             matte: false,
+            gpu: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -636,6 +681,7 @@ impl PreviewWorker {
             blend: None,
             layers,
             matte,
+            gpu: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -702,10 +748,75 @@ impl PreviewWorker {
                 blend,
                 layers: Vec::new(),
                 matte: false,
+                gpu: None,
                 cancelled: self.stream_control.request_token(),
             });
             self.flush();
         }
+    }
+
+    /// Hands the window's GPU to the worker for GPU playback.
+    pub(super) fn set_gpu(&self, gpu: Option<Arc<super::program_gpu::ProgramGpu>>) {
+        if let Ok(mut current) = self.gpu.lock() {
+            *current = gpu;
+        }
+    }
+
+    /// The Program GPU, if the window has one.
+    pub(super) fn program_gpu(&self) -> Option<Arc<super::program_gpu::ProgramGpu>> {
+        self.gpu.lock().ok().and_then(|gpu| gpu.clone())
+    }
+
+    /// Whether the last frame polled is in the GPU's texture rather than in
+    /// its pixels.
+    pub(super) fn last_frame_on_gpu(&self) -> bool {
+        self.on_gpu.get()
+    }
+
+    /// A GPU playback frame: every track's continuous decoder, stacked by
+    /// `prism-gpu`. Like other playback requests it lets the frame being
+    /// drawn finish.
+    pub(super) fn request_playback_layers(&self, frame: super::program_gpu::GpuFrame) {
+        if self.busy.get() {
+            return;
+        }
+        let Some(first) = frame.layers.first().map(|layer| layer.picture.clone()) else {
+            return self.request_gpu_frame(PathBuf::new(), RationalTime::ZERO, frame);
+        };
+        self.request_gpu_frame(first.path, first.time, frame);
+    }
+
+    fn request_gpu_frame(
+        &self,
+        path: PathBuf,
+        time: RationalTime,
+        frame: super::program_gpu::GpuFrame,
+    ) {
+        self.stream_control.activate();
+        self.generation.set(self.generation.get().wrapping_add(1));
+        self.busy.set(true);
+        self.requested_at.set(Some(Instant::now()));
+        *self.pending.borrow_mut() = Some(PreviewRequest {
+            generation: self.generation.get(),
+            path,
+            time,
+            timeline_time: frame.timeline_time,
+            cache_root: None,
+            playback: true,
+            frame_rate: RationalTime::from_integer(30),
+            transform: None,
+            effects: String::new(),
+            motion: None,
+            titles: Vec::new(),
+            canvas: Some(frame.canvas),
+            resolution: PlaybackResolution::Full,
+            blend: None,
+            layers: Vec::new(),
+            matte: false,
+            gpu: Some(frame),
+            cancelled: self.stream_control.request_token(),
+        });
+        self.flush();
     }
 
     pub(super) fn request_thumbnail(&self, path: PathBuf, cache_root: Option<PathBuf>) {
@@ -729,6 +840,7 @@ impl PreviewWorker {
             blend: None,
             layers: Vec::new(),
             matte: false,
+            gpu: None,
             cancelled: self.stream_control.request_token(),
         });
         self.flush();
@@ -765,8 +877,9 @@ impl PreviewWorker {
     pub(super) fn poll_decoded(&self) -> Option<PreviewReply> {
         self.flush();
         let mut result = None;
-        while let Ok((generation, frame)) = self.receiver.try_recv() {
+        while let Ok((generation, frame, on_gpu)) = self.receiver.try_recv() {
             if generation == self.generation.get() {
+                self.on_gpu.set(on_gpu);
                 if let Some(started) = self.requested_at.get() {
                     self.last_decode_elapsed.set(Some(started.elapsed()));
                 }

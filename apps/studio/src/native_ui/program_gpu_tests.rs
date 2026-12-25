@@ -1,0 +1,543 @@
+//! GPU playback (#509 part 2): which frames it draws, parity with export
+//! and the CPU (opt-in, real media), and a 4K measurement.
+
+use super::playback_resolution::PreviewScale;
+use super::program_gpu::{GpuFrame, PlaybackLayer, ProgramGpu, playback_layers};
+use crate::native_ui::PreviewWorker;
+use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
+use prism_project::{
+    Clip, ClipBlendMode, ClipTransform, MediaAsset, NORMAL_SPEED, Project, Sequence,
+    SequenceCanvas, Track, TrackKind,
+};
+use prism_timeline::RationalTime;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn clip(media_id: MediaAssetId, transform: ClipTransform) -> Clip {
+    Clip {
+        id: ClipId::new(),
+        media_id,
+        timeline_start: RationalTime::ZERO,
+        source_start: RationalTime::ZERO,
+        source_duration: RationalTime::from_integer(2),
+        speed: NORMAL_SPEED,
+        transform,
+    }
+}
+
+fn track(clips: Vec<Clip>) -> Track {
+    Track {
+        id: TrackId::new(),
+        kind: TrackKind::Video,
+        clips,
+        locked: false,
+        visible: true,
+        muted: false,
+    }
+}
+
+fn asset(id: MediaAssetId, path: String) -> MediaAsset {
+    MediaAsset {
+        id,
+        source_path: path,
+        proxy_path: None,
+        proxy_source_fingerprint: None,
+    }
+}
+
+/// `media` once per transform and mode, bottom first, on a canvas of
+/// `width` × `height`.
+fn stacked(
+    media: &Path,
+    layers: &[(ClipTransform, ClipBlendMode)],
+    (width, height): (u32, u32),
+) -> TestResult<(Project, SequenceId)> {
+    let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("GPU playback");
+    project.media.insert(
+        media_id,
+        asset(media_id, media.to_string_lossy().into_owned()),
+    );
+    let mut tracks = Vec::new();
+    for (transform, mode) in layers {
+        let clip = clip(media_id, *transform);
+        project.set_clip_blend_mode(clip.id, *mode);
+        tracks.push(track(vec![clip]));
+    }
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: Vec::new(),
+            titles: Vec::new(),
+            tracks,
+        },
+    );
+    project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(width, height)?)?;
+    Ok((project, sequence_id))
+}
+
+fn half_size() -> ClipTransform {
+    ClipTransform {
+        scale_x: 0.5,
+        scale_y: 0.5,
+        position_x: 40.0,
+        ..ClipTransform::default()
+    }
+}
+
+/// Enlarged to fill a 4:3 canvas with a 16:9 picture.
+fn filling() -> ClipTransform {
+    ClipTransform {
+        scale_x: 1.4,
+        scale_y: 1.4,
+        ..ClipTransform::default()
+    }
+}
+
+fn found(
+    project: &Project,
+    sequence_id: SequenceId,
+    time: RationalTime,
+) -> Option<Vec<PlaybackLayer>> {
+    let rate = RationalTime::from_integer(30);
+    playback_layers(
+        project,
+        &project.sequences[&sequence_id],
+        time,
+        |asset| PathBuf::from(&asset.source_path),
+        |_| None,
+        RationalTime::new(1, 30).unwrap_or(RationalTime::ZERO),
+        rate,
+        PreviewScale::FULL,
+    )
+}
+
+#[test]
+fn every_visible_track_plays_bottom_first() -> TestResult {
+    let (mut project, sequence_id) = stacked(
+        Path::new("/fixture.mp4"),
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Screen),
+        ],
+        (320, 180),
+    )?;
+    let time = RationalTime::new(1, 2)?;
+    let layers = found(&project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    assert_eq!(layers.len(), 2);
+    // A clip with no transform decodes fitted on black, as the CPU path
+    // does; one with a transform decodes as a layer the GPU places.
+    assert_eq!(layers[0].picture.look.motion, None);
+    assert_eq!(layers[0].picture.transform, ClipTransform::default());
+    assert_eq!(layers[1].picture.look.motion, Some(half_size()));
+    assert_eq!(layers[1].picture.transform, half_size());
+    assert_eq!(layers[1].mode, ClipBlendMode::Screen);
+    assert_eq!(layers[0].picture.time, time);
+
+    // Higher up too, a clip with no transform is fitted on black, as export
+    // draws it.
+    let (upper, upper_id) = stacked(
+        Path::new("/fixture.mp4"),
+        &[
+            (half_size(), ClipBlendMode::Normal),
+            (ClipTransform::default(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let upper_layers = found(&upper, upper_id, time).ok_or("the frame plays on the GPU")?;
+    assert_eq!(upper_layers[1].picture.look.motion, None);
+
+    if let Some(sequence) = project.sequences.get_mut(&sequence_id) {
+        sequence.tracks[1].visible = false;
+    }
+    assert_eq!(
+        found(&project, sequence_id, time).map(|layers| layers.len()),
+        Some(1)
+    );
+    assert_eq!(
+        found(&project, sequence_id, RationalTime::from_integer(3)).map(|layers| layers.len()),
+        Some(0),
+        "past every clip nothing plays"
+    );
+    Ok(())
+}
+
+#[test]
+fn frames_the_gpu_cannot_draw_as_export_does_stay_on_the_cpu() -> TestResult {
+    let time = RationalTime::new(1, 2)?;
+    let layers = [
+        (ClipTransform::default(), ClipBlendMode::Normal),
+        (half_size(), ClipBlendMode::Normal),
+    ];
+
+    // A held frame.
+    let (mut project, sequence_id) = stacked(Path::new("/fixture.mp4"), &layers, (320, 180))?;
+    let held = project.sequences[&sequence_id].tracks[1].clips[0].id;
+    project.set_clip_hold(held, Some(RationalTime::ZERO));
+    assert!(found(&project, sequence_id, time).is_none());
+
+    // An adjustment layer above.
+    let (mut project, sequence_id) = stacked(Path::new("/fixture.mp4"), &layers, (320, 180))?;
+    let adjustment = MediaAssetId::new();
+    project.media.insert(
+        adjustment,
+        asset(adjustment, prism_project::adjustment_layer_path(adjustment)),
+    );
+    if let Some(sequence) = project.sequences.get_mut(&sequence_id) {
+        sequence
+            .tracks
+            .push(track(vec![clip(adjustment, ClipTransform::default())]));
+    }
+    assert!(found(&project, sequence_id, time).is_none());
+    Ok(())
+}
+
+#[test]
+fn titles_on_their_own_layer_match_titles_drawn_on_the_frame() -> TestResult {
+    use prism_project::{RgbaColor, TitleAlignment, TitleFontWeight, TitleStroke};
+    let colour = |red, green, blue, alpha| RgbaColor {
+        red,
+        green,
+        blue,
+        alpha,
+    };
+    let title = prism_project::Title {
+        id: prism_core::TitleId::new(),
+        text: "Prism".to_owned(),
+        font_family: "Unavailable Family".to_owned(),
+        font_size: 40.0,
+        font_weight: TitleFontWeight::Bold,
+        alignment: TitleAlignment::Center,
+        fill: colour(1.0, 0.9, 0.2, 0.8),
+        stroke: Some(TitleStroke {
+            color: colour(0.6, 0.0, 0.9, 1.0),
+            width: 2.0,
+        }),
+        background: Some(colour(0.0, 0.0, 1.0, 0.5)),
+        start: RationalTime::ZERO,
+        duration: RationalTime::from_integer(3),
+    };
+    let style = prism_project::TitleStyle::default();
+    let (width, height) = (320, 180);
+    let frame: Vec<u8> = (0..width * height)
+        .flat_map(|index| {
+            #[allow(clippy::cast_possible_truncation)]
+            let shade = (index % 251) as u8;
+            [shade, 255 - shade, 90, 255]
+        })
+        .collect();
+    let time = RationalTime::new(1, 2)?;
+
+    let mut drawn_on = frame.clone();
+    prism_render::render_styled_titles_rgba8(
+        &mut drawn_on,
+        width,
+        height,
+        &[(&title, style.clone())],
+        time,
+    )?;
+    let mut plan = super::program_gpu::plan(
+        &GpuFrame {
+            layers: Vec::new(),
+            titles: vec![(title, style)],
+            timeline_time: time,
+            canvas: SequenceCanvas::new(width, height)?,
+            read_back: true,
+        },
+        Vec::new(),
+    )?;
+    assert_eq!(plan.layers.len(), 1, "the titles are one layer");
+    let below = prism_gpu::Picture::new(width, height, frame.clone()).ok_or("a picture")?;
+    plan.layers.insert(
+        0,
+        prism_gpu::Layer::new(
+            below,
+            ClipTransform::default(),
+            prism_gpu::BlendMode::Normal,
+        ),
+    );
+    let laid_over = prism_gpu::render_cpu(&plan)?;
+    let largest = drawn_on
+        .iter()
+        .zip(&laid_over)
+        .map(|(left, right)| left.abs_diff(*right))
+        .max()
+        .unwrap_or(0);
+    assert!(largest <= 2, "titles differ by {largest}");
+    assert_ne!(drawn_on, frame, "the title is drawn");
+    Ok(())
+}
+
+/// The GPU, on a device of its own as the window shares egui's.
+fn program_gpu() -> TestResult<Arc<ProgramGpu>> {
+    let renderer = prism_gpu::GpuRenderer::new()?;
+    Ok(Arc::new(ProgramGpu::new(
+        renderer.device().clone(),
+        renderer.queue().clone(),
+    )?))
+}
+
+/// The worker's next frame and whether it was drawn on the GPU.
+fn next_frame(worker: &PreviewWorker) -> TestResult<(prism_media::DecodedVideoFrame, bool)> {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(result) = worker.poll_decoded() {
+            return Ok((result?.0, worker.last_frame_on_gpu()));
+        }
+        if started.elapsed() > std::time::Duration::from_secs(30) {
+            return Err("the Program frame took over thirty seconds".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+fn gpu_frame(
+    project: &Project,
+    sequence_id: SequenceId,
+    time: RationalTime,
+    read_back: bool,
+) -> TestResult<GpuFrame> {
+    let canvas = project
+        .sequence_canvas(sequence_id)
+        .ok_or("the sequence has a canvas")?;
+    Ok(GpuFrame {
+        layers: found(project, sequence_id, time).ok_or("the frame plays on the GPU")?,
+        titles: Vec::new(),
+        timeline_time: time,
+        canvas,
+        read_back,
+    })
+}
+
+fn mean_difference(left: &[u8], right: &[u8]) -> f64 {
+    let error: u64 = left
+        .iter()
+        .zip(right)
+        .map(|(left, right)| u64::from(left.abs_diff(*right)))
+        .sum();
+    #[allow(clippy::cast_precision_loss)]
+    let mean = error as f64 / left.len().max(1) as f64;
+    mean
+}
+
+fn tools() -> TestResult<(PathBuf, PathBuf)> {
+    Ok((
+        PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?),
+        PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?),
+    ))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, a GPU and the generated media fixture"]
+fn gpu_playback_matches_export_and_the_cpu() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let directory = std::env::temp_dir().join(format!(
+        "prism-gpu-playback-{}",
+        SequenceId::new().as_uuid()
+    ));
+    std::fs::create_dir(&directory)?;
+    let playhead = RationalTime::new(15, 30)?;
+    let gpu = program_gpu()?;
+    let turned = ClipTransform {
+        scale_x: 0.6,
+        scale_y: 0.6,
+        rotation_degrees: 20.0,
+        opacity: 0.7,
+        ..ClipTransform::default()
+    };
+    let stacks = [
+        (
+            ClipTransform::default(),
+            half_size(),
+            ClipBlendMode::Normal,
+            180,
+        ),
+        (
+            ClipTransform::default(),
+            half_size(),
+            ClipBlendMode::Multiply,
+            180,
+        ),
+        (
+            ClipTransform::default(),
+            half_size(),
+            ClipBlendMode::Screen,
+            180,
+        ),
+        // A 16:9 clip with no transform on a 4:3 canvas above one enlarged
+        // to fill it: export draws its letterbox bars black over the track
+        // beneath, and so does playback.
+        (
+            filling(),
+            ClipTransform::default(),
+            ClipBlendMode::Normal,
+            240,
+        ),
+    ];
+    for (index, (lower, upper, mode, height)) in stacks.into_iter().enumerate() {
+        let (project, sequence_id) = stacked(
+            &fixture,
+            &[
+                (lower, ClipBlendMode::Normal),
+                (upper, mode),
+                (turned, ClipBlendMode::Normal),
+            ],
+            (320, height),
+        )?;
+        let output = directory.join(format!("{index}-{}.mp4", mode.name()));
+        prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+            &project,
+            sequence_id,
+            &prism_export::SequenceMp4ExportRequest {
+                width: 320,
+                height,
+                frame_rate: RationalTime::from_integer(30),
+                video_bitrate_kbps: 4_000,
+                audio_bitrate_kbps: 192,
+                output: output.clone(),
+            },
+        )?;
+        let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg)
+            .decode_video_frame_rgba(&output, 0, playhead, 320, height)?;
+
+        let worker = PreviewWorker::new();
+        worker.set_gpu(Some(Arc::clone(&gpu)));
+        worker.request_playback_layers(gpu_frame(&project, sequence_id, playhead, true)?);
+        let (with_gpu, drawn_on_gpu) = next_frame(&worker)?;
+        assert!(drawn_on_gpu, "{mode:?}: the frame is drawn on the GPU");
+        let from_export = mean_difference(&exported.rgba, &with_gpu.rgba);
+        assert!(
+            from_export <= 7.0,
+            "{mode:?}: GPU playback differs from export by {from_export:.2}"
+        );
+
+        // The same frame without a GPU, as after a failure.
+        let cpu_worker = PreviewWorker::new();
+        cpu_worker.request_playback_layers(gpu_frame(&project, sequence_id, playhead, true)?);
+        let (fallback, drawn_on_gpu) = next_frame(&cpu_worker)?;
+        assert!(!drawn_on_gpu);
+        let largest = with_gpu
+            .rgba
+            .iter()
+            .zip(&fallback.rgba)
+            .map(|(left, right)| left.abs_diff(*right))
+            .max()
+            .unwrap_or(0);
+        assert!(largest <= 2, "{mode:?}: GPU and CPU differ by {largest}");
+
+        // Without readback the frame stays in the texture.
+        worker.request_playback_layers(gpu_frame(&project, sequence_id, playhead, false)?);
+        let (shown, drawn_on_gpu) = next_frame(&worker)?;
+        assert!(drawn_on_gpu && shown.rgba.is_empty());
+        assert_eq!((shown.width, shown.height), (320, height));
+        let (texture, _) = gpu.texture().ok_or("the texture holds the frame")?;
+        assert_eq!((texture.width(), texture.height()), (320, height));
+        std::fs::remove_file(&output)?;
+    }
+    std::fs::remove_dir(&directory)?;
+    Ok(())
+}
+
+/// Plays `frames` frames of `project` through `worker`, returning the
+/// mean time per frame after the first.
+fn play(
+    worker: &PreviewWorker,
+    project: &Project,
+    sequence_id: SequenceId,
+    frames: i64,
+) -> TestResult<std::time::Duration> {
+    let mut started = None;
+    for frame in 0..frames {
+        worker.request_playback_layers(gpu_frame(
+            project,
+            sequence_id,
+            RationalTime::new(frame, 30)?,
+            false,
+        )?);
+        next_frame(worker)?;
+        started.get_or_insert_with(std::time::Instant::now);
+    }
+    let elapsed = started.map_or_else(std::time::Duration::default, |started| started.elapsed());
+    Ok(elapsed / u32::try_from(frames - 1)?)
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures 4K playback"]
+fn four_k_four_track_playback() -> TestResult {
+    let (ffmpeg, _) = tools()?;
+    let directory = std::env::temp_dir().join(format!(
+        "prism-gpu-playback-4k-{}",
+        SequenceId::new().as_uuid()
+    ));
+    std::fs::create_dir(&directory)?;
+    let source = directory.join("uhd.mp4");
+    let status = std::process::Command::new(&ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=3840x2160:rate=30",
+            "-t",
+            "3",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&source)
+        .status()?;
+    assert!(status.success(), "the 4K source was made");
+    let (project, sequence_id) = stacked(
+        &source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Screen),
+            (
+                ClipTransform {
+                    scale_x: 0.4,
+                    scale_y: 0.4,
+                    rotation_degrees: 15.0,
+                    opacity: 0.8,
+                    ..ClipTransform::default()
+                },
+                ClipBlendMode::Normal,
+            ),
+            (
+                ClipTransform {
+                    scale_x: 0.3,
+                    scale_y: 0.3,
+                    position_x: -900.0,
+                    ..ClipTransform::default()
+                },
+                ClipBlendMode::Multiply,
+            ),
+        ],
+        (3840, 2160),
+    )?;
+    let gpu_worker = PreviewWorker::new();
+    gpu_worker.set_gpu(Some(program_gpu()?));
+    let with_gpu = play(&gpu_worker, &project, sequence_id, 60)?;
+    let cpu_worker = PreviewWorker::new();
+    let without = play(&cpu_worker, &project, sequence_id, 60)?;
+    eprintln!(
+        "4K, four tracks: GPU {:.1} ms a frame ({:.1} fps), CPU {:.1} ms ({:.1} fps)",
+        with_gpu.as_secs_f64() * 1_000.0,
+        1.0 / with_gpu.as_secs_f64(),
+        without.as_secs_f64() * 1_000.0,
+        1.0 / without.as_secs_f64(),
+    );
+    std::fs::remove_dir_all(&directory)?;
+    Ok(())
+}
