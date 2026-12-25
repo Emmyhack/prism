@@ -124,6 +124,8 @@ impl Studio {
     /// The Program picture's scopes, read as the chosen signal: every
     /// pixel while paused, sampled while playing. `None` without a frame.
     fn program_scopes(&self, ctx: &egui::Context) -> Option<Rc<scope_view::Measured>> {
+        // GPU playback reads the pixels back while the scopes are showing.
+        self.runtime.want_program_pixels();
         if !self.ui.get_has_program_frame() {
             return None;
         }
@@ -219,11 +221,31 @@ pub(super) fn run(ui: PrismStudio, runtime: Rc<NativeExportRuntime>) -> Result<(
         options,
         Box::new(move |creation| {
             theme::install(&creation.egui_ctx);
+            let textures = textures::Textures::default();
+            // GPU playback draws on egui's own device (#509).
+            if let Some(state) = creation.wgpu_render_state.as_ref() {
+                match crate::native_ui::program_gpu::ProgramGpu::new(
+                    state.device.clone(),
+                    state.queue.clone(),
+                ) {
+                    Ok(gpu) => {
+                        let gpu = std::sync::Arc::new(gpu);
+                        runtime
+                            .program_preview
+                            .set_gpu(Some(std::sync::Arc::clone(&gpu)));
+                        textures.show_gpu(gpu, std::sync::Arc::clone(&state.renderer));
+                    }
+                    Err(error) => ui.set_feedback(
+                        format!("GPU rendering unavailable ({error}) · playback uses the CPU")
+                            .into(),
+                    ),
+                }
+            }
             Ok(Box::new(Studio {
                 ui,
                 runtime,
                 icons: icons::Icons::default(),
-                textures: textures::Textures::default(),
+                textures,
                 scopes: scope_view::ScopeCache::default(),
                 probe: std::cell::RefCell::default(),
                 pen: std::cell::RefCell::default(),

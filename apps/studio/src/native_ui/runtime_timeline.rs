@@ -1180,11 +1180,17 @@ impl NativeExportRuntime {
             }
             match frame {
                 Ok((frame, _, _, _)) => {
-                    ui.set_program_frame(super::toolkit::rgba_image(
-                        &frame.rgba,
-                        frame.width,
-                        frame.height,
-                    ));
+                    // A GPU frame is in the texture; its pixels come only
+                    // when something asked for them.
+                    ui.set_program_on_gpu(self.program_preview.last_frame_on_gpu());
+                    if !frame.rgba.is_empty() {
+                        ui.set_program_frame(super::toolkit::rgba_image(
+                            &frame.rgba,
+                            frame.width,
+                            frame.height,
+                        ));
+                    }
+                    self.report_gpu_failure(ui);
                     ui.set_has_program_frame(true);
                     ui.set_preview_status("Frame ready".into());
                 }

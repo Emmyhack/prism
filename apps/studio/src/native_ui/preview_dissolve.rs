@@ -53,7 +53,8 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_frame_rate: RationalTime,
     /// The outgoing clip's compiled effect filters.
     pub(super) outgoing_effects: String,
-    animated_effects: bool,
+    /// Either clip has effect keyframes.
+    pub(super) animated_effects: bool,
     pub(super) blend: PreviewBlend,
     /// The dissolve's blend mode: the clips' shared mode, else Normal, as
     /// export renders it.

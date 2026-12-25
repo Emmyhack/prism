@@ -160,6 +160,7 @@ struct Properties {
     inspector_open: RefCell<bool>,
     show_safe_guides: RefCell<bool>,
     show_matte: RefCell<bool>,
+    program_on_gpu: RefCell<bool>,
     program_loop: RefCell<bool>,
     program_ganged_source: RefCell<bool>,
     program_buttons: RefCell<Option<Vec<String>>>,
@@ -523,6 +524,7 @@ impl PrismStudio {
                 inspector_open: RefCell::new(true),
                 show_safe_guides: RefCell::new(false),
                 show_matte: RefCell::new(false),
+                program_on_gpu: RefCell::new(false),
                 program_loop: RefCell::new(false),
                 program_ganged_source: RefCell::new(false),
                 program_buttons: RefCell::new(None),
@@ -1011,6 +1013,9 @@ impl PrismStudio {
     /// Whether the paused Program monitor shows the top clip's transparency
     /// in grey (the matte) instead of the picture.
     pub fn get_show_matte(&self) -> bool { *self.0.properties.show_matte.borrow() }
+    /// Whether the Program frame on show is the one in the GPU's texture.
+    pub fn get_program_on_gpu(&self) -> bool { *self.0.properties.program_on_gpu.borrow() }
+    pub fn set_program_on_gpu(&self, value: bool) { *self.0.properties.program_on_gpu.borrow_mut() = value; }
     pub fn set_show_matte(&self, value: bool) { *self.0.properties.show_matte.borrow_mut() = value; }
     pub fn get_active_tool(&self) -> SharedString { self.0.properties.active_tool.borrow().clone() }
     pub fn set_active_tool(&self, value: SharedString) { *self.0.properties.active_tool.borrow_mut() = value; }

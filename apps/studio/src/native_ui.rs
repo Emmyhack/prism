@@ -1243,6 +1243,7 @@ mod playback_resolution;
 mod preview;
 mod preview_dissolve;
 mod preview_layers;
+mod program_gpu;
 mod program_loop;
 mod program_mask;
 mod program_path_mask;
@@ -1343,6 +1344,8 @@ mod multicam_ui_tests;
 mod paste_attributes_tests;
 #[cfg(test)]
 mod playback_motion_tests;
+#[cfg(test)]
+mod program_gpu_tests;
 #[cfg(test)]
 mod program_mask_tests;
 #[cfg(test)]

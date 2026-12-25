@@ -135,7 +135,7 @@ pub(super) fn needs_stacking(layers: &[PreviewLayer]) -> bool {
 }
 
 /// The compositor's equation for `mode`.
-const fn compositor_mode(mode: ClipBlendMode) -> BlendMode {
+pub(super) const fn compositor_mode(mode: ClipBlendMode) -> BlendMode {
     match mode {
         ClipBlendMode::Normal => BlendMode::Normal,
         ClipBlendMode::Multiply => BlendMode::Multiply,

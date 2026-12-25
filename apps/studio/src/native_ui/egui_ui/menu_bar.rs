@@ -558,6 +558,12 @@ impl Studio {
                 C("multicam.toggle_grid"),
             ),
             check(
+                "GPU Rendering",
+                self.runtime.gpu_rendering.get() && self.runtime.gpu_available(),
+                self.runtime.gpu_available(),
+                C("view.gpu_rendering"),
+            ),
+            check(
                 "Use Proxies",
                 self.ui.get_proxy_active(),
                 self.ui.get_proxy_status().as_str() == "AVAILABLE",

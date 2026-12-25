@@ -2,6 +2,7 @@
 
 mod contrast;
 mod edit_shortcuts;
+mod gpu_setting;
 mod i18n;
 mod media_insights;
 mod metadata_sets;

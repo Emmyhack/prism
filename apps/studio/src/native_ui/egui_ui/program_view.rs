@@ -82,13 +82,22 @@ impl Studio {
 
     /// Paints the Program image and returns its onscreen bounds for safe guides.
     pub(super) fn program_view(&self, ui: &Ui, bounds: Rect, fit: bool) -> Option<Rect> {
-        let texture = self
-            .ui
-            .get_has_program_frame()
-            .then(|| self.ui.get_program_frame())
-            .and_then(|image| self.textures.get(ui.ctx(), &image));
+        // During GPU playback the frame is in the GPU's texture.
+        let texture = if self.ui.get_program_on_gpu() {
+            self.textures.program_gpu()
+        } else {
+            None
+        }
+        .or_else(|| {
+            self.ui
+                .get_has_program_frame()
+                .then(|| self.ui.get_program_frame())
+                .and_then(|image| self.textures.get(ui.ctx(), &image))
+                .map(|texture| (texture.id(), texture.size_vec2()))
+        })
+        .filter(|_| self.ui.get_has_program_frame());
         let mut view = if fit { View::default() } else { View::read(ui) };
-        let size = texture.as_ref().map(|texture| {
+        let size = texture.as_ref().map(|(_, size)| {
             #[allow(clippy::cast_precision_loss)]
             let canvas = vec2(
                 self.ui.get_sequence_width() as f32,
@@ -97,7 +106,7 @@ impl Studio {
             let source = if canvas.x > 0.0 && canvas.y > 0.0 {
                 canvas
             } else {
-                texture.size_vec2()
+                *size
             };
             view.size(bounds, source, ui.ctx().pixels_per_point())
         });
@@ -134,7 +143,7 @@ impl Studio {
             response.on_hover_cursor(egui::CursorIcon::Grab);
         }
         ui.painter().with_clip_rect(bounds).image(
-            texture.id(),
+            texture.0,
             shown,
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
             Color32::WHITE,
