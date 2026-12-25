@@ -3984,3 +3984,72 @@ Settled while building it:
   fields and dialogs are still English. Values set by dragging (faders,
   colour wheels, curves, the timeline) cannot yet be changed from the
   keyboard.
+
+## GPU rendering (#509)
+
+**Question.** How should Prism render on the GPU (ADR-003), and how is it
+kept identical to what the CPU and export draw?
+
+**Answer (approved 2026-12-25).** In three parts:
+
+1. A `prism-gpu` crate renders a plain frame plan, holding no wgpu types,
+   with wgpu. It covers clip transform, crop and opacity, the five blend
+   modes, dissolve and the video transitions, and the colour and common
+   effects. Any other effect is applied by `FFmpeg` before the frame goes to
+   the GPU. Tests hold GPU output to the CPU within 2/255 per channel. It
+   falls back to the CPU when there is no GPU adapter or the device is lost.
+2. Studio's Program monitor renders on the GPU, sharing egui's wgpu device
+   with no readback. Playback composites every visible track, not only the
+   top clip. View › GPU Rendering, on by default. 4K playback is measured in
+   `PERFORMANCE_BASELINES.md`.
+3. Opt-in "Render on GPU" for export: `FFmpeg` decodes, the GPU composites,
+   `FFmpeg` encodes. It is checked against the current export and the gain
+   measured. CPU export stays the default until they match.
+
+**Part 1 notes.**
+
+- **The plan.** A `FramePlan` is a canvas size and layers stacked bottom
+  first over opaque black. Each layer is a decoded RGBA picture with the
+  second half of its clip transform (scale, rotation, opacity, position;
+  crop, fit and anchor were applied when the picture was made), a blend
+  mode, optional colour effects, and an optional transition into an
+  incoming picture with its own transform and colour.
+- **Same arithmetic as the CPU.** Compute shaders work on packed RGBA in
+  storage buffers so every step can follow the CPU exactly. Scaling uses the
+  CPU's bicubic taps, computed once and uploaded. Rotation steps through
+  16.16 fixed point, with the 41-bit products split across two 32-bit
+  halves. Placement offsets and the opacity table come from `prism-render`.
+  Blending is `prism_compositor::composite_over`, rounded per layer.
+  Transitions use `prism_render::mix_transition`, which Studio's Program
+  monitor now also calls, so there is one copy of that arithmetic. Measured
+  against the CPU, nothing differs by more than 1/255.
+- **Colour effects through a table.** Curves, Tone, Color Wheels, and Basic
+  Color using only temperature and tint map each colour to another, and
+  `FFmpeg` runs their filters in RGB whatever the source. `FFmpeg` runs the
+  stack's trailing run of such effects (`prism_render::colour_table_start`)
+  once over `haldclutsrc=level=16`, every 8-bit colour, which takes 0.15 s
+  and gives a 48 MiB table. The GPU looks each pixel up. Against `FFmpeg`
+  applying the same effects in Prism's layer graph to a 4:2:0 YUV source,
+  the difference is 0/255. `FFmpeg` stays a separate executable (ADR-012).
+- **Effects that stay with `FFmpeg`.** Black & White (`hue`), Vignette,
+  Gaussian Blur (`gblur`), Sharpen (`unsharp`), and Basic Color's exposure,
+  contrast and saturation are not drawn on the GPU. They work on the
+  source's YUV planes: blur and vignette on half-resolution chroma, sharpen
+  on luma alone, and exposure in floating point that keeps colours outside
+  the RGB range. A picture that has already been converted to RGBA has lost
+  that information. `FFmpeg` applying them to decoded RGBA rather than the
+  YUV source differs by up to 193/255 (exposure), 92 (blur), 29 (vignette),
+  22 (Black & White), 21 (sharpen) and 5 (contrast and saturation). Matching
+  them would mean re-implementing `FFmpeg`'s YUV arithmetic inside Prism.
+  Those filters are LGPL code (and `eq` is GPL-only), while Prism is
+  Apache-2.0 and calls `FFmpeg` only as a separate program. So `FFmpeg`
+  applies them before upload, and only the colour-only effects after the
+  last of them reach the GPU.
+- **Fallback.** `FrameRenderer` draws on the GPU while it works. When there
+  is no adapter, the device is lost or the GPU reports an error, it draws
+  that frame and all later ones on the CPU and says why. A frame too large
+  for the device goes to the CPU on its own. Buffers are filled through the
+  queue rather than mapped at creation, so a lost device returns an error
+  instead of panicking. A test destroys the device mid-session.
+- **Speed.** A four-layer 4K frame takes 33 ms on the GPU, with upload and
+  readback, and 266 ms on the CPU (`PERFORMANCE_BASELINES.md`).

@@ -87,6 +87,10 @@ pub enum CompositorError {
     /// Mask, matte, and pixel buffers must have identical dimensions.
     #[error("mask and image dimensions do not match")]
     MaskSizeMismatch,
+    /// Two RGBA8 buffers to combine differ in length, or are not whole
+    /// pixels.
+    #[error("RGBA buffers must be whole pixels of the same length")]
+    BufferLength,
 }
 
 /// Owned normalized per-pixel coverage mask.
@@ -340,6 +344,42 @@ pub fn composite_over(
         mode,
     );
     Rgba::new(red, green, blue, output_alpha)
+}
+
+/// Lays the straight-alpha RGBA8 `layer` over `below` in place with
+/// `mode`, pixel by pixel: each byte is read as `value / 255`, combined
+/// with [`composite_over`], and rounded back to a byte. Pixels the layer
+/// leaves fully clear are untouched.
+///
+/// # Errors
+///
+/// [`CompositorError`] for buffers of different lengths.
+pub fn composite_rgba8(
+    below: &mut [u8],
+    layer: &[u8],
+    mode: BlendMode,
+) -> Result<(), CompositorError> {
+    if below.len() != layer.len() || !below.len().is_multiple_of(4) {
+        return Err(CompositorError::BufferLength);
+    }
+    let unit = |value: u8| f32::from(value) / 255.0;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    for (out, over) in below.chunks_exact_mut(4).zip(layer.chunks_exact(4)) {
+        if over[3] == 0 {
+            continue;
+        }
+        let background = Rgba::new(unit(out[0]), unit(out[1]), unit(out[2]), unit(out[3]))?;
+        let foreground = Rgba::new(unit(over[0]), unit(over[1]), unit(over[2]), unit(over[3]))?;
+        let result = composite_over(background, foreground, mode)?;
+        out.copy_from_slice(&[
+            byte(result.red),
+            byte(result.green),
+            byte(result.blue),
+            byte(result.alpha),
+        ]);
+    }
+    Ok(())
 }
 
 fn composite_channel(

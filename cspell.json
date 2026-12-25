@@ -40,7 +40,20 @@
     "accesskit",
     "keyframed",
     "rawvideo",
-    "libx"
+    "libx",
+    "wgpu",
+    "wgsl",
+    "readback",
+    "haldclutsrc",
+    "gblur",
+    "unsharp",
+    "colorbalance",
+    "colorlevels",
+    "colortemperature",
+    "colorchannelmixer",
+    "swscale",
+    "RGBA",
+    "luma"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"
