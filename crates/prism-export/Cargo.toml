@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 prism-audio = { path = "../prism-audio" }
 prism-effects = { path = "../prism-effects" }
+prism-gpu = { path = "../prism-gpu" }
 prism-core = { path = "../prism-core" }
 prism-media = { path = "../prism-media" }
 prism-playback = { path = "../prism-playback" }

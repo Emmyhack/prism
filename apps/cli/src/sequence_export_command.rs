@@ -281,6 +281,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 limiter: parsed.limiter,
                 captions: parsed.captions,
                 format: parsed.format,
+                render_on_gpu: false,
             },
             None,
             |_| {},

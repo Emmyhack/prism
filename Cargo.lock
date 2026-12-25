@@ -3001,6 +3001,7 @@ dependencies = [
  "prism-compositor",
  "prism-core",
  "prism-effects",
+ "prism-gpu",
  "prism-media",
  "prism-persistence",
  "prism-playback",

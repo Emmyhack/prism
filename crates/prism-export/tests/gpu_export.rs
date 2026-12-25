@@ -1,0 +1,408 @@
+//! Opt-in GPU export (#509 part 3): the same sequence exported with the
+//! `FFmpeg` graph and on the GPU, compared frame by frame; sequences the
+//! GPU path does not draw use the graph and say why; and (ignored) a 4K
+//! timing. Opt-in: needs `PRISM_FFMPEG`, `PRISM_FFPROBE` and a GPU.
+
+use prism_core::{ClipId, MediaAssetId, SequenceId, TitleId, TrackId, TransitionId};
+use prism_export::{
+    BasicMp4Exporter, ExportFormat, PictureRenderer, ProResFlavour, SequenceExport,
+    SequenceExportOptions, SequenceMp4ExportRequest,
+};
+use prism_project::{
+    AnimatedProperty, Clip, ClipBlendMode, ClipTransform, KeyframeInterpolation, MediaAsset,
+    NORMAL_SPEED, Project, PropertyKeyframe, RgbaColor, Sequence, SequenceCanvas, Title,
+    TitleAlignment, TitleFontWeight, Track, TrackKind, Transition, TransitionAlignment,
+    TransitionDirection, TransitionKind, TransitionSettings,
+};
+use prism_timeline::RationalTime;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn tool(name: &str) -> TestResult<PathBuf> {
+    Ok(PathBuf::from(
+        std::env::var_os(name).ok_or(format!("{name} is not set"))?,
+    ))
+}
+
+fn folder(name: &str) -> TestResult<PathBuf> {
+    let folder = std::env::temp_dir().join(format!(
+        "prism-gpu-export-{name}-{}",
+        SequenceId::new().as_uuid()
+    ));
+    std::fs::create_dir(&folder)?;
+    Ok(folder)
+}
+
+/// A `seconds`-long H.264 picture of `size` with a tone.
+fn source(ffmpeg: &Path, path: &Path, size: &str, seconds: u32) -> TestResult {
+    let status = Command::new(ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc2=size={size}:rate=30"))
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"])
+        .args([
+            "-t",
+            &seconds.to_string(),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+        ])
+        .args(["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"])
+        .arg(path)
+        .status()?;
+    if !status.success() {
+        return Err("the source was not made".into());
+    }
+    Ok(())
+}
+
+fn clip(
+    media_id: MediaAssetId,
+    start: i64,
+    source_start: i64,
+    seconds: i64,
+    transform: ClipTransform,
+) -> TestResult<Clip> {
+    Ok(Clip {
+        id: ClipId::new(),
+        media_id,
+        timeline_start: RationalTime::new(start, 10)?,
+        source_start: RationalTime::new(source_start, 10)?,
+        source_duration: RationalTime::new(seconds, 10)?,
+        speed: NORMAL_SPEED,
+        transform,
+    })
+}
+
+fn track(kind: TrackKind, clips: Vec<Clip>) -> Track {
+    Track {
+        id: TrackId::new(),
+        kind,
+        clips,
+        locked: false,
+        visible: true,
+        muted: false,
+    }
+}
+
+/// Three seconds on `canvas`. V1 is two clips with a half-second push
+/// between them, which starts between two frames (1.25 s at 30 fps).
+/// V2 is the picture at half size in Screen. V3 moves and turns by
+/// keyframes at 70% opacity. A title shows from 1 s to 2 s, and A1 is the
+/// tone.
+#[allow(clippy::too_many_lines)]
+fn sequence(media: &Path, (width, height): (u32, u32)) -> TestResult<(Project, SequenceId)> {
+    let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
+    let mut project = Project::new("GPU export");
+    project.media.insert(
+        media_id,
+        MediaAsset {
+            id: media_id,
+            source_path: media.to_string_lossy().into_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    let first = clip(media_id, 0, 0, 15, ClipTransform::default())?;
+    let second = clip(media_id, 15, 20, 15, ClipTransform::default())?;
+    let half = clip(
+        media_id,
+        0,
+        5,
+        30,
+        ClipTransform {
+            scale_x: 0.5,
+            scale_y: 0.5,
+            position_x: 0.15 * f32::from(u16::try_from(width)?),
+            ..ClipTransform::default()
+        },
+    )?;
+    let moving = clip(
+        media_id,
+        0,
+        0,
+        30,
+        ClipTransform {
+            scale_x: 0.4,
+            scale_y: 0.4,
+            opacity: 0.7,
+            ..ClipTransform::default()
+        },
+    )?;
+    project.set_clip_blend_mode(half.id, ClipBlendMode::Screen);
+    let key = |property, seconds: i64, value| -> TestResult<PropertyKeyframe> {
+        Ok(PropertyKeyframe {
+            property,
+            time: RationalTime::from_integer(seconds),
+            value,
+            interpolation: KeyframeInterpolation::Linear,
+        })
+    };
+    let wide = f32::from(u16::try_from(width)?);
+    project.set_clip_keyframes(
+        moving.id,
+        vec![
+            key(AnimatedProperty::PositionX, 0, -0.3 * wide)?,
+            key(AnimatedProperty::PositionX, 2, 0.3 * wide)?,
+            key(AnimatedProperty::Rotation, 0, 0.0)?,
+            key(AnimatedProperty::Rotation, 2, 40.0)?,
+        ],
+    );
+    let transition = Transition {
+        id: TransitionId::new(),
+        outgoing_clip: first.id,
+        incoming_clip: second.id,
+        duration: RationalTime::new(1, 2)?,
+        alignment: TransitionAlignment::Centered,
+        kind: TransitionKind::Push,
+    };
+    project.set_transition_settings(
+        transition.id,
+        TransitionSettings {
+            direction: TransitionDirection::Left,
+            softness: 0,
+        },
+    );
+    let tone = clip(media_id, 0, 0, 30, ClipTransform::default())?;
+    let white = RgbaColor {
+        red: 1.0,
+        green: 1.0,
+        blue: 1.0,
+        alpha: 1.0,
+    };
+    project.sequences.insert(
+        sequence_id,
+        Sequence {
+            id: sequence_id,
+            name: "Main".to_owned(),
+            markers: Vec::new(),
+            transitions: vec![transition],
+            titles: vec![Title {
+                id: TitleId::new(),
+                text: "Prism".to_owned(),
+                font_family: "Inter".to_owned(),
+                font_size: f32::from(u16::try_from(height)?) / 6.0,
+                font_weight: TitleFontWeight::Bold,
+                alignment: TitleAlignment::Center,
+                fill: white,
+                stroke: None,
+                background: Some(RgbaColor {
+                    alpha: 0.5,
+                    ..white
+                }),
+                start: RationalTime::from_integer(1),
+                duration: RationalTime::from_integer(1),
+            }],
+            tracks: vec![
+                track(TrackKind::Video, vec![first, second]),
+                track(TrackKind::Video, vec![half]),
+                track(TrackKind::Video, vec![moving]),
+                track(TrackKind::Audio, vec![tone]),
+            ],
+        },
+    );
+    project.validate()?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(width, height)?)?;
+    Ok((project, sequence_id))
+}
+
+fn export(
+    (ffmpeg, ffprobe): (&Path, &Path),
+    (project, sequence_id): (&Project, SequenceId),
+    (width, height): (u32, u32),
+    output: &Path,
+    (render_on_gpu, format): (bool, ExportFormat),
+) -> TestResult<(SequenceExport, std::time::Duration)> {
+    let request = SequenceMp4ExportRequest {
+        width,
+        height,
+        frame_rate: RationalTime::from_integer(30),
+        video_bitrate_kbps: 20_000,
+        audio_bitrate_kbps: 192,
+        output: output.to_path_buf(),
+    };
+    let options = SequenceExportOptions {
+        render_on_gpu,
+        format,
+        ..SequenceExportOptions::default()
+    };
+    let started = std::time::Instant::now();
+    let done = BasicMp4Exporter::new(ffmpeg, ffprobe).export_sequence_with_options(
+        project,
+        sequence_id,
+        &request,
+        &options,
+        None,
+        |_| {},
+    )?;
+    Ok((done, started.elapsed()))
+}
+
+/// Every frame of `file`, decoded to 8-bit RGB.
+fn frames(ffmpeg: &Path, file: &Path) -> TestResult<Vec<Vec<u8>>> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(file)
+        .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+    }
+    Ok(output
+        .stdout
+        .chunks_exact(320 * 180 * 3)
+        .map(<[u8]>::to_vec)
+        .collect())
+}
+
+/// The largest mean difference between frames of `left` and `right`,
+/// which have the same 90 frames.
+fn worst_difference(ffmpeg: &Path, left: &Path, right: &Path) -> TestResult<f64> {
+    let expected = frames(ffmpeg, left)?;
+    let actual = frames(ffmpeg, right)?;
+    assert_eq!(expected.len(), actual.len(), "the same number of frames");
+    assert_eq!(expected.len(), 90);
+    Ok(expected
+        .iter()
+        .zip(&actual)
+        .map(|(expected, actual)| mean_difference(expected, actual))
+        .fold(0.0, f64::max))
+}
+
+fn mean_difference(left: &[u8], right: &[u8]) -> f64 {
+    let total: u64 = left
+        .iter()
+        .zip(right)
+        .map(|(left, right)| u64::from(left.abs_diff(*right)))
+        .sum();
+    #[allow(clippy::cast_precision_loss)]
+    let mean = total as f64 / left.len().max(1) as f64;
+    mean
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn gpu_export_matches_the_ffmpeg_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("parity")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "320x180", 4)?;
+    let size = (320, 180);
+    let (project, sequence_id) = sequence(&media, size)?;
+    let graph = folder.join("graph.mp4");
+    let gpu = folder.join("gpu.mp4");
+    let (by_graph, _) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        size,
+        &graph,
+        (false, ExportFormat::H264Mp4),
+    )?;
+    let (on_gpu, _) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        size,
+        &gpu,
+        (true, ExportFormat::H264Mp4),
+    )?;
+    assert_eq!(by_graph.picture, PictureRenderer::Ffmpeg);
+    assert_eq!(on_gpu.picture, PictureRenderer::Gpu);
+    assert_eq!(on_gpu.report.has_audio, by_graph.report.has_audio);
+    assert!(on_gpu.report.has_audio, "the tone is kept");
+    assert_eq!(on_gpu.report.duration, by_graph.report.duration);
+
+    // In H.264 the encoder adds its own noise to any difference; ProRes HQ
+    // shows the pictures almost as composited.
+    let h264 = worst_difference(&ffmpeg, &graph, &gpu)?;
+    let hq = ExportFormat::ProRes(ProResFlavour::Hq);
+    let (graph_hq, gpu_hq) = (folder.join("graph.mov"), folder.join("gpu.mov"));
+    export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        size,
+        &graph_hq,
+        (false, hq),
+    )?;
+    let (done, _) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        size,
+        &gpu_hq,
+        (true, hq),
+    )?;
+    assert_eq!(done.picture, PictureRenderer::Gpu);
+    let prores = worst_difference(&ffmpeg, &graph_hq, &gpu_hq)?;
+    eprintln!("worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
+    assert!(
+        h264 <= 1.0,
+        "the GPU export differs by up to {h264:.2} in H.264"
+    );
+    assert!(
+        prores <= 1.0,
+        "the GPU export differs by up to {prores:.2} in ProRes HQ"
+    );
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn sequences_the_gpu_path_does_not_draw_use_the_graph_and_say_why() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("declined")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "320x180", 4)?;
+    let (mut project, sequence_id) = sequence(&media, (320, 180))?;
+    let held = project.sequences[&sequence_id].tracks[1].clips[0].id;
+    project.set_clip_hold(held, Some(RationalTime::new(1, 2)?));
+    let output = folder.join("held.mp4");
+    let (done, _) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        (320, 180),
+        &output,
+        (true, ExportFormat::H264Mp4),
+    )?;
+    assert_eq!(
+        done.picture,
+        PictureRenderer::FfmpegInstead("held frames".to_owned())
+    );
+    assert!(output.is_file());
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures a 4K export"]
+fn four_k_export_on_the_gpu_and_with_the_graph() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("4k")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "3840x2160", 4)?;
+    let size = (3840, 2160);
+    let (project, sequence_id) = sequence(&media, size)?;
+    let (_, by_graph) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        size,
+        &folder.join("graph.mp4"),
+        (false, ExportFormat::H264Mp4),
+    )?;
+    let (done, on_gpu) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        size,
+        &folder.join("gpu.mp4"),
+        (true, ExportFormat::H264Mp4),
+    )?;
+    assert_eq!(done.picture, PictureRenderer::Gpu);
+    eprintln!(
+        "4K, three seconds, three tracks and a title: FFmpeg graph {:.1} s, GPU {:.1} s",
+        by_graph.as_secs_f64(),
+        on_gpu.as_secs_f64()
+    );
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
