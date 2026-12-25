@@ -672,7 +672,7 @@ mod tests {
                         | VideoEffectKind::LumaMask { .. }
                         | VideoEffectKind::ColourMask { .. }
                         | VideoEffectKind::ChromaKey { .. }
-                ) && !crate::stylize::stylize(&mut String::new(), kind, 1.0)
+                ) && !crate::stylize::stylize(&mut String::new(), kind, 1.0, "probe")
             })
             .map(|kind| VideoEffect::new(kind.reset()))
             .collect();
