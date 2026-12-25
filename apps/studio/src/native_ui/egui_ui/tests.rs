@@ -180,14 +180,14 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
     click(&mut screen, &studio, 1377.0, 841.0 - MENU)?;
     assert_eq!(commands.borrow().as_slice(), ["export.queue"]);
     // Embedding captions is one click.
-    click(&mut screen, &studio, 227.0, 608.0 - MENU)?;
+    click(&mut screen, &studio, 227.0, 634.0 - MENU)?;
     assert!(studio.ui.get_export_caption_embed());
     // Dragging the Custom level right raises it, ceiling unchanged.
     drag(
         &mut screen,
         &studio,
-        (254.0, 692.0 - MENU),
-        (284.0, 692.0 - MENU),
+        (254.0, 718.0 - MENU),
+        (284.0, 718.0 - MENU),
     )?;
     let custom = commands.borrow().last().cloned().unwrap_or_default();
     let values: Vec<f32> = custom
@@ -267,11 +267,37 @@ fn export_format_menu_renames_the_destination_and_limits_captions() -> TestResul
     Ok(())
 }
 
+#[test]
+fn render_on_gpu_is_offered_for_pictures_and_off_by_default() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EXPORT".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 3)?;
+    assert!(!studio.ui.export_render_on_gpu());
+    let centre = screen
+        .accessible_centre("Render on GPU")
+        .ok_or("the H.264 export offers Render on GPU")?;
+    click(&mut screen, &studio, centre.x, centre.y - MENU)?;
+    assert!(studio.ui.export_render_on_gpu());
+    // The mix alone has no picture to composite.
+    studio.ui.set_export_format_index(
+        prism_export::ExportFormat::ALL
+            .iter()
+            .position(|format| *format == prism_export::ExportFormat::Wav)
+            .and_then(|index| i32::try_from(index).ok())
+            .ok_or("WAV is a format")?,
+    );
+    settle(&mut screen, &studio, 3)?;
+    assert!(screen.accessible_centre("Render on GPU").is_none());
+    Ok(())
+}
+
 const FORMAT_X: f32 = 300.0;
 const FORMAT_Y: f32 = 319.0;
 const WAV_Y: f32 = 491.0;
 const TRACK_X: f32 = 373.0;
-const TRACK_Y: f32 = 634.0;
+const TRACK_Y: f32 = 660.0;
 
 fn key(key: egui::Key) -> egui::Event {
     egui::Event::Key {

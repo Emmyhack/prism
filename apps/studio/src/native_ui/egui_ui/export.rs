@@ -7,6 +7,9 @@ use super::{Studio, theme};
 use crate::native_ui::toolkit::Model as _;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
+/// What Render on GPU does (`docs/QUESTIONS.md`, "GPU rendering (#509)").
+const GPU_EXPORT_HINT: &str = "FFmpeg decodes and encodes, and the graphics card composites. It matches the standard export within 1/255; a sequence it cannot draw yet is rendered as usual.";
+
 const GAP: f32 = 3.0;
 const PRESETS: [&str; 4] = ["1080p", "4K UHD", "Vertical", "Square"];
 
@@ -168,6 +171,25 @@ impl Studio {
         self.export_summaries(ui);
     }
 
+    /// Render on GPU (`docs/QUESTIONS.md`, "GPU rendering (#509)"), for
+    /// formats with a picture; off by default.
+    fn export_on_gpu(&self, ui: &mut Ui, busy: bool) {
+        let current = self.ui.export_format();
+        if !current.is_audio_only() {
+            let mut on_gpu = self.ui.export_render_on_gpu();
+            if ui
+                .add_enabled(
+                    !busy,
+                    egui::Checkbox::new(&mut on_gpu, crate::i18n::tr("Render on GPU").into_owned()),
+                )
+                .on_hover_text(crate::i18n::tr(GPU_EXPORT_HINT))
+                .changed()
+            {
+                self.ui.set_export_render_on_gpu(on_gpu);
+            }
+        }
+    }
+
     /// The Format menu (`docs/QUESTIONS.md`, "Export formats"). Choosing a
     /// format gives the destination that format's extension.
     fn export_format(&self, ui: &mut Ui, busy: bool, width: f32) {
@@ -234,6 +256,7 @@ impl Studio {
         let busy = self.ui.get_export_can_cancel();
         let audio_only = self.ui.export_format().is_audio_only();
         self.export_video_summary(ui, audio_only);
+        self.export_on_gpu(ui, busy);
         text(ui, "Audio", theme::bold(12.0), theme::TEXT_STRONG);
         text(
             ui,
