@@ -1023,9 +1023,11 @@ mod tests {
             Some("Rendered on the GPU")
         );
         assert_eq!(
-            super::picture_note(&PictureRenderer::FfmpegInstead("held frames".to_owned()))
-                .as_deref(),
-            Some("Rendered with FFmpeg: the GPU does not draw held frames yet")
+            super::picture_note(&PictureRenderer::FfmpegInstead(
+                "adjustment layers".to_owned()
+            ))
+            .as_deref(),
+            Some("Rendered with FFmpeg: the GPU does not draw adjustment layers yet")
         );
         assert!(
             super::picture_note(&PictureRenderer::GpuOnCpu("no GPU".to_owned()))

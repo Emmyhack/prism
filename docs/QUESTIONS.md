@@ -4123,9 +4123,11 @@ kept identical to what the CPU and export draw?
     the siting is left, which is what 4:2:0 H.264 and HEVC report.
 
   With these, one clip exports bit for bit as the graph exports it.
-- **What it does not draw yet.** A sequence with an adjustment layer,
-  held frames, effect keyframes or an animated title is composited by the
-  `FFmpeg` graph even with Render on GPU on, and the export says which.
+- **What it does not draw yet.** A sequence with an adjustment layer is
+  composited by the `FFmpeg` graph even with Render on GPU on, and the
+  export says so. Held frames, effect keyframes and animated titles were
+  added by #549 (see "Render on GPU: held frames, keyed effects and
+  animated titles (#549)").
   Without a GPU, or if the device is lost during an export, the frames are
   drawn on the CPU from the same plan.
 - **Checked and measured.** The test sequence has three seconds and three
@@ -4136,6 +4138,57 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## Render on GPU: held frames, keyed effects and animated titles (#549)
+
+**Question.** Render on GPU (#509 part 3) handed four kinds of sequence to
+the standard export: held frames, effect keyframes, adjustment layers and
+animated titles. Which should the GPU path draw?
+
+**Answer (approved 2026-12-25).** The first, second and fourth, each built
+the way the standard export builds it. Adjustment layers stay with the
+standard export: their effects run over the finished stack, so every frame
+would have to go from the GPU back through `FFmpeg`.
+
+- **Held frames.** The decoder keeps the first frame and repeats it, with
+  the export graph's own `trim=end_frame=1` and `tpad`. A time-remap
+  freeze plans one held segment per frame; segments holding the same
+  frame share one decoder.
+- **Effect keyframes on a clip.** The plan already has a segment per
+  frame with that frame's effects. Runs of frames with equal effects
+  share a decoder, as runs of transforms already did.
+- **Effect keyframes inside a transition.** Each side's decoder cuts its
+  stream into runs of frames with equal effects, gives each run its
+  effects and joins them again. This is how the export graph's
+  `animated_dissolve_side` draws it. Each side is fitted on black only
+  when its own transform is the default, as that path does. A corner pin
+  that is the last effect of a single run is still drawn by Prism (#546).
+- **Animated titles.** Drawn at each frame with the code that writes the
+  standard export's lossless title clip, and drawn again only when the
+  animation state changes.
+
+**Found on the way (#550).** The standard export slipped a track when a
+keyframed clip came before a transition that starts between two frames.
+The clip's last piece is then shorter than a frame, and `FFmpeg`'s `trim`
+rounds a duration under half a frame to 0, which it takes as no limit, so
+the piece showed the whole second it reads. Such a piece now also gets
+`end_frame=1`. Its silence in the track's `concat` now lasts a whole frame
+too, because `concat` cannot tell how long a lone frame lasts and would
+otherwise start the next piece half a frame early. This affected transform
+keyframes as well as effect keyframes. Render on GPU was right all along.
+
+**Checked.**
+- The parity sequence was changed: V2 holds a frame, and V3 (keyframed
+  motion) is remapped with a one-second freeze. V1's outgoing clip has a
+  vignette keyed across it and into the push, and the title fades in and
+  scales out. The GPU export stays within 0.87/255 of the standard export
+  in H.264 and 0.91 in ProRes HQ. The unchanged sequence stays at 0.20 and
+  0.32.
+- A new export test puts a keyframed white clip before a dissolve that
+  starts between frames. It fails without the #550 fix (the dissolve's
+  middle frame is pure white) and passes with it.
+- A clip with a keyframed vignette exports on the GPU in 3.0 s against
+  12.0 s at 320x180, and 7.9 s against 21.9 s at 1080p.
 
 ## Prism's own corner pin (#546, part 2)
 

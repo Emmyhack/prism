@@ -373,9 +373,32 @@ fn sequences_the_gpu_path_does_not_draw_use_the_graph_and_say_why() -> TestResul
     let media = folder.join("source.mp4");
     source(&ffmpeg, &media, "320x180", 4)?;
     let (mut project, sequence_id) = sequence(&media, (320, 180))?;
-    let held = project.sequences[&sequence_id].tracks[1].clips[0].id;
-    project.set_clip_hold(held, Some(RationalTime::new(1, 2)?));
-    let output = folder.join("held.mp4");
+    // V2's clip becomes an adjustment layer over V1.
+    let layer = MediaAssetId::new();
+    project.media.insert(
+        layer,
+        MediaAsset {
+            id: layer,
+            source_path: prism_project::adjustment_layer_path(layer),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?;
+    let adjustment = &mut sequence.tracks[1].clips[0];
+    adjustment.media_id = layer;
+    adjustment.transform = ClipTransform::default();
+    let adjustment = adjustment.id;
+    project.set_clip_blend_mode(adjustment, ClipBlendMode::Normal);
+    project.set_clip_effects(
+        adjustment,
+        vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+    );
+    project.validate()?;
+    let output = folder.join("adjusted.mp4");
     let (done, _) = export(
         (&ffmpeg, &ffprobe),
         (&project, sequence_id),
@@ -385,9 +408,128 @@ fn sequences_the_gpu_path_does_not_draw_use_the_graph_and_say_why() -> TestResul
     )?;
     assert_eq!(
         done.picture,
-        PictureRenderer::FfmpegInstead("held frames".to_owned())
+        PictureRenderer::FfmpegInstead("adjustment layers".to_owned())
     );
     assert!(output.is_file());
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// The worst frame between the graph's export and the GPU's, in H.264 and
+/// in `ProRes` HQ; the GPU must draw the sequence.
+fn parity(
+    (ffmpeg, ffprobe): (&Path, &Path),
+    (project, sequence_id): (&Project, SequenceId),
+    size: (u32, u32),
+    folder: &Path,
+) -> TestResult<(f64, f64)> {
+    let mut worst = Vec::new();
+    for (format, extension) in [
+        (ExportFormat::H264Mp4, "mp4"),
+        (ExportFormat::ProRes(ProResFlavour::Hq), "mov"),
+    ] {
+        let graph = folder.join(format!("graph.{extension}"));
+        let gpu = folder.join(format!("gpu.{extension}"));
+        export(
+            (ffmpeg, ffprobe),
+            (project, sequence_id),
+            size,
+            &graph,
+            (false, format),
+        )?;
+        let (done, _) = export(
+            (ffmpeg, ffprobe),
+            (project, sequence_id),
+            size,
+            &gpu,
+            (true, format),
+        )?;
+        assert_eq!(done.picture, PictureRenderer::Gpu);
+        worst.push(worst_difference(ffmpeg, &graph, &gpu)?);
+    }
+    Ok((worst[0], worst[1]))
+}
+
+/// The parity sequence with what the GPU path drew through the graph
+/// before #549: V2's clip holds a frame; V3's clip, which moves by
+/// keyframes, is remapped with a freeze in the middle; V1's outgoing
+/// clip has a vignette keyed across it and into its push; and the title
+/// fades in and scales out.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn held_frames_keyed_effects_and_animated_titles_match_the_ffmpeg_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("wider")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "320x180", 4)?;
+    let size = (320, 180);
+    let (mut project, sequence_id) = sequence(&media, size)?;
+    let tracks = &project.sequences[&sequence_id].tracks;
+    let (first, half, moving) = (
+        tracks[0].clips[0].id,
+        tracks[1].clips[0].id,
+        tracks[2].clips[0].id,
+    );
+    let title = project.sequences[&sequence_id].titles[0].id;
+    project.set_clip_hold(half, Some(RationalTime::new(1, 2)?));
+    let point = |timeline: i64, source: RationalTime| prism_timeline::RetimePoint {
+        timeline_time: RationalTime::from_integer(timeline),
+        source_time: source,
+    };
+    project.set_clip_time_remap(
+        moving,
+        Some(vec![
+            point(0, RationalTime::ZERO),
+            point(1, RationalTime::new(1, 2)?),
+            point(2, RationalTime::new(1, 2)?),
+            point(3, RationalTime::from_integer(3)),
+        ]),
+    );
+    project.set_clip_effects(
+        first,
+        vec![VideoEffect::new(VideoEffectKind::Vignette { amount: 0.0 })],
+    );
+    let vignette = AnimatedProperty::Effect {
+        effect: 0,
+        setting: 0,
+    };
+    project.set_clip_keyframes(
+        first,
+        [(0, 0.0), (14, 1.0)]
+            .into_iter()
+            .map(|(tenths, value)| -> TestResult<PropertyKeyframe> {
+                Ok(PropertyKeyframe {
+                    property: vignette,
+                    time: RationalTime::new(tenths, 10)?,
+                    value,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+            })
+            .collect::<TestResult<Vec<_>>>()?,
+    );
+    let moves = |kind| -> TestResult<prism_project::TitleMove> {
+        Ok(prism_project::TitleMove {
+            kind,
+            duration: RationalTime::new(3, 10)?,
+            ease: prism_project::TitleEase::EaseOut,
+        })
+    };
+    project.set_title_style(
+        title,
+        prism_project::TitleStyle {
+            animation: prism_project::TitleAnimation {
+                entrance: Some(moves(prism_project::TitleMoveKind::Fade)?),
+                exit: Some(moves(prism_project::TitleMoveKind::Scale)?),
+                motion: prism_project::TitleMotion::Still,
+            },
+            ..prism_project::TitleStyle::default()
+        },
+    );
+    project.validate()?;
+    let (h264, prores) = parity((&ffmpeg, &ffprobe), (&project, sequence_id), size, &folder)?;
+    eprintln!("worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
+    assert!(h264 <= 1.0, "differs by up to {h264:.2} in H.264");
+    assert!(prores <= 1.0, "differs by up to {prores:.2} in ProRes HQ");
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }
