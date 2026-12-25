@@ -184,3 +184,18 @@ p95 was 40.089/45.144/41.064/26.067 ms with 5/6/6/2 of 60 deadlines missed.
 Retained cache bytes were bounded at 99,532,800 except Quarter at 54,432,000.
 See `docs/decisions/ADR-013-library-backed-preview-decoding.md` for method,
 limitations and the go recommendation.
+
+## Corner pin without `perspective`: 2026-12-25
+
+Issue #539, Apple M5 Pro, FFmpeg 9.1. The corner pin's LGPL `geq`
+expression against the GPL-only `perspective` filter it replaced. The output
+is identical. One 1920x1080 RGBA frame, by
+`corner_pin_timing_at_1080p` in `crates/prism-render/tests/lgpl_filters_ffmpeg.rs`:
+
+| Filter | Time per frame |
+| --- | ---: |
+| `perspective` (GPL-only, no longer used) | 0.03 s |
+| `geq` | 0.71–0.77 s |
+
+Only a layer with a corner pin pays this.
+

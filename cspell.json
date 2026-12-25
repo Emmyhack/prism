@@ -55,7 +55,10 @@
     "testsrc",
     "Unorm",
     "RGBA",
-    "luma"
+    "luma",
+    "lutyuv",
+    "gbrap",
+    "lrint"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"

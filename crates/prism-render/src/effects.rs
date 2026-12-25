@@ -341,12 +341,11 @@ fn basic_color(
         let _ = write!(chain, ",exposure=exposure={exposure:.6}");
     }
     if contrast != 0.0 || saturation != 0.0 {
-        let _ = write!(
-            chain,
-            ",eq=contrast={:.6}:saturation={:.6}",
-            1.0 + contrast,
-            1.0 + saturation
-        );
+        chain.push_str(&crate::lgpl_filters::eq_lut(
+            f64::from(1.0 + contrast),
+            0.0,
+            f64::from(1.0 + saturation),
+        ));
     }
     if temperature != 0.0 {
         // Lower colour temperatures look warmer.
@@ -525,11 +524,11 @@ fn hsl_secondary(
     let _ = write!(
         chain,
         ",format=gbrp,split[{labels}a][{labels}b];\
-         [{labels}b]hue=h={hue:.6}:s={:.6},eq=brightness={:.6}[{labels}c];\
+         [{labels}b]hue=h={hue:.6}:s={:.6}{}[{labels}c];\
          [{labels}a]format=rgba,colorkey=color=0x{red:02x}{green:02x}{blue:02x}:similarity={:.6}:blend={:.6}[{labels}k];\
          [{labels}c][{labels}k]overlay=format=auto",
         1.0 + saturation,
-        0.25 * brightness,
+        crate::lgpl_filters::eq_lut(1.0, f64::from(0.25 * brightness), 1.0),
         key.range,
         key.softness,
     );
@@ -700,7 +699,7 @@ mod tests {
         ];
         assert_eq!(
             ffmpeg_effect_filters(&stack, 0.5, &BTreeMap::new(), "fx"),
-            ",hue=s=0,gblur=sigma=2.000000,exposure=exposure=0.500000,eq=contrast=1.250000:saturation=0.000000,colortemperature=temperature=3500.000:pl=1,colorchannelmixer=rr=0.875000:bb=0.875000"
+            ",hue=s=0,gblur=sigma=2.000000,exposure=exposure=0.500000,lutyuv=y=clip(floor(val*5120/4096)+-33\\,0\\,255):u=clip(floor(val*0/4096)+127\\,0\\,255):v=clip(floor(val*0/4096)+127\\,0\\,255),colortemperature=temperature=3500.000:pl=1,colorchannelmixer=rr=0.875000:bb=0.875000"
         );
     }
 
@@ -901,7 +900,7 @@ mod tests {
         );
         assert_eq!(
             ffmpeg_effect_filters(&[effect(120.0)], 1.0, &BTreeMap::new(), "v0_2"),
-            ",format=gbrp,split[v0_2_k0a][v0_2_k0b];[v0_2_k0b]hue=h=120.000000:s=1.000000,eq=brightness=0.000000[v0_2_k0c];[v0_2_k0a]format=rgba,colorkey=color=0xcc3333:similarity=0.200000:blend=0.100000[v0_2_k0k];[v0_2_k0c][v0_2_k0k]overlay=format=auto"
+            ",format=gbrp,split[v0_2_k0a][v0_2_k0b];[v0_2_k0b]hue=h=120.000000:s=1.000000[v0_2_k0c];[v0_2_k0a]format=rgba,colorkey=color=0xcc3333:similarity=0.200000:blend=0.100000[v0_2_k0k];[v0_2_k0c][v0_2_k0k]overlay=format=auto"
         );
         assert_eq!(SecondaryKey::DEFAULT.rgb(), [204, 51, 51]);
         let blue = SecondaryKey {
