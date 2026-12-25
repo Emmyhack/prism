@@ -270,6 +270,7 @@ impl super::NativeExportRuntime {
                     transform: dissolve.outgoing_transform,
                     effects: dissolve.outgoing_effects,
                     motion: None,
+                    pin: None,
                 },
                 target.timeline_time,
                 target.titles.clone(),
@@ -289,6 +290,7 @@ impl super::NativeExportRuntime {
                 motion: dissolve
                     .outgoing_animated
                     .then_some(dissolve.outgoing_transform),
+                pin: None,
             },
             target.timeline_time,
             target.titles.clone(),
@@ -376,6 +378,7 @@ impl super::NativeExportRuntime {
                     transform: dissolve.outgoing_transform,
                     effects: dissolve.outgoing_effects,
                     motion: None,
+                    pin: None,
                 },
                 target.timeline_time,
                 target.titles,

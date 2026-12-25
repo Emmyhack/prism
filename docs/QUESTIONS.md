@@ -4137,6 +4137,50 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Prism's own corner pin (#546, part 2)
+
+Part 2 of "Faster corner pin (#546)". The question, the approved design and
+part 1, which works out the filter graph's sampling map once, are in that
+section.
+
+**Answer, as built.** Prism draws the corner pin itself where it composites
+the frames: Render on GPU export and the Program monitor's GPU playback.
+
+- **Same arithmetic.** `prism_render::CornerPinMap` copies `perspective`'s
+  coefficients in doubles, its positions rounded halves-to-even to 1/256
+  pixel, and its integer bilinear sampling with edges clamped. The map
+  depends only on the pin and the picture size, so it is built once
+  (5 ms at 1080p). Each frame then takes 17.6 ms on one CPU core.
+- **On the CPU, not in a shader.** The pin runs on each clip's decode
+  thread. A GPU shader works in single precision, so it would still need
+  the map built on the CPU, and the CPU already matches `perspective`'s
+  speed. This differs from the approved design, which placed it in
+  `prism-gpu`.
+- **Where it applies.** The corner pin must be the last enabled effect,
+  not limited by a mask (`prism_render::native_corner_pin`). The decoder
+  then runs the effects before it and stops before the padding.
+  `LayerCornerPin` draws the pin and then pads the picture as `pad` would.
+  A clip with no transform gets an opaque black canvas; a layer gets
+  transparent padding around its anchor. Sizes and offsets are truncated
+  as `pad` truncates them.
+  - In the Program monitor, a transition's two sides keep the filter
+    graph's pin.
+  - Any other corner pin keeps it too, as does the standard export.
+
+**Checked.**
+- The map matches `perspective` byte for byte at 320x180, 321x179 and
+  1280x720, for four pins.
+- A decoded layer pinned and padded by Prism matches the filter graph's
+  layer byte for byte, for both pads.
+- With corner pins on a transformed layer and on the incoming side of a
+  push, Render on GPU stays within 0.20/255 of the standard export in
+  H.264, and within 0.32 in ProRes HQ. These are the same figures as with
+  the decoders pinning through `geq`.
+- Corner-pinned GPU playback differs from export by 3.32 mean, again the
+  same as through `geq`.
+- 1080p playback of a corner-pinned clip takes 25 ms per frame, against
+  4.4 s with `geq` in the single-threaded preview decoder.
+
 ## LGPL filters (#539)
 
 **Question.** ADR-012 says Prism uses none of `FFmpeg`'s GPL-only filters,

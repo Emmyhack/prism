@@ -101,6 +101,7 @@ impl ProgramPreviewTarget {
             transform: self.evaluated_transform,
             effects: self.evaluated_effects.clone(),
             motion: None,
+            pin: None,
         }
     }
 
@@ -113,6 +114,7 @@ impl ProgramPreviewTarget {
             transform: self.static_transform,
             effects: self.effects.clone(),
             motion: self.animated_transform.then_some(self.evaluated_transform),
+            pin: None,
         }
     }
 }
@@ -407,6 +409,7 @@ impl PreviewWorker {
                             transform: request.transform.unwrap_or_default(),
                             effects: request.effects.clone(),
                             motion: request.motion,
+                            pin: None,
                         };
                         // After a dissolve the incoming decoder carries on as
                         // the main one, so playback does not restart a decoder.
@@ -452,6 +455,7 @@ impl PreviewWorker {
                                     transform: blend.static_transform,
                                     effects: blend.effects.clone(),
                                     motion: blend.animated.then_some(blend.transform),
+                                    pin: None,
                                 },
                                 canvas,
                                 &decode_control,

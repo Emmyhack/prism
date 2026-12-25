@@ -68,13 +68,27 @@ fn layer_prefix(
     effects: &str,
 ) -> String {
     format!(
-        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},format=rgba,pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0",
+        "{},pad=ceil(2*max(iw*{anchor_x:.9}\\,iw*(1-{anchor_x:.9}))):ceil(2*max(ih*{anchor_y:.9}\\,ih*(1-{anchor_y:.9}))):(ow/2-iw*{anchor_x:.9}):(oh/2-ih*{anchor_y:.9}):color=black@0",
+        fitted(input_label, width, height, transform, effects),
+        anchor_x = transform.anchor_x,
+        anchor_y = transform.anchor_y,
+    )
+}
+
+/// The layer before its anchor padding: crop, fit and effects, as RGBA.
+fn fitted(
+    input_label: &str,
+    width: u32,
+    height: u32,
+    transform: ClipTransform,
+    effects: &str,
+) -> String {
+    format!(
+        "[{input_label}]crop=iw*(1-{left:.9}-{right:.9}):ih*(1-{top:.9}-{bottom:.9}):iw*{left:.9}:ih*{top:.9},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},format=rgba",
         left = transform.crop_left,
         right = transform.crop_right,
         top = transform.crop_top,
         bottom = transform.crop_bottom,
-        anchor_x = transform.anchor_x,
-        anchor_y = transform.anchor_y,
     )
 }
 
@@ -103,6 +117,33 @@ pub fn ffmpeg_clip_layer_filter(
     Ok(format!(
         "{}[{output_label}]",
         layer_prefix(input_label, width, height, transform, effects)
+    ))
+}
+
+/// [`ffmpeg_clip_layer_filter`] without the anchor padding, for a layer
+/// whose corner pin Prism draws before padding it
+/// ([`crate::LayerCornerPin`]).
+///
+/// # Errors
+///
+/// Returns an error for zero dimensions or an invalid transform.
+pub fn ffmpeg_clip_fitted_filter(
+    input_label: &str,
+    output_label: &str,
+    width: u32,
+    height: u32,
+    transform: ClipTransform,
+    effects: &str,
+) -> Result<String, ClipTransformFilterError> {
+    if width == 0 || height == 0 {
+        return Err(ClipTransformFilterError::InvalidDimensions);
+    }
+    if !transform.is_valid() {
+        return Err(ClipTransformFilterError::InvalidTransform);
+    }
+    Ok(format!(
+        "{}[{output_label}]",
+        fitted(input_label, width, height, transform, effects)
     ))
 }
 

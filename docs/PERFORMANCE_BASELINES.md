@@ -185,6 +185,18 @@ Retained cache bytes were bounded at 99,532,800 except Quarter at 54,432,000.
 See `docs/decisions/ADR-013-library-backed-preview-decoding.md` for method,
 limitations and the go recommendation.
 
+## Corner pin drawn by Prism: 2026-12-25
+
+Issue #546 part 2, Apple M5 Pro, release build. The output is the same as
+`perspective`'s.
+
+| 1920x1080 corner pin | Time |
+| --- | ---: |
+| Map, once per pin and size | 5.2 ms |
+| Each frame, one core (`corner_pin_timing_at_1080p_in_prism`) | 17.6 ms |
+| GPU playback of a corner-pinned clip (`corner_pinned_1080p_playback`) | 25 ms per frame |
+| The same playback with the decoder's `geq` | 4.4 s per frame |
+
 ## Corner pin without `perspective`: 2026-12-25
 
 Issue #539, Apple M5 Pro, FFmpeg 9.1. The corner pin's LGPL `geq`

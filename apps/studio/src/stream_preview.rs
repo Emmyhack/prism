@@ -26,6 +26,10 @@ pub(crate) struct ClipLook {
     pub transform: prism_project::ClipTransform,
     pub effects: String,
     pub motion: Option<prism_project::ClipTransform>,
+    /// A corner pin, the last effect, that Prism draws on each decoded
+    /// picture and then pads (#546); `effects` holds those before it. Only
+    /// a moving look or one with the default transform has one.
+    pub pin: Option<[f32; 8]>,
 }
 
 impl PartialEq for ClipLook {
@@ -33,6 +37,7 @@ impl PartialEq for ClipLook {
         self.transform == other.transform
             && self.effects == other.effects
             && self.motion.is_some() == other.motion.is_some()
+            && self.pin == other.pin
     }
 }
 
@@ -67,6 +72,7 @@ impl From<prism_project::ClipTransform> for ClipLook {
             transform,
             effects: String::new(),
             motion: None,
+            pin: None,
         }
     }
 }
@@ -207,6 +213,8 @@ pub(crate) struct StreamPreview {
     next_index: usize,
     epoch: u64,
     last: Option<DecodedVideoFrame>,
+    /// The look's corner pin, drawn and padded on each picture.
+    pin: Option<prism_render::LayerCornerPin>,
     stdout: ChildStdout,
     pid: u32,
     control: StreamControl,
@@ -221,6 +229,38 @@ fn picture_arguments(
     frame_rate: RationalTime,
     (width, height): (u32, u32),
 ) -> Result<(), String> {
+    if look.pin.is_some() {
+        // Ends before the padding, which Prism adds after the pin; PAM
+        // images say the fitted size.
+        let graph = if look.motion.is_some() {
+            format!(
+                "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];{}",
+                frame_rate.value(),
+                frame_rate.timescale(),
+                prism_render::ffmpeg_clip_fitted_filter(
+                    "rate",
+                    "layer",
+                    width,
+                    height,
+                    look.transform,
+                    &look.effects,
+                )
+                .map_err(|error| error.to_string())?
+            )
+        } else if look.transform == prism_project::ClipTransform::default() {
+            format!(
+                "[0:v:0]fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease{},format=rgba[layer]",
+                frame_rate.value(),
+                frame_rate.timescale(),
+                look.effects
+            )
+        } else {
+            return Err("A corner pin drawn by Prism needs a moving or untransformed look".into());
+        };
+        command.args(["-filter_complex", &graph, "-map", "[layer]"]);
+        command.args(["-c:v", "pam", "-f", "image2pipe"]);
+        return Ok(());
+    }
     if look.motion.is_some() {
         let mut graph = format!(
             "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];",
@@ -354,6 +394,17 @@ impl StreamPreview {
         };
         let pid = child.id();
         control.install(child, epoch)?;
+        let pin = look.pin.map(|corners| {
+            let pad = if look.motion.is_some() {
+                prism_render::LayerPad::Anchor {
+                    anchor_x: look.transform.anchor_x,
+                    anchor_y: look.transform.anchor_y,
+                }
+            } else {
+                prism_render::LayerPad::Canvas { width, height }
+            };
+            prism_render::LayerCornerPin::new(corners, pad)
+        });
         Ok(Self {
             path: path.to_path_buf(),
             base,
@@ -366,6 +417,7 @@ impl StreamPreview {
             next_index: 0,
             epoch,
             last: None,
+            pin,
             stdout,
             pid,
             control,
@@ -424,6 +476,19 @@ impl StreamPreview {
         while self.next_index <= target {
             if !self.control.active() {
                 return Err("Video playback stopped".into());
+            }
+            if let Some(pin) = &mut self.pin {
+                let fitted = read_pam(&mut self.stdout)?;
+                let (rgba, width, height) = pin
+                    .finish(&fitted.rgba, fitted.width, fitted.height)
+                    .ok_or("A corner-pinned picture could not be padded")?;
+                self.last = Some(DecodedVideoFrame {
+                    width,
+                    height,
+                    rgba,
+                });
+                self.next_index += 1;
+                continue;
             }
             if self.look.motion.is_some() {
                 self.last = Some(read_pam(&mut self.stdout)?);

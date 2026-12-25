@@ -7,7 +7,7 @@ use crate::native_ui::PreviewWorker;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_project::{
     Clip, ClipBlendMode, ClipTransform, MediaAsset, NORMAL_SPEED, Project, Sequence,
-    SequenceCanvas, Track, TrackKind,
+    SequenceCanvas, Track, TrackKind, VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
 use std::path::{Path, PathBuf};
@@ -165,6 +165,53 @@ fn every_visible_track_plays_bottom_first() -> TestResult {
         Some(0),
         "past every clip nothing plays"
     );
+    Ok(())
+}
+
+/// Corner pins on the lower clip (no transform) and the upper (a layer),
+/// the last effect on each.
+fn pinned(project: &mut Project, sequence_id: SequenceId) {
+    let pins = [
+        [0.0, 0.1, 0.9, 0.0, 0.1, 1.0, 1.0, 0.85],
+        [0.1, 0.05, 0.95, 0.12, 0.02, 0.9, 0.85, 0.97],
+    ];
+    let clips: Vec<ClipId> = project.sequences[&sequence_id]
+        .tracks
+        .iter()
+        .map(|track| track.clips[0].id)
+        .collect();
+    for (clip, corners) in clips.into_iter().zip(pins) {
+        project.set_clip_effects(
+            clip,
+            vec![
+                VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.2 }),
+                VideoEffect::new(VideoEffectKind::CornerPin { corners }),
+            ],
+        );
+    }
+}
+
+#[test]
+fn a_last_corner_pin_is_drawn_by_prism_during_gpu_playback() -> TestResult {
+    let (mut project, sequence_id) = stacked(
+        Path::new("/fixture.mp4"),
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Screen),
+        ],
+        (320, 180),
+    )?;
+    pinned(&mut project, sequence_id);
+    let layers = found(&project, sequence_id, RationalTime::new(1, 2)?)
+        .ok_or("the frame plays on the GPU")?;
+    for layer in &layers {
+        assert!(layer.picture.look.pin.is_some(), "Prism draws the pin");
+        assert!(!layer.picture.look.effects.contains("geq"));
+        assert!(
+            layer.picture.look.effects.contains("lutyuv"),
+            "the gamma stays"
+        );
+    }
     Ok(())
 }
 
@@ -446,6 +493,53 @@ fn gpu_playback_matches_export_and_the_cpu() -> TestResult {
     Ok(())
 }
 
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE, a GPU and the generated media fixture"]
+fn corner_pinned_gpu_playback_matches_export() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/media/av-ntsc-48k.mp4");
+    let (mut project, sequence_id) = stacked(
+        &fixture,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Screen),
+        ],
+        (320, 180),
+    )?;
+    pinned(&mut project, sequence_id);
+    let output =
+        std::env::temp_dir().join(format!("prism-gpu-pin-{}.mp4", SequenceId::new().as_uuid()));
+    let playhead = RationalTime::new(15, 30)?;
+    prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+        &project,
+        sequence_id,
+        &prism_export::SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::from_integer(30),
+            video_bitrate_kbps: 4_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        },
+    )?;
+    let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg)
+        .decode_video_frame_rgba(&output, 0, playhead, 320, 180)?;
+    std::fs::remove_file(&output)?;
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    worker.request_playback_layers(gpu_frame(&project, sequence_id, playhead, true)?);
+    let (with_gpu, drawn_on_gpu) = next_frame(&worker)?;
+    assert!(drawn_on_gpu, "the frame is drawn on the GPU");
+    let from_export = mean_difference(&exported.rgba, &with_gpu.rgba);
+    eprintln!("corner-pinned GPU playback differs from export by {from_export:.2}");
+    assert!(
+        from_export <= 7.0,
+        "differs from export by {from_export:.2}"
+    );
+    Ok(())
+}
+
 /// Plays `frames` frames of `project` through `worker`, returning the
 /// mean time per frame after the first.
 fn play(
@@ -539,5 +633,58 @@ fn four_k_four_track_playback() -> TestResult {
         1.0 / without.as_secs_f64(),
     );
     std::fs::remove_dir_all(&directory)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures corner-pinned playback"]
+fn corner_pinned_1080p_playback() -> TestResult {
+    let (ffmpeg, _) = tools()?;
+    let source = std::env::temp_dir().join(format!(
+        "prism-pin-1080p-{}.mp4",
+        SequenceId::new().as_uuid()
+    ));
+    let status = std::process::Command::new(&ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=1920x1080:rate=30",
+        ])
+        .args([
+            "-t",
+            "2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&source)
+        .status()?;
+    assert!(status.success(), "the 1080p source was made");
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[(ClipTransform::default(), ClipBlendMode::Normal)],
+        (1920, 1080),
+    )?;
+    let clip = project.sequences[&sequence_id].tracks[0].clips[0].id;
+    project.set_clip_effects(
+        clip,
+        vec![VideoEffect::new(VideoEffectKind::CornerPin {
+            corners: [0.1, 0.05, 0.95, 0.12, 0.02, 0.9, 0.85, 0.97],
+        })],
+    );
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    let each = play(&worker, &project, sequence_id, 30)?;
+    std::fs::remove_file(&source)?;
+    eprintln!(
+        "corner-pinned 1080p playback: {:.1} ms per frame",
+        each.as_secs_f64() * 1000.0
+    );
     Ok(())
 }

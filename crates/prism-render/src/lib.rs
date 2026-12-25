@@ -9,6 +9,8 @@ pub use clip_motion::{
     RotationSteps, composite_clip_layer, cubic_taps, faded_alpha, place_clip_layer,
     placement_offset, rotation_steps, scaled_size_of,
 };
+mod corner_pin;
+pub use corner_pin::{CornerPinMap, LayerCornerPin, LayerPad, native_corner_pin};
 mod effect_scope;
 mod effects;
 mod lgpl_filters;
@@ -33,8 +35,9 @@ pub use video_transitions::{
 };
 
 pub use clip_transform::{
-    ClipTransformFilterError, ffmpeg_clip_layer_filter, ffmpeg_clip_transform_filter,
-    ffmpeg_composited_clip_transform_filter, ffmpeg_timed_clip_transform_filter,
+    ClipTransformFilterError, ffmpeg_clip_fitted_filter, ffmpeg_clip_layer_filter,
+    ffmpeg_clip_transform_filter, ffmpeg_composited_clip_transform_filter,
+    ffmpeg_timed_clip_transform_filter,
 };
 pub use effects::{
     CubeLutKind, colour_table_start, cube_lut_kind, ffmpeg_effect_filters,
