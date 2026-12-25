@@ -46,7 +46,7 @@ pub(crate) fn mask_or_stylize(
 ) {
     let labels = format!("{scope}_r{position}");
     if !mask_effect(chain, &labels, kind, pixel_scale) {
-        _ = crate::stylize::stylize(chain, kind, pixel_scale);
+        _ = crate::stylize::stylize(chain, kind, pixel_scale, &labels);
     }
 }
 

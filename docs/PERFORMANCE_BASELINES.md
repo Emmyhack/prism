@@ -199,3 +199,12 @@ is identical. One 1920x1080 RGBA frame, by
 
 Only a layer with a corner pin pays this.
 
+Since #546 the sampling positions are worked out once, from the first
+frame, into a map. Each later frame only reads the map and samples. The
+output is unchanged. 1920x1080 RGBA, 30 frames, run with `-filter_complex`:
+
+| Corner pin | Time per frame |
+| --- | ---: |
+| #539 `geq` | 0.93 s |
+| #546 map once | 0.38 s |
+

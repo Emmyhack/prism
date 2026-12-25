@@ -7,17 +7,27 @@ use std::process::Command;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// Frames of a moving test picture at `size`, from `input_format`, through
-/// `filter`, as RGBA.
+/// Three frames of a moving test picture at `size`, from `input_format`,
+/// through `filter`, as RGBA.
 fn frames(
     size: &str,
     input_format: &str,
     filter: &str,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    frames_of(size, input_format, filter, 3)
+}
+
+fn frames_of(
+    size: &str,
+    input_format: &str,
+    filter: &str,
+    count: u32,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let ffmpeg = std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?;
     let source = format!(
-        "testsrc2=s={size}:r=10:d=0.3,format={input_format},\
-         drawbox=x=0:y=0:w=iw:h=ih:color=black@0:t=1:replace=1"
+        "testsrc2=s={size}:r=10:d={:.1},format={input_format},\
+         drawbox=x=0:y=0:w=iw:h=ih:color=black@0:t=1:replace=1",
+        f64::from(count) / 10.0
     );
     let output = Command::new(ffmpeg)
         .args(["-v", "error", "-f", "lavfi", "-i", &source, "-vf"])
@@ -114,7 +124,7 @@ fn geq_matches_perspective_to_the_bit() -> TestResult {
                 size,
                 "rgba",
                 &perspective,
-                &prism_render::lgpl_filters_for_tests::corner_pin_geq(corners),
+                &prism_render::lgpl_filters_for_tests::corner_pin_geq(corners, "pin"),
             )?;
         }
     }
@@ -130,7 +140,7 @@ fn corner_pin_timing_at_1080p() -> TestResult {
         ("perspective", perspective),
         (
             "geq",
-            prism_render::lgpl_filters_for_tests::corner_pin_geq(corners),
+            prism_render::lgpl_filters_for_tests::corner_pin_geq(corners, "pin"),
         ),
     ] {
         let started = std::time::Instant::now();

@@ -6,8 +6,9 @@
 //!   and saturation, and its floating-point table for gamma.
 //! - `geq` expression for `perspective`: the same perspective coefficients,
 //!   positions rounded to 1/256 pixel, and the same bilinear sampling with
-//!   edges clamped. It is much slower than `perspective` (about 0.75 s against
-//!   0.03 s for a 1080p frame), and only a corner-pinned layer pays for it.
+//!   edges clamped. The sampling positions are worked out once into a map.
+//!   It is still much slower than `perspective` (about 0.4 s against 0.03 s
+//!   for a 1080p frame), and only a corner-pinned layer pays for it.
 
 use std::fmt::Write as _;
 
@@ -192,49 +193,71 @@ fn perspective_coefficients(corners: [f32; 8]) -> String {
 }
 
 /// `perspective=x0=W*…:y0=H*…:…:sense=destination:interpolation=linear`
-/// on an RGBA picture, as a `geq` filter. `corners` are the destination
+/// on an RGBA picture, as `geq` filters. `corners` are the destination
 /// corners (top left, top right, bottom left, bottom right) as fractions
-/// of the width and height.
+/// of the width and height; `labels` prefixes the branch's links.
+///
+/// Where each pixel samples from is the same in every frame, so it is
+/// worked out once, from the first frame, into a map picture for each
+/// axis: the whole pixel in two bytes and the 1/256 fraction in a third.
+/// `hstack` holds the maps beside every frame, and a second `geq` only
+/// reads them and samples (#546).
 #[must_use]
-pub fn corner_pin_geq(corners: [f32; 8]) -> String {
+pub fn corner_pin_geq(corners: [f32; 8], labels: &str) -> String {
     // Worked out once per thread: a stored x8 of zero means not yet.
     let once = format!("if(eq(ld(8),0),{},0)", perspective_coefficients(corners));
     let denominator = "(ld(6)*X+ld(7)*Y+ld(8))";
-    // `lrint`: halves go to the even neighbour. Outside the picture
-    // `perspective` takes the edge pixel, so a position is clamped to it.
-    let rounded = |exact: &str, limit: &str| {
+    // One axis's position in 1/256 pixel, in slot 9. `lrint`: halves go to
+    // the even neighbour. Outside the picture `perspective` takes the edge
+    // pixel, so a position is clamped to it.
+    let position = |numerator: &str, limit: &str| {
         format!(
-            "clip(if(eq({exact}-floor({exact}),0.5),floor({exact})+mod(floor({exact}),2),round({exact})),0,256*({limit}-1))"
+            "{once};st(9,256*({numerator})/{denominator});\
+             st(9,clip(if(eq(ld(9)-floor(ld(9)),0.5),floor(ld(9))+mod(floor(ld(9)),2),round(ld(9))),0,256*({limit}-1)))"
         )
     };
-    // Both positions, in 1/256 pixel, fit one stored value:
-    // across × 2²² + down. Across is rounded from the stored exact value;
-    // down, with no slot left, is worked out where it is needed.
-    let across = format!(
-        "st(9,256*(ld(0)*X+ld(1)*Y+ld(2))/{denominator});st(9,{}*4194304)",
-        rounded("ld(9)", "W")
-    );
-    let down = format!(
-        "st(9,ld(9)+{})",
-        rounded(&format!("(256*(ld(3)*X+ld(4)*Y+ld(5))/{denominator})"), "H")
-    );
+    let map = |numerator: &str, limit: &str| {
+        let at = position(numerator, limit);
+        format!(
+            "format=gbrap,geq=r={}:g={}:b={}:a=0",
+            escape(&format!("{at};mod(floor(ld(9)/256),256)")),
+            escape(&format!("{at};floor(ld(9)/65536)")),
+            escape(&format!("{at};mod(ld(9),256)")),
+        )
+    };
+    // In the stacked picture the maps start a third and two thirds across.
+    let read = |offset: &str| {
+        let (x, y) = (format!("X+{offset}"), "Y");
+        format!("r({x},{y})+256*g({x},{y})+b({x},{y})/256")
+    };
+    let (across, down) = (read("W/3"), read("2*W/3"));
     // `geq`'s own bilinear sampling, in doubles, is exact for 1/256
     // fractions, clamps at the edges as `perspective` does, and leaves the
     // rounding of its weighted sum to the expression.
     let plane = |sample: &str| {
-        format!(
-            "{once};{across};{down};floor({sample}(floor(ld(9)/4194304)/256,mod(ld(9),4194304)/256)+0.5)"
-        )
-        .replace(',', "\\,")
-        .replace(';', "\\;")
+        escape(&format!(
+            "if(gte(X,W/3),0,floor({sample}({across},{down})+0.5))"
+        ))
     };
     format!(
-        ",format=gbrap,geq=interpolation=bilinear:r={}:g={}:b={}:a={},format=rgba",
+        ",format=gbrap,split[{labels}s][{labels}f];\
+         [{labels}f]trim=end_frame=1,split[{labels}x][{labels}y];\
+         [{labels}x]{}[{labels}u];\
+         [{labels}y]{}[{labels}v];\
+         [{labels}s][{labels}u][{labels}v]hstack=inputs=3,\
+         geq=interpolation=bilinear:r={}:g={}:b={}:a={},crop=iw/3:ih:0:0,format=rgba",
+        map("ld(0)*X+ld(1)*Y+ld(2)", "W"),
+        map("ld(3)*X+ld(4)*Y+ld(5)", "H"),
         plane("r"),
         plane("g"),
         plane("b"),
         plane("alpha"),
     )
+}
+
+/// Escapes an expression for a filter option inside a filter graph.
+fn escape(expression: &str) -> String {
+    expression.replace(',', "\\,").replace(';', "\\;")
 }
 
 #[cfg(test)]
@@ -269,8 +292,11 @@ mod tests {
         assert!(gpl_only_filters_in("hue=s=0,lutyuv=y=val,colorchannelmixer=rr=1").is_empty());
         assert!(gpl_only_filters_in(&eq_lut(1.5, 0.2, 0.3)).is_empty());
         assert!(
-            gpl_only_filters_in(&corner_pin_geq([0.1, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
-                .is_empty()
+            gpl_only_filters_in(&corner_pin_geq(
+                [0.1, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                "v0_r1"
+            ))
+            .is_empty()
         );
     }
 }

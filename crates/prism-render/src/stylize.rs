@@ -9,7 +9,13 @@ use std::fmt::Write as _;
 
 /// Appends `kind`'s filters to `chain`; returns false for kinds this module
 /// does not handle. Settings that change nothing add nothing.
-pub(crate) fn stylize(chain: &mut String, kind: &VideoEffectKind, pixel_scale: f64) -> bool {
+/// `labels` prefixes the links of an effect that branches (corner pin).
+pub(crate) fn stylize(
+    chain: &mut String,
+    kind: &VideoEffectKind,
+    pixel_scale: f64,
+    labels: &str,
+) -> bool {
     match *kind {
         VideoEffectKind::Invert { amount } => invert(chain, amount),
         VideoEffectKind::Posterize { levels } => posterize(chain, levels),
@@ -61,7 +67,7 @@ pub(crate) fn stylize(chain: &mut String, kind: &VideoEffectKind, pixel_scale: f
                 chain.push_str(&crate::lgpl_filters::gamma_lut(f64::from(gamma)));
             }
         }
-        VideoEffectKind::CornerPin { corners } => corner_pin(chain, corners),
+        VideoEffectKind::CornerPin { corners } => corner_pin(chain, corners, labels),
         VideoEffectKind::Vibrance { amount } => {
             if amount != 0.0 {
                 let _ = write!(chain, ",vibrance=intensity={amount:.6}");
@@ -162,7 +168,7 @@ fn crop(chain: &mut String, [left, top, right, bottom]: [f32; 4]) {
 
 /// Moves the corners; a transparent one-pixel border first, so the area
 /// outside the moved picture is transparent instead of smeared edge pixels.
-fn corner_pin(chain: &mut String, corners: [f32; 8]) {
+fn corner_pin(chain: &mut String, corners: [f32; 8], labels: &str) {
     let unmoved = corners
         .iter()
         .zip(UNPINNED_CORNERS)
@@ -171,7 +177,7 @@ fn corner_pin(chain: &mut String, corners: [f32; 8]) {
         return;
     }
     chain.push_str(",format=rgba,drawbox=x=0:y=0:w=iw:h=ih:color=black@0:t=1:replace=1");
-    chain.push_str(&crate::lgpl_filters::corner_pin_geq(corners));
+    chain.push_str(&crate::lgpl_filters::corner_pin_geq(corners, labels));
 }
 
 #[cfg(test)]
@@ -180,7 +186,7 @@ mod tests {
 
     fn filters(kind: &VideoEffectKind, pixel_scale: f64) -> String {
         let mut chain = String::new();
-        assert!(stylize(&mut chain, kind, pixel_scale));
+        assert!(stylize(&mut chain, kind, pixel_scale, "t"));
         chain
     }
 
@@ -286,7 +292,8 @@ mod tests {
         assert!(!stylize(
             &mut String::new(),
             &VideoEffectKind::BlackAndWhite,
-            1.0
+            1.0,
+            "t"
         ));
     }
 }

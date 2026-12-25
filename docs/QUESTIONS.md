@@ -4165,9 +4165,9 @@ same arithmetic, so that the output does not change:
   - An expression has only ten storage slots. Each thread works out the
     nine coefficients once from `W` and `H` and keeps them. Both positions
     are packed into the tenth slot.
-  - It costs time: a 1080p frame takes about 0.75 s against 0.03 s, and only a
-    corner-pinned layer pays it. A faster native corner pin, on the GPU, is
-    a later step.
+  - It costs time: a 1080p frame took about 0.75 s against 0.03 s, and
+    only a corner-pinned layer pays it. "Faster corner pin (#546)" brings
+    that down.
 - **A check.** A test reads every Rust source file in the workspace, up to
   its tests, and fails if any names a GPL-only filter (the list from
   `FFmpeg`'s `configure`).
@@ -4180,3 +4180,35 @@ the replacements give the same bytes:
   across contrast, saturation, brightness and gamma.
 - `geq` against `perspective`: at 320x180, 321x179 and 1280x720, for four
   pins, including corners outside the picture.
+
+## Faster corner pin (#546)
+
+**Question.** Since #539 the corner pin takes about 0.8 s per 1080p frame,
+against 0.01–0.03 s with `perspective`. How can it be made faster while
+staying LGPL and keeping its output?
+
+**Answer (approved 2026-12-25).** In two parts:
+
+1. **Map once, inside `FFmpeg`.** Where each pixel samples from is the same
+   in every frame. `geq` works it out from the first frame (`trim`) into a
+   map picture for each axis: the whole pixel in two bytes and the 1/256
+   fraction in a third. `hstack` holds that single map frame beside every
+   frame. A second `geq` only reads the maps and samples with its exact
+   bilinear interpolation. The maps are 8-bit: widening to 16 bits is not
+   exact in `swscale`, where 128 becomes 32767.
+2. **Native corner pin** in `prism-gpu` and its CPU fallback, copying
+   `perspective`'s arithmetic, for Render on GPU export and the Program
+   monitor.
+
+Nothing inside `FFmpeg` can be both exact and close to `perspective`'s
+speed. The LGPL filters that warp in compiled code (`remap`, `displace`,
+`rotate`, `lenscorrection`, `v360`) either sample the nearest pixel or
+cannot place four corners, and `geq` interprets its expression for every
+pixel.
+
+**Part 1, checked.** The output is still the same bytes as `perspective` at
+320x180, 321x179 and 1280x720, for four pins. With `-filter_complex`, as
+exports run it, 30 frames at 1080p take 0.38 s each against 0.93 s for the
+#539 version. A single frame, which is what a keyframed pin's one-frame
+segments and scrubbing decode, is no slower: 0.63–0.69 s against
+0.71–0.76 s.
