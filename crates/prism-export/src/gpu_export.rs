@@ -87,6 +87,9 @@ pub(super) fn unsupported(project: &Project, plan: &SequenceExportPlan) -> Optio
 pub(super) struct Decoder {
     pub(super) input: Vec<OsString>,
     pub(super) filter: String,
+    /// A corner pin Prism draws on each decoded picture, then pads it, in
+    /// place of the graph doing both (#546).
+    pub(super) pin: Option<prism_render::LayerCornerPin>,
 }
 
 /// A decoded picture and the second half of its transform over time: each
@@ -152,29 +155,62 @@ impl Grid<'_> {
     /// The tail of a decoder's graph after `head`, which ends at the timed
     /// source: fitted on black, or the layer. A picture fitted for a
     /// transition other than a dissolve goes to RGB through `gbrap`, as the
-    /// export graph converts it for `xfade`.
+    /// export graph converts it for `xfade`. A corner pin that is the last
+    /// effect is left to Prism, which draws it on each picture and pads it
+    /// as the graph would have (#546).
     fn finish(
         &self,
         head: &str,
         (padded, transform): (bool, ClipTransform),
-        effects: &str,
+        effects: &[VideoEffect],
         planar: bool,
-    ) -> Result<String, ExportError> {
+    ) -> Result<(String, Option<prism_render::LayerCornerPin>), ExportError> {
         let (width, height) = (self.width, self.height);
+        if let Some((corners, before)) = prism_render::native_corner_pin(effects) {
+            let effects = self.effects(&before);
+            // `gbrap` and RGBA hold the same values, so the planar step
+            // after the pad is left out.
+            if padded {
+                let pad = prism_render::LayerPad::Canvas { width, height };
+                return Ok((
+                    format!(
+                        "{head},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},format=rgba[out]"
+                    ),
+                    Some(prism_render::LayerCornerPin::new(corners, pad)),
+                ));
+            }
+            let fitted = prism_render::ffmpeg_clip_fitted_filter(
+                "raw", "out", width, height, transform, &effects,
+            )
+            .map_err(|_| ExportError::InvalidVideoSettings)?;
+            let pad = prism_render::LayerPad::Anchor {
+                anchor_x: transform.anchor_x,
+                anchor_y: transform.anchor_y,
+            };
+            return Ok((
+                format!("{head}[raw];{fitted}"),
+                Some(prism_render::LayerCornerPin::new(corners, pad)),
+            ));
+        }
+        let effects = self.effects(effects);
         if padded {
             let rgb = if planar {
                 "format=gbrap,format=rgba"
             } else {
                 "format=rgba"
             };
-            return Ok(format!(
-                "{head},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{rgb}[out]"
+            return Ok((
+                format!(
+                    "{head},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{rgb}[out]"
+                ),
+                None,
             ));
         }
-        let layer =
-            prism_render::ffmpeg_clip_layer_filter("raw", "out", width, height, transform, effects)
-                .map_err(|_| ExportError::InvalidVideoSettings)?;
-        Ok(format!("{head}[raw];{layer}"))
+        let layer = prism_render::ffmpeg_clip_layer_filter(
+            "raw", "out", width, height, transform, &effects,
+        )
+        .map_err(|_| ExportError::InvalidVideoSettings)?;
+        Ok((format!("{head}[raw];{layer}"), None))
     }
 }
 
@@ -334,12 +370,7 @@ fn clip_piece(project: &Project, grid: Grid<'_>, run: Run) -> Result<Piece, Expo
         .transforms
         .first()
         .map_or_else(ClipTransform::default, |(_, transform)| *transform);
-    let filter = grid.finish(
-        &head,
-        (run.padded, first),
-        &grid.effects(&run.effects),
-        false,
-    )?;
+    let (filter, pin) = grid.finish(&head, (run.padded, first), &run.effects, false)?;
     let transforms = if run.padded {
         vec![(run.start, ClipTransform::default())]
     } else {
@@ -353,6 +384,7 @@ fn clip_piece(project: &Project, grid: Grid<'_>, run: Run) -> Result<Piece, Expo
             decoder: Decoder {
                 input: input(project, run.media_id, run.source_start, read)?,
                 filter,
+                pin,
             },
             transforms,
         },
@@ -407,15 +439,17 @@ fn transition_piece(
             reset_pts(speed),
             grid.rate()
         );
+        let (filter, pin) = grid.finish(
+            &head,
+            (padded, transform),
+            effects,
+            *kind != TransitionKind::Dissolve,
+        )?;
         Ok::<_, ExportError>(Source {
             decoder: Decoder {
                 input: input(project, media, start, read)?,
-                filter: grid.finish(
-                    &head,
-                    (padded, transform),
-                    &grid.effects(effects),
-                    *kind != TransitionKind::Dissolve,
-                )?,
+                filter,
+                pin,
             },
             transforms: vec![(
                 *timeline_start,
@@ -599,6 +633,39 @@ mod tests {
         };
         assert!((at(0).position_x + 50.0).abs() < 1e-3);
         assert!((at(1).position_x - 50.0).abs() < 1e-3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_last_corner_pin_is_drawn_by_prism_not_the_decoder() -> TestResult {
+        let media =
+            std::env::temp_dir().join(format!("prism-gpu-pin-{}.mp4", ClipId::new().as_uuid()));
+        std::fs::write(&media, b"")?;
+        let (mut project, sequence_id, clip_id) = moving(&media)?;
+        project.set_clip_keyframes(clip_id, Vec::new());
+        project.set_clip_effects(
+            clip_id,
+            vec![prism_project::VideoEffect::new(
+                prism_project::VideoEffectKind::CornerPin {
+                    corners: [0.1, 0.0, 1.0, 0.1, 0.0, 1.0, 0.9, 0.9],
+                },
+            )],
+        );
+        let plan = plan_sequence_export(&project, sequence_id)?;
+        let request = SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::from_integer(30),
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 128,
+            output: std::env::temp_dir().join("unused.mp4"),
+        };
+        let found = pieces(&project, &plan, &request)?;
+        std::fs::remove_file(&media)?;
+        let decoder = &found[0][0].source.decoder;
+        assert!(decoder.pin.is_some(), "Prism draws the pin");
+        assert!(!decoder.filter.contains("geq"), "{}", decoder.filter);
+        assert!(!decoder.filter.contains("pad="), "Prism pads after the pin");
         Ok(())
     }
 

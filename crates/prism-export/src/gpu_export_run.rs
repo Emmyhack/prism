@@ -18,6 +18,7 @@ struct Stream {
     output: BufReader<ChildStdout>,
     errors: std::thread::JoinHandle<String>,
     last: Option<Picture>,
+    pin: Option<prism_render::LayerCornerPin>,
 }
 
 impl Stream {
@@ -61,6 +62,7 @@ impl Stream {
             output,
             errors,
             last: None,
+            pin: decoder.pin.clone(),
         })
     }
 
@@ -69,6 +71,16 @@ impl Stream {
     fn next(&mut self) -> Result<Picture, ExportError> {
         match read_pam(&mut self.output)? {
             Some(picture) => {
+                let picture = match &mut self.pin {
+                    Some(pin) => {
+                        let (rgba, width, height) = pin
+                            .finish(&picture.rgba, picture.width, picture.height)
+                            .ok_or(ExportError::InvalidOutput("a corner-pinned picture"))?;
+                        Picture::new(width, height, rgba)
+                            .ok_or(ExportError::InvalidOutput("a corner-pinned picture"))?
+                    }
+                    None => picture,
+                };
                 self.last = Some(picture.clone());
                 Ok(picture)
             }

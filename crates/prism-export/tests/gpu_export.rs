@@ -12,7 +12,7 @@ use prism_project::{
     AnimatedProperty, Clip, ClipBlendMode, ClipTransform, KeyframeInterpolation, MediaAsset,
     NORMAL_SPEED, Project, PropertyKeyframe, RgbaColor, Sequence, SequenceCanvas, Title,
     TitleAlignment, TitleFontWeight, Track, TrackKind, Transition, TransitionAlignment,
-    TransitionDirection, TransitionKind, TransitionSettings,
+    TransitionDirection, TransitionKind, TransitionSettings, VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
 use std::path::{Path, PathBuf};
@@ -132,6 +132,24 @@ fn sequence(media: &Path, (width, height): (u32, u32)) -> TestResult<(Project, S
         },
     )?;
     project.set_clip_blend_mode(half.id, ClipBlendMode::Screen);
+    // Corner pins Prism draws itself (#546): after another effect on a
+    // transformed layer, and alone on a clip with no transform that a push
+    // brings in.
+    project.set_clip_effects(
+        half.id,
+        vec![
+            VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.3 }),
+            VideoEffect::new(VideoEffectKind::CornerPin {
+                corners: [0.1, 0.05, 0.95, 0.12, 0.02, 0.9, 0.85, 0.97],
+            }),
+        ],
+    );
+    project.set_clip_effects(
+        second.id,
+        vec![VideoEffect::new(VideoEffectKind::CornerPin {
+            corners: [0.0, 0.1, 0.9, 0.0, 0.1, 1.0, 1.0, 0.85],
+        })],
+    );
     let key = |property, seconds: i64, value| -> TestResult<PropertyKeyframe> {
         Ok(PropertyKeyframe {
             property,

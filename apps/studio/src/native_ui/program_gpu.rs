@@ -160,7 +160,7 @@ impl StreamedPicture {
         (path, time, frame_rate): (PathBuf, RationalTime, RationalTime),
         (fixed, now): (ClipTransform, ClipTransform),
         moving: bool,
-        effects: String,
+        (effects, pin): (String, Option<[f32; 8]>),
     ) -> Self {
         if fixed == ClipTransform::default() && !moving {
             // Decoded as export draws it: fitted, centred on opaque black,
@@ -173,6 +173,7 @@ impl StreamedPicture {
                     transform: fixed,
                     effects,
                     motion: None,
+                    pin,
                 },
                 transform: ClipTransform::default(),
             };
@@ -185,6 +186,7 @@ impl StreamedPicture {
                 transform: fixed,
                 effects,
                 motion: Some(now),
+                pin,
             },
             transform: now,
         }
@@ -257,7 +259,7 @@ pub(super) fn playback_layers(
                         dissolve.outgoing_transform,
                     ),
                     dissolve.outgoing_animated,
-                    dissolve.outgoing_effects,
+                    (dissolve.outgoing_effects, None),
                 ),
                 mode: dissolve.mode,
                 transition: Some((
@@ -265,7 +267,7 @@ pub(super) fn playback_layers(
                         (blend.path, blend.time, blend.frame_rate),
                         (blend.static_transform, blend.transform),
                         blend.animated,
-                        blend.effects,
+                        (blend.effects, None),
                     ),
                     blend.weight,
                     blend.kind,
@@ -319,8 +321,15 @@ fn clip_layer(
         .source_start
         .checked_add(project.clip_source_offset(clip, local)?)
         .ok()?;
+    // A last corner pin is drawn by Prism on each decoded picture, not by
+    // the decoder's `geq` (#546).
+    let evaluated = project.evaluate_clip_effects(clip, local);
+    let (pin, effects) = match prism_render::native_corner_pin(&evaluated) {
+        Some((corners, before)) => (Some(corners), before),
+        None => (None, evaluated),
+    };
     let effects = prism_render::ffmpeg_preview_effect_filters(
-        &project.evaluate_clip_effects(clip, local),
+        &effects,
         scale.effect_scale(),
         project.luts(),
         "fx",
@@ -343,7 +352,7 @@ fn clip_layer(
                 )),
             ),
             super::preview::moves_every_frame(project, clip),
-            effects,
+            (effects, pin),
         ),
         mode: project.clip_blend_mode(clip.id),
         transition: None,
