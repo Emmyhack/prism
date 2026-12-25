@@ -2,6 +2,7 @@
 //! same pixels, each channel within 2/255. Skipped, with a note, on a
 //! machine with no GPU adapter.
 
+use prism_gpu::wgpu;
 use prism_gpu::{
     Area, Backend, BlendMode, Colour, ColourTable, FramePlan, FrameRenderer, GpuError, GpuRenderer,
     Layer, Picture, Transition, TransitionDirection, TransitionKind, TransitionSettings,
@@ -386,6 +387,96 @@ fn a_lost_device_hands_frames_to_the_cpu() -> TestResult {
     assert_eq!(renderer.render(&plan)?.1, Backend::Cpu);
     // A CPU-only renderer never touches the GPU.
     assert_eq!(FrameRenderer::cpu().render(&plan)?.1, Backend::Cpu);
+    Ok(())
+}
+
+/// Reads `texture` (64 pixels wide, so rows need no padding) back.
+fn texture_bytes(
+    renderer: &GpuRenderer,
+    texture: &wgpu::Texture,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let device = renderer.device();
+    let size = u64::from(texture.width() * texture.height() * 4);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(texture.width() * 4),
+                rows_per_image: None,
+            },
+        },
+        texture.size(),
+    );
+    renderer.queue().submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely())?;
+    let bytes = buffer.slice(..).get_mapped_range().to_vec();
+    Ok(bytes)
+}
+
+#[test]
+fn a_frame_drawn_into_a_texture_holds_the_same_bytes() -> TestResult {
+    let Some(renderer) = renderer()? else {
+        return Ok(());
+    };
+    let plan = FramePlan {
+        width: 64,
+        height: 40,
+        layers: vec![
+            layer(
+                picture(64, 40, 3, false),
+                ClipTransform::default(),
+                BlendMode::Normal,
+            ),
+            layer(
+                picture(50, 30, 4, true),
+                ClipTransform {
+                    rotation_degrees: 15.0,
+                    ..ClipTransform::default()
+                },
+                BlendMode::Screen,
+            ),
+        ],
+    };
+    let texture = renderer.device().create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 64,
+            height: 40,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::STORAGE_BINDING
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let expected = renderer.render(&plan)?;
+    assert_eq!(renderer.render_to_texture(&plan, &texture, false)?, None);
+    assert_eq!(texture_bytes(&renderer, &texture)?, expected);
+    assert_eq!(
+        renderer.render_to_texture(&plan, &texture, true)?,
+        Some(expected)
+    );
+    // A texture of another size is refused.
+    let mut small = plan.clone();
+    small.width = 32;
+    assert!(matches!(
+        renderer.render_to_texture(&small, &texture, false),
+        Err(GpuError::InvalidPlan(_))
+    ));
     Ok(())
 }
 
