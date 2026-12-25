@@ -17,7 +17,10 @@ pub use clip_hum::detect_clip_hum;
 pub use clip_loudness::measure_clip_loudness;
 mod codec;
 mod format;
+mod gpu_export;
+mod gpu_export_run;
 pub use format::{ExportFormat, ProResFlavour};
+pub use gpu_export::PictureRenderer;
 mod inputs;
 mod loudness_export;
 pub use loudness_export::{

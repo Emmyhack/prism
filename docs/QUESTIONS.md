@@ -4093,3 +4093,46 @@ kept identical to what the CPU and export draw?
   7/255 mean of the exported frame, and within 2/255 per channel of the
   same frame drawn on the CPU. Four 4K tracks play at 20.2
   fps on the GPU against 3.9 fps on the CPU (`PERFORMANCE_BASELINES.md`).
+
+**Part 3 notes.**
+
+- **Opt-in.** Export › Video › Render on GPU is off by default, and the
+  standard export is unchanged. The finished export says how its picture
+  was composited.
+- **`FFmpeg` decodes, the GPU composites, `FFmpeg` encodes.** Each clip gets
+  one `FFmpeg` decoder, and so does each run of a keyframed clip's
+  frame-long segments when crop, anchor and effects stay the same. The
+  decoder uses the export graph's own inputs and filters up to the clip's
+  layer: fitted on black for a clip with no transform, otherwise cropped,
+  fitted, with its effects, and padded around its anchor. `prism-gpu`
+  scales, turns, fades and places each layer, mixes transitions, blends the
+  tracks and lays the still titles and captions on top, which are drawn as
+  the export's title layers are. The frames go through a pipe to an
+  `FFmpeg` encoder with the same mixed audio, encoder and container
+  arguments.
+- **Matching the graph exactly.** Three details make the GPU path agree
+  with the `FFmpeg` graph:
+  - A transition's progress counts whole frames from its start, as the
+    graph draws a transition's own frames and then moves them onto the
+    output grid. This matters when a transition starts between two frames.
+  - For transitions other than a dissolve, a fitted picture is converted to
+    RGB through `gbrap`, as the graph converts it for `xfade`.
+  - In the graph, each track is converted to 4:2:0 at its overlay and keeps
+    the chroma siting its decoder reported. Raw frames from a pipe have
+    none and would be subsampled centred. The encoder is therefore told
+    the siting is left, which is what 4:2:0 H.264 and HEVC report.
+
+  With these, one clip exports bit for bit as the graph exports it.
+- **What it does not draw yet.** A sequence with an adjustment layer,
+  held frames, effect keyframes or an animated title is composited by the
+  `FFmpeg` graph even with Render on GPU on, and the export says which.
+  Without a GPU, or if the device is lost during an export, the frames are
+  drawn on the CPU from the same plan.
+- **Checked and measured.** The test sequence has three seconds and three
+  tracks. V1 is two clips with a half-second push that starts between two
+  frames. V2 is a half-size picture in Screen. V3 moves and turns by
+  keyframes at 70% opacity. It also has a title and a tone. Every frame of
+  the GPU export is within 0.20/255 mean of the `FFmpeg` graph's in H.264,
+  and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
+  28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
+  stays the default; whether it should change is a later decision.

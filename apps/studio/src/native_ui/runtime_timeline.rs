@@ -1303,10 +1303,21 @@ impl NativeExportRuntime {
         if !already_cancelled {
             let _ = controller.apply_worker_event(event);
         }
+        let note = terminal
+            .then(|| self.worker.borrow().as_ref().and_then(ExportWorker::note))
+            .flatten();
         if terminal {
             *self.worker.borrow_mut() = None;
         }
         apply_export_status(ui, controller.status().as_ref());
+        if let Some(note) = note.filter(|_| {
+            matches!(
+                controller.state(),
+                Some(prism_export::ExportJobState::Completed)
+            )
+        }) {
+            ui.set_feedback(note.into());
+        }
     }
 }
 

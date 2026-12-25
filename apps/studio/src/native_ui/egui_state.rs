@@ -176,6 +176,7 @@ struct Properties {
     export_loudness_custom: Cell<prism_export::LoudnessTarget>,
     export_loudness_report: Cell<bool>,
     export_loudness_limiter: Cell<bool>,
+    export_render_on_gpu: Cell<bool>,
     sound_match_targets: Cell<[f32; 5]>,
     colour_picking: Cell<bool>,
     colour_pick_effect: Cell<Option<usize>>,
@@ -540,6 +541,7 @@ impl PrismStudio {
                 export_loudness_custom: Cell::new(super::loudness_ui::DEFAULT_CUSTOM),
                 export_loudness_report: Cell::new(false),
                 export_loudness_limiter: Cell::new(false),
+                export_render_on_gpu: Cell::new(false),
                 sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
                 colour_picking: Cell::new(false),
                 colour_pick_effect: Cell::new(None),
@@ -1046,6 +1048,9 @@ impl PrismStudio {
     pub(super) fn set_export_loudness_report(&self, value: bool) { self.0.properties.export_loudness_report.set(value); }
     pub(super) fn export_loudness_limiter(&self) -> bool { self.0.properties.export_loudness_limiter.get() }
     pub(super) fn set_export_loudness_limiter(&self, value: bool) { self.0.properties.export_loudness_limiter.set(value); }
+    /// Export › Render on GPU (#509): off by default.
+    pub(super) fn export_render_on_gpu(&self) -> bool { self.0.properties.export_render_on_gpu.get() }
+    pub(super) fn set_export_render_on_gpu(&self, value: bool) { self.0.properties.export_render_on_gpu.set(value); }
     pub(super) fn sound_match_targets(&self) -> [f32; 5] { self.0.properties.sound_match_targets.get() }
     pub(super) fn set_sound_match_targets(&self, value: [f32; 5]) { self.0.properties.sound_match_targets.set(value); }
     /// Whether the next click on the Program picture picks the HSL

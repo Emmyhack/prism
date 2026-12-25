@@ -166,6 +166,10 @@ pub struct SequenceExportOptions {
     /// What to write (`docs/QUESTIONS.md`, "Export formats"); H.264 in MP4
     /// by default.
     pub format: super::ExportFormat,
+    /// Composite the picture on the GPU (`docs/QUESTIONS.md`, "GPU
+    /// rendering (#509)"): off by default. A sequence the GPU path does not
+    /// draw as export does is composited by `FFmpeg` as usual.
+    pub render_on_gpu: bool,
 }
 
 /// A finished sequence export.
@@ -177,6 +181,8 @@ pub struct SequenceExport {
     pub loudness: Option<LoudnessReport>,
     /// Where the loudness report was written, when one was.
     pub loudness_report: Option<PathBuf>,
+    /// How the picture was composited.
+    pub picture: super::PictureRenderer,
 }
 
 /// Where the loudness report for `output` goes: the same name with

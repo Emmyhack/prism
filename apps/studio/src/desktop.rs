@@ -591,6 +591,9 @@ impl ExportProgress {
 pub struct ExportWorker {
     cancellation: ExportCancellation,
     receiver: Receiver<ExportWorkerEvent>,
+    /// What the export wants said when it completes, such as how its
+    /// picture was composited.
+    note: std::sync::Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl Drop for ExportWorker {
@@ -606,6 +609,13 @@ impl ExportWorker {
     /// progress. Studio always emits the terminal event from its result.
     #[must_use]
     pub fn spawn<F>(operation: F) -> Self
+    where
+        F: FnOnce(ExportCancellation, ExportProgress) -> Result<(), String> + Send + 'static,
+    {
+        Self::spawn_noted(std::sync::Arc::default(), operation)
+    }
+
+    fn spawn_noted<F>(note: std::sync::Arc<std::sync::Mutex<Option<String>>>, operation: F) -> Self
     where
         F: FnOnce(ExportCancellation, ExportProgress) -> Result<(), String> + Send + 'static,
     {
@@ -630,7 +640,14 @@ impl ExportWorker {
         Self {
             cancellation,
             receiver,
+            note,
         }
+    }
+
+    /// What the export wants said when it completes, if anything.
+    #[must_use]
+    pub fn note(&self) -> Option<String> {
+        self.note.lock().ok().and_then(|note| note.clone())
     }
 
     /// Starts the real single-video-track exporter on a background thread.
@@ -697,8 +714,10 @@ impl ExportWorker {
         request: SequenceMp4ExportRequest,
         options: prism_export::SequenceExportOptions,
     ) -> Self {
-        Self::spawn(move |cancellation, progress| {
-            BasicMp4Exporter::new(ffmpeg, ffprobe)
+        let note: std::sync::Arc<std::sync::Mutex<Option<String>>> = std::sync::Arc::default();
+        let written = std::sync::Arc::clone(&note);
+        Self::spawn_noted(note, move |cancellation, progress| {
+            let done = BasicMp4Exporter::new(ffmpeg, ffprobe)
                 .export_sequence_with_options(
                     &project,
                     sequence_id,
@@ -708,6 +727,9 @@ impl ExportWorker {
                     |percent| progress.report(percent),
                 )
                 .map_err(|error| error.to_string())?;
+            if let Ok(mut note) = written.lock() {
+                *note = picture_note(&done.picture);
+            }
             Ok(())
         })
     }
@@ -738,6 +760,22 @@ impl ExportWorker {
     /// Returns a timeout or disconnection error when no event can be received.
     pub fn next_timeout(&self, timeout: Duration) -> Result<ExportWorkerEvent, RecvTimeoutError> {
         self.receiver.recv_timeout(timeout)
+    }
+}
+
+/// What to say about how an export's picture was composited; nothing for
+/// the default `FFmpeg` graph.
+fn picture_note(picture: &prism_export::PictureRenderer) -> Option<String> {
+    use prism_export::PictureRenderer;
+    match picture {
+        PictureRenderer::Ffmpeg => None,
+        PictureRenderer::Gpu => Some("Rendered on the GPU".to_owned()),
+        PictureRenderer::GpuOnCpu(why) => {
+            Some(format!("Rendered on the CPU instead of the GPU ({why})"))
+        }
+        PictureRenderer::FfmpegInstead(why) => Some(format!(
+            "Rendered with FFmpeg: the GPU does not draw {why} yet"
+        )),
     }
 }
 
@@ -976,6 +1014,25 @@ impl DesktopState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_finished_export_says_how_its_picture_was_composited() {
+        use prism_export::PictureRenderer;
+        assert_eq!(super::picture_note(&PictureRenderer::Ffmpeg), None);
+        assert_eq!(
+            super::picture_note(&PictureRenderer::Gpu).as_deref(),
+            Some("Rendered on the GPU")
+        );
+        assert_eq!(
+            super::picture_note(&PictureRenderer::FfmpegInstead("held frames".to_owned()))
+                .as_deref(),
+            Some("Rendered with FFmpeg: the GPU does not draw held frames yet")
+        );
+        assert!(
+            super::picture_note(&PictureRenderer::GpuOnCpu("no GPU".to_owned()))
+                .is_some_and(|note| note.contains("no GPU"))
+        );
+    }
+
     use super::{
         AutosavePreferences, AutosavePreferencesStore, DesktopState, EditTool, ExportController,
         ExportStatus, ExportWorker, ExportWorkerEvent, MIN_VIEWPORT, PanelId, Size, TransportState,

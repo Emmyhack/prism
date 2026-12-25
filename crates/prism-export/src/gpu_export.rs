@@ -1,0 +1,614 @@
+//! Opt-in GPU export (`docs/QUESTIONS.md`, "GPU rendering (#509)", part 3).
+//!
+//! `FFmpeg` decodes, the GPU composites, `FFmpeg` encodes. Each clip of the
+//! plan, or each run of a keyframed clip's frame-long segments, is decoded
+//! by its own `FFmpeg` process with the inputs and filters the export graph
+//! uses up to the clip's layer: fitted on black for a clip with no
+//! transform, otherwise cropped, fitted, with its effects, and padded around
+//! its anchor. `prism-gpu` then scales, turns, fades and places each layer,
+//! mixes transitions, blends the tracks and lays titles and captions on top,
+//! frame by frame. The frames go through a pipe to an `FFmpeg` encoder with
+//! the same audio, encoder and container arguments as the CPU export.
+//!
+//! What the GPU path does not draw as export does makes the export use the
+//! `FFmpeg` graph instead, and the report says why ([`unsupported`]).
+
+use super::retime::{reset_pts, source_span};
+use super::{ExportError, SequenceExportPlan, SequenceMp4ExportRequest, SequenceVideoSegment};
+use prism_core::ClipId;
+use prism_project::{
+    ClipBlendMode, ClipTransform, Project, TransitionKind, TransitionSettings, VideoEffect,
+};
+use prism_timeline::RationalTime;
+use std::ffi::OsString;
+
+/// How a sequence export's picture was composited.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PictureRenderer {
+    /// `FFmpeg`'s filter graph, the default.
+    Ffmpeg,
+    /// `FFmpeg`'s filter graph although the GPU was asked for, because the
+    /// GPU path does not draw this sequence as export does; why.
+    FfmpegInstead(String),
+    /// The GPU.
+    Gpu,
+    /// The GPU path drawn on the CPU (no GPU adapter, or the device was
+    /// lost during the export); why.
+    GpuOnCpu(String),
+}
+
+/// Why the GPU path cannot draw `plan` as the `FFmpeg` graph does, if it
+/// cannot.
+pub(super) fn unsupported(project: &Project, plan: &SequenceExportPlan) -> Option<&'static str> {
+    if plan
+        .video_tracks
+        .iter()
+        .any(|track| !track.adjustments.is_empty())
+    {
+        return Some("adjustment layers apply effects over the tracks beneath");
+    }
+    for segment in plan.video_tracks.iter().flat_map(|track| &track.segments) {
+        match segment {
+            SequenceVideoSegment::Gap { .. } => {}
+            SequenceVideoSegment::Clip { clip_id, held, .. } => {
+                if *held {
+                    return Some("held frames");
+                }
+                if project.has_effect_keyframes(*clip_id) {
+                    return Some("effect keyframes");
+                }
+            }
+            SequenceVideoSegment::Dissolve {
+                outgoing_clip,
+                incoming_clip,
+                ..
+            } => {
+                if project.has_effect_keyframes(*outgoing_clip)
+                    || project.has_effect_keyframes(*incoming_clip)
+                {
+                    return Some("effect keyframes");
+                }
+            }
+        }
+    }
+    if plan.titles.iter().any(|title| {
+        plan.title_styles
+            .get(&title.id)
+            .is_some_and(|style| style.animation.is_animated())
+    }) {
+        return Some("animated titles");
+    }
+    None
+}
+
+/// One `FFmpeg` decoder: its input arguments and the filter graph writing
+/// `[out]`, one RGBA picture per export frame.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Decoder {
+    pub(super) input: Vec<OsString>,
+    pub(super) filter: String,
+}
+
+/// A decoded picture and the second half of its transform over time: each
+/// entry applies from its time until the next.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Source {
+    pub(super) decoder: Decoder,
+    pub(super) transforms: Vec<(RationalTime, ClipTransform)>,
+}
+
+impl Source {
+    /// The transform applied at `time`.
+    pub(super) fn transform_at(&self, time: RationalTime) -> ClipTransform {
+        self.transforms
+            .iter()
+            .rev()
+            .find(|(start, _)| *start <= time)
+            .or_else(|| self.transforms.first())
+            .map_or_else(ClipTransform::default, |(_, transform)| *transform)
+    }
+}
+
+/// A transition's incoming side.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Incoming {
+    pub(super) source: Source,
+    pub(super) kind: TransitionKind,
+    pub(super) settings: TransitionSettings,
+}
+
+/// What one track shows from `start` to `end`.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Piece {
+    pub(super) start: RationalTime,
+    pub(super) end: RationalTime,
+    pub(super) mode: ClipBlendMode,
+    pub(super) source: Source,
+    pub(super) incoming: Option<Incoming>,
+}
+
+/// The output grid and the export's parameters the decoders share.
+#[derive(Clone, Copy)]
+struct Grid<'a> {
+    width: u32,
+    height: u32,
+    frame_rate: RationalTime,
+    plan: &'a SequenceExportPlan,
+}
+
+impl Grid<'_> {
+    fn rate(&self) -> String {
+        format!(
+            "{}/{}",
+            self.frame_rate.value(),
+            self.frame_rate.timescale()
+        )
+    }
+
+    fn effects(&self, effects: &[VideoEffect]) -> String {
+        prism_render::ffmpeg_effect_filters(effects, 1.0, &self.plan.luts, "fx")
+    }
+
+    /// The tail of a decoder's graph after `head`, which ends at the timed
+    /// source: fitted on black, or the layer. A picture fitted for a
+    /// transition other than a dissolve goes to RGB through `gbrap`, as the
+    /// export graph converts it for `xfade`.
+    fn finish(
+        &self,
+        head: &str,
+        (padded, transform): (bool, ClipTransform),
+        effects: &str,
+        planar: bool,
+    ) -> Result<String, ExportError> {
+        let (width, height) = (self.width, self.height);
+        if padded {
+            let rgb = if planar {
+                "format=gbrap,format=rgba"
+            } else {
+                "format=rgba"
+            };
+            return Ok(format!(
+                "{head},scale={width}:{height}:force_original_aspect_ratio=decrease{effects},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{rgb}[out]"
+            ));
+        }
+        let layer =
+            prism_render::ffmpeg_clip_layer_filter("raw", "out", width, height, transform, effects)
+                .map_err(|_| ExportError::InvalidVideoSettings)?;
+        Ok(format!("{head}[raw];{layer}"))
+    }
+}
+
+/// A run of one clip's contiguous segments, decoded as one stream.
+struct Run {
+    clip_id: ClipId,
+    media_id: prism_core::MediaAssetId,
+    start: RationalTime,
+    end: RationalTime,
+    source_start: RationalTime,
+    source_end: RationalTime,
+    speed: RationalTime,
+    padded: bool,
+    effects: Vec<VideoEffect>,
+    transforms: Vec<(RationalTime, ClipTransform)>,
+}
+
+impl Run {
+    /// Whether the next segment continues this run in one stream: the same
+    /// clip, source, speed, effects and layer.
+    fn continues(&self, next: &Self) -> bool {
+        let layer = |run: &Self| {
+            run.transforms.first().map(|(_, transform)| {
+                (
+                    transform.crop_left.to_bits(),
+                    transform.crop_right.to_bits(),
+                    transform.crop_top.to_bits(),
+                    transform.crop_bottom.to_bits(),
+                    transform.anchor_x.to_bits(),
+                    transform.anchor_y.to_bits(),
+                )
+            })
+        };
+        self.clip_id == next.clip_id
+            && self.media_id == next.media_id
+            && self.end == next.start
+            && self.source_end == next.source_start
+            && self.speed == next.speed
+            && self.padded == next.padded
+            && !self.padded
+            && self.effects == next.effects
+            && layer(self) == layer(next)
+    }
+}
+
+/// Every visible track's pieces, bottom track first.
+pub(super) fn pieces(
+    project: &Project,
+    plan: &SequenceExportPlan,
+    request: &SequenceMp4ExportRequest,
+) -> Result<Vec<Vec<Piece>>, ExportError> {
+    let grid = Grid {
+        width: request.width,
+        height: request.height,
+        frame_rate: request.frame_rate,
+        plan,
+    };
+    plan.video_tracks
+        .iter()
+        .map(|track| track_pieces(project, grid, &track.segments))
+        .collect()
+}
+
+fn track_pieces(
+    project: &Project,
+    grid: Grid<'_>,
+    segments: &[SequenceVideoSegment],
+) -> Result<Vec<Piece>, ExportError> {
+    let mut pieces = Vec::new();
+    let mut run: Option<Run> = None;
+    for segment in segments {
+        match segment {
+            SequenceVideoSegment::Gap { .. } => {
+                if let Some(done) = run.take() {
+                    pieces.push(clip_piece(project, grid, done)?);
+                }
+            }
+            SequenceVideoSegment::Clip {
+                clip_id,
+                media_id,
+                timeline_start,
+                source_start,
+                duration,
+                speed,
+                transform,
+                effects,
+                ..
+            } => {
+                let next = Run {
+                    clip_id: *clip_id,
+                    media_id: *media_id,
+                    start: *timeline_start,
+                    end: timeline_start.checked_add(*duration)?,
+                    source_start: *source_start,
+                    source_end: source_start.checked_add(source_span(*duration, *speed)?)?,
+                    speed: *speed,
+                    padded: *transform == ClipTransform::default(),
+                    effects: effects.clone(),
+                    transforms: vec![(*timeline_start, *transform)],
+                };
+                match run.as_mut() {
+                    Some(current) if current.continues(&next) => {
+                        current.end = next.end;
+                        current.source_end = next.source_end;
+                        current.transforms.extend(next.transforms);
+                    }
+                    _ => {
+                        if let Some(done) = run.replace(next) {
+                            pieces.push(clip_piece(project, grid, done)?);
+                        }
+                    }
+                }
+            }
+            SequenceVideoSegment::Dissolve { .. } => {
+                if let Some(done) = run.take() {
+                    pieces.push(clip_piece(project, grid, done)?);
+                }
+                pieces.push(transition_piece(project, grid, segment)?);
+            }
+        }
+    }
+    if let Some(done) = run.take() {
+        pieces.push(clip_piece(project, grid, done)?);
+    }
+    Ok(pieces)
+}
+
+/// The media input reading `duration` of `media_id` from `start`.
+fn input(
+    project: &Project,
+    media_id: prism_core::MediaAssetId,
+    start: RationalTime,
+    duration: RationalTime,
+) -> Result<Vec<OsString>, ExportError> {
+    let source = project
+        .media
+        .get(&media_id)
+        .ok_or(ExportError::MissingMedia)?;
+    let path = std::path::PathBuf::from(&source.source_path);
+    if !path.is_file() {
+        return Err(ExportError::InvalidSource(path));
+    }
+    super::inputs::media_input(path, start, duration)
+}
+
+fn clip_piece(project: &Project, grid: Grid<'_>, run: Run) -> Result<Piece, ExportError> {
+    let duration = run.end.checked_sub(run.start)?;
+    // As the export graph reads a clip: its span and one second more.
+    let read = source_span(duration, run.speed)?.checked_add(RationalTime::from_integer(1))?;
+    let head = format!(
+        "[0:v:0]{},fps={}:round=near,trim=duration={},setpts=PTS-STARTPTS",
+        reset_pts(run.speed),
+        grid.rate(),
+        super::format_timestamp(duration)?
+    );
+    let first = run
+        .transforms
+        .first()
+        .map_or_else(ClipTransform::default, |(_, transform)| *transform);
+    let filter = grid.finish(
+        &head,
+        (run.padded, first),
+        &grid.effects(&run.effects),
+        false,
+    )?;
+    let transforms = if run.padded {
+        vec![(run.start, ClipTransform::default())]
+    } else {
+        run.transforms
+    };
+    Ok(Piece {
+        start: run.start,
+        end: run.end,
+        mode: project.clip_blend_mode(run.clip_id),
+        source: Source {
+            decoder: Decoder {
+                input: input(project, run.media_id, run.source_start, read)?,
+                filter,
+            },
+            transforms,
+        },
+        incoming: None,
+    })
+}
+
+#[allow(clippy::too_many_lines)]
+fn transition_piece(
+    project: &Project,
+    grid: Grid<'_>,
+    segment: &SequenceVideoSegment,
+) -> Result<Piece, ExportError> {
+    let SequenceVideoSegment::Dissolve {
+        kind,
+        settings,
+        outgoing_clip,
+        incoming_clip,
+        outgoing_media,
+        incoming_media,
+        timeline_start,
+        outgoing_source_start,
+        incoming_source_start,
+        duration,
+        outgoing_speed,
+        incoming_speed,
+        incoming_hold,
+        outgoing_hold,
+        outgoing_transform,
+        incoming_transform,
+        outgoing_effects,
+        incoming_effects,
+        ..
+    } = segment
+    else {
+        return Err(ExportError::InvalidTrackLayout);
+    };
+    // Fitted on black only when both clips are; otherwise both are layers,
+    // as the export graph transforms both sides.
+    let padded = *outgoing_transform == ClipTransform::default()
+        && *incoming_transform == ClipTransform::default();
+    // Each side reads only the media that exists; its hold pads the rest.
+    let side = |media,
+                start,
+                speed,
+                (hold, held): (String, RationalTime),
+                transform,
+                effects: &[VideoEffect]| {
+        let read = source_span(duration.checked_sub(held)?, speed)?;
+        let head = format!(
+            "[0:v:0]{},fps={}:round=near{hold}",
+            reset_pts(speed),
+            grid.rate()
+        );
+        Ok::<_, ExportError>(Source {
+            decoder: Decoder {
+                input: input(project, media, start, read)?,
+                filter: grid.finish(
+                    &head,
+                    (padded, transform),
+                    &grid.effects(effects),
+                    *kind != TransitionKind::Dissolve,
+                )?,
+            },
+            transforms: vec![(
+                *timeline_start,
+                if padded {
+                    ClipTransform::default()
+                } else {
+                    transform
+                },
+            )],
+        })
+    };
+    let out_hold = if outgoing_hold.is_positive() {
+        format!(
+            ",tpad=stop_mode=clone:stop_duration={}",
+            super::format_timestamp(*outgoing_hold)?
+        )
+    } else {
+        String::new()
+    };
+    let in_hold = if incoming_hold.is_positive() {
+        format!(
+            ",tpad=start_mode=clone:start_duration={}",
+            super::format_timestamp(*incoming_hold)?
+        )
+    } else {
+        String::new()
+    };
+    let outgoing = side(
+        *outgoing_media,
+        *outgoing_source_start,
+        *outgoing_speed,
+        (out_hold, *outgoing_hold),
+        *outgoing_transform,
+        outgoing_effects,
+    )?;
+    let incoming = side(
+        *incoming_media,
+        *incoming_source_start,
+        *incoming_speed,
+        (in_hold, *incoming_hold),
+        *incoming_transform,
+        incoming_effects,
+    )?;
+    // As the export's blend windows: a transition blends only when both of
+    // its clips share the mode.
+    let mode = project.clip_blend_mode(*outgoing_clip);
+    let mode = if mode == project.clip_blend_mode(*incoming_clip) {
+        mode
+    } else {
+        ClipBlendMode::Normal
+    };
+    Ok(Piece {
+        start: *timeline_start,
+        end: timeline_start.checked_add(*duration)?,
+        mode,
+        source: outgoing,
+        incoming: Some(Incoming {
+            source: incoming,
+            kind: *kind,
+            settings: *settings,
+        }),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pieces, unsupported};
+    use crate::{SequenceMp4ExportRequest, plan_sequence_export};
+    use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
+    use prism_project::{
+        AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, MediaAsset, NORMAL_SPEED,
+        Project, PropertyKeyframe, Sequence, SequenceCanvas, Track, TrackKind,
+    };
+    use prism_timeline::RationalTime;
+
+    type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    /// One two-second clip of `media` moving by keyframes, on a 320 × 180
+    /// canvas.
+    fn moving(media: &std::path::Path) -> TestResult<(Project, SequenceId, ClipId)> {
+        let (media_id, sequence_id) = (MediaAssetId::new(), SequenceId::new());
+        let mut project = Project::new("GPU export plan");
+        project.media.insert(
+            media_id,
+            MediaAsset {
+                id: media_id,
+                source_path: media.to_string_lossy().into_owned(),
+                proxy_path: None,
+                proxy_source_fingerprint: None,
+            },
+        );
+        let clip = Clip {
+            id: ClipId::new(),
+            media_id,
+            timeline_start: RationalTime::ZERO,
+            source_start: RationalTime::ZERO,
+            source_duration: RationalTime::from_integer(2),
+            speed: NORMAL_SPEED,
+            transform: ClipTransform {
+                scale_x: 0.5,
+                scale_y: 0.5,
+                ..ClipTransform::default()
+            },
+        };
+        let clip_id = clip.id;
+        project.set_clip_keyframes(
+            clip_id,
+            [(0, -50.0), (1, 50.0)]
+                .into_iter()
+                .map(|(seconds, value)| PropertyKeyframe {
+                    property: AnimatedProperty::PositionX,
+                    time: RationalTime::from_integer(seconds),
+                    value,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+                .collect(),
+        );
+        project.sequences.insert(
+            sequence_id,
+            Sequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+                markers: Vec::new(),
+                transitions: Vec::new(),
+                titles: Vec::new(),
+                tracks: vec![Track {
+                    id: TrackId::new(),
+                    kind: TrackKind::Video,
+                    clips: vec![clip],
+                    locked: false,
+                    visible: true,
+                    muted: false,
+                }],
+            },
+        );
+        project.validate()?;
+        project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
+        Ok((project, sequence_id, clip_id))
+    }
+
+    #[test]
+    fn a_keyframed_clip_decodes_as_one_stream_moved_frame_by_frame() -> TestResult {
+        let media =
+            std::env::temp_dir().join(format!("prism-gpu-plan-{}.mp4", ClipId::new().as_uuid()));
+        std::fs::write(&media, b"")?;
+        let (project, sequence_id, _) = moving(&media)?;
+        let plan = plan_sequence_export(&project, sequence_id)?;
+        assert_eq!(unsupported(&project, &plan), None);
+        // The plan has a segment per frame; the GPU path decodes them once.
+        assert_eq!(plan.video_tracks[0].segments.len(), 60);
+        let request = SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::from_integer(30),
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 128,
+            output: std::env::temp_dir().join("unused.mp4"),
+        };
+        let found = pieces(&project, &plan, &request)?;
+        std::fs::remove_file(&media)?;
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].len(), 1, "one decoder for the whole clip");
+        let piece = &found[0][0];
+        assert_eq!(piece.end, RationalTime::from_integer(2));
+        assert_eq!(piece.source.transforms.len(), 60);
+        assert!(
+            piece.source.decoder.filter.contains("crop="),
+            "decoded as a layer"
+        );
+        assert!(
+            piece
+                .source
+                .decoder
+                .filter
+                .contains("trim=duration=2.000000000")
+        );
+        let at = |seconds| {
+            piece
+                .source
+                .transform_at(RationalTime::from_integer(seconds))
+        };
+        assert!((at(0).position_x + 50.0).abs() < 1e-3);
+        assert!((at(1).position_x - 50.0).abs() < 1e-3);
+        Ok(())
+    }
+
+    #[test]
+    fn what_the_gpu_path_does_not_draw_is_named() -> TestResult {
+        let media = std::path::Path::new("/fixture.mp4");
+        let (mut project, sequence_id, clip_id) = moving(media)?;
+        project.set_clip_hold(clip_id, Some(RationalTime::ZERO));
+        let plan = plan_sequence_export(&project, sequence_id)?;
+        assert_eq!(unsupported(&project, &plan), Some("held frames"));
+        Ok(())
+    }
+}

@@ -80,6 +80,7 @@ impl BasicMp4Exporter {
             report,
             loudness,
             loudness_report,
+            picture: super::PictureRenderer::Ffmpeg,
         })
     }
 }

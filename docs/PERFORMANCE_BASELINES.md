@@ -139,6 +139,27 @@ Inside the worker, reading the four decoded 4K pictures took about 15 ms of
 each frame. Uploading and stacking them on the GPU took about 21 ms. The
 rest is the request and reply between the window and the worker.
 
+## GPU export: 2026-12-25
+
+Issue #509 part 3, Apple M5 Pro (Metal), release build. Three seconds at
+3840x2160, 30 fps, from 4K H.264 (`testsrc2`) with a tone:
+- V1: two clips with a half-second push.
+- V2: the picture at half size in Screen.
+- V3: 0.4 scale, moving and turning by keyframes at 70% opacity.
+- A title over one second.
+
+Exported to H.264 at 20 Mbit/s (`four_k_export_on_the_gpu_and_with_the_graph`
+in `crates/prism-export/tests/gpu_export.rs`):
+
+| Export | Time |
+| --- | ---: |
+| Standard (`FFmpeg` filter graph) | 28.2 s |
+| Render on GPU | 9.7 s |
+
+Both include the audio mix and the encode. At 320x180, every frame of the
+GPU export is within 0.20/255 mean of the standard export in H.264, and
+within 0.27 in ProRes HQ.
+
 ## Initial budgets
 
 These are hypotheses, not achieved results:

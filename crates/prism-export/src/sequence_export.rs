@@ -650,8 +650,6 @@ impl BasicMp4Exporter {
         progress(10);
         let temporary = temporary_output_path(&request.output)?;
         let guard = TemporaryExport::new(temporary);
-        let title_layers =
-            TitleLayerFiles::render(&self.ffmpeg, &plan, request, guard.path(), cancellation)?;
         let mix_audio = MixAudioFile::render(
             (&self.ffmpeg, &self.ffprobe),
             project,
@@ -664,24 +662,15 @@ impl BasicMp4Exporter {
             (Some(target), Some(mix)) => Some(mix.normalise(target, options.limiter)?),
             _ => None,
         };
-        let arguments = build_arguments(
+        let audio = mix_audio.as_ref().map(MixAudioFile::path);
+        let picture = self.encode_picture(
             project,
-            &plan,
-            request,
-            guard.path(),
-            title_layers.layers(),
-            mix_audio.as_ref().map(MixAudioFile::path),
-            (format, encoder),
+            (&plan, request, options),
+            (guard.path(), audio),
+            encoder,
+            cancellation,
+            &progress,
         )?;
-        let mut command = Command::new(&self.ffmpeg);
-        command.args(arguments);
-        let output = run_encoder(command, cancellation)?;
-        if !output.status.success() {
-            return Err(ExportError::Encoder {
-                status: output.status.code().unwrap_or(-1),
-                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-            });
-        }
         if captions.embed {
             super::embedded_captions::embed(
                 &self.ffmpeg,
@@ -708,8 +697,111 @@ impl BasicMp4Exporter {
             report,
             loudness,
             loudness_report,
+            picture,
         })
     }
+}
+
+impl BasicMp4Exporter {
+    /// Composites and encodes the picture: on the GPU when asked and the
+    /// GPU path draws the plan, otherwise with `FFmpeg`'s filter graph.
+    fn encode_picture(
+        &self,
+        project: &Project,
+        (plan, request, options): (
+            &SequenceExportPlan,
+            &SequenceMp4ExportRequest,
+            &super::SequenceExportOptions,
+        ),
+        (output, audio): (&Path, Option<&Path>),
+        encoder: VideoEncoder,
+        cancellation: Option<&ExportCancellation>,
+        progress: &dyn Fn(u8),
+    ) -> Result<super::PictureRenderer, ExportError> {
+        let format = options.format;
+        let declined = options
+            .render_on_gpu
+            .then(|| super::gpu_export::unsupported(project, plan))
+            .flatten();
+        if options.render_on_gpu && declined.is_none() {
+            let job = super::gpu_export_run::Job {
+                ffmpeg: &self.ffmpeg,
+                request,
+                audio,
+                output_arguments: output_arguments(request, audio.is_some(), (format, encoder)),
+                output,
+                cancellation,
+            };
+            let pieces = super::gpu_export::pieces(project, plan, request)?;
+            return super::gpu_export_run::run(&job, plan, pieces, progress);
+        }
+        self.encode_with_graph(
+            project,
+            (plan, request),
+            (output, audio),
+            (format, encoder),
+            cancellation,
+        )?;
+        Ok(declined.map_or(super::PictureRenderer::Ffmpeg, |why| {
+            super::PictureRenderer::FfmpegInstead(why.to_owned())
+        }))
+    }
+
+    /// Composites and encodes the picture with `FFmpeg`'s filter graph.
+    fn encode_with_graph(
+        &self,
+        project: &Project,
+        (plan, request): (&SequenceExportPlan, &SequenceMp4ExportRequest),
+        (output, audio): (&Path, Option<&Path>),
+        (format, encoder): (ExportFormat, VideoEncoder),
+        cancellation: Option<&ExportCancellation>,
+    ) -> Result<(), ExportError> {
+        let title_layers =
+            TitleLayerFiles::render(&self.ffmpeg, plan, request, output, cancellation)?;
+        let arguments = build_arguments(
+            project,
+            plan,
+            request,
+            output,
+            title_layers.layers(),
+            audio,
+            (format, encoder),
+        )?;
+        let mut command = Command::new(&self.ffmpeg);
+        command.args(arguments);
+        let result = run_encoder(command, cancellation)?;
+        if !result.status.success() {
+            return Err(ExportError::Encoder {
+                status: result.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&result.stderr).into_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// The encoder, audio and container arguments the export graph's output
+/// takes, for the GPU path's encoder.
+fn output_arguments(
+    request: &SequenceMp4ExportRequest,
+    audio: bool,
+    (format, encoder): (ExportFormat, VideoEncoder),
+) -> Vec<OsString> {
+    let mut arguments: Vec<OsString> = encoder
+        .arguments(request.video_bitrate_kbps)
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    if audio {
+        arguments.extend(
+            format
+                .audio_arguments(request.audio_bitrate_kbps)
+                .into_iter()
+                .map(OsString::from),
+        );
+    }
+    arguments.extend(format.container_arguments().into_iter().map(OsString::from));
+    arguments
 }
 
 impl BasicMp4Exporter {

@@ -609,6 +609,7 @@ fn run_recipe_exports(
             loudness_report: export.loudness_report,
             limiter: export.limiter,
             format,
+            render_on_gpu: false,
         };
         let done = exporter.export_sequence_with_options(
             project,

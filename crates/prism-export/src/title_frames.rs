@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 
 /// The export frames inside `[start, end)` at `frame_rate` frames a second:
 /// the first frame's index and how many there are.
-fn frames_inside(
+pub(super) fn frames_inside(
     start: RationalTime,
     end: RationalTime,
     frame_rate: RationalTime,
@@ -37,7 +37,10 @@ fn frames_inside(
 }
 
 /// The time of export frame `index` at `frame_rate`.
-fn frame_time(index: i128, frame_rate: RationalTime) -> Result<RationalTime, ExportError> {
+pub(super) fn frame_time(
+    index: i128,
+    frame_rate: RationalTime,
+) -> Result<RationalTime, ExportError> {
     let value = i64::try_from(index * i128::from(frame_rate.timescale()))
         .map_err(|_| ExportError::InvalidVideoSettings)?;
     let timescale =

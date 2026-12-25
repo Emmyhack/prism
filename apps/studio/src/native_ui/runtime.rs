@@ -1013,6 +1013,7 @@ impl NativeExportRuntime {
             loudness: super::loudness_ui::chosen_target(ui),
             loudness_report: ui.export_loudness_report(),
             limiter: ui.export_loudness_limiter(),
+            render_on_gpu: ui.export_render_on_gpu() && !format.is_audio_only(),
             format,
         };
         let report = prism_export::loudness_report_path(&output);
