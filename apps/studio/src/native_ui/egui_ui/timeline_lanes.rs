@@ -872,6 +872,11 @@ Drag to move",
         }
         if !clip.audio {
             item(ui, "Add Frame Hold", "clip.hold.add");
+            if self.runtime.scene_cuts_running() {
+                item(ui, "Cancel Scene Detection", "clip.scene_cuts");
+            } else {
+                item(ui, "Detect Scene Cuts…", "clip.scene_cuts");
+            }
         }
         for (label, command) in [
             ("Paste Attributes…", "edit.paste_attributes"),

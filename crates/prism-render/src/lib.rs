@@ -41,7 +41,7 @@ pub use clip_transform::{
 };
 pub use effects::{
     CubeLutKind, colour_table_start, cube_lut_kind, ffmpeg_effect_filters,
-    ffmpeg_preview_effect_filters,
+    ffmpeg_preview_effect_filters, filter_path,
 };
 pub use title::{
     TITLE_BACKGROUND_PADDING_EM, TITLE_SAFE_INSET, TitleRenderError, render_styled_titles,
