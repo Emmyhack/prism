@@ -39,7 +39,7 @@ pub(super) fn target_label(ui: &PrismStudio) -> Option<(String, LoudnessTarget)>
     let index = usize::try_from(ui.get_export_loudness_index()).ok()?;
     let target = chosen_target(ui)?;
     let label = TARGETS.get(index).map_or_else(
-        || format!("Custom {}", signed(target.lufs)),
+        || format!("{} {}", crate::i18n::tr("Custom"), signed(target.lufs)),
         |(label, _)| (*label).to_owned(),
     );
     Some((label, target))

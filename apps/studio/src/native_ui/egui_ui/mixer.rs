@@ -8,6 +8,7 @@ use super::property_list::{note, value_field};
 use super::scope_view;
 use super::widgets::{Action, field, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, ident, tr, tr_with};
 use crate::native_ui::MixerTrackItem;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -93,14 +94,14 @@ impl Studio {
         // Mute, solo, centre, record arm.
         let left = (inner.width() - 82.0) / 2.0;
         let mute_hint = if track.muted {
-            "Unmute track"
+            en("Unmute track")
         } else {
-            "Mute track"
+            en("Mute track")
         };
         let solo_hint = if track.solo {
-            "Stop soloing this track"
+            en("Stop soloing this track")
         } else {
-            "Solo this track"
+            en("Solo this track")
         };
         if Action::new("M")
             .hint(mute_hint)
@@ -147,7 +148,7 @@ impl Studio {
             Rect::from_min_max(inner.min + vec2(0.0, 104.0), inner.max - vec2(0.0, 64.0)),
             (row, &track.gain_db),
             (track.level, track.hold, track.clipped),
-            ("Raise gain by 1 dB", "Lower gain by 1 dB"),
+            (en("Raise gain by 1 dB"), en("Lower gain by 1 dB")),
         );
         self.strip_loudness(
             ui,
@@ -201,7 +202,7 @@ impl Studio {
                 .selected_text(track.submix_name.as_str())
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(track.submix_id == 0, "Master")
+                        .selectable_label(track.submix_id == 0, tr("Master"))
                         .clicked()
                     {
                         self.mixer_action(row, "submix-route", "0");
@@ -212,19 +213,19 @@ impl Studio {
                         .filter(|value| !value.is_empty())
                     {
                         if let Ok(id) = raw_id.parse::<i32>() {
-                            let label = format!("Submix {id}");
+                            let label = tr_with("Submix {}", &id.to_string());
                             if ui.selectable_label(track.submix_id == id, label).clicked() {
                                 self.mixer_action(row, "submix-route", raw_id);
                             }
                         }
                     }
                     ui.separator();
-                    if ui.button("New Submix…").clicked() {
+                    if ui.button(tr("New Submix…")).clicked() {
                         self.mixer_action(row, "submix-create", "");
                     }
                     if track.submix_id != 0 {
                         ui.separator();
-                        ui.label(format!("{} · Gain", track.submix_name));
+                        ui.label(tr_with("{} · Gain", &track.submix_name));
                         let edit = value_field(
                             ui,
                             &format!("submix-gain-{row}"),
@@ -234,7 +235,7 @@ impl Studio {
                         if edit.accepted {
                             self.mixer_action(row, "submix-gain", &edit.text.unwrap_or_default());
                         }
-                        ui.label("Bus pan");
+                        ui.label(tr("Bus pan"));
                         let edit =
                             value_field(ui, &format!("submix-pan-{row}"), &track.submix_pan, true);
                         if edit.accepted {
@@ -264,36 +265,40 @@ impl Studio {
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 ui.set_min_width(142.0);
-                ui.label("Stereo width");
+                ui.label(tr("Stereo width"));
                 let width = format!("{:.1}%", track.stereo_width * 100.0);
                 let edit = value_field(ui, &format!("width-{row}"), &width, true);
                 if edit.accepted {
                     self.mixer_action(row, "stereo-width", &edit.text.unwrap_or_default());
                 }
                 ui.horizontal(|ui| {
-                    for (label, width) in [("Mono", "0"), ("Normal", "100"), ("Wide", "150")] {
-                        if ui.button(label).clicked() {
+                    for (label, width) in [
+                        (en("Mono"), "0"),
+                        (en("Normal"), "100"),
+                        (en("Wide"), "150"),
+                    ] {
+                        if ui.button(tr(label)).clicked() {
                             self.mixer_action(row, "stereo-width", width);
                         }
                     }
                 });
                 ui.separator();
-                ui.label("Fader automation");
+                ui.label(tr("Fader automation"));
                 for (mode, hint) in [
                     (
-                        "Read",
-                        "Plays the recorded automation; fader moves change the static gain",
+                        en("Read"),
+                        en("Plays the recorded automation; fader moves change the static gain"),
                     ),
                     (
-                        "Touch",
-                        "Records while you hold the fader, then glides back",
+                        en("Touch"),
+                        en("Records while you hold the fader, then glides back"),
                     ),
-                    ("Latch", "Records from your first touch until Stop"),
-                    ("Write", "Records the fader from Play until Stop"),
+                    (en("Latch"), en("Records from your first touch until Stop")),
+                    (en("Write"), en("Records the fader from Play until Stop")),
                 ] {
                     if ui
-                        .selectable_label(track.automation_mode == mode, mode)
-                        .on_hover_text(hint)
+                        .selectable_label(track.automation_mode == mode, tr(mode))
+                        .on_hover_text(tr(hint))
                         .clicked()
                     {
                         self.mixer_action(row, "automation-mode", mode);
@@ -302,14 +307,14 @@ impl Studio {
                 if ui
                     .add_enabled(
                         track.has_automation,
-                        egui::Button::new("Clear recorded automation"),
+                        egui::Button::new(tr("Clear recorded automation")),
                     )
                     .clicked()
                 {
                     self.mixer_action(row, "clear-automation", "");
                 }
                 let mut invert = track.invert_polarity;
-                if ui.checkbox(&mut invert, "Invert polarity").changed() {
+                if ui.checkbox(&mut invert, tr("Invert polarity")).changed() {
                     self.mixer_action(row, "polarity", "");
                 }
                 ui.separator();
@@ -322,20 +327,22 @@ impl Studio {
     fn track_ducking(&self, ui: &mut Ui, row: i32, track: &MixerTrackItem) {
         let mut voice = track.voice;
         if ui
-            .checkbox(&mut voice, "Voice")
-            .on_hover_text("Speech on this track turns down the tracks set to duck.")
+            .checkbox(&mut voice, tr("Voice"))
+            .on_hover_text(tr(
+                "Speech on this track turns down the tracks set to duck.",
+            ))
             .changed()
         {
             self.mixer_action(row, "voice", "");
         }
         let mut ducks = track.ducking.is_some();
         if ui
-            .checkbox(&mut ducks, "Duck under voice")
-            .on_hover_text(
+            .checkbox(&mut ducks, tr("Duck under voice"))
+            .on_hover_text(tr(
                 "Turns this track down while a voice track speaks, even when the \
                  voice fader is down. It falls ahead of the speech, holds 250 ms \
                  through pauses, then rises back.",
-            )
+            ))
             .changed()
         {
             self.mixer_action(row, "duck", "");
@@ -345,18 +352,22 @@ impl Studio {
         };
         for (label, action, text) in [
             (
-                "Depth (dB)",
+                en("Depth (dB)"),
                 "duck-depth",
                 format!("{:.1}", ducking.depth_db),
             ),
             (
-                "Threshold (dBFS)",
+                en("Threshold (dBFS)"),
                 "duck-threshold",
                 format!("{:.1}", ducking.threshold_db),
             ),
-            ("Fade (ms)", "duck-fade", format!("{:.0}", ducking.fade_ms)),
+            (
+                en("Fade (ms)"),
+                "duck-fade",
+                format!("{:.0}", ducking.fade_ms),
+            ),
         ] {
-            ui.label(label);
+            ui.label(tr(label));
             let edit = value_field(ui, &format!("{action}-{row}"), &text, true);
             if edit.accepted {
                 self.mixer_action(row, action, &edit.text.unwrap_or_default());
@@ -365,18 +376,18 @@ impl Studio {
     }
 
     fn track_limiter(&self, ui: &mut Ui, row: i32, ceiling_db: Option<f32>) {
-        ui.label("Limiter ceiling (dBFS)").on_hover_text(
+        ui.label(tr("Limiter ceiling (dBFS)")).on_hover_text(tr(
             "Keeps the track's peaks at or under this level, before the track fader. \
              It looks 5 ms ahead to ease into each peak and recovers over 100 ms, \
              so peaks are held without clicks.",
-        );
-        let ceiling = ceiling_db.map_or_else(|| "Off".to_owned(), |db| format!("{db:.1}"));
+        ));
+        let ceiling = ceiling_db.map_or_else(|| tr("Off").into_owned(), |db| format!("{db:.1}"));
         let edit = value_field(ui, &format!("limiter-{row}"), &ceiling, true);
         if edit.accepted {
             self.mixer_action(row, "limiter", &edit.text.unwrap_or_default());
         }
         ui.horizontal(|ui| {
-            if ui.button("Bypass").clicked() {
+            if ui.button(tr("Bypass")).clicked() {
                 self.mixer_action(row, "limiter", "off");
             }
             if ui.button("−1 dB").clicked() {
@@ -435,9 +446,9 @@ impl Studio {
             Rect::from_min_max(inner.min + vec2(0.0, 52.0), inner.max - vec2(0.0, 48.0)),
             (-1, &master_gain_db),
             meter,
-            ("Raise the mix by 1 dB", "Lower the mix by 1 dB"),
+            (en("Raise the mix by 1 dB"), en("Lower the mix by 1 dB")),
         );
-        self.gain_and_name(ui, inner, -1, &master_gain_db, "Mix");
+        self.gain_and_name(ui, inner, -1, &master_gain_db, &tr("Mix"));
     }
 
     /// Which signal the Loudness panel reads: the mix or one track.
@@ -446,13 +457,18 @@ impl Studio {
         let chosen = tracks
             .iter()
             .find(|track| track.loudness_source)
-            .map_or_else(|| "Mix".to_owned(), |track| track.name.to_string());
+            .map_or_else(|| ident("Mix").to_owned(), |track| track.name.to_string());
+        let shown = if chosen == "Mix" {
+            tr("Mix").into_owned()
+        } else {
+            chosen.clone()
+        };
         ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
             let combo = egui::ComboBox::from_id_salt("mixer-loudness-source")
                 .width(slot.width())
-                .selected_text(format!("Loudness · {chosen}"))
+                .selected_text(tr_with("Loudness · {}", &shown))
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(chosen == "Mix", "Mix").clicked() {
+                    if ui.selectable_label(chosen == "Mix", tr("Mix")).clicked() {
                         self.mixer_action(-1, "loudness-source", "");
                     }
                     for (row, track) in tracks.iter().enumerate() {
@@ -474,7 +490,7 @@ impl Studio {
             }
             combo
                 .response
-                .on_hover_text("Show the loudness of the whole mix or of one track");
+                .on_hover_text(tr("Show the loudness of the whole mix or of one track"));
         });
     }
 
@@ -483,14 +499,14 @@ impl Studio {
         let painter = ui.painter().clone();
         painter.rect_filled(rect, 2.0, theme::RAISED);
         ui.interact(rect, ui.id().with("mixer-loudness"), Sense::hover())
-            .on_hover_text(
+            .on_hover_text(tr(
                 "EBU R128 loudness of what is playing. Momentary covers the last 0.4 s, \
                  short-term the last 3 s, and integrated everything since playback \
                  started or jumped; range is how much the 3 s loudness varies \
                  (EBU loudness range), and true peak the highest peak between \
                  samples, in dBTP (amber above the export ceiling). Readings stay \
                  after playback stops.",
-            );
+            ));
         let inner = rect.shrink(6.0);
         self.loudness_source(
             ui,
@@ -498,16 +514,16 @@ impl Studio {
         );
         let readings = self.ui.master_loudness();
         let rows = [
-            ("Momentary", readings[0]),
-            ("Short-term", readings[1]),
-            ("Integrated", readings[2]),
+            (en("Momentary"), readings[0]),
+            (en("Short-term"), readings[1]),
+            (en("Integrated"), readings[2]),
         ];
         for (index, (label, lufs)) in (0_u8..).zip(rows) {
             let top = inner.top() + 26.0 + f32::from(index) * 42.0;
             painter.text(
                 pos2(inner.left(), top),
                 Align2::LEFT_TOP,
-                label,
+                tr(label),
                 theme::font(10.0),
                 theme::text_dim(),
             );
@@ -560,16 +576,16 @@ impl Studio {
         let painter = ui.painter();
         painter.rect_filled(rect, 2.0, theme::RAISED);
         ui.interact(rect, ui.id().with("mixer-loudness-graph"), Sense::hover())
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Short-term (3 s) loudness every 0.1 s over the last minute of playback. \
                  Gaps are silence, seeks and resets. The dashed line is the Export \
                  panel's loudness target.",
-            );
+            ));
         let inner = rect.shrink(6.0);
         painter.text(
             pos2(inner.center().x, inner.top() + 8.0),
             Align2::CENTER_CENTER,
-            "Last minute",
+            tr("Last minute"),
             theme::bold(11.0),
             theme::TEXT_STRONG,
         );
@@ -633,7 +649,7 @@ impl Studio {
         painter.text(
             pos2(inner.center().x, inner.bottom() - 9.0),
             Align2::CENTER_CENTER,
-            "Short-term LUFS",
+            tr("Short-term LUFS"),
             theme::font(12.0),
             theme::TEXT_STRONG,
         );
@@ -651,14 +667,14 @@ impl Studio {
         for (left, label, value, unit, colour) in [
             (
                 inner.left(),
-                "Range",
+                en("Range"),
                 crate::native_ui::mixer::range_text(self.ui.master_loudness_range(), integrated),
                 "",
                 theme::TEXT_STRONG,
             ),
             (
                 right,
-                "True peak",
+                en("True peak"),
                 peak,
                 "dBTP",
                 if over {
@@ -671,7 +687,7 @@ impl Studio {
             painter.text(
                 pos2(left, top),
                 Align2::LEFT_TOP,
-                label,
+                tr(label),
                 theme::font(10.0),
                 theme::text_dim(),
             );
@@ -713,9 +729,9 @@ impl Studio {
             return;
         };
         let button = Action::new("Match")
-            .hint(format!(
+            .hint(tr_with(
                 "Set {}'s fader so its integrated loudness meets the target",
-                track.name
+                &track.name,
             ))
             .quiet()
             .show_at(
@@ -742,8 +758,8 @@ impl Studio {
         let top = inner.top() + 190.0;
         let target = crate::native_ui::loudness_ui::target_label(&self.ui);
         let label = target.as_ref().map_or_else(
-            || "Target off".to_owned(),
-            |(label, _)| format!("Target {label}"),
+            || tr("Target off").into_owned(),
+            |(label, _)| tr_with("Target {}", &tr(label)),
         );
         painter.text(
             pos2(inner.left(), top),
@@ -854,7 +870,7 @@ impl Studio {
             let mode = self.ui.get_program_scope_mode();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for (index, (label, hint)) in (0..).zip([("Histogram", "Luma histogram"), ("Waveform", "Luma waveform"), ("Vectorscope", "Chroma vectorscope"), ("RGB Parade", "Red, green and blue waveforms side by side")]) {
+                for (index, (label, hint)) in (0..).zip([(en("Histogram"), en("Luma histogram")), (en("Waveform"), en("Luma waveform")), (en("Vectorscope"), en("Chroma vectorscope")), (en("RGB Parade"), en("Red, green and blue waveforms side by side"))]) {
                     if Action::new(label).hint(hint).quiet().active(mode == index).height(26.0).show(ui, &self.icons).clicked() {
                         self.ui.set_program_scope_mode(index);
                     }
@@ -876,24 +892,24 @@ impl Studio {
             if let Some(measured) = &measured {
                 scope_view::draw(ui.painter(), plot.shrink(6.0), mode, measured, units, true, scope_view::BACKGROUND);
             } else {
-                ui.painter().text(plot.center(), Align2::CENTER_CENTER, "Play or scrub a video clip to inspect its picture", theme::font(11.0), theme::text_faint());
+                ui.painter().text(plot.center(), Align2::CENTER_CENTER, tr("Play or scrub a video clip to inspect its picture"), theme::font(11.0), theme::text_faint());
             }
             let explain = match mode {
-                0 => "Luma histogram: black on the left, the signal's peak on the right.",
-                1 => "Luma waveform: image position left to right, signal level bottom to top.",
-                2 => "Vectorscope: neutral at the centre. Squares mark 100% colour bars, circles 75%; the amber line is the skin-tone line.",
-                _ => "RGB parade: red, green and blue waveforms side by side. Matching heights in a white or grey area mean it is neutral.",
+                0 => en("Luma histogram: black on the left, the signal's peak on the right."),
+                1 => en("Luma waveform: image position left to right, signal level bottom to top."),
+                2 => en("Vectorscope: neutral at the centre. Squares mark 100% colour bars, circles 75%; the amber line is the skin-tone line."),
+                _ => en("RGB parade: red, green and blue waveforms side by side. Matching heights in a white or grey area mean it is neutral."),
             };
             note(ui, explain, 11.0, theme::text_dim());
             let read = match scope_view::signal(self.ui.get_scope_signal()) {
-                prism_color::ScopeSignal::Rec709 => "Rec.709 SDR: BT.709 luma, levels on a 100-nit BT.1886 display.",
-                prism_color::ScopeSignal::Pq => "PQ (ST 2084): BT.2020 luma, absolute nits. Amber marks reference white (203 nits) and the 1,000-nit highlight limit.",
-                prism_color::ScopeSignal::Hlg => "HLG: BT.2020 luma, nits on the 1,000-nit reference display. Amber marks reference white at 75%.",
+                prism_color::ScopeSignal::Rec709 => en("Rec.709 SDR: BT.709 luma, levels on a 100-nit BT.1886 display."),
+                prism_color::ScopeSignal::Pq => en("PQ (ST 2084): BT.2020 luma, absolute nits. Amber marks reference white (203 nits) and the 1,000-nit highlight limit."),
+                prism_color::ScopeSignal::Hlg => en("HLG: BT.2020 luma, nits on the 1,000-nit reference display. Amber marks reference white at 75%."),
             };
             note(ui, read, 10.0, theme::text_faint());
             if measured.is_some() {
-                let how = if self.ui.get_playing() { "65,536 pixels sampled during playback" } else { "every pixel of the paused frame" };
-                note(ui, &format!("Measures the decoded preview frame's code values ({how}). Pick the signal the clip was mastered in."), 10.0, theme::text_faint());
+                let how = if self.ui.get_playing() { en("65,536 pixels sampled during playback") } else { en("every pixel of the paused frame") };
+                note(ui, &tr_with("Measures the decoded preview frame's code values ({}). Pick the signal the clip was mastered in.", &tr(how)), 10.0, theme::text_faint());
             }
         });
     }
@@ -904,9 +920,9 @@ impl Studio {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             for (index, (label, hint)) in (0..).zip([
-                ("Rec.709", "Read the picture as SDR Rec.709"),
-                ("PQ", "Read the picture as HDR PQ (SMPTE ST 2084)"),
-                ("HLG", "Read the picture as HDR hybrid log-gamma"),
+                (en("Rec.709"), en("Read the picture as SDR Rec.709")),
+                ("PQ", en("Read the picture as HDR PQ (SMPTE ST 2084)")),
+                ("HLG", en("Read the picture as HDR hybrid log-gamma")),
             ]) {
                 if Action::new(label)
                     .hint(hint)
@@ -923,9 +939,9 @@ impl Studio {
                 ui.add_space(12.0);
                 let units = self.ui.get_scope_units();
                 for (index, (label, hint)) in (0..).zip([
-                    ("IRE", "Levels in IRE, 0 to 100"),
-                    ("8-bit", "8-bit video levels, 16 to 235"),
-                    ("10-bit", "10-bit video levels, 64 to 940"),
+                    ("IRE", en("Levels in IRE, 0 to 100")),
+                    ("8-bit", en("8-bit video levels, 16 to 235")),
+                    ("10-bit", en("10-bit video levels, 64 to 940")),
                 ]) {
                     if Action::new(label)
                         .hint(hint)
@@ -950,8 +966,8 @@ impl Studio {
             let preset = self.ui.get_keyboard_preset();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(egui::RichText::new("Keyboard layout").font(theme::font(12.0)).color(theme::TEXT));
-                for (id, label) in [("Premiere", "Standard"), ("Prism", "Prism")] {
+                ui.label(egui::RichText::new(tr("Keyboard layout")).font(theme::font(12.0)).color(theme::TEXT));
+                for (id, label) in [(ident("Premiere"), en("Standard")), (ident("Prism"), en("Prism"))] {
                     if Action::new(label).quiet().active(preset.as_str() == id).size(96.0, 28.0).show(ui, &self.icons).clicked() {
                         self.ui.set_keyboard_preset(id.into());
                     }
@@ -976,8 +992,8 @@ impl Studio {
                 painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::divider()));
                 let (keys, name) = if item.available { (theme::ACCENT_TEXT, theme::TEXT) } else { (theme::text_faint(), theme::text_dim()) };
                 text_elided(painter, rect.left() + 4.0, rect.top() + 12.0, &item.keys, egui::FontId::monospace(12.0), keys, 110.0);
-                text_elided(painter, rect.left() + 120.0, rect.top() + 12.0, &item.name, theme::font(12.0), name, rect.width() - 124.0);
-                let detail = if item.available { item.detail.to_string() } else { format!("Not built yet · {}", item.detail) };
+                text_elided(painter, rect.left() + 120.0, rect.top() + 12.0, &tr(&item.name), theme::font(12.0), name, rect.width() - 124.0);
+                let detail = if item.available { tr(&item.detail).into_owned() } else { tr_with("Not built yet · {}", &tr(&item.detail)) };
                 text_elided(painter, rect.left() + 120.0, rect.top() + 29.0, &detail, theme::font(10.0), theme::text_faint(), rect.width() - 124.0);
             }
         });

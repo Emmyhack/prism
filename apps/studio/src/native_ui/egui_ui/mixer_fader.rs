@@ -6,6 +6,7 @@
 //! as one edit.
 
 use super::{Studio, theme};
+use crate::i18n::tr;
 use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// The bottom of the travel, just above silence.
@@ -51,10 +52,10 @@ impl Studio {
         let live_id = id.with("live");
         let response = ui
             .interact(slot, id, Sense::click_and_drag())
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Drag to set the gain; double-click for 0 dB. While playing, tracks \
              in Touch, Latch or Write record the move.",
-            );
+            ));
         let travel = slot.shrink2(vec2(0.0, 5.0));
         #[cfg(test)]
         if row == 0 {

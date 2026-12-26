@@ -6,6 +6,7 @@
 use super::property_list::value_field;
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::MixerTrackItem;
 use egui::{Rect, Ui};
 use prism_project::{AUDIO_EFFECTS, AudioEffect, MAX_TRACK_AUDIO_EFFECTS};
@@ -13,9 +14,9 @@ use prism_project::{AUDIO_EFFECTS, AudioEffect, MAX_TRACK_AUDIO_EFFECTS};
 /// The slot button's text: the first insert's name, and how many more.
 fn summary(inserts: &[AudioEffect]) -> String {
     match inserts {
-        [] => "Inserts".to_owned(),
-        [only] => only.kind.name().to_owned(),
-        [first, rest @ ..] => format!("{} +{}", first.kind.name(), rest.len()),
+        [] => en("Inserts").to_owned(),
+        [only] => tr(only.kind.name()).into_owned(),
+        [first, rest @ ..] => format!("{} +{}", tr(first.kind.name()), rest.len()),
     }
 }
 
@@ -48,13 +49,13 @@ impl Studio {
             .show(|ui| {
                 ui.set_min_width(200.0);
                 ui.label(
-                    egui::RichText::new("Track inserts")
+                    egui::RichText::new(tr("Track inserts"))
                         .font(theme::bold(12.0))
                         .color(theme::TEXT_STRONG),
                 );
                 if inserts.is_empty() {
                     ui.label(
-                        egui::RichText::new("None yet. They apply before the fader.")
+                        egui::RichText::new(tr("None yet. They apply before the fader."))
                             .font(theme::font(11.0))
                             .color(theme::text_dim()),
                     );
@@ -65,14 +66,14 @@ impl Studio {
                 if inserts.len() < MAX_TRACK_AUDIO_EFFECTS {
                     ui.separator();
                     ui.label(
-                        egui::RichText::new("Add an insert")
+                        egui::RichText::new(tr("Add an insert"))
                             .font(theme::font(11.0))
                             .color(theme::text_dim()),
                     );
                     ui.horizontal_wrapped(|ui| {
                         ui.set_max_width(220.0);
                         for (index, kind) in AUDIO_EFFECTS.iter().enumerate() {
-                            let response = ui.button(kind.name());
+                            let response = ui.button(tr(kind.name()));
                             #[cfg(test)]
                             if row == 0 && index == 0 {
                                 self.probe.borrow_mut().mixer_insert_add = Some(response.rect);
@@ -84,8 +85,9 @@ impl Studio {
                     });
                 } else {
                     ui.label(
-                        egui::RichText::new(format!(
-                            "{MAX_TRACK_AUDIO_EFFECTS} inserts is the most a track holds"
+                        egui::RichText::new(tr_with(
+                            "{} inserts is the most a track holds",
+                            &MAX_TRACK_AUDIO_EFFECTS.to_string(),
                         ))
                         .font(theme::font(11.0))
                         .color(theme::text_dim()),
@@ -106,8 +108,8 @@ impl Studio {
         ui.horizontal(|ui| {
             let mut on = insert.enabled;
             let response = ui
-                .checkbox(&mut on, insert.kind.name())
-                .on_hover_text("Untick to bypass; its settings are kept");
+                .checkbox(&mut on, tr(insert.kind.name()))
+                .on_hover_text(tr("Untick to bypass; its settings are kept"));
             #[cfg(test)]
             if (row, slot) == (0, 0) {
                 self.probe.borrow_mut().mixer_insert_bypass = Some(response.rect);
@@ -117,16 +119,19 @@ impl Studio {
             }
         });
         ui.horizontal(|ui| {
-            if ui.add_enabled(slot > 0, egui::Button::new("Up")).clicked() {
+            if ui
+                .add_enabled(slot > 0, egui::Button::new(tr("Up")))
+                .clicked()
+            {
                 self.mixer_action_value(row, "insert-up", &value);
             }
             if ui
-                .add_enabled(slot + 1 < count, egui::Button::new("Down"))
+                .add_enabled(slot + 1 < count, egui::Button::new(tr("Down")))
                 .clicked()
             {
                 self.mixer_action_value(row, "insert-down", &value);
             }
-            if ui.button("Remove").clicked() {
+            if ui.button(tr("Remove")).clicked() {
                 self.mixer_action_value(row, "insert-remove", &value);
             }
         });
@@ -138,7 +143,7 @@ impl Studio {
             .enumerate()
         {
             ui.label(
-                egui::RichText::new(*label)
+                egui::RichText::new(tr(label))
                     .font(theme::font(11.0))
                     .color(theme::TEXT),
             );

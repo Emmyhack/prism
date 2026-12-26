@@ -796,8 +796,8 @@ impl NativeExportRuntime {
     }
 }
 
-/// Every effect name, description and setting label, every blend mode
-/// and caption style preset: text made in the project crate that Studio shows translated.
+/// Every effect name, description and setting label, every blend mode,
+/// audio type, Sound control, loudness target and caption style preset: text made in the project crate that Studio shows translated.
 #[cfg(test)]
 pub(crate) fn core_labels() -> std::collections::BTreeSet<String> {
     let mut labels = std::collections::BTreeSet::new();
@@ -815,6 +815,21 @@ pub(crate) fn core_labels() -> std::collections::BTreeSet<String> {
         prism_project::ClipBlendMode::ALL
             .into_iter()
             .map(|mode| mode.label().to_owned()),
+    );
+    labels.extend(
+        prism_project::AudioClipType::ALL
+            .into_iter()
+            .map(|kind| kind.label().to_owned()),
+    );
+    labels.extend(
+        super::sound_ui::CONTROLS
+            .into_iter()
+            .map(|control| control.label().to_owned()),
+    );
+    labels.extend(
+        super::loudness_ui::TARGETS
+            .iter()
+            .map(|(label, _)| (*label).to_owned()),
     );
     labels.extend(
         prism_project::CaptionStyle::PRESETS

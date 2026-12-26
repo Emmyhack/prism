@@ -1,5 +1,6 @@
 use super::property_list::value_field;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::clip_mixer::ClipGainTarget;
 use crate::native_ui::mixer::{gain_db_text, parse_gain_db};
 use egui::{Rect, Ui};
@@ -16,23 +17,23 @@ impl Studio {
                 crate::native_ui::clip_mixer::rows(project, playhead)
             });
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(10.0)));
-        ui.label(format!("Playhead  {}", self.ui.get_timecode()));
+        ui.label(tr_with("Playhead  {}", &self.ui.get_timecode()));
         if rows.is_empty() {
-            ui.label("Add an audio track to mix clips.");
+            ui.label(tr("Add an audio track to mix clips."));
             return;
         }
-        ui.label("Gain edits set a clip keyframe at the playhead.");
+        ui.label(tr("Gain edits set a clip keyframe at the playhead."));
         egui::ScrollArea::both()
             .id_salt("clip-mixer")
             .show(&mut ui, |ui| {
                 egui::Grid::new("clip-mixer-rows")
                     .striped(true)
                     .show(ui, |ui| {
-                        ui.strong("Track");
-                        ui.strong("Clip");
-                        ui.strong("Gain (dB)");
-                        ui.strong("Fader");
-                        ui.strong("Keyframe");
+                        ui.strong(tr("Track"));
+                        ui.strong(tr("Clip"));
+                        ui.strong(tr("Gain (dB)"));
+                        ui.strong(tr("Fader"));
+                        ui.strong(tr("Keyframe"));
                         ui.end_row();
                         for row in rows {
                             ui.label(row.name);
@@ -44,7 +45,7 @@ impl Studio {
                                 self.clip_gain_keyframe(ui, &clip);
                             } else {
                                 ui.label(
-                                    egui::RichText::new("No clip at playhead")
+                                    egui::RichText::new(tr("No clip at playhead"))
                                         .color(theme::text_dim()),
                                 );
                                 ui.label("—");
@@ -72,7 +73,7 @@ impl Studio {
                 self.clip_gain_control(ui, &clip);
                 self.clip_gain_keyframe(ui, &clip);
             } else {
-                ui.label("Move the playhead inside the clip.");
+                ui.label(tr("Move the playhead inside the clip."));
             }
         });
     }
@@ -81,9 +82,9 @@ impl Studio {
         let gain = gain_db_text(clip.gain);
         if clip.locked || self.ui.get_playing() {
             ui.label(gain).on_hover_text(if clip.locked {
-                "Track is locked"
+                tr("Track is locked")
             } else {
-                "Pause playback to edit clip gain"
+                tr("Pause playback to edit clip gain")
             });
             return;
         }
@@ -127,18 +128,18 @@ impl Studio {
     }
 
     fn clip_gain_keyframe(&self, ui: &mut Ui, clip: &ClipGainTarget) {
-        let label = if clip.keyed { "Remove" } else { "Add" };
+        let label = if clip.keyed { en("Remove") } else { en("Add") };
         if ui
             .add_enabled(
                 !clip.locked && !self.ui.get_playing(),
-                egui::Button::new(label),
+                egui::Button::new(tr(label)),
             )
             .clicked()
         {
             let (command, description) = if clip.keyed {
-                (clip.delete_command(), "Remove clip gain keyframe")
+                (clip.delete_command(), en("Remove clip gain keyframe"))
             } else {
-                (clip.command(clip.gain), "Add clip gain keyframe")
+                (clip.command(clip.gain), en("Add clip gain keyframe"))
             };
             if let Err(error) = self.runtime.commit(&self.ui, command, description) {
                 self.ui.set_feedback(error.into());

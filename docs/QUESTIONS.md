@@ -3991,6 +3991,11 @@ Panel text moves to the catalogue file by file. Settled while doing it:
   have whole entries, so French can order the words its own way.
 - **Effect Controls search** matches a setting's English and French
   names, as the effects browser does.
+- **Every panel is covered.** The scan's list of files still to move is
+  gone: every egui source file is checked. Loudness targets, audio types
+  and Sound panel controls join the project-crate names that a test
+  requires in the catalogue. Automation modes (Read, Touch, Latch, Write)
+  keep their English names in French, as French editing software does.
 
 ## Accessibility (#510, part 2)
 

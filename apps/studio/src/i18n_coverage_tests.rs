@@ -103,18 +103,6 @@ const NOT_SHOWN: &[&str] = &[
     "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\"><d:prop><d:resourcetype/><d:getcontentlength/><oc:permissions/><d:current-user-privilege-set/></d:prop></d:propfind>",
 ];
 
-/// Files still to move to the catalogue (#510); each is taken off as its
-/// text is translated.
-const PENDING: &[&str] = &[
-    "clip_mixer.rs",
-    "export.rs",
-    "menu_bar.rs",
-    "mixer.rs",
-    "mixer_fader.rs",
-    "mixer_inserts.rs",
-    "sound.rs",
-];
-
 #[derive(Debug)]
 enum Token {
     Text(String, usize),
@@ -380,8 +368,15 @@ struct Found {
 fn scan(source: &str) -> Found {
     // A file's own unit tests are not interface.
     let source = source
-        .find("#[cfg(test)]\nmod ")
-        .map_or(source, |at| &source[..at]);
+        .match_indices("#[cfg(test)]\n")
+        .find(|(at, marker)| {
+            let rest = &source[at + marker.len()..];
+            let rest = rest.strip_prefix("pub").map_or(rest, |rest| {
+                rest.split_once(' ').map_or(rest, |(_, rest)| rest)
+            });
+            rest.starts_with("mod ")
+        })
+        .map_or(source, |(at, _)| &source[..at]);
     let tokens = tokens(source);
     let mut calls: Vec<String> = Vec::new();
     let mut found = Found::default();
@@ -479,9 +474,7 @@ fn interface_text_goes_through_the_catalogue() -> Result<(), Box<dyn std::error:
     let catalogue = super::french();
     let mut drawn_untranslated = Vec::new();
     let mut missing = BTreeSet::new();
-    let mut names = BTreeSet::new();
     for (name, source) in sources()? {
-        names.insert(name.clone());
         let found = scan(&source);
         missing.extend(
             found
@@ -489,9 +482,6 @@ fn interface_text_goes_through_the_catalogue() -> Result<(), Box<dyn std::error:
                 .into_iter()
                 .filter(|text| !catalogue.contains_key(text)),
         );
-        if PENDING.contains(&name.as_str()) {
-            continue;
-        }
         drawn_untranslated.extend(
             found
                 .untranslated
@@ -499,11 +489,6 @@ fn interface_text_goes_through_the_catalogue() -> Result<(), Box<dyn std::error:
                 .map(|(line, call, text)| format!("{name}:{line} {call}({text:?})")),
         );
     }
-    let stale: Vec<&&str> = PENDING
-        .iter()
-        .filter(|pending| !names.contains(**pending))
-        .collect();
-    assert!(stale.is_empty(), "no such file: {stale:?}");
     assert!(
         drawn_untranslated.is_empty(),
         "drawn without translation; pass through tr, tr_with, tr_args or en:\n{}",

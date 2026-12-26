@@ -5,7 +5,7 @@
 //! window's keyboard handling.
 
 use super::{Studio, theme};
-use crate::i18n::tr;
+use crate::i18n::{en, ident, tr, tr_args};
 use crate::native_ui::toolkit::Model;
 use egui::Ui;
 
@@ -276,7 +276,7 @@ impl Studio {
             .zip(ANGLE_COMMANDS.iter().zip(ANGLE_KEYS))
             .enumerate()
             .map(|(index, (name, (command, key)))| Entry::Item {
-                label: format!("Angle {} · {name}", index + 1),
+                label: tr_args("Angle {} · {}", &[&(index + 1).to_string(), name]),
                 shortcut: key,
                 enabled: true,
                 checked: Some(index == current),
@@ -321,10 +321,10 @@ impl Studio {
             self.ui.get_selected_has_transition(),
             self.ui.get_selected_is_audio(),
         ) {
-            (true, false) => "Remove Cross Dissolve",
-            (false, false) => "Apply Cross Dissolve",
-            (true, true) => "Remove Crossfade",
-            (false, true) => "Apply Crossfade",
+            (true, false) => en("Remove Cross Dissolve"),
+            (false, false) => en("Apply Cross Dissolve"),
+            (true, true) => en("Remove Crossfade"),
+            (false, true) => en("Apply Crossfade"),
         };
         let open = usize::try_from(self.ui.get_sequence_tab()).ok();
         let has_sequence = self.ui.get_sequence_tab_names().row_count() > 0;
@@ -489,16 +489,16 @@ impl Studio {
                 source_markers,
                 C("source.previous_marker"),
             ),
-            item("Show Markers", true, Act::Browser("Markers")),
+            item("Show Markers", true, Act::Browser(ident("Markers"))),
         ]
     }
 
     fn playback_menu(&self) -> Vec<Entry> {
         let clips = self.ui.get_clip_count() > 0;
         let source = if self.ui.get_source_playing() {
-            "Stop Source"
+            en("Stop Source")
         } else {
-            "Play Source"
+            en("Play Source")
         };
         vec![
             item(
@@ -664,7 +664,7 @@ impl Studio {
             Entry::Submenu("Workspaces", self.workspaces_menu()),
             S,
             Entry::Item {
-                label: "Maximize Frame".to_owned(),
+                label: en("Maximize Frame").to_owned(),
                 shortcut: "`",
                 enabled: true,
                 checked: Some(!self.ui.get_maximized_panel().is_empty()),
@@ -677,11 +677,11 @@ impl Studio {
             S,
         ];
         for (label, id) in [
-            ("Home", "HOME"),
-            ("Import", "IMPORT"),
-            ("Edit", "EDIT"),
-            ("Colour Mode", "COLOUR"),
-            ("Export", "EXPORT"),
+            (en("Home"), "HOME"),
+            (en("Import"), "IMPORT"),
+            (en("Edit"), "EDIT"),
+            (en("Colour Mode"), "COLOUR"),
+            (en("Export"), "EXPORT"),
         ] {
             entries.push(check(
                 label,
@@ -692,43 +692,43 @@ impl Studio {
         }
         entries.push(S);
         let panels: [(&str, Shows); 23] = [
-            ("Project", Shows::B("Media")),
-            ("Effect Controls", Shows::P("Properties")),
-            ("Properties", Shows::P("Selection Properties")),
-            ("Audio Track Mixer", Shows::P("Mixer")),
-            ("Audio Clip Mixer", Shows::P("Clip Mixer")),
-            ("Effects", Shows::B("Effects")),
-            ("Colour", Shows::P("Colour")),
-            ("Scopes", Shows::Scopes),
-            ("Sound", Shows::P("Sound")),
-            ("Timecode", Shows::P("Timecode")),
-            ("Reference Monitor", Shows::P("Reference")),
-            ("Markers", Shows::B("Markers")),
-            ("Metadata", Shows::B("Metadata")),
-            ("Text", Shows::B("Text")),
-            ("Media Browser", Shows::B("Media Browser")),
-            ("Graphics", Shows::B("Graphics")),
-            ("Info", Shows::B("Info")),
-            ("History", Shows::B("History")),
-            ("Events", Shows::B("Events")),
-            ("Sequence Index", Shows::B("Sequence Index")),
-            ("Prism Stock", Shows::B("Prism Stock")),
-            ("Libraries", Shows::B("Libraries")),
-            ("Progress", Shows::B("Jobs")),
+            (en("Project"), Shows::B(ident("Media"))),
+            (en("Effect Controls"), Shows::P(ident("Properties"))),
+            (en("Properties"), Shows::P(ident("Selection Properties"))),
+            (en("Audio Track Mixer"), Shows::P(ident("Mixer"))),
+            (en("Audio Clip Mixer"), Shows::P(ident("Clip Mixer"))),
+            (en("Effects"), Shows::B(ident("Effects"))),
+            (en("Colour"), Shows::P(ident("Colour"))),
+            (en("Scopes"), Shows::Scopes),
+            (en("Sound"), Shows::P(ident("Sound"))),
+            (en("Timecode"), Shows::P(ident("Timecode"))),
+            (en("Reference Monitor"), Shows::P(ident("Reference"))),
+            (en("Markers"), Shows::B(ident("Markers"))),
+            (en("Metadata"), Shows::B(ident("Metadata"))),
+            (en("Text"), Shows::B(ident("Text"))),
+            (en("Media Browser"), Shows::B(ident("Media Browser"))),
+            (en("Graphics"), Shows::B(ident("Graphics"))),
+            (en("Info"), Shows::B(ident("Info"))),
+            (en("History"), Shows::B(ident("History"))),
+            (en("Events"), Shows::B(ident("Events"))),
+            (en("Sequence Index"), Shows::B(ident("Sequence Index"))),
+            (en("Prism Stock"), Shows::B(ident("Prism Stock"))),
+            (en("Libraries"), Shows::B(ident("Libraries"))),
+            (en("Progress"), Shows::B(ident("Jobs"))),
         ];
         entries.extend(panels.into_iter().map(|(label, shows)| {
             let (shown, act) = match shows {
                 Shows::P(tab) => (panel(tab), Act::Panel(tab)),
                 Shows::B(tab) => (browser.as_str() == tab, Act::Browser(tab)),
-                Shows::Scopes => (panel("Scopes"), Act::Scopes),
+                Shows::Scopes => (panel(ident("Scopes")), Act::Scopes),
             };
             // The panels Shift+5 to Shift+9 bring forward show their key.
             let shortcut = match label {
-                "Effect Controls" => "Shift 5",
-                "Audio Track Mixer" => "Shift 6",
-                "Effects" => "Shift 7",
-                "Media Browser" => "Shift 8",
-                "Audio Clip Mixer" => "Shift 9",
+                "Effect Controls" => en("Shift 5"),
+                "Audio Track Mixer" => en("Shift 6"),
+                "Effects" => en("Shift 7"),
+                "Media Browser" => en("Shift 8"),
+                "Audio Clip Mixer" => en("Shift 9"),
                 _ => "",
             };
             Entry::Item {
@@ -844,16 +844,16 @@ impl Studio {
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::GUTTER);
         egui::MenuBar::new().ui(ui, |ui| {
             let menus = [
-                ("File", self.file_menu()),
-                ("Edit", self.edit_menu()),
-                ("Clip", self.clip_menu_bar()),
-                ("Sequence", self.sequence_menu()),
-                ("Markers", self.markers_menu()),
-                ("Playback", self.playback_menu()),
-                ("View", self.view_menu()),
-                ("Window", self.window_menu()),
+                (en("File"), self.file_menu()),
+                (en("Edit"), self.edit_menu()),
+                (en("Clip"), self.clip_menu_bar()),
+                (en("Sequence"), self.sequence_menu()),
+                (en("Markers"), self.markers_menu()),
+                (en("Playback"), self.playback_menu()),
+                (en("View"), self.view_menu()),
+                (en("Window"), self.window_menu()),
                 (
-                    "Help",
+                    en("Help"),
                     vec![
                         item("Keyboard Shortcuts", true, Act::Shortcuts),
                         item("Find an Action…", true, Act::Palette),
