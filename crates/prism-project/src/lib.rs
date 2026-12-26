@@ -9,6 +9,7 @@ mod caption_tracks;
 mod captions;
 mod effect_library;
 mod effects;
+mod frame_sampling;
 mod holds;
 mod links;
 mod luts;
@@ -57,6 +58,7 @@ pub use effects::{
     MAX_CLIP_EFFECTS, SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect,
     VideoEffectKind, WHEEL_NAMES,
 };
+pub use frame_sampling::FrameSampling;
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};
 pub use media_bins::{MediaBins, valid_bin_path};
@@ -227,6 +229,7 @@ pub struct Project {
     clip_holds: BTreeMap<ClipId, RationalTime>,
     clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
+    clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
@@ -267,6 +270,7 @@ impl Project {
             clip_holds: BTreeMap::new(),
             clip_time_remaps: BTreeMap::new(),
             clip_blend_modes: BTreeMap::new(),
+            clip_frame_sampling: BTreeMap::new(),
             transition_settings: BTreeMap::new(),
             title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
@@ -317,6 +321,7 @@ impl Project {
             clip_holds: state.clip_holds,
             clip_time_remaps: state.clip_time_remaps,
             clip_blend_modes: state.clip_blend_modes,
+            clip_frame_sampling: state.clip_frame_sampling,
             transition_settings: state.transition_settings,
             title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
@@ -608,6 +613,7 @@ impl Project {
         self.validate_nests()?;
         self.validate_adjustment_layers()?;
         self.validate_clip_blend_modes()?;
+        self.validate_clip_frame_sampling()?;
         self.validate_transition_settings()?;
         self.validate_title_styles()?;
         self.validate_clip_audio_types()?;
@@ -894,6 +900,8 @@ pub struct RestoredProject {
     pub clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     /// Blend modes other than Normal, keyed by video clip (schema v34).
     pub clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
+    /// Frame sampling other than Nearest, keyed by video clip (#565).
+    pub clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     /// Direction and softness of moving transitions other than the
     /// defaults, keyed by transition (schema v57).
     pub transition_settings: BTreeMap<TransitionId, TransitionSettings>,

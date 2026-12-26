@@ -15,6 +15,7 @@ mod embedded_captions;
 pub use clip_audio_kind::detect_clip_audio_kind;
 pub use clip_hum::detect_clip_hum;
 pub use clip_loudness::measure_clip_loudness;
+pub use retime::{frame_sampling_mode, frame_sampling_preroll};
 mod codec;
 mod format;
 mod gpu_export;

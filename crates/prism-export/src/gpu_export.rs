@@ -13,7 +13,7 @@
 //! What the GPU path does not draw as export does makes the export use the
 //! `FFmpeg` graph instead, and the report says why ([`unsupported`]).
 
-use super::retime::{reset_pts, source_span};
+use super::retime::source_span;
 use super::{ExportError, SequenceExportPlan, SequenceMp4ExportRequest, SequenceVideoSegment};
 use prism_core::ClipId;
 use prism_project::{
@@ -427,27 +427,57 @@ fn input(
     super::inputs::media_input(path, start, duration)
 }
 
+/// How a clip's picture is read and retimed, as the export graph does
+/// (#565).
+fn retimed(
+    project: &Project,
+    grid: Grid<'_>,
+    clip_id: ClipId,
+    speed: RationalTime,
+    source_start: RationalTime,
+    length: RationalTime,
+) -> Result<super::retime::Retimed, ExportError> {
+    super::retime::retimed(
+        (project.clip_frame_sampling(clip_id), speed),
+        (grid.frame_rate, &grid.rate()),
+        source_start,
+        length,
+    )
+}
+
 fn clip_piece(project: &Project, grid: Grid<'_>, run: Run) -> Result<Piece, ExportError> {
     let duration = run.end.checked_sub(run.start)?;
     let timed = super::format_timestamp(duration)?;
     // As the export graph reads a clip: its span and one second more, or
     // for a held frame one second, whose first frame is kept and repeated.
-    let (read, pts) = if run.held {
+    let (start, read, frames) = if run.held {
         (
+            run.source_start,
             RationalTime::from_integer(1),
             format!(
-                "trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={timed}"
+                "trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={timed},fps={}:round=near",
+                grid.rate()
             ),
         )
     } else {
+        let retimed = retimed(
+            project,
+            grid,
+            run.clip_id,
+            run.speed,
+            run.source_start,
+            duration,
+        )?;
         (
-            source_span(duration, run.speed)?.checked_add(RationalTime::from_integer(1))?,
-            reset_pts(run.speed),
+            run.source_start.checked_sub(retimed.preroll)?,
+            source_span(duration, run.speed)?
+                .checked_add(RationalTime::from_integer(1))?
+                .checked_add(retimed.preroll)?,
+            retimed.filter,
         )
     };
     let head = format!(
-        "[0:v:0]{pts},fps={}:round=near,{},setpts=PTS-STARTPTS",
-        grid.rate(),
+        "[0:v:0]{frames},{},setpts=PTS-STARTPTS",
         super::trim_to(duration, grid.frame_rate)?,
     );
     let first = run
@@ -466,7 +496,7 @@ fn clip_piece(project: &Project, grid: Grid<'_>, run: Run) -> Result<Piece, Expo
         mode: project.clip_blend_mode(run.clip_id),
         source: Source {
             decoder: Decoder {
-                input: input(project, run.media_id, run.source_start, read)?,
+                input: input(project, run.media_id, start, read)?,
                 filter,
                 pin,
             },
@@ -528,12 +558,13 @@ fn transition_piece(
         } else {
             both
         };
-        let read = source_span(duration.checked_sub(held)?, speed)?;
-        let head = format!(
-            "[0:v:0]{},fps={}:round=near{hold}",
-            reset_pts(speed),
-            grid.rate()
-        );
+        let played = duration.checked_sub(held)?;
+        let retimed = retimed(project, grid, clip, speed, start, played)?;
+        let read = source_span(played, speed)?
+            .checked_add(retimed.preroll)?
+            .checked_add(retimed.tail)?;
+        let start = start.checked_sub(retimed.preroll)?;
+        let head = format!("[0:v:0]{}{hold}", retimed.filter);
         let (filter, pin) = if keyframed {
             let runs = effect_runs(project, grid, clip, (*timeline_start, *duration))?;
             grid.side_in_runs(&head, (padded, transform), &runs, planar)?

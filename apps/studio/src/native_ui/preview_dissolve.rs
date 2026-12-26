@@ -35,6 +35,9 @@ pub(super) struct PreviewBlend {
     pub(super) frame_rate: RationalTime,
     /// The incoming clip's compiled effect filters.
     pub(super) effects: String,
+    /// How the incoming clip's frames between source frames are made
+    /// (#565).
+    pub(super) sampling: Option<&'static str>,
 }
 
 /// What the Program monitor shows at `time` inside a dissolve on the first
@@ -53,6 +56,8 @@ pub(super) struct DissolveFrame {
     pub(super) outgoing_frame_rate: RationalTime,
     /// The outgoing clip's compiled effect filters.
     pub(super) outgoing_effects: String,
+    /// How the outgoing clip's frames between source frames are made.
+    pub(super) outgoing_sampling: Option<&'static str>,
     /// Either clip has effect keyframes.
     pub(super) animated_effects: bool,
     pub(super) blend: PreviewBlend,
@@ -180,6 +185,12 @@ pub(super) fn dissolve_on_track(
             outgoing_animated: super::preview::moves_every_frame(project, outgoing),
             outgoing_frame_rate: rate(outgoing),
             outgoing_effects: effects(outgoing, "fxo"),
+            outgoing_sampling: super::preview::clip_sampling(
+                project,
+                outgoing,
+                outgoing.speed,
+                false,
+            ),
             animated_effects: project.has_effect_keyframes(outgoing.id)
                 || project.has_effect_keyframes(incoming.id),
             blend: PreviewBlend {
@@ -198,6 +209,7 @@ pub(super) fn dissolve_on_track(
                 kind: transition.kind,
                 settings: project.transition_settings(transition.id),
                 frame_rate: rate(incoming),
+                sampling: super::preview::clip_sampling(project, incoming, incoming.speed, false),
                 effects: effects(incoming, "fxi"),
             },
             mode: if project.clip_blend_mode(outgoing.id) == project.clip_blend_mode(incoming.id) {
@@ -271,6 +283,7 @@ impl super::NativeExportRuntime {
                     effects: dissolve.outgoing_effects,
                     motion: None,
                     pin: None,
+                    sampling: dissolve.outgoing_sampling,
                 },
                 target.timeline_time,
                 target.titles.clone(),
@@ -291,6 +304,7 @@ impl super::NativeExportRuntime {
                     .outgoing_animated
                     .then_some(dissolve.outgoing_transform),
                 pin: None,
+                sampling: dissolve.outgoing_sampling,
             },
             target.timeline_time,
             target.titles.clone(),
@@ -379,6 +393,7 @@ impl super::NativeExportRuntime {
                     effects: dissolve.outgoing_effects,
                     motion: None,
                     pin: None,
+                    sampling: dissolve.outgoing_sampling,
                 },
                 target.timeline_time,
                 target.titles,

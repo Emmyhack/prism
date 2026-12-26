@@ -35,6 +35,25 @@ fn v1(runtime: &NativeExportRuntime) -> Vec<(f64, f64, RationalTime, f64)> {
         .unwrap_or_default()
 }
 
+/// The frame sampling of V1's first clip.
+fn first_sampling(runtime: &NativeExportRuntime) -> prism_project::FrameSampling {
+    let project = runtime.project.borrow();
+    project
+        .as_ref()
+        .and_then(|project| {
+            let clip = project
+                .sequences
+                .values()
+                .next()?
+                .tracks
+                .first()?
+                .clips
+                .first()?;
+            Some(project.clip_frame_sampling(clip.id))
+        })
+        .unwrap_or_default()
+}
+
 fn undo_to(ui: &PrismStudio, runtime: &NativeExportRuntime, depth: usize) -> TestResult {
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
@@ -111,22 +130,7 @@ pub(super) fn exercise(
     undo_to(ui, runtime, depth + 1)?;
     assert!(close(v1(runtime)[1].0, 0.5), "one undo restores both");
 
-    // Typing a Duration decides the speed: a quarter second is 200%.
-    ui.set_selected_clip_index(0);
-    ui.invoke_command_invoked("clip.speed_dialog".into());
-    ui.set_speed_dialog_ripple(false);
-    ui.set_speed_dialog_duration("1/4".into());
-    ui.set_speed_dialog_by_duration(true);
-    ui.invoke_command_invoked("clip.speed_apply".into());
-    let clips = v1(runtime);
-    assert_eq!(
-        clips[0].2,
-        RationalTime::from_integer(2),
-        "{}",
-        ui.get_feedback()
-    );
-    assert!(close(clips[1].0, 0.5), "without ripple later clips stay");
-    undo_to(ui, runtime, depth + 1)?;
+    duration_sets_speed_and_sampling(ui, runtime, depth)?;
 
     ripple_moves_markers_and_titles(ui, runtime, depth + 1)?;
 
@@ -164,6 +168,47 @@ pub(super) fn exercise(
     ui.set_snap_enabled(true);
     ui.set_selected_clip_index(-1);
     runtime.update_inspector(ui);
+    Ok(())
+}
+
+/// Typing a Duration decides the speed: a quarter second is 200%. The same
+/// edit draws the frames between source frames along the motion (#565).
+fn duration_sets_speed_and_sampling(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    depth: usize,
+) -> TestResult {
+    ui.set_selected_clip_index(0);
+    ui.invoke_command_invoked("clip.speed_dialog".into());
+    assert!(
+        ui.get_speed_dialog_video(),
+        "a video clip has Frame Sampling"
+    );
+    assert_eq!(ui.get_speed_dialog_sampling(), "nearest");
+    ui.set_speed_dialog_ripple(false);
+    ui.set_speed_dialog_duration("1/4".into());
+    ui.set_speed_dialog_by_duration(true);
+    ui.set_speed_dialog_sampling("opticalFlow".into());
+    ui.invoke_command_invoked("clip.speed_apply".into());
+    assert_eq!(
+        first_sampling(runtime),
+        prism_project::FrameSampling::OpticalFlow
+    );
+    assert_eq!(runtime.undo.borrow().len(), depth + 2, "one undoable step");
+    let clips = v1(runtime);
+    assert_eq!(
+        clips[0].2,
+        RationalTime::from_integer(2),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(close(clips[1].0, 0.5), "without ripple later clips stay");
+    undo_to(ui, runtime, depth + 1)?;
+    assert_eq!(
+        first_sampling(runtime),
+        prism_project::FrameSampling::Nearest,
+        "one undo restores both"
+    );
     Ok(())
 }
 

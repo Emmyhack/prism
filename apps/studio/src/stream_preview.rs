@@ -30,6 +30,9 @@ pub(crate) struct ClipLook {
     /// picture and then pads (#546); `effects` holds those before it. Only
     /// a moving look or one with the default transform has one.
     pub pin: Option<[f32; 8]>,
+    /// The `minterpolate` mode that makes the frames between source frames
+    /// of a retimed clip (#565), or `None` for the nearest frame.
+    pub sampling: Option<&'static str>,
 }
 
 impl PartialEq for ClipLook {
@@ -38,6 +41,7 @@ impl PartialEq for ClipLook {
             && self.effects == other.effects
             && self.motion.is_some() == other.motion.is_some()
             && self.pin == other.pin
+            && self.sampling == other.sampling
     }
 }
 
@@ -73,8 +77,38 @@ impl From<prism_project::ClipTransform> for ClipLook {
             effects: String::new(),
             motion: None,
             pin: None,
+            sampling: None,
         }
     }
+}
+
+/// How a decoder steps through the source at `frame_rate` from `base`: the
+/// seek time and the filter. The nearest frame is the `fps` filter. A look
+/// with smooth sampling (#565) runs `minterpolate` as export does, from a
+/// few frames early so the frame at `base` is drawn from the source frames
+/// on both sides of it, and drops those.
+fn stepping(
+    look: &ClipLook,
+    frame_rate: RationalTime,
+    base: RationalTime,
+) -> (RationalTime, String) {
+    let rate = format!("fps={}/{}", frame_rate.value(), frame_rate.timescale());
+    let Some(mode) = look.sampling else {
+        return (base, rate);
+    };
+    let early = prism_export::frame_sampling_preroll(frame_rate, base).unwrap_or(0);
+    let preroll = RationalTime::from_integer(early)
+        .checked_mul_ratio(RationalTime::from_integer(1), frame_rate)
+        .unwrap_or(RationalTime::ZERO);
+    let filter = if early > 0 {
+        format!(
+            "minterpolate={rate}:{mode},trim=start={:.9},setpts=PTS-STARTPTS",
+            preroll.as_seconds_f64()
+        )
+    } else {
+        format!("minterpolate={rate}:{mode}")
+    };
+    (base.checked_sub(preroll).unwrap_or(base), filter)
 }
 
 /// Reads one PAM image (`P7` with `WIDTH`, `HEIGHT`, `DEPTH 4`): a moving
@@ -223,7 +257,7 @@ pub(crate) struct StreamPreview {
 fn picture_arguments(
     command: &mut Command,
     look: &ClipLook,
-    frame_rate: RationalTime,
+    rate: &str,
     (width, height): (u32, u32),
 ) -> Result<(), String> {
     if look.pin.is_some() {
@@ -231,9 +265,7 @@ fn picture_arguments(
         // images say the fitted size.
         let graph = if look.motion.is_some() {
             format!(
-                "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];{}",
-                frame_rate.value(),
-                frame_rate.timescale(),
+                "[0:v:0]{rate},setpts=PTS-STARTPTS[rate];{}",
                 prism_render::ffmpeg_clip_fitted_filter(
                     "rate",
                     "layer",
@@ -246,9 +278,7 @@ fn picture_arguments(
             )
         } else if look.transform == prism_project::ClipTransform::default() {
             format!(
-                "[0:v:0]fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease{},format=rgba[layer]",
-                frame_rate.value(),
-                frame_rate.timescale(),
+                "[0:v:0]{rate},scale={width}:{height}:force_original_aspect_ratio=decrease{},format=rgba[layer]",
                 look.effects
             )
         } else {
@@ -259,11 +289,7 @@ fn picture_arguments(
         return Ok(());
     }
     if look.motion.is_some() {
-        let mut graph = format!(
-            "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];",
-            frame_rate.value(),
-            frame_rate.timescale()
-        );
+        let mut graph = format!("[0:v:0]{rate},setpts=PTS-STARTPTS[rate];");
         graph.push_str(
             &prism_render::ffmpeg_clip_layer_filter(
                 "rate",
@@ -279,17 +305,11 @@ fn picture_arguments(
         command.args(["-c:v", "pam", "-f", "image2pipe"]);
     } else if look.transform == prism_project::ClipTransform::default() {
         command.args(["-map", "0:v:0", "-vf"]).arg(format!(
-            "fps={}/{},scale={width}:{height}:force_original_aspect_ratio=decrease{},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
-            frame_rate.value(),
-            frame_rate.timescale(),
+            "{rate},scale={width}:{height}:force_original_aspect_ratio=decrease{},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1",
             look.effects
         ));
     } else {
-        let mut graph = format!(
-            "[0:v:0]fps={}/{},setpts=PTS-STARTPTS[rate];",
-            frame_rate.value(),
-            frame_rate.timescale()
-        );
+        let mut graph = format!("[0:v:0]{rate},setpts=PTS-STARTPTS[rate];");
         graph.push_str(
             &prism_render::ffmpeg_composited_clip_transform_filter(
                 "rate",
@@ -340,14 +360,17 @@ fn still_from(
     let (width, height) = (canvas.width, canvas.height);
     let mut command = Command::new(ffmpeg);
     command.args(["-nostdin", "-v", "error"]);
-    if from_end {
+    let rate = if from_end {
         // The media's last half second, of which the last frame is kept.
         command.args(["-sseof", "-0.5", "-i"]).arg(path);
+        stepping(look, frame_rate, RationalTime::ZERO).1
     } else {
-        open_input(&mut command, path, time);
-    }
+        let (seek, rate) = stepping(look, frame_rate, time);
+        open_input(&mut command, path, seek);
+        rate
+    };
     command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
-    picture_arguments(&mut command, look, frame_rate, (width, height))?;
+    picture_arguments(&mut command, look, &rate, (width, height))?;
     if !from_end {
         command.args(["-frames:v", "1"]);
     }
@@ -464,9 +487,10 @@ impl StreamPreview {
         }
         let mut command = Command::new(ffmpeg);
         command.args(["-nostdin", "-v", "error"]);
-        open_input(&mut command, path, base);
+        let (seek, rate) = stepping(&look, frame_rate, base);
+        open_input(&mut command, path, seek);
         command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
-        picture_arguments(&mut command, &look, frame_rate, (width, height))?;
+        picture_arguments(&mut command, &look, &rate, (width, height))?;
         let mut child = command
             .args(["-pix_fmt", "rgba", "pipe:1"])
             .stdin(Stdio::null())

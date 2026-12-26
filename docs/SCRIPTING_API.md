@@ -276,6 +276,17 @@ not yet (`docs/FEATURE_STATUS.md`, "Blend modes"). Python: `SetClipBlendMode` an
 `BLEND_MODES`; JavaScript: `setClipBlendMode` and `BLEND_MODES`; TypeScript:
 `setClipBlendMode` and the `BlendMode` type.
 
+Frame sampling (`docs/QUESTIONS.md`, "Smooth slow motion (#565)") is
+exposed through `setClipFrameSampling` (`sequenceId`, `trackId`, `clipId`,
+`sampling`): `sampling` is `nearest`, `blend` or `opticalFlow`, and applies
+to video clips on unlocked tracks. It changes how a clip at a speed other
+than 100% makes the frames between its source frames, in export and in
+playback. Splits, duplicates and pastes keep it; snapshot and clipboard clips
+report `frameSampling` when it is not `nearest`. Python:
+`SetClipFrameSampling` and `FRAME_SAMPLINGS`; JavaScript:
+`setClipFrameSampling` and `FRAME_SAMPLINGS`; TypeScript:
+`setClipFrameSampling` and the `FrameSampling` type.
+
 Audio clip types are exposed through `setClipAudioType` (`sequenceId`,
 `trackId`, `clipId`, `audioType`): `audioType` is `dialogue`, `music`, `sfx`
 or `ambience`, or `null` to clear it, and applies to audio clips on unlocked

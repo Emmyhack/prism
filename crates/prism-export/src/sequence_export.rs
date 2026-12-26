@@ -1228,6 +1228,7 @@ fn build_arguments(
             match segment {
                 SequenceVideoSegment::Gap { .. } => track_inputs.push(Vec::new()),
                 SequenceVideoSegment::Clip {
+                    clip_id,
                     media_id,
                     source_start,
                     duration,
@@ -1242,11 +1243,28 @@ fn build_arguments(
                         super::retime::source_span(*duration, *speed)?
                             .checked_add(RationalTime::from_integer(1))?
                     };
-                    append_media_input(&mut arguments, project, *media_id, *source_start, read)?;
+                    let preroll = clip_retimed(
+                        project,
+                        request,
+                        *clip_id,
+                        (*speed, *held),
+                        *source_start,
+                        *duration,
+                    )?
+                    .preroll;
+                    append_media_input(
+                        &mut arguments,
+                        project,
+                        *media_id,
+                        source_start.checked_sub(preroll)?,
+                        read.checked_add(preroll)?,
+                    )?;
                     track_inputs.push(vec![next_input]);
                     next_input = next_input.saturating_add(1);
                 }
                 SequenceVideoSegment::Dissolve {
+                    outgoing_clip,
+                    incoming_clip,
                     outgoing_media,
                     incoming_media,
                     outgoing_source_start,
@@ -1259,28 +1277,37 @@ fn build_arguments(
                     ..
                 } => {
                     // Read only the media that exists; holds pad the rest.
-                    append_media_input(
-                        &mut arguments,
-                        project,
-                        *outgoing_media,
-                        *outgoing_source_start,
-                        super::retime::source_span(
-                            duration.checked_sub(*outgoing_hold)?,
+                    for (clip, media, start, speed, hold) in [
+                        (
+                            *outgoing_clip,
+                            *outgoing_media,
+                            *outgoing_source_start,
                             *outgoing_speed,
-                        )?,
-                    )?;
+                            *outgoing_hold,
+                        ),
+                        (
+                            *incoming_clip,
+                            *incoming_media,
+                            *incoming_source_start,
+                            *incoming_speed,
+                            *incoming_hold,
+                        ),
+                    ] {
+                        let played = duration.checked_sub(hold)?;
+                        let retimed =
+                            clip_retimed(project, request, clip, (speed, false), start, played)?;
+                        append_media_input(
+                            &mut arguments,
+                            project,
+                            media,
+                            start.checked_sub(retimed.preroll)?,
+                            super::retime::source_span(played, speed)?
+                                .checked_add(retimed.preroll)?
+                                .checked_add(retimed.tail)?,
+                        )?;
+                    }
                     let outgoing_input = next_input;
                     next_input = next_input.saturating_add(1);
-                    append_media_input(
-                        &mut arguments,
-                        project,
-                        *incoming_media,
-                        *incoming_source_start,
-                        super::retime::source_span(
-                            duration.checked_sub(*incoming_hold)?,
-                            *incoming_speed,
-                        )?,
-                    )?;
                     track_inputs.push(vec![outgoing_input, next_input]);
                     next_input = next_input.saturating_add(1);
                 }
@@ -1543,6 +1570,8 @@ fn build_filter(
                     );
                 }
                 SequenceVideoSegment::Clip {
+                    clip_id,
+                    source_start,
                     duration,
                     speed,
                     transform,
@@ -1561,18 +1590,31 @@ fn build_filter(
                             "trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={trim_duration}"
                         )
                     } else {
-                        super::retime::reset_pts(*speed)
+                        String::new()
+                    };
+                    let head = if *held {
+                        format!("{pts},fps={frame_rate}:round=near")
+                    } else {
+                        clip_retimed(
+                            project,
+                            request,
+                            *clip_id,
+                            (*speed, false),
+                            *source_start,
+                            *duration,
+                        )?
+                        .filter
                     };
                     if *transform == ClipTransform::default() {
                         let _ = write!(
                             filter,
-                            "[{input}:v:0]{pts},fps={frame_rate}:round=near,{trim},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease{effects},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
+                            "[{input}:v:0]{head},{trim},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease{effects},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
                         );
                         continue;
                     }
                     let _ = write!(
                         filter,
-                        "[{input}:v:0]{pts},fps={frame_rate}:round=near,{trim},setpts=PTS-STARTPTS[{label}_raw];"
+                        "[{input}:v:0]{head},{trim},setpts=PTS-STARTPTS[{label}_raw];"
                     );
                     filter.push_str(
                         &ffmpeg_timed_clip_transform_filter(
@@ -1598,6 +1640,8 @@ fn build_filter(
                     timeline_start,
                     outgoing_clip,
                     incoming_clip,
+                    outgoing_source_start,
+                    incoming_source_start,
                     outgoing_speed,
                     incoming_speed,
                     outgoing_transform,
@@ -1622,8 +1666,29 @@ fn build_filter(
                     );
                     let outgoing = video_inputs[track_index][segment_index][0];
                     let incoming = video_inputs[track_index][segment_index][1];
-                    let out_pts = super::retime::reset_pts(*outgoing_speed);
-                    let in_pts = super::retime::reset_pts(*incoming_speed);
+                    let side = |clip, speed, start, hold: RationalTime| {
+                        clip_retimed(
+                            project,
+                            request,
+                            clip,
+                            (speed, false),
+                            start,
+                            duration.checked_sub(hold)?,
+                        )
+                        .map(|retimed| retimed.filter)
+                    };
+                    let out_head = side(
+                        *outgoing_clip,
+                        *outgoing_speed,
+                        *outgoing_source_start,
+                        *outgoing_hold,
+                    )?;
+                    let in_head = side(
+                        *incoming_clip,
+                        *incoming_speed,
+                        *incoming_source_start,
+                        *incoming_hold,
+                    )?;
                     // Held frames: the outgoing clip's last frame repeats
                     // after its media ends, the incoming clip's first frame
                     // before its media starts.
@@ -1662,7 +1727,7 @@ fn build_filter(
                         for (input, pts, hold, clip_id, transform, name) in [
                             (
                                 outgoing,
-                                out_pts,
+                                &out_head,
                                 out_hold,
                                 *outgoing_clip,
                                 *outgoing_transform,
@@ -1670,17 +1735,14 @@ fn build_filter(
                             ),
                             (
                                 incoming,
-                                in_pts,
+                                &in_head,
                                 in_hold,
                                 *incoming_clip,
                                 *incoming_transform,
                                 &incoming_label,
                             ),
                         ] {
-                            let _ = write!(
-                                filter,
-                                "[{input}:v:0]{pts},fps={frame_rate}:round=near{hold}[{name}_raw];"
-                            );
+                            let _ = write!(filter, "[{input}:v:0]{pts}{hold}[{name}_raw];");
                             animated_dissolve_side(
                                 &mut filter,
                                 project,
@@ -1704,7 +1766,7 @@ fn build_filter(
                     {
                         let _ = write!(
                             filter,
-                            "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease{out_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease{in_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];"
+                            "[{outgoing}:v:0]{out_head}{out_hold},scale={dimensions}:force_original_aspect_ratio=decrease{out_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vo{track_index}_{segment_index}];[{incoming}:v:0]{in_head}{in_hold},scale={dimensions}:force_original_aspect_ratio=decrease{in_fx},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[vi{track_index}_{segment_index}];"
                         );
                         filter.push_str(&xfade_filter(
                             (*kind, *settings),
@@ -1717,7 +1779,7 @@ fn build_filter(
                     }
                     let _ = write!(
                         filter,
-                        "[{outgoing}:v:0]{out_pts},fps={frame_rate}:round=near{out_hold}[vo{track_index}_{segment_index}_raw];[{incoming}:v:0]{in_pts},fps={frame_rate}:round=near{in_hold}[vi{track_index}_{segment_index}_raw];"
+                        "[{outgoing}:v:0]{out_head}{out_hold}[vo{track_index}_{segment_index}_raw];[{incoming}:v:0]{in_head}{in_hold}[vi{track_index}_{segment_index}_raw];"
                     );
                     let outgoing_label = format!("vo{track_index}_{segment_index}");
                     let incoming_label = format!("vi{track_index}_{segment_index}");
@@ -1858,6 +1920,30 @@ fn build_filter(
     let _ = write!(filter, "[{composed}]format=yuv420p[outv]");
 
     Ok(filter)
+}
+
+/// How a clip's picture is read and retimed in this export: nearest
+/// frames, or blended or drawn along the motion as the clip asks (#565).
+/// A held frame is a still, so it is always the nearest.
+fn clip_retimed(
+    project: &Project,
+    request: &SequenceMp4ExportRequest,
+    clip_id: ClipId,
+    (speed, held): (RationalTime, bool),
+    source_start: RationalTime,
+    length: RationalTime,
+) -> Result<super::retime::Retimed, ExportError> {
+    let sampling = if held {
+        prism_project::FrameSampling::Nearest
+    } else {
+        project.clip_frame_sampling(clip_id)
+    };
+    super::retime::retimed(
+        (sampling, speed),
+        (request.frame_rate, &rate(request.frame_rate)),
+        source_start,
+        length,
+    )
 }
 
 fn rate(frame_rate: RationalTime) -> String {

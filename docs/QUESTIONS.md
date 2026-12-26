@@ -531,6 +531,8 @@ of it, so they are settled before any code.
    slowed, skip when sped up); (b) frame blending; (c) optical-flow
    interpolation. Recommendation: (a), as the default in other editors; (b)
    and (c) are later quality options.
+   Done in #565: (b) and (c) are per-clip settings beside (a); see "Smooth
+   slow motion (#565)".
 
 5. **What the Rate Stretch tool changes.** Dragging a clip edge with it keeps
    the same source range and changes speed so the clip fills the new length,
@@ -4172,6 +4174,67 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## Smooth slow motion (#565)
+
+**Question.** A clip at a speed other than 100% shows the nearest source
+frame, so slow motion stutters: at 25% each frame repeats four times.
+Other editors offer smoother options per clip (clip speed, question 4,
+left them as later quality options). Which, and where?
+
+**Answer (approved 2026-12-26).**
+- **The setting.** Each video clip has a Frame Sampling setting: Nearest
+  Frame (the default, not stored), Frame Blend, or Optical Flow.
+  - It is chosen in Clip › Speed/Duration with the speed, as one
+    undoable edit.
+  - Splits, duplicates, copy and paste, and Paste Attributes' Speed carry
+    it. Projects save it (schema v62).
+  - Scripts set it with `setClipFrameSampling`.
+  - A clip at 100%, or a held frame, is unaffected.
+- **The filter.** Both settings run FFmpeg's `minterpolate`:
+  `mi_mode=blend` mixes the two neighbouring source frames, and
+  `mi_mode=mci` (with overlapped-block motion compensation) draws new
+  frames along the motion. `minterpolate` and `framerate` are both LGPL,
+  so ADR-012 is unaffected. `framerate` blends too, but it drops alpha
+  (a half-transparent clip came back opaque), and `minterpolate` keeps it.
+  On frames that fall on a source frame, both settings give that frame
+  exactly.
+- **Reading early.** The frames `minterpolate` makes depend on the source
+  frames on both sides. A clip read from its first frame has nothing
+  before it to draw from, so each smooth read starts up to a tenth of a
+  second of source early (a whole number of output frames, never before
+  the media) and drops those frames.
+  - The standard export reads a keyframed clip one frame at a time, each
+    from its own point in the source. With the early start each frame
+    is the same as in the clip read whole (0.00 for blend, 0.24 for
+    optical flow).
+  - Before this, a keyframed clip would still have stuttered.
+- **Reading past the end.** `minterpolate` stops at the last source frame,
+  where the nearest frame lasts its whole length. So the last frame is
+  repeated, and each read is trimmed to its length.
+  - A dissolve's sides used to read exactly their span, so their last
+    frames were that repeat.
+  - Smooth sides now read one more second of source, as clips already do.
+- **Where it applies.** Both export renderers (the `FFmpeg` graph and the
+  GPU) and both playback paths (GPU and CPU, streamed and paused frames)
+  build the same filter from one place
+  (`prism_export::frame_sampling_mode` and `frame_sampling_preroll`).
+  Playback steps through the source at the sequence rate over the speed,
+  which gives the same sample times as export.
+- **Cost.** On a 2 s 1080p clip at 25% (240 frames), nearest takes 0.10 s,
+  blend 0.83 s and optical flow 26 s (about 9 fps). At 640×360, optical
+  flow runs at about 72 fps.
+- **Checked.**
+  - Export: a quarter-speed clip with each setting, in both renderers,
+    matches FFmpeg running the same filter over the whole source. Each is
+    within 2.39 per frame, the same as the nearest frame, which is the
+    encode's own floor.
+  - A dissolve between a blended and a flowed clip keeps its length.
+    The renderers agree to 2.40, as they do on that dissolve with the
+    nearest frame.
+  - Playback: two slowed tracks, one blended and one flowed, are within
+    2.83 of the export. With the nearest frame in playback, frames between
+    source frames differed by up to 4.1.
 
 ## Masked colour grades (#562)
 

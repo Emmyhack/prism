@@ -186,6 +186,9 @@ pub struct ClipSnapshotDto {
     /// How a video clip combines with the tracks beneath; absent when normal.
     #[serde(skip_serializing_if = "super::BlendModeDto::is_normal")]
     pub blend_mode: super::BlendModeDto,
+    /// How a retimed video clip makes frames; absent when nearest.
+    #[serde(skip_serializing_if = "super::FrameSamplingDto::is_nearest")]
+    pub frame_sampling: super::FrameSamplingDto,
     /// What an audio clip holds; absent when untyped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_type: Option<super::AudioTypeDto>,
@@ -280,6 +283,7 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
             .clip_time_remap(clip.id)
             .map(super::time_remap_dtos::to_dtos),
         blend_mode: project.clip_blend_mode(clip.id).into(),
+        frame_sampling: project.clip_frame_sampling(clip.id).into(),
         audio_type: project.clip_audio_type(clip.id).map(Into::into),
         effects: project
             .clip_effects(clip.id)

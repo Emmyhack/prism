@@ -294,7 +294,7 @@ mod tests {
         let migrated = crate::load_from_connection(&old)?;
         assert_eq!(migrated.multicam_sources().count(), 0);
         let user_version: u32 = old.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        assert_eq!(user_version, 61);
+        assert_eq!(user_version, crate::STORAGE_SCHEMA_VERSION);
         crate::save_to_connection(&mut old, &migrated)?;
         Ok(())
     }
