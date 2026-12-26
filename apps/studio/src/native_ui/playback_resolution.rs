@@ -12,7 +12,11 @@ pub(super) enum PlaybackResolution {
 
 impl PlaybackResolution {
     pub(super) const CHOICES: [(Self, &'static str, &'static str); 3] = [
-        (Self::Full, "Full", "playback.resolution.full"),
+        (
+            Self::Full,
+            crate::i18n::en("Full"),
+            "playback.resolution.full",
+        ),
         (Self::Half, "1/2", "playback.resolution.half"),
         (Self::Quarter, "1/4", "playback.resolution.quarter"),
     ];

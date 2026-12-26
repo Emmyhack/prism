@@ -5,6 +5,7 @@
 
 use super::timeline::{ROW_H, RULER_H, View};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::toolkit::Model;
 use crate::native_ui::{TimelineClipItem, TrackItem};
 use egui::{Align2, Color32, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -206,9 +207,9 @@ impl Studio {
                 pos2(lanes.center().x, area.top() + 36.0),
                 Align2::CENTER_CENTER,
                 if tracks.is_empty() {
-                    "Import media to create a sequence"
+                    tr("Import media to create a sequence")
                 } else {
-                    "Drag media here to start editing"
+                    tr("Drag media here to start editing")
                 },
                 theme::font(12.0),
                 theme::text_faint(),
@@ -414,11 +415,11 @@ impl Studio {
         let has_project = self.ui.get_has_project();
         response.context_menu(|ui| {
             for (label, command) in [
-                ("Add Video Track", "timeline.add_video_track"),
-                ("Add Audio Track", "timeline.add_audio_track"),
+                (en("Add Video Track"), "timeline.add_video_track"),
+                (en("Add Audio Track"), "timeline.add_audio_track"),
             ] {
                 if ui
-                    .add_enabled(has_project, egui::Button::new(label))
+                    .add_enabled(has_project, egui::Button::new(tr(label)))
                     .clicked()
                 {
                     self.ui.invoke_command_invoked(command.into());
@@ -493,7 +494,7 @@ impl Studio {
         let response = ui.interact(body, ui.id().with(("clip", index)), Sense::click_and_drag());
         super::widgets::describe_as(&response, egui::WidgetType::Button, &clip.name);
         let response = if clip.linked {
-            response.on_hover_text(format!("{} · Linked clip", clip.name))
+            response.on_hover_text(tr_with("{} · Linked clip", &clip.name))
         } else {
             response
         };
@@ -572,10 +573,10 @@ impl Studio {
                 .interact(hit, ui.id().with(("fade", index, out)), Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
                 .on_hover_text(match (empty, out) {
-                    (true, false) => "Drag right to create Fade In",
-                    (true, true) => "Drag left to create Fade Out",
-                    (false, false) => "Drag Fade In",
-                    (false, true) => "Drag Fade Out",
+                    (true, false) => tr("Drag right to create Fade In"),
+                    (true, true) => tr("Drag left to create Fade Out"),
+                    (false, false) => tr("Drag Fade In"),
+                    (false, true) => tr("Drag Fade Out"),
                 });
             if empty && !response.hovered() && !response.dragged() {
                 painter.circle_stroke(center, 3.0, Stroke::new(1.0, CLIP_TEXT));
@@ -675,10 +676,9 @@ impl Studio {
                     ui.id().with(("timeline-key", index, offset)),
                     Sense::click_and_drag(),
                 )
-                .on_hover_text(format!(
-                    "Keyframe · {}
-Drag to move",
-                    item.keyframe.value
+                .on_hover_text(tr_with(
+                    "Keyframe · {}\nDrag to move",
+                    &item.keyframe.value.to_string(),
                 ));
             let radius = 4.0;
             let delta = drag_delta(ui, &response);
@@ -847,26 +847,26 @@ Drag to move",
 
     fn clip_menu(&self, ui: &mut Ui, index: i32, clip: &TimelineClipItem) {
         let item = |ui: &mut Ui, label: &str, command: &str| {
-            if ui.button(label).clicked() {
+            if ui.button(tr(label)).clicked() {
                 self.clip_command(index, clip.selected, command);
                 ui.close();
             }
         };
         for (label, command) in [
-            ("Cut", "timeline.cut"),
-            ("Copy", "timeline.copy"),
-            ("Clear", "timeline.delete"),
-            ("Ripple Delete", "timeline.ripple_delete"),
+            (en("Cut"), "timeline.cut"),
+            (en("Copy"), "timeline.copy"),
+            (en("Clear"), "timeline.delete"),
+            (en("Ripple Delete"), "timeline.ripple_delete"),
         ] {
             item(ui, label, command);
         }
         ui.separator();
         for (label, command) in [
-            ("Add Edit at Playhead", "timeline.split"),
-            ("Duplicate", "timeline.duplicate"),
-            ("Apply or Remove Transition", "timeline.toggle_dissolve"),
-            ("Speed/Duration…", "clip.speed_dialog"),
-            ("Reverse", "clip.reverse"),
+            (en("Add Edit at Playhead"), "timeline.split"),
+            (en("Duplicate"), "timeline.duplicate"),
+            (en("Apply or Remove Transition"), "timeline.toggle_dissolve"),
+            (en("Speed/Duration…"), "clip.speed_dialog"),
+            (en("Reverse"), "clip.reverse"),
         ] {
             item(ui, label, command);
         }
@@ -874,19 +874,19 @@ Drag to move",
             item(ui, "Add Frame Hold", "clip.hold.add");
         }
         for (label, command) in [
-            ("Paste Attributes…", "edit.paste_attributes"),
-            ("Link", "clip.link"),
-            ("Unlink", "clip.unlink"),
+            (en("Paste Attributes…"), "edit.paste_attributes"),
+            (en("Link"), "clip.link"),
+            (en("Unlink"), "clip.unlink"),
         ] {
             item(ui, label, command);
         }
         ui.separator();
         for (label, command) in [
-            ("Match Frame", "source.match_frame"),
-            ("Move Clip to Track Above", "timeline.clip_track_up"),
-            ("Move Clip to Track Below", "timeline.clip_track_down"),
-            ("Move Track Up", "timeline.track_up"),
-            ("Move Track Down", "timeline.track_down"),
+            (en("Match Frame"), "source.match_frame"),
+            (en("Move Clip to Track Above"), "timeline.clip_track_up"),
+            (en("Move Clip to Track Below"), "timeline.clip_track_down"),
+            (en("Move Track Up"), "timeline.track_up"),
+            (en("Move Track Down"), "timeline.track_down"),
         ] {
             item(ui, label, command);
         }
@@ -894,7 +894,7 @@ Drag to move",
             item(ui, "Reset Transform", "timeline.reset_transform");
         }
         ui.separator();
-        if ui.button("Effect Controls").clicked() {
+        if ui.button(tr("Effect Controls")).clicked() {
             self.clip_command(index, clip.selected, "");
             self.ui.set_active_workspace("EDIT".into());
             self.ui.set_inspector_tab("Properties".into());

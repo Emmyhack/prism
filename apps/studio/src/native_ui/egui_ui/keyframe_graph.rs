@@ -5,6 +5,7 @@
 
 use super::property_list::{Open, note, section};
 use super::{Studio, theme};
+use crate::i18n::{tr_args, tr_with};
 use crate::native_ui::TimelineClipItem;
 use crate::native_ui::preview::parse_timing;
 use crate::native_ui::timeline_keyframes::parse_property_id;
@@ -183,7 +184,7 @@ impl Studio {
             let hit = Rect::from_center_size(centre, vec2(12.0, 12.0));
             let response = ui
                 .interact(hit, ui.id().with(("graph-key", position)), Sense::click())
-                .on_hover_text(format!("Keyframe · {}", key.value));
+                .on_hover_text(tr_with("Keyframe · {}", &key.value.to_string()));
             let fill = if chosen == Some(position) || response.hovered() {
                 theme::TEXT_STRONG
             } else {
@@ -305,10 +306,12 @@ impl Studio {
         let [out_x, _, in_x, _] = changed.thousandths();
         note(
             ui,
-            &format!(
+            &tr_args(
                 "Ease out {}% · in {}%. Drag a handle to reshape it.",
-                out_x / 10,
-                (BezierEase::SCALE - in_x) / 10
+                &[
+                    &(out_x / 10).to_string(),
+                    &((BezierEase::SCALE - in_x) / 10).to_string(),
+                ],
             ),
             10.0,
             theme::text_faint(),
@@ -345,7 +348,7 @@ fn velocity_graph(ui: &mut Ui, keys: &[(f32, PropertyKeyframe)], seconds: f64) {
     painter.text(
         rect.left_top() + vec2(4.0, 2.0),
         Align2::LEFT_TOP,
-        format!("Velocity · up to {peak:.2}/s"),
+        tr_with("Velocity · up to {}/s", &format!("{peak:.2}")),
         theme::font(9.0),
         theme::text_faint(),
     );

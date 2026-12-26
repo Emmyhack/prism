@@ -1,10 +1,11 @@
 //! Display-only viewport controls for the Program monitor.
 
 use super::Studio;
+use crate::i18n::{en, tr};
 use egui::{Color32, Rect, Sense, Ui, Vec2, pos2, vec2};
 
 const ZOOM_LEVELS: [(u16, &str); 5] = [
-    (0, "Fit"),
+    (0, en("Fit")),
     (25, "25%"),
     (50, "50%"),
     (100, "100%"),
@@ -54,13 +55,13 @@ impl Studio {
         let label = ZOOM_LEVELS
             .into_iter()
             .find(|(percent, _)| *percent == view.percent)
-            .map_or("Fit", |(_, label)| label);
+            .map_or(en("Fit"), |(_, label)| label);
         let menu = egui::ComboBox::from_id_salt("program-monitor-zoom")
             .width(width)
-            .selected_text(label)
+            .selected_text(tr(label))
             .show_ui(ui, |ui| {
                 for (percent, label) in ZOOM_LEVELS {
-                    let option = ui.selectable_label(view.percent == percent, label);
+                    let option = ui.selectable_label(view.percent == percent, tr(label));
                     #[cfg(test)]
                     self.probe
                         .borrow_mut()
@@ -76,7 +77,7 @@ impl Studio {
                 }
             })
             .response
-            .on_hover_text("Monitor zoom. Drag the picture to pan when zoomed in.");
+            .on_hover_text(tr("Monitor zoom. Drag the picture to pan when zoomed in."));
         self.probe.borrow_mut().program_zoom = Some(menu.rect);
     }
 

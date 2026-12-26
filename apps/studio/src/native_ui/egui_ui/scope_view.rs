@@ -4,6 +4,7 @@
 //! samples 65,536 so the picture keeps up.
 
 use super::theme;
+use crate::i18n::{en, tr_args, tr_with};
 use crate::native_ui::toolkit::Image;
 use egui::{Align2, Color32, Painter, Pos2, Rect, Stroke, TextureHandle, pos2, vec2};
 use prism_color::{ScopeFrame, ScopeSettings, ScopeSignal, measure_scopes};
@@ -193,14 +194,18 @@ fn levels(signal: ScopeSignal, units: i32) -> Vec<Level> {
         .into_iter()
         .map(|nits| {
             let reference = [REFERENCE_WHITE, NITS_LIMIT].contains(&nits);
-            level(signal.code(nits), format!("{nits} nits"), reference)
+            level(
+                signal.code(nits),
+                tr_with("{} nits", &nits.to_string()),
+                reference,
+            )
         })
         .collect(),
         ScopeSignal::Hlg => [0.0, 0.25, 0.5, 0.75, 1.0]
             .into_iter()
             .map(|code| {
                 let label = if (code - 0.75_f32).abs() < f32::EPSILON {
-                    format!("75% · {REFERENCE_WHITE} nits")
+                    tr_with("75% · {} nits", &REFERENCE_WHITE.to_string())
                 } else {
                     format!("{:.0}%", code * 100.0)
                 };
@@ -215,7 +220,7 @@ fn levels(signal: ScopeSignal, units: i32) -> Vec<Level> {
 pub(super) fn stats_line(frame: &ScopeFrame, units: i32) -> String {
     let stats = frame.stats;
     let percent = |share: f32| format!("{:.1}%", share * 100.0);
-    let samples = format!("{} pixels measured", group(stats.samples));
+    let samples = tr_with("{} pixels measured", &group(stats.samples));
     match frame.signal {
         ScopeSignal::Rec709 => {
             let unit = match units {
@@ -223,19 +228,26 @@ pub(super) fn stats_line(frame: &ScopeFrame, units: i32) -> String {
                 2 => "10-bit",
                 _ => "IRE",
             };
-            format!(
-                "Peak {} {unit} · {} clipped · {} crushed · {samples}",
-                sdr_value(stats.peak_luma, units),
-                percent(stats.clipped),
-                percent(stats.crushed),
+            tr_args(
+                "Peak {} {} · {} clipped · {} crushed · {}",
+                &[
+                    &sdr_value(stats.peak_luma, units),
+                    unit,
+                    &percent(stats.clipped),
+                    &percent(stats.crushed),
+                    &samples,
+                ],
             )
         }
-        ScopeSignal::Pq | ScopeSignal::Hlg => format!(
-            "Peak {} nits · {} over {} nits · {} clipped · {samples}",
-            group(stats.peak_nits.round().max(0.0) as u64),
-            percent(stats.over_limit),
-            group(NITS_LIMIT as u64),
-            percent(stats.clipped),
+        ScopeSignal::Pq | ScopeSignal::Hlg => tr_args(
+            "Peak {} nits · {} over {} nits · {} clipped · {}",
+            &[
+                &group(stats.peak_nits.round().max(0.0) as u64),
+                &percent(stats.over_limit),
+                &group(NITS_LIMIT as u64),
+                &percent(stats.clipped),
+                &samples,
+            ],
         ),
     }
 }
@@ -402,11 +414,11 @@ fn vectorscope(painter: &Painter, rect: Rect, measured: &Measured, labels: bool)
     let signal = measured.frame.signal;
     let bars = [
         ("R", [1.0, 0.0, 0.0]),
-        ("Mg", [1.0, 0.0, 1.0]),
+        (en("Mg"), [1.0, 0.0, 1.0]),
         ("B", [0.0, 0.0, 1.0]),
-        ("Cy", [0.0, 1.0, 1.0]),
+        (en("Cy"), [0.0, 1.0, 1.0]),
         ("G", [0.0, 1.0, 0.0]),
-        ("Yl", [1.0, 1.0, 0.0]),
+        (en("Yl"), [1.0, 1.0, 0.0]),
     ];
     let target = Stroke::new(1.0, theme::ACCENT_TEXT.gamma_multiply(0.8));
     for (name, rgb) in bars {

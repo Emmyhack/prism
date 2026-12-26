@@ -1,4 +1,5 @@
 use super::Studio;
+use crate::i18n::{en, tr};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use egui::{Rect, Ui};
 
@@ -19,12 +20,12 @@ impl Studio {
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(self.ui.get_has_project(), |ui| {
-                ui.menu_button("Templates", |ui| {
+                ui.menu_button(tr("Templates"), |ui| {
                     for (label, command) in [
-                        ("Name and Role", "graphics.template_name"),
-                        ("Location", "graphics.template_location"),
+                        (en("Name and Role"), "graphics.template_name"),
+                        (en("Location"), "graphics.template_location"),
                     ] {
-                        if ui.button(label).clicked() {
+                        if ui.button(tr(label)).clicked() {
                             self.ui.invoke_command_invoked(command.into());
                             ui.close();
                         }
@@ -32,13 +33,16 @@ impl Studio {
                     ui.separator();
                     for (label, command, enabled) in [
                         (
-                            "Save Selected Title…",
+                            en("Save Selected Title…"),
                             "graphics.save_template",
                             has_selection,
                         ),
-                        ("Open Template…", "graphics.open_template", true),
+                        (en("Open Template…"), "graphics.open_template", true),
                     ] {
-                        if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                        if ui
+                            .add_enabled(enabled, egui::Button::new(tr(label)))
+                            .clicked()
+                        {
                             self.ui.invoke_command_invoked(command.into());
                             ui.close();
                         }
@@ -46,18 +50,29 @@ impl Studio {
                 });
             });
             for (label, enabled, command) in [
-                ("Add Title", self.ui.get_has_project(), "timeline.add_title"),
-                ("Duplicate at Playhead", has_selection, "graphics.duplicate"),
-                ("Delete Title", has_selection, "timeline.delete_title"),
+                (
+                    en("Add Title"),
+                    self.ui.get_has_project(),
+                    "timeline.add_title",
+                ),
+                (
+                    en("Duplicate at Playhead"),
+                    has_selection,
+                    "graphics.duplicate",
+                ),
+                (en("Delete Title"), has_selection, "timeline.delete_title"),
             ] {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                if ui
+                    .add_enabled(enabled, egui::Button::new(tr(label)))
+                    .clicked()
+                {
                     self.ui.invoke_command_invoked(command.into());
                 }
             }
         });
         ui.separator();
         if titles.is_empty() {
-            ui.label("No titles in this sequence.");
+            ui.label(tr("No titles in this sequence."));
         }
         egui::ScrollArea::vertical()
             .id_salt("graphics")

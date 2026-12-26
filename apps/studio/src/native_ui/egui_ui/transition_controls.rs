@@ -4,6 +4,7 @@
 
 use super::Studio;
 use super::property_list::{Open, row, section};
+use crate::i18n::tr;
 use crate::native_ui::transition_ui::{restyle_command, transition_title};
 use egui::{Slider, Ui};
 use prism_project::{MAX_WIPE_SOFTNESS, TransitionDirection, TransitionKind, TransitionSettings};
@@ -104,7 +105,7 @@ impl Studio {
                 row(ui, "Softness", |ui| {
                     let slider = ui
                         .add(Slider::new(&mut shown, 0..=MAX_WIPE_SOFTNESS).suffix("%"))
-                        .on_hover_text("Width of the wipe's soft edge; 0% is a hard edge");
+                        .on_hover_text(tr("Width of the wipe's soft edge; 0% is a hard edge"));
                     if slider.dragged() {
                         ui.ctx().data_mut(|data| data.insert_temp(draft, shown));
                     } else {

@@ -674,9 +674,14 @@ impl Studio {
         let (message, colour) = if !help.is_empty() {
             (help.to_owned(), theme::text_dim())
         } else if feedback.is_empty() {
-            (self.ui.get_project_summary().to_string(), theme::text_dim())
+            (
+                crate::i18n::tr(&self.ui.get_project_summary()).into_owned(),
+                theme::text_dim(),
+            )
         } else {
-            (feedback.to_string(), theme::TEXT)
+            // Messages are written in English and shown in the interface
+            // language.
+            (crate::i18n::tr(&feedback).into_owned(), theme::TEXT)
         };
         let mut right = rect.right() - 6.0;
         if !feedback.is_empty() {

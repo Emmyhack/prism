@@ -4,81 +4,88 @@
 use super::meters::vertical_meter;
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, ident, tr};
 use egui::{Align2, Color32, Rect, Sense, Ui, pos2, vec2};
 
 /// Tool id, label, icon, and hints for the standard and Prism layouts.
 const TOOLS: [(&str, &str, &str, &str, &str); 13] = [
     (
         "V",
-        "Selection Tool",
+        en("Selection Tool"),
         "selection",
-        "Selection Tool · V: click a clip, or drag a box from empty space to select several",
+        en("Selection Tool · V: click a clip, or drag a box from empty space to select several"),
         "",
     ),
     (
         "A",
-        "Track Select Forward Tool",
+        en("Track Select Forward Tool"),
         "track-select",
-        "Track Select Forward Tool · A: select a clip and everything after it on every track, then drag to move them",
+        en(
+            "Track Select Forward Tool · A: select a clip and everything after it on every track, then drag to move them",
+        ),
         "",
     ),
     (
         "T",
-        "Trim Tool",
+        en("Trim Tool"),
         "trim",
-        "Trim Tool: drag the nearest edge",
-        "Trim Tool · T: drag the nearest edge",
+        en("Trim Tool: drag the nearest edge"),
+        en("Trim Tool · T: drag the nearest edge"),
     ),
     (
         "B",
-        "Ripple Edit Tool",
+        en("Ripple Edit Tool"),
         "ripple",
-        "Ripple Edit Tool · B: drag an edit to trim and shift everything after it",
+        en("Ripple Edit Tool · B: drag an edit to trim and shift everything after it"),
         "",
     ),
     (
         "R",
-        "Rolling Edit Tool",
+        en("Rolling Edit Tool"),
         "rolling",
-        "Rolling Edit Tool · N",
-        "Rolling Edit Tool · R",
+        en("Rolling Edit Tool · N"),
+        en("Rolling Edit Tool · R"),
     ),
     (
         "X",
-        "Rate Stretch Tool",
+        en("Rate Stretch Tool"),
         "rate-stretch",
-        "Rate Stretch Tool · R: drag a clip's start or end to change its speed so the same footage fills the new length",
-        "Rate Stretch Tool: drag a clip's start or end to change its speed so the same footage fills the new length",
+        en(
+            "Rate Stretch Tool · R: drag a clip's start or end to change its speed so the same footage fills the new length",
+        ),
+        en(
+            "Rate Stretch Tool: drag a clip's start or end to change its speed so the same footage fills the new length",
+        ),
     ),
-    ("C", "Razor Tool", "razor", "Razor Tool · C", ""),
-    ("Y", "Slip Tool", "slip", "Slip Tool · Y", ""),
-    ("U", "Slide Tool", "slide", "Slide Tool · U", ""),
+    ("C", en("Razor Tool"), "razor", en("Razor Tool · C"), ""),
+    ("Y", en("Slip Tool"), "slip", en("Slip Tool · Y"), ""),
+    ("U", en("Slide Tool"), "slide", en("Slide Tool · U"), ""),
     (
         "H",
-        "Hand Tool",
+        en("Hand Tool"),
         "hand",
-        "Hand Tool · H: drag the timeline to pan it",
+        en("Hand Tool · H: drag the timeline to pan it"),
         "",
     ),
     (
         "P",
-        "Pen Tool",
+        en("Pen Tool"),
         "pen",
-        "Pen Tool · draw an editable path mask on the selected clip in Program",
+        en("Pen Tool · draw an editable path mask on the selected clip in Program"),
         "",
     ),
     (
-        "Text",
-        "Text Tool",
+        ident("Text"),
+        en("Text Tool"),
         "text",
-        "Text Tool · add a title at the playhead",
+        en("Text Tool · add a title at the playhead"),
         "",
     ),
     (
         "Z",
-        "Zoom Tool",
+        en("Zoom Tool"),
         "zoom-in",
-        "Zoom Tool · click a timeline clip or empty lane to zoom in at that point",
+        en("Zoom Tool · click a timeline clip or empty lane to zoom in at that point"),
         "",
     ),
 ];
@@ -129,9 +136,9 @@ impl Studio {
         painter.rect_filled(rect, 3.0, theme::PANEL);
         let response = ui
             .interact(rect, ui.id().with("audio-meters"), Sense::click())
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Left and right levels of the mix. Click to open the Audio Track Mixer.",
-            );
+            ));
         super::widgets::describe(&response, egui::WidgetType::Button, "Audio meters");
         let clipped = self.ui.master_clipped_channels();
         let height = rect.height() - 44.0;
@@ -188,7 +195,13 @@ impl Studio {
     }
 
     fn meter_clip_lights(&self, ui: &Ui, rect: Rect, mut clipped: [bool; 2]) {
-        for (channel, (label, x)) in [("Left", 6.0), ("Right", 15.0)].into_iter().enumerate() {
+        for (channel, (hint, x)) in [
+            (en("Left clipping indicator · Click to reset"), 6.0),
+            (en("Right clipping indicator · Click to reset"), 15.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let lamp = Rect::from_min_size(rect.min + vec2(x, 10.0), vec2(7.0, 6.0));
             #[cfg(test)]
             {
@@ -200,7 +213,7 @@ impl Studio {
                     ui.id().with(("meter-clip", channel)),
                     Sense::click(),
                 )
-                .on_hover_text(format!("{label} clipping indicator · Click to reset"));
+                .on_hover_text(tr(hint));
             super::widgets::describe(
                 &response,
                 egui::WidgetType::Button,

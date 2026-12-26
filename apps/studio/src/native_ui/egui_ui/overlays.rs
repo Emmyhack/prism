@@ -5,6 +5,7 @@
 
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -112,7 +113,7 @@ impl Studio {
         painter.text(
             pos2(inner.left(), inner.top() + 12.5),
             Align2::LEFT_CENTER,
-            "PRISM / COMMANDS",
+            tr("PRISM / COMMANDS"),
             theme::bold(11.0),
             Color32::from_rgb(0xc4, 0xb2, 0xe0),
         );
@@ -174,7 +175,7 @@ impl Studio {
         ui.painter().text(
             pos2(inner.left(), inner.bottom() - 9.0),
             Align2::LEFT_CENTER,
-            "↑ ↓  Choose an action     Return  Run     Esc  Close",
+            tr("↑ ↓  Choose an action     Return  Run     Esc  Close"),
             theme::font(10.0),
             Color32::from_rgb(0x86, 0x77, 0x8f),
         );
@@ -282,7 +283,7 @@ impl Studio {
         painter.text(
             inner.min,
             Align2::LEFT_TOP,
-            title,
+            crate::i18n::tr(title),
             theme::bold(13.0),
             theme::TEXT_STRONG,
         );
@@ -320,15 +321,15 @@ impl Studio {
         };
         let mut apply = false;
         for (row, label, placeholder, by_duration) in [
-            (0, "Speed", "100%", false),
-            (1, "Duration", "Seconds, or 3/2", true),
+            (0, en("Speed"), "100%", false),
+            (1, en("Duration"), en("Seconds, or 3/2"), true),
         ] {
             #[allow(clippy::cast_precision_loss)]
             let top = inner.top() + 26.0 + row as f32 * 38.0;
             ui.painter().text(
                 pos2(inner.left(), top + 14.0),
                 Align2::LEFT_CENTER,
-                label,
+                tr(label),
                 theme::font(12.0),
                 theme::TEXT,
             );
@@ -369,7 +370,7 @@ impl Studio {
         )));
         let mut ripple = self.ui.get_speed_dialog_ripple();
         if check
-            .checkbox(&mut ripple, "Ripple edit, shifting trailing clips")
+            .checkbox(&mut ripple, tr("Ripple edit, shifting trailing clips"))
             .changed()
         {
             self.ui.set_speed_dialog_ripple(ripple);
@@ -397,9 +398,9 @@ impl Studio {
     fn sequence_dialog(&self, ui: &mut Ui) {
         let deleting = self.ui.get_sequence_dialog().as_str() == "delete";
         let title = if deleting {
-            "Delete Sequence"
+            en("Delete Sequence")
         } else {
-            "Rename Sequence"
+            en("Rename Sequence")
         };
         let close = |studio: &Self| studio.ui.set_sequence_dialog("".into());
         let Some(inner) = Self::dialog_box(ui, 380.0, if deleting { 170.0 } else { 150.0 }, title)
@@ -412,10 +413,12 @@ impl Studio {
             return;
         }
         if deleting {
-            let text = format!(
+            let text = tr_args(
                 "Delete \u{201c}{}\u{201d}? {}",
-                self.ui.get_sequence_dialog_name(),
-                self.ui.get_sequence_dialog_detail()
+                &[
+                    &self.ui.get_sequence_dialog_name(),
+                    &tr(&self.ui.get_sequence_dialog_detail()),
+                ],
             );
             let galley = ui
                 .painter()
@@ -521,7 +524,7 @@ impl Studio {
         ui.painter().text(
             pos2(inner.left(), inner.top() + 32.0),
             Align2::LEFT_CENTER,
-            "From the copied clip onto the selected clips:",
+            tr("From the copied clip onto the selected clips:"),
             theme::font(12.0),
             theme::TEXT,
         );
@@ -531,27 +534,27 @@ impl Studio {
         )));
         let rows: [Toggle; 5] = [
             (
-                "Motion (position, scale, rotation, opacity)",
+                en("Motion (position, scale, rotation, opacity)"),
                 |s| s.get_paste_attributes_motion(),
                 |s, v| s.set_paste_attributes_motion(v),
             ),
             (
-                "Keyframes (replace the clip's own)",
+                en("Keyframes (replace the clip's own)"),
                 |s| s.get_paste_attributes_keyframes(),
                 |s, v| s.set_paste_attributes_keyframes(v),
             ),
             (
-                "Speed",
+                en("Speed"),
                 |s| s.get_paste_attributes_speed(),
                 |s, v| s.set_paste_attributes_speed(v),
             ),
             (
-                "Audio fades",
+                en("Audio fades"),
                 |s| s.get_paste_attributes_fades(),
                 |s, v| s.set_paste_attributes_fades(v),
             ),
             (
-                "Video effects (replace the clip’s stack)",
+                en("Video effects (replace the clip’s stack)"),
                 |s| s.get_paste_attributes_effects(),
                 |s, v| s.set_paste_attributes_effects(v),
             ),
@@ -559,7 +562,7 @@ impl Studio {
         let mut any = false;
         for (label, get, set) in rows {
             let mut value = get(&self.ui);
-            if boxes.checkbox(&mut value, label).changed() {
+            if boxes.checkbox(&mut value, tr(label)).changed() {
                 set(&self.ui, value);
             }
             any |= value;

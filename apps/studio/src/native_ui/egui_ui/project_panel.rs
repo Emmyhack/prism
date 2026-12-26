@@ -5,7 +5,7 @@
 use super::panels::{Tab, panel_group};
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
-use crate::i18n::{en, key, tr, tr_args, tr_with};
+use crate::i18n::{en, ident, tr, tr_args, tr_with};
 use crate::native_ui::toolkit::Model;
 use crate::view_preferences::{MediaColumns, ProjectMediaView, ThumbnailSize};
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
@@ -198,51 +198,55 @@ impl Studio {
 
 /// (id, label, hint) of the browser tabs after the Project tab.
 const BROWSER_TABS: [(&str, &str, &str); 12] = [
-    (key("Markers"), en("Markers"), en("Sequence markers")),
+    (ident("Markers"), en("Markers"), en("Sequence markers")),
     (
-        key("Captions"),
+        ident("Captions"),
         en("Captions"),
         en("Timed text; import and export SRT"),
     ),
     (
-        key("Text"),
+        ident("Text"),
         en("Text"),
         en("Every title and caption: find, edit and replace"),
     ),
     (
-        key("Effects"),
+        ident("Effects"),
         en("Effects"),
         en("Video effects to apply to clips"),
     ),
     (
-        key("Metadata"),
+        ident("Metadata"),
         en("Metadata"),
         en("File, video and audio details of the selected media"),
     ),
-    (key("Info"), en("Info"), en("Project details")),
-    (key("History"), en("History"), en("Every edit, reversible")),
+    (ident("Info"), en("Info"), en("Project details")),
     (
-        key("Events"),
+        ident("History"),
+        en("History"),
+        en("Every edit, reversible"),
+    ),
+    (
+        ident("Events"),
         en("Events"),
         en("Warnings, errors and information events"),
     ),
     (
-        key("Sequence Index"),
+        ident("Sequence Index"),
         en("Sequence Index"),
         en("Navigate clips in the active timeline sequence"),
     ),
     (
-        key("Prism Stock"),
+        ident("Prism Stock"),
         en("Prism Stock"),
         en("Find free media on Wikimedia Commons with item-level licenses"),
     ),
     (
-        key("Libraries"),
+        ident("Libraries"),
         en("Libraries"),
         en("Browse local, NAS, or synced shared asset folders"),
     ),
     (
-        key("Jobs"),
+        ident("Jobs"),
         en("Progress"),
         en("Autosave, media preparation, cache and exports"),
     ),
@@ -256,7 +260,7 @@ impl Studio {
             tr("Untitled").into_owned()
         };
         let mut tabs = vec![Tab {
-            id: key("Media"),
+            id: ident("Media"),
             label: tr_with("Project: {}", &project),
             hint: en("Media in this project"),
         }];
@@ -268,14 +272,14 @@ impl Studio {
         let current = self.ui.get_browser_tab().to_string();
         if current == "Media Browser" {
             tabs.push(Tab {
-                id: key("Media Browser"),
+                id: ident("Media Browser"),
                 label: tr("Media Browser").into_owned(),
                 hint: en("Browse folders and import media"),
             });
         }
         if current == "Graphics" {
             tabs.push(Tab {
-                id: key("Graphics"),
+                id: ident("Graphics"),
                 label: tr("Graphics").into_owned(),
                 hint: en("Sequence title overlays"),
             });

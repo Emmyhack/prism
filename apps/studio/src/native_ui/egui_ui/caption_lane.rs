@@ -10,6 +10,7 @@
 
 use super::timeline::View;
 use super::{Studio, theme};
+use crate::i18n::tr;
 use crate::native_ui::toolkit::Model as _;
 use egui::{Align2, CursorIcon, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -77,7 +78,10 @@ impl Studio {
         }
         let mut y = top;
         for (track, captions) in rows {
-            let name = names.get(track).map_or("Captions", String::as_str);
+            let name = names.get(track).map_or_else(
+                || tr("Captions"),
+                |name| std::borrow::Cow::Borrowed(name.as_str()),
+            );
             let header = Rect::from_min_size(
                 pos2(header_left, y),
                 vec2(super::timeline::HEADER_W, CAPTION_LANE_H - 1.0),
@@ -88,7 +92,7 @@ impl Studio {
             );
             #[cfg(test)]
             self.probe.borrow_mut().caption_lanes.push(lane);
-            lane_header(ui, header, name, captions.is_none());
+            lane_header(ui, header, &name, captions.is_none());
             match captions {
                 None => self.caption_lane(ui, lane, view),
                 Some(captions) => self.other_caption_lane(ui, lane, view, track, &captions),
@@ -303,9 +307,9 @@ impl Studio {
     /// A lane caption's right-click menu; acting on it selects it first.
     fn caption_lane_menu(&self, ui: &mut Ui, index: i32, last: usize) {
         let has_next = usize::try_from(index).is_ok_and(|index| index < last);
-        let split = ui.button("Split at Playhead");
-        let merge = ui.add_enabled(has_next, egui::Button::new("Merge with Next"));
-        let delete = ui.button("Delete");
+        let split = ui.button(tr("Split at Playhead"));
+        let merge = ui.add_enabled(has_next, egui::Button::new(tr("Merge with Next")));
+        let delete = ui.button(tr("Delete"));
         #[cfg(test)]
         {
             self.probe.borrow_mut().caption_lane_menu = vec![split.rect, merge.rect, delete.rect];

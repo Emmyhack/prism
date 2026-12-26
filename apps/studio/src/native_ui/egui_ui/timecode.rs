@@ -3,6 +3,7 @@
 //! monitor's timecode with its In, Out and range.
 
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// Label and value rows under a readout.
@@ -13,7 +14,7 @@ fn rows(ui: &mut Ui, values: &[(&str, String)]) {
         painter.text(
             rect.left_center(),
             Align2::LEFT_CENTER,
-            *label,
+            tr(label),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -54,7 +55,7 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 readout(
                     ui,
-                    &format!("Program · {}", self.ui.get_sequence_name()),
+                    &tr_with("Program · {}", &self.ui.get_sequence_name()),
                     &self.ui.get_timecode(),
                     40.0,
                     theme::ACCENT_TEXT,
@@ -62,10 +63,10 @@ impl Studio {
                 rows(
                     ui,
                     &[
-                        ("Duration", self.ui.get_duration_label().to_string()),
-                        ("In", self.ui.get_sequence_in_label().to_string()),
-                        ("Out", self.ui.get_sequence_out_label().to_string()),
-                        ("Marked", self.ui.get_sequence_range_label().to_string()),
+                        (en("Duration"), self.ui.get_duration_label().to_string()),
+                        (en("In"), self.ui.get_sequence_in_label().to_string()),
+                        (en("Out"), self.ui.get_sequence_out_label().to_string()),
+                        (en("Marked"), self.ui.get_sequence_range_label().to_string()),
                     ],
                 );
                 let (line, _) =
@@ -77,9 +78,9 @@ impl Studio {
                 );
                 let media = self.ui.get_selected_media();
                 let heading = if media.is_empty() {
-                    "Source".to_owned()
+                    tr("Source").into_owned()
                 } else {
-                    format!("Source · {media}")
+                    tr_with("Source · {}", &media)
                 };
                 readout(
                     ui,
@@ -91,10 +92,13 @@ impl Studio {
                 rows(
                     ui,
                     &[
-                        ("Duration", self.ui.get_source_duration_label().to_string()),
-                        ("In", self.ui.get_source_in_label().to_string()),
-                        ("Out", self.ui.get_source_out_label().to_string()),
-                        ("Marked", self.ui.get_source_range_label().to_string()),
+                        (
+                            en("Duration"),
+                            self.ui.get_source_duration_label().to_string(),
+                        ),
+                        (en("In"), self.ui.get_source_in_label().to_string()),
+                        (en("Out"), self.ui.get_source_out_label().to_string()),
+                        (en("Marked"), self.ui.get_source_range_label().to_string()),
                     ],
                 );
             });

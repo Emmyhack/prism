@@ -5,6 +5,7 @@
 
 use super::program_path_mask::selected_points;
 use super::{Studio, theme};
+use crate::i18n::{tr, tr_with};
 use crate::native_ui::program_path_mask::PathOverlay;
 use egui::{Rect, Ui, UiBuilder, vec2};
 use prism_project::MAX_POINT_FEATHER;
@@ -26,9 +27,9 @@ impl Studio {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(if selected.len() == 1 {
-                        "Point feather".to_owned()
+                        tr("Point feather").into_owned()
                     } else {
-                        format!("Feather of {} points", selected.len())
+                        tr_with("Feather of {} points", &selected.len().to_string())
                     })
                     .color(theme::TEXT)
                     .font(theme::font(11.0)),
@@ -42,9 +43,9 @@ impl Studio {
                             .speed(0.002)
                             .max_decimals(3),
                     )
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Softens the edge near the selected points, on top of the mask's Feather",
-                    );
+                    ));
                 self.probe.borrow_mut().program_point_feather = Some(field.rect);
                 if field.dragged() {
                     ui.data_mut(|data| data.insert_temp(id, value));

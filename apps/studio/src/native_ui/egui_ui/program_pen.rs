@@ -6,6 +6,7 @@
 use super::program_mask::{in_picture, on_screen};
 use super::program_path_mask::select_points;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args, tr_with};
 use crate::native_ui::path_shapes::ranges;
 use crate::native_ui::program_path_mask::segment_point;
 use crate::native_ui::program_pen::{PenTarget, corner_at, pulled_point};
@@ -90,15 +91,15 @@ impl Studio {
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let label = if target.path.is_some() {
-                    "Redraw Mask"
+                    en("Redraw Mask")
                 } else {
-                    "Draw Mask"
+                    en("Draw Mask")
                 };
                 let button = ui
-                    .add_enabled(target.refusal().is_none(), egui::Button::new(label))
-                    .on_hover_text(
+                    .add_enabled(target.refusal().is_none(), egui::Button::new(tr(label)))
+                    .on_hover_text(tr(
                         "Draw a path mask point by point: click for a corner, drag for a curve",
-                    )
+                    ))
                     .on_disabled_hover_text(target.refusal().unwrap_or_default());
                 self.probe.borrow_mut().program_pen = Some(button.rect);
                 let mut start = button.clicked().then_some(false);
@@ -106,12 +107,12 @@ impl Studio {
                     let add = ui
                         .add_enabled(
                             target.add_refusal().is_none(),
-                            egui::Button::new("Add Shape"),
+                            egui::Button::new(tr("Add Shape")),
                         )
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Draw a further shape for this mask; select its points to choose \
                              how it combines",
-                        )
+                        ))
                         .on_disabled_hover_text(target.add_refusal().unwrap_or_default());
                     self.probe.borrow_mut().program_pen_add_shape = Some(add.rect);
                     if add.clicked() {
@@ -296,11 +297,10 @@ impl Studio {
         if let Some(first) = first.filter(|_| latest.is_some_and(closes)) {
             painter.circle_stroke(first, 7.0, Stroke::new(1.5, theme::ACCENT_HOVER));
         }
-        let hint = format!(
+        let hint = tr_args(
             "Click for a corner · drag for a curve · click the first point or press Enter \
-             to finish · Backspace removes the last point · Esc cancels ({} of {room} \
-             points)",
-            points.len()
+             to finish · Backspace removes the last point · Esc cancels ({} of {} points)",
+            &[&points.len().to_string(), &room.to_string()],
         );
         let help = painter.layout(
             hint,
@@ -352,7 +352,11 @@ impl Studio {
             }
             Key::Enter if pen.points.len() < MIN_MASK_POINTS => {
                 self.ui.set_feedback(
-                    format!("Place at least {MIN_MASK_POINTS} points to finish the mask").into(),
+                    tr_with(
+                        "Place at least {} points to finish the mask",
+                        &MIN_MASK_POINTS.to_string(),
+                    )
+                    .into(),
                 );
             }
             Key::Enter => {

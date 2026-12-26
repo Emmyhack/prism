@@ -3964,7 +3964,7 @@ Panel text moves to the catalogue file by file. Settled while doing it:
 - **Tables and `match` arms.** Labels kept in tables are wrapped in
   `en("…")`, which does nothing at run time and tells the test the text
   is translated where it is drawn. Ids that only happen to look like words
-  (a tab's key) are wrapped in `key("…")`. A literal in a `match` pattern
+  (a tab's key) are wrapped in `ident("…")`. A literal in a `match` pattern
   or a comparison is treated as an id.
 - **Text with values.** `tr_with` fills one `{}`; `tr_args` fills several
   in order, and a translation may number them (`{1} … {0}`) to reorder
@@ -3977,6 +3977,10 @@ Panel text moves to the catalogue file by file. Settled while doing it:
 - **Searching.** The effects browser matches the English and the
   translated names, so either language finds an effect.
 - **Long text wraps.** An empty panel's hint wraps to the panel's width.
+- **Status messages.** The status line shows each message in the
+  interface language, so a message written in English anywhere in Studio
+  is translated where it is read. Messages that carry a value are
+  translated where they are written.
 
 ## Accessibility (#510, part 2)
 

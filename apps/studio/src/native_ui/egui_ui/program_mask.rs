@@ -2,6 +2,7 @@
 //! to move it and size it (`crate::native_ui::program_mask`).
 
 use super::{Studio, theme};
+use crate::i18n::tr;
 use crate::native_ui::program_mask::{MaskOverlay, MaskShape, PictureMap, outline};
 use egui::{Align2, CursorIcon, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -132,7 +133,7 @@ impl Studio {
             painter.text(
                 picture.left_top() + vec2(8.0, 8.0),
                 Align2::LEFT_TOP,
-                "Mask is keyframed: a drag sets a keyframe at the playhead",
+                tr("Mask is keyframed: a drag sets a keyframe at the playhead"),
                 theme::font(10.0),
                 theme::TEXT,
             );

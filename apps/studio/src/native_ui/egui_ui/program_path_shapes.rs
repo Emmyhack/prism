@@ -5,6 +5,7 @@
 
 use super::program_path_mask::selected_points;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args};
 use crate::native_ui::path_shapes::{remove_shape, set_mode, shape_index};
 use crate::native_ui::program_path_mask::PathOverlay;
 use egui::{Rect, Ui, UiBuilder, vec2};
@@ -33,18 +34,21 @@ impl Studio {
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.label(
-                    egui::RichText::new(format!("Shape {} of {}", which + 1, overlay.shapes.len()))
-                        .color(theme::TEXT)
-                        .font(theme::font(11.0)),
+                    egui::RichText::new(tr_args(
+                        "Shape {} of {}",
+                        &[&(which + 1).to_string(), &overlay.shapes.len().to_string()],
+                    ))
+                    .color(theme::TEXT)
+                    .font(theme::font(11.0)),
                 );
                 for mode in ShapeMode::ALL {
                     let button = ui
                         .add_enabled(
                             which > 0,
-                            egui::Button::selectable(current == mode, mode_label(mode)),
+                            egui::Button::selectable(current == mode, tr(mode_label(mode))),
                         )
-                        .on_hover_text(mode_help(mode))
-                        .on_disabled_hover_text("The first shape always adds");
+                        .on_hover_text(tr(mode_help(mode)))
+                        .on_disabled_hover_text(tr("The first shape always adds"));
                     self.probe
                         .borrow_mut()
                         .program_shape_modes
@@ -57,11 +61,11 @@ impl Studio {
                     }
                 }
                 let remove = ui
-                    .add_enabled(!overlay.keyframed, egui::Button::new("Remove Shape"))
-                    .on_hover_text("Remove this shape and its points")
-                    .on_disabled_hover_text(
+                    .add_enabled(!overlay.keyframed, egui::Button::new(tr("Remove Shape")))
+                    .on_hover_text(tr("Remove this shape and its points"))
+                    .on_disabled_hover_text(tr(
                         "The path's points are keyframed, so shapes cannot be removed",
-                    );
+                    ));
                 self.probe.borrow_mut().program_shape_remove = Some(remove.rect);
                 if remove.clicked()
                     && let Some((points, shapes)) =
@@ -77,17 +81,17 @@ impl Studio {
 /// The button for `mode`.
 fn mode_label(mode: ShapeMode) -> &'static str {
     match mode {
-        ShapeMode::Add => "Add",
-        ShapeMode::Subtract => "Subtract",
-        ShapeMode::Intersect => "Intersect",
+        ShapeMode::Add => en("Add"),
+        ShapeMode::Subtract => en("Subtract"),
+        ShapeMode::Intersect => en("Intersect"),
     }
 }
 
 /// What a shape combining by `mode` does.
 fn mode_help(mode: ShapeMode) -> &'static str {
     match mode {
-        ShapeMode::Add => "Show the picture inside this shape too",
-        ShapeMode::Subtract => "Cut this shape out of the shapes before it",
-        ShapeMode::Intersect => "Keep only where this shape overlaps the shapes before it",
+        ShapeMode::Add => en("Show the picture inside this shape too"),
+        ShapeMode::Subtract => en("Cut this shape out of the shapes before it"),
+        ShapeMode::Intersect => en("Keep only where this shape overlaps the shapes before it"),
     }
 }

@@ -2,6 +2,7 @@
 //! side, or a split wipe over the picture with a draggable divider.
 
 use super::{Studio, theme, widgets::Action};
+use crate::i18n::{en, tr};
 use egui::{Align2, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 impl Studio {
@@ -78,15 +79,21 @@ impl Studio {
             (
                 pos2(picture.left() + 8.0, picture.top() + 8.0),
                 Align2::LEFT_TOP,
-                "Reference",
+                en("Reference"),
             ),
             (
                 pos2(picture.right() - 8.0, picture.top() + 8.0),
                 Align2::RIGHT_TOP,
-                "Program",
+                en("Program"),
             ),
         ] {
-            painter.text(anchor, align, name, theme::font(10.0), theme::TEXT_STRONG);
+            painter.text(
+                anchor,
+                align,
+                tr(name),
+                theme::font(10.0),
+                theme::TEXT_STRONG,
+            );
         }
     }
 
@@ -161,11 +168,11 @@ pub(super) fn comparison_panes(ui: &Ui, well: Rect, live_name: &str) -> (Rect, R
         [pos2(center, well.top()), pos2(center, well.bottom())],
         Stroke::new(1.0, theme::border()),
     );
-    for (pane, name) in [(left, "Reference"), (right, live_name)] {
+    for (pane, name) in [(left, en("Reference")), (right, live_name)] {
         ui.painter().text(
             pos2(pane.left() + 8.0, well.top() + 12.0),
             Align2::LEFT_CENTER,
-            name,
+            crate::i18n::tr(name),
             theme::font(11.0),
             theme::text_dim(),
         );
