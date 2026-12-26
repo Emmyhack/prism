@@ -629,8 +629,8 @@ impl Studio {
 /// The name Studio shows for a frame sampling setting (#565).
 fn sampling_label(sampling: prism_project::FrameSampling) -> &'static str {
     match sampling {
-        prism_project::FrameSampling::Nearest => "Nearest Frame",
-        prism_project::FrameSampling::Blend => "Frame Blend",
-        prism_project::FrameSampling::OpticalFlow => "Optical Flow",
+        prism_project::FrameSampling::Nearest => en("Nearest Frame"),
+        prism_project::FrameSampling::Blend => en("Frame Blend"),
+        prism_project::FrameSampling::OpticalFlow => en("Optical Flow"),
     }
 }
