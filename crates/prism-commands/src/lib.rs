@@ -339,6 +339,19 @@ pub enum Command {
         /// New blend mode.
         mode: prism_project::ClipBlendMode,
     },
+    /// Sets how a retimed video clip makes the frames between its source
+    /// frames: nearest, blended or by optical flow (`docs/QUESTIONS.md`,
+    /// "Smooth slow motion (#565)").
+    SetClipFrameSampling {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Owning video track.
+        track_id: TrackId,
+        /// Clip to update.
+        clip_id: ClipId,
+        /// New setting.
+        sampling: prism_project::FrameSampling,
+    },
     /// Sets or clears what an audio clip holds (Dialogue, Music, SFX or
     /// Ambience; see `docs/QUESTIONS.md`, "Sound panel").
     SetClipAudioType {
@@ -1119,6 +1132,12 @@ impl CommandEngine {
                 clip_id,
                 mode,
             } => set_clip_blend_mode(project, sequence_id, track_id, clip_id, mode),
+            Command::SetClipFrameSampling {
+                sequence_id,
+                track_id,
+                clip_id,
+                sampling,
+            } => set_clip_frame_sampling(project, sequence_id, track_id, clip_id, sampling),
             Command::SetClipAudioType {
                 sequence_id,
                 track_id,
@@ -1607,10 +1626,10 @@ use operations::{
     ClipLocation, add_marker, add_title, add_transition, create_sequence, create_track,
     delete_clip_keyframe, delete_marker, delete_title, delete_transition, import_media,
     insert_clip, relink_media, reorder_track, roll_edit, set_clip_audio_type, set_clip_blend_mode,
-    set_clip_hold, set_clip_keyframe, set_clip_source, set_clip_transform, set_media_proxy,
-    set_sequence_canvas, set_sequence_frame_rate, set_track_locked, set_track_muted,
-    set_track_sync_lock, set_track_visible, set_transition_style, slide_edit, slip_clip,
-    update_title,
+    set_clip_frame_sampling, set_clip_hold, set_clip_keyframe, set_clip_source, set_clip_transform,
+    set_media_proxy, set_sequence_canvas, set_sequence_frame_rate, set_track_locked,
+    set_track_muted, set_track_sync_lock, set_track_visible, set_transition_style, slide_edit,
+    slip_clip, update_title,
 };
 
 #[cfg(test)]

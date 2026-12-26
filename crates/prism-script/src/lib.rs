@@ -448,6 +448,7 @@ mod caption_style_dtos;
 mod clipboard_dtos;
 mod edit_dtos;
 mod effect_dtos;
+mod frame_sampling_dtos;
 mod hold_dtos;
 mod keyframe_dtos;
 mod marker_dtos;
@@ -485,6 +486,7 @@ pub use clipboard_dtos::{
 };
 pub use edit_dtos::{EditPlacementDto, RangeDto, SplitLinkIdDto};
 pub use effect_dtos::{ClipEffectsDto, LutDto, MaskPointDto, VideoEffectDto, VideoEffectKindDto};
+pub use frame_sampling_dtos::{ClipFrameSamplingDto, FrameSamplingDto};
 pub use hold_dtos::ClipHoldDto;
 pub use marker_dtos::{AddClipMarkerDto, DeleteClipMarkerDto, RenameClipMarkerDto};
 pub use multicam_dtos::{

@@ -16,7 +16,7 @@ export interface RecipeRequest {
 
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
-  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | CreateMulticamSourceOperation | RemoveMulticamSourceOperation | SetMulticamSoundOperation | SetClipAngleOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
+  | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | CreateMulticamSourceOperation | RemoveMulticamSourceOperation | SetMulticamSoundOperation | SetClipAngleOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipFrameSamplingOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
@@ -88,7 +88,7 @@ export interface RangeOperation { readonly type: "liftRange" | "extractRange"; r
 export const CLIPBOARD_VERSION = 1;
 export interface ClipboardKeyframe { readonly property: string; readonly time: RationalTime; readonly value: number; readonly interpolation: string; }
 /** One copied clip; positions are relative to the copied selection. */
-export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; readonly hold?: RationalTime; readonly blendMode?: BlendMode; readonly audioType?: AudioType; readonly effects?: readonly VideoEffect[]; }
+export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; readonly hold?: RationalTime; readonly blendMode?: BlendMode; readonly frameSampling?: FrameSampling; readonly audioType?: AudioType; readonly effects?: readonly VideoEffect[]; }
 export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
 /** A versioned clipboard payload produced by a host copy. */
 export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[]; }
@@ -212,6 +212,8 @@ export function setClipAudioType(sequenceId: string, trackId: string, clipId: st
 }
 /** How a video clip combines with the tracks beneath it. */
 export type BlendMode = "normal" | "multiply" | "screen" | "add" | "overlay";
+/** How a retimed video clip makes the frames between its source frames. */
+export type FrameSampling = "nearest" | "blend" | "opticalFlow";
 /** Sets a video clip's blend mode. */
 /** A video transition kind. */
 export type VideoTransitionKind = "dissolve" | "dipToBlack" | "dipToWhite" | "wipe" | "push" | "slide";
@@ -220,6 +222,7 @@ export type TransitionDirection = "left" | "right" | "up" | "down";
 /** `direction` applies to wipe, push and slide; `softness` (0-50 percent) to wipe only. */
 export interface SetTransitionStyleOperation { readonly type: "setTransitionStyle"; readonly sequenceId: string; readonly transitionId: string; readonly kind: VideoTransitionKind; readonly direction?: TransitionDirection; readonly softness?: number; }
 export interface SetClipBlendModeOperation { readonly type: "setClipBlendMode"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mode: BlendMode; }
+export interface SetClipFrameSamplingOperation { readonly type: "setClipFrameSampling"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly sampling: FrameSampling; }
 export interface TimeRemapPoint { readonly time: RationalTime; readonly source: RationalTime; }
 export interface SetClipTimeRemapOperation { readonly type: "setClipTimeRemap"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly points: readonly TimeRemapPoint[] | null; }
 export interface MulticamAngle { readonly mediaId: string; readonly delay: RationalTime; }
@@ -366,6 +369,9 @@ export function setClipHold(sequenceId: string, trackId: string, clipId: string,
 }
 export function setClipBlendMode(sequenceId: string, trackId: string, clipId: string, mode: BlendMode): SetClipBlendModeOperation {
   return { type: "setClipBlendMode", sequenceId, trackId, clipId, mode };
+}
+export function setClipFrameSampling(sequenceId: string, trackId: string, clipId: string, sampling: FrameSampling): SetClipFrameSamplingOperation {
+  return { type: "setClipFrameSampling", sequenceId, trackId, clipId, sampling };
 }
 /** Changes a video transition to another video kind, keeping its duration. Throws for a direction or softness the kind does not take. */
 export function setTransitionStyle(sequenceId: string, transitionId: string, kind: VideoTransitionKind, options: { readonly direction?: TransitionDirection; readonly softness?: number } = {}): SetTransitionStyleOperation {

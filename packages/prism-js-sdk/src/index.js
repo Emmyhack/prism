@@ -546,6 +546,15 @@ export function setClipBlendMode({ sequenceId, trackId, clipId, mode = "normal" 
   return { type: "setClipBlendMode", sequenceId, trackId, clipId, mode };
 }
 
+/** How a retimed video clip can make the frames between its source frames. */
+export const FRAME_SAMPLINGS = Object.freeze(["nearest", "blend", "opticalFlow"]);
+
+/** Sets how a retimed video clip makes the frames between its source frames. */
+export function setClipFrameSampling({ sequenceId, trackId, clipId, sampling = "nearest" }) {
+  if (!FRAME_SAMPLINGS.includes(sampling)) throw new TypeError(`sampling must be one of ${FRAME_SAMPLINGS.join(", ")}`);
+  return { type: "setClipFrameSampling", sequenceId, trackId, clipId, sampling };
+}
+
 export const VIDEO_TRANSITION_KINDS = Object.freeze(["dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide"]);
 export const TRANSITION_DIRECTIONS = Object.freeze(["left", "right", "up", "down"]);
 

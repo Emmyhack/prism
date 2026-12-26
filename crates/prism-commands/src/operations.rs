@@ -610,6 +610,31 @@ pub(super) fn set_clip_blend_mode(
     Ok(Event::ClipBlendModeChanged { id: clip_id, mode })
 }
 
+/// Sets a video clip's frame sampling.
+pub(super) fn set_clip_frame_sampling(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    sampling: prism_project::FrameSampling,
+) -> Result<Event, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    if track.kind != TrackKind::Video {
+        return Err(CommandError::InvalidClipEffects(
+            "frame sampling applies to video clips",
+        ));
+    }
+    if !track.clips.iter().any(|clip| clip.id == clip_id) {
+        return Err(CommandError::ClipNotFound);
+    }
+    project.set_clip_frame_sampling(clip_id, sampling);
+    Ok(Event::ClipFrameSamplingChanged {
+        id: clip_id,
+        sampling,
+    })
+}
+
 /// Sets or clears an audio clip's type.
 pub(super) fn set_clip_audio_type(
     project: &mut Project,

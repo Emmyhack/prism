@@ -138,6 +138,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::media_log::TABLE)?;
     connection.execute_batch(super::stabilisation::TABLE)?;
     connection.execute_batch(super::multicam::TABLES)?;
+    connection.execute_batch(super::frame_sampling::TABLE)?;
     add_audio_effect_columns(connection)?;
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
@@ -627,6 +628,13 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Multicam sources and the angle each multicam clip plays.
         connection.execute_batch(super::multicam::TABLES)?;
         connection.execute_batch("PRAGMA user_version = 61;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 61 {
+        // Frame sampling (#565): every existing clip keeps the nearest frame;
+        // the table starts empty.
+        connection.execute_batch(super::frame_sampling::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 62;")?;
     }
     Ok(())
 }

@@ -238,6 +238,13 @@ pub enum Event {
         /// New blend mode.
         mode: prism_project::ClipBlendMode,
     },
+    /// A video clip's frame sampling changed.
+    ClipFrameSamplingChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// New setting.
+        sampling: prism_project::FrameSampling,
+    },
     /// An audio clip's type changed.
     ClipAudioTypeChanged {
         /// Updated clip.

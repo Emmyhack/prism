@@ -55,6 +55,8 @@ pub struct ClipboardClip {
     pub effects: Vec<prism_project::VideoEffect>,
     /// How the clip combines with the tracks beneath it (video clips only).
     pub blend_mode: prism_project::ClipBlendMode,
+    /// How the clip makes frames when retimed (video clips only).
+    pub frame_sampling: prism_project::FrameSampling,
     /// What the clip holds (audio clips only).
     pub audio_type: Option<prism_project::AudioClipType>,
     /// The multicam source and angle the clip plays, if it is a multicam
@@ -148,6 +150,7 @@ pub fn copy_clips(
             time_remap: project.clip_time_remap(clip.id).map(<[_]>::to_vec),
             effects: project.clip_effects(clip.id).to_vec(),
             blend_mode: project.clip_blend_mode(clip.id),
+            frame_sampling: project.clip_frame_sampling(clip.id),
             audio_type: project.clip_audio_type(clip.id),
             audio_effects: project.clip_audio_effects(clip.id).to_vec(),
             angle: project.clip_angle(clip.id),
@@ -418,6 +421,12 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_blend_mode(id, clip.blend_mode);
+        if clip.frame_sampling != prism_project::FrameSampling::Nearest
+            && clip.track_kind != TrackKind::Video
+        {
+            return Err(CommandError::InvalidClipboard);
+        }
+        project.set_clip_frame_sampling(id, clip.frame_sampling);
         if clip.audio_type.is_some() && clip.track_kind != TrackKind::Audio {
             return Err(CommandError::InvalidClipboard);
         }

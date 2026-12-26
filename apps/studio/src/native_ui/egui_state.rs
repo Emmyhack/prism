@@ -263,6 +263,8 @@ struct Properties {
     speed_dialog_speed: RefCell<SharedString>,
     speed_dialog_duration: RefCell<SharedString>,
     speed_dialog_ripple: RefCell<bool>,
+    speed_dialog_sampling: RefCell<SharedString>,
+    speed_dialog_video: RefCell<bool>,
     speed_dialog_by_duration: RefCell<bool>,
     speed_dialog_detail: RefCell<SharedString>,
     paste_attributes_open: RefCell<bool>,
@@ -626,6 +628,8 @@ impl PrismStudio {
                 speed_dialog_speed: RefCell::new(Default::default()),
                 speed_dialog_duration: RefCell::new(Default::default()),
                 speed_dialog_ripple: RefCell::new(false),
+                speed_dialog_sampling: RefCell::new(Default::default()),
+                speed_dialog_video: RefCell::new(false),
                 speed_dialog_by_duration: RefCell::new(false),
                 speed_dialog_detail: RefCell::new(Default::default()),
                 paste_attributes_open: RefCell::new(false),
@@ -1251,6 +1255,10 @@ impl PrismStudio {
     pub fn set_speed_dialog_duration(&self, value: SharedString) { *self.0.properties.speed_dialog_duration.borrow_mut() = value; }
     pub fn get_speed_dialog_ripple(&self) -> bool { self.0.properties.speed_dialog_ripple.borrow().clone() }
     pub fn set_speed_dialog_ripple(&self, value: bool) { *self.0.properties.speed_dialog_ripple.borrow_mut() = value; }
+    pub fn get_speed_dialog_sampling(&self) -> SharedString { self.0.properties.speed_dialog_sampling.borrow().clone() }
+    pub fn set_speed_dialog_sampling(&self, value: SharedString) { *self.0.properties.speed_dialog_sampling.borrow_mut() = value; }
+    pub fn get_speed_dialog_video(&self) -> bool { self.0.properties.speed_dialog_video.borrow().clone() }
+    pub fn set_speed_dialog_video(&self, value: bool) { *self.0.properties.speed_dialog_video.borrow_mut() = value; }
     pub fn get_speed_dialog_by_duration(&self) -> bool { self.0.properties.speed_dialog_by_duration.borrow().clone() }
     pub fn set_speed_dialog_by_duration(&self, value: bool) { *self.0.properties.speed_dialog_by_duration.borrow_mut() = value; }
     pub fn get_speed_dialog_detail(&self) -> SharedString { self.0.properties.speed_dialog_detail.borrow().clone() }

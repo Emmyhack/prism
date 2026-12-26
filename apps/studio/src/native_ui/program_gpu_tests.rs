@@ -927,6 +927,66 @@ fn streamed_tracks_all_move_during_gpu_playback() -> TestResult {
     Ok(())
 }
 
+/// Two streamed tracks slowed to half speed (#565): V1 blends its frames,
+/// V2 (at half size) draws them along the motion. Playback makes the same
+/// new frames as export, between source frames too.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn smooth_slow_motion_gpu_playback_matches_export() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let source = test_source(&ffmpeg, "320x180", 3)?;
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let half = RationalTime::new(1, 2)?;
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?;
+    let clips: Vec<ClipId> = sequence
+        .tracks
+        .iter_mut()
+        .map(|track| {
+            track.clips[0].speed = half;
+            track.clips[0].id
+        })
+        .collect();
+    project.set_clip_frame_sampling(clips[0], prism_project::FrameSampling::Blend);
+    project.set_clip_frame_sampling(clips[1], prism_project::FrameSampling::OpticalFlow);
+    project.validate()?;
+    let stack = found_stack(&project, sequence_id, RationalTime::new(5, 30)?)
+        .ok_or("the frame plays on the GPU")?;
+    let sampled: Vec<_> = stack
+        .layers
+        .iter()
+        .map(|layer| layer.picture.look.sampling)
+        .collect();
+    assert_eq!(
+        sampled,
+        [
+            prism_export::frame_sampling_mode(prism_project::FrameSampling::Blend),
+            prism_export::frame_sampling_mode(prism_project::FrameSampling::OpticalFlow),
+        ]
+    );
+    // Odd frames fall between source frames.
+    let worst = played_in_order(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        &[0, 5, 31, 47, 63],
+    )?;
+    std::fs::remove_file(&source)?;
+    eprintln!("smooth slow motion GPU playback differs from export by up to {worst:.2}");
+    // With the nearest frame in playback, frames between source frames
+    // differ by up to 4.1; with the clips' sampling, by 2.8.
+    assert!(worst <= 3.3, "differs from export by {worst:.2}");
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
 fn colour_adjustment_gpu_playback_matches_export() -> TestResult {

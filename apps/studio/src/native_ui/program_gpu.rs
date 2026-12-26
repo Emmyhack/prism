@@ -168,6 +168,13 @@ pub(super) struct StreamedPicture {
 }
 
 impl StreamedPicture {
+    /// This picture with its frames between source frames made as
+    /// `sampling` says (#565).
+    fn sampled(mut self, sampling: Option<&'static str>) -> Self {
+        self.look.sampling = sampling;
+        self
+    }
+
     /// This picture decoded one frame at a time when `still`.
     fn decoded_still(mut self, still: bool) -> Self {
         self.still = still;
@@ -202,6 +209,7 @@ impl StreamedPicture {
                     effects,
                     motion: None,
                     pin,
+                    sampling: None,
                 },
                 transform: ClipTransform::default(),
                 still: false,
@@ -216,6 +224,7 @@ impl StreamedPicture {
                 effects,
                 motion: Some(now),
                 pin,
+                sampling: None,
             },
             transform: now,
             still: false,
@@ -327,6 +336,7 @@ pub(super) fn playback_layers(
                     dissolve.outgoing_animated,
                     (dissolve.outgoing_effects, None),
                 )
+                .sampled(dissolve.outgoing_sampling)
                 .decoded_still(still),
                 mode: dissolve.mode,
                 transition: Some((
@@ -336,6 +346,7 @@ pub(super) fn playback_layers(
                         blend.animated,
                         (blend.effects, None),
                     )
+                    .sampled(blend.sampling)
                     .decoded_still(still),
                     blend.weight,
                     blend.kind,
@@ -508,6 +519,7 @@ fn clip_layer(
             super::preview::moves_every_frame(project, clip),
             (effects, pin),
         )
+        .sampled(super::preview::clip_sampling(project, clip, speed, held))
         .decoded_still(still),
         mode: project.clip_blend_mode(clip.id),
         transition: None,

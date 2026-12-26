@@ -8,7 +8,7 @@ use super::{NativeExportRuntime, PrismStudio};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{ClipRef, Command};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{Clip, NORMAL_SPEED, Project};
+use prism_project::{Clip, FrameSampling, NORMAL_SPEED, Project, TrackKind};
 use prism_timeline::RationalTime;
 use std::collections::BTreeSet;
 
@@ -62,6 +62,7 @@ pub(super) fn parse_percent(text: &str) -> Result<RationalTime, String> {
 struct Selected<'a> {
     sequence_id: SequenceId,
     track_id: TrackId,
+    video: bool,
     clip: &'a Clip,
 }
 
@@ -80,6 +81,7 @@ fn selected(project: &Project, index: i32) -> Result<Selected<'_>, String> {
     Ok(Selected {
         sequence_id: sequence.id,
         track_id: track.id,
+        video: track.kind == TrackKind::Video,
         clip,
     })
 }
@@ -284,6 +286,25 @@ pub(super) fn rate_stretch_commands(
     })
 }
 
+/// The command that sets clip `index`'s frame sampling to `sampling`, if
+/// that changes it (#565). Audio clips have none.
+pub(super) fn sampling_command(
+    project: &Project,
+    index: i32,
+    sampling: FrameSampling,
+) -> Result<Option<Command>, String> {
+    let target = selected(project, index)?;
+    if !target.video || project.clip_frame_sampling(target.clip.id) == sampling {
+        return Ok(None);
+    }
+    Ok(Some(Command::SetClipFrameSampling {
+        sequence_id: target.sequence_id,
+        track_id: target.track_id,
+        clip_id: target.clip.id,
+        sampling,
+    }))
+}
+
 /// The inspector's Speed line: "200% · 2 s on the timeline".
 pub(super) fn speed_summary(clip: &Clip) -> String {
     let length = clip.timeline_duration().map_or_else(
@@ -307,11 +328,12 @@ impl NativeExportRuntime {
     /// Clip › Speed/Duration: fills the dialog from the selected clip.
     pub(super) fn open_speed_dialog(&self, ui: &PrismStudio) -> Result<(), String> {
         let project = self.project.borrow();
-        let clip = project
-            .as_ref()
-            .and_then(|project| clip_at(project, ui.get_selected_clip_index()))
-            .ok_or("Select a clip first")?;
+        let project = project.as_ref().ok_or("Select a clip first")?;
+        let target = selected(project, ui.get_selected_clip_index())?;
+        let clip = target.clip;
         let length = clip.timeline_duration().map_err(|e| e.to_string())?;
+        ui.set_speed_dialog_video(target.video);
+        ui.set_speed_dialog_sampling(project.clip_frame_sampling(clip.id).name().into());
         ui.set_speed_dialog_speed(percent_text(clip.speed).into());
         ui.set_speed_dialog_duration(super::timing_text(length));
         ui.set_speed_dialog_by_duration(false);
@@ -347,7 +369,12 @@ impl NativeExportRuntime {
             } else {
                 parse_percent(ui.get_speed_dialog_speed().as_str())?
             };
-            speed_commands(project, index, speed, ui.get_speed_dialog_ripple())?
+            let sampling = FrameSampling::from_name(ui.get_speed_dialog_sampling().as_str())
+                .unwrap_or_default();
+            // One edit: the speed and how its frames are made.
+            let mut commands = speed_commands(project, index, speed, ui.get_speed_dialog_ripple())?;
+            commands.extend(sampling_command(project, index, sampling)?);
+            commands
         };
         if !commands.is_empty() {
             self.commit_commands(ui, commands, "Change clip speed")?;
