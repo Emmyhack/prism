@@ -5,6 +5,7 @@
 use super::panels::{Tab, panel_group};
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, key, tr, tr_args, tr_with};
 use crate::native_ui::toolkit::Model;
 use crate::view_preferences::{MediaColumns, ProjectMediaView, ThumbnailSize};
 use egui::{Align2, Color32, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
@@ -95,9 +96,9 @@ fn thumbnail_size(ui: &mut Ui, header: Rect, selected: &mut ThumbnailSize) -> f3
     use super::media_grid::DEFAULT_CARD_HEIGHT;
 
     let sizes = [
-        (ThumbnailSize::Small, "Small"),
-        (ThumbnailSize::Medium, "Medium"),
-        (ThumbnailSize::Large, "Large"),
+        (ThumbnailSize::Small, en("Small")),
+        (ThumbnailSize::Medium, en("Medium")),
+        (ThumbnailSize::Large, en("Large")),
     ];
     ui.painter().rect_filled(header, 0.0, theme::RAISED);
     ui.scope_builder(
@@ -105,9 +106,9 @@ fn thumbnail_size(ui: &mut Ui, header: Rect, selected: &mut ThumbnailSize) -> f3
             .max_rect(header.shrink2(vec2(6.0, 0.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
-            ui.label("Thumbnails");
+            ui.label(tr("Thumbnails"));
             for (size, label) in sizes {
-                if ui.selectable_label(*selected == size, label).clicked() {
+                if ui.selectable_label(*selected == size, tr(label)).clicked() {
                     *selected = size;
                 }
             }
@@ -120,28 +121,26 @@ fn thumbnail_size(ui: &mut Ui, header: Rect, selected: &mut ThumbnailSize) -> f3
     }
 }
 
+/// (heading, left, width) of the Logging and File column sets.
+const LOGGING_COLUMNS: &[(&str, f32, f32)] = &[
+    (en("Description"), 210.0, 130.0),
+    (en("Scene"), 350.0, 60.0),
+    (en("Take"), 420.0, 45.0),
+    (en("Notes"), 475.0, 145.0),
+];
+const FILE_COLUMNS: &[(&str, f32, f32)] = &[
+    (en("Size"), 210.0, 80.0),
+    (en("Availability"), 300.0, 90.0),
+    (en("Proxy"), 400.0, 80.0),
+    (en("Source location"), 490.0, 270.0),
+];
+
 impl MediaColumns {
     const fn layout(self) -> (f32, &'static [(&'static str, f32, f32)]) {
         match self {
             Self::Compact => (0.0, &[]),
-            Self::Logging => (
-                690.0,
-                &[
-                    ("Description", 210.0, 130.0),
-                    ("Scene", 350.0, 60.0),
-                    ("Take", 420.0, 45.0),
-                    ("Notes", 475.0, 145.0),
-                ],
-            ),
-            Self::File => (
-                840.0,
-                &[
-                    ("Size", 210.0, 80.0),
-                    ("Availability", 300.0, 90.0),
-                    ("Proxy", 400.0, 80.0),
-                    ("Source location", 490.0, 270.0),
-                ],
-            ),
+            Self::Logging => (690.0, LOGGING_COLUMNS),
+            Self::File => (840.0, FILE_COLUMNS),
         }
     }
 }
@@ -174,18 +173,18 @@ impl Studio {
         let before = columns;
         response.context_menu(|ui| {
             let by_label = self.ui.get_media_sort() == 3;
-            if ui.selectable_label(by_label, "Sort by Label").clicked() {
+            if ui.selectable_label(by_label, tr("Sort by Label")).clicked() {
                 self.ui.set_media_sort(if by_label { 0 } else { 3 });
                 self.ui.invoke_filter_changed();
                 ui.close();
             }
             ui.separator();
             for (label, choice) in [
-                ("Compact Columns", MediaColumns::Compact),
-                ("Log Columns", MediaColumns::Logging),
-                ("File Columns", MediaColumns::File),
+                (en("Compact Columns"), MediaColumns::Compact),
+                (en("Log Columns"), MediaColumns::Logging),
+                (en("File Columns"), MediaColumns::File),
             ] {
-                if ui.selectable_label(columns == choice, label).clicked() {
+                if ui.selectable_label(columns == choice, tr(label)).clicked() {
                     columns = choice;
                     ui.close();
                 }
@@ -199,45 +198,53 @@ impl Studio {
 
 /// (id, label, hint) of the browser tabs after the Project tab.
 const BROWSER_TABS: [(&str, &str, &str); 12] = [
-    ("Markers", "Markers", "Sequence markers"),
-    ("Captions", "Captions", "Timed text; import and export SRT"),
+    (key("Markers"), en("Markers"), en("Sequence markers")),
     (
-        "Text",
-        "Text",
-        "Every title and caption: find, edit and replace",
-    ),
-    ("Effects", "Effects", "Video effects to apply to clips"),
-    (
-        "Metadata",
-        "Metadata",
-        "File, video and audio details of the selected media",
-    ),
-    ("Info", "Info", "Project details"),
-    ("History", "History", "Every edit, reversible"),
-    (
-        "Events",
-        "Events",
-        "Warnings, errors and information events",
+        key("Captions"),
+        en("Captions"),
+        en("Timed text; import and export SRT"),
     ),
     (
-        "Sequence Index",
-        "Sequence Index",
-        "Navigate clips in the active timeline sequence",
+        key("Text"),
+        en("Text"),
+        en("Every title and caption: find, edit and replace"),
     ),
     (
-        "Prism Stock",
-        "Prism Stock",
-        "Find free media on Wikimedia Commons with item-level licenses",
+        key("Effects"),
+        en("Effects"),
+        en("Video effects to apply to clips"),
     ),
     (
-        "Libraries",
-        "Libraries",
-        "Browse local, NAS, or synced shared asset folders",
+        key("Metadata"),
+        en("Metadata"),
+        en("File, video and audio details of the selected media"),
+    ),
+    (key("Info"), en("Info"), en("Project details")),
+    (key("History"), en("History"), en("Every edit, reversible")),
+    (
+        key("Events"),
+        en("Events"),
+        en("Warnings, errors and information events"),
     ),
     (
-        "Jobs",
-        "Progress",
-        "Autosave, media preparation, cache and exports",
+        key("Sequence Index"),
+        en("Sequence Index"),
+        en("Navigate clips in the active timeline sequence"),
+    ),
+    (
+        key("Prism Stock"),
+        en("Prism Stock"),
+        en("Find free media on Wikimedia Commons with item-level licenses"),
+    ),
+    (
+        key("Libraries"),
+        en("Libraries"),
+        en("Browse local, NAS, or synced shared asset folders"),
+    ),
+    (
+        key("Jobs"),
+        en("Progress"),
+        en("Autosave, media preparation, cache and exports"),
     ),
 ];
 
@@ -246,31 +253,31 @@ impl Studio {
         let project = if self.ui.get_has_project() {
             self.ui.get_project_name().to_string()
         } else {
-            "Untitled".to_owned()
+            tr("Untitled").into_owned()
         };
         let mut tabs = vec![Tab {
-            id: "Media",
-            label: format!("Project: {project}"),
-            hint: "Media in this project",
+            id: key("Media"),
+            label: tr_with("Project: {}", &project),
+            hint: en("Media in this project"),
         }];
         tabs.extend(BROWSER_TABS.iter().map(|&(id, label, hint)| Tab {
             id,
-            label: label.into(),
+            label: tr(label).into_owned(),
             hint,
         }));
         let current = self.ui.get_browser_tab().to_string();
         if current == "Media Browser" {
             tabs.push(Tab {
-                id: "Media Browser",
-                label: "Media Browser".into(),
-                hint: "Browse folders and import media",
+                id: key("Media Browser"),
+                label: tr("Media Browser").into_owned(),
+                hint: en("Browse folders and import media"),
             });
         }
         if current == "Graphics" {
             tabs.push(Tab {
-                id: "Graphics",
-                label: "Graphics".into(),
-                hint: "Sequence title overlays",
+                id: key("Graphics"),
+                label: tr("Graphics").into_owned(),
+                hint: en("Sequence title overlays"),
             });
         }
         let (clicked, body) = panel_group(
@@ -322,7 +329,10 @@ impl Studio {
         let (header, list, _, footer) = list_frame(
             ui,
             inner,
-            &format!("{} of {count} items", cards.row_count()),
+            &tr_args(
+                "{} of {} items",
+                &[&cards.row_count().to_string(), &count.to_string()],
+            ),
             0.0,
         );
         let view = self.runtime.project_panel.borrow().view;
@@ -375,7 +385,7 @@ impl Studio {
                     ui.painter().text(
                         rect.center(),
                         Align2::CENTER_CENTER,
-                        "No matches",
+                        tr("No matches"),
                         theme::font(12.0),
                         theme::text_dim(),
                     );
@@ -399,10 +409,10 @@ impl Studio {
     fn media_list_header(&self, ui: &Ui, header: Rect) {
         let sort = self.ui.get_media_sort();
         let heading = match sort {
-            1 => "Name  ▲",
-            2 => "Name  ▼",
-            3 => "Name  · by label",
-            _ => "Name",
+            1 => tr("Name  ▲"),
+            2 => tr("Name  ▼"),
+            3 => tr("Name  · by label"),
+            _ => tr("Name"),
         };
         ui.painter().rect_filled(header, 0.0, theme::RAISED);
         ui.painter().text(
@@ -415,13 +425,15 @@ impl Studio {
         ui.painter().text(
             pos2(header.right() - 8.0, header.center().y),
             Align2::RIGHT_CENTER,
-            "Uses",
+            tr("Uses"),
             theme::font(11.0),
             theme::text_dim(),
         );
         let sort_header = ui
             .interact(header, ui.id().with("media-sort"), Sense::click())
-            .on_hover_text("Sort by name. Right-click to sort by label or choose columns.");
+            .on_hover_text(tr(
+                "Sort by name. Right-click to sort by label or choose columns.",
+            ));
         super::widgets::describe(&sort_header, egui::WidgetType::Button, "Sort media");
         self.media_columns_menu(&sort_header);
         if sort_header.clicked() {
@@ -444,7 +456,7 @@ impl Studio {
             bar_ui.add_sized(
                 [width.max(40.0), 26.0],
                 egui::Label::new(
-                    egui::RichText::new(format!("Looks like {name}"))
+                    egui::RichText::new(tr_with("Looks like {}", &name))
                         .font(theme::font(12.0))
                         .color(theme::ACCENT_TEXT),
                 )
@@ -474,7 +486,7 @@ impl Studio {
             self.ui.invoke_filter_changed();
         }
         let filter = self.ui.get_media_filter();
-        let label = ["All", "In sequence", "Unused", "Offline"]
+        let label = [en("All"), en("In sequence"), en("Unused"), en("Offline")]
             [usize::try_from(filter.clamp(0, 3)).unwrap_or(0)];
         if Action::new(label)
             .hint("Show all, used, unused or offline media")
@@ -488,9 +500,9 @@ impl Studio {
         }
         let view = self.runtime.project_panel.borrow().view;
         let (label, next) = match view {
-            ProjectMediaView::List => ("Icon View", ProjectMediaView::Icons),
-            ProjectMediaView::Icons => ("Freeform", ProjectMediaView::Freeform),
-            ProjectMediaView::Freeform => ("List View", ProjectMediaView::List),
+            ProjectMediaView::List => (en("Icon View"), ProjectMediaView::Icons),
+            ProjectMediaView::Icons => (en("Freeform"), ProjectMediaView::Freeform),
+            ProjectMediaView::Freeform => (en("List View"), ProjectMediaView::List),
         };
         if Action::new(label)
             .hint("Switch Project panel view")
@@ -520,7 +532,10 @@ impl Studio {
         self.project_new_item(ui, slot(170.0));
         if Action::new("Find in Timeline")
             .icon_only("search")
-            .hint(format!("Find in Timeline: cycle this source's {uses} uses"))
+            .hint(tr_with(
+                "Find in Timeline: cycle this source's {} uses",
+                &uses.to_string(),
+            ))
             .quiet()
             .enabled(self.ui.get_selected_media_index() >= 0 && uses > 0)
             .show_at(ui, &self.icons, slot(62.0))
@@ -560,12 +575,12 @@ impl Studio {
                     Sense::click(),
                 );
                 super::widgets::describe(&header_click, egui::WidgetType::Button, "Sort media");
-                column_header(ui, header, "Name", "Uses");
+                column_header(ui, header, &tr("Name"), &tr("Uses"));
                 paint_media_columns(
                     ui.painter(),
                     header,
                     columns,
-                    headers.iter().map(|(label, _, _)| *label),
+                    headers.iter().map(|(label, _, _)| tr(label)),
                 );
                 self.media_columns_menu(&header_click);
                 if header_click.clicked() {
@@ -573,7 +588,7 @@ impl Studio {
                     self.ui.invoke_filter_changed();
                 }
                 if cards.row_count() == 0 {
-                    ui.label("No matching media");
+                    ui.label(tr("No matching media"));
                 }
                 for card in cards.iter() {
                     self.media_row(ui, &card, columns);
@@ -637,18 +652,18 @@ impl Studio {
             ],
             MediaColumns::File => [
                 card.file_size.as_str(),
-                if card.offline { "Offline" } else { "Online" },
-                if card.proxy_assigned {
+                &tr(if card.offline { "Offline" } else { "Online" }),
+                &tr(if card.proxy_assigned {
                     "Assigned"
                 } else {
                     "None"
-                },
+                }),
                 card.source_path.as_str(),
             ],
         };
         paint_media_columns(&painter, rect, columns, detail);
         let uses = if card.offline {
-            "Offline".to_owned()
+            tr("Offline").into_owned()
         } else {
             card.uses.to_string()
         };
@@ -711,11 +726,11 @@ impl Studio {
         );
         wrap(
             &mut ui,
-            &format!("Workspace: {}", self.ui.get_workspace_status()),
+            &tr_with("Workspace: {}", &self.ui.get_workspace_status()),
             11.0,
             theme::text_dim(),
         );
-        wrap(&mut ui, "Location", 11.0, theme::TEXT);
+        wrap(&mut ui, &tr("Location"), 11.0, theme::TEXT);
         wrap(
             &mut ui,
             &self.ui.get_project_path(),
@@ -724,15 +739,15 @@ impl Studio {
         );
         if self.ui.get_selected_clip_index() >= 0 {
             ui.add_space(8.0);
-            wrap(&mut ui, "Selected clip", 12.0, theme::TEXT_STRONG);
+            wrap(&mut ui, &tr("Selected clip"), 12.0, theme::TEXT_STRONG);
             for line in [
-                format!("Name: {}", self.ui.get_inspector_name()),
-                format!("Track: {}", self.ui.get_inspector_track()),
-                format!("Timeline start: {}", self.ui.get_clip_start()),
-                format!("Source in: {}", self.ui.get_clip_source_in()),
-                format!("Duration: {}", self.ui.get_clip_duration()),
-                format!("Speed: {}", self.ui.get_clip_speed()),
-                format!("Source: {}", self.ui.get_inspector_path()),
+                tr_with("Name: {}", &self.ui.get_inspector_name()),
+                tr_with("Track: {}", &self.ui.get_inspector_track()),
+                tr_with("Timeline start: {}", &self.ui.get_clip_start()),
+                tr_with("Source in: {}", &self.ui.get_clip_source_in()),
+                tr_with("Duration: {}", &self.ui.get_clip_duration()),
+                tr_with("Speed: {}", &self.ui.get_clip_speed()),
+                tr_with("Source: {}", &self.ui.get_inspector_path()),
             ] {
                 wrap(&mut ui, &line, 11.0, theme::text_dim());
             }
@@ -751,7 +766,7 @@ impl Studio {
         ui.painter().text(
             pos2(footer.left() + 8.0, footer.center().y),
             Align2::LEFT_CENTER,
-            "Up to 50 edits this session",
+            tr("Up to 50 edits this session"),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -917,10 +932,10 @@ impl Studio {
         let (header, list, _, _) = list_frame(
             ui,
             body,
-            &format!("{} clips · {}", clips.len(), sequence.name),
+            &tr_args("{} clips · {}", &[&clips.len().to_string(), &sequence.name]),
             0.0,
         );
-        column_header(ui, header, "Clip", "Track");
+        column_header(ui, header, &tr("Clip"), &tr("Track"));
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_sequence-index")
@@ -932,19 +947,24 @@ impl Studio {
                     let media_name = project
                         .as_ref()
                         .and_then(|p| p.media.get(&clip.media_id))
-                        .map_or("Offline media", |media| {
-                            media
-                                .source_path
-                                .rsplit('/')
-                                .next()
-                                .unwrap_or(&media.source_path)
-                        });
-                    super::widgets::describe_row(&response, selected, media_name);
+                        .map_or_else(
+                            || tr("Offline media"),
+                            |media| {
+                                std::borrow::Cow::Borrowed(
+                                    media
+                                        .source_path
+                                        .rsplit('/')
+                                        .next()
+                                        .unwrap_or(&media.source_path),
+                                )
+                            },
+                        );
+                    super::widgets::describe_row(&response, selected, &media_name);
                     text_elided(
                         ui.painter(),
                         rect.left() + 8.0,
                         rect.center().y,
-                        media_name,
+                        &media_name,
                         theme::font(11.0),
                         theme::TEXT,
                         rect.width() - 65.0,

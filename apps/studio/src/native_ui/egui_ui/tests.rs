@@ -1688,6 +1688,36 @@ fn the_interface_switches_to_french_for_sight_and_screen_readers() -> TestResult
     Ok(())
 }
 
+#[test]
+fn the_project_and_browser_panels_read_in_french() -> TestResult {
+    use crate::i18n::{Language, set_language};
+    let studio = studio()?;
+    studio.ui.set_has_project(true);
+    studio.ui.set_project_name("Court".into());
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_browser_tab("Markers".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    set_language(Language::French);
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "PANELS_FRENCH");
+    let names = screen.accessible_names();
+    set_language(Language::English);
+    for french in ["Projet : Court", "Repères", "Infos", "Métadonnées"] {
+        assert!(
+            names.iter().any(|name| name == french),
+            "{french} in {names:?}"
+        );
+    }
+    for english in ["Project: Court", "Markers", "Metadata"] {
+        assert!(
+            !names.iter().any(|name| name == english),
+            "{english} in {names:?}"
+        );
+    }
+    Ok(())
+}
+
 /// One frame with `events`, run as the window runs it: keys, then drawing.
 fn frame_with_keys(
     screen: &mut Offscreen,

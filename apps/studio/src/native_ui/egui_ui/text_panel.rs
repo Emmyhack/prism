@@ -6,6 +6,7 @@
 use super::project_panel::list_row;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -21,12 +22,12 @@ impl Studio {
         let mut x = switch.left() + 4.0;
         for (index, (label, hint)) in (0..).zip([
             (
-                "Lines",
-                "Every title and caption, to find, replace and edit",
+                en("Lines"),
+                en("Every title and caption, to find, replace and edit"),
             ),
             (
-                "Transcript",
-                "The captions as words: select words to cut them from the sequence",
+                en("Transcript"),
+                en("The captions as words: select words to cut them from the sequence"),
             ),
         ]) {
             let width = if index == 0 { 60.0 } else { 90.0 };
@@ -77,7 +78,7 @@ impl Studio {
                     ui.add(
                         egui::TextEdit::multiline(&mut text)
                             .id_salt(("text-edit", selected))
-                            .hint_text("Text")
+                            .hint_text(tr("Text"))
                             .desired_width(ui.available_width())
                             .desired_rows(2),
                     )
@@ -111,9 +112,9 @@ impl Studio {
         // shortens and the count hides when the panel is narrow.
         let wide = footer.width() >= 360.0;
         let (import_label, import_width) = if wide {
-            ("Import Transcript…", 136.0)
+            (en("Import Transcript…"), 136.0)
         } else {
-            ("Import…", 72.0)
+            (en("Import…"), 72.0)
         };
         let slot = |right: f32, width: f32| {
             Rect::from_min_max(
@@ -133,7 +134,13 @@ impl Studio {
             painter.text(
                 pos2(footer.left() + 8.0, footer.center().y),
                 Align2::LEFT_CENTER,
-                format!("{titles} titles · {} captions", items.row_count() - titles),
+                tr_args(
+                    "{} titles · {} captions",
+                    &[
+                        &titles.to_string(),
+                        &(items.row_count() - titles).to_string(),
+                    ],
+                ),
                 theme::font(11.0),
                 theme::text_dim(),
             );
@@ -299,7 +306,7 @@ impl Studio {
                     ui.painter().text(
                         rect.center(),
                         Align2::CENTER_CENTER,
-                        "No matches",
+                        tr("No matches"),
                         theme::font(12.0),
                         theme::text_dim(),
                     );

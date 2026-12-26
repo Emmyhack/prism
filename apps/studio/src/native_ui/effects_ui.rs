@@ -106,7 +106,15 @@ pub(super) fn effect_search_matches(query: &str, category: &str, name: &str, det
     if terms.peek().is_none() {
         return true;
     }
-    let searchable = format!("{category} {name} {detail}").to_lowercase();
+    // English and the interface language both match.
+    let mut searchable = format!("{category} {name} {detail}");
+    if crate::i18n::language() != crate::i18n::Language::English {
+        for text in [category, name, detail] {
+            searchable.push(' ');
+            searchable.push_str(&crate::i18n::tr(text));
+        }
+    }
+    let searchable = searchable.to_lowercase();
     terms.all(|term| searchable.contains(&term.to_lowercase()))
 }
 

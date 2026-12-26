@@ -4,6 +4,7 @@
 
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::i18n::en;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -29,22 +30,22 @@ struct Tile {
 
 const TILES: [Tile; 3] = [
     Tile {
-        title: "New project",
-        detail: "Start from an empty timeline",
+        title: en("New project"),
+        detail: en("Start from an empty timeline"),
         shortcut: "",
         icon: "new-project",
         command: "project.new",
     },
     Tile {
-        title: "Open project",
-        detail: "Open a .prism file",
+        title: en("Open project"),
+        detail: en("Open a .prism file"),
         shortcut: "⌘ O",
         icon: "folder-open",
         command: "project.open",
     },
     Tile {
-        title: "Import footage",
-        detail: "Bring in clips to start editing",
+        title: en("Import footage"),
+        detail: en("Bring in clips to start editing"),
         shortcut: "⌘ I",
         icon: "import",
         command: "project.import_media",
@@ -400,11 +401,14 @@ impl Studio {
             ui.painter().rect_filled(rect, RADIUS, theme::SUNKEN);
             let (heading, detail) = if recent.row_count() == 0 {
                 (
-                    "No recent projects",
-                    "Projects you create, open or save appear here.",
+                    en("No recent projects"),
+                    en("Projects you create, open or save appear here."),
                 )
             } else {
-                ("No matches", "No recent project matches the filter.")
+                (
+                    en("No matches"),
+                    en("No recent project matches the filter."),
+                )
             };
             empty_state(
                 ui,

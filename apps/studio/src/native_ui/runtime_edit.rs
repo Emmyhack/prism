@@ -1037,11 +1037,11 @@ impl NativeExportRuntime {
         let items = undo
             .iter()
             .map(|record| HistoryItem {
-                label: record.project.label().into(),
+                label: crate::i18n::tr(record.project.label()).as_ref().into(),
                 applied: true,
             })
             .chain(redo.iter().rev().map(|record| HistoryItem {
-                label: record.project.label().into(),
+                label: crate::i18n::tr(record.project.label()).as_ref().into(),
                 applied: false,
             }))
             .collect::<Vec<_>>();

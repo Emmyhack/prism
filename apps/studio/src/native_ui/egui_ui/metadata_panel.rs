@@ -4,6 +4,7 @@
 
 use super::widgets::{Action, empty_state};
 use super::{Studio, theme};
+use crate::i18n::{en, key, tr, tr_with};
 use crate::metadata_sets::{BUILT_IN, MetadataSet};
 use crate::native_ui::MetadataRow;
 use crate::native_ui::toolkit::Model;
@@ -40,11 +41,11 @@ fn logging_values(log: &prism_project::MediaLog) -> Vec<(String, String)> {
         .map(crate::native_ui::marker_colors_ui::marker_color_label)
         .unwrap_or_default();
     [
-        ("Description", log.description.as_str()),
-        ("Scene", log.scene.as_str()),
-        ("Take", log.take.as_str()),
-        ("Notes", log.notes.as_str()),
-        ("Label", label),
+        (en("Description"), log.description.as_str()),
+        (en("Scene"), log.scene.as_str()),
+        (en("Take"), log.take.as_str()),
+        (en("Notes"), log.notes.as_str()),
+        (en("Label"), label),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
@@ -53,12 +54,13 @@ fn logging_values(log: &prism_project::MediaLog) -> Vec<(String, String)> {
     .collect()
 }
 
-/// One heading or label and selectable, wrapping value.
+/// One heading or label and selectable, wrapping value. Labels are the
+/// English field names, shown in the interface language.
 fn metadata_row(ui: &mut Ui, row: &MetadataRow) {
     if row.heading {
         ui.add_space(6.0);
         ui.label(
-            egui::RichText::new(row.label.as_str())
+            egui::RichText::new(tr(row.label.as_str()))
                 .font(theme::bold(12.0))
                 .color(theme::TEXT_STRONG),
         );
@@ -69,7 +71,7 @@ fn metadata_row(ui: &mut Ui, row: &MetadataRow) {
         ui.painter().text(
             label.left_center(),
             Align2::LEFT_CENTER,
-            row.label.as_str(),
+            tr(row.label.as_str()),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -115,7 +117,7 @@ impl Studio {
             .filter(|name| {
                 BUILT_IN.contains(&name.as_str()) || sets.iter().any(|set| &set.name == name)
             })
-            .unwrap_or_else(|| "All".to_owned());
+            .unwrap_or_else(|| key("All").to_owned());
         let mut editing = ui
             .data(|data| data.get_temp::<bool>(editing_id))
             .unwrap_or(false);
@@ -125,19 +127,22 @@ impl Studio {
         );
         controls.horizontal(|ui| {
             for label in BUILT_IN {
-                if ui.selectable_label(selected_set == label, label).clicked() {
+                if ui
+                    .selectable_label(selected_set == label, tr(label))
+                    .clicked()
+                {
                     label.clone_into(&mut selected_set);
                 }
             }
             if !sets.is_empty() {
-                let shown = if BUILT_IN.contains(&selected_set.as_str()) {
-                    "Your sets"
+                let current = if BUILT_IN.contains(&selected_set.as_str()) {
+                    tr("Your sets")
                 } else {
-                    selected_set.as_str()
+                    std::borrow::Cow::Borrowed(selected_set.as_str())
                 };
                 let mut chosen = None;
                 egui::ComboBox::from_id_salt("metadata-own-sets")
-                    .selected_text(shown)
+                    .selected_text(current)
                     .show_ui(ui, |ui| {
                         for set in &sets {
                             if ui
@@ -153,8 +158,8 @@ impl Studio {
                 }
             }
             if ui
-                .selectable_label(editing, "Sets…")
-                .on_hover_text("Create, change or delete your own metadata sets")
+                .selectable_label(editing, tr("Sets…"))
+                .on_hover_text(tr("Create, change or delete your own metadata sets"))
                 .clicked()
             {
                 editing = !editing;
@@ -224,7 +229,7 @@ impl Studio {
             .filter(|(label, _)| set.shows(label))
             .collect::<Vec<_>>();
         if !logged.is_empty() {
-            metadata_row(ui, &section_heading("Logging"));
+            metadata_row(ui, &section_heading(en("Logging")));
             for (label, value) in logged {
                 metadata_row(ui, &value_row(&label, &value));
             }
@@ -268,14 +273,15 @@ impl Studio {
                     .map(|set| set.fields.iter().cloned().collect())
                     .unwrap_or_default(),
             });
-        ui.label(egui::RichText::new("Metadata set").font(theme::bold(12.0)));
+        ui.label(egui::RichText::new(tr("Metadata set")).font(theme::bold(12.0)));
         ui.add(
-            egui::TextEdit::singleline(&mut draft.name).hint_text("Set name, for example Dailies"),
+            egui::TextEdit::singleline(&mut draft.name)
+                .hint_text(tr("Set name, for example Dailies")),
         );
-        ui.small("Tick the fields this set shows.");
+        ui.small(tr("Tick the fields this set shows."));
         for field in self.available_metadata_fields(rows) {
             let mut ticked = draft.fields.contains(&field);
-            if ui.checkbox(&mut ticked, &field).changed() {
+            if ui.checkbox(&mut ticked, tr(&field)).changed() {
                 if ticked {
                     draft.fields.insert(field);
                 } else {
@@ -311,7 +317,7 @@ impl Studio {
             {
                 match self.runtime.delete_metadata_set(&set.name) {
                     Ok(()) => {
-                        saved = Some("All".to_owned());
+                        saved = Some(key("All").to_owned());
                         close = true;
                     }
                     Err(error) => self.ui.set_feedback(error.into()),
@@ -340,7 +346,13 @@ impl Studio {
         for row in rows.iter().filter(|row| !row.heading) {
             add(row.label.to_string());
         }
-        for field in ["Description", "Scene", "Take", "Notes", "Label"] {
+        for field in [
+            key("Description"),
+            key("Scene"),
+            key("Take"),
+            key("Notes"),
+            key("Label"),
+        ] {
             add(field.to_owned());
         }
         let project = self.runtime.project.borrow();
@@ -391,14 +403,14 @@ impl Studio {
             draft.edited.custom_fields.entry(field.clone()).or_default();
         }
         ui.push_id((project_id, media_id), |ui| {
-            ui.label(egui::RichText::new("Logging").font(theme::bold(12.0)));
+            ui.label(egui::RichText::new(tr("Logging")).font(theme::bold(12.0)));
             for (label, text) in [
-                ("Description", &mut draft.edited.description),
-                ("Scene", &mut draft.edited.scene),
-                ("Take", &mut draft.edited.take),
-                ("Notes", &mut draft.edited.notes),
+                (en("Description"), &mut draft.edited.description),
+                (en("Scene"), &mut draft.edited.scene),
+                (en("Take"), &mut draft.edited.take),
+                (en("Notes"), &mut draft.edited.notes),
             ] {
-                let label_id = ui.label(label).id;
+                let label_id = ui.label(tr(label)).id;
                 let edit = if label == "Notes" {
                     egui::TextEdit::multiline(text).desired_rows(2)
                 } else {
@@ -445,7 +457,7 @@ impl Studio {
                 {
                     match self.runtime.write_selected_sidecar(&self.ui) {
                         Ok(path) => self.ui.set_feedback(
-                            format!("Wrote {}", path.display()).into(),
+                            tr_with("Wrote {}", &path.display().to_string()).into(),
                         ),
                         Err(error) => self.ui.set_feedback(error.into()),
                     }
@@ -461,8 +473,10 @@ impl Studio {
 /// value, and add a field that every asset in the project then offers.
 fn custom_schema_fields(ui: &mut Ui, fields: &mut std::collections::BTreeMap<String, String>) {
     ui.add_space(4.0);
-    ui.label(egui::RichText::new("Project custom schema").font(theme::bold(11.0)));
-    ui.small("Fields created on one asset are available on every asset in this project.");
+    ui.label(egui::RichText::new(tr("Project custom schema")).font(theme::bold(11.0)));
+    ui.small(tr(
+        "Fields created on one asset are available on every asset in this project.",
+    ));
     let keys = fields.keys().cloned().collect::<Vec<_>>();
     for key in keys {
         ui.horizontal(|ui| {
@@ -472,7 +486,7 @@ fn custom_schema_fields(ui: &mut Ui, fields: &mut std::collections::BTreeMap<Str
             }
             if ui
                 .small_button("×")
-                .on_hover_text("Remove metadata field")
+                .on_hover_text(tr("Remove metadata field"))
                 .clicked()
             {
                 fields.remove(&key);
@@ -486,9 +500,9 @@ fn custom_schema_fields(ui: &mut Ui, fields: &mut std::collections::BTreeMap<Str
     ui.horizontal(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut new_key)
-                .hint_text("Schema field, for example client:shot"),
+                .hint_text(tr("Schema field, for example client:shot")),
         );
-        if ui.small_button("Add field").clicked() && !new_key.trim().is_empty() {
+        if ui.small_button(tr("Add field")).clicked() && !new_key.trim().is_empty() {
             fields.entry(new_key.trim().to_owned()).or_default();
             new_key.clear();
         }

@@ -2,6 +2,7 @@
 //! (`docs/QUESTIONS.md`, "Saved libraries and credentials").
 
 use super::shared_media::{LibrariesState, spawn_dav_list};
+use crate::i18n::{tr, tr_with};
 use crate::saved_libraries::{self, SavedLibrary};
 use egui::Ui;
 
@@ -29,7 +30,7 @@ fn persist(state: &mut LibrariesState) {
     if let Some(store) = store()
         && let Err(error) = saved_libraries::save(&store, &libraries)
     {
-        state.status = format!("Could not save libraries: {error}");
+        state.status = tr_with("Could not save libraries: {}", &error.to_string());
     }
 }
 
@@ -48,7 +49,7 @@ pub(super) fn open_saved(state: &mut LibrariesState, index: usize) {
         .unwrap_or_default();
     state.remember = !state.password.is_empty();
     state.current_url.clear();
-    state.status = format!("{} · press Connect", library.name);
+    state.status = tr_with("{} · press Connect", &library.name);
 }
 
 /// Saves the connection fields as a library named `state.name_draft`,
@@ -75,7 +76,7 @@ pub(super) fn save_current(state: &mut LibrariesState) -> Result<(), String> {
         .position(|library| library.name.eq_ignore_ascii_case(&name));
     state.saved = Some(libraries);
     persist(state);
-    state.status = format!("Saved library {name}");
+    state.status = tr_with("Saved library {}", &name);
     Ok(())
 }
 
@@ -93,19 +94,20 @@ pub(super) fn remove_current(state: &mut LibrariesState) {
         saved_libraries::forget_password(&account);
     }
     persist(state);
-    state.status = format!("Removed library {}", library.name);
+    state.status = tr_with("Removed library {}", &library.name);
 }
 
 /// Adds the folder being browsed to the library in use's favourites.
 pub(super) fn add_favourite(state: &mut LibrariesState) -> Result<(), String> {
-    let index = state.active.ok_or("Save this library first")?;
+    let first = || tr("Save this library first").into_owned();
+    let index = state.active.ok_or_else(first)?;
     let url = state.current_url.clone();
     saved(state)
         .get_mut(index)
-        .ok_or("Save this library first")?
+        .ok_or_else(first)?
         .add_favourite(&url)?;
     persist(state);
-    "Added to favourites".clone_into(&mut state.status);
+    state.status = tr("Added to favourites").into_owned();
     Ok(())
 }
 
@@ -134,14 +136,13 @@ pub(super) fn saved_library_bar(ui: &mut Ui, state: &mut LibrariesState) {
         let shown = state
             .active
             .and_then(|index| names.get(index))
-            .map_or("New connection", String::as_str)
-            .to_owned();
+            .map_or_else(|| tr("New connection").into_owned(), String::clone);
         let mut chosen = None;
         egui::ComboBox::from_id_salt("saved-library")
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(state.active.is_none(), "New connection")
+                    .selectable_label(state.active.is_none(), tr("New connection"))
                     .clicked()
                 {
                     state.active = None;
@@ -160,20 +161,20 @@ pub(super) fn saved_library_bar(ui: &mut Ui, state: &mut LibrariesState) {
         }
         ui.add(
             egui::TextEdit::singleline(&mut state.name_draft)
-                .hint_text("Library name")
+                .hint_text(tr("Library name"))
                 .desired_width(120.0),
         );
         let can_save = !state.name_draft.trim().is_empty() && state.server.starts_with("https://");
         if ui
-            .add_enabled(can_save, egui::Button::new("Save Library"))
-            .on_hover_text("Keep this address and user name (not the password)")
+            .add_enabled(can_save, egui::Button::new(tr("Save Library")))
+            .on_hover_text(tr("Keep this address and user name (not the password)"))
             .clicked()
             && let Err(error) = save_current(state)
         {
             state.status = error;
         }
         if ui
-            .add_enabled(state.active.is_some(), egui::Button::new("Remove"))
+            .add_enabled(state.active.is_some(), egui::Button::new(tr("Remove")))
             .clicked()
         {
             remove_current(state);
@@ -194,7 +195,7 @@ pub(super) fn favourites_bar(ui: &mut Ui, state: &mut LibrariesState) {
     ui.horizontal(|ui| {
         let mut chosen = None;
         egui::ComboBox::from_id_salt("library-favourites")
-            .selected_text(format!("★ Favourites ({})", favourites.len()))
+            .selected_text(tr_with("★ Favourites ({})", &favourites.len().to_string()))
             .show_ui(ui, |ui| {
                 for favourite in &favourites {
                     if ui
@@ -214,7 +215,7 @@ pub(super) fn favourites_bar(ui: &mut Ui, state: &mut LibrariesState) {
         }
         let known = favourites.iter().any(|f| f.url == state.current_url);
         if ui
-            .add_enabled(!known, egui::Button::new("Add Favourite"))
+            .add_enabled(!known, egui::Button::new(tr("Add Favourite")))
             .clicked()
             && let Err(error) = add_favourite(state)
         {

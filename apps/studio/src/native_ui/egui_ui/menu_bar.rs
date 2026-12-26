@@ -824,7 +824,7 @@ impl Studio {
                         Some(false) => format!("   {label}"),
                         None => label.into_owned(),
                     };
-                    let button = egui::Button::new(text).shortcut_text(shortcut);
+                    let button = egui::Button::new(text).shortcut_text(tr(shortcut));
                     if ui.add_enabled(enabled, button).clicked() {
                         self.act(act);
                         ui.close();

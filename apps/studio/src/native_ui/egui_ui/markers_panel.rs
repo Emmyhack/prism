@@ -8,6 +8,7 @@ use super::project_panel::{column_header, list_frame, list_row};
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -126,13 +127,15 @@ impl Studio {
         };
         let duration_height = if swatches > 0.0 { 28.0 } else { 0.0 };
         let editor = rename + swatches + duration_height;
-        let summary = format!(
+        let summary = tr_args(
             "{} sequence · {} clip markers",
-            markers.row_count(),
-            clip_markers.row_count()
+            &[
+                &markers.row_count().to_string(),
+                &clip_markers.row_count().to_string(),
+            ],
         );
         let (header, list, editor_rect, footer) = list_frame(ui, body, &summary, editor);
-        column_header(ui, header, "Name", "In");
+        column_header(ui, header, &tr("Name"), &tr("In"));
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
         egui::ScrollArea::vertical()
             .id_salt("project_panel-2")
@@ -150,11 +153,14 @@ impl Studio {
                         ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
                     let (title, detail) = if filter == MarkerFilter::default() {
                         (
-                            "No markers",
-                            "Press M to add a marker at the playhead, or on the selected clip.",
+                            en("No markers"),
+                            en("Press M to add a marker at the playhead, or on the selected clip."),
                         )
                     } else {
-                        ("No matching markers", "Change the search or the filters.")
+                        (
+                            en("No matching markers"),
+                            en("Change the search or the filters."),
+                        )
                     };
                     empty_state(ui, rect, title, detail);
                 }
@@ -223,7 +229,7 @@ impl Studio {
         ui.painter().text(
             pos2(title.left() + 10.0, title.center().y),
             Align2::LEFT_CENTER,
-            "Clip markers",
+            tr("Clip markers"),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -290,8 +296,8 @@ impl Studio {
         };
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink(4.0)));
         edit.horizontal(|ui| {
-            ui.label("Duration (s)")
-                .on_hover_text("Zero makes a point marker");
+            ui.label(tr("Duration (s)"))
+                .on_hover_text(tr("Zero makes a point marker"));
             let edit = super::property_list::value_field(ui, "marker-duration", &duration, true);
             if edit.accepted
                 && let Some(value) = edit.text
@@ -299,7 +305,7 @@ impl Studio {
             {
                 self.ui.set_feedback(error.into());
             }
-            ui.label("Comment");
+            ui.label(tr("Comment"));
             let width = ui.available_width().max(44.0);
             let id = format!(
                 "marker-comment-{selected}-{}",
@@ -347,7 +353,7 @@ impl Studio {
         painter.text(
             pos2(row.left() + 8.0, row.center().y),
             Align2::LEFT_CENTER,
-            "Colour",
+            tr("Colour"),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -405,18 +411,18 @@ impl Studio {
         let (salt, placeholder, rename, delete, delete_label) = if clip {
             (
                 "clip-marker-name",
-                "Clip marker name",
+                en("Clip marker name"),
                 "clip.rename_marker",
                 "clip.delete_marker",
-                "Delete Clip Marker",
+                en("Delete Clip Marker"),
             )
         } else {
             (
                 "marker-name",
-                "Marker name",
+                en("Marker name"),
                 "timeline.rename_marker",
                 "timeline.delete_marker",
-                "Delete Marker",
+                en("Delete Marker"),
             )
         };
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -471,40 +477,40 @@ impl Studio {
         let mut changed = filter.clone();
         bar.add(
             egui::TextEdit::singleline(&mut changed.query)
-                .hint_text("Find markers by name or comment")
+                .hint_text(tr("Find markers by name or comment"))
                 .desired_width(rect.width()),
         );
         bar.horizontal(|ui| {
             let kinds = [
-                (MarkerKind::All, "All markers"),
-                (MarkerKind::Sequence, "Sequence markers"),
-                (MarkerKind::Clip, "Clip markers"),
+                (MarkerKind::All, en("All markers")),
+                (MarkerKind::Sequence, en("Sequence markers")),
+                (MarkerKind::Clip, en("Clip markers")),
             ];
-            let shown = kinds
+            let current = kinds
                 .iter()
                 .find(|(kind, _)| *kind == changed.kind)
-                .map_or("All markers", |(_, label)| label);
+                .map_or(en("All markers"), |(_, label)| label);
             egui::ComboBox::from_id_salt("marker-kind")
-                .selected_text(shown)
+                .selected_text(tr(current))
                 .show_ui(ui, |ui| {
                     for (kind, label) in kinds {
-                        ui.selectable_value(&mut changed.kind, kind, label);
+                        ui.selectable_value(&mut changed.kind, kind, tr(label));
                     }
                 });
             let colour = changed.colour.map_or(
-                "Any colour",
+                en("Any colour"),
                 crate::native_ui::marker_colors_ui::marker_color_label,
             );
             egui::ComboBox::from_id_salt("marker-colour")
-                .selected_text(colour)
+                .selected_text(tr(colour))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut changed.colour, None, "Any colour");
+                    ui.selectable_value(&mut changed.colour, None, tr("Any colour"));
                     for colour in prism_project::MarkerColor::ALL {
                         let label = crate::native_ui::marker_colors_ui::marker_color_label(colour);
-                        ui.selectable_value(&mut changed.colour, Some(colour), label);
+                        ui.selectable_value(&mut changed.colour, Some(colour), tr(label));
                     }
                 });
-            if changed.is_filtering() && ui.small_button("Clear").clicked() {
+            if changed.is_filtering() && ui.small_button(tr("Clear")).clicked() {
                 changed.kind = MarkerKind::All;
                 changed.colour = None;
             }

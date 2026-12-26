@@ -4,6 +4,7 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, key, tr};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -70,10 +71,10 @@ impl Studio {
         // is not cut off.
         let mut x = 80.0;
         for (id, label) in [
-            ("IMPORT", "Import"),
-            ("EDIT", "Edit"),
-            ("COLOUR", "Colour"),
-            ("EXPORT", "Export"),
+            ("IMPORT", en("Import")),
+            ("EDIT", en("Edit")),
+            ("COLOUR", en("Colour")),
+            ("EXPORT", en("Export")),
         ] {
             let label = crate::i18n::tr(label);
             let label = label.as_ref();
@@ -179,28 +180,31 @@ impl Studio {
                 }
             }
             ui.separator();
-            if ui.button("Save as New Workspace…").clicked() {
+            if ui.button(tr("Save as New Workspace…")).clicked() {
                 self.ui
                     .invoke_command_invoked("workspace.save_dialog".into());
                 ui.close();
             }
             for (label, command) in [
-                ("Import Workspace…", "workspace.import"),
-                ("Export Current Workspace…", "workspace.export"),
+                (en("Import Workspace…"), "workspace.import"),
+                (en("Export Current Workspace…"), "workspace.export"),
             ] {
-                if ui.button(label).clicked() {
+                if ui.button(tr(label)).clicked() {
                     self.ui.invoke_command_invoked(command.into());
                     ui.close();
                 }
             }
             if ui
-                .add_enabled(self.ui.get_has_project(), egui::Button::new("Save Layout"))
+                .add_enabled(
+                    self.ui.get_has_project(),
+                    egui::Button::new(tr("Save Layout")),
+                )
                 .clicked()
             {
                 self.ui.invoke_command_invoked("view.save_layout".into());
                 ui.close();
             }
-            if ui.button("Reset Layout").clicked() {
+            if ui.button(tr("Reset Layout")).clicked() {
                 self.ui.invoke_command_invoked("view.reset".into());
                 ui.close();
             }
@@ -213,7 +217,7 @@ impl Studio {
             .show_at(ui, &self.icons, at(right - 36.0, 6.0, 28.0, 28.0))
             .clicked()
         {
-            self.show_browser("Jobs");
+            self.show_browser(key("Jobs"));
         }
     }
 }
