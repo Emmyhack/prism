@@ -1762,6 +1762,34 @@ fn effect_controls_read_in_french() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn export_reads_in_french() -> TestResult {
+    use crate::i18n::{Language, set_language};
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EXPORT".into());
+    studio.ui.set_can_export(true);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    set_language(Language::French);
+    let image = settle(&mut screen, &studio, 3);
+    let names = screen.accessible_names();
+    set_language(Language::English);
+    snapshot(&image?, "EXPORT_FRENCH");
+    for french in ["Exporter", "Carré", "Diffusion −23"] {
+        assert!(
+            names.iter().any(|name| name == french),
+            "{french} in {names:?}"
+        );
+    }
+    for english in ["Export", "Square", "Broadcast −23"] {
+        assert!(
+            !names.iter().any(|name| name == english),
+            "{english} in {names:?}"
+        );
+    }
+    Ok(())
+}
+
 /// One frame with `events`, run as the window runs it: keys, then drawing.
 fn frame_with_keys(
     screen: &mut Offscreen,

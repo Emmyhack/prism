@@ -64,7 +64,7 @@ impl EffectCategory {
 }
 
 /// A status word ("READY", "SAVED R3") in the interface language.
-fn status(word: &str) -> String {
+pub(super) fn status(word: &str) -> String {
     match word.strip_prefix("SAVED R") {
         Some(revision) => tr_with("SAVED R{}", revision),
         None => tr(word).into_owned(),

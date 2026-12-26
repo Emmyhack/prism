@@ -6,6 +6,7 @@
 use super::colour::{pending, set_pending};
 use super::widgets::{Action, empty_state};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args, tr_with};
 use crate::native_ui::sound_ui::{CONTROLS, Control, DEFAULT_AMOUNT, controls_for};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
@@ -14,15 +15,15 @@ use prism_project::AudioClipType;
 /// What each control does, for its tooltip.
 const fn hint(control: Control) -> &'static str {
     match control {
-        Control::Rumble => "Removes low rumble, handling noise and hum (a high-pass filter)",
-        Control::Clarity => "Less mud, more presence and air for speech (an equalizer)",
-        Control::Dynamics => "Brings quiet and loud passages closer together (a compressor)",
-        Control::Noise => "Turns down hiss and room noise between words (noise reduction)",
-        Control::Sibilance => "Softens harsh s and sh sounds in speech (a de-esser)",
-        Control::Enhance => {
+        Control::Rumble => en("Removes low rumble, handling noise and hum (a high-pass filter)"),
+        Control::Clarity => en("Less mud, more presence and air for speech (an equalizer)"),
+        Control::Dynamics => en("Brings quiet and loud passages closer together (a compressor)"),
+        Control::Noise => en("Turns down hiss and room noise between words (noise reduction)"),
+        Control::Sibilance => en("Softens harsh s and sh sounds in speech (a de-esser)"),
+        Control::Enhance => en(
             "Makes a voice recorded in an ordinary room sound closer and cleaner: less \
-             rumble, noise and room echo, and a clearer tone (the Enhance Speech effect)"
-        }
+             rumble, noise and room echo, and a clearer tone (the Enhance Speech effect)",
+        ),
     }
 }
 
@@ -49,20 +50,20 @@ impl Studio {
                 let kind = AudioClipType::from_name(self.ui.get_sound_type().as_str());
                 let Some(kind) = kind else {
                     ui.label(
-                        egui::RichText::new(
+                        egui::RichText::new(tr(
                             "Choose what the clip holds to see controls for it. The type \
                              changes nothing by itself.",
-                        )
+                        ))
                         .font(theme::font(11.0))
                         .color(theme::text_dim()),
                     );
                     return;
                 };
                 ui.label(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "Each control is an effect on the clip; fine-tune or reorder it in \
                          Effect Controls.",
-                    )
+                    ))
                     .font(theme::font(10.0))
                     .color(theme::text_dim()),
                 );
@@ -85,7 +86,7 @@ impl Studio {
         ui.painter().text(
             heading.left_center(),
             Align2::LEFT_CENTER,
-            "Audio Type",
+            tr("Audio Type"),
             theme::bold(12.0),
             theme::TEXT_STRONG,
         );
@@ -137,7 +138,10 @@ impl Studio {
             }
             if Action::new(kind.label())
                 .active(current.as_str() == kind.name())
-                .hint(format!("This clip holds {}", kind.label().to_lowercase()))
+                .hint(tr_with(
+                    "This clip holds {}",
+                    &tr(kind.label()).to_lowercase(),
+                ))
                 .show_at(ui, &self.icons, slot)
                 .clicked()
             {
@@ -160,14 +164,14 @@ impl Studio {
         use crate::native_ui::sound_ui::match_loudness::MATCHING;
         ui.add_space(6.0);
         ui.label(
-            egui::RichText::new("Match Loudness")
+            egui::RichText::new(tr("Match Loudness"))
                 .font(theme::bold(12.0))
                 .color(theme::TEXT_STRONG),
         )
-        .on_hover_text(
+        .on_hover_text(tr(
             "Measures each selected audio clip on its own (after its effects, before \
              track and master controls) and sets its clip gain so it plays at the target.",
-        );
+        ));
         let text = self.ui.sound_match_text();
         let running = text.as_str() == MATCHING;
         ui.horizontal(|ui| {
@@ -186,17 +190,18 @@ impl Studio {
             }
             let kind = AudioClipType::from_name(self.ui.get_sound_type().as_str());
             ui.label(
-                egui::RichText::new(
-                    kind.map_or_else(|| "untyped".to_owned(), |kind| kind.label().to_lowercase()),
-                )
+                egui::RichText::new(kind.map_or_else(
+                    || tr("untyped").into_owned(),
+                    |kind| tr(kind.label()).to_lowercase(),
+                ))
                 .font(theme::font(11.0))
                 .color(theme::text_dim()),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Each audio type keeps its own target; every clip is matched to its own \
                  type's target.",
-            );
-            let label = if running { "Cancel" } else { "Match" };
+            ));
+            let label = if running { en("Cancel") } else { en("Match") };
             let response = Action::new(label)
                 .hint("Set the selected clips' gain to the target")
                 .size(88.0, 26.0)
@@ -212,7 +217,7 @@ impl Studio {
         ui.horizontal(|ui| {
             use crate::native_ui::sound_ui::match_loudness::PRESETS;
             ui.label(
-                egui::RichText::new("Targets")
+                egui::RichText::new(tr("Targets"))
                     .font(theme::font(11.0))
                     .color(theme::text_dim()),
             );
@@ -224,7 +229,7 @@ impl Studio {
                     .all(|(a, b)| (a - b).abs() < 0.05);
                 let response = ui
                     .add_enabled(!running, egui::Button::selectable(chosen, label))
-                    .on_hover_text("Set every audio type's target from this preset");
+                    .on_hover_text(tr("Set every audio type's target from this preset"));
                 if response.clicked() {
                     self.ui
                         .invoke_command_invoked(format!("sound.match_preset.{name}").into());
@@ -247,7 +252,11 @@ impl Studio {
         let running = text.as_str() == FINDING;
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            let label = if running { "Cancel" } else { "Find Hum" };
+            let label = if running {
+                en("Cancel")
+            } else {
+                en("Find Hum")
+            };
             let response = Action::new(label)
                 .hint(
                     "Listen for 50 or 60 Hz mains hum in the selected clips and add a \
@@ -280,11 +289,11 @@ impl Studio {
         let response = ui
             .checkbox(
                 &mut on,
-                egui::RichText::new(control.label())
+                egui::RichText::new(tr(control.label()))
                     .font(theme::bold(12.0))
                     .color(theme::TEXT_STRONG),
             )
-            .on_hover_text(hint(control));
+            .on_hover_text(tr(hint(control)));
         if response.changed() {
             let action = if on { "on" } else { "off" };
             self.ui
@@ -301,16 +310,16 @@ impl Studio {
         let slider = ui
             .horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Amount")
+                    egui::RichText::new(tr("Amount"))
                         .font(theme::font(11.0))
                         .color(theme::TEXT),
                 );
                 ui.add(egui::Slider::new(&mut value, 0.0..=10.0).fixed_decimals(1))
             })
             .inner
-            .on_hover_text(format!(
-                "{}: 0 is gentle, 10 is strong. Double-click for {DEFAULT_AMOUNT}.",
-                hint(control)
+            .on_hover_text(tr_args(
+                "{}: 0 is gentle, 10 is strong. Double-click for {}.",
+                &[&tr(hint(control)), &DEFAULT_AMOUNT.to_string()],
             ));
         if slider.double_clicked() {
             value = DEFAULT_AMOUNT;

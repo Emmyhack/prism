@@ -4,22 +4,25 @@
 
 use super::widgets::{Action, field, panel_bar, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::toolkit::Model as _;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// What Render on GPU does (`docs/QUESTIONS.md`, "GPU rendering (#509)").
-const GPU_EXPORT_HINT: &str = "FFmpeg decodes and encodes, and the graphics card composites. It matches the standard export within 1/255; a sequence it cannot draw yet is rendered as usual.";
+const GPU_EXPORT_HINT: &str = en(
+    "FFmpeg decodes and encodes, and the graphics card composites. It matches the standard export within 1/255; a sequence it cannot draw yet is rendered as usual.",
+);
 
 const GAP: f32 = 3.0;
-const PRESETS: [&str; 4] = ["1080p", "4K UHD", "Vertical", "Square"];
+const PRESETS: [&str; 4] = ["1080p", "4K UHD", en("Vertical"), en("Square")];
 
 /// What each export preset produces.
 fn preset_detail(index: i32) -> &'static str {
     match index {
-        0 => "1920 × 1080 · 29.97 fps · 8 Mbps",
-        1 => "3840 × 2160 · 29.97 fps · 35 Mbps",
-        2 => "1080 × 1920 · 29.97 fps · 8 Mbps",
-        _ => "1080 × 1080 · 29.97 fps · 8 Mbps",
+        0 => en("1920 × 1080 · 29.97 fps · 8 Mbps"),
+        1 => en("3840 × 2160 · 29.97 fps · 35 Mbps"),
+        2 => en("1080 × 1920 · 29.97 fps · 8 Mbps"),
+        _ => en("1080 × 1080 · 29.97 fps · 8 Mbps"),
     }
 }
 
@@ -27,17 +30,17 @@ fn preset_detail(index: i32) -> &'static str {
 const fn format_detail(format: prism_export::ExportFormat) -> &'static str {
     use prism_export::ExportFormat;
     match format {
-        ExportFormat::H264Mp4 => "AAC audio · plays almost everywhere",
-        ExportFormat::H265Mp4 => "AAC audio · smaller files at the same quality",
-        ExportFormat::ProRes(_) => "24-bit PCM audio · for finishing in other editors",
-        ExportFormat::Vp9WebM => "Opus audio · for the web",
-        ExportFormat::Wav => "24-bit PCM · the mix alone",
-        ExportFormat::Mp3 => "320 kb/s · the mix alone",
+        ExportFormat::H264Mp4 => en("AAC audio · plays almost everywhere"),
+        ExportFormat::H265Mp4 => en("AAC audio · smaller files at the same quality"),
+        ExportFormat::ProRes(_) => en("24-bit PCM audio · for finishing in other editors"),
+        ExportFormat::Vp9WebM => en("Opus audio · for the web"),
+        ExportFormat::Wav => en("24-bit PCM · the mix alone"),
+        ExportFormat::Mp3 => en("320 kb/s · the mix alone"),
     }
 }
 
 fn text(ui: &mut Ui, text: &str, font: egui::FontId, colour: egui::Color32) {
-    ui.add(egui::Label::new(egui::RichText::new(text).font(font).color(colour)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(tr(text)).font(font).color(colour)).wrap());
 }
 
 fn divider(ui: &mut Ui) {
@@ -67,7 +70,7 @@ impl Studio {
         painter.text(
             pos2(rect.left() + 10.0, rect.top() + 21.0),
             Align2::LEFT_CENTER,
-            "Destinations",
+            tr("Destinations"),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -84,7 +87,7 @@ impl Studio {
         painter.text(
             pos2(row.left() + 34.0, row.center().y),
             Align2::LEFT_CENTER,
-            "Media File",
+            tr("Media File"),
             theme::font(12.0),
             theme::TEXT_STRONG,
         );
@@ -120,7 +123,7 @@ impl Studio {
         let width = ui.available_width();
         text(
             ui,
-            "File Name and Location",
+            &tr("File Name and Location"),
             theme::font(11.0),
             theme::text_dim(),
         );
@@ -147,7 +150,7 @@ impl Studio {
             self.ui.invoke_command_invoked("export.destination".into());
         }
         ui.add_space(6.0);
-        text(ui, "Preset", theme::font(11.0), theme::text_dim());
+        text(ui, &tr("Preset"), theme::font(11.0), theme::text_dim());
         let current = self.ui.get_export_preset_index();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -195,7 +198,8 @@ impl Studio {
                     };
                     if let Err(error) = crate::gpu_setting::save(&store, settings) {
                         self.ui.set_feedback(
-                            format!("Could not save the GPU setting: {error}").into(),
+                            tr_with("Could not save the GPU setting: {}", &error.to_string())
+                                .into(),
                         );
                     }
                 }
@@ -206,7 +210,7 @@ impl Studio {
     /// The Format menu (`docs/QUESTIONS.md`, "Export formats"). Choosing a
     /// format gives the destination that format's extension.
     fn export_format(&self, ui: &mut Ui, busy: bool, width: f32) {
-        text(ui, "Format", theme::font(11.0), theme::text_dim());
+        text(ui, &tr("Format"), theme::font(11.0), theme::text_dim());
         let current = self.ui.export_format();
         let mut chosen = current;
         ui.add_enabled_ui(!busy, |ui| {
@@ -240,11 +244,11 @@ impl Studio {
     /// The Video summary: what the picture will be, or none for audio-only
     /// formats.
     fn export_video_summary(&self, ui: &mut Ui, audio_only: bool) {
-        text(ui, "Video", theme::bold(12.0), theme::TEXT_STRONG);
+        text(ui, &tr("Video"), theme::bold(12.0), theme::TEXT_STRONG);
         if audio_only {
             text(
                 ui,
-                "None: this format writes the mix alone.",
+                &tr("None: this format writes the mix alone."),
                 theme::font(11.0),
                 theme::text_dim(),
             );
@@ -257,7 +261,7 @@ impl Studio {
             );
             text(
                 ui,
-                "Composites every visible video track and renders dissolves.",
+                &tr("Composites every visible video track and renders dissolves."),
                 theme::font(11.0),
                 theme::text_faint(),
             );
@@ -270,7 +274,7 @@ impl Studio {
         let audio_only = self.ui.export_format().is_audio_only();
         self.export_video_summary(ui, audio_only);
         self.export_on_gpu(ui, busy);
-        text(ui, "Audio", theme::bold(12.0), theme::TEXT_STRONG);
+        text(ui, &tr("Audio"), theme::bold(12.0), theme::TEXT_STRONG);
         text(
             ui,
             &self.ui.get_export_audio_summary(),
@@ -279,17 +283,17 @@ impl Studio {
         );
         text(
             ui,
-            "Mixes every unmuted audio track.",
+            &tr("Mixes every unmuted audio track."),
             theme::font(11.0),
             theme::text_faint(),
         );
-        text(ui, "Captions", theme::bold(12.0), theme::TEXT_STRONG);
+        text(ui, &tr("Captions"), theme::bold(12.0), theme::TEXT_STRONG);
         ui.add_enabled_ui(!busy, |ui| {
             let mut burn = self.ui.get_export_burn_captions() && !audio_only;
             if ui
                 .add_enabled(
                     !audio_only,
-                    egui::Checkbox::new(&mut burn, "Burn captions into the picture"),
+                    egui::Checkbox::new(&mut burn, tr("Burn captions into the picture")),
                 )
                 .changed()
             {
@@ -297,7 +301,7 @@ impl Studio {
             }
             let mut sidecar = self.ui.get_export_caption_sidecar();
             if ui
-                .checkbox(&mut sidecar, "Write a caption file beside the video")
+                .checkbox(&mut sidecar, tr("Write a caption file beside the video"))
                 .changed()
             {
                 self.ui.set_export_caption_sidecar(sidecar);
@@ -308,10 +312,10 @@ impl Studio {
                     let mut webvtt = self.ui.get_export_caption_webvtt();
                     let srt = ui
                         .radio_value(&mut webvtt, false, "SRT")
-                        .on_hover_text("SubRip (.srt), read by most editors and players");
+                        .on_hover_text(tr("SubRip (.srt), read by most editors and players"));
                     let vtt = ui
-                        .radio_value(&mut webvtt, true, "WebVTT")
-                        .on_hover_text("WebVTT (.vtt), read by web players and most platforms");
+                        .radio_value(&mut webvtt, true, tr("WebVTT"))
+                        .on_hover_text(tr("WebVTT (.vtt), read by web players and most platforms"));
                     if srt.changed() || vtt.changed() {
                         self.ui.set_export_caption_webvtt(webvtt);
                     }
@@ -321,12 +325,12 @@ impl Studio {
             if ui
                 .add_enabled(
                     !audio_only,
-                    egui::Checkbox::new(&mut embed, "Embed captions as subtitle tracks"),
+                    egui::Checkbox::new(&mut embed, tr("Embed captions as subtitle tracks")),
                 )
                 .on_hover_text(
-                    "One subtitle stream per caption track, named after it; players list them in their subtitle menu",
+                    tr("One subtitle stream per caption track, named after it; players list them in their subtitle menu"),
                 )
-                .on_disabled_hover_text("Audio-only exports carry captions only as caption files")
+                .on_disabled_hover_text(tr("Audio-only exports carry captions only as caption files"))
                 .changed()
             {
                 self.ui.set_export_caption_embed(embed);
@@ -337,7 +341,7 @@ impl Studio {
         });
         self.export_loudness(ui, busy);
         divider(ui);
-        text(ui, "Summary", theme::bold(12.0), theme::TEXT_STRONG);
+        text(ui, &tr("Summary"), theme::bold(12.0), theme::TEXT_STRONG);
         let colour = if self.ui.get_can_export() {
             theme::SUCCESS
         } else {
@@ -374,7 +378,7 @@ impl Studio {
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             ui.add_space(24.0);
-            text(ui, "Tracks:", theme::font(11.0), theme::text_dim());
+            text(ui, &tr("Tracks:"), theme::font(11.0), theme::text_dim());
             for index in with_captions {
                 let Some(name) = names.get(index) else {
                     continue;
@@ -383,7 +387,9 @@ impl Studio {
                 let mut included = !skipped.iter().any(|skip| skip.to_lowercase() == lower);
                 if ui
                     .checkbox(&mut included, name.as_str())
-                    .on_hover_text("Write a caption file and a subtitle stream for this track")
+                    .on_hover_text(tr(
+                        "Write a caption file and a subtitle stream for this track",
+                    ))
                     .changed()
                 {
                     skipped.retain(|skip| skip.to_lowercase() != lower);
@@ -402,14 +408,17 @@ impl Studio {
     /// The loudness target and the Measure action.
     fn export_loudness(&self, ui: &mut Ui, busy: bool) {
         use super::super::loudness_ui::{CUSTOM, MEASURING, TARGETS, chosen_target};
-        text(ui, "Loudness", theme::bold(12.0), theme::TEXT_STRONG);
+        text(ui, &tr("Loudness"), theme::bold(12.0), theme::TEXT_STRONG);
         let current = self.ui.get_export_loudness_index();
         let width = ui.available_width();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             #[allow(clippy::cast_precision_loss)]
             let each = (width - 12.0) / (CUSTOM + 1) as f32;
-            let labels = TARGETS.iter().map(|(label, _)| *label).chain(["Custom"]);
+            let labels = TARGETS
+                .iter()
+                .map(|(label, _)| *label)
+                .chain([en("Custom")]);
             for (index, label) in (0..).zip(labels) {
                 if Action::new(label)
                     .active(current == index)
@@ -426,7 +435,7 @@ impl Studio {
         let Some(target) = chosen_target(&self.ui) else {
             text(
                 ui,
-                "The mix is exported as it is.",
+                &tr("The mix is exported as it is."),
                 theme::font(11.0),
                 theme::text_faint(),
             );
@@ -437,9 +446,9 @@ impl Studio {
         }
         text(
             ui,
-            &format!(
-                "The whole mix is turned up or down to the target, never past a {:.1} dBTP true peak.",
-                target.true_peak_ceiling_dbtp
+            &tr_with(
+                "The whole mix is turned up or down to the target, never past a {} dBTP true peak.",
+                &format!("{:.1}", target.true_peak_ceiling_dbtp),
             ),
             theme::font(11.0),
             theme::text_faint(),
@@ -448,12 +457,12 @@ impl Studio {
         if ui
             .add_enabled(
                 !busy,
-                egui::Checkbox::new(&mut limit, "Limit peaks to reach the target"),
+                egui::Checkbox::new(&mut limit, tr("Limit peaks to reach the target")),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "A true-peak limiter turns brief peaks down (up to 12 dB) so the mix can \
                  reach the target instead of the ceiling holding it back.",
-            )
+            ))
             .changed()
         {
             self.ui
@@ -463,7 +472,10 @@ impl Studio {
         if ui
             .add_enabled(
                 !busy,
-                egui::Checkbox::new(&mut write_report, "Write a loudness report beside the file"),
+                egui::Checkbox::new(
+                    &mut write_report,
+                    tr("Write a loudness report beside the file"),
+                ),
             )
             .changed()
         {
@@ -471,9 +483,9 @@ impl Studio {
         }
         let report = self.ui.get_export_loudness_text();
         let label = if report.as_str() == MEASURING {
-            "Cancel"
+            en("Cancel")
         } else {
-            "Measure"
+            en("Measure")
         };
         if Action::new(label)
             .enabled(!busy)
@@ -549,14 +561,14 @@ impl Studio {
                 .contain(ui, &self.ui.get_program_frame(), well))
         {
             let hint = if self.ui.get_has_project() {
-                "Scrub your sequence in Edit to preview a frame"
+                en("Scrub your sequence in Edit to preview a frame")
             } else {
-                "Open a project with video to export"
+                en("Open a project with video to export")
             };
             painter.text(
                 well.center(),
                 Align2::CENTER_CENTER,
-                hint,
+                tr(hint),
                 theme::font(12.0),
                 theme::text_faint(),
             );
@@ -564,14 +576,14 @@ impl Studio {
         painter.text(
             pos2(range.left() + 12.0, range.center().y),
             Align2::LEFT_CENTER,
-            "Range: Entire Sequence",
+            tr("Range: Entire Sequence"),
             theme::font(12.0),
             theme::TEXT,
         );
         painter.text(
             pos2(range.right() - 12.0, range.center().y),
             Align2::RIGHT_CENTER,
-            format!("Duration {}", self.ui.get_duration_label()),
+            tr_with("Duration {}", &self.ui.get_duration_label()),
             egui::FontId::monospace(12.0),
             theme::text_dim(),
         );
@@ -604,7 +616,10 @@ impl Studio {
         ui.painter().text(
             pos2(rect.left() + 12.0, rect.center().y),
             Align2::LEFT_CENTER,
-            format!("Export: {}", self.ui.get_export_status()),
+            tr_with(
+                "Export: {}",
+                &super::project_panel_more::status(&self.ui.get_export_status()),
+            ),
             theme::font(12.0),
             theme::text_dim(),
         );
@@ -616,7 +631,11 @@ impl Studio {
             right -= 8.0;
             slot
         };
-        let label = if busy { "Exporting…" } else { "Export" };
+        let label = if busy {
+            en("Exporting…")
+        } else {
+            en("Export")
+        };
         if Action::new(label)
             .primary()
             .enabled(self.ui.get_can_export() && !busy)
@@ -629,16 +648,16 @@ impl Studio {
             (
                 self.ui.get_export_can_remove(),
                 100.0,
-                "Clear Job",
+                en("Clear Job"),
                 "export.remove",
             ),
             (
                 self.ui.get_export_can_retry(),
                 90.0,
-                "Retry",
+                en("Retry"),
                 "export.retry",
             ),
-            (busy, 90.0, "Cancel", "export.cancel"),
+            (busy, 90.0, en("Cancel"), "export.cancel"),
         ] {
             if shown
                 && Action::new(label)
@@ -699,7 +718,10 @@ impl Studio {
             right -= 10.0;
         }
         if self.ui.get_export_can_cancel() {
-            let progress = format!("Exporting {}%", self.ui.get_export_progress().max(0));
+            let progress = tr_with(
+                "Exporting {}%",
+                &self.ui.get_export_progress().max(0).to_string(),
+            );
             let galley = painter.layout_no_wrap(progress, theme::font(11.0), theme::ACCENT_TEXT);
             right -= galley.size().x;
             painter.galley(
