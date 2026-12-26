@@ -215,6 +215,76 @@ fn a_last_corner_pin_is_drawn_by_prism_during_gpu_playback() -> TestResult {
     Ok(())
 }
 
+/// A vignette keyed from nothing at 0 s to full at 1 s on `clip_id`.
+fn keyed_vignette(project: &mut Project, clip_id: ClipId) {
+    project.set_clip_effects(
+        clip_id,
+        vec![VideoEffect::new(VideoEffectKind::Vignette { amount: 0.0 })],
+    );
+    let property = prism_project::AnimatedProperty::Effect {
+        effect: 0,
+        setting: 0,
+    };
+    project.set_clip_keyframes(
+        clip_id,
+        [(0, 0.0), (1, 1.0)]
+            .into_iter()
+            .map(|(seconds, value)| prism_project::PropertyKeyframe {
+                property,
+                time: RationalTime::from_integer(seconds),
+                value,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            })
+            .collect(),
+    );
+}
+
+#[test]
+fn held_frames_and_keyed_effects_play_on_the_gpu_a_frame_at_a_time() -> TestResult {
+    let time = RationalTime::new(1, 2)?;
+    let (mut project, sequence_id) = stacked(
+        Path::new("/fixture.mp4"),
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let tracks = &project.sequences[&sequence_id].tracks;
+    let (keyed, held) = (tracks[0].clips[0].id, tracks[1].clips[0].id);
+    keyed_vignette(&mut project, keyed);
+    project.set_clip_hold(held, Some(RationalTime::new(1, 4)?));
+    let layers = found(&project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    assert!(layers.iter().all(|layer| layer.picture.still));
+    assert_eq!(
+        layers[1].picture.time,
+        RationalTime::new(1, 4)?,
+        "the held frame"
+    );
+    assert!(layers[0].picture.look.effects.contains("vignette"));
+    let ahead = super::program_gpu::stills_ahead(
+        &layers,
+        |later| found(&project, sequence_id, later),
+        (time, RationalTime::new(1, 30)?),
+    );
+    // Each coming frame of the keyed clip has its own look; the held frame
+    // is the same picture throughout, and is listed once.
+    let keyed_ahead = ahead
+        .iter()
+        .filter(|picture| picture.look.effects.contains("vignette"));
+    assert_eq!(keyed_ahead.count(), ahead.len() - 1);
+    assert!(ahead.len() >= 3, "{} pictures ahead", ahead.len());
+    let quarter = RationalTime::new(1, 4)?;
+    assert!(
+        ahead.iter().all(
+            |picture| picture.look.effects != layers[0].picture.look.effects
+                || picture.time == quarter
+        ),
+        "the frames ahead are later frames"
+    );
+    Ok(())
+}
+
 #[test]
 fn frames_the_gpu_cannot_draw_as_export_does_stay_on_the_cpu() -> TestResult {
     let time = RationalTime::new(1, 2)?;
@@ -222,12 +292,6 @@ fn frames_the_gpu_cannot_draw_as_export_does_stay_on_the_cpu() -> TestResult {
         (ClipTransform::default(), ClipBlendMode::Normal),
         (half_size(), ClipBlendMode::Normal),
     ];
-
-    // A held frame.
-    let (mut project, sequence_id) = stacked(Path::new("/fixture.mp4"), &layers, (320, 180))?;
-    let held = project.sequences[&sequence_id].tracks[1].clips[0].id;
-    project.set_clip_hold(held, Some(RationalTime::ZERO));
-    assert!(found(&project, sequence_id, time).is_none());
 
     // An adjustment layer above.
     let (mut project, sequence_id) = stacked(Path::new("/fixture.mp4"), &layers, (320, 180))?;
@@ -296,6 +360,7 @@ fn titles_on_their_own_layer_match_titles_drawn_on_the_frame() -> TestResult {
             timeline_time: time,
             canvas: SequenceCanvas::new(width, height)?,
             read_back: true,
+            ahead: Vec::new(),
         },
         Vec::new(),
     )?;
@@ -353,12 +418,21 @@ fn gpu_frame(
     let canvas = project
         .sequence_canvas(sequence_id)
         .ok_or("the sequence has a canvas")?;
+    let layers = found(project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    // As the app asks for it: pictures decoded a frame at a time are
+    // started ahead.
+    let ahead = super::program_gpu::stills_ahead(
+        &layers,
+        |later| found(project, sequence_id, later),
+        (time, RationalTime::new(1, 30)?),
+    );
     Ok(GpuFrame {
-        layers: found(project, sequence_id, time).ok_or("the frame plays on the GPU")?,
+        layers,
         titles: Vec::new(),
         timeline_time: time,
         canvas,
         read_back,
+        ahead,
     })
 }
 
@@ -536,6 +610,146 @@ fn corner_pinned_gpu_playback_matches_export() -> TestResult {
     assert!(
         from_export <= 7.0,
         "differs from export by {from_export:.2}"
+    );
+    Ok(())
+}
+
+/// A testsrc2 source of `seconds` at `size`, at 30 fps.
+fn test_source(ffmpeg: &Path, size: &str, seconds: u32) -> TestResult<PathBuf> {
+    let source = std::env::temp_dir().join(format!(
+        "prism-gpu-still-{}.mp4",
+        SequenceId::new().as_uuid()
+    ));
+    let status = std::process::Command::new(ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc2=size={size}:rate=30"))
+        .arg("-t")
+        .arg(seconds.to_string())
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&source)
+        .status()?;
+    if !status.success() {
+        return Err("the source was not made".into());
+    }
+    Ok(source)
+}
+
+/// V1: a clip with a vignette keyed across its first second, then a
+/// half-second dissolve centred at 1.5 s (it starts between two frames)
+/// into a second clip. V2: a half-size clip holding the frame at 0.25 s.
+fn held_and_keyed(source: &Path) -> TestResult<(Project, SequenceId)> {
+    let (mut project, sequence_id) = stacked(
+        source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?;
+    let outgoing = &mut sequence.tracks[0].clips[0];
+    outgoing.source_duration = RationalTime::new(3, 2)?;
+    let (outgoing_id, media_id) = (outgoing.id, outgoing.media_id);
+    let incoming = Clip {
+        id: ClipId::new(),
+        media_id,
+        timeline_start: RationalTime::new(3, 2)?,
+        source_start: RationalTime::from_integer(2),
+        source_duration: RationalTime::new(3, 2)?,
+        speed: NORMAL_SPEED,
+        transform: ClipTransform::default(),
+    };
+    sequence.transitions.push(prism_project::Transition {
+        id: prism_core::TransitionId::new(),
+        outgoing_clip: outgoing_id,
+        incoming_clip: incoming.id,
+        duration: RationalTime::new(1, 2)?,
+        alignment: prism_project::TransitionAlignment::Centered,
+        kind: prism_project::TransitionKind::Dissolve,
+    });
+    sequence.tracks[0].clips.push(incoming);
+    let held = &mut sequence.tracks[1].clips[0];
+    held.source_duration = RationalTime::from_integer(3);
+    let held = held.id;
+    keyed_vignette(&mut project, outgoing_id);
+    project.set_clip_hold(held, Some(RationalTime::new(1, 4)?));
+    project.validate()?;
+    Ok((project, sequence_id))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn held_and_keyed_gpu_playback_matches_export() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let source = test_source(&ffmpeg, "320x180", 4)?;
+    let (project, sequence_id) = held_and_keyed(&source)?;
+    let output = std::env::temp_dir().join(format!(
+        "prism-gpu-held-{}.mp4",
+        SequenceId::new().as_uuid()
+    ));
+    prism_export::BasicMp4Exporter::new(&ffmpeg, &ffprobe).export_sequence(
+        &project,
+        sequence_id,
+        &prism_export::SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::from_integer(30),
+            video_bitrate_kbps: 4_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        },
+    )?;
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    let mut worst = 0.0_f64;
+    // Keyed, then inside the dissolve (keyed outgoing side), then after.
+    for frame in [10, 20, 40, 45, 50, 70] {
+        let playhead = RationalTime::new(frame, 30)?;
+        let exported = prism_media::FfmpegReferenceDecoder::new(&ffmpeg)
+            .decode_video_frame_rgba(&output, 0, playhead, 320, 180)?;
+        worker.request_playback_layers(gpu_frame(&project, sequence_id, playhead, true)?);
+        let (with_gpu, drawn_on_gpu) = next_frame(&worker)?;
+        assert!(drawn_on_gpu, "frame {frame} is drawn on the GPU");
+        let from_export = mean_difference(&exported.rgba, &with_gpu.rgba);
+        eprintln!("frame {frame}: {from_export:.2}");
+        worst = worst.max(from_export);
+    }
+    std::fs::remove_file(&output)?;
+    std::fs::remove_file(&source)?;
+    eprintln!("held and keyed GPU playback differs from export by up to {worst:.2}");
+    assert!(worst <= 7.0, "differs from export by {worst:.2}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures keyed 1080p playback"]
+fn keyed_1080p_playback() -> TestResult {
+    let (ffmpeg, _) = tools()?;
+    let source = test_source(&ffmpeg, "1920x1080", 2)?;
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[(ClipTransform::default(), ClipBlendMode::Normal)],
+        (1920, 1080),
+    )?;
+    let clip = project.sequences[&sequence_id].tracks[0].clips[0].id;
+    keyed_vignette(&mut project, clip);
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    let each = play(&worker, &project, sequence_id, 30)?;
+    std::fs::remove_file(&source)?;
+    eprintln!(
+        "keyed-effect 1080p playback: {:.1} ms per frame",
+        each.as_secs_f64() * 1000.0
     );
     Ok(())
 }

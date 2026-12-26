@@ -4075,8 +4075,10 @@ kept identical to what the CPU and export draw?
   showing, the pixels are read back so they can measure the frame.
 - **Frames that stay on the CPU.** Some frames take the existing CPU path,
   where `FFmpeg` renders each layer as export does: one under an adjustment
-  layer (its effects run over the stack beneath), one with effect keyframes,
-  one in a held or frozen frame, and one in a nested sequence.
+  layer (its effects run over the stack beneath) and one in a nested
+  sequence. Frames with effect keyframes or a held or frozen frame took it
+  too until #552 (see "GPU playback: held frames and keyed effects
+  (#552)").
 - **Deviation: paused frames stay on the CPU.** The design put the Program
   monitor on the GPU. Playback is on the GPU, but paused and scrubbed frames
   still use the CPU path. That path renders every layer's transform with
@@ -4138,6 +4140,41 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## GPU playback: held frames and keyed effects (#552)
+
+**Question.** Program monitor GPU playback fell back to the CPU path for
+a clip with effect keyframes, a frame hold or a time-remap freeze, and for
+a transition whose clips have effect keyframes. That path decodes such
+frames one at a time, at about 93 ms per 1080p frame. How should GPU
+playback draw them?
+
+**Answer (approved 2026-12-26: parallel lookahead).** Such a picture
+cannot stream, because its look changes every frame or it shows a single
+frame. So it is decoded one frame at a time, with that frame's evaluated
+effects, as export draws it, and composited on the GPU like any layer.
+
+- **One-frame decodes.** `still_frame` runs the playback stream's own
+  filters for a single frame, in a process of its own, without probing
+  the media first. Past the end of the media it gives the last frame, as
+  a stream holds it.
+- **Lookahead.** Each requested frame lists the one-frame pictures that
+  the next frames will show (`stills_ahead`). The worker starts those
+  decodes on threads, up to half the cores (2 to 6) at once, so a frame's
+  picture is usually ready when it is needed.
+- **Held frames.** A held or frozen frame is the same picture on every
+  frame. It is decoded once and kept while it stays on screen.
+- **Transitions.** When either clip has effect keyframes, both sides are
+  decoded a frame at a time.
+- Adjustment layers and nested sequences keep the CPU path.
+
+**Checked.**
+- A test sequence has a vignette keyed into a dissolve that starts
+  between frames, plus a held half-size layer. GPU playback is within
+  4.40 mean of the export at six frames: keyed, inside the dissolve and
+  after it. The bar is 7. This test needs the #550 export fix.
+- Playing a 1080p clip with a keyed vignette takes 29.2 ms per frame,
+  against about 93 ms one frame at a time (M5 Pro).
 
 ## Render on GPU: held frames, keyed effects and animated titles (#549)
 
