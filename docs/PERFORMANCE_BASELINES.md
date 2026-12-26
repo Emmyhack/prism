@@ -220,3 +220,12 @@ output is unchanged. 1920x1080 RGBA, 30 frames, run with `-filter_complex`:
 | #539 `geq` | 0.93 s |
 | #546 map once | 0.38 s |
 
+## GPU playback of keyed effects: 2026-12-26
+
+Issue #552, Apple M5 Pro, release build, a 1080p clip with a vignette
+keyed across it (`keyed_1080p_playback`).
+
+| Path | Time per frame |
+| --- | ---: |
+| One `FFmpeg` decode per frame, one at a time (the old fallback) | about 93 ms |
+| One-frame decodes started ahead, composited on the GPU | 29.2 ms |

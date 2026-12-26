@@ -10,10 +10,15 @@
 //! readback unless the scopes need the pixels. Titles and captions are drawn
 //! on a transparent layer laid on top.
 //!
+//! A picture whose look changes every frame (effect keyframes) or that
+//! holds one frame (a frame hold or a time-remap freeze) cannot stream: it
+//! is decoded one frame at a time, as export draws such a clip, and the
+//! frames to come are decoded ahead on a few threads (#552). A held frame
+//! is decoded once while it stays on screen.
+//!
 //! Frames the GPU path cannot draw as export does fall back to the CPU
-//! path: an adjustment layer (its effects run over the stack beneath),
-//! effect keyframes or a held frame (decoded still frame by still frame), a
-//! nested sequence. Paused frames stay on the CPU path, which renders each
+//! path: an adjustment layer (its effects run over the stack beneath) and
+//! a nested sequence. Paused frames stay on the CPU path, which renders each
 //! layer's transform with `FFmpeg` as export does and feeds the scopes, the
 //! eyedropper and Colour Match. When the GPU fails, the same plan is drawn
 //! on the CPU and later frames use the CPU path.
@@ -151,9 +156,26 @@ pub(super) struct StreamedPicture {
     pub(super) look: ClipLook,
     /// The second half of the transform, applied on the GPU.
     pub(super) transform: ClipTransform,
+    /// Decoded one frame at a time, not streamed: the look changes every
+    /// frame, or the picture holds one frame.
+    pub(super) still: bool,
 }
 
 impl StreamedPicture {
+    /// This picture decoded one frame at a time when `still`.
+    fn decoded_still(mut self, still: bool) -> Self {
+        self.still = still;
+        self
+    }
+
+    /// Whether a decode of `other` gives this picture.
+    fn decodes_as(&self, other: &Self) -> bool {
+        self.path == other.path
+            && self.time == other.time
+            && self.frame_rate == other.frame_rate
+            && self.look == other.look
+    }
+
     /// The picture for a clip whose transform without keyframes is `fixed`
     /// and at this frame `now`.
     fn new(
@@ -176,6 +198,7 @@ impl StreamedPicture {
                     pin,
                 },
                 transform: ClipTransform::default(),
+                still: false,
             };
         }
         Self {
@@ -189,6 +212,7 @@ impl StreamedPicture {
                 pin,
             },
             transform: now,
+            still: false,
         }
     }
 }
@@ -212,6 +236,9 @@ pub(super) struct GpuFrame {
     pub(super) canvas: SequenceCanvas,
     /// Also read the pixels back (the scopes are showing).
     pub(super) read_back: bool,
+    /// Pictures decoded one frame at a time that the coming frames show,
+    /// to decode ahead.
+    pub(super) ahead: Vec<StreamedPicture>,
 }
 
 /// Every visible track's layer at `time` for GPU playback, bottom first;
@@ -243,9 +270,9 @@ pub(super) fn playback_layers(
             frame,
             scale,
         ) {
-            if dissolve.animated_effects {
-                return None;
-            }
+            // Keyframed effects on either side: both sides are decoded a
+            // frame at a time with that frame's effects.
+            let still = dissolve.animated_effects;
             let blend = dissolve.blend;
             layers.push(PlaybackLayer {
                 picture: StreamedPicture::new(
@@ -260,7 +287,8 @@ pub(super) fn playback_layers(
                     ),
                     dissolve.outgoing_animated,
                     (dissolve.outgoing_effects, None),
-                ),
+                )
+                .decoded_still(still),
                 mode: dissolve.mode,
                 transition: Some((
                     StreamedPicture::new(
@@ -268,7 +296,8 @@ pub(super) fn playback_layers(
                         (blend.static_transform, blend.transform),
                         blend.animated,
                         (blend.effects, None),
-                    ),
+                    )
+                    .decoded_still(still),
                     blend.weight,
                     blend.kind,
                     blend.settings,
@@ -294,6 +323,51 @@ pub(super) fn playback_layers(
     Some(layers)
 }
 
+/// The pictures decoded a frame at a time that the [`lookahead`] frames
+/// after `time` show, when the frame at `time` shows any: `layers_at`
+/// gives a later frame's layers.
+pub(super) fn stills_ahead(
+    layers: &[PlaybackLayer],
+    mut layers_at: impl FnMut(RationalTime) -> Option<Vec<PlaybackLayer>>,
+    (time, frame): (RationalTime, RationalTime),
+) -> Vec<StreamedPicture> {
+    let still = |layer: &PlaybackLayer| {
+        layer.picture.still
+            || layer
+                .transition
+                .as_ref()
+                .is_some_and(|(incoming, ..)| incoming.still)
+    };
+    if !layers.iter().any(still) {
+        return Vec::new();
+    }
+    let mut ahead = Vec::new();
+    for step in 1..=lookahead() {
+        let Some(later) = i64::try_from(step)
+            .ok()
+            .and_then(|step| frame.checked_mul_i64(step).ok())
+            .and_then(|offset| time.checked_add(offset).ok())
+            .and_then(&mut layers_at)
+        else {
+            break;
+        };
+        for layer in later {
+            for picture in std::iter::once(layer.picture)
+                .chain(layer.transition.map(|(incoming, ..)| incoming))
+                .filter(|picture| picture.still)
+            {
+                if !ahead
+                    .iter()
+                    .any(|known: &StreamedPicture| known.decodes_as(&picture))
+                {
+                    ahead.push(picture);
+                }
+            }
+        }
+    }
+    ahead
+}
+
 /// `clip`'s layer at `time`; `None` when it needs the CPU path.
 fn clip_layer(
     project: &Project,
@@ -306,21 +380,30 @@ fn clip_layer(
     let asset = project.media.get(&clip.media_id)?;
     let local = time.checked_sub(clip.timeline_start).ok()?;
     let speed = project.clip_speed_at(clip, local);
-    if project.is_adjustment_media(clip.media_id)
-        || project.has_effect_keyframes(clip.id)
-        || project.clip_hold(clip.id).is_some()
-        || speed.is_zero()
-    {
+    if project.is_adjustment_media(clip.media_id) {
         return None;
     }
     let path = media_path(asset);
     if super::nest_ui::is_nest_path(&path.to_string_lossy()) {
         return None;
     }
-    let source_time = clip
-        .source_start
-        .checked_add(project.clip_source_offset(clip, local)?)
-        .ok()?;
+    // A frame hold or a freeze in a time remap shows one frame; keyframed
+    // effects change the look every frame. Neither can stream.
+    let hold_frame = project.clip_hold(clip.id);
+    let held = hold_frame.is_some() || speed.is_zero();
+    let still = held || project.has_effect_keyframes(clip.id);
+    let source_time = match hold_frame {
+        Some(frame) => frame,
+        None => clip
+            .source_start
+            .checked_add(project.clip_source_offset(clip, local)?)
+            .ok()?,
+    };
+    let frame_rate = if held {
+        sequence_rate
+    } else {
+        super::preview::source_frame_rate(sequence_rate, speed)
+    };
     // A last corner pin is drawn by Prism on each decoded picture, not by
     // the decoder's `geq` (#546).
     let evaluated = project.evaluate_clip_effects(clip, local);
@@ -336,11 +419,7 @@ fn clip_layer(
     );
     Some(PlaybackLayer {
         picture: StreamedPicture::new(
-            (
-                path,
-                source_time,
-                super::preview::source_frame_rate(sequence_rate, speed),
-            ),
+            (path, source_time, frame_rate),
             (
                 scale.transform(clip.transform),
                 scale.transform(super::preview::picture_transform(
@@ -353,21 +432,142 @@ fn clip_layer(
             ),
             super::preview::moves_every_frame(project, clip),
             (effects, pin),
-        ),
+        )
+        .decoded_still(still),
         mode: project.clip_blend_mode(clip.id),
         transition: None,
     })
 }
 
 /// The worker's open decoders, one per streamed picture, kept from frame to
-/// frame while each can serve the next.
+/// frame while each can serve the next; and the pictures decoded one frame
+/// at a time.
 #[derive(Default)]
-pub(super) struct Streams(Vec<StreamPreview>);
+pub(super) struct Streams(Vec<StreamPreview>, Stills);
+
+/// How many frames ahead pictures decoded a frame at a time are started,
+/// and how many such decodes run at once: half the cores, 2 to 6.
+fn lookahead() -> usize {
+    std::thread::available_parallelism()
+        .map_or(2, |cores| cores.get() / 2)
+        .clamp(2, 6)
+}
+
+/// Pictures decoded one frame at a time, each by its own `FFmpeg` on its
+/// own thread: those the coming frames show are started ahead, and a
+/// picture is kept while frames still show it (a held frame).
+#[derive(Default)]
+struct Stills {
+    running: Vec<(
+        StreamedPicture,
+        std::thread::JoinHandle<Result<Picture, String>>,
+    )>,
+    ready: Vec<(StreamedPicture, Picture)>,
+    canvas: Option<SequenceCanvas>,
+}
+
+impl Stills {
+    fn clear(&mut self) {
+        self.ready.clear();
+        // Running decodes finish on their own; their pictures are dropped.
+        self.running.clear();
+        self.canvas = None;
+    }
+
+    fn start(&mut self, wanted: &StreamedPicture, canvas: SequenceCanvas) {
+        let (path, time, frame_rate, look) = (
+            wanted.path.clone(),
+            wanted.time,
+            wanted.frame_rate,
+            wanted.look.clone(),
+        );
+        let ffmpeg = super::media_tool("ffmpeg");
+        let job = std::thread::spawn(move || {
+            let frame = crate::stream_preview::still_frame(
+                &path,
+                (time, frame_rate),
+                &look,
+                canvas,
+                &ffmpeg,
+            )?;
+            Picture::new(frame.width, frame.height, frame.rgba)
+                .ok_or_else(|| "The decoder returned an empty picture".to_owned())
+        });
+        self.running.push((wanted.clone(), job));
+    }
+
+    /// Keeps only what `frame` shows or will show, and starts decoding
+    /// what it will show, up to [`lookahead`] decodes at once.
+    fn prepare(&mut self, frame: &GpuFrame) {
+        if self.canvas != Some(frame.canvas) {
+            self.clear();
+            self.canvas = Some(frame.canvas);
+        }
+        let shown: Vec<&StreamedPicture> = frame
+            .layers
+            .iter()
+            .flat_map(|layer| {
+                std::iter::once(&layer.picture)
+                    .chain(layer.transition.as_ref().map(|(incoming, ..)| incoming))
+            })
+            .filter(|picture| picture.still)
+            .chain(&frame.ahead)
+            .collect();
+        let wanted =
+            |picture: &StreamedPicture| shown.iter().any(|shown| shown.decodes_as(picture));
+        self.ready.retain(|(picture, _)| wanted(picture));
+        self.running.retain(|(picture, _)| wanted(picture));
+        for picture in shown.iter().copied() {
+            if self.running.len() >= lookahead() {
+                break;
+            }
+            let known = self
+                .ready
+                .iter()
+                .map(|(known, _)| known)
+                .chain(self.running.iter().map(|(known, _)| known))
+                .any(|known| known.decodes_as(picture));
+            if !known {
+                self.start(picture, frame.canvas);
+            }
+        }
+    }
+
+    /// `wanted`, waiting for its decode, or decoding it now.
+    fn picture(
+        &mut self,
+        wanted: &StreamedPicture,
+        canvas: SequenceCanvas,
+    ) -> Result<Picture, String> {
+        if let Some((_, picture)) = self
+            .ready
+            .iter()
+            .find(|(known, _)| known.decodes_as(wanted))
+        {
+            return Ok(picture.clone());
+        }
+        let found = self
+            .running
+            .iter()
+            .position(|(known, _)| known.decodes_as(wanted));
+        let index = found.unwrap_or_else(|| {
+            self.start(wanted, canvas);
+            self.running.len() - 1
+        });
+        let (picture, job) = self.running.swap_remove(index);
+        let decoded = job
+            .join()
+            .map_err(|_| "The frame decoder stopped".to_owned())??;
+        self.ready.push((picture, decoded.clone()));
+        Ok(decoded)
+    }
+}
 
 impl Streams {
     /// Closes every decoder.
     pub(super) fn clear(&mut self) {
         self.0.clear();
+        self.1.clear();
     }
 
     /// Decodes `frame`'s pictures, reusing the decoders that can serve them
@@ -378,6 +578,7 @@ impl Streams {
         control: &StreamControl,
         cancelled: &AtomicBool,
     ) -> Result<Vec<(Picture, Option<Picture>)>, String> {
+        self.1.prepare(frame);
         let mut open = std::mem::take(&mut self.0);
         let mut pictures = Vec::with_capacity(frame.layers.len());
         for layer in &frame.layers {
@@ -401,6 +602,9 @@ impl Streams {
         control: &StreamControl,
         cancelled: &AtomicBool,
     ) -> Result<Picture, String> {
+        if wanted.still {
+            return self.1.picture(wanted, canvas);
+        }
         let reusable = |stream: &StreamPreview| {
             stream.reusable(
                 &wanted.path,
@@ -586,12 +790,29 @@ impl super::NativeExportRuntime {
             .program_pixels_wanted
             .get()
             .is_some_and(|asked| asked.elapsed() < std::time::Duration::from_millis(500));
+        let ahead = stills_ahead(
+            &layers,
+            |later| {
+                playback_layers(
+                    project,
+                    sequence,
+                    later,
+                    |asset| self.program_media_path(project, asset),
+                    |asset| self.source_length_cached(&asset.source_path),
+                    self.frame_duration(),
+                    self.frame_rate(),
+                    scale,
+                )
+            },
+            (time, self.frame_duration()),
+        );
         self.program_preview.request_playback_layers(GpuFrame {
             layers,
             titles: target.titles.clone(),
             timeline_time: target.timeline_time,
             canvas: target.canvas,
             read_back,
+            ahead,
         });
         true
     }

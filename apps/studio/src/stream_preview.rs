@@ -312,6 +312,96 @@ fn picture_arguments(
     Ok(())
 }
 
+/// One frame of `path` at `time` with `look` on `canvas`, decoded with the
+/// stream's own filters by a process of its own: for a look that changes
+/// every frame (keyframed effects) or a held frame, which a stream cannot
+/// serve. Past the end of the media it is the last frame, as a stream
+/// holds it.
+///
+/// # Errors
+///
+/// When `FFmpeg` cannot start or gives no frame.
+pub(crate) fn still_frame(
+    path: &Path,
+    (time, frame_rate): (RationalTime, RationalTime),
+    look: &ClipLook,
+    canvas: prism_project::SequenceCanvas,
+    ffmpeg: &Path,
+) -> Result<DecodedVideoFrame, String> {
+    still_from(path, (time, frame_rate), look, canvas, ffmpeg, false)
+        .or_else(|_| still_from(path, (time, frame_rate), look, canvas, ffmpeg, true))
+}
+
+fn still_from(
+    path: &Path,
+    (time, frame_rate): (RationalTime, RationalTime),
+    look: &ClipLook,
+    canvas: prism_project::SequenceCanvas,
+    ffmpeg: &Path,
+    from_end: bool,
+) -> Result<DecodedVideoFrame, String> {
+    let (width, height) = (canvas.width, canvas.height);
+    let mut command = Command::new(ffmpeg);
+    command.args(["-nostdin", "-v", "error"]);
+    if from_end {
+        // The media's last half second, of which the last frame is kept.
+        command.args(["-sseof", "-0.5", "-i"]).arg(path);
+    } else {
+        open_input(&mut command, path, time);
+    }
+    command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
+    picture_arguments(&mut command, look, frame_rate, (width, height))?;
+    if !from_end {
+        command.args(["-frames:v", "1"]);
+    }
+    let output = command
+        .args(["-pix_fmt", "rgba", "pipe:1"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|error| format!("Could not start the frame decoder: {error}"))?;
+    let mut frames = Vec::new();
+    let mut reader = output.stdout.as_slice();
+    while !reader.is_empty() {
+        let frame = if look.pin.is_some() || look.motion.is_some() {
+            read_pam(&mut reader)?
+        } else {
+            let bytes = usize::try_from(u64::from(width) * u64::from(height) * 4)
+                .map_err(|error| error.to_string())?;
+            let mut rgba = vec![0; bytes];
+            reader
+                .read_exact(&mut rgba)
+                .map_err(|error| format!("The frame decoder stopped early: {error}"))?;
+            DecodedVideoFrame {
+                width,
+                height,
+                rgba,
+            }
+        };
+        frames.push(frame);
+    }
+    let frame = frames.pop().ok_or("The frame decoder gave no frame")?;
+    let Some(corners) = look.pin else {
+        return Ok(frame);
+    };
+    let pad = if look.motion.is_some() {
+        prism_render::LayerPad::Anchor {
+            anchor_x: look.transform.anchor_x,
+            anchor_y: look.transform.anchor_y,
+        }
+    } else {
+        prism_render::LayerPad::Canvas { width, height }
+    };
+    let (rgba, width, height) = prism_render::LayerCornerPin::new(corners, pad)
+        .finish(&frame.rgba, frame.width, frame.height)
+        .ok_or("A corner-pinned picture could not be padded")?;
+    Ok(DecodedVideoFrame {
+        width,
+        height,
+        rgba,
+    })
+}
+
 fn preview_size(width: u32, height: u32) -> Result<(u32, u32), String> {
     if width == 0 || height == 0 {
         return Err("Invalid source dimensions".into());
