@@ -224,6 +224,7 @@ impl SourceTable {
                     byte_length: size,
                     audio_ordinal: 0,
                     speed: prism_timeline::RationalTime::from_integer(1),
+                    maintain_pitch: true,
                 },
                 channels,
             }

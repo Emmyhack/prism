@@ -546,6 +546,12 @@ export function setClipBlendMode({ sequenceId, trackId, clipId, mode = "normal" 
   return { type: "setClipBlendMode", sequenceId, trackId, clipId, mode };
 }
 
+/** Sets whether a re-timed audio clip keeps its pitch, or lets it follow its speed like tape. */
+export function setClipMaintainPitch({ sequenceId, trackId, clipId, maintain = true }) {
+  if (typeof maintain !== "boolean") throw new TypeError("maintain must be true or false");
+  return { type: "setClipMaintainPitch", sequenceId, trackId, clipId, maintain };
+}
+
 /** How a retimed video clip can make the frames between its source frames. */
 export const FRAME_SAMPLINGS = Object.freeze(["nearest", "blend", "opticalFlow"]);
 

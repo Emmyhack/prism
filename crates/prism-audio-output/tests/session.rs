@@ -67,6 +67,7 @@ fn audio_source(name: &str) -> AudioSource {
             byte_length: 1,
             audio_ordinal: 0,
             speed: prism_timeline::RationalTime::from_integer(1),
+            maintain_pitch: true,
         },
         channels: 2,
     }

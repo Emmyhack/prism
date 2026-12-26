@@ -1,5 +1,6 @@
 //! Edit › Paste Attributes: copies the copied clip's motion, keyframes,
-//! speed (with a video clip's frame sampling, #565), video effects and audio
+//! speed (with a video clip's frame sampling, #565, or an audio clip's
+//! Maintain Audio Pitch, #572), video effects and audio
 //! fades onto the selected clips in one undoable step.
 //!
 //! Each selected clip takes its attributes from the first copied clip of the
@@ -66,10 +67,9 @@ pub(super) fn paste_attributes_commands(
         let mut clip = clip_commands(project, &target, same_kind, speed_source, chosen)?;
         // After the speed change, before the clip's own keyframes and effects.
         let after_speed = usize::from(matches!(clip.first(), Some(Command::SetClipSpeed { .. })));
-        if let Some(sampling) =
-            sampling_command(project, &target, same_kind.filter(|_| chosen.speed))
+        if let Some(setting) = retime_command(project, &target, same_kind.filter(|_| chosen.speed))
         {
-            clip.insert(after_speed, sampling);
+            clip.insert(after_speed, setting);
         }
         commands.extend(clip);
     }
@@ -96,21 +96,36 @@ struct Target<'a> {
 
 /// With speed, a video clip takes how its frames are made from the copied
 /// video clip (#565).
-fn sampling_command(
+/// With speed, how the clip is re-timed: a video clip's frame sampling
+/// (#565) or an audio clip's Maintain Audio Pitch (#572), from `source` of
+/// the same kind, when it differs.
+fn retime_command(
     project: &Project,
     target: &Target<'_>,
     source: Option<&ClipboardClip>,
 ) -> Option<Command> {
-    let source = source.filter(|_| target.kind == TrackKind::Video)?;
+    let source = source?;
+    let (sequence_id, track_id) = (target.sequence_id, target.clip_ref.track_id);
     let clip_id = target.clip_ref.clip_id;
-    (source.frame_sampling != project.clip_frame_sampling(clip_id)).then_some(
-        Command::SetClipFrameSampling {
-            sequence_id: target.sequence_id,
-            track_id: target.clip_ref.track_id,
-            clip_id,
-            sampling: source.frame_sampling,
-        },
-    )
+    if target.kind == TrackKind::Video {
+        (source.frame_sampling != project.clip_frame_sampling(clip_id)).then_some(
+            Command::SetClipFrameSampling {
+                sequence_id,
+                track_id,
+                clip_id,
+                sampling: source.frame_sampling,
+            },
+        )
+    } else {
+        (source.maintain_pitch != project.clip_maintains_pitch(clip_id)).then_some(
+            Command::SetClipMaintainPitch {
+                sequence_id,
+                track_id,
+                clip_id,
+                maintain: source.maintain_pitch,
+            },
+        )
+    }
 }
 
 fn clip_commands(
@@ -485,9 +500,15 @@ mod tests {
                     clip_id: clips[1].clip_id,
                     sampling: prism_project::FrameSampling::Blend,
                 },
+                Command::SetClipMaintainPitch {
+                    sequence_id,
+                    track_id: clips[3].track_id,
+                    clip_id: clips[3].clip_id,
+                    maintain: false,
+                },
             ],
         )?;
-        let payload = super::super::clipboard::copy_refs(&project, &[clips[1]])?;
+        let payload = super::super::clipboard::copy_refs(&project, &[clips[1], clips[3]])?;
         let only_speed = Attributes {
             motion: false,
             keyframes: false,
@@ -495,7 +516,8 @@ mod tests {
             fades: false,
             effects: false,
         };
-        let commands = paste_attributes_commands(&project, &payload, &[clips[0]], only_speed)?;
+        let commands =
+            paste_attributes_commands(&project, &payload, &[clips[0], clips[2]], only_speed)?;
         run(&mut project, commands)?;
         let first = &project.sequences[&sequence_id].tracks[0].clips[0];
         assert_eq!(first.speed, s(2));
@@ -503,6 +525,10 @@ mod tests {
             project.clip_frame_sampling(first.id),
             prism_project::FrameSampling::Blend,
             "frame sampling comes with speed"
+        );
+        assert!(
+            !project.clip_maintains_pitch(clips[2].clip_id),
+            "so does Maintain Audio Pitch"
         );
         assert_eq!(project.clip_keyframes(first.id)[0].time, s(1));
 

@@ -189,6 +189,9 @@ pub struct ClipSnapshotDto {
     /// How a retimed video clip makes frames; absent when nearest.
     #[serde(skip_serializing_if = "super::FrameSamplingDto::is_nearest")]
     pub frame_sampling: super::FrameSamplingDto,
+    /// Whether a re-timed audio clip keeps its pitch; absent when it does.
+    #[serde(skip_serializing_if = "super::pitch_dtos::is_kept")]
+    pub maintain_pitch: bool,
     /// What an audio clip holds; absent when untyped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_type: Option<super::AudioTypeDto>,
@@ -284,6 +287,7 @@ fn clip_snapshot(project: &Project, clip: &prism_project::Clip) -> ClipSnapshotD
             .map(super::time_remap_dtos::to_dtos),
         blend_mode: project.clip_blend_mode(clip.id).into(),
         frame_sampling: project.clip_frame_sampling(clip.id).into(),
+        maintain_pitch: project.clip_maintains_pitch(clip.id),
         audio_type: project.clip_audio_type(clip.id).map(Into::into),
         effects: project
             .clip_effects(clip.id)
