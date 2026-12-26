@@ -268,18 +268,18 @@ fn export_format_menu_renames_the_destination_and_limits_captions() -> TestResul
 }
 
 #[test]
-fn render_on_gpu_is_offered_for_pictures_and_off_by_default() -> TestResult {
+fn render_on_gpu_is_offered_for_pictures_and_on_by_default() -> TestResult {
     let studio = studio()?;
     studio.ui.set_active_workspace("EXPORT".into());
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
     screen.enable_accessibility();
     settle(&mut screen, &studio, 3)?;
-    assert!(!studio.ui.export_render_on_gpu());
+    assert!(studio.ui.export_render_on_gpu());
     let centre = screen
         .accessible_centre("Render on GPU")
         .ok_or("the H.264 export offers Render on GPU")?;
     click(&mut screen, &studio, centre.x, centre.y - MENU)?;
-    assert!(studio.ui.export_render_on_gpu());
+    assert!(!studio.ui.export_render_on_gpu(), "it can be switched off");
     // The mix alone has no picture to composite.
     studio.ui.set_export_format_index(
         prism_export::ExportFormat::ALL

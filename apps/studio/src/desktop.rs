@@ -773,6 +773,9 @@ fn picture_note(picture: &prism_export::PictureRenderer) -> Option<String> {
         PictureRenderer::GpuOnCpu(why) => {
             Some(format!("Rendered on the CPU instead of the GPU ({why})"))
         }
+        PictureRenderer::FfmpegInstead(why) if why == prism_export::NO_GPU => {
+            Some(format!("Rendered with FFmpeg: {why}"))
+        }
         PictureRenderer::FfmpegInstead(why) => Some(format!(
             "Rendered with FFmpeg: the GPU does not draw {why} yet"
         )),
@@ -1028,6 +1031,13 @@ mod tests {
             ))
             .as_deref(),
             Some("Rendered with FFmpeg: the GPU does not draw adjustment layers yet")
+        );
+        assert_eq!(
+            super::picture_note(&PictureRenderer::FfmpegInstead(
+                prism_export::NO_GPU.to_owned()
+            ))
+            .as_deref(),
+            Some("Rendered with FFmpeg: no GPU is available")
         );
         assert!(
             super::picture_note(&PictureRenderer::GpuOnCpu("no GPU".to_owned()))

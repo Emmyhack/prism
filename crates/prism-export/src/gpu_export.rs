@@ -23,6 +23,11 @@ use prism_timeline::RationalTime;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 
+/// Why Render on GPU used the standard export on a machine with no GPU
+/// adapter: compositing every frame on the CPU would be slower than
+/// `FFmpeg`'s graph (#554).
+pub const NO_GPU: &str = "no GPU is available";
+
 /// How a sequence export's picture was composited.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PictureRenderer {

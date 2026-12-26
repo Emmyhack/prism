@@ -4098,9 +4098,10 @@ kept identical to what the CPU and export draw?
 
 **Part 3 notes.**
 
-- **Opt-in.** Export › Video › Render on GPU is off by default, and the
+- **Opt-in.** Export › Video › Render on GPU was off by default, and the
   standard export is unchanged. The finished export says how its picture
-  was composited.
+  was composited. Since #554 it is on by default in Studio (see "Render on
+  GPU by default (#554)").
 - **`FFmpeg` decodes, the GPU composites, `FFmpeg` encodes.** Each clip gets
   one `FFmpeg` decoder, and so does each run of a keyframed clip's
   frame-long segments when crop, anchor and effects stay the same. The
@@ -4140,6 +4141,29 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## Render on GPU by default (#554)
+
+**Question.** Render on GPU now draws every sequence except those with an
+adjustment layer (#549). It matches the standard export within 1/255 and
+is about 2.9 times faster at 4K, but it was off by default and went back
+to off at every launch. Should it be the default?
+
+**Answer (approved 2026-12-26).**
+- **Studio.** Export › Render on GPU starts on. The choice is saved in
+  `gpu.json`, beside View › GPU Rendering, so switching it off stays off.
+  A file saved before #554 has no export choice and reads as on.
+- **No GPU.** When the machine has no GPU adapter at the start of an
+  export, the standard `FFmpeg` export is used, and the result says
+  "Rendered with FFmpeg: no GPU is available" (`prism_export::NO_GPU`).
+  Compositing every frame on the CPU would be slower than `FFmpeg`'s graph.
+  If the device is lost during an export, the export still finishes on
+  the CPU from the same plan.
+- **Adjustment layers** still use the standard export, and the result
+  says so.
+- **CLI.** `export-sequence --render-on-gpu` opts in. It is off unless
+  given, and `SequenceExportOptions::default()` is unchanged, so scripts
+  and the library behave as before.
 
 ## GPU playback: held frames and keyed effects (#552)
 

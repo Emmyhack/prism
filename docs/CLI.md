@@ -419,6 +419,12 @@ cargo run -p prism-cli -- export-sequence \
   --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
 ```
 
+`--render-on-gpu` composites the picture on the graphics card, as Studio's
+Export › Render on GPU does: FFmpeg still decodes and encodes, and the result
+matches the standard export within 1/255. A sequence with an adjustment layer,
+or a machine with no GPU, uses the standard export instead. It is off unless
+given, so scripts keep their behaviour.
+
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With
 `--loudness` (and optionally `--true-peak` and `--limit`, as above) it adds

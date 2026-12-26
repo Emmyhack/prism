@@ -778,9 +778,9 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
         loaded_project,
         runtime_project_path,
     ));
-    export_runtime.gpu_rendering.set(crate::gpu_setting::load(
-        crate::gpu_setting::default_store().as_deref(),
-    ));
+    let gpu = crate::gpu_setting::load(crate::gpu_setting::default_store().as_deref());
+    export_runtime.gpu_rendering.set(gpu.playback);
+    ui.set_export_render_on_gpu(gpu.export);
     if export_runtime.project.borrow().is_some() {
         export_runtime.reset_view(&ui);
     }

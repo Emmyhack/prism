@@ -719,11 +719,24 @@ impl BasicMp4Exporter {
         progress: &dyn Fn(u8),
     ) -> Result<super::PictureRenderer, ExportError> {
         let format = options.format;
+        // Without a GPU adapter the standard export is faster than
+        // compositing every frame on the CPU (#554).
+        let mut gpu = None;
         let declined = options
             .render_on_gpu
-            .then(|| super::gpu_export::unsupported(plan))
+            .then(|| {
+                super::gpu_export::unsupported(plan).or_else(|| {
+                    match prism_gpu::GpuRenderer::new() {
+                        Ok(renderer) => {
+                            gpu = Some(renderer);
+                            None
+                        }
+                        Err(_) => Some(super::gpu_export::NO_GPU),
+                    }
+                })
+            })
             .flatten();
-        if options.render_on_gpu && declined.is_none() {
+        if let Some(gpu) = gpu {
             let job = super::gpu_export_run::Job {
                 ffmpeg: &self.ffmpeg,
                 request,
@@ -733,7 +746,12 @@ impl BasicMp4Exporter {
                 cancellation,
             };
             let pieces = super::gpu_export::pieces(project, plan, request)?;
-            return super::gpu_export_run::run(&job, plan, pieces, progress);
+            return super::gpu_export_run::run(
+                &job,
+                plan,
+                (pieces, prism_gpu::FrameRenderer::on(gpu)),
+                progress,
+            );
         }
         self.encode_with_graph(
             project,
