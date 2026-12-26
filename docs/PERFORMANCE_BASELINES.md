@@ -135,9 +135,37 @@ the first):
 | GPU, into the Program texture | 49.4 ms | 20.2 |
 | CPU (`prism_gpu::render_cpu`), the fallback | 255.9 ms | 3.9 |
 
+**Corrected 2026-12-26 (#558).** These figures were taken while every
+streamed track but one was frozen: all four streams shared one decoder slot,
+so only the last decoder opened kept decoding. With every track decoding,
+the same measurement gives:
+
+| Stacking | Per frame | Frames per second |
+| --- | ---: | ---: |
+| GPU, into the Program texture | 70.1 ms | 14.3 |
+| CPU (`prism_gpu::render_cpu`), the fallback | 271.4 ms | 3.7 |
+
 Inside the worker, reading the four decoded 4K pictures took about 15 ms of
 each frame. Uploading and stacking them on the GPU took about 21 ms. The
 rest is the request and reply between the window and the worker.
+
+## GPU playback of colour adjustment layers: 2026-12-26
+
+Issue #556 part 2, Apple M5 Pro (Metal), release build. One 1920x1080
+track of H.264 (`testsrc2`) under a colour adjustment layer (a warm Basic
+Color), played through Studio's Program preview worker without readback
+(`graded_1080p_playback` in
+`apps/studio/src/native_ui/program_gpu_tests.rs`, mean of 29 frames after
+the first):
+
+| Grade | Per frame |
+| --- | ---: |
+| Still (one colour table, built once) | 6.3 ms |
+| Temperature keyed (a new table every frame, built ahead) | 50.4 ms |
+
+A keyed grade plays at about 20 fps at 1080p, limited by building a 48 MiB
+table with `FFmpeg` for each frame on a few threads. For comparison, a
+keyed vignette on the clip itself (`keyed_1080p_playback`) takes 22.4 ms.
 
 ## GPU export: 2026-12-25
 
