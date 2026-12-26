@@ -6,18 +6,24 @@
 
 use super::widgets::{Action, empty_state};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args, tr_with};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
 /// The curves' names and colours, in stored order.
 const CHANNELS: [(&str, Color32); 4] = [
-    ("Master", theme::TEXT_STRONG),
-    ("Red", Color32::from_rgb(0xe0, 0x6c, 0x6c)),
-    ("Green", Color32::from_rgb(0x6c, 0xc8, 0x84)),
-    ("Blue", Color32::from_rgb(0x6c, 0x9c, 0xe8)),
+    (en("Master"), theme::TEXT_STRONG),
+    (en("Red"), Color32::from_rgb(0xe0, 0x6c, 0x6c)),
+    (en("Green"), Color32::from_rgb(0x6c, 0xc8, 0x84)),
+    (en("Blue"), Color32::from_rgb(0x6c, 0x9c, 0xe8)),
 ];
 
-const WHEELS: [&str; 3] = ["Shadows", "Midtones", "Highlights"];
+const WHEELS: [&str; 3] = [en("Shadows"), en("Midtones"), en("Highlights")];
+const BRIGHTNESS: [&str; 3] = [
+    en("Shadows brightness"),
+    en("Midtones brightness"),
+    en("Highlights brightness"),
+];
 
 pub(super) fn memory_id(key: &str) -> egui::Id {
     egui::Id::new(("prism-colour", key))
@@ -106,10 +112,10 @@ impl Studio {
             .show(&mut ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "Each section is an effect on the clip; turn them off or reorder them in \
                          Effect Controls.",
-                    )
+                    ))
                     .font(theme::font(10.0))
                     .color(theme::text_dim()),
                 );
@@ -132,14 +138,14 @@ impl Studio {
         ui.painter().text(
             rect.left_center(),
             Align2::LEFT_CENTER,
-            title,
+            tr(title),
             theme::bold(12.0),
             theme::TEXT_STRONG,
         );
         let reset = Rect::from_min_size(pos2(rect.right() - 56.0, rect.top()), vec2(56.0, 24.0));
         if Action::new("Reset")
             .quiet()
-            .hint(format!("Make {title} neutral"))
+            .hint(tr_with("Make {} neutral", &tr(title)))
             .show_at(ui, &self.icons, reset)
             .clicked()
         {
@@ -176,9 +182,9 @@ impl Studio {
         let missing = self.ui.get_colour_lut_missing();
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
         let (text, colour) = if name.is_empty() {
-            ("None".to_owned(), theme::text_dim())
+            (tr("None").into_owned(), theme::text_dim())
         } else if missing {
-            (format!("{name} (missing)"), theme::WARNING)
+            (tr_with("{} (missing)", &name), theme::WARNING)
         } else {
             (name.to_string(), theme::TEXT)
         };
@@ -204,17 +210,21 @@ impl Studio {
         };
         if !name.is_empty() {
             button(
-                "Remove",
-                "Remove the LUT from the clip",
+                &tr("Remove"),
+                &tr("Remove the LUT from the clip"),
                 "colour.lut.remove",
             );
         }
         if missing {
-            button("Relink…", "Find the moved LUT file", "colour.lut.relink");
+            button(
+                &tr("Relink…"),
+                &tr("Find the moved LUT file"),
+                "colour.lut.relink",
+            );
         }
         button(
-            "Choose…",
-            "Apply a .cube or .3dl LUT file to the clip",
+            &tr("Choose…"),
+            &tr("Apply a .cube or .3dl LUT file to the clip"),
             "colour.lut.choose",
         );
         self.lut_intensity(ui);
@@ -235,14 +245,14 @@ impl Studio {
         let response = ui
             .horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Intensity")
+                    egui::RichText::new(tr("Intensity"))
                         .font(theme::font(11.0))
                         .color(theme::TEXT),
                 );
                 ui.add(egui::Slider::new(&mut value, 0.0..=1.0).fixed_decimals(2))
             })
             .inner
-            .on_hover_text("How much of the LUT's look applies: 0 none, 1 all.");
+            .on_hover_text(tr("How much of the LUT's look applies: 0 none, 1 all."));
         if response.changed() {
             set_pending(ui, key, Some(vec![value]));
         }
@@ -282,7 +292,7 @@ impl Studio {
             ui.painter().text(
                 pos2(chip.right() + 8.0, chip.center().y),
                 Align2::LEFT_CENTER,
-                "Key colour",
+                tr("Key colour"),
                 theme::font(11.0),
                 theme::text_dim(),
             );
@@ -325,9 +335,9 @@ impl Studio {
         let ready = reference.is_some() && self.ui.get_has_program_frame();
         ui.label(
             egui::RichText::new(if ready {
-                "Matches the clip at the playhead to the held reference frame."
+                tr("Matches the clip at the playhead to the held reference frame.")
             } else {
-                "Hold a reference frame first (Program › Compare or the Reference Monitor)."
+                tr("Hold a reference frame first (Program › Compare or the Reference Monitor).")
             })
             .font(theme::font(10.0))
             .color(theme::text_dim()),
@@ -416,7 +426,7 @@ impl Studio {
             painter.text(
                 rect.left_center(),
                 Align2::LEFT_CENTER,
-                &label,
+                &name,
                 theme::font(11.0),
                 theme::TEXT,
             );
@@ -438,8 +448,9 @@ impl Studio {
                 egui::FontId::monospace(11.0),
                 theme::TEXT,
             );
-            let response = response.on_hover_text(format!(
-                "{label}: {low} to {high}. Drag to change; double-click to reset."
+            let response = response.on_hover_text(tr_args(
+                "{}: {} to {}. Drag to change; double-click to reset.",
+                &[&name, &low.to_string(), &high.to_string()],
             ));
             self.finish(ui, &response, key, stored);
         }
@@ -527,9 +538,9 @@ impl Studio {
             painter.circle_filled(centre, 5.0, colour);
             painter.circle_stroke(centre, 5.0, Stroke::new(1.0, theme::WELL));
         }
-        let response = response.on_hover_text(
+        let response = response.on_hover_text(tr(
             "Drag a point up or down; double-click a point to put it back on the line.",
-        );
+        ));
         if response.drag_stopped() || response.clicked() {
             ui.data_mut(|data| data.remove::<usize>(handle_id));
         }
@@ -576,24 +587,23 @@ impl Studio {
             ui.painter().text(
                 pos2(centre.x, rect.bottom() + 8.0),
                 Align2::CENTER_TOP,
-                format!("{name} · {:.0}%", values[index * 2 + 1] * 100.0),
+                format!("{} · {:.0}%", tr(name), values[index * 2 + 1] * 100.0),
                 theme::font(11.0),
                 theme::TEXT,
             );
-            let response = response.on_hover_text(format!(
-                "{name}: drag toward a colour to push the {} that way; \
-                 double-click to reset.",
-                name.to_lowercase()
+            let response = response.on_hover_text(tr_with(
+                "{}: drag toward a colour to push these tones that way; double-click to reset.",
+                &tr(name),
             ));
             self.finish(ui, &response, "wheels", &stored);
         }
-        for (index, name) in WHEELS.into_iter().enumerate() {
+        for (index, label) in BRIGHTNESS.into_iter().enumerate() {
             let setting = index + 6;
             let mut brightness = values[setting];
             let response = ui.add(
                 egui::Slider::new(&mut brightness, -1.0..=1.0)
                     .fixed_decimals(2)
-                    .text(format!("{name} brightness")),
+                    .text(tr(label)),
             );
             if response.changed() {
                 values[setting] = brightness;

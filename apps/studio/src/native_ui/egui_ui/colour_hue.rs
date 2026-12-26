@@ -7,14 +7,15 @@
 use super::colour::{memory_id, pending, set_pending};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr};
 use crate::native_ui::toolkit::Model;
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// The graphs: label, first value index, and the value one graph unit is.
 const MODES: [(&str, usize, f32); 3] = [
-    ("Hue", 0, 180.0),
-    ("Saturation", 6, 1.0),
-    ("Luminance", 12, 1.0),
+    (en("Hue"), 0, 180.0),
+    (en("Saturation"), 6, 1.0),
+    (en("Luminance"), 12, 1.0),
 ];
 
 impl Studio {
@@ -73,10 +74,10 @@ impl Studio {
             }
         }
         paint(ui, plot, graph, &values[first..first + 6], unit);
-        let response = response.on_hover_text(
+        let response = response.on_hover_text(tr(
             "Drag a colour's point up or down; double-click it to put it back. \
              Hue shifts up to 180°; saturation and luminance change by up to 100%.",
-        );
+        ));
         if response.drag_stopped() || response.clicked() {
             ui.data_mut(|data| data.remove::<usize>(handle_id));
         }

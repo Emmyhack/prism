@@ -7,6 +7,7 @@
 use super::property_list::{Open, note, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr};
 use egui::{DragValue, Ui};
 use prism_project::{TitleEase, TitleEdge, TitleMotion, TitleMove, TitleMoveKind, TitleRevealUnit};
 use prism_timeline::RationalTime;
@@ -14,31 +15,31 @@ use prism_timeline::RationalTime;
 /// A move's name in the In or Out menu.
 fn move_label(kind: TitleMoveKind, entering: bool) -> &'static str {
     match (kind, entering) {
-        (TitleMoveKind::Fade, true) => "Fade In",
-        (TitleMoveKind::Fade, false) => "Fade Out",
-        (TitleMoveKind::Slide(TitleEdge::Left), true) => "Slide from Left",
-        (TitleMoveKind::Slide(TitleEdge::Right), true) => "Slide from Right",
-        (TitleMoveKind::Slide(TitleEdge::Top), true) => "Slide from Top",
-        (TitleMoveKind::Slide(TitleEdge::Bottom), true) => "Slide from Bottom",
-        (TitleMoveKind::Slide(TitleEdge::Left), false) => "Slide to Left",
-        (TitleMoveKind::Slide(TitleEdge::Right), false) => "Slide to Right",
-        (TitleMoveKind::Slide(TitleEdge::Top), false) => "Slide to Top",
-        (TitleMoveKind::Slide(TitleEdge::Bottom), false) => "Slide to Bottom",
-        (TitleMoveKind::Scale, true) => "Grow",
-        (TitleMoveKind::Scale, false) => "Shrink",
-        (TitleMoveKind::Typewriter(TitleRevealUnit::Character), true) => "Type by Letter",
-        (TitleMoveKind::Typewriter(TitleRevealUnit::Word), true) => "Type by Word",
-        (TitleMoveKind::Typewriter(TitleRevealUnit::Character), false) => "Untype by Letter",
-        (TitleMoveKind::Typewriter(TitleRevealUnit::Word), false) => "Untype by Word",
+        (TitleMoveKind::Fade, true) => en("Fade In"),
+        (TitleMoveKind::Fade, false) => en("Fade Out"),
+        (TitleMoveKind::Slide(TitleEdge::Left), true) => en("Slide from Left"),
+        (TitleMoveKind::Slide(TitleEdge::Right), true) => en("Slide from Right"),
+        (TitleMoveKind::Slide(TitleEdge::Top), true) => en("Slide from Top"),
+        (TitleMoveKind::Slide(TitleEdge::Bottom), true) => en("Slide from Bottom"),
+        (TitleMoveKind::Slide(TitleEdge::Left), false) => en("Slide to Left"),
+        (TitleMoveKind::Slide(TitleEdge::Right), false) => en("Slide to Right"),
+        (TitleMoveKind::Slide(TitleEdge::Top), false) => en("Slide to Top"),
+        (TitleMoveKind::Slide(TitleEdge::Bottom), false) => en("Slide to Bottom"),
+        (TitleMoveKind::Scale, true) => en("Grow"),
+        (TitleMoveKind::Scale, false) => en("Shrink"),
+        (TitleMoveKind::Typewriter(TitleRevealUnit::Character), true) => en("Type by Letter"),
+        (TitleMoveKind::Typewriter(TitleRevealUnit::Word), true) => en("Type by Word"),
+        (TitleMoveKind::Typewriter(TitleRevealUnit::Character), false) => en("Untype by Letter"),
+        (TitleMoveKind::Typewriter(TitleRevealUnit::Word), false) => en("Untype by Word"),
     }
 }
 
 const fn ease_label(ease: TitleEase) -> &'static str {
     match ease {
-        TitleEase::Linear => "Linear",
-        TitleEase::EaseIn => "Ease In",
-        TitleEase::EaseOut => "Ease Out",
-        TitleEase::EaseInOut => "Ease In and Out",
+        TitleEase::Linear => en("Linear"),
+        TitleEase::EaseIn => en("Ease In"),
+        TitleEase::EaseOut => en("Ease Out"),
+        TitleEase::EaseInOut => en("Ease In and Out"),
     }
 }
 
@@ -66,17 +67,20 @@ fn new_move(kind: TitleMoveKind, entering: bool) -> TitleMove {
 /// The In or Out row: its move, then the move's length and pace.
 fn move_row(ui: &mut Ui, label: &str, movement: &mut Option<TitleMove>, entering: bool) {
     row(ui, label, |ui| {
-        let shown = movement.map_or("None", |movement| move_label(movement.kind, entering));
+        let shown = movement.map_or(en("None"), |movement| move_label(movement.kind, entering));
         egui::ComboBox::from_id_salt(("title-move", entering))
-            .selected_text(shown)
+            .selected_text(tr(shown))
             .show_ui(ui, |ui| {
-                if ui.selectable_label(movement.is_none(), "None").clicked() {
+                if ui
+                    .selectable_label(movement.is_none(), tr("None"))
+                    .clicked()
+                {
                     *movement = None;
                 }
                 for kind in TitleMoveKind::ALL {
                     let chosen = movement.is_some_and(|movement| movement.kind == kind);
                     if ui
-                        .selectable_label(chosen, move_label(kind, entering))
+                        .selectable_label(chosen, tr(move_label(kind, entering)))
                         .clicked()
                     {
                         *movement = Some(movement.map_or_else(
@@ -105,11 +109,11 @@ fn move_row(ui: &mut Ui, label: &str, movement: &mut Option<TitleMove>, entering
             chosen.duration = milliseconds(seconds);
         }
         egui::ComboBox::from_id_salt(("title-ease", entering))
-            .selected_text(ease_label(chosen.ease))
+            .selected_text(tr(ease_label(chosen.ease)))
             .show_ui(ui, |ui| {
                 for ease in TitleEase::ALL {
                     if ui
-                        .selectable_label(chosen.ease == ease, ease_label(ease))
+                        .selectable_label(chosen.ease == ease, tr(ease_label(ease)))
                         .clicked()
                     {
                         chosen.ease = ease;
@@ -140,16 +144,16 @@ impl Studio {
         move_row(ui, "Out", &mut animation.exit, false);
         row(ui, "Motion", |ui| {
             for (label, motion, hint) in [
-                ("Still", TitleMotion::Still, "Stays in place"),
+                (en("Still"), TitleMotion::Still, en("Stays in place")),
                 (
-                    "Roll",
+                    en("Roll"),
                     TitleMotion::Roll,
-                    "Rolls up from below the frame to above it, as credits do",
+                    en("Rolls up from below the frame to above it, as credits do"),
                 ),
                 (
-                    "Crawl",
+                    en("Crawl"),
                     TitleMotion::Crawl,
-                    "Crawls from the right edge to the left, as a ticker does",
+                    en("Crawls from the right edge to the left, as a ticker does"),
                 ),
             ] {
                 let button = Action::new(label)

@@ -4,6 +4,7 @@ use super::panels::ScrubBar;
 use super::property_list::{Open, bind, buttons, note, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args, tr_with};
 use crate::native_ui::toolkit::Model;
 use egui::{Sense, Ui, vec2};
 
@@ -12,9 +13,12 @@ impl Studio {
         let count = self.ui.get_title_count();
         let selected = self.ui.get_selected_title_index();
         let summary = if count == 0 {
-            "No titles in this sequence. Press T to add one at the playhead.".to_owned()
+            tr("No titles in this sequence. Press T to add one at the playhead.").into_owned()
         } else {
-            format!("Title {} of {count}", selected + 1)
+            tr_args(
+                "Title {} of {}",
+                &[&(selected + 1).to_string(), &count.to_string()],
+            )
         };
         note(ui, &summary, 11.0, theme::text_dim());
         if count > 0 {
@@ -23,8 +27,8 @@ impl Studio {
                 &self.icons,
                 28.0,
                 &[
-                    ("Previous", "", selected > 0, false),
-                    ("Next", "", selected + 1 < count, false),
+                    (en("Previous"), "", selected > 0, false),
+                    (en("Next"), "", selected + 1 < count, false),
                 ],
             ) {
                 Some(0) => {
@@ -63,14 +67,14 @@ impl Studio {
             self.choice_row(
                 ui,
                 "Weight",
-                &["Regular", "Bold"],
+                &[en("Regular"), en("Bold")],
                 &self.ui.get_title_font_weight(),
                 |choice| self.ui.set_title_font_weight(choice.into()),
             );
             self.choice_row(
                 ui,
                 "Alignment",
-                &["Left", "Center", "Right"],
+                &[en("Left"), en("Center"), en("Right")],
                 &self.ui.get_title_alignment(),
                 |choice| self.ui.set_title_alignment(choice.into()),
             );
@@ -84,7 +88,7 @@ impl Studio {
 
     fn title_text_editor(&self, ui: &mut Ui, index: i32) {
         let mut text = self.ui.get_title_text().to_string();
-        let label = ui.label("Source Text");
+        let label = ui.label(tr("Source Text"));
         let edit = ui
             .add(
                 egui::TextEdit::multiline(&mut text)
@@ -323,11 +327,13 @@ impl Studio {
                 }
             });
         });
-        let range = format!(
+        let range = tr_args(
             "In {}   Out {}   Duration {}",
-            self.ui.get_source_in_label(),
-            self.ui.get_source_out_label(),
-            self.ui.get_source_range_label()
+            &[
+                &self.ui.get_source_in_label(),
+                &self.ui.get_source_out_label(),
+                &self.ui.get_source_range_label(),
+            ],
         );
         note(ui, &range, 11.0, theme::text_dim());
         match buttons(
@@ -335,15 +341,25 @@ impl Studio {
             &self.icons,
             28.0,
             &[
-                ("Use Full Clip", "Clear source In/Out marks", ready, false),
-                ("Insert", "Insert at the playhead · Comma", ready, false),
                 (
-                    "Overwrite",
-                    "Overwrite at the playhead · Period",
+                    en("Use Full Clip"),
+                    en("Clear source In/Out marks"),
                     ready,
                     false,
                 ),
-                ("Append", "", ready, false),
+                (
+                    en("Insert"),
+                    en("Insert at the playhead · Comma"),
+                    ready,
+                    false,
+                ),
+                (
+                    en("Overwrite"),
+                    en("Overwrite at the playhead · Period"),
+                    ready,
+                    false,
+                ),
+                (en("Append"), "", ready, false),
             ],
         ) {
             Some(0) => self.ui.invoke_command_invoked("source.clear_marks".into()),
@@ -375,18 +391,23 @@ impl Studio {
         }
         let proxy = self.ui.get_selected_proxy();
         let proxy_text = if proxy.is_empty() {
-            "none assigned".to_owned()
+            tr("none assigned").into_owned()
         } else {
             proxy.to_string()
         };
-        note(ui, &format!("Proxy: {proxy_text}"), 11.0, theme::text_dim());
+        note(
+            ui,
+            &tr_with("Proxy: {}", &proxy_text),
+            11.0,
+            theme::text_dim(),
+        );
         let status = self.ui.get_proxy_status();
         let colour = match status.as_str() {
             "AVAILABLE" => theme::SUCCESS,
             "STALE" => theme::WARNING,
             _ => theme::text_dim(),
         };
-        note(ui, &format!("Status: {status}"), 11.0, colour);
+        note(ui, &tr_with("Status: {}", &tr(&status)), 11.0, colour);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if Action::new("Assign")
@@ -408,13 +429,13 @@ impl Studio {
         let generating = self.ui.get_proxy_generating();
         let available = status.as_str() == "AVAILABLE";
         let (label, command) = if generating {
-            ("Cancel Proxy Generation", "media.cancel_proxy")
+            (en("Cancel Proxy Generation"), "media.cancel_proxy")
         } else if proxy.is_empty() {
-            ("Generate 540p Proxy", "media.generate_proxy")
+            (en("Generate 540p Proxy"), "media.generate_proxy")
         } else if available {
-            ("Proxy Is Current", "media.regenerate_proxy")
+            (en("Proxy Is Current"), "media.regenerate_proxy")
         } else {
-            ("Regenerate Proxy", "media.regenerate_proxy")
+            (en("Regenerate Proxy"), "media.regenerate_proxy")
         };
         if Action::new(label)
             .enabled(generating || !available)

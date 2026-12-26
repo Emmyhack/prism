@@ -796,10 +796,47 @@ impl NativeExportRuntime {
     }
 }
 
+/// Every effect name, description and setting label, every blend mode
+/// and caption style preset: text made in the project crate that Studio shows translated.
+#[cfg(test)]
+pub(crate) fn core_labels() -> std::collections::BTreeSet<String> {
+    let mut labels = std::collections::BTreeSet::new();
+    for kind in VIDEO_EFFECTS {
+        labels.insert(kind.name().to_owned());
+        labels.insert(detail(&kind).to_owned());
+        labels.extend(settings(&kind).into_iter().map(|(label, ..)| label));
+    }
+    for kind in prism_project::AUDIO_EFFECTS {
+        labels.insert(kind.name().to_owned());
+        labels.insert(super::audio_effects_ui::detail(&kind).to_owned());
+        labels.extend(kind.ranges().iter().map(|(label, ..)| (*label).to_owned()));
+    }
+    labels.extend(
+        prism_project::ClipBlendMode::ALL
+            .into_iter()
+            .map(|mode| mode.label().to_owned()),
+    );
+    labels.extend(
+        prism_project::CaptionStyle::PRESETS
+            .iter()
+            .map(|(name, _)| (*name).to_owned()),
+    );
+    labels
+}
+
 #[cfg(test)]
 mod tests {
     use super::{catalog_items, effect_search_matches, settings, with_setting};
     use prism_project::{VIDEO_EFFECTS, VideoEffectKind};
+
+    #[test]
+    fn effect_names_settings_and_blend_modes_read_in_french() {
+        let missing: Vec<String> = super::core_labels()
+            .into_iter()
+            .filter(|label| !crate::i18n::french_has(label))
+            .collect();
+        assert!(missing.is_empty(), "no French for {missing:#?}");
+    }
 
     #[test]
     fn the_browser_searches_names_and_descriptions() {

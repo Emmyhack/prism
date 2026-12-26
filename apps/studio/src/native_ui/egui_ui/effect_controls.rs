@@ -8,6 +8,7 @@ use super::panels::{Tab, draw_tab};
 use super::property_list::{Open, bind, group_label, note, row, section, value_field};
 use super::widgets::{Action, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, ident, tr, tr_with};
 use crate::native_ui::toolkit::Model;
 use egui::{Color32, Rect, Sense, Ui, pos2, vec2};
 
@@ -52,7 +53,7 @@ impl Studio {
                         self.video_controls(ui, enabled);
                     }
                 } else {
-                    ui.label("Select a clip or title to edit its properties.");
+                    ui.label(tr("Select a clip or title to edit its properties."));
                 }
             });
     }
@@ -62,9 +63,10 @@ impl Studio {
         let current = self.ui.get_inspector_section();
         let painter = ui.painter().clone();
         let mut x = strip.left();
-        for section in ["Clip", "Title", "Source"] {
+        for section in [ident("Clip"), ident("Title"), ident("Source")] {
+            let label = tr(section).into_owned();
             let width = painter
-                .layout_no_wrap(section.to_owned(), theme::bold(12.0), Color32::WHITE)
+                .layout_no_wrap(label.clone(), theme::bold(12.0), Color32::WHITE)
                 .size()
                 .x
                 + 20.0;
@@ -72,7 +74,7 @@ impl Studio {
             x += width;
             let tab = Tab {
                 id: section,
-                label: section.to_owned(),
+                label,
                 hint: "",
             };
             if draw_tab(ui, &painter, &tab, rect, current.as_str() == section, false) {
@@ -83,20 +85,24 @@ impl Studio {
 
     fn inspector_name(&self, ui: &mut Ui) {
         let text = match self.ui.get_inspector_section().as_str() {
-            "Clip" if self.ui.get_selected_clip_index() < 0 => "(no clip selected)".to_owned(),
+            "Clip" if self.ui.get_selected_clip_index() < 0 => {
+                tr("(no clip selected)").into_owned()
+            }
             "Clip" => format!(
                 "{} * {}",
                 self.ui.get_sequence_name(),
                 self.ui.get_inspector_name()
             ),
-            "Title" if self.ui.get_selected_title_index() < 0 => "(no title selected)".to_owned(),
+            "Title" if self.ui.get_selected_title_index() < 0 => {
+                tr("(no title selected)").into_owned()
+            }
             "Title" => format!(
                 "{} * {}",
                 self.ui.get_sequence_name(),
                 self.ui.get_title_text()
             ),
-            _ if self.ui.get_selected_media().is_empty() => "(no source selected)".to_owned(),
-            _ => format!("Source * {}", self.ui.get_selected_media()),
+            _ if self.ui.get_selected_media().is_empty() => tr("(no source selected)").into_owned(),
+            _ => tr_with("Source * {}", &self.ui.get_selected_media()),
         };
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
         text_elided(
@@ -114,17 +120,17 @@ impl Studio {
         let locked = self.ui.get_inspector_locked();
         let audio = self.ui.get_selected_is_audio();
         let kind = if locked {
-            " · locked track"
+            en(" · locked track")
         } else if audio {
-            " · audio clip"
+            en(" · audio clip")
         } else {
-            " · video clip"
+            en(" · video clip")
         };
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
         ui.painter().text(
             rect.left_center(),
             egui::Align2::LEFT_CENTER,
-            format!("{}{kind}", self.ui.get_inspector_track()),
+            format!("{}{}", self.ui.get_inspector_track(), tr(kind)),
             theme::font(11.0),
             theme::text_faint(),
         );
@@ -214,10 +220,10 @@ impl Studio {
                     .enabled(enabled)
                     .height(24.0)
                     .show(ui, &self.icons)
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Move this clip with the tracked mask on the clip beneath it, keeping \
                          where it sits now",
-                    );
+                    ));
                 #[cfg(test)]
                 {
                     self.probe.borrow_mut().follow_mask = Some(follow.rect);
@@ -265,8 +271,10 @@ impl Studio {
                 );
             }
             if ui
-                .checkbox(&mut linked, "Link X/Y")
-                .on_hover_text("Scale both axes while preserving their current proportions")
+                .checkbox(&mut linked, tr("Link X/Y"))
+                .on_hover_text(tr(
+                    "Scale both axes while preserving their current proportions",
+                ))
                 .changed()
             {
                 ui.data_mut(|data| data.insert_temp(key, linked));
@@ -280,11 +288,14 @@ impl Studio {
         let shown = prism_project::ClipBlendMode::from_name(current.as_str()).unwrap_or_default();
         ui.add_enabled_ui(enabled, |ui| {
             egui::ComboBox::from_id_salt("clip-blend-mode")
-                .selected_text(shown.label())
+                .selected_text(tr(shown.label()))
                 .width(ui.available_width().min(160.0))
                 .show_ui(ui, |ui| {
                     for mode in prism_project::ClipBlendMode::ALL {
-                        if ui.selectable_label(mode == shown, mode.label()).clicked() {
+                        if ui
+                            .selectable_label(mode == shown, tr(mode.label()))
+                            .clicked()
+                        {
                             self.ui.invoke_command_invoked(
                                 format!("clip.blend.{}", mode.name()).into(),
                             );
@@ -292,7 +303,7 @@ impl Studio {
                     }
                 })
                 .response
-                .on_hover_text("How the clip combines with the tracks beneath it");
+                .on_hover_text(tr("How the clip combines with the tracks beneath it"));
         });
     }
 
@@ -480,7 +491,7 @@ impl Studio {
             let mut filter = self.ui.property_filter();
             let field = ui.add(
                 egui::TextEdit::singleline(&mut filter)
-                    .hint_text("Filter settings")
+                    .hint_text(tr("Filter settings"))
                     .desired_width(ui.available_width() - 120.0),
             );
             #[cfg(test)]
@@ -492,8 +503,8 @@ impl Studio {
             }
             let mut animated = self.ui.animated_only();
             if ui
-                .checkbox(&mut animated, "Animated only")
-                .on_hover_text("Show only settings that have keyframes")
+                .checkbox(&mut animated, tr("Animated only"))
+                .on_hover_text(tr("Show only settings that have keyframes"))
                 .changed()
             {
                 self.ui.set_animated_only(animated);
@@ -534,7 +545,7 @@ impl Studio {
         let (header, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::CollapsingHeader, true, &effect.name)
+            egui::WidgetInfo::labeled(egui::WidgetType::CollapsingHeader, true, tr(&effect.name))
         });
         let open_id = ui.id().with(("effect-open", index));
         let open = ui
@@ -570,7 +581,7 @@ impl Studio {
             &painter,
             header.left() + 44.0,
             header.center().y,
-            &effect.name,
+            &tr(&effect.name),
             theme::font(12.0),
             name_colour,
             header.width() - 150.0,
@@ -627,10 +638,14 @@ impl Studio {
         let limiting = !effect.limits.is_empty();
         row(ui, "Mode", |ui| {
             for (label, hint, on) in [
-                ("Cut Clip", "Show the clip only inside the mask", !limiting),
                 (
-                    "Limit Next Effect",
-                    "Apply the next effect below only inside the mask; the clip stays whole",
+                    en("Cut Clip"),
+                    en("Show the clip only inside the mask"),
+                    !limiting,
+                ),
+                (
+                    en("Limit Next Effect"),
+                    en("Apply the next effect below only inside the mask; the clip stays whole"),
                     limiting,
                 ),
             ] {
@@ -653,9 +668,9 @@ impl Studio {
         });
         if limiting {
             let text = if effect.limits.as_str() == "nothing" {
-                "No effect below to limit yet: add one under this mask.".to_owned()
+                en("No effect below to limit yet: add one under this mask.").to_owned()
             } else {
-                format!("Limits {} to the inside of this mask.", effect.limits)
+                tr_with("Limits {} to the inside of this mask.", &effect.limits)
             };
             super::property_list::note(ui, &text, 11.0, theme::text_faint());
         }
@@ -676,7 +691,7 @@ impl Studio {
             .enabled(enabled && self.ui.get_has_program_frame())
             .height(24.0)
             .show(ui, &self.icons)
-            .on_hover_text("Set the key colour from a point on the Program picture");
+            .on_hover_text(tr("Set the key colour from a point on the Program picture"));
             if response.clicked() {
                 self.ui.set_colour_pick_effect((!picking).then_some(index));
                 self.ui.set_colour_picking(!picking);
@@ -690,7 +705,7 @@ impl Studio {
                 .height(24.0)
                 .show(ui, &self.icons)
                 .on_hover_text(
-                    "Show the top clip's transparency on the Program monitor: white is kept, black keyed out",
+                    tr("Show the top clip's transparency on the Program monitor: white is kept, black keyed out"),
                 );
             #[cfg(test)]
             {
@@ -715,9 +730,9 @@ impl Studio {
         let slot = |x: f32| Rect::from_min_size(pos2(x, header.top() + 1.0), vec2(22.0, 22.0));
         let mut command = None;
         let bypass_hint = if effect.enabled {
-            "Turn this effect off (bypass)"
+            en("Turn this effect off (bypass)")
         } else {
-            "Turn this effect on"
+            en("Turn this effect on")
         };
         if Action::new("fx")
             .hint(bypass_hint)
@@ -749,7 +764,7 @@ impl Studio {
         }
         if Action::new("Reset")
             .icon_only("retry")
-            .hint(format!("Reset {}", effect.name))
+            .hint(tr_with("Reset {}", &tr(&effect.name)))
             .quiet()
             .enabled(enabled)
             .show_at(ui, &self.icons, slot(header.right() - 52.0))
@@ -759,7 +774,7 @@ impl Studio {
         }
         if Action::new("Remove")
             .icon_only("close")
-            .hint(format!("Remove {}", effect.name))
+            .hint(tr_with("Remove {}", &tr(&effect.name)))
             .quiet()
             .enabled(enabled)
             .show_at(ui, &self.icons, slot(header.right() - 26.0))
@@ -784,7 +799,7 @@ pub(super) fn setting_shown(
     if animated_only && !animated {
         return false;
     }
-    let searchable = format!("{effect} {label}").to_lowercase();
+    let searchable = format!("{effect} {label} {} {}", tr(effect), tr(label)).to_lowercase();
     filter
         .split_whitespace()
         .all(|word| searchable.contains(&word.to_lowercase()))

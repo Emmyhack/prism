@@ -43,6 +43,11 @@ const TRANSLATING: &[&str] = &[
     "apply_path_shapes",
     "apply_program_path",
     "set_feedback",
+    "labelled",
+    "section_heading",
+    "move_row",
+    "slider_section",
+    "choice_row",
     "effect_search_matches",
 ];
 
@@ -80,6 +85,7 @@ const NEVER_SHOWN: &[&str] = &[
     "set_focused_panel",
     "show_browser",
     "set_active_tool",
+    "panel_group",
     "describe_as",
 ];
 
@@ -100,24 +106,13 @@ const NOT_SHOWN: &[&str] = &[
 /// Files still to move to the catalogue (#510); each is taken off as its
 /// text is translated.
 const PENDING: &[&str] = &[
-    "caption_style_ui.rs",
     "clip_mixer.rs",
-    "colour.rs",
-    "colour_hue.rs",
-    "colour_mode.rs",
-    "effect_controls.rs",
-    "effect_controls_clip.rs",
-    "effect_controls_more.rs",
-    "effect_controls_remap.rs",
     "export.rs",
     "menu_bar.rs",
     "mixer.rs",
     "mixer_fader.rs",
     "mixer_inserts.rs",
     "sound.rs",
-    "title_animation_ui.rs",
-    "title_shapes_ui.rs",
-    "title_text_ui.rs",
 ];
 
 #[derive(Debug)]
@@ -320,7 +315,7 @@ fn callee(tokens: &[Token], at: usize) -> String {
 }
 
 /// Whether the literal at `tokens[at]` is a `match` pattern (`"a" =>`,
-/// `"a" | "b"`) or one side of `==` or `!=`.
+/// `"a" | "b"`, `"a" if guard =>`) or one side of `==` or `!=`.
 fn compared(tokens: &[Token], at: usize) -> bool {
     let symbol = |offset: isize| {
         at.checked_add_signed(offset)
@@ -334,6 +329,7 @@ fn compared(tokens: &[Token], at: usize) -> bool {
         (symbol(1), symbol(2)),
         (Some('='), Some('=' | '>')) | (Some('!'), Some('=')) | (Some('|'), None)
     ) || matches!((symbol(-2), symbol(-1)), (Some('=' | '!'), Some('=')))
+        || matches!(tokens.get(at + 1), Some(Token::Name(name)) if name == "if")
 }
 
 fn looks_like_text(text: &str) -> bool {

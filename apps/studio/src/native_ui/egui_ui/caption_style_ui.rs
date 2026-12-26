@@ -6,6 +6,7 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::captions_ui::StyleScope;
 use crate::native_ui::toolkit::Model as _;
 use egui::{Grid, Id, Slider, Ui};
@@ -14,11 +15,11 @@ use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, RgbaColor, T
 /// The colours a caption's text, outline and box can take; each keeps the
 /// opacity it had.
 pub(super) const SWATCHES: [(&str, RgbaColor); 5] = [
-    ("White", rgb(1.0, 1.0, 1.0)),
-    ("Yellow", rgb(1.0, 0.86, 0.2)),
-    ("Cyan", rgb(0.3, 0.9, 1.0)),
-    ("Violet", rgb(0.545, 0.361, 0.965)),
-    ("Black", rgb(0.0, 0.0, 0.0)),
+    (en("White"), rgb(1.0, 1.0, 1.0)),
+    (en("Yellow"), rgb(1.0, 0.86, 0.2)),
+    (en("Cyan"), rgb(0.3, 0.9, 1.0)),
+    (en("Violet"), rgb(0.545, 0.361, 0.965)),
+    (en("Black"), rgb(0.0, 0.0, 0.0)),
 ];
 
 const fn rgb(red: f32, green: f32, blue: f32) -> RgbaColor {
@@ -51,7 +52,7 @@ fn swatch(ui: &mut Ui, name: &str, colour: RgbaColor, chosen: bool) -> bool {
             .stroke(stroke)
             .min_size(egui::vec2(18.0, 18.0)),
     )
-    .on_hover_text(name)
+    .on_hover_text(tr(name))
     .clicked()
 }
 
@@ -105,7 +106,7 @@ impl Studio {
                 let button = Action::new(name)
                     .quiet()
                     .active(style == preset)
-                    .hint(format!("Use the {name} caption style"))
+                    .hint(tr_with("Use the {} caption style", &tr(name)))
                     .show(ui, &self.icons);
                 #[cfg(test)]
                 {
@@ -131,20 +132,24 @@ impl Studio {
         ui.separator();
         ui.horizontal(|ui| {
             let hint = match scope {
-                StyleScope::Caption => "Give this caption the standard look",
-                StyleScope::Track => "Give this track the standard look",
-                StyleScope::Sequence => "Clear this sequence's caption style",
+                StyleScope::Caption => en("Give this caption the standard look"),
+                StyleScope::Track => en("Give this track the standard look"),
+                StyleScope::Sequence => en("Clear this sequence's caption style"),
             };
-            if ui.button("Use Standard").on_hover_text(hint).clicked() {
+            if ui
+                .button(tr("Use Standard"))
+                .on_hover_text(tr(hint))
+                .clicked()
+            {
                 reset = true;
             }
             let note = match scope {
-                StyleScope::Caption => "Saved with this caption; Program and burn-in use it.",
-                StyleScope::Track => "Saved with this track; Program and burn-in use it.",
-                StyleScope::Sequence => "Saved with the sequence; Program and burn-in use it.",
+                StyleScope::Caption => en("Saved with this caption; Program and burn-in use it."),
+                StyleScope::Track => en("Saved with this track; Program and burn-in use it."),
+                StyleScope::Sequence => en("Saved with the sequence; Program and burn-in use it."),
             };
             ui.label(
-                egui::RichText::new(note)
+                egui::RichText::new(tr(note))
                     .size(11.0)
                     .color(theme::text_faint()),
             );
@@ -168,17 +173,17 @@ impl Studio {
         if !track && !caption {
             return scope;
         }
-        let mut choices = vec![(StyleScope::Sequence, "All Tracks".to_owned())];
+        let mut choices = vec![(StyleScope::Sequence, tr("All Tracks").into_owned())];
         if track {
-            choices.push((StyleScope::Track, format!("{name} Only")));
+            choices.push((StyleScope::Track, tr_with("{} Only", &name)));
         }
         if caption {
-            choices.push((StyleScope::Caption, "This Caption".to_owned()));
+            choices.push((StyleScope::Caption, tr("This Caption").into_owned()));
         }
         let responses = ui
             .horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Applies to")
+                    egui::RichText::new(tr("Applies to"))
                         .size(11.0)
                         .color(theme::text_dim()),
                 );
@@ -233,24 +238,24 @@ impl Studio {
 
 /// Size, weight and text colour.
 fn caption_text_rows(ui: &mut Ui, style: &mut CaptionStyle) {
-    ui.label("Size");
+    ui.label(tr("Size"));
     percent(ui, &mut style.size, 2.0..=12.0);
     ui.end_row();
-    ui.label("Text");
+    ui.label(tr("Text"));
     ui.horizontal(|ui| {
-        ui.toggle_value(&mut style.bold, "Bold");
-        ui.toggle_value(&mut style.italic, "Italic");
-        ui.toggle_value(&mut style.all_caps, "Caps");
+        ui.toggle_value(&mut style.bold, tr("Bold"));
+        ui.toggle_value(&mut style.italic, tr("Italic"));
+        ui.toggle_value(&mut style.all_caps, tr("Caps"));
     });
     ui.end_row();
-    ui.label("Colour");
+    ui.label(tr("Colour"));
     colour_row(ui, &mut style.fill);
     ui.end_row();
 }
 
 /// Outline, box and shadow.
 fn caption_look_rows(ui: &mut Ui, style: &mut CaptionStyle) {
-    ui.label("Outline");
+    ui.label(tr("Outline"));
     ui.horizontal(|ui| {
         let mut on = style.outline.is_some();
         if ui.checkbox(&mut on, "").changed() {
@@ -265,11 +270,11 @@ fn caption_look_rows(ui: &mut Ui, style: &mut CaptionStyle) {
     });
     ui.end_row();
     if let Some(outline) = &mut style.outline {
-        ui.label("Width");
+        ui.label(tr("Width"));
         percent(ui, &mut outline.width, 1.0..=30.0);
         ui.end_row();
     }
-    ui.label("Box");
+    ui.label(tr("Box"));
     ui.horizontal(|ui| {
         let mut on = style.background.is_some();
         if ui.checkbox(&mut on, "").changed() {
@@ -285,13 +290,13 @@ fn caption_look_rows(ui: &mut Ui, style: &mut CaptionStyle) {
     });
     ui.end_row();
     if let Some(background) = &mut style.background {
-        ui.label("Opacity");
+        ui.label(tr("Opacity"));
         percent(ui, &mut background.alpha, 10.0..=100.0);
         ui.end_row();
     }
-    ui.label("Shadow");
+    ui.label(tr("Shadow"));
     let mut shadow = style.shadow.is_some();
-    if ui.checkbox(&mut shadow, "Soft drop shadow").changed() {
+    if ui.checkbox(&mut shadow, tr("Soft drop shadow")).changed() {
         style.shadow = shadow.then_some(RgbaColor {
             alpha: 0.6,
             ..rgb(0.0, 0.0, 0.0)
@@ -302,25 +307,25 @@ fn caption_look_rows(ui: &mut Ui, style: &mut CaptionStyle) {
 
 /// Alignment and placement.
 fn caption_place_rows(ui: &mut Ui, style: &mut CaptionStyle) {
-    ui.label("Align");
+    ui.label(tr("Align"));
     ui.horizontal(|ui| {
         for (alignment, label) in [
-            (TitleAlignment::Left, "Left"),
-            (TitleAlignment::Center, "Center"),
-            (TitleAlignment::Right, "Right"),
+            (TitleAlignment::Left, en("Left")),
+            (TitleAlignment::Center, en("Center")),
+            (TitleAlignment::Right, en("Right")),
         ] {
-            ui.selectable_value(&mut style.alignment, alignment, label);
+            ui.selectable_value(&mut style.alignment, alignment, tr(label));
         }
     });
     ui.end_row();
-    ui.label("Place");
+    ui.label(tr("Place"));
     ui.horizontal(|ui| {
         for (placement, label) in [
-            (CaptionPlacement::Top, "Top"),
-            (CaptionPlacement::Middle, "Middle"),
-            (CaptionPlacement::Bottom, "Bottom"),
+            (CaptionPlacement::Top, en("Top")),
+            (CaptionPlacement::Middle, en("Middle")),
+            (CaptionPlacement::Bottom, en("Bottom")),
         ] {
-            ui.selectable_value(&mut style.placement, placement, label);
+            ui.selectable_value(&mut style.placement, placement, tr(label));
         }
     });
     ui.end_row();
