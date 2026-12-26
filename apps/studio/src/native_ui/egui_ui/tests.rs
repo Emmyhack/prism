@@ -738,6 +738,7 @@ fn gpu_playback_frames_show_from_the_gpu_texture() -> TestResult {
         .ok_or("a picture")?;
     gpu.show(
         &prism_gpu::FramePlan {
+            adjustments: Vec::new(),
             width: 16,
             height: 9,
             layers: vec![prism_gpu::Layer::new(

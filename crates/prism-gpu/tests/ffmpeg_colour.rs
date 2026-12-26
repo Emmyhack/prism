@@ -164,6 +164,7 @@ fn colour_effects_through_a_table_match_ffmpeg() -> TestResult {
         );
         graded.colour = Some(Colour::whole(table(&effects)?, CANVAS.0, CANVAS.1));
         let plan = FramePlan {
+            adjustments: Vec::new(),
             width: CANVAS.0,
             height: CANVAS.1,
             layers: vec![graded],

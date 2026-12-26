@@ -1027,10 +1027,12 @@ mod tests {
         );
         assert_eq!(
             super::picture_note(&PictureRenderer::FfmpegInstead(
-                "adjustment layers".to_owned()
+                "adjustment layers beyond colour grades".to_owned()
             ))
             .as_deref(),
-            Some("Rendered with FFmpeg: the GPU does not draw adjustment layers yet")
+            Some(
+                "Rendered with FFmpeg: the GPU does not draw adjustment layers beyond colour grades yet"
+            )
         );
         assert_eq!(
             super::picture_note(&PictureRenderer::FfmpegInstead(

@@ -4,9 +4,9 @@
 
 use prism_gpu::wgpu;
 use prism_gpu::{
-    Area, Backend, BlendMode, Colour, ColourTable, FramePlan, FrameRenderer, GpuError, GpuRenderer,
-    Layer, Picture, Transition, TransitionDirection, TransitionKind, TransitionSettings,
-    render_cpu,
+    Adjustment, Area, Backend, BlendMode, Colour, ColourTable, FramePlan, FrameRenderer, GpuError,
+    GpuRenderer, Layer, Picture, Transition, TransitionDirection, TransitionKind,
+    TransitionSettings, render_cpu,
 };
 use prism_project::ClipTransform;
 
@@ -165,6 +165,7 @@ fn single_layers_match_the_cpu_through_every_transform() -> TestResult {
     for (name, transform) in cases {
         for alpha in [false, true] {
             let plan = FramePlan {
+                adjustments: Vec::new(),
                 width: 192,
                 height: 108,
                 layers: vec![layer(
@@ -192,6 +193,7 @@ fn stacked_layers_match_the_cpu_in_every_blend_mode() -> TestResult {
         BlendMode::Overlay,
     ] {
         let plan = FramePlan {
+            adjustments: Vec::new(),
             width: 200,
             height: 120,
             layers: vec![
@@ -268,6 +270,7 @@ fn every_transition_matches_the_cpu() -> TestResult {
                         },
                     }));
                     let plan = FramePlan {
+                        adjustments: Vec::new(),
                         width: 176,
                         height: 99,
                         layers: vec![
@@ -288,6 +291,74 @@ fn every_transition_matches_the_cpu() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn adjustments_grade_the_stack_beneath_on_the_gpu_as_on_the_cpu() -> TestResult {
+    let Some(renderer) = renderer()? else {
+        return Ok(());
+    };
+    let table = scrambled_table()?;
+    let bottom = layer(
+        picture(150, 100, 21, false),
+        ClipTransform::default(),
+        BlendMode::Normal,
+    );
+    let top = layer(
+        picture(60, 40, 22, true),
+        ClipTransform {
+            position_x: 30.0,
+            opacity: 0.7,
+            ..ClipTransform::default()
+        },
+        BlendMode::Multiply,
+    );
+    let adjustment = |beneath, opacity| Adjustment {
+        beneath,
+        table: table.clone(),
+        opacity,
+    };
+    let plan = FramePlan {
+        width: 160,
+        height: 120,
+        layers: vec![bottom, top],
+        adjustments: vec![
+            adjustment(0, 1.0),
+            adjustment(1, 0.45),
+            adjustment(1, 1.0),
+            adjustment(2, 0.8),
+        ],
+    };
+    assert_matches(&renderer, "adjustments", &plan)?;
+    // Each adjustment changes the frame, and only what is beneath it: one
+    // over the top layer differs from one between the layers.
+    let mut bare = plan.clone();
+    bare.adjustments.clear();
+    let mut between = bare.clone();
+    between.adjustments.push(adjustment(1, 1.0));
+    let mut over = bare.clone();
+    over.adjustments.push(adjustment(2, 1.0));
+    let (bare, between, over) = (
+        render_cpu(&bare)?,
+        render_cpu(&between)?,
+        render_cpu(&over)?,
+    );
+    assert_ne!(bare, between);
+    assert_ne!(between, over);
+    // A transparent adjustment changes nothing.
+    let mut clear = plan.clone();
+    for adjustment in &mut clear.adjustments {
+        adjustment.opacity = 0.0;
+    }
+    assert_eq!(renderer.render(&clear)?, bare);
+    // One above the stack is refused.
+    let mut above = plan;
+    above.adjustments = vec![adjustment(3, 1.0)];
+    assert!(matches!(
+        renderer.render(&above),
+        Err(GpuError::InvalidPlan(_))
+    ));
     Ok(())
 }
 
@@ -336,6 +407,7 @@ fn colour_tables_apply_within_their_area_on_the_gpu_as_on_the_cpu() -> TestResul
     );
     whole.colour = Some(Colour::whole(table, 80, 60));
     let plan = FramePlan {
+        adjustments: Vec::new(),
         width: 160,
         height: 120,
         layers: vec![graded, whole],
@@ -366,6 +438,7 @@ fn a_lost_device_hands_frames_to_the_cpu() -> TestResult {
     let device = gpu.device().clone();
     let mut renderer = FrameRenderer::on(gpu);
     let plan = FramePlan {
+        adjustments: Vec::new(),
         width: 64,
         height: 36,
         layers: vec![layer(
@@ -429,6 +502,7 @@ fn a_frame_drawn_into_a_texture_holds_the_same_bytes() -> TestResult {
         return Ok(());
     };
     let plan = FramePlan {
+        adjustments: Vec::new(),
         width: 64,
         height: 40,
         layers: vec![
@@ -483,6 +557,7 @@ fn a_frame_drawn_into_a_texture_holds_the_same_bytes() -> TestResult {
 #[test]
 fn an_empty_canvas_or_a_malformed_picture_is_refused() {
     let plan = FramePlan {
+        adjustments: Vec::new(),
         width: 0,
         height: 10,
         layers: Vec::new(),
@@ -499,6 +574,7 @@ fn a_4k_frame_on_the_gpu_and_the_cpu() -> TestResult {
         return Ok(());
     };
     let plan = FramePlan {
+        adjustments: Vec::new(),
         width: 3840,
         height: 2160,
         layers: vec![
