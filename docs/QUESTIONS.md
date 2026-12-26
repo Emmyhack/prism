@@ -4095,6 +4095,7 @@ kept identical to what the CPU and export draw?
   7/255 mean of the exported frame, and within 2/255 per channel of the
   same frame drawn on the CPU. Four 4K tracks play at 20.2
   fps on the GPU against 3.9 fps on the CPU (`PERFORMANCE_BASELINES.md`).
+  (Measured with every track but one frozen; after #558, 14.3 against 3.7.)
 
 **Part 3 notes.**
 
@@ -4186,7 +4187,28 @@ grades. Can those be drawn on the GPU?
   still, the worst frame is within 0.18/255 mean of the standard export in
   H.264 and 0.19 in ProRes HQ. At 60% opacity, with the temperature keyed
   from cool to warm, it is within 0.19 and 0.20.
-- **Playback** is part 2.
+- **Playback (part 2).** Program monitor GPU playback follows the same
+  rule. A frame with a colour adjustment layer is drawn on the GPU, not on
+  the CPU path. Each grade is a colour table built by its own `FFmpeg` on
+  its own thread. The tables the coming frames need are started ahead with
+  the pictures decoded a frame at a time, and a table is kept while frames
+  still use it. A still grade is built once, when its first frame shows. A
+  keyframed grade needs a new table each frame, so frames may drop while
+  they are built (see `PERFORMANCE_BASELINES.md`). A frame with any other
+  adjustment layer stays on the CPU path.
+- **Every streamed track moves (#558).** Writing the part 2 test showed
+  that GPU playback froze every streamed track but one. All of a frame's
+  layer streams share one `StreamControl`, which kept a single decoder
+  process, so opening the second track's decoder killed the first. The
+  first stream then repeated its last frame. The control now keeps every
+  decoder in the session: each stream ends its own when it is dropped, and
+  stopping playback ends them all. The old parity tests drew one frame from
+  a fresh project each time, and the 4K measurement only timed frames, so
+  neither saw it.
+- **Checked (part 2).** Two streamed tracks of `testsrc2` played in order
+  from 0 s are within 3.07/255 mean of the export (11.76 before the fix).
+  With a colour adjustment layer between them, at 60% opacity with its
+  temperature keyed, they are within 3.23.
 
 ## Render on GPU by default (#554)
 

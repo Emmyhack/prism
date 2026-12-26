@@ -16,9 +16,14 @@
 //! frames to come are decoded ahead on a few threads (#552). A held frame
 //! is decoded once while it stays on screen.
 //!
+//! An adjustment layer that is a colour grade (#556) is a colour table
+//! applied over the layers beneath it, built by `FFmpeg` on a thread of its
+//! own; a keyframed grade has a table per frame, and the coming frames'
+//! tables are built ahead.
+//!
 //! Frames the GPU path cannot draw as export does fall back to the CPU
-//! path: an adjustment layer (its effects run over the stack beneath) and
-//! a nested sequence. Paused frames stay on the CPU path, which renders each
+//! path: an adjustment layer with more than a colour grade (blur, masks and
+//! the like run over the stack beneath) and a nested sequence. Paused frames stay on the CPU path, which renders each
 //! layer's transform with `FFmpeg` as export does and feeds the scopes, the
 //! eyedropper and Colour Match. When the GPU fails, the same plan is drawn
 //! on the CPU and later frames use the CPU path.
@@ -227,22 +232,50 @@ pub(super) struct PlaybackLayer {
     pub(super) transition: Option<(StreamedPicture, f32, TransitionKind, TransitionSettings)>,
 }
 
+/// An adjustment layer's colour grade during GPU playback (#556): its
+/// effects' `FFmpeg` filters, which `prism_export::adjustment_colour_table`
+/// turns into a colour table, applied over the first `beneath` layers.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PlaybackGrade {
+    pub(super) beneath: usize,
+    pub(super) filters: String,
+    pub(super) opacity: f32,
+}
+
+/// Every visible track's layer at a time, bottom first, and the grades of
+/// the adjustment layers among them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct PlaybackStack {
+    pub(super) layers: Vec<PlaybackLayer>,
+    pub(super) grades: Vec<PlaybackGrade>,
+}
+
+/// What the coming frames need made ahead: pictures decoded a frame at a
+/// time, and colour tables (by their filters).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Ahead {
+    pub(super) pictures: Vec<StreamedPicture>,
+    pub(super) grades: Vec<String>,
+}
+
 /// A frame of GPU playback to draw.
 #[derive(Clone, Debug)]
 pub(super) struct GpuFrame {
     pub(super) layers: Vec<PlaybackLayer>,
+    pub(super) grades: Vec<PlaybackGrade>,
     pub(super) titles: Vec<(Title, TitleStyle)>,
     pub(super) timeline_time: RationalTime,
     pub(super) canvas: SequenceCanvas,
     /// Also read the pixels back (the scopes are showing).
     pub(super) read_back: bool,
-    /// Pictures decoded one frame at a time that the coming frames show,
-    /// to decode ahead.
-    pub(super) ahead: Vec<StreamedPicture>,
+    /// Pictures decoded one frame at a time and colour tables that the
+    /// coming frames show, to make ahead.
+    pub(super) ahead: Ahead,
 }
 
-/// Every visible track's layer at `time` for GPU playback, bottom first;
-/// `None` when the frame needs the CPU path (see the module notes).
+/// Every visible track's layer at `time` for GPU playback, bottom first,
+/// and the colour grades of adjustment layers; `None` when the frame needs
+/// the CPU path (see the module notes).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn playback_layers(
     project: &Project,
@@ -253,8 +286,9 @@ pub(super) fn playback_layers(
     frame: RationalTime,
     sequence_rate: RationalTime,
     scale: PreviewScale,
-) -> Option<Vec<PlaybackLayer>> {
+) -> Option<PlaybackStack> {
     let mut layers = Vec::new();
+    let mut grades = Vec::new();
     for track in sequence
         .tracks
         .iter()
@@ -311,6 +345,23 @@ pub(super) fn playback_layers(
         }) else {
             continue;
         };
+        if project.is_adjustment_media(clip.media_id) {
+            let local = time.checked_sub(clip.timeline_start).ok()?;
+            let opacity = project.evaluate_clip_transform(clip, local).opacity;
+            // Anything but a colour grade takes the CPU path.
+            let filters = prism_export::adjustment_grade(
+                &project.evaluate_clip_effects(clip, local),
+                project.luts(),
+            )?;
+            if !filters.is_empty() && opacity > 0.0 {
+                grades.push(PlaybackGrade {
+                    beneath: layers.len(),
+                    filters,
+                    opacity,
+                });
+            }
+            continue;
+        }
         layers.push(clip_layer(
             project,
             sequence,
@@ -320,17 +371,17 @@ pub(super) fn playback_layers(
             (sequence_rate, scale),
         )?);
     }
-    Some(layers)
+    Some(PlaybackStack { layers, grades })
 }
 
-/// The pictures decoded a frame at a time that the [`lookahead`] frames
-/// after `time` show, when the frame at `time` shows any: `layers_at`
-/// gives a later frame's layers.
-pub(super) fn stills_ahead(
-    layers: &[PlaybackLayer],
-    mut layers_at: impl FnMut(RationalTime) -> Option<Vec<PlaybackLayer>>,
+/// What the [`lookahead`] frames after `time` need made ahead, when the
+/// frame at `time` has any picture decoded a frame at a time or any grade:
+/// `stack_at` gives a later frame's stack.
+pub(super) fn made_ahead(
+    stack: &PlaybackStack,
+    mut stack_at: impl FnMut(RationalTime) -> Option<PlaybackStack>,
     (time, frame): (RationalTime, RationalTime),
-) -> Vec<StreamedPicture> {
+) -> Ahead {
     let still = |layer: &PlaybackLayer| {
         layer.picture.still
             || layer
@@ -338,30 +389,36 @@ pub(super) fn stills_ahead(
                 .as_ref()
                 .is_some_and(|(incoming, ..)| incoming.still)
     };
-    if !layers.iter().any(still) {
-        return Vec::new();
+    let mut ahead = Ahead::default();
+    if !stack.layers.iter().any(still) && stack.grades.is_empty() {
+        return ahead;
     }
-    let mut ahead = Vec::new();
     for step in 1..=lookahead() {
         let Some(later) = i64::try_from(step)
             .ok()
             .and_then(|step| frame.checked_mul_i64(step).ok())
             .and_then(|offset| time.checked_add(offset).ok())
-            .and_then(&mut layers_at)
+            .and_then(&mut stack_at)
         else {
             break;
         };
-        for layer in later {
+        for layer in later.layers {
             for picture in std::iter::once(layer.picture)
                 .chain(layer.transition.map(|(incoming, ..)| incoming))
                 .filter(|picture| picture.still)
             {
                 if !ahead
+                    .pictures
                     .iter()
                     .any(|known: &StreamedPicture| known.decodes_as(&picture))
                 {
-                    ahead.push(picture);
+                    ahead.pictures.push(picture);
                 }
+            }
+        }
+        for grade in later.grades {
+            if !ahead.grades.contains(&grade.filters) {
+                ahead.grades.push(grade.filters);
             }
         }
     }
@@ -443,7 +500,7 @@ fn clip_layer(
 /// frame while each can serve the next; and the pictures decoded one frame
 /// at a time.
 #[derive(Default)]
-pub(super) struct Streams(Vec<StreamPreview>, Stills);
+pub(super) struct Streams(Vec<StreamPreview>, Stills, Grades);
 
 /// How many frames ahead pictures decoded a frame at a time are started,
 /// and how many such decodes run at once: half the cores, 2 to 6.
@@ -511,7 +568,7 @@ impl Stills {
                     .chain(layer.transition.as_ref().map(|(incoming, ..)| incoming))
             })
             .filter(|picture| picture.still)
-            .chain(&frame.ahead)
+            .chain(&frame.ahead.pictures)
             .collect();
         let wanted =
             |picture: &StreamedPicture| shown.iter().any(|shown| shown.decodes_as(picture));
@@ -563,11 +620,95 @@ impl Stills {
     }
 }
 
+/// Colour tables of adjustment layers' grades, each built by its own
+/// `FFmpeg` on its own thread (about 0.2 s): those the coming frames use
+/// are started ahead, and a table is kept while frames still use it.
+#[derive(Default)]
+struct Grades {
+    running: Vec<(
+        String,
+        std::thread::JoinHandle<Result<prism_gpu::ColourTable, String>>,
+    )>,
+    ready: Vec<(String, prism_gpu::ColourTable)>,
+}
+
+impl Grades {
+    fn clear(&mut self) {
+        self.ready.clear();
+        self.running.clear();
+    }
+
+    fn start(&mut self, filters: &str) {
+        let (ffmpeg, grade) = (super::media_tool("ffmpeg"), filters.to_owned());
+        let job = std::thread::spawn(move || {
+            prism_export::adjustment_colour_table(&ffmpeg, &grade)
+                .map_err(|error| error.to_string())
+        });
+        self.running.push((filters.to_owned(), job));
+    }
+
+    /// Keeps only the tables `frame` uses or will use, and starts building
+    /// those it will use, up to [`lookahead`] at once.
+    fn prepare(&mut self, frame: &GpuFrame) {
+        let used: Vec<&String> = frame
+            .grades
+            .iter()
+            .map(|grade| &grade.filters)
+            .chain(&frame.ahead.grades)
+            .collect();
+        self.ready.retain(|(filters, _)| used.contains(&filters));
+        self.running.retain(|(filters, _)| used.contains(&filters));
+        for filters in used {
+            if self.running.len() >= lookahead() {
+                break;
+            }
+            let known = self
+                .ready
+                .iter()
+                .map(|(known, _)| known)
+                .chain(self.running.iter().map(|(known, _)| known))
+                .any(|known| known == filters);
+            if !known {
+                self.start(filters);
+            }
+        }
+    }
+
+    /// The table of `filters`, waiting for its build, or building it now.
+    fn table(&mut self, filters: &str) -> Result<prism_gpu::ColourTable, String> {
+        if let Some((_, table)) = self.ready.iter().find(|(known, _)| known == filters) {
+            return Ok(table.clone());
+        }
+        let found = self.running.iter().position(|(known, _)| known == filters);
+        let index = found.unwrap_or_else(|| {
+            self.start(filters);
+            self.running.len() - 1
+        });
+        let (filters, job) = self.running.swap_remove(index);
+        let table = job
+            .join()
+            .map_err(|_| "The colour table builder stopped".to_owned())??;
+        self.ready.push((filters, table.clone()));
+        Ok(table)
+    }
+}
+
 impl Streams {
     /// Closes every decoder.
     pub(super) fn clear(&mut self) {
         self.0.clear();
         self.1.clear();
+        self.2.clear();
+    }
+
+    /// The colour tables of `frame`'s grades, in order.
+    fn tables(&mut self, frame: &GpuFrame) -> Result<Vec<prism_gpu::ColourTable>, String> {
+        self.2.prepare(frame);
+        frame
+            .grades
+            .iter()
+            .map(|grade| self.2.table(&grade.filters))
+            .collect()
     }
 
     /// Decodes `frame`'s pictures, reusing the decoders that can serve them
@@ -646,7 +787,18 @@ impl Streams {
 pub(super) fn plan(
     frame: &GpuFrame,
     pictures: Vec<(Picture, Option<Picture>)>,
+    tables: Vec<prism_gpu::ColourTable>,
 ) -> Result<FramePlan, String> {
+    let adjustments = frame
+        .grades
+        .iter()
+        .zip(tables)
+        .map(|(grade, table)| prism_gpu::Adjustment {
+            beneath: grade.beneath,
+            table,
+            opacity: grade.opacity,
+        })
+        .collect();
     let mut layers: Vec<Layer> = frame
         .layers
         .iter()
@@ -701,7 +853,7 @@ pub(super) fn plan(
         }
     }
     Ok(FramePlan {
-        adjustments: Vec::new(),
+        adjustments,
         width: frame.canvas.width,
         height: frame.canvas.height,
         layers,
@@ -727,7 +879,8 @@ pub(super) fn draw(
         return Err("Video playback stopped".to_owned());
     }
     let pictures = streams.pictures(frame, control, cancelled)?;
-    let plan = plan(frame, pictures)?;
+    let tables = streams.tables(frame)?;
+    let plan = plan(frame, pictures, tables)?;
     let (width, height) = (plan.width, plan.height);
     if let Some(gpu) = gpu.filter(|gpu| gpu.working())
         && let Ok(pixels) = gpu.show(&plan, frame.read_back)
@@ -775,7 +928,7 @@ impl super::NativeExportRuntime {
             .map_or(PreviewScale::FULL, |canvas| {
                 PreviewScale::between(canvas, target.canvas)
             });
-        let Some(layers) = playback_layers(
+        let Some(stack) = playback_layers(
             project,
             sequence,
             time,
@@ -791,8 +944,8 @@ impl super::NativeExportRuntime {
             .program_pixels_wanted
             .get()
             .is_some_and(|asked| asked.elapsed() < std::time::Duration::from_millis(500));
-        let ahead = stills_ahead(
-            &layers,
+        let ahead = made_ahead(
+            &stack,
             |later| {
                 playback_layers(
                     project,
@@ -808,7 +961,8 @@ impl super::NativeExportRuntime {
             (time, self.frame_duration()),
         );
         self.program_preview.request_playback_layers(GpuFrame {
-            layers,
+            layers: stack.layers,
+            grades: stack.grades,
             titles: target.titles.clone(),
             timeline_time: target.timeline_time,
             canvas: target.canvas,

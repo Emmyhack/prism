@@ -119,7 +119,10 @@ fn read_pam(reader: &mut impl Read) -> Result<DecodedVideoFrame, String> {
 pub(crate) struct StreamControl {
     active: Arc<AtomicBool>,
     epoch: Arc<AtomicU64>,
-    child: Arc<Mutex<Option<Child>>>,
+    /// The session's decoders: GPU playback streams one per layer at once
+    /// (#558), so a new decoder must not end the others; each stream ends
+    /// its own when dropped, and stopping ends them all.
+    children: Arc<Mutex<Vec<Child>>>,
     cancellation: Arc<Mutex<Arc<AtomicBool>>>,
 }
 
@@ -159,15 +162,15 @@ impl StreamControl {
             token.store(true, Ordering::Release);
         }
         self.epoch.fetch_add(1, Ordering::AcqRel);
-        if let Ok(mut slot) = self.child.lock()
-            && let Some(mut child) = slot.take()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Ok(mut children) = self.children.lock() {
+            for mut child in children.drain(..) {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
         }
     }
     fn install(&self, mut child: Child, epoch: u64) -> Result<(), String> {
-        let Ok(mut slot) = self.child.lock() else {
+        let Ok(mut children) = self.children.lock() else {
             let _ = child.kill();
             let _ = child.wait();
             return Err("Video decoder control unavailable".into());
@@ -177,27 +180,21 @@ impl StreamControl {
             let _ = child.wait();
             return Err("Video playback stopped".into());
         }
-        if let Some(mut previous) = slot.take() {
-            let _ = previous.kill();
-            let _ = previous.wait();
-        }
-        *slot = Some(child);
+        children.push(child);
         Ok(())
     }
     fn release(&self, pid: u32) {
-        if let Ok(mut slot) = self.child.lock() {
-            if slot.as_ref().map(Child::id) != Some(pid) {
-                return;
-            }
-            if let Some(mut child) = slot.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+        if let Ok(mut children) = self.children.lock()
+            && let Some(index) = children.iter().position(|child| child.id() == pid)
+        {
+            let mut child = children.swap_remove(index);
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
     #[cfg(test)]
     fn pid(&self) -> Option<u32> {
-        self.child.lock().ok()?.as_ref().map(Child::id)
+        self.children.lock().ok()?.last().map(Child::id)
     }
 }
 

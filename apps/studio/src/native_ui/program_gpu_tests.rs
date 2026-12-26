@@ -2,7 +2,7 @@
 //! and the CPU (opt-in, real media), and a 4K measurement.
 
 use super::playback_resolution::PreviewScale;
-use super::program_gpu::{GpuFrame, PlaybackLayer, ProgramGpu, playback_layers};
+use super::program_gpu::{GpuFrame, PlaybackLayer, PlaybackStack, ProgramGpu, playback_layers};
 use crate::native_ui::PreviewWorker;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_project::{
@@ -105,6 +105,14 @@ fn found(
     sequence_id: SequenceId,
     time: RationalTime,
 ) -> Option<Vec<PlaybackLayer>> {
+    found_stack(project, sequence_id, time).map(|stack| stack.layers)
+}
+
+fn found_stack(
+    project: &Project,
+    sequence_id: SequenceId,
+    time: RationalTime,
+) -> Option<PlaybackStack> {
     let rate = RationalTime::from_integer(30);
     playback_layers(
         project,
@@ -262,11 +270,15 @@ fn held_frames_and_keyed_effects_play_on_the_gpu_a_frame_at_a_time() -> TestResu
         "the held frame"
     );
     assert!(layers[0].picture.look.effects.contains("vignette"));
-    let ahead = super::program_gpu::stills_ahead(
-        &layers,
-        |later| found(&project, sequence_id, later),
+    let ahead = super::program_gpu::made_ahead(
+        &PlaybackStack {
+            layers: layers.clone(),
+            grades: Vec::new(),
+        },
+        |later| found_stack(&project, sequence_id, later),
         (time, RationalTime::new(1, 30)?),
-    );
+    )
+    .pictures;
     // Each coming frame of the keyed clip has its own look; the held frame
     // is the same picture throughout, and is listed once.
     let keyed_ahead = ahead
@@ -293,19 +305,129 @@ fn frames_the_gpu_cannot_draw_as_export_does_stay_on_the_cpu() -> TestResult {
         (half_size(), ClipBlendMode::Normal),
     ];
 
-    // An adjustment layer above.
+    // An adjustment layer above with more than a colour grade.
     let (mut project, sequence_id) = stacked(Path::new("/fixture.mp4"), &layers, (320, 180))?;
+    let adjustment = adjustment_above(&mut project, sequence_id, 1)?;
+    project.set_clip_effects(
+        adjustment,
+        vec![
+            warm(),
+            VideoEffect::new(VideoEffectKind::GaussianBlur { radius: 3.0 }),
+        ],
+    );
+    assert!(found(&project, sequence_id, time).is_none());
+    Ok(())
+}
+
+/// A white balance a colour table can carry.
+fn warm() -> VideoEffect {
+    VideoEffect::new(VideoEffectKind::BasicColor {
+        exposure: 0.0,
+        contrast: 0.0,
+        saturation: 0.0,
+        temperature: 0.6,
+        tint: -0.2,
+    })
+}
+
+/// An adjustment layer with no effects on a new track inserted at
+/// `track_index`, over the whole two seconds; its clip.
+fn adjustment_above(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_index: usize,
+) -> TestResult<ClipId> {
     let adjustment = MediaAssetId::new();
     project.media.insert(
         adjustment,
         asset(adjustment, prism_project::adjustment_layer_path(adjustment)),
     );
-    if let Some(sequence) = project.sequences.get_mut(&sequence_id) {
-        sequence
-            .tracks
-            .push(track(vec![clip(adjustment, ClipTransform::default())]));
-    }
-    assert!(found(&project, sequence_id, time).is_none());
+    let layer = clip(adjustment, ClipTransform::default());
+    let id = layer.id;
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks
+        .insert(track_index, track(vec![layer]));
+    project.validate()?;
+    Ok(id)
+}
+
+#[test]
+fn colour_adjustment_layers_play_on_the_gpu_as_grades() -> TestResult {
+    let time = RationalTime::new(1, 2)?;
+    let (mut project, sequence_id) = stacked(
+        Path::new("/fixture.mp4"),
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    // Between the two tracks: it grades V1 only.
+    let adjustment = adjustment_above(&mut project, sequence_id, 1)?;
+    // With no effects it changes nothing.
+    let stack = found_stack(&project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    assert_eq!((stack.layers.len(), stack.grades.len()), (2, 0));
+    project.set_clip_effects(adjustment, vec![warm()]);
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.6;
+    let stack = found_stack(&project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    assert_eq!(stack.layers.len(), 2);
+    let [grade] = stack.grades.as_slice() else {
+        return Err(format!("{} grades", stack.grades.len()).into());
+    };
+    assert_eq!(grade.beneath, 1);
+    assert!((grade.opacity - 0.6).abs() < f32::EPSILON);
+    assert!(
+        grade.filters.contains("colortemperature"),
+        "{}",
+        grade.filters
+    );
+    // A still grade is the same table for every coming frame.
+    let frame = RationalTime::new(1, 30)?;
+    let still = super::program_gpu::made_ahead(
+        &stack,
+        |later| found_stack(&project, sequence_id, later),
+        (time, frame),
+    );
+    assert_eq!(still.grades, vec![grade.filters.clone()]);
+    // Keyed, each coming frame has its own.
+    project.set_clip_keyframes(
+        adjustment,
+        [(0, -0.8), (18, 0.8)]
+            .into_iter()
+            .map(|(tenths, value)| prism_project::PropertyKeyframe {
+                property: prism_project::AnimatedProperty::Effect {
+                    effect: 0,
+                    setting: 3,
+                },
+                time: RationalTime::new(tenths, 10).unwrap_or(RationalTime::ZERO),
+                value,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            })
+            .collect(),
+    );
+    project.validate()?;
+    let stack = found_stack(&project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    let keyed = super::program_gpu::made_ahead(
+        &stack,
+        |later| found_stack(&project, sequence_id, later),
+        (time, frame),
+    );
+    assert!(
+        keyed.grades.len() >= 2,
+        "{} grades ahead",
+        keyed.grades.len()
+    );
+    assert!(!keyed.grades.contains(&stack.grades[0].filters));
     Ok(())
 }
 
@@ -356,12 +478,14 @@ fn titles_on_their_own_layer_match_titles_drawn_on_the_frame() -> TestResult {
     let mut plan = super::program_gpu::plan(
         &GpuFrame {
             layers: Vec::new(),
+            grades: Vec::new(),
             titles: vec![(title, style)],
             timeline_time: time,
             canvas: SequenceCanvas::new(width, height)?,
             read_back: true,
-            ahead: Vec::new(),
+            ahead: super::program_gpu::Ahead::default(),
         },
+        Vec::new(),
         Vec::new(),
     )?;
     assert_eq!(plan.layers.len(), 1, "the titles are one layer");
@@ -418,16 +542,17 @@ fn gpu_frame(
     let canvas = project
         .sequence_canvas(sequence_id)
         .ok_or("the sequence has a canvas")?;
-    let layers = found(project, sequence_id, time).ok_or("the frame plays on the GPU")?;
-    // As the app asks for it: pictures decoded a frame at a time are
-    // started ahead.
-    let ahead = super::program_gpu::stills_ahead(
-        &layers,
-        |later| found(project, sequence_id, later),
+    let stack = found_stack(project, sequence_id, time).ok_or("the frame plays on the GPU")?;
+    // As the app asks for it: pictures decoded a frame at a time and
+    // colour tables are started ahead.
+    let ahead = super::program_gpu::made_ahead(
+        &stack,
+        |later| found_stack(project, sequence_id, later),
         (time, RationalTime::new(1, 30)?),
     );
     Ok(GpuFrame {
-        layers,
+        layers: stack.layers,
+        grades: stack.grades,
         titles: Vec::new(),
         timeline_time: time,
         canvas,
@@ -731,6 +856,128 @@ fn held_and_keyed_gpu_playback_matches_export() -> TestResult {
     Ok(())
 }
 
+/// The worst mean difference between the export of `project` and GPU
+/// playback of it from 0 s, frame after frame as playback asks for them, at
+/// the frames `compared` (30 fps, 320 × 180).
+fn played_in_order(
+    (ffmpeg, ffprobe): (&Path, &Path),
+    (project, sequence_id): (&Project, SequenceId),
+    compared: &[i64],
+) -> TestResult<f64> {
+    let output = std::env::temp_dir().join(format!(
+        "prism-gpu-in-order-{}.mp4",
+        SequenceId::new().as_uuid()
+    ));
+    prism_export::BasicMp4Exporter::new(ffmpeg, ffprobe).export_sequence(
+        project,
+        sequence_id,
+        &prism_export::SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::from_integer(30),
+            video_bitrate_kbps: 4_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        },
+    )?;
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    let mut worst = 0.0_f64;
+    for frame in 0..=compared.iter().copied().max().unwrap_or(0) {
+        let playhead = RationalTime::new(frame, 30)?;
+        worker.request_playback_layers(gpu_frame(project, sequence_id, playhead, true)?);
+        let (with_gpu, drawn_on_gpu) = next_frame(&worker)?;
+        assert!(drawn_on_gpu, "frame {frame} is drawn on the GPU");
+        if !compared.contains(&frame) {
+            continue;
+        }
+        let exported = prism_media::FfmpegReferenceDecoder::new(ffmpeg)
+            .decode_video_frame_rgba(&output, 0, playhead, 320, 180)?;
+        let from_export = mean_difference(&exported.rgba, &with_gpu.rgba);
+        eprintln!("frame {frame}: {from_export:.2}");
+        worst = worst.max(from_export);
+    }
+    std::fs::remove_file(&output)?;
+    Ok(worst)
+}
+
+/// Two tracks, each streamed from its own decoder, played in order: every
+/// track keeps moving (#558; the second decoder used to end the first).
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn streamed_tracks_all_move_during_gpu_playback() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let source = test_source(&ffmpeg, "320x180", 3)?;
+    let (project, sequence_id) = stacked(
+        &source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let worst = played_in_order(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        &[0, 10, 25, 40, 55],
+    )?;
+    std::fs::remove_file(&source)?;
+    eprintln!("streamed GPU playback differs from export by up to {worst:.2}");
+    assert!(worst <= 7.0, "differs from export by {worst:.2}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn colour_adjustment_gpu_playback_matches_export() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let source = test_source(&ffmpeg, "320x180", 3)?;
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    // Between the tracks, at 60%, its temperature keyed from cool to warm.
+    let adjustment = adjustment_above(&mut project, sequence_id, 1)?;
+    project.set_clip_effects(adjustment, vec![warm()]);
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.6;
+    project.set_clip_keyframes(
+        adjustment,
+        [(0, -0.8), (18, 0.8)]
+            .into_iter()
+            .map(|(tenths, value)| prism_project::PropertyKeyframe {
+                property: prism_project::AnimatedProperty::Effect {
+                    effect: 0,
+                    setting: 3,
+                },
+                time: RationalTime::new(tenths, 10).unwrap_or(RationalTime::ZERO),
+                value,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            })
+            .collect(),
+    );
+    project.validate()?;
+    let worst = played_in_order(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        &[0, 10, 25, 40, 55],
+    )?;
+    std::fs::remove_file(&source)?;
+    eprintln!("graded GPU playback differs from export by up to {worst:.2}");
+    assert!(worst <= 7.0, "differs from export by {worst:.2}");
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures keyed 1080p playback"]
 fn keyed_1080p_playback() -> TestResult {
@@ -750,6 +997,49 @@ fn keyed_1080p_playback() -> TestResult {
     eprintln!(
         "keyed-effect 1080p playback: {:.1} ms per frame",
         each.as_secs_f64() * 1000.0
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures graded 1080p playback"]
+fn graded_1080p_playback() -> TestResult {
+    let (ffmpeg, _) = tools()?;
+    let source = test_source(&ffmpeg, "1920x1080", 2)?;
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[(ClipTransform::default(), ClipBlendMode::Normal)],
+        (1920, 1080),
+    )?;
+    let adjustment = adjustment_above(&mut project, sequence_id, 1)?;
+    project.set_clip_effects(adjustment, vec![warm()]);
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    let still = play(&worker, &project, sequence_id, 30)?;
+    project.set_clip_keyframes(
+        adjustment,
+        [(0, -0.8), (18, 0.8)]
+            .into_iter()
+            .map(|(tenths, value)| prism_project::PropertyKeyframe {
+                property: prism_project::AnimatedProperty::Effect {
+                    effect: 0,
+                    setting: 3,
+                },
+                time: RationalTime::new(tenths, 10).unwrap_or(RationalTime::ZERO),
+                value,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            })
+            .collect(),
+    );
+    project.validate()?;
+    let worker = PreviewWorker::new();
+    worker.set_gpu(Some(program_gpu()?));
+    let keyed = play(&worker, &project, sequence_id, 30)?;
+    std::fs::remove_file(&source)?;
+    eprintln!(
+        "graded 1080p playback: {:.1} ms per frame still, {:.1} ms keyed",
+        still.as_secs_f64() * 1000.0,
+        keyed.as_secs_f64() * 1000.0
     );
     Ok(())
 }
