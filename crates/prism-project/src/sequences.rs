@@ -274,6 +274,9 @@ impl Project {
         if let Some(mode) = self.clip_blend_modes.get(&from).copied() {
             self.clip_blend_modes.insert(to, mode);
         }
+        if let Some(sampling) = self.clip_frame_sampling.get(&from).copied() {
+            self.clip_frame_sampling.insert(to, sampling);
+        }
         if let Some(kind) = self.clip_audio_types.get(&from).copied() {
             self.clip_audio_types.insert(to, kind);
         }

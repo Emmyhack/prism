@@ -1,5 +1,6 @@
 //! Edit › Paste Attributes: copies the copied clip's motion, keyframes,
-//! speed, video effects and audio fades onto the selected clips in one undoable step.
+//! speed (with a video clip's frame sampling, #565), video effects and audio
+//! fades onto the selected clips in one undoable step.
 //!
 //! Each selected clip takes its attributes from the first copied clip of the
 //! same kind (video or audio); speed may come from either kind. Keyframes
@@ -56,18 +57,21 @@ pub(super) fn paste_attributes_commands(
             .iter()
             .find(|copied| copied.track_kind == track.kind);
         let speed_source = same_kind.or_else(|| payload.clips.first());
-        commands.extend(clip_commands(
-            project,
-            &Target {
-                sequence_id: sequence.id,
-                clip_ref: *target,
-                clip,
-                kind: track.kind,
-            },
-            same_kind,
-            speed_source,
-            chosen,
-        )?);
+        let target = Target {
+            sequence_id: sequence.id,
+            clip_ref: *target,
+            clip,
+            kind: track.kind,
+        };
+        let mut clip = clip_commands(project, &target, same_kind, speed_source, chosen)?;
+        // After the speed change, before the clip's own keyframes and effects.
+        let after_speed = usize::from(matches!(clip.first(), Some(Command::SetClipSpeed { .. })));
+        if let Some(sampling) =
+            sampling_command(project, &target, same_kind.filter(|_| chosen.speed))
+        {
+            clip.insert(after_speed, sampling);
+        }
+        commands.extend(clip);
     }
     if commands.is_empty() {
         return Err("Nothing to paste: the selected clips already match".to_owned());
@@ -88,6 +92,25 @@ struct Target<'a> {
     clip_ref: ClipRef,
     clip: &'a Clip,
     kind: TrackKind,
+}
+
+/// With speed, a video clip takes how its frames are made from the copied
+/// video clip (#565).
+fn sampling_command(
+    project: &Project,
+    target: &Target<'_>,
+    source: Option<&ClipboardClip>,
+) -> Option<Command> {
+    let source = source.filter(|_| target.kind == TrackKind::Video)?;
+    let clip_id = target.clip_ref.clip_id;
+    (source.frame_sampling != project.clip_frame_sampling(clip_id)).then_some(
+        Command::SetClipFrameSampling {
+            sequence_id: target.sequence_id,
+            track_id: target.clip_ref.track_id,
+            clip_id,
+            sampling: source.frame_sampling,
+        },
+    )
 }
 
 fn clip_commands(
@@ -456,6 +479,12 @@ mod tests {
                     clip_id: clips[1].clip_id,
                     speed: s(2),
                 },
+                Command::SetClipFrameSampling {
+                    sequence_id,
+                    track_id: clips[1].track_id,
+                    clip_id: clips[1].clip_id,
+                    sampling: prism_project::FrameSampling::Blend,
+                },
             ],
         )?;
         let payload = super::super::clipboard::copy_refs(&project, &[clips[1]])?;
@@ -470,6 +499,11 @@ mod tests {
         run(&mut project, commands)?;
         let first = &project.sequences[&sequence_id].tracks[0].clips[0];
         assert_eq!(first.speed, s(2));
+        assert_eq!(
+            project.clip_frame_sampling(first.id),
+            prism_project::FrameSampling::Blend,
+            "frame sampling comes with speed"
+        );
         assert_eq!(project.clip_keyframes(first.id)[0].time, s(1));
 
         // With keyframes too, the old (rescaled) keyframe is replaced by the

@@ -1373,6 +1373,30 @@ class SetClipAudioType:
 
 
 BLEND_MODES = ("normal", "multiply", "screen", "add", "overlay")
+FRAME_SAMPLINGS = ("nearest", "blend", "opticalFlow")
+
+
+@dataclass(frozen=True)
+class SetClipFrameSampling:
+    """Sets how a retimed video clip makes the frames between its source frames."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    sampling: str = "nearest"
+
+    def __post_init__(self) -> None:
+        if self.sampling not in FRAME_SAMPLINGS:
+            raise ValueError(f"sampling must be one of {', '.join(FRAME_SAMPLINGS)}")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipFrameSampling",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "sampling": self.sampling,
+        }
 
 
 @dataclass(frozen=True)

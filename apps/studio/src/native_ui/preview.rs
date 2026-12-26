@@ -30,6 +30,8 @@ pub(super) struct PreviewRequest {
     /// During playback of a keyframed clip, the transform at this frame
     /// (see [`ClipLook`]).
     pub(super) motion: Option<prism_project::ClipTransform>,
+    /// How a retimed clip's frames between source frames are made (#565).
+    pub(super) sampling: Option<&'static str>,
     pub(super) titles: Vec<(prism_project::Title, prism_project::TitleStyle)>,
     pub(super) canvas: Option<prism_project::SequenceCanvas>,
     pub(super) resolution: PlaybackResolution,
@@ -76,6 +78,22 @@ pub(super) struct ProgramPreviewTarget {
     pub(super) animated_transform: bool,
     /// The clip has effect keyframes.
     pub(super) animated_effects: bool,
+    /// How the frames between source frames are made (#565).
+    pub(super) sampling: Option<&'static str>,
+}
+
+/// The `minterpolate` mode `clip` plays with at `speed` (#565): none at
+/// 100% or on a held frame, which show source frames as they are.
+pub(super) fn clip_sampling(
+    project: &Project,
+    clip: &prism_project::Clip,
+    speed: RationalTime,
+    held: bool,
+) -> Option<&'static str> {
+    if held || speed == prism_project::NORMAL_SPEED {
+        return None;
+    }
+    prism_export::frame_sampling_mode(project.clip_frame_sampling(clip.id))
 }
 
 /// Whether an adjustment layer on a visible video track plays at `time`
@@ -102,6 +120,7 @@ impl ProgramPreviewTarget {
             effects: self.evaluated_effects.clone(),
             motion: None,
             pin: None,
+            sampling: self.sampling,
         }
     }
 
@@ -115,6 +134,7 @@ impl ProgramPreviewTarget {
             effects: self.effects.clone(),
             motion: self.animated_transform.then_some(self.evaluated_transform),
             pin: None,
+            sampling: self.sampling,
         }
     }
 }
@@ -214,10 +234,12 @@ pub(super) fn program_preview_target(
                     .checked_add(project.clip_source_offset(clip, local_time)?)
                     .ok()?,
             };
+            let still = hold.is_some() || speed.is_zero();
             Some(ProgramPreviewTarget {
                 path: media_path(asset),
                 source_time,
-                held: hold.is_some() || speed.is_zero(),
+                held: still,
+                sampling: clip_sampling(project, clip, speed, still),
                 timeline_time: time,
                 static_transform: scale.transform(clip.transform),
                 evaluated_transform: scale.transform(picture_transform(
@@ -410,6 +432,7 @@ impl PreviewWorker {
                             effects: request.effects.clone(),
                             motion: request.motion,
                             pin: None,
+                            sampling: request.sampling,
                         };
                         // After a dissolve the incoming decoder carries on as
                         // the main one, so playback does not restart a decoder.
@@ -456,6 +479,7 @@ impl PreviewWorker {
                                     effects: blend.effects.clone(),
                                     motion: blend.animated.then_some(blend.transform),
                                     pin: None,
+                                    sampling: blend.sampling,
                                 },
                                 canvas,
                                 &decode_control,
@@ -569,6 +593,7 @@ impl PreviewWorker {
             transform: None,
             effects: String::new(),
             motion: None,
+            sampling: None,
             titles: Vec::new(),
             canvas: None,
             resolution,
@@ -620,6 +645,7 @@ impl PreviewWorker {
             transform: Some(look.transform),
             effects: look.effects,
             motion: None,
+            sampling: look.sampling,
             titles,
             canvas: Some(canvas),
             resolution: PlaybackResolution::Full,
@@ -679,6 +705,7 @@ impl PreviewWorker {
             transform: None,
             effects: String::new(),
             motion: None,
+            sampling: None,
             titles,
             canvas: Some(canvas),
             resolution: PlaybackResolution::Full,
@@ -746,6 +773,7 @@ impl PreviewWorker {
                 transform: Some(look.transform),
                 effects: look.effects,
                 motion: look.motion,
+                sampling: look.sampling,
                 titles,
                 canvas: Some(canvas),
                 resolution: PlaybackResolution::Full,
@@ -811,6 +839,7 @@ impl PreviewWorker {
             transform: None,
             effects: String::new(),
             motion: None,
+            sampling: None,
             titles: Vec::new(),
             canvas: Some(frame.canvas),
             resolution: PlaybackResolution::Full,
@@ -838,6 +867,7 @@ impl PreviewWorker {
             transform: None,
             effects: String::new(),
             motion: None,
+            sampling: None,
             titles: Vec::new(),
             canvas: None,
             resolution: PlaybackResolution::Full,

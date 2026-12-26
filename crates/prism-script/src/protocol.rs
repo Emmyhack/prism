@@ -595,6 +595,8 @@ pub enum Operation {
     SetClipTimeRemap(ClipTimeRemapDto),
     /// Set how a video clip combines with the tracks beneath it.
     SetClipBlendMode(ClipBlendModeDto),
+    /// Set how a retimed video clip makes frames between its source frames.
+    SetClipFrameSampling(super::ClipFrameSamplingDto),
     /// Change a video transition's kind, direction and softness.
     SetTransitionStyle(super::TransitionStyleChangeDto),
     /// Set or clear what an audio clip holds.
@@ -1451,6 +1453,7 @@ impl Operation {
             Self::SetClipAngle(dto) => dto.into_command(),
             Self::SetClipTimeRemap(dto) => dto.into_command()?,
             Self::SetClipBlendMode(dto) => dto.into_command(),
+            Self::SetClipFrameSampling(dto) => dto.into_command(),
             Self::SetTransitionStyle(dto) => dto.into_command()?,
             Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),

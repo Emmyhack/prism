@@ -315,7 +315,12 @@ impl Studio {
     }
 
     fn speed_dialog(&self, ui: &mut Ui) {
-        let Some(inner) = Self::dialog_box(ui, 380.0, 236.0, "Clip Speed / Duration") else {
+        let video = self.ui.get_speed_dialog_video();
+        // A video clip has a third row: how its frames are made (#565).
+        let sampling_row = if video { 38.0 } else { 0.0 };
+        let Some(inner) =
+            Self::dialog_box(ui, 380.0, 236.0 + sampling_row, "Clip Speed / Duration")
+        else {
             self.ui.set_speed_dialog_open(false);
             return;
         };
@@ -364,8 +369,11 @@ impl Studio {
             }
             apply |= submitted(ui, &response);
         }
+        if video {
+            self.frame_sampling_row(ui, inner.top() + 102.0, inner);
+        }
         let mut check = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(
-            pos2(inner.left(), inner.top() + 102.0),
+            pos2(inner.left(), inner.top() + 102.0 + sampling_row),
             vec2(inner.width(), 24.0),
         )));
         let mut ripple = self.ui.get_speed_dialog_ripple();
@@ -382,7 +390,7 @@ impl Studio {
             inner.width(),
         );
         ui.painter().galley(
-            pos2(inner.left(), inner.top() + 134.0),
+            pos2(inner.left(), inner.top() + 134.0 + sampling_row),
             detail,
             theme::text_dim(),
         );
@@ -392,6 +400,47 @@ impl Studio {
         } else if ok || apply {
             self.ui.invoke_command_invoked("clip.speed_apply".into());
         }
+    }
+
+    /// The Speed/Duration dialog's Frame Sampling choice, at `top`: how a
+    /// clip played faster or slower makes the frames between its source
+    /// frames (#565).
+    fn frame_sampling_row(&self, ui: &mut Ui, top: f32, inner: Rect) {
+        ui.painter().text(
+            pos2(inner.left(), top + 14.0),
+            Align2::LEFT_CENTER,
+            crate::i18n::tr("Frame Sampling"),
+            theme::font(12.0),
+            theme::TEXT,
+        );
+        let current = self.ui.get_speed_dialog_sampling();
+        let shown = prism_project::FrameSampling::from_name(current.as_str()).unwrap_or_default();
+        let slot = Rect::from_min_size(
+            pos2(inner.left() + 98.0, top),
+            vec2(inner.width() - 98.0, 28.0),
+        );
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+        egui::ComboBox::from_id_salt("speed-frame-sampling")
+            .selected_text(crate::i18n::tr(sampling_label(shown)))
+            .width(slot.width())
+            .show_ui(&mut row, |ui| {
+                for sampling in prism_project::FrameSampling::ALL {
+                    if ui
+                        .selectable_label(
+                            sampling == shown,
+                            crate::i18n::tr(sampling_label(sampling)),
+                        )
+                        .clicked()
+                    {
+                        self.ui.set_speed_dialog_sampling(sampling.name().into());
+                    }
+                }
+            })
+            .response
+            .on_hover_text(crate::i18n::tr(
+                "How frames between the source's own are made when the clip is slowed or sped up: \
+                 repeated, blended, or drawn along the motion (slower to export)",
+            ));
     }
 
     /// Rename Sequence (a name field) or Delete Sequence (a confirmation).
@@ -574,5 +623,14 @@ impl Studio {
             self.ui
                 .invoke_command_invoked("edit.paste_attributes_apply".into());
         }
+    }
+}
+
+/// The name Studio shows for a frame sampling setting (#565).
+fn sampling_label(sampling: prism_project::FrameSampling) -> &'static str {
+    match sampling {
+        prism_project::FrameSampling::Nearest => "Nearest Frame",
+        prism_project::FrameSampling::Blend => "Frame Blend",
+        prism_project::FrameSampling::OpticalFlow => "Optical Flow",
     }
 }
