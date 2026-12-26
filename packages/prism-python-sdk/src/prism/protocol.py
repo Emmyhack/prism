@@ -1373,6 +1373,29 @@ class SetClipAudioType:
 
 
 BLEND_MODES = ("normal", "multiply", "screen", "add", "overlay")
+@dataclass(frozen=True)
+class SetClipMaintainPitch:
+    """Sets whether a re-timed audio clip keeps its pitch, or lets it follow its speed like tape."""
+
+    sequence_id: str
+    track_id: str
+    clip_id: str
+    maintain: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.maintain, bool):
+            raise ValueError("maintain must be True or False")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "type": "setClipMaintainPitch",
+            "sequenceId": self.sequence_id,
+            "trackId": self.track_id,
+            "clipId": self.clip_id,
+            "maintain": self.maintain,
+        }
+
+
 FRAME_SAMPLINGS = ("nearest", "blend", "opticalFlow")
 
 

@@ -51,6 +51,9 @@ pub struct AudioSourceKey {
     /// Playback speed of the stream, pitch kept. Chunks of a re-timed stream
     /// count frames at that speed, so each speed caches separately.
     pub speed: RationalTime,
+    /// Whether a re-timed stream keeps its pitch; true at normal speed, so
+    /// each stream has one key there (#572).
+    pub maintain_pitch: bool,
 }
 
 impl AudioSourceKey {
@@ -59,6 +62,19 @@ impl AudioSourceKey {
     pub fn at_normal_speed(&self) -> Self {
         Self {
             speed: RationalTime::from_integer(1),
+            maintain_pitch: true,
+            ..self.clone()
+        }
+    }
+
+    /// The stream as `clip` of `project` plays it: at its speed, with its
+    /// pitch kept or following the speed.
+    #[must_use]
+    pub fn for_clip(&self, project: &Project, clip: &prism_project::Clip) -> Self {
+        Self {
+            speed: clip.speed,
+            maintain_pitch: clip.speed == prism_project::NORMAL_SPEED
+                || project.clip_maintains_pitch(clip.id),
             ..self.clone()
         }
     }
@@ -248,10 +264,7 @@ pub fn plan_audio_chunks(
                     needed_at,
                     AudioChunkRequest {
                         key: AudioChunkKey {
-                            source: AudioSourceKey {
-                                speed: clip.speed,
-                                ..source.key.clone()
-                            },
+                            source: source.key.for_clip(project, clip),
                             index: chunk_index,
                         },
                         path: source.path.clone(),
@@ -320,6 +333,7 @@ impl AudioChunkDecoder for FfmpegChunkDecoder {
                     frames: CHUNK_FRAMES,
                     preroll_frames: CHUNK_PREROLL_FRAMES,
                     speed: request.key.source.speed,
+                    maintain_pitch: request.key.source.maintain_pitch,
                 },
                 MediaProcessControl {
                     timeout: self.timeout,

@@ -82,7 +82,7 @@ fn export(
     folder: &Path,
     media: &Path,
     source_start: i64,
-    speed: RationalTime,
+    (speed, maintain_pitch): (RationalTime, bool),
 ) -> TestResult<(PathBuf, f64)> {
     let media_id = MediaAssetId::new();
     let sequence_id = SequenceId::new();
@@ -96,6 +96,7 @@ fn export(
             proxy_source_fingerprint: None,
         },
     );
+    let sound = clip(media_id, source_start, speed);
     let track = |kind, clip| Track {
         id: TrackId::new(),
         kind,
@@ -114,13 +115,18 @@ fn export(
             titles: Vec::new(),
             tracks: vec![
                 track(TrackKind::Video, clip(media_id, source_start, speed)),
-                track(TrackKind::Audio, clip(media_id, source_start, speed)),
+                track(TrackKind::Audio, sound.clone()),
             ],
         },
     );
+    project.set_clip_maintain_pitch(sound.id, maintain_pitch);
     project.validate()?;
     project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 180)?)?;
-    let output = folder.join(format!("speed-{}-{}.mp4", speed.value(), speed.timescale()));
+    let output = folder.join(format!(
+        "speed-{}-{}-{maintain_pitch}.mp4",
+        speed.value(),
+        speed.timescale()
+    ));
     let report = BasicMp4Exporter::new(&tools.ffmpeg, &tools.ffprobe).export_sequence(
         &project,
         sequence_id,
@@ -190,8 +196,15 @@ fn frequency(samples: &[f32]) -> f64 {
     rising as f64 * 48_000.0 / samples.len().max(1) as f64
 }
 
-/// Checks the export lasts `length` s and changes picture and sound at `cut` s.
-fn assert_in_sync(ffmpeg: &Path, file: &Path, duration: f64, length: f64, cut: f64) -> TestResult {
+/// Checks the export lasts `length` s, changes picture and sound at `cut` s
+/// and plays the tone at `pitch` Hz.
+fn assert_in_sync(
+    ffmpeg: &Path,
+    file: &Path,
+    duration: f64,
+    (length, cut): (f64, f64),
+    pitch: f64,
+) -> TestResult {
     assert!(
         (duration - length).abs() < 0.1,
         "lasts {length}s, not {duration}s"
@@ -205,10 +218,10 @@ fn assert_in_sync(ffmpeg: &Path, file: &Path, duration: f64, length: f64, cut: f
     let quiet = window(&sound, cut + 0.15, cut + 0.6);
     assert!(rms(tone) > 0.05, "tone before {cut}s: {}", rms(tone));
     assert!(rms(quiet) < 0.01, "silence after {cut}s: {}", rms(quiet));
-    let pitch = frequency(tone);
+    let heard = frequency(tone);
     assert!(
-        (pitch - 440.0).abs() < 25.0,
-        "pitch kept at 440 Hz: {pitch}"
+        (heard - pitch).abs() < pitch * 0.03,
+        "the tone at {pitch} Hz, not {heard}"
     );
     Ok(())
 }
@@ -221,11 +234,45 @@ fn double_and_half_speed_clips_export_in_sync_with_the_pitch_kept() -> TestResul
     std::fs::create_dir(&folder)?;
     let media = source(&tools.ffmpeg, &folder)?;
     // 2x: the 4 s source lasts 2 s and changes at 1 s.
-    let (file, duration) = export(&tools, &folder, &media, 0, RationalTime::from_integer(2))?;
-    assert_in_sync(&tools.ffmpeg, &file, duration, 2.0, 1.0)?;
+    let double = (RationalTime::from_integer(2), true);
+    let (file, duration) = export(&tools, &folder, &media, 0, double)?;
+    assert_in_sync(&tools.ffmpeg, &file, duration, (2.0, 1.0), 440.0)?;
     // 1/2x from source 1 s: 3 s of source lasts 6 s and changes at 2 s.
-    let (file, duration) = export(&tools, &folder, &media, 1, RationalTime::new(1, 2)?)?;
-    assert_in_sync(&tools.ffmpeg, &file, duration, 6.0, 2.0)?;
+    let half = (RationalTime::new(1, 2)?, true);
+    let (file, duration) = export(&tools, &folder, &media, 1, half)?;
+    assert_in_sync(&tools.ffmpeg, &file, duration, (6.0, 2.0), 440.0)?;
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}
+
+/// With Maintain Audio Pitch off (#572) the tone follows the speed like
+/// tape, and picture and sound still change together.
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn clips_without_maintained_pitch_play_like_tape_in_sync() -> TestResult {
+    let tools = tools()?;
+    let folder = std::env::temp_dir().join(format!("prism-clip-tape-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&folder)?;
+    let media = source(&tools.ffmpeg, &folder)?;
+    // 2x: an octave up.
+    let double = (RationalTime::from_integer(2), false);
+    let (file, duration) = export(&tools, &folder, &media, 0, double)?;
+    assert_in_sync(&tools.ffmpeg, &file, duration, (2.0, 1.0), 880.0)?;
+    // 1/2x from source 1 s: an octave down.
+    let half = (RationalTime::new(1, 2)?, false);
+    let (file, duration) = export(&tools, &folder, &media, 1, half)?;
+    assert_in_sync(&tools.ffmpeg, &file, duration, (6.0, 2.0), 220.0)?;
+    // 33.33% needs a sample rate of 15,998.4 Hz: the whole rate and a
+    // pitch-kept remainder keep the length and the cut exact.
+    let third = (RationalTime::new(3333, 10_000)?, false);
+    let (file, duration) = export(&tools, &folder, &media, 1, third)?;
+    assert_in_sync(
+        &tools.ffmpeg,
+        &file,
+        duration,
+        (3.0 / 0.3333, 1.0 / 0.3333),
+        440.0 * 0.3333,
+    )?;
     std::fs::remove_dir_all(folder)?;
     Ok(())
 }

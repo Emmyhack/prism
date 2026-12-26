@@ -27,6 +27,7 @@ mod blend_modes;
 mod caption_styles;
 mod caption_tracks;
 mod captions;
+mod clip_pitch;
 mod effect_keyframes;
 mod effects;
 mod frame_sampling;
@@ -56,7 +57,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 62;
+const STORAGE_SCHEMA_VERSION: u32 = 63;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -189,6 +190,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_audio_effects = audio_effects::read(connection)?;
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_frame_sampling = frame_sampling::read(connection)?;
+    let clip_pitch_follows_speed = clip_pitch::read(connection)?;
     let transition_settings = transition_settings::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
@@ -225,6 +227,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_audio_effects,
         clip_blend_modes,
         clip_frame_sampling,
+        clip_pitch_follows_speed,
         transition_settings,
         clip_audio_types,
         clip_time_remaps,
@@ -437,6 +440,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     audio_effects::write(transaction, project)?;
     blend_modes::write(transaction, project)?;
     frame_sampling::write(transaction, project)?;
+    clip_pitch::write(transaction, project)?;
     transition_settings::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;

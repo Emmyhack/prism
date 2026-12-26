@@ -7,6 +7,7 @@ mod blend_modes;
 mod caption_style;
 mod caption_tracks;
 mod captions;
+mod clip_pitch;
 mod effect_library;
 mod effects;
 mod frame_sampling;
@@ -230,6 +231,7 @@ pub struct Project {
     clip_time_remaps: BTreeMap<ClipId, Vec<prism_timeline::RetimePoint>>,
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
+    clip_pitch_follows_speed: BTreeSet<ClipId>,
     transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
@@ -271,6 +273,7 @@ impl Project {
             clip_time_remaps: BTreeMap::new(),
             clip_blend_modes: BTreeMap::new(),
             clip_frame_sampling: BTreeMap::new(),
+            clip_pitch_follows_speed: BTreeSet::new(),
             transition_settings: BTreeMap::new(),
             title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
@@ -322,6 +325,7 @@ impl Project {
             clip_time_remaps: state.clip_time_remaps,
             clip_blend_modes: state.clip_blend_modes,
             clip_frame_sampling: state.clip_frame_sampling,
+            clip_pitch_follows_speed: state.clip_pitch_follows_speed,
             transition_settings: state.transition_settings,
             title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
@@ -614,6 +618,7 @@ impl Project {
         self.validate_adjustment_layers()?;
         self.validate_clip_blend_modes()?;
         self.validate_clip_frame_sampling()?;
+        self.validate_clip_pitch()?;
         self.validate_transition_settings()?;
         self.validate_title_styles()?;
         self.validate_clip_audio_types()?;
@@ -902,6 +907,8 @@ pub struct RestoredProject {
     pub clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     /// Frame sampling other than Nearest, keyed by video clip (#565).
     pub clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
+    /// Audio clips whose pitch follows their speed (#572).
+    pub clip_pitch_follows_speed: BTreeSet<ClipId>,
     /// Direction and softness of moving transitions other than the
     /// defaults, keyed by transition (schema v57).
     pub transition_settings: BTreeMap<TransitionId, TransitionSettings>,

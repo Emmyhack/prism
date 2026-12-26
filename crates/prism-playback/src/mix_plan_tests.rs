@@ -54,6 +54,7 @@ fn key(name: &str) -> AudioSourceKey {
         byte_length: 10,
         audio_ordinal: 0,
         speed: prism_timeline::RationalTime::from_integer(1),
+        maintain_pitch: true,
     }
 }
 
@@ -418,6 +419,12 @@ fn cached_source_reads_across_chunks_and_reports_gaps() {
     );
     assert_eq!(out, vec![0.0; 4]);
     assert_eq!(source.read(5, 0, &mut out), 0, "unknown source index");
+    // Reading from inside a short chunk, past its end, is silence (#572:
+    // this sliced past the chunk and panicked).
+    let past = i64::try_from(CHUNK_FRAMES + 28).unwrap_or(0);
+    let mut out = vec![-1.0; 8];
+    assert_eq!(source.read(0, past, &mut out), 0);
+    assert_eq!(out, vec![0.0; 8]);
 }
 
 #[test]
@@ -433,9 +440,18 @@ fn re_timed_clips_read_their_own_stretched_stream() -> TestResult {
         .tracks;
     tracks[3].clips[0].speed = half;
     tracks[3].clips[0].source_start = t(1, 4)?;
+    let tape = tracks[3].clips[0].id;
     let (plan, keys) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
     let stretched = &plan.tracks[2].clips[0];
     assert_eq!(keys[stretched.source].speed, half, "its own stream");
+    assert!(keys[stretched.source].maintain_pitch);
+    // Without Maintain Audio Pitch (#572) it is a stream of its own again.
+    f.project.set_clip_maintain_pitch(tape, false);
+    let (tape_plan, tape_keys) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    let tape_key = &tape_keys[tape_plan.tracks[2].clips[0].source];
+    assert!(!tape_key.maintain_pitch);
+    assert_eq!(tape_key.at_normal_speed(), key("a"));
+    f.project.set_clip_maintain_pitch(tape, true);
     assert_eq!(keys[stretched.source].at_normal_speed(), key("a"));
     assert_eq!(
         stretched.frames,

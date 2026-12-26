@@ -597,6 +597,8 @@ pub enum Operation {
     SetClipBlendMode(ClipBlendModeDto),
     /// Set how a retimed video clip makes frames between its source frames.
     SetClipFrameSampling(super::ClipFrameSamplingDto),
+    /// Set whether a re-timed audio clip keeps its pitch.
+    SetClipMaintainPitch(super::ClipMaintainPitchDto),
     /// Change a video transition's kind, direction and softness.
     SetTransitionStyle(super::TransitionStyleChangeDto),
     /// Set or clear what an audio clip holds.
@@ -1454,6 +1456,7 @@ impl Operation {
             Self::SetClipTimeRemap(dto) => dto.into_command()?,
             Self::SetClipBlendMode(dto) => dto.into_command(),
             Self::SetClipFrameSampling(dto) => dto.into_command(),
+            Self::SetClipMaintainPitch(dto) => dto.into_command(),
             Self::SetTransitionStyle(dto) => dto.into_command()?,
             Self::SetClipAudioType(dto) => dto.into_command(),
             Self::SetClipEffects(dto) => dto.into_command(),

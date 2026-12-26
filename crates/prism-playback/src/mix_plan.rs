@@ -194,10 +194,7 @@ pub fn build_mix_plan(
             ids.push(clip.id);
             // A re-timed clip reads its own stretched stream, whose frames
             // count at the clip's speed.
-            let key = AudioSourceKey {
-                speed: clip.speed,
-                ..source.key.clone()
-            };
+            let key = source.key.for_clip(project, clip);
             let index = table
                 .iter()
                 .position(|known| *known == key)
@@ -388,9 +385,13 @@ impl MixSource for CachedMixSource<'_> {
                     index,
                 })
             {
+                // A chunk at the end of a stream may stop before `within`:
+                // what is past its end is silence.
                 let have = (samples.len() / 2).saturating_sub(within).min(span);
-                out[written * 2..(written + have) * 2]
-                    .copy_from_slice(&samples[within * 2..(within + have) * 2]);
+                if have > 0 {
+                    out[written * 2..(written + have) * 2]
+                        .copy_from_slice(&samples[within * 2..(within + have) * 2]);
+                }
                 available += have;
             }
             written += span;

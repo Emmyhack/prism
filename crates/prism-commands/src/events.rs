@@ -238,6 +238,13 @@ pub enum Event {
         /// New blend mode.
         mode: prism_project::ClipBlendMode,
     },
+    /// Whether an audio clip keeps its pitch when re-timed changed.
+    ClipMaintainPitchChanged {
+        /// Updated clip.
+        id: ClipId,
+        /// Whether it keeps its pitch.
+        maintain: bool,
+    },
     /// A video clip's frame sampling changed.
     ClipFrameSamplingChanged {
         /// Updated clip.

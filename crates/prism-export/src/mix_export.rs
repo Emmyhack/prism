@@ -364,6 +364,7 @@ fn resolve_sources(
                     byte_length: fingerprint.byte_length,
                     audio_ordinal: 0,
                     speed: prism_project::NORMAL_SPEED,
+                    maintain_pitch: true,
                 },
                 channels,
             },

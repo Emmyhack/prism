@@ -635,6 +635,31 @@ pub(super) fn set_clip_frame_sampling(
     })
 }
 
+/// Sets whether an audio clip keeps its pitch when re-timed.
+pub(super) fn set_clip_maintain_pitch(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    clip_id: ClipId,
+    maintain: bool,
+) -> Result<Event, CommandError> {
+    let track = find_track_mut(project, sequence_id, track_id)?;
+    ensure_track_editable(track)?;
+    if track.kind != TrackKind::Audio {
+        return Err(CommandError::InvalidClipEffects(
+            "Maintain Audio Pitch applies to audio clips",
+        ));
+    }
+    if !track.clips.iter().any(|clip| clip.id == clip_id) {
+        return Err(CommandError::ClipNotFound);
+    }
+    project.set_clip_maintain_pitch(clip_id, maintain);
+    Ok(Event::ClipMaintainPitchChanged {
+        id: clip_id,
+        maintain,
+    })
+}
+
 /// Sets or clears an audio clip's type.
 pub(super) fn set_clip_audio_type(
     project: &mut Project,

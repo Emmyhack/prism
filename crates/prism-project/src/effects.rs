@@ -1097,6 +1097,7 @@ impl Project {
         self.retain_live_clip_audio_effects(&live);
         self.retain_live_clip_blend_modes(&live);
         self.retain_live_clip_frame_sampling(&live);
+        self.retain_live_clip_pitch(&live);
         self.retain_live_transition_settings();
         self.retain_live_clip_audio_types(&live);
         self.retain_matching_effect_keyframes();

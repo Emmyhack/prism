@@ -86,6 +86,7 @@ fn worker_fills_planned_chunks_that_match_one_continuous_decode()
                 byte_length: fingerprint.byte_length,
                 audio_ordinal: 0,
                 speed: prism_timeline::RationalTime::from_integer(1),
+                maintain_pitch: true,
             },
             channels: 1,
         },
@@ -118,6 +119,7 @@ fn worker_fills_planned_chunks_that_match_one_continuous_decode()
             frames: 4 * CHUNK_FRAMES,
             preroll_frames: 0,
             speed: prism_timeline::RationalTime::from_integer(1),
+            maintain_pitch: true,
         },
         MediaProcessControl {
             timeout: Duration::from_secs(30),

@@ -157,6 +157,56 @@ fn set_clip_frame_sampling_runs_through_the_engine_and_shows_in_the_snapshot()
 }
 
 #[test]
+fn set_clip_maintain_pitch_runs_through_the_engine_and_shows_in_the_snapshot()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sequence = "00000000-0000-0000-0000-000000000001";
+    let track = "00000000-0000-0000-0000-000000000002";
+    let media = "00000000-0000-0000-0000-000000000003";
+    let clip = "00000000-0000-0000-0000-000000000004";
+    let time =
+        |value: i64, timescale: u32| serde_json::json!({"value": value, "timescale": timescale});
+    let request: TransactionRequest = serde_json::from_value(serde_json::json!({
+        "requestId": "pitch",
+        "apiVersion": API_VERSION,
+        "expectedRevision": 0,
+        "label": "Pitch",
+        "dryRun": false,
+        "operations": [
+            {"type": "importMedia", "id": media, "sourcePath": "voice.wav"},
+            {"type": "createSequence", "id": sequence, "name": "Main"},
+            {"type": "createTrack", "sequenceId": sequence, "id": track, "kind": "audio"},
+            {"type": "insertClip", "sequenceId": sequence, "trackId": track, "id": clip, "mediaId": media,
+             "timelineStart": time(0, 1), "sourceStart": time(0, 1), "sourceDuration": time(3, 1)},
+            {"type": "setClipMaintainPitch", "sequenceId": sequence, "trackId": track, "clipId": clip,
+             "maintain": false}
+        ]
+    }))?;
+    let transaction = request.into_transaction()?;
+    let mut project = Project::new("Protocol pitch");
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(
+        snapshot["sequences"][0]["tracks"][0]["clips"][0]["maintainPitch"],
+        false
+    );
+
+    // Keeping pitch is the default, so the snapshot leaves it out.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "kept", "apiVersion": API_VERSION,
+        "operation": {"type": "setClipMaintainPitch", "sequenceId": sequence, "trackId": track,
+                      "clipId": clip, "maintain": true}
+    }))?;
+    CommandEngine::execute_transaction(&mut project, "Kept", vec![request.into_command()?])?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert!(
+        snapshot["sequences"][0]["tracks"][0]["clips"][0]
+            .get("maintainPitch")
+            .is_none()
+    );
+    Ok(())
+}
+
+#[test]
 fn set_clip_audio_type_runs_through_the_engine_and_shows_in_the_snapshot()
 -> Result<(), Box<dyn std::error::Error>> {
     let sequence = "00000000-0000-0000-0000-000000000001";
