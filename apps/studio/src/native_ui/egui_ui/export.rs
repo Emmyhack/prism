@@ -172,7 +172,8 @@ impl Studio {
     }
 
     /// Render on GPU (`docs/QUESTIONS.md`, "GPU rendering (#509)"), for
-    /// formats with a picture; off by default.
+    /// formats with a picture; on by default, and the choice is saved
+    /// (#554).
     fn export_on_gpu(&self, ui: &mut Ui, busy: bool) {
         let current = self.ui.export_format();
         if !current.is_audio_only() {
@@ -186,6 +187,18 @@ impl Studio {
                 .changed()
             {
                 self.ui.set_export_render_on_gpu(on_gpu);
+                if let Some(store) = crate::gpu_setting::default_store() {
+                    let saved = crate::gpu_setting::load(Some(&store));
+                    let settings = crate::gpu_setting::GpuSettings {
+                        export: on_gpu,
+                        ..saved
+                    };
+                    if let Err(error) = crate::gpu_setting::save(&store, settings) {
+                        self.ui.set_feedback(
+                            format!("Could not save the GPU setting: {error}").into(),
+                        );
+                    }
+                }
             }
         }
     }

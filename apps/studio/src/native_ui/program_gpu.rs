@@ -863,7 +863,13 @@ impl super::NativeExportRuntime {
         let on = !self.gpu_rendering.get();
         self.gpu_rendering.set(on);
         if let Some(store) = crate::gpu_setting::default_store()
-            && let Err(error) = crate::gpu_setting::save(&store, on)
+            && let Err(error) = crate::gpu_setting::save(
+                &store,
+                crate::gpu_setting::GpuSettings {
+                    playback: on,
+                    export: ui.export_render_on_gpu(),
+                },
+            )
         {
             ui.set_feedback(format!("Could not save the GPU setting: {error}").into());
         }

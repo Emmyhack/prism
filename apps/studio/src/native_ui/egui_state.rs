@@ -541,7 +541,7 @@ impl PrismStudio {
                 export_loudness_custom: Cell::new(super::loudness_ui::DEFAULT_CUSTOM),
                 export_loudness_report: Cell::new(false),
                 export_loudness_limiter: Cell::new(false),
-                export_render_on_gpu: Cell::new(false),
+                export_render_on_gpu: Cell::new(true),
                 sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
                 colour_picking: Cell::new(false),
                 colour_pick_effect: Cell::new(None),

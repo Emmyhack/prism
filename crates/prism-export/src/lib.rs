@@ -20,7 +20,7 @@ mod format;
 mod gpu_export;
 mod gpu_export_run;
 pub use format::{ExportFormat, ProResFlavour};
-pub use gpu_export::PictureRenderer;
+pub use gpu_export::{NO_GPU, PictureRenderer};
 mod inputs;
 mod loudness_export;
 pub use loudness_export::{

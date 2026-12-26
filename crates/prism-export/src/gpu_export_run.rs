@@ -420,7 +420,7 @@ pub(super) struct Job<'a> {
 pub(super) fn run(
     job: &Job<'_>,
     plan: &SequenceExportPlan,
-    pieces: Vec<Vec<Piece>>,
+    (pieces, mut renderer): (Vec<Vec<Piece>>, FrameRenderer),
     progress: &dyn Fn(u8),
 ) -> Result<PictureRenderer, ExportError> {
     let request = job.request;
@@ -434,7 +434,6 @@ pub(super) fn run(
             streams: Vec::new(),
         })
         .collect();
-    let mut renderer = FrameRenderer::new();
     let mut encoder = encoder(
         job.ffmpeg,
         request,

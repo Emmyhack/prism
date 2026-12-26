@@ -33,6 +33,9 @@ pub struct ExportSequenceArgs {
     pub loudness_report: bool,
     /// Limit true peaks to reach the target (`--limit`).
     pub limiter: bool,
+    /// Composite the picture on the GPU (`--render-on-gpu`; `docs/QUESTIONS.md`,
+    /// "Render on GPU by default (#554)"); off unless given.
+    pub render_on_gpu: bool,
     /// Captions: `--burn-captions`, `--caption-file srt|vtt`,
     /// `--embed-captions` and `--caption-tracks 0,2` (`docs/QUESTIONS.md`,
     /// "Captions on scripted exports" and "Caption tracks on export").
@@ -170,6 +173,7 @@ pub fn parse_export_sequence(
     let mut values = Values::default();
     let (mut loudness_report, mut limiter) = (false, false);
     let (mut burn_captions, mut embed_captions) = (false, false);
+    let mut render_on_gpu = false;
     while let Some(flag) = arguments.next() {
         let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
         // The options without a value.
@@ -178,6 +182,7 @@ pub fn parse_export_sequence(
             "--limit" => Some(&mut limiter),
             "--burn-captions" => Some(&mut burn_captions),
             "--embed-captions" => Some(&mut embed_captions),
+            "--render-on-gpu" => Some(&mut render_on_gpu),
             _ => None,
         };
         if let Some(switch) = switch {
@@ -238,6 +243,7 @@ pub fn parse_export_sequence(
         loudness,
         loudness_report,
         limiter,
+        render_on_gpu,
         captions,
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
@@ -281,7 +287,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 limiter: parsed.limiter,
                 captions: parsed.captions,
                 format: parsed.format,
-                render_on_gpu: false,
+                render_on_gpu: parsed.render_on_gpu,
             },
             None,
             |_| {},
@@ -365,6 +371,9 @@ mod tests {
             .is_err()
         );
         assert!(!parse_all(&["--loudness", "web"])?.limiter);
+        assert!(!parse_all(&[])?.render_on_gpu, "off unless asked");
+        assert!(parse_all(&["--render-on-gpu"])?.render_on_gpu);
+        assert!(parse_all(&["--render-on-gpu", "--render-on-gpu"]).is_err());
         assert!(parse_all(&["--limit", "--loudness", "web"])?.limiter);
         assert!(matches!(
             parse_all(&["--limit"]),
