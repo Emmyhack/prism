@@ -70,6 +70,18 @@ impl Studio {
             let at = ((pointer.x - picture.left()) / picture.width().max(1.0)).clamp(0.0, 1.0);
             ui.data_mut(|data| data.insert_temp(id, at));
         }
+        super::widgets::describe(&response, egui::WidgetType::Slider, "Wipe divider");
+        // With the keyboard focus, the arrows move the divider a hundredth of
+        // the picture (a tenth with Shift) and Home centres it.
+        if let Some(nudge) = super::widgets::nudge(ui, &response) {
+            let moved = if nudge.reset {
+                0.5
+            } else {
+                (at + nudge.x * 0.01).clamp(0.0, 1.0)
+            };
+            ui.data_mut(|data| data.insert_temp(id, moved));
+            ui.ctx().request_repaint();
+        }
         let shown = Rect::from_min_max(picture.min, pos2(x, picture.bottom()));
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(at, 1.0));
         let painter = ui.painter();

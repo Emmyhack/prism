@@ -1795,6 +1795,10 @@
     "untyped": "sans type",
     "{} inserts is the most a track holds": "Une piste contient au plus {} inserts",
     "{} · Gain": "{} · Gain",
-    "{}: 0 is gentle, 10 is strong. Double-click for {}.": "{} : 0 est doux, 10 est fort. Double-cliquez pour {}."
+    "{}: 0 is gentle, 10 is strong. Double-click for {}.": "{} : 0 est doux, 10 est fort. Double-cliquez pour {}.",
+    "Ease in handle": "Poignée de lissage d’entrée",
+    "Ease out handle": "Poignée de lissage de sortie",
+    "Wipe divider": "Séparateur du volet",
+    "{} fader": "Fader {}"
   }
 }

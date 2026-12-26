@@ -4028,10 +4028,19 @@ Settled while building it:
   and windows included, and is saved in `contrast.json` beside the
   recent-projects list. Tests check those ratios, and that the main text,
   accent and status colours reach 4.5:1 (accent 3:1) in both modes.
-- **Still to do (#510).** Panel contents, status messages, inspector
-  fields and dialogs are still English. Values set by dragging (faders,
-  colour wheels, curves, the timeline) cannot yet be changed from the
-  keyboard.
+- **Dragged values from the keyboard.** With the keyboard focus on a
+  mixer fader, a colour slider, wheel, curve or Hue/Saturation point, an
+  ease handle or the comparison wipe, the arrows change its value instead
+  of moving the focus: a decibel per press on a fader, a hundredth of the
+  range on sliders, curves and the wipe, a hundredth of the radius toward
+  the arrow on a wheel. Shift makes a press ten steps. On a curve, Left and
+  Right choose the point and a ring marks it. Home returns the control to
+  neutral, as a double-click does, and does not move the playhead. Each
+  press is one undoable edit. Screen readers can move the focus to these
+  controls, and the fader reads as "A1 fader" with its gain. Timeline
+  drags already have keyboard commands (nudge, trim, the playhead keys),
+  and the shapes dragged on the Program monitor have number fields in
+  Effect Controls.
 
 ## GPU rendering (#509)
 

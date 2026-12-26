@@ -1,7 +1,7 @@
 //! Effect Controls' Graph section (`docs/QUESTIONS.md`, "Keyframe graphs"):
 //! the chosen property's value and velocity across the selected clip, and a
 //! bezier editor that shapes the chosen keyframe's ease by dragging its two
-//! handles.
+//! handles, or with the arrow keys once one has the keyboard focus.
 
 use super::property_list::{Open, note, section};
 use super::{Studio, theme};
@@ -82,6 +82,40 @@ pub(super) fn ease_of(interpolation: KeyframeInterpolation) -> BezierEase {
     };
     let [out_x, out_y, in_x, in_y] = thousandths;
     BezierEase::new(out_x, out_y, in_x, in_y).unwrap_or(BezierEase::SMOOTH)
+}
+
+/// Names the ease handle `name` ("out" or "in") for screen readers, and
+/// gives `ease` with that handle moved by this frame's arrow keys while it
+/// has the keyboard focus: a hundredth per press (a tenth with Shift), and
+/// Home puts it back where Linear has it.
+fn keyed_ease(
+    ui: &Ui,
+    response: &egui::Response,
+    ease: BezierEase,
+    name: &str,
+) -> Option<BezierEase> {
+    let out = name == "out";
+    super::widgets::describe(
+        response,
+        egui::WidgetType::Slider,
+        if out {
+            "Ease out handle"
+        } else {
+            "Ease in handle"
+        },
+    );
+    let nudge = super::widgets::nudge(ui, response)?;
+    let slot = if out { 0 } else { 2 };
+    let mut fractions = ease.fractions();
+    if nudge.reset {
+        let linear = ease_of(KeyframeInterpolation::Linear).fractions();
+        fractions[slot] = linear[slot];
+        fractions[slot + 1] = linear[slot + 1];
+    } else {
+        fractions[slot] += f64::from(nudge.x) * 0.01;
+        fractions[slot + 1] += f64::from(nudge.y) * 0.01;
+    }
+    Some(BezierEase::from_fractions(fractions))
 }
 
 /// A point `(x, y)`, each 0 to 1, inside `rect`, with y up.
@@ -290,6 +324,10 @@ impl Studio {
                 fractions[slot + 1] = y;
                 changed = BezierEase::from_fractions(fractions);
                 released |= response.drag_stopped();
+            }
+            if let Some(keyed) = keyed_ease(ui, &response, changed, name) {
+                changed = keyed;
+                released = true;
             }
         }
         if released {

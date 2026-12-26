@@ -1,12 +1,14 @@
 //! The Mixer fader cap: drag it to ride a strip's gain, double-click it for
-//! 0 dB. A drag sends `touch`, then `gain-live` as the gain changes, then
+//! 0 dB; with the keyboard focus, the arrows move it a decibel at a time
+//! (ten with Shift) and Home returns it to 0 dB. A drag sends `touch`, then `gain-live` as the gain changes, then
 //! `release` with the final gain. While Program plays, tracks in Touch, Latch
 //! or Write record the whole move as automation (`docs/QUESTIONS.md`,
 //! "Continuous fader automation"). When stopped, the release sets the gain
 //! as one edit.
 
 use super::{Studio, theme};
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_with};
+use crate::native_ui::toolkit::Model as _;
 use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 
 /// The bottom of the travel, just above silence.
@@ -45,6 +47,21 @@ pub(super) fn fader_gain_text(fraction: f32) -> String {
     format!("{db:.1}")
 }
 
+/// The gain `steps` decibels from `gain_db` (the arrow keys on a focused
+/// cap), kept within the travel; silence counts as its bottom.
+pub(super) fn nudged_gain(gain_db: &str, steps: f32) -> f32 {
+    let now = gain_db
+        .trim()
+        .trim_end_matches("dB")
+        .trim()
+        .replace('−', "-")
+        .parse::<f32>()
+        .ok()
+        .filter(|db| db.is_finite())
+        .unwrap_or(FLOOR_DB);
+    ((now + steps).clamp(FLOOR_DB, TOP_DB) * 10.0).round() / 10.0
+}
+
 impl Studio {
     /// The draggable cap for strip `row` (-1 is the mix) in `slot`.
     pub(super) fn fader_cap(&self, ui: &mut Ui, slot: Rect, row: i32, gain_db: &str) {
@@ -56,10 +73,30 @@ impl Studio {
                 "Drag to set the gain; double-click for 0 dB. While playing, tracks \
              in Touch, Latch or Write record the move.",
             ));
+        let strip = if row < 0 {
+            tr("Mix").into_owned()
+        } else {
+            usize::try_from(row)
+                .ok()
+                .and_then(|row| self.ui.get_mixer_tracks().row_data(row))
+                .map(|track| track.name.to_string())
+                .unwrap_or_default()
+        };
+        let name = tr_with("{} fader", &strip);
+        let gain = f64::from(nudged_gain(gain_db, 0.0));
+        response.widget_info(|| egui::WidgetInfo::slider(true, gain, &name));
         let travel = slot.shrink2(vec2(0.0, 5.0));
         #[cfg(test)]
         if row == 0 {
             self.probe.borrow_mut().mixer_fader = Some(travel);
+        }
+        if let Some(nudge) = super::widgets::nudge(ui, &response) {
+            let gain = if nudge.reset {
+                0.0
+            } else {
+                nudged_gain(gain_db, nudge.y)
+            };
+            self.mixer_action(row, "gain", &format!("{gain:.1}"));
         }
         if response.double_clicked() {
             self.mixer_action(row, "gain", "0");
@@ -112,7 +149,7 @@ impl Studio {
 pub(super) mod tests {
     use super::super::Studio;
     use super::super::offscreen::Offscreen;
-    use super::{fader_fraction, fader_gain_text};
+    use super::{fader_fraction, fader_gain_text, nudged_gain};
     use std::cell::RefCell;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -183,5 +220,14 @@ pub(super) mod tests {
         for text in ["-6.0", "3.5", "-42.1"] {
             assert_eq!(fader_gain_text(fader_fraction(text)), text);
         }
+    }
+
+    #[test]
+    fn arrow_keys_step_the_gain_within_the_travel() {
+        assert!((nudged_gain("+0.0 dB", 1.0) - 1.0).abs() < 1e-6);
+        assert!((nudged_gain("-6.5", -10.0) + 16.5).abs() < 1e-6);
+        assert!((nudged_gain("+11.5 dB", 10.0) - 12.0).abs() < 1e-6);
+        assert!((nudged_gain("−∞ dB", 1.0) + 59.0).abs() < 1e-6);
+        assert!((nudged_gain("-59.5", -10.0) + 60.0).abs() < 1e-6);
     }
 }

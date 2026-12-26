@@ -1838,6 +1838,127 @@ fn tab_reaches_home_with_a_visible_ring_and_return_presses() -> TestResult {
     Ok(())
 }
 
+/// A key press with `modifiers`.
+fn key_with(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn arrow_keys_change_a_focused_colour_slider_wheel_and_curve() -> TestResult {
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Colour".into());
+    studio.ui.set_monitor_height(1100.0);
+    studio.ui.set_colour_clip(true);
+    studio.ui.set_colour_basic(toolkit::list(vec![0.0_f32; 5]));
+    studio.ui.set_colour_tone(toolkit::list(vec![0.0_f32; 4]));
+    studio
+        .ui
+        .set_colour_curves(toolkit::list(prism_project::IDENTITY_CURVE.repeat(4)));
+    studio.ui.set_colour_wheels(toolkit::list(vec![0.0_f32; 9]));
+    let mut screen = Offscreen::new(1440, 1500, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 3)?;
+    let mut press = |name: &str, keys: Vec<egui::Event>| -> TestResult<Vec<String>> {
+        let focus = screen.focus_request(name).ok_or(format!("no {name}"))?;
+        frame_with_keys(&mut screen, &studio, vec![focus])?;
+        frame_with_keys(&mut screen, &studio, Vec::new())?;
+        assert_eq!(screen.focused_name().as_deref(), Some(name));
+        let before = commands.borrow().len();
+        for event in keys {
+            frame_with_keys(&mut screen, &studio, vec![event])?;
+        }
+        frame_with_keys(&mut screen, &studio, Vec::new())?;
+        Ok(commands.borrow().get(before..).unwrap_or_default().to_vec())
+    };
+    // Exposure runs from -4 to 4: a press is a hundredth of that, ten with
+    // Shift, and the arrows keep the focus.
+    let sent = press(
+        "Exposure",
+        vec![
+            key(egui::Key::ArrowRight),
+            key_with(egui::Key::ArrowUp, egui::Modifiers::SHIFT),
+        ],
+    )?;
+    assert_eq!(
+        sent,
+        ["colour.set.basic.0=0.0800", "colour.set.basic.0=0.8000"],
+        "{sent:?}"
+    );
+    // Home puts it back to neutral and does not reach the timeline.
+    studio
+        .ui
+        .set_colour_basic(toolkit::list(vec![0.5, 0.0, 0.0, 0.0, 0.0]));
+    let sent = press("Exposure", vec![key(egui::Key::Home)])?;
+    assert_eq!(sent, ["colour.set.basic.0=0.0000"], "{sent:?}");
+    // A wheel's puck moves toward the arrow.
+    let sent = press("Midtones", vec![key(egui::Key::ArrowUp)])?;
+    assert_eq!(sent, ["colour.set.wheels.2=90.0000,3=0.0100"], "{sent:?}");
+    // On the curve, Right picks the next point and Up raises it.
+    let sent = press(
+        "Curves",
+        vec![key(egui::Key::ArrowRight), key(egui::Key::ArrowUp)],
+    )?;
+    assert_eq!(sent, ["colour.set.curves.3=0.7600"], "{sent:?}");
+    Ok(())
+}
+
+#[test]
+fn arrow_keys_ride_a_focused_mixer_fader() -> TestResult {
+    let studio = studio()?;
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let sink = actions.clone();
+    studio.ui.on_mixer_action(move |row, action, value| {
+        sink.borrow_mut()
+            .push((row, action.to_string(), value.to_string()));
+    });
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Mixer".into());
+    studio
+        .ui
+        .set_mixer_tracks(toolkit::list(vec![crate::native_ui::MixerTrackItem {
+            name: "A1".into(),
+            gain_db: "-6.0".into(),
+            pan: "C".into(),
+            ..Default::default()
+        }]));
+    studio.ui.set_master_gain_db("0.0".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 3)?;
+    let focus = screen.focus_request("A1 fader").ok_or("no A1 fader")?;
+    frame_with_keys(&mut screen, &studio, vec![focus])?;
+    frame_with_keys(&mut screen, &studio, Vec::new())?;
+    assert_eq!(screen.focused_name().as_deref(), Some("A1 fader"));
+    for event in [
+        key(egui::Key::ArrowUp),
+        key_with(egui::Key::ArrowDown, egui::Modifiers::SHIFT),
+        key(egui::Key::Home),
+    ] {
+        frame_with_keys(&mut screen, &studio, vec![event])?;
+    }
+    frame_with_keys(&mut screen, &studio, Vec::new())?;
+    assert_eq!(
+        actions.borrow().as_slice(),
+        [
+            (0, "gain".to_owned(), "-5.0".to_owned()),
+            (0, "gain".to_owned(), "-16.0".to_owned()),
+            (0, "gain".to_owned(), "0.0".to_owned()),
+        ]
+    );
+    assert_eq!(screen.focused_name().as_deref(), Some("A1 fader"));
+    Ok(())
+}
+
 #[test]
 fn view_high_contrast_brightens_secondary_text_and_lines() -> TestResult {
     let studio = studio()?;
