@@ -22,7 +22,10 @@ mod gpu_export_run;
 mod gpu_grades;
 pub use format::{ExportFormat, ProResFlavour};
 pub use gpu_export::{NO_GPU, PictureRenderer};
-pub use gpu_grades::{adjustment_colour_table, adjustment_grade};
+pub use gpu_grades::{
+    AdjustmentGrade, GradeBuilds, MaskKey, adjustment_colour_table, adjustment_grade,
+    adjustment_mask,
+};
 mod inputs;
 mod loudness_export;
 pub use loudness_export::{

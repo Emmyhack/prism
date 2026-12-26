@@ -4144,6 +4144,57 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Masked colour grades (#562)
+
+**Question.** Since #556 and #560, an adjustment layer whose effects are a
+colour grade renders on the GPU in export and playback. One with a Mask or
+Path Mask still fell back to the standard export or the CPU path. Limiting
+a grade to a shape (brighten a face, cool the sky) is a common move. Can
+the GPU draw it?
+
+**Answer (approved 2026-12-26).**
+- **The split.** A mask over the whole layer (Mask or Path Mask that does
+  not limit the next effect) only multiplies the layer's alpha by its
+  coverage and leaves the colours alone. So a masked grade is a colour
+  table plus one coverage picture at canvas size:
+  - **The table** is built from the colour effects with each mask kept in
+    its place as the conversion to RGBA it starts with. Between two colour
+    effects that work in YUV (Basic Color, then Gamma), that round trip
+    through RGBA changes the colours by up to 48/255. Without it in the
+    table chain, the colours were off by that much.
+  - **The coverage** is the alpha of the layer's whole stack run by
+    `FFmpeg` on an opaque white frame (`prism_export::adjustment_mask`).
+    It runs the whole stack rather than the masks alone because the colour
+    effects' own conversions round a partial alpha by up to 2/255, the
+    same way over any picture.
+  - `crates/prism-export/tests/grades.rs` checks that FFmpeg running an
+    ellipse, Basic Color, a path mask and Gamma on opaque pictures gives
+    exactly (0/255) the table's colours and the coverage's alpha.
+- **`prism-gpu`.** An `Adjustment` takes an optional mask picture. Its
+  alpha replaces the graded copy's alpha before the copy is faded by the
+  clip's opacity and laid back over, on the GPU (a small `alpha` shader)
+  and on the CPU fallback.
+- **Export and playback** build tables and masks with one shared pool,
+  `prism_export::GradeBuilds`. The parts the coming frames need are
+  started ahead on their own threads, and a part is kept while frames
+  still use it. A keyframed mask is drawn per frame. Playback draws masks
+  at the preview canvas size.
+- **Still declined.** A mask that limits the next effect (it changes only
+  that effect's area, which one table and coverage cannot carry), unless
+  nothing follows it. Spatial effects are declined too.
+- **Standard export of keyframed adjustments (#563).** Writing the export
+  test showed that the standard export of a keyframed masked adjustment
+  layer produced no video. Each frame's branch of the graph adds several
+  scalers, each with its own threads, and FFmpeg failed to start them
+  ("Resource temporarily unavailable"). When an adjustment clip is
+  keyframed, the standard export now runs its filter graph on one thread
+  (`-filter_complex_threads 1`).
+- **Checked.** An ellipse moving by keyframes, exposure with contrast and
+  saturation, a path mask and a gamma, at 80% opacity:
+  - Export: the worst frame is within 0.15/255 mean of the standard export
+    in H.264, and 0.19 in ProRes HQ. Without the keyframes, 0.18 and 0.16.
+  - GPU playback: within 3.16 of the export.
+
 ## Wider colour grades (#560)
 
 **Question.** Since #556, an adjustment layer renders on the GPU when its

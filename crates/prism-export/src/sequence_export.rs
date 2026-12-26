@@ -1214,6 +1214,12 @@ fn build_arguments(
     (format, encoder): (ExportFormat, VideoEncoder),
 ) -> Result<Vec<OsString>, ExportError> {
     let mut arguments = vec![OsString::from("-v"), OsString::from("error")];
+    if super::adjustment_export::has_per_frame_branches(plan) {
+        arguments.extend([
+            OsString::from("-filter_complex_threads"),
+            OsString::from("1"),
+        ]);
+    }
     let mut next_input = 0_usize;
     let mut video_inputs = Vec::new();
     for track in &plan.video_tracks {

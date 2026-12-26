@@ -89,6 +89,7 @@ pub struct GpuRenderer {
     place: wgpu::ComputePipeline,
     transition: wgpu::ComputePipeline,
     colour: wgpu::ComputePipeline,
+    alpha: wgpu::ComputePipeline,
     present: wgpu::ComputePipeline,
     /// Colour tables already on the GPU, most recently used last.
     tables: Mutex<Vec<(Arc<[u8]>, wgpu::Buffer)>>,
@@ -154,6 +155,7 @@ impl GpuRenderer {
                 include_str!("shaders/transition.wgsl"),
             ),
             colour: pipeline("prism-gpu colour", include_str!("shaders/colour.wgsl")),
+            alpha: pipeline("prism-gpu alpha", include_str!("shaders/alpha.wgsl")),
             present: pipeline("prism-gpu present", include_str!("shaders/present.wgsl")),
             tables: Mutex::new(Vec::new()),
             device,
@@ -765,12 +767,27 @@ impl GpuRenderer {
             width: size.0,
             height: size.1,
         };
-        if (adjustment.opacity - 1.0).abs() < f32::EPSILON {
+        if adjustment.mask.is_none() && (adjustment.opacity - 1.0).abs() < f32::EPSILON {
             return self.coloured(encoder, &whole, &colour);
         }
         let copy = self.empty("prism-gpu adjustment", size.0, size.1)?;
         encoder.copy_buffer_to_buffer(buffer, 0, &copy.buffer, 0, buffer.size());
         self.coloured(encoder, &copy, &colour)?;
+        if let Some(mask) = &adjustment.mask {
+            let coverage = self.storage("prism-gpu mask", &mask.rgba);
+            let params = self.uniform(&uniform(&[
+                u32_field(size.0)?,
+                u32_field(size.1)?,
+                [0; 4],
+                [0; 4],
+            ]));
+            self.dispatch(
+                encoder,
+                &self.alpha,
+                &[&params, &copy.buffer, &coverage],
+                size,
+            )?;
+        }
         let graded = Positioned {
             surface: copy,
             left: 0,

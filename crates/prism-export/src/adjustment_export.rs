@@ -66,6 +66,19 @@ pub(super) fn adjustment_windows(
     Ok(windows)
 }
 
+/// Whether an adjustment clip in `plan` is keyframed. Its graph then has a
+/// branch per frame, each with its own scalers, and the threads `FFmpeg`
+/// starts for them run out: no frame leaves the graph (#563). The export
+/// then runs the graph on one thread.
+pub(super) fn has_per_frame_branches(plan: &super::SequenceExportPlan) -> bool {
+    plan.video_tracks.iter().any(|track| {
+        track
+            .adjustments
+            .chunk_by(|left, right| left.clip_id == right.clip_id)
+            .any(|clip| clip.len() > 1)
+    })
+}
+
 /// Appends `windows` (track `track_index`'s adjustment clips) to `filter`,
 /// starting from the composite `composed`; the label of the result.
 ///

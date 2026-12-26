@@ -16,10 +16,11 @@
 //! frames to come are decoded ahead on a few threads (#552). A held frame
 //! is decoded once while it stays on screen.
 //!
-//! An adjustment layer that is a colour grade (#556) is a colour table
-//! applied over the layers beneath it, built by `FFmpeg` on a thread of its
-//! own; a keyframed grade has a table per frame, and the coming frames'
-//! tables are built ahead.
+//! An adjustment layer that is a colour grade (#556), perhaps within masks
+//! (#562), is a colour table, and a coverage picture, applied over the
+//! layers beneath it, each built by `FFmpeg` on a thread of its own; a
+//! keyframed grade has a table (or mask) per frame, and the coming frames'
+//! are built ahead.
 //!
 //! Frames the GPU path cannot draw as export does fall back to the CPU
 //! path: an adjustment layer with more than a colour grade (blur, masks and
@@ -239,6 +240,9 @@ pub(super) struct PlaybackLayer {
 pub(super) struct PlaybackGrade {
     pub(super) beneath: usize,
     pub(super) filters: String,
+    /// Its masks' filters (#562), for `prism_export::adjustment_mask`, or
+    /// `None` when it covers the whole frame.
+    pub(super) mask: Option<String>,
     pub(super) opacity: f32,
 }
 
@@ -251,11 +255,12 @@ pub(super) struct PlaybackStack {
 }
 
 /// What the coming frames need made ahead: pictures decoded a frame at a
-/// time, and colour tables (by their filters).
+/// time, colour tables and masks (by their filters).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Ahead {
     pub(super) pictures: Vec<StreamedPicture>,
     pub(super) grades: Vec<String>,
+    pub(super) masks: Vec<String>,
 }
 
 /// A frame of GPU playback to draw.
@@ -356,14 +361,15 @@ pub(super) fn playback_layers(
                 .filter(|(_, path)| std::path::Path::new(path.as_str()).is_file())
                 .map(|(id, path)| (*id, path.clone()))
                 .collect();
-            let filters = prism_export::adjustment_grade(
+            let grade = prism_export::adjustment_grade(
                 &project.evaluate_clip_effects(clip, local),
                 &online,
             )?;
-            if !filters.is_empty() && opacity > 0.0 {
+            if !grade.filters.is_empty() && opacity > 0.0 {
                 grades.push(PlaybackGrade {
                     beneath: layers.len(),
-                    filters,
+                    filters: grade.filters,
+                    mask: grade.mask,
                     opacity,
                 });
             }
@@ -426,6 +432,11 @@ pub(super) fn made_ahead(
         for grade in later.grades {
             if !ahead.grades.contains(&grade.filters) {
                 ahead.grades.push(grade.filters);
+            }
+            if let Some(mask) = grade.mask
+                && !ahead.masks.contains(&mask)
+            {
+                ahead.masks.push(mask);
             }
         }
     }
@@ -627,76 +638,81 @@ impl Stills {
     }
 }
 
-/// Colour tables of adjustment layers' grades, each built by its own
-/// `FFmpeg` on its own thread (about 0.2 s): those the coming frames use
-/// are started ahead, and a table is kept while frames still use it.
+/// The parts of adjustment layers' grades (#556, #562): colour tables and
+/// masks, each built by its own `FFmpeg` on its own thread
+/// (`prism_export::GradeBuilds`); those the coming frames use are started
+/// ahead, and a part is kept while frames still use it.
 #[derive(Default)]
 struct Grades {
-    running: Vec<(
-        String,
-        std::thread::JoinHandle<Result<prism_gpu::ColourTable, String>>,
+    parts: Option<(
+        prism_export::GradeBuilds<String, prism_gpu::ColourTable>,
+        prism_export::GradeBuilds<prism_export::MaskKey, Picture>,
     )>,
-    ready: Vec<(String, prism_gpu::ColourTable)>,
 }
 
 impl Grades {
     fn clear(&mut self) {
-        self.ready.clear();
-        self.running.clear();
+        self.parts = None;
     }
 
-    fn start(&mut self, filters: &str) {
-        let (ffmpeg, grade) = (super::media_tool("ffmpeg"), filters.to_owned());
-        let job = std::thread::spawn(move || {
-            prism_export::adjustment_colour_table(&ffmpeg, &grade)
-                .map_err(|error| error.to_string())
+    /// The colour tables and masks of `frame`'s grades, in order, after
+    /// starting those the coming frames use.
+    fn parts(
+        &mut self,
+        frame: &GpuFrame,
+    ) -> Result<Vec<(prism_gpu::ColourTable, Option<Picture>)>, String> {
+        if frame.grades.is_empty() && frame.ahead.grades.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (tables, masks) = self.parts.get_or_insert_with(|| {
+            let ffmpeg = super::media_tool("ffmpeg");
+            (
+                prism_export::GradeBuilds::new(&ffmpeg, |ffmpeg, filters: &String| {
+                    prism_export::adjustment_colour_table(ffmpeg, filters)
+                }),
+                prism_export::GradeBuilds::new(&ffmpeg, prism_export::adjustment_mask),
+            )
         });
-        self.running.push((filters.to_owned(), job));
-    }
-
-    /// Keeps only the tables `frame` uses or will use, and starts building
-    /// those it will use, up to [`lookahead`] at once.
-    fn prepare(&mut self, frame: &GpuFrame) {
-        let used: Vec<&String> = frame
+        let size = |mask: &String| (mask.clone(), frame.canvas.width, frame.canvas.height);
+        let mut wanted_tables: Vec<String> = Vec::new();
+        let mut wanted_masks: Vec<prism_export::MaskKey> = Vec::new();
+        for filters in frame
             .grades
             .iter()
             .map(|grade| &grade.filters)
             .chain(&frame.ahead.grades)
-            .collect();
-        self.ready.retain(|(filters, _)| used.contains(&filters));
-        self.running.retain(|(filters, _)| used.contains(&filters));
-        for filters in used {
-            if self.running.len() >= lookahead() {
-                break;
-            }
-            let known = self
-                .ready
-                .iter()
-                .map(|(known, _)| known)
-                .chain(self.running.iter().map(|(known, _)| known))
-                .any(|known| known == filters);
-            if !known {
-                self.start(filters);
+        {
+            if !wanted_tables.contains(filters) {
+                wanted_tables.push(filters.clone());
             }
         }
-    }
-
-    /// The table of `filters`, waiting for its build, or building it now.
-    fn table(&mut self, filters: &str) -> Result<prism_gpu::ColourTable, String> {
-        if let Some((_, table)) = self.ready.iter().find(|(known, _)| known == filters) {
-            return Ok(table.clone());
+        for mask in frame
+            .grades
+            .iter()
+            .filter_map(|grade| grade.mask.as_ref())
+            .chain(&frame.ahead.masks)
+            .map(size)
+        {
+            if !wanted_masks.contains(&mask) {
+                wanted_masks.push(mask);
+            }
         }
-        let found = self.running.iter().position(|(known, _)| known == filters);
-        let index = found.unwrap_or_else(|| {
-            self.start(filters);
-            self.running.len() - 1
-        });
-        let (filters, job) = self.running.swap_remove(index);
-        let table = job
-            .join()
-            .map_err(|_| "The colour table builder stopped".to_owned())??;
-        self.ready.push((filters, table.clone()));
-        Ok(table)
+        tables.prepare(&wanted_tables);
+        masks.prepare(&wanted_masks);
+        frame
+            .grades
+            .iter()
+            .map(|grade| {
+                let table = tables
+                    .get(&grade.filters)
+                    .map_err(|error| error.to_string())?;
+                let mask = match &grade.mask {
+                    Some(mask) => Some(masks.get(&size(mask)).map_err(|error| error.to_string())?),
+                    None => None,
+                };
+                Ok((table, mask))
+            })
+            .collect()
     }
 }
 
@@ -708,14 +724,12 @@ impl Streams {
         self.2.clear();
     }
 
-    /// The colour tables of `frame`'s grades, in order.
-    fn tables(&mut self, frame: &GpuFrame) -> Result<Vec<prism_gpu::ColourTable>, String> {
-        self.2.prepare(frame);
-        frame
-            .grades
-            .iter()
-            .map(|grade| self.2.table(&grade.filters))
-            .collect()
+    /// The colour tables and masks of `frame`'s grades, in order.
+    fn grades(
+        &mut self,
+        frame: &GpuFrame,
+    ) -> Result<Vec<(prism_gpu::ColourTable, Option<Picture>)>, String> {
+        self.2.parts(frame)
     }
 
     /// Decodes `frame`'s pictures, reusing the decoders that can serve them
@@ -794,16 +808,17 @@ impl Streams {
 pub(super) fn plan(
     frame: &GpuFrame,
     pictures: Vec<(Picture, Option<Picture>)>,
-    tables: Vec<prism_gpu::ColourTable>,
+    grades: Vec<(prism_gpu::ColourTable, Option<Picture>)>,
 ) -> Result<FramePlan, String> {
     let adjustments = frame
         .grades
         .iter()
-        .zip(tables)
-        .map(|(grade, table)| prism_gpu::Adjustment {
+        .zip(grades)
+        .map(|(grade, (table, mask))| prism_gpu::Adjustment {
             beneath: grade.beneath,
             table,
             opacity: grade.opacity,
+            mask,
         })
         .collect();
     let mut layers: Vec<Layer> = frame
@@ -886,8 +901,8 @@ pub(super) fn draw(
         return Err("Video playback stopped".to_owned());
     }
     let pictures = streams.pictures(frame, control, cancelled)?;
-    let tables = streams.tables(frame)?;
-    let plan = plan(frame, pictures, tables)?;
+    let grades = streams.grades(frame)?;
+    let plan = plan(frame, pictures, grades)?;
     let (width, height) = (plan.width, plan.height);
     if let Some(gpu) = gpu.filter(|gpu| gpu.working())
         && let Ok(pixels) = gpu.show(&plan, frame.read_back)

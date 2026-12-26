@@ -452,7 +452,8 @@ pub(super) fn run(
             })
         })
         .ok_or(ExportError::InvalidOutput("encoder diagnostics"))?;
-    let mut grades = super::gpu_grades::Grades::new(job.ffmpeg, plan)?;
+    let mut grades =
+        super::gpu_grades::Grades::new(job.ffmpeg, plan, (request.width, request.height))?;
     let drawn = draw_frames(
         job,
         plan,
@@ -532,11 +533,12 @@ fn draw_frames(
             if let Some(layer) = lane.layer(job.ffmpeg, (time, request.frame_rate))? {
                 layers.push(layer);
             }
-            if let Some((table, opacity)) = grades.grade(track, time)? {
+            if let Some((table, opacity, mask)) = grades.grade(track, time)? {
                 adjustments.push(Adjustment {
                     beneath: layers.len(),
                     table,
                     opacity,
+                    mask,
                 });
             }
         }

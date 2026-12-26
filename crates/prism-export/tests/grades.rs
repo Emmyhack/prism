@@ -206,3 +206,65 @@ fn colour_tables_carry_effects_that_only_map_colours() -> TestResult {
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }
+
+/// A masked grade is its masks' coverage apart from its colours (#562):
+/// `FFmpeg` running the whole stack on an opaque picture gives the colour
+/// table's colours and the mask picture's alpha at every pixel.
+#[test]
+#[ignore = "requires PRISM_FFMPEG"]
+fn a_masked_grade_is_its_table_and_its_coverage() -> TestResult {
+    let ffmpeg = ffmpeg()?;
+    let ellipse = VideoEffect::new(VideoEffectKind::Mask {
+        center_x: 0.4,
+        center_y: 0.55,
+        width: 0.6,
+        height: 0.7,
+        roundness: 0.8,
+        feather: 0.25,
+        invert: 0.0,
+    });
+    let path = VideoEffect::new(VideoEffectKind::PathMask {
+        points: prism_project::DEFAULT_MASK_POINTS,
+        count: 4,
+        feather: 0.05,
+        expansion: 0.02,
+        invert: 0.0,
+        shapes: prism_project::MaskShapes::one(4),
+    });
+    let effects = [
+        ellipse,
+        VideoEffect::new(basic(0.4, 0.2, -0.3)),
+        path,
+        VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.3 }),
+    ];
+    let luts = BTreeMap::new();
+    let grade = prism_export::adjustment_grade(&effects, &luts).ok_or("a masked grade")?;
+    let mask_filters = grade.mask.clone().ok_or("the grade has masks")?;
+    let whole = prism_render::ffmpeg_effect_filters(&effects, 1.0, &luts, "fx");
+    let table = prism_export::adjustment_colour_table(&ffmpeg, &grade.filters)?;
+    let coverage = prism_export::adjustment_mask(&ffmpeg, &(mask_filters, 320, 180))?;
+    let (mut worst_colour, mut worst_alpha) = (0, 0);
+    for source in ["testsrc2=s=320x180:r=25", "rgbtestsrc=s=320x180"] {
+        let original = frame(&ffmpeg, source, "")?;
+        let direct = frame(&ffmpeg, source, &whole)?;
+        for ((pixel, expected), covered) in original
+            .chunks_exact(4)
+            .zip(direct.chunks_exact(4))
+            .zip(coverage.rgba.chunks_exact(4))
+        {
+            let looked_up = table.look_up([pixel[0], pixel[1], pixel[2]]);
+            for channel in 0..3 {
+                worst_colour = worst_colour.max(looked_up[channel].abs_diff(expected[channel]));
+            }
+            worst_alpha = worst_alpha.max(covered[3].abs_diff(expected[3]));
+        }
+    }
+    assert!(
+        coverage.rgba.chunks_exact(4).any(|pixel| pixel[3] == 0)
+            && coverage.rgba.chunks_exact(4).any(|pixel| pixel[3] == 255),
+        "the coverage has clear and covered parts"
+    );
+    eprintln!("masked grade: colours {worst_colour}/255, alpha {worst_alpha}/255");
+    assert_eq!((worst_colour, worst_alpha), (0, 0));
+    Ok(())
+}
