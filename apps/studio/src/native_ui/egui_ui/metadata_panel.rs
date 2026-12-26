@@ -4,7 +4,7 @@
 
 use super::widgets::{Action, empty_state};
 use super::{Studio, theme};
-use crate::i18n::{en, key, tr, tr_with};
+use crate::i18n::{en, ident, tr, tr_with};
 use crate::metadata_sets::{BUILT_IN, MetadataSet};
 use crate::native_ui::MetadataRow;
 use crate::native_ui::toolkit::Model;
@@ -117,7 +117,7 @@ impl Studio {
             .filter(|name| {
                 BUILT_IN.contains(&name.as_str()) || sets.iter().any(|set| &set.name == name)
             })
-            .unwrap_or_else(|| key("All").to_owned());
+            .unwrap_or_else(|| ident("All").to_owned());
         let mut editing = ui
             .data(|data| data.get_temp::<bool>(editing_id))
             .unwrap_or(false);
@@ -317,7 +317,7 @@ impl Studio {
             {
                 match self.runtime.delete_metadata_set(&set.name) {
                     Ok(()) => {
-                        saved = Some(key("All").to_owned());
+                        saved = Some(ident("All").to_owned());
                         close = true;
                     }
                     Err(error) => self.ui.set_feedback(error.into()),
@@ -347,11 +347,11 @@ impl Studio {
             add(row.label.to_string());
         }
         for field in [
-            key("Description"),
-            key("Scene"),
-            key("Take"),
-            key("Notes"),
-            key("Label"),
+            ident("Description"),
+            ident("Scene"),
+            ident("Take"),
+            ident("Notes"),
+            ident("Label"),
         ] {
             add(field.to_owned());
         }

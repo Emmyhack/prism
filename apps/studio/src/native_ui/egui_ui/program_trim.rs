@@ -4,31 +4,40 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr};
 use crate::native_ui::trim_mode::TrimSide;
 use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 /// The control row's buttons: label, hover text and command.
 const CONTROLS: [(&str, &str, &str); 8] = [
-    ("◀ Edit", "Previous edit on this track", "trim.previous"),
+    (
+        en("◀ Edit"),
+        en("Previous edit on this track"),
+        "trim.previous",
+    ),
     (
         "−5",
-        "Trim five frames earlier · Ctrl/⌘ Shift ←",
+        en("Trim five frames earlier · Ctrl/⌘ Shift ←"),
         "trim.backward_many",
     ),
-    ("−1", "Trim one frame earlier · Ctrl/⌘ ←", "trim.backward"),
-    ("+1", "Trim one frame later · Ctrl/⌘ →", "trim.forward"),
+    (
+        "−1",
+        en("Trim one frame earlier · Ctrl/⌘ ←"),
+        "trim.backward",
+    ),
+    ("+1", en("Trim one frame later · Ctrl/⌘ →"), "trim.forward"),
     (
         "+5",
-        "Trim five frames later · Ctrl/⌘ Shift →",
+        en("Trim five frames later · Ctrl/⌘ Shift →"),
         "trim.forward_many",
     ),
-    ("Edit ▶", "Next edit on this track", "trim.next"),
+    (en("Edit ▶"), en("Next edit on this track"), "trim.next"),
     (
-        "Play Around",
-        "Play two seconds either side of the edit",
+        en("Play Around"),
+        en("Play two seconds either side of the edit"),
         "trim.play_around",
     ),
-    ("Exit", "Leave Trim mode · Esc", "trim.exit"),
+    (en("Exit"), en("Leave Trim mode · Esc"), "trim.exit"),
 ];
 
 impl Studio {
@@ -76,7 +85,7 @@ impl Studio {
                 painter.text(
                     picture.center(),
                     Align2::CENTER_CENTER,
-                    "Decoding frame…",
+                    tr("Decoding frame…"),
                     theme::font(11.0),
                     theme::text_faint(),
                 );
@@ -97,9 +106,9 @@ impl Studio {
             let response = ui
                 .interact(picture, ui.id().with(("trim-side", index)), Sense::click())
                 .on_hover_text(if index == 0 {
-                    "Trim the outgoing clip's out point (ripple)"
+                    tr("Trim the outgoing clip's out point (ripple)")
                 } else {
-                    "Trim the incoming clip's in point (ripple)"
+                    tr("Trim the incoming clip's in point (ripple)")
                 });
             if response.clicked() {
                 self.ui.invoke_command_invoked(
@@ -124,20 +133,20 @@ impl Studio {
         );
         for (label, hint, choice, command) in [
             (
-                "Out",
-                "Ripple the outgoing clip's out point",
+                en("Out"),
+                en("Ripple the outgoing clip's out point"),
                 TrimSide::Out,
                 "trim.side.out",
             ),
             (
-                "Roll",
-                "Move the edit; neither clip's neighbours move",
+                en("Roll"),
+                en("Move the edit; neither clip's neighbours move"),
                 TrimSide::Roll,
                 "trim.side.roll",
             ),
             (
-                "In",
-                "Ripple the incoming clip's in point",
+                en("In"),
+                en("Ripple the incoming clip's in point"),
                 TrimSide::In,
                 "trim.side.in",
             ),

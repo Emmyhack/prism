@@ -1,10 +1,11 @@
 //! Source monitor magnification and panning.
 
 use super::Studio;
+use crate::i18n::{en, tr};
 use egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 const LEVELS: [(u16, &str); 5] = [
-    (0, "Fit"),
+    (0, en("Fit")),
     (25, "25%"),
     (50, "50%"),
     (100, "100%"),
@@ -95,14 +96,14 @@ impl Studio {
             let label = LEVELS
                 .iter()
                 .find(|(percent, _)| *percent == view.percent)
-                .map_or("Fit", |(_, label)| *label);
+                .map_or(en("Fit"), |(_, label)| *label);
             egui::ComboBox::from_id_salt("source-monitor-zoom")
                 .width(menu_rect.width())
-                .selected_text(label)
+                .selected_text(tr(label))
                 .show_ui(ui, |ui| {
                     for (percent, label) in LEVELS {
                         if ui
-                            .selectable_label(view.percent == percent, label)
+                            .selectable_label(view.percent == percent, tr(label))
                             .clicked()
                         {
                             view = View {
@@ -124,15 +125,18 @@ impl Studio {
             let label = super::super::playback_resolution::PlaybackResolution::CHOICES
                 .into_iter()
                 .find(|(value, _, _)| *value == resolution)
-                .map_or("Full", |(_, label, _)| label);
+                .map_or(en("Full"), |(_, label, _)| label);
             egui::ComboBox::from_id_salt("source-playback-resolution")
                 .width(quality_rect.width())
-                .selected_text(label)
+                .selected_text(tr(label))
                 .show_ui(ui, |ui| {
                     for (value, label, command) in
                         super::super::playback_resolution::PlaybackResolution::CHOICES
                     {
-                        if ui.selectable_label(value == resolution, label).clicked() {
+                        if ui
+                            .selectable_label(value == resolution, tr(label))
+                            .clicked()
+                        {
                             self.ui.invoke_command_invoked(
                                 command.replace("playback.", "source.playback.").into(),
                             );

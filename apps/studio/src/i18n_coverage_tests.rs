@@ -35,13 +35,21 @@ const TRANSLATING: &[&str] = &[
     "describe",
     "commit",
     "commit_commands",
+    "dialog_box",
+    "comparison_panes",
+    "set_reference_button",
+    "save_shapes",
+    "save_path",
+    "apply_path_shapes",
+    "apply_program_path",
+    "set_feedback",
     "effect_search_matches",
 ];
 
 /// Calls whose text arguments are never drawn: ids, logs, assertions, file
 /// and environment lookups.
 const NEVER_SHOWN: &[&str] = &[
-    "key",
+    "ident",
     "Id::new",
     "id_salt",
     "with",
@@ -66,6 +74,12 @@ const NEVER_SHOWN: &[&str] = &[
     "ends_with",
     "contains",
     "set_active_workspace",
+    "set_inspector_tab",
+    "set_inspector_section",
+    "set_browser_tab",
+    "set_focused_panel",
+    "show_browser",
+    "set_active_tool",
     "describe_as",
 ];
 
@@ -86,53 +100,24 @@ const NOT_SHOWN: &[&str] = &[
 /// Files still to move to the catalogue (#510); each is taken off as its
 /// text is translated.
 const PENDING: &[&str] = &[
-    "caption_lane.rs",
     "caption_style_ui.rs",
     "clip_mixer.rs",
     "colour.rs",
     "colour_hue.rs",
     "colour_mode.rs",
-    "edit.rs",
     "effect_controls.rs",
     "effect_controls_clip.rs",
     "effect_controls_more.rs",
     "effect_controls_remap.rs",
     "export.rs",
-    "graphics.rs",
-    "keyboard.rs",
-    "keyframe_graph.rs",
     "menu_bar.rs",
     "mixer.rs",
     "mixer_fader.rs",
     "mixer_inserts.rs",
-    "multicam.rs",
-    "multicam_grid.rs",
-    "overlays.rs",
-    "program.rs",
-    "program_button_editor.rs",
-    "program_comparison.rs",
-    "program_mask.rs",
-    "program_mask_track.rs",
-    "program_path_feather.rs",
-    "program_path_mask.rs",
-    "program_path_shapes.rs",
-    "program_pen.rs",
-    "program_titles.rs",
-    "program_trim.rs",
-    "program_view.rs",
-    "reference.rs",
-    "scope_view.rs",
     "sound.rs",
-    "source_comparison.rs",
-    "source_view.rs",
-    "timecode.rs",
-    "timeline.rs",
-    "timeline_lanes.rs",
     "title_animation_ui.rs",
     "title_shapes_ui.rs",
     "title_text_ui.rs",
-    "tools.rs",
-    "transition_controls.rs",
 ];
 
 #[derive(Debug)]
@@ -187,6 +172,18 @@ fn quoted_body(bytes: &[char], start: usize) -> (String, usize, usize) {
                 }
                 'n' => text.push('\n'),
                 't' => text.push('\t'),
+                'u' if bytes.get(index) == Some(&'{') => {
+                    let hex: String = bytes[index + 1..]
+                        .iter()
+                        .take_while(|c| **c != '}')
+                        .collect();
+                    index += hex.len() + 2;
+                    if let Some(character) =
+                        u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32)
+                    {
+                        text.push(character);
+                    }
+                }
                 other => text.push(other),
             }
             continue;

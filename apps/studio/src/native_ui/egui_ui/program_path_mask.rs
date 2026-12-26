@@ -3,6 +3,7 @@
 
 use super::program_mask::{in_picture, on_screen};
 use super::{Studio, theme};
+use crate::i18n::{en, tr};
 use crate::native_ui::path_shapes::{insert_in_shape, remove_from_shape};
 use crate::native_ui::program_path_mask::{
     Handle, PathOverlay, drag_handle, move_points, segment_point, toggle_corner,
@@ -187,17 +188,21 @@ impl Studio {
             painter.add(egui::Shape::closed_line(edge, Stroke::new(1.5, colour)));
         }
         let hint = if overlay.keyframed {
-            "Points are keyframed: drags set a keyframe at the playhead · \
-             double-click a point for corner or smooth"
+            en(
+                "Points are keyframed: drags set a keyframe at the playhead · \
+             double-click a point for corner or smooth",
+            )
         } else {
-            "Drag points and handles · shift-click or drag a box to select several, \
+            en(
+                "Drag points and handles · shift-click or drag a box to select several, \
              then drag one to move them all · click the edge to add a point · \
              double-click a point for corner or smooth · right-click to remove · \
-             select a shape's point to set how it combines"
+             select a shape's point to set how it combines",
+            )
         };
         // Wrapped to the picture, which may be narrower than the line.
         let help = painter.layout(
-            hint.to_owned(),
+            tr(hint).into_owned(),
             theme::font(10.0),
             theme::TEXT,
             (picture.width() - 16.0).max(80.0),
@@ -300,7 +305,7 @@ impl Studio {
         let response = ui
             .interact(rect, ui.id().with("program-path-add"), Sense::click())
             .on_hover_cursor(CursorIcon::Crosshair)
-            .on_hover_text("Add a point");
+            .on_hover_text(tr("Add a point"));
         ui.painter()
             .circle_stroke(spot, 4.0, Stroke::new(1.0, theme::ACCENT_HOVER));
         if response.clicked()
@@ -507,9 +512,9 @@ impl Studio {
                 let points = held.points(to);
                 if points != overlay.points {
                     let label = match grab {
-                        Grab::Point(..) if held.moving.len() > 1 => "Move mask points",
-                        Grab::Point(..) => "Move mask point",
-                        Grab::Handle(..) => "Adjust mask handle",
+                        Grab::Point(..) if held.moving.len() > 1 => en("Move mask points"),
+                        Grab::Point(..) => en("Move mask point"),
+                        Grab::Handle(..) => en("Adjust mask handle"),
                     };
                     self.save_path(overlay, &points, label);
                 }

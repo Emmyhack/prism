@@ -167,7 +167,7 @@ pub(crate) const fn en(text: &'static str) -> &'static str {
 
 /// Marks `text` as an id that is never drawn, such as a tab's key, so the
 /// catalogue test does not ask for a translation of it.
-pub(crate) const fn key(text: &'static str) -> &'static str {
+pub(crate) const fn ident(text: &'static str) -> &'static str {
     text
 }
 

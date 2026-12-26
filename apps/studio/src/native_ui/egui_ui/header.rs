@@ -4,7 +4,7 @@
 
 use super::widgets::Action;
 use super::{Studio, theme};
-use crate::i18n::{en, key, tr};
+use crate::i18n::{en, ident, tr};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -217,7 +217,7 @@ impl Studio {
             .show_at(ui, &self.icons, at(right - 36.0, 6.0, 28.0, 28.0))
             .clicked()
         {
-            self.show_browser(key("Jobs"));
+            self.show_browser(ident("Jobs"));
         }
     }
 }

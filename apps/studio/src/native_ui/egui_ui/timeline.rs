@@ -7,6 +7,7 @@ use super::meters::level_meter;
 use super::panels::{Tab, panel_group};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::TrackItem;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -45,7 +46,7 @@ impl Studio {
 
     pub(super) fn timeline_group(&self, ui: &mut Ui, rect: Rect) {
         // One tab per sequence; the open one is in front.
-        let hint = format!("{} clips", self.ui.get_clip_count());
+        let hint = tr_with("{} clips", &self.ui.get_clip_count().to_string());
         let names: Vec<_> = self.ui.get_sequence_tab_names().iter().collect();
         let ids: Vec<String> = (0..names.len().max(1))
             .map(|index| format!("sequence.open.{index}"))
@@ -154,9 +155,9 @@ impl Studio {
             self.ui.invoke_command_invoked("timeline.add_marker".into());
         }
         let fit_hint = if standard {
-            "Zoom to Sequence · Backslash"
+            en("Zoom to Sequence · Backslash")
         } else {
-            "Zoom to Sequence · F"
+            en("Zoom to Sequence · F")
         };
         if Action::new("Zoom to Sequence")
             .icon_only("fit")
@@ -169,15 +170,25 @@ impl Studio {
             self.ui.invoke_command_invoked("timeline.fit".into());
         }
         let source_ready = self.ui.get_has_project() && self.ui.get_source_ready();
-        for (x, label, icon, command) in [
-            (78.0, "Insert", "insert", "source.insert"),
-            (102.0, "Overwrite", "overwrite", "source.overwrite"),
+        for (x, label, hint, icon, command) in [
+            (
+                78.0,
+                en("Insert"),
+                en("Insert marked source at the playhead. Right-click for video or audio only."),
+                "insert",
+                "source.insert",
+            ),
+            (
+                102.0,
+                en("Overwrite"),
+                en("Overwrite marked source at the playhead. Right-click for video or audio only."),
+                "overwrite",
+                "source.overwrite",
+            ),
         ] {
             let button = Action::new(label)
                 .icon_only(icon)
-                .hint(format!(
-                    "{label} marked source at the playhead. Right-click for video or audio only."
-                ))
+                .hint(hint)
                 .quiet()
                 .enabled(source_ready)
                 .show_at(ui, &self.icons, slot(x));
@@ -191,7 +202,7 @@ impl Studio {
                 self.ui.invoke_command_invoked(command.into());
             }
             if source_ready {
-                self.source_edit_menu(&button, label, command);
+                self.source_edit_menu(&button, command);
             }
         }
         for (index, track) in tracks.iter().enumerate() {
@@ -233,9 +244,9 @@ impl Studio {
             )
         };
         let (lock_icon, lock_hint) = if track.locked {
-            ("lock", "Unlock track")
+            ("lock", en("Unlock track"))
         } else {
-            ("unlock", "Lock track")
+            ("unlock", en("Lock track"))
         };
         if Action::new("Toggle Track Lock")
             .icon_only(lock_icon)
@@ -258,9 +269,11 @@ impl Studio {
         );
         self.track_output(ui, row, index, track);
         let sync_hint = if track.sync_locked {
-            "Sync lock on: this track stays in sync when other tracks ripple. Click to turn it off"
+            en(
+                "Sync lock on: this track stays in sync when other tracks ripple. Click to turn it off",
+            )
         } else {
-            "Sync lock off: this track stays put when other tracks ripple. Click to turn it on"
+            en("Sync lock off: this track stays put when other tracks ripple. Click to turn it on")
         };
         let sync_x = if track.audio { 118.0 } else { 92.0 };
         if Action::new("Toggle Sync Lock")
@@ -301,9 +314,9 @@ impl Studio {
                     "M",
                     track.muted,
                     if track.muted {
-                        "Unmute track"
+                        en("Unmute track")
                     } else {
-                        "Mute track"
+                        en("Mute track")
                     },
                     "mute",
                 ),
@@ -312,9 +325,9 @@ impl Studio {
                     "S",
                     track.solo,
                     if track.solo {
-                        "Stop soloing this track"
+                        en("Stop soloing this track")
                     } else {
-                        "Solo this track"
+                        en("Solo this track")
                     },
                     "solo",
                 ),
@@ -344,9 +357,9 @@ impl Studio {
             );
         } else {
             let (icon, hint) = if track.visible {
-                ("eye", "Hide this track in the output")
+                ("eye", en("Hide this track in the output"))
             } else {
-                ("eye-off", "Show this track in the output")
+                ("eye-off", en("Show this track in the output"))
             };
             if Action::new("Toggle Track Output")
                 .icon_only(icon)
@@ -369,15 +382,15 @@ impl Studio {
             Sense::click()
         };
         let hint = if track.locked {
-            "Unlock the track to target it"
+            en("Unlock the track to target it")
         } else if track.targeted {
-            "Stop targeting this track"
+            en("Stop targeting this track")
         } else {
-            "Target this track for Insert, Overwrite and Paste"
+            en("Target this track for Insert, Overwrite and Paste")
         };
         let response = ui
             .interact(rect, ui.id().with(("target", index)), sense)
-            .on_hover_text(hint);
+            .on_hover_text(tr(hint));
         let (fill, border, text) = match (track.targeted, track.audio) {
             (true, true) => (
                 Color32::from_rgb(0x2e, 0x6a, 0x5c),
@@ -417,7 +430,7 @@ impl Studio {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
                 !track.locked,
-                format!("Target {}", track.name),
+                tr_with("Target {}", &track.name),
             )
         });
         if response.clicked() {
@@ -427,6 +440,7 @@ impl Studio {
 
     /// A small square on/off button (mute, solo); true when clicked.
     fn track_toggle(ui: &mut Ui, rect: Rect, label: &str, on: bool, hint: &str) -> bool {
+        let hint = &*tr(hint);
         let response = ui
             .interact(
                 rect,
@@ -455,7 +469,10 @@ impl Studio {
 
     fn track_menu(&self, ui: &mut Ui, index: i32, track: &TrackItem) {
         let item = |ui: &mut Ui, label: &str, enabled: bool, action: &str| {
-            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+            if ui
+                .add_enabled(enabled, egui::Button::new(tr(label)))
+                .clicked()
+            {
                 self.ui.invoke_track_action(index, action.into());
                 ui.close();
             }
@@ -581,7 +598,7 @@ impl Studio {
         }
         response.context_menu(|ui| {
             let mut visible = self.ui.show_work_area();
-            if ui.checkbox(&mut visible, "Show Work Area").changed() {
+            if ui.checkbox(&mut visible, tr("Show Work Area")).changed() {
                 self.ui
                     .invoke_command_invoked("timeline.toggle_work_area".into());
                 ui.close();
@@ -626,7 +643,10 @@ impl Studio {
             Stroke::new(1.0, theme::ACCENT_TEXT),
             StrokeKind::Inside,
         );
-        for (out, ratio, label) in [(false, marked_in, "In"), (true, marked_out, "Out")] {
+        for (out, ratio, hint) in [
+            (false, marked_in, en("Drag sequence In")),
+            (true, marked_out, en("Drag sequence Out")),
+        ] {
             if ratio < 0.0 {
                 continue;
             }
@@ -643,7 +663,7 @@ impl Studio {
             let response = ui
                 .interact(handle, ui.id().with(("work-area", out)), Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-                .on_hover_text(format!("Drag sequence {label}"));
+                .on_hover_text(tr(hint));
             let grip = Rect::from_center_size(pos2(x, handle.center().y), vec2(3.0, 10.0));
             painter.rect_filled(
                 grip,

@@ -6,20 +6,21 @@
 //! and Tab move the focus, so those keys do not also reach Studio.
 
 use super::Studio;
+use crate::i18n::ident;
 use egui::{Key, Modifiers};
 
 /// The key's name as `edit_shortcuts::resolve` expects it.
 fn key_name(key: Key) -> String {
     match key {
-        Key::Space => "Space".to_owned(),
-        Key::ArrowLeft => "Left".to_owned(),
-        Key::ArrowRight => "Right".to_owned(),
-        Key::ArrowUp => "Up".to_owned(),
-        Key::ArrowDown => "Down".to_owned(),
-        Key::Home => "Home".to_owned(),
-        Key::End => "End".to_owned(),
-        Key::Delete => "Delete".to_owned(),
-        Key::Backspace => "Backspace".to_owned(),
+        Key::Space => ident("Space").to_owned(),
+        Key::ArrowLeft => ident("Left").to_owned(),
+        Key::ArrowRight => ident("Right").to_owned(),
+        Key::ArrowUp => ident("Up").to_owned(),
+        Key::ArrowDown => ident("Down").to_owned(),
+        Key::Home => ident("Home").to_owned(),
+        Key::End => ident("End").to_owned(),
+        Key::Delete => ident("Delete").to_owned(),
+        Key::Backspace => ident("Backspace").to_owned(),
         other => other.symbol_or_name().to_lowercase(),
     }
 }

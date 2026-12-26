@@ -6,6 +6,7 @@ use super::panels::ScrubBar;
 use super::scope_view;
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 impl Studio {
@@ -78,8 +79,34 @@ impl Studio {
         well
     }
 
-    fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
+    /// Full, 1/2 or 1/4 playback resolution for the Program monitor.
+    fn playback_resolution_menu(&self, ui: &mut Ui, resolution_rect: Rect) {
         use crate::native_ui::playback_resolution::PlaybackResolution;
+        let current = self.ui.get_playback_resolution();
+        let label = PlaybackResolution::CHOICES
+            .into_iter()
+            .find(|(value, _, _)| *value == current)
+            .map_or(en("Full"), |(_, label, _)| label);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(resolution_rect), |ui| {
+            egui::ComboBox::from_id_salt("program-playback-resolution")
+                .width(resolution_rect.width())
+                .selected_text(tr(label))
+                .show_ui(ui, |ui| {
+                    for (resolution, label, command) in PlaybackResolution::CHOICES {
+                        if ui
+                            .selectable_label(resolution == current, tr(label))
+                            .clicked()
+                        {
+                            self.ui.invoke_command_invoked(command.into());
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr("Playback resolution"));
+        });
+    }
+
+    fn program_playback_controls(&self, ui: &mut Ui, times: Rect, has_clips: bool) {
         let settings = Rect::from_center_size(times.center(), vec2(432.0, 22.0));
         let back_nudge = Rect::from_min_size(settings.min, vec2(28.0, settings.height()));
         let forward_nudge = Rect::from_min_size(
@@ -94,9 +121,9 @@ impl Studio {
                 if ui
                     .add(egui::Button::new(label).frame(false))
                     .on_hover_text(if command == "timeline.move_left" {
-                        "Nudge selected clip one frame earlier"
+                        tr("Nudge selected clip one frame earlier")
                     } else {
-                        "Nudge selected clip one frame later"
+                        tr("Nudge selected clip one frame later")
                     })
                     .clicked()
                 {
@@ -133,11 +160,6 @@ impl Studio {
             self.ui
                 .invoke_command_invoked("playback.gang_source".into());
         }
-        let current = self.ui.get_playback_resolution();
-        let label = PlaybackResolution::CHOICES
-            .into_iter()
-            .find(|(value, _, _)| *value == current)
-            .map_or("Full", |(_, label, _)| label);
         let resolution_rect = Rect::from_min_size(
             pos2(gang_rect.right() + 4.0, settings.top()),
             vec2(52.0, settings.height()),
@@ -156,24 +178,11 @@ impl Studio {
         );
         self.program_button_editor(ui, buttons_rect);
         self.program_compare_button(ui, compare_rect);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(resolution_rect), |ui| {
-            egui::ComboBox::from_id_salt("program-playback-resolution")
-                .width(resolution_rect.width())
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    for (resolution, label, command) in PlaybackResolution::CHOICES {
-                        if ui.selectable_label(resolution == current, label).clicked() {
-                            self.ui.invoke_command_invoked(command.into());
-                        }
-                    }
-                })
-                .response
-                .on_hover_text("Playback resolution");
-        });
+        self.playback_resolution_menu(ui, resolution_rect);
         ui.scope_builder(egui::UiBuilder::new().max_rect(zoom_rect), |ui| {
             if Self::comparison_enabled(ui) {
-                ui.add_enabled(false, egui::Button::new("Fit"))
-                    .on_disabled_hover_text("Comparison fits both pictures");
+                ui.add_enabled(false, egui::Button::new(tr("Fit")))
+                    .on_disabled_hover_text(tr("Comparison fits both pictures"));
             } else {
                 self.program_zoom_menu(ui, zoom_rect.width());
             }
@@ -224,7 +233,7 @@ impl Studio {
             painter.text(
                 well.left_top() + vec2(8.0, 8.0),
                 egui::Align2::LEFT_TOP,
-                format!("Dropped frames: {dropped}"),
+                tr_with("Dropped frames: {}", &dropped.to_string()),
                 theme::font(9.0),
                 if dropped == 0 {
                     theme::text_dim()
@@ -252,15 +261,15 @@ impl Studio {
             );
             let mode = self.ui.get_program_scope_mode();
             let name = match mode {
-                0 => "Histogram",
-                1 => "Waveform",
-                2 => "Vectorscope",
-                _ => "RGB parade",
+                0 => en("Histogram"),
+                1 => en("Waveform"),
+                2 => en("Vectorscope"),
+                _ => en("RGB parade"),
             };
             painter.text(
                 overlay.min + vec2(5.0, 3.0),
                 Align2::LEFT_TOP,
-                format!("{name} · click to change"),
+                tr_with("{} · click to change", &tr(name)),
                 theme::font(8.0),
                 theme::text_dim(),
             );
@@ -292,9 +301,9 @@ impl Studio {
             bounds.left_top() + vec2(8.0, 6.0),
             Align2::LEFT_TOP,
             if self.ui.get_playing() {
-                "Matte shows when paused"
+                tr("Matte shows when paused")
             } else {
-                "Matte: white is opaque"
+                tr("Matte: white is opaque")
             },
             theme::font(11.0),
             theme::ACCENT,

@@ -1,4 +1,5 @@
 use super::{Studio, theme};
+use crate::i18n::tr;
 use crate::native_ui::toolkit::Image;
 use egui::{Align2, Id, Rect, Ui, pos2};
 use prism_core::ProjectId;
@@ -65,7 +66,7 @@ impl Studio {
             ui.painter().text(
                 well.center(),
                 Align2::CENTER_CENTER,
-                "Capture a Program frame to hold it here",
+                tr("Capture a Program frame to hold it here"),
                 theme::font(11.0),
                 theme::text_dim(),
             );
@@ -76,14 +77,14 @@ impl Studio {
                 if ui
                     .add_enabled(
                         self.can_capture_reference(),
-                        egui::Button::new("Capture Program Frame"),
+                        egui::Button::new(tr("Capture Program Frame")),
                     )
                     .clicked()
                 {
                     self.capture_reference(ui);
                 }
                 if ui
-                    .add_enabled(reference.is_some(), egui::Button::new("Clear"))
+                    .add_enabled(reference.is_some(), egui::Button::new(tr("Clear")))
                     .clicked()
                 {
                     ui.data_mut(|data| data.remove::<ReferenceFrame>(Id::new("reference-frame")));

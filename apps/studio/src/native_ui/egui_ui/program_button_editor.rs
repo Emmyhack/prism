@@ -1,6 +1,7 @@
 //! Edit the Program transport without changing any timeline data.
 
 use super::{Studio, widgets::Action};
+use crate::i18n::tr;
 use crate::native_ui::program_toolbar;
 use egui::{Id, Rect, Ui};
 use prism_core::ProjectId;
@@ -54,7 +55,7 @@ impl Studio {
         let mut open = true;
         let mut apply = false;
         let mut cancel = ui.input(|input| input.key_pressed(egui::Key::Escape));
-        egui::Window::new("Program Button Editor")
+        egui::Window::new(tr("Program Button Editor"))
             .id(id.with("window"))
             .open(&mut open)
             .collapsible(false)
@@ -69,16 +70,16 @@ impl Studio {
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("Reset").clicked() {
+                    if ui.button(tr("Reset")).clicked() {
                         order = default_order();
                     }
-                    let save = ui.button("Apply");
+                    let save = ui.button(tr("Apply"));
                     #[cfg(test)]
                     {
                         self.probe.borrow_mut().program_button_apply = Some(save.rect);
                     }
                     apply = save.clicked();
-                    cancel |= ui.button("Cancel").clicked();
+                    cancel |= ui.button(tr("Cancel")).clicked();
                 });
             });
         if apply {

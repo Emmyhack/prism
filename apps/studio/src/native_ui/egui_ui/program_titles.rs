@@ -1,4 +1,5 @@
 use super::{Studio, theme};
+use crate::i18n::tr;
 use egui::{Key, Rect, Ui, UiBuilder, pos2};
 
 impl Studio {
@@ -19,7 +20,7 @@ impl Studio {
         {
             let rect = Rect::from_min_max(well.min + egui::vec2(8.0, 8.0), well.max);
             ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-                let edit = ui.button("Edit Title");
+                let edit = ui.button(tr("Edit Title"));
                 self.probe.borrow_mut().program_title_edit = Some(edit.rect);
                 if edit.clicked() {
                     *self.runtime.program_title_draft.borrow_mut() = Some(draft);
@@ -50,7 +51,7 @@ impl Studio {
                     let edit = ui.add(
                         egui::TextEdit::multiline(&mut draft.text)
                             .id(egui::Id::new("program-title-text"))
-                            .hint_text("Title text")
+                            .hint_text(tr("Title text"))
                             .desired_rows(2)
                             .desired_width((ui.available_width() - 12.0).clamp(80.0, 440.0)),
                     );
@@ -59,10 +60,10 @@ impl Studio {
                         .horizontal(|ui| {
                             let apply = ui.add_enabled(
                                 !draft.text.trim().is_empty(),
-                                egui::Button::new("Apply"),
+                                egui::Button::new(tr("Apply")),
                             );
                             self.probe.borrow_mut().program_title_apply = Some(apply.rect);
-                            (apply.clicked(), ui.button("Cancel").clicked())
+                            (apply.clicked(), ui.button(tr("Cancel")).clicked())
                         })
                         .inner;
                     if cancel || apply.1 {

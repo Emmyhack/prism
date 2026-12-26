@@ -4,6 +4,7 @@
 //! angle switches to it, or during playback cuts to it, like keys 1 to 9.
 
 use super::{Studio, theme};
+use crate::i18n::{tr, tr_with};
 use crate::native_ui::multicam_grid::AngleTile;
 use crate::native_ui::multicam_ui::ANGLE_COMMANDS;
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -54,9 +55,9 @@ impl Studio {
                 .interact(rect, ui.id().with(("angle", index)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .on_hover_text(if playing {
-                    format!("Cut to angle {} at the playhead", index + 1)
+                    tr_with("Cut to angle {} at the playhead", &(index + 1).to_string())
                 } else {
-                    format!("Switch to angle {}", index + 1)
+                    tr_with("Switch to angle {}", &(index + 1).to_string())
                 });
             let painter = ui.painter();
             painter.rect_filled(rect, 2.0, Color32::BLACK);
@@ -69,9 +70,9 @@ impl Studio {
                         rect.center(),
                         Align2::CENTER_CENTER,
                         if matches!(tile, AngleTile::NotRecording) {
-                            "Not recording"
+                            tr("Not recording")
                         } else {
-                            "No frame"
+                            tr("No frame")
                         },
                         theme::font(11.0),
                         theme::text_dim(),

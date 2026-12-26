@@ -4,6 +4,7 @@
 //! the perspective of the plane under the mask, are tracked too.
 
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::mask_tracking::{Direction, TrackMode};
 use egui::{Align2, Rect, Ui, UiBuilder, pos2, vec2};
 use std::time::Duration;
@@ -45,13 +46,13 @@ impl Studio {
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(done) = progress {
-                    if ui.button("Stop").clicked() {
+                    if ui.button(tr("Stop")).clicked() {
                         self.runtime.stop_mask_tracking();
                     }
                     ui.painter().text(
                         ui.cursor().right_center() - vec2(6.0, 0.0),
                         Align2::RIGHT_CENTER,
-                        format!("Tracking {:.0}%", done * 100.0),
+                        tr_with("Tracking {}%", &format!("{:.0}", done * 100.0)),
                         theme::font(10.0),
                         theme::TEXT,
                     );
@@ -61,18 +62,22 @@ impl Studio {
                     for (direction, label, hint) in [
                         (
                             Direction::Forward,
-                            "Track Forward",
-                            "Move the mask with what is under its centre, from the playhead \
+                            en("Track Forward"),
+                            en(
+                                "Move the mask with what is under its centre, from the playhead \
                              to the end of the clip",
+                            ),
                         ),
                         (
                             Direction::Backward,
-                            "Track Backward",
-                            "Move the mask with what is under its centre, from the playhead \
+                            en("Track Backward"),
+                            en(
+                                "Move the mask with what is under its centre, from the playhead \
                              back to the start of the clip",
+                            ),
                         ),
                     ] {
-                        let track = ui.button(label).on_hover_text(hint);
+                        let track = ui.button(tr(label)).on_hover_text(tr(hint));
                         {
                             let mut probe = self.probe.borrow_mut();
                             match direction {
@@ -106,8 +111,8 @@ impl Studio {
         let mode_id = egui::Id::new(MODE_ID);
         // A Mask has no angle, so only its size follows.
         let label = match kind {
-            prism_project::VideoEffectKind::PathMask { .. } => "Scale & Rotation",
-            _ => "Scale",
+            prism_project::VideoEffectKind::PathMask { .. } => en("Scale & Rotation"),
+            _ => en("Scale"),
         };
         let row = Rect::from_min_size(
             pos2(picture.right() - 308.0, picture.top() + 36.0),
@@ -119,20 +124,22 @@ impl Studio {
                 for (choice, label, hint) in [
                     (
                         TrackMode::Perspective,
-                        "Perspective",
-                        "Follow the flat surface under the mask (a sign, a screen, a \
+                        en("Perspective"),
+                        en(
+                            "Follow the flat surface under the mask (a sign, a screen, a \
                          wall) as it moves, turns and tilts away, from many points \
                          inside the mask",
+                        ),
                     ),
                     (
                         TrackMode::ScaleRotation,
                         label,
-                        "Also follow how the subject grows, shrinks and turns, by \
-                         tracking two points either side of the mask's centre",
+                        en("Also follow how the subject grows, shrinks and turns, by \
+                         tracking two points either side of the mask's centre"),
                     ),
                 ] {
                     let mut on = mode == choice;
-                    let toggle = ui.checkbox(&mut on, label).on_hover_text(hint);
+                    let toggle = ui.checkbox(&mut on, tr(label)).on_hover_text(tr(hint));
                     {
                         let mut probe = self.probe.borrow_mut();
                         match choice {

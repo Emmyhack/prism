@@ -5,7 +5,7 @@ use super::webdav::{
     DavEntry, create_share_link, dav_parent, download_webdav, ensure_trailing_slash, webdav_list,
 };
 use super::{Studio, theme};
-use crate::i18n::{key, tr, tr_args, tr_with};
+use crate::i18n::{ident, tr, tr_args, tr_with};
 use egui::{Rect, Sense, Ui, vec2};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
@@ -226,7 +226,7 @@ impl Studio {
         };
         drop(project);
         for (key, value) in [
-            ("stock:provider", key("Wikimedia Commons")),
+            ("stock:provider", ident("Wikimedia Commons")),
             ("stock:creator", item.creator.as_str()),
             ("stock:license", item.license.as_str()),
             ("stock:license_url", item.license_url.as_str()),
@@ -604,9 +604,9 @@ fn commons_item(page: &serde_json::Value) -> Option<CommonsItem> {
             .map_or_else(|| tr("Untitled media").into_owned(), str::to_owned),
         download_url: text(&info["url"]),
         page_url: text(&info["descriptionurl"]),
-        creator: read(key("Artist")),
-        license: read(key("LicenseShortName")),
-        license_url: text(&metadata[key("LicenseUrl")]["value"]),
+        creator: read(ident("Artist")),
+        license: read(ident("LicenseShortName")),
+        license_url: text(&metadata[ident("LicenseUrl")]["value"]),
         thumbnail: crate::native_ui::toolkit::Image::default(),
     };
     if item.download_url.is_empty() || item.page_url.is_empty() {
@@ -680,7 +680,7 @@ fn commons_attribution_csv(runtime: &super::NativeExportRuntime) -> String {
             continue;
         };
         let fields = &log.custom_fields;
-        if fields.get("stock:provider").map(String::as_str) != Some(key("Wikimedia Commons")) {
+        if fields.get("stock:provider").map(String::as_str) != Some(ident("Wikimedia Commons")) {
             continue;
         }
         let values = [

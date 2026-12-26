@@ -176,7 +176,10 @@ impl Studio {
     pub(super) fn media_menu(&self, response: &egui::Response, card: &MediaCard) {
         response.context_menu(|ui| {
             let item = |ui: &mut Ui, label: &str, enabled: bool, command: &str| {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                if ui
+                    .add_enabled(enabled, egui::Button::new(crate::i18n::tr(label)))
+                    .clicked()
+                {
                     self.media_command(card.index, &card.name, command);
                     ui.close();
                 }

@@ -6,6 +6,7 @@ use super::overlays::submitted;
 use super::project_panel::list_row_sensing;
 use super::widgets::field;
 use super::{Studio, theme};
+use crate::i18n::{tr, tr_args, tr_with};
 use crate::native_ui::multicam_ui::{MULTICAM_DRAG, MulticamSync, angle_candidates, media_name};
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 use prism_core::MediaAssetId;
@@ -48,7 +49,7 @@ impl Studio {
             );
         };
         // Name.
-        text(ui, inner.top() + 40.0, "Name");
+        text(ui, inner.top() + 40.0, &tr("Name"));
         let slot = Rect::from_min_size(
             pos2(inner.left() + 70.0, inner.top() + 26.0),
             vec2(inner.width() - 70.0, 28.0),
@@ -66,7 +67,10 @@ impl Studio {
         text(
             ui,
             inner.top() + 72.0,
-            &format!("Angles: tick 2 to {MAX_ANGLES} camera files in order"),
+            &tr_with(
+                "Angles: tick 2 to {} camera files in order",
+                &MAX_ANGLES.to_string(),
+            ),
         );
         let list = Rect::from_min_size(
             pos2(inner.left(), inner.top() + 86.0),
@@ -102,7 +106,7 @@ impl Studio {
         ui.painter().text(
             pos2(inner.left(), inner.top() + 278.0),
             Align2::LEFT_CENTER,
-            "Line up by",
+            tr("Line up by"),
             theme::font(12.0),
             theme::TEXT,
         );
@@ -148,7 +152,7 @@ impl Studio {
                     let mut ticked = position.is_some();
                     let label = position.map_or_else(
                         || name.clone(),
-                        |index| format!("Angle {} · {name}", index + 1),
+                        |index| tr_args("Angle {} · {}", &[&(index + 1).to_string(), name]),
                     );
                     let full = angles.len() >= MAX_ANGLES;
                     if ui
@@ -225,8 +229,13 @@ impl Studio {
                         theme::TEXT_STRONG,
                     );
                     let detail = sound.map_or_else(
-                        || format!("{angles} angles"),
-                        |sound| format!("{angles} angles · sound on {}", sound + 1),
+                        || tr_with("{} angles", &angles.to_string()),
+                        |sound| {
+                            tr_args(
+                                "{} angles · sound on {}",
+                                &[&angles.to_string(), &(sound + 1).to_string()],
+                            )
+                        },
                     );
                     painter.text(
                         pos2(rect.right() - 8.0, rect.center().y),
@@ -245,7 +254,7 @@ impl Studio {
                             .invoke_command_invoked(format!("multicam.insert.{index}").into());
                     }
                     let response = response.on_hover_text(
-                        "Multicam source: drag it to the timeline, or double-click to place it at the playhead",
+                        tr("Multicam source: drag it to the timeline, or double-click to place it at the playhead"),
                     );
                     response.context_menu(|ui| self.multicam_menu(ui, index, *angles, *sound));
                 }
@@ -262,12 +271,12 @@ impl Studio {
             self.ui.invoke_command_invoked(command.into());
             ui.close();
         };
-        if ui.button("Insert at Playhead").clicked() {
+        if ui.button(tr("Insert at Playhead")).clicked() {
             run(ui, format!("multicam.insert.{index}"));
         }
         ui.separator();
         if ui
-            .radio(sound.is_none(), "Sound Follows the Picture")
+            .radio(sound.is_none(), tr("Sound Follows the Picture"))
             .clicked()
         {
             run(ui, format!("multicam.sound.{index}.0"));
@@ -276,7 +285,7 @@ impl Studio {
             if ui
                 .radio(
                     sound == Some(angle),
-                    format!("Keep Sound on Angle {}", angle + 1),
+                    tr_with("Keep Sound on Angle {}", &(angle + 1).to_string()),
                 )
                 .clicked()
             {
@@ -284,7 +293,7 @@ impl Studio {
             }
         }
         ui.separator();
-        if ui.button("Remove Multicam Source").clicked() {
+        if ui.button(tr("Remove Multicam Source")).clicked() {
             run(ui, format!("multicam.remove.{index}"));
         }
     }

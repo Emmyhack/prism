@@ -8,6 +8,7 @@
 use super::panels::{ScrubBar, Tab, panel_group};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, ident, tr, tr_with};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 
@@ -100,7 +101,7 @@ fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
     {
         inspector_tab
     } else {
-        "Source"
+        ident("Source")
     }
 }
 
@@ -174,73 +175,73 @@ impl Studio {
     fn source_tabs(&self, upper: &str) -> Vec<Tab<'static>> {
         let media = self.ui.get_selected_media();
         let source_label = if media.is_empty() {
-            "Source: (no clips)".to_owned()
+            tr("Source: (no clips)").into_owned()
         } else {
-            format!("Source: {media}")
+            tr_with("Source: {}", &media)
         };
         let mut tabs = vec![
             Tab {
-                id: "Source",
+                id: ident("Source"),
                 label: source_label,
                 hint: "",
             },
             Tab {
-                id: "Properties",
-                label: "Effect Controls".into(),
-                hint: "Properties of the selected clip, title or source",
+                id: ident("Properties"),
+                label: tr("Effect Controls").into_owned(),
+                hint: en("Properties of the selected clip, title or source"),
             },
             Tab {
-                id: "Mixer",
-                label: "Audio Track Mixer".into(),
-                hint: "Track gain, pan, mute, solo and levels",
+                id: ident("Mixer"),
+                label: tr("Audio Track Mixer").into_owned(),
+                hint: en("Track gain, pan, mute, solo and levels"),
             },
             Tab {
-                id: "Colour",
-                label: "Colour".into(),
-                hint: "Basic correction, curves and colour wheels for the selected clip",
+                id: ident("Colour"),
+                label: tr("Colour").into_owned(),
+                hint: en("Basic correction, curves and colour wheels for the selected clip"),
             },
             Tab {
-                id: "Scopes",
-                label: "Scopes".into(),
-                hint: "Program brightness and colour",
+                id: ident("Scopes"),
+                label: tr("Scopes").into_owned(),
+                hint: en("Program brightness and colour"),
             },
             Tab {
-                id: "Sound",
-                label: "Sound".into(),
-                hint: "Audio type, rumble, clarity and levels for the selected audio clip",
+                id: ident("Sound"),
+                label: tr("Sound").into_owned(),
+                hint: en("Audio type, rumble, clarity and levels for the selected audio clip"),
             },
             Tab {
-                id: "Timecode",
-                label: "Timecode".into(),
-                hint: "Program and Source timecodes in large type",
+                id: ident("Timecode"),
+                label: tr("Timecode").into_owned(),
+                hint: en("Program and Source timecodes in large type"),
             },
         ];
         if upper == "Clip Mixer" {
             tabs.push(Tab {
-                id: "Clip Mixer",
-                label: "Audio Clip Mixer".into(),
-                hint: "Clip gain at the playhead",
+                id: ident("Clip Mixer"),
+                label: tr("Audio Clip Mixer").into_owned(),
+                hint: en("Clip gain at the playhead"),
             });
         }
         if upper == "Selection Properties" {
             tabs.push(Tab {
-                id: "Selection Properties",
-                label: "Properties".into(),
-                hint: "Transform, audio, and text controls for the current selection",
+                id: ident("Selection Properties"),
+                label: tr("Properties").into_owned(),
+                hint: en("Transform, audio, and text controls for the current selection"),
             });
         }
         if upper == "Reference" {
             tabs.push(Tab {
-                id: "Reference",
-                label: "Reference Monitor".into(),
-                hint: "Hold a Program frame for comparison",
+                id: ident("Reference"),
+                label: tr("Reference Monitor").into_owned(),
+                hint: en("Hold a Program frame for comparison"),
             });
         }
         if upper == "Shortcuts" {
             tabs.push(Tab {
-                id: "Shortcuts",
-                label: "Keyboard Shortcuts".into(),
-                hint: "Keyboard preset and shortcut list",
+                id: ident("Shortcuts"),
+                label: tr("Keyboard Shortcuts").into_owned(),
+                hint: en("Keyboard preset and shortcut list"),
             });
         }
         tabs
@@ -316,15 +317,15 @@ impl Studio {
         }
         source.context_menu(|ui| {
             for (label, command) in [
-                ("Mark In", "source.mark_in"),
-                ("Mark Out", "source.mark_out"),
-                ("Clear In and Out", "source.clear_marks"),
-                ("Reverse Match Frame", "source.reverse_match_frame"),
-                ("Play/Stop Source", "source.play_pause"),
-                ("Export Source Frame", "source.export_frame"),
+                (en("Mark In"), "source.mark_in"),
+                (en("Mark Out"), "source.mark_out"),
+                (en("Clear In and Out"), "source.clear_marks"),
+                (en("Reverse Match Frame"), "source.reverse_match_frame"),
+                (en("Play/Stop Source"), "source.play_pause"),
+                (en("Export Source Frame"), "source.export_frame"),
             ] {
                 if ui
-                    .add_enabled(self.ui.get_source_ready(), egui::Button::new(label))
+                    .add_enabled(self.ui.get_source_ready(), egui::Button::new(tr(label)))
                     .clicked()
                 {
                     self.ui.invoke_command_invoked(command.into());
@@ -337,7 +338,7 @@ impl Studio {
             painter.text(
                 well.left_top() + egui::vec2(8.0, 8.0),
                 Align2::LEFT_TOP,
-                format!("Dropped frames: {dropped}"),
+                tr_with("Dropped frames: {}", &dropped.to_string()),
                 theme::font(9.0),
                 if dropped == 0 {
                     theme::text_dim()
@@ -389,21 +390,21 @@ impl Studio {
         for (offset, label, icon, command, enabled) in [
             (
                 -64.0,
-                "Go to Source In",
+                en("Go to Source In"),
                 "previous-edit",
                 "source.go_in",
                 ready,
             ),
             (
                 -34.0,
-                "Go to Source Out",
+                en("Go to Source Out"),
                 "next-edit",
                 "source.go_out",
                 ready,
             ),
             (
                 -4.0,
-                "Export Source Frame",
+                en("Export Source Frame"),
                 "camera",
                 "source.export_frame",
                 self.ui.get_has_source_frame(),
@@ -426,65 +427,71 @@ impl Studio {
     fn source_transport(&self, ui: &mut Ui, rect: Rect, ready: bool) {
         let playing = self.ui.get_source_playing();
         let buttons: [(f32, &str, &'static str, &str, &str); 9] = [
-            (28.0, "Mark In", "mark-in", "Mark In · I", "source.mark_in"),
             (
                 28.0,
-                "Mark Out",
+                en("Mark In"),
+                "mark-in",
+                en("Mark In · I"),
+                "source.mark_in",
+            ),
+            (
+                28.0,
+                en("Mark Out"),
                 "mark-out",
-                "Mark Out · O",
+                en("Mark Out · O"),
                 "source.mark_out",
             ),
             (
                 28.0,
-                "Clear In and Out",
+                en("Clear In and Out"),
                 "fit",
-                "Clear In and Out: use the full clip",
+                en("Clear In and Out: use the full clip"),
                 "source.clear_marks",
             ),
             (
                 28.0,
-                "Step Source Back",
+                en("Step Source Back"),
                 "previous-frame",
-                "Step Source Back · Left Arrow",
+                en("Step Source Back · Left Arrow"),
                 "source.step_backward",
             ),
             (
                 32.0,
                 if playing {
-                    "Stop Source"
+                    en("Stop Source")
                 } else {
-                    "Play Source"
+                    en("Play Source")
                 },
                 if playing { "stop" } else { "play" },
-                "Play/Stop the source with sound · Space while the Source monitor has focus",
+                en("Play/Stop the source with sound · Space while the Source monitor has focus"),
                 "source.play_pause",
             ),
             (
                 28.0,
-                "Step Source Forward",
+                en("Step Source Forward"),
                 "next-frame",
-                "Step Source Forward · Right Arrow",
+                en("Step Source Forward · Right Arrow"),
                 "source.step_forward",
             ),
             (
                 28.0,
-                "Insert",
+                en("Insert"),
                 "insert",
-                "Insert at the playhead · Comma. Right-click for video or audio only.",
+                en("Insert at the playhead · Comma. Right-click for video or audio only."),
                 "source.insert",
             ),
             (
                 28.0,
-                "Overwrite",
+                en("Overwrite"),
                 "overwrite",
-                "Overwrite at the playhead · Period. Right-click for video or audio only.",
+                en("Overwrite at the playhead · Period. Right-click for video or audio only."),
                 "source.overwrite",
             ),
             (
                 28.0,
-                "Append",
+                en("Append"),
                 "append",
-                "Append the marked range to the end of the sequence",
+                en("Append the marked range to the end of the sequence"),
                 "source.append",
             ),
         ];
@@ -512,15 +519,33 @@ impl Studio {
                 self.ui.invoke_command_invoked(command.into());
             }
             if ready && matches!(command, "source.insert" | "source.overwrite") {
-                self.source_edit_menu(&button, label, command);
+                self.source_edit_menu(&button, command);
             }
         }
     }
 
-    pub(super) fn source_edit_menu(&self, button: &egui::Response, label: &str, command: &str) {
+    pub(super) fn source_edit_menu(&self, button: &egui::Response, command: &str) {
         button.context_menu(|ui| {
-            for (stream, suffix) in [("Video Only", "video"), ("Audio Only", "audio")] {
-                if ui.button(format!("{label} {stream}")).clicked() {
+            let overwrite = command.ends_with("overwrite");
+            for (suffix, text) in [
+                (
+                    "video",
+                    if overwrite {
+                        en("Overwrite Video Only")
+                    } else {
+                        en("Insert Video Only")
+                    },
+                ),
+                (
+                    "audio",
+                    if overwrite {
+                        en("Overwrite Audio Only")
+                    } else {
+                        en("Insert Audio Only")
+                    },
+                ),
+            ] {
+                if ui.button(tr(text)).clicked() {
                     self.ui
                         .invoke_command_invoked(format!("{command}_{suffix}").into());
                     ui.close();
@@ -531,26 +556,26 @@ impl Studio {
 
     fn program_group(&self, ui: &mut Ui, rect: Rect) {
         let hint = if self.ui.get_clip_count() == 0 {
-            "No sequence"
+            en("No sequence")
         } else if self.ui.get_playing() {
             if self.ui.get_playback_buffering() {
-                "Buffering audio"
+                en("Buffering audio")
             } else {
-                "Playing"
+                en("Playing")
             }
         } else {
-            "Paused"
+            en("Paused")
         };
         let tabs = [Tab {
-            id: "Program",
-            label: format!("Program: {}", self.ui.get_sequence_name()),
+            id: ident("Program"),
+            label: tr_with("Program: {}", &self.ui.get_sequence_name()),
             hint,
         }];
         let (clicked, body) = panel_group(
             ui,
             rect,
             &tabs,
-            "Program",
+            ident("Program"),
             self.ui.get_focused_panel().as_str() == "program",
         );
         if clicked.is_some() {
