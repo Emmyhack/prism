@@ -496,3 +496,66 @@ pub(super) fn take_context_help(ctx: &egui::Context) -> String {
             .unwrap_or_default()
     })
 }
+
+/// Where `nudge` notes the control that last took arrow keys.
+const ADJUSTING: &str = "adjusting-control";
+
+/// Whether the focused control changes a value with the arrows and Home
+/// (see `nudge`), so Studio leaves Home to it.
+pub(super) fn focus_adjusts(ctx: &egui::Context) -> bool {
+    let adjusting = ctx.data(|data| data.get_temp::<egui::Id>(egui::Id::new(ADJUSTING)));
+    ctx.memory(egui::Memory::focused)
+        .is_some_and(|id| Some(id) == adjusting)
+}
+
+/// Arrow keys pressed on a hand-drawn control that has the keyboard focus:
+/// right and up count as positive steps, Shift makes each press ten steps,
+/// and Home asks for the control's neutral value, as a double-click does.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Nudge {
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) reset: bool,
+}
+
+/// This frame's arrow-key steps for `response`, when it has the keyboard
+/// focus. While it does, the arrows change its value instead of moving the
+/// focus to the next control; Tab and Escape still leave it.
+pub(super) fn nudge(ui: &Ui, response: &Response) -> Option<Nudge> {
+    if !response.has_focus() {
+        return None;
+    }
+    ui.data_mut(|data| data.insert_temp(egui::Id::new(ADJUSTING), response.id));
+    ui.memory_mut(|memory| {
+        memory.set_focus_lock_filter(
+            response.id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    let nudge = ui.input(|input| {
+        let step = if input.modifiers.shift { 10.0 } else { 1.0 };
+        let pressed = |key| f32::from(u8::from(input.key_pressed(key)));
+        Nudge {
+            x: step * (pressed(egui::Key::ArrowRight) - pressed(egui::Key::ArrowLeft)),
+            y: step * (pressed(egui::Key::ArrowUp) - pressed(egui::Key::ArrowDown)),
+            reset: input.key_pressed(egui::Key::Home),
+        }
+    });
+    (nudge != Nudge::default()).then_some(nudge)
+}
+
+/// The index `steps` away from `index`, kept within `0..=last`: arrow keys
+/// choosing a point on a curve.
+pub(super) fn step_index(index: usize, steps: f32, last: usize) -> usize {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = steps.abs().round() as usize;
+    if steps < 0.0 {
+        index.saturating_sub(count)
+    } else {
+        index.saturating_add(count).min(last)
+    }
+}

@@ -154,6 +154,44 @@ impl Studio {
         }
     }
 
+    /// The curve point the arrow keys work on: Left and Right choose it, Up
+    /// and Down move it a hundredth, and Home puts it back on the line,
+    /// each press one edit. Returns the chosen point (0 to 4).
+    fn curve_keys(
+        &self,
+        ui: &Ui,
+        response: &Response,
+        (stored, values): (&[f32], &mut [f32]),
+        first: usize,
+    ) -> usize {
+        let chosen_id = memory_id("curve-chosen");
+        let mut chosen = ui
+            .data(|data| data.get_temp::<usize>(chosen_id))
+            .unwrap_or(2);
+        if let Some(nudge) = super::widgets::nudge(ui, response) {
+            chosen = super::widgets::step_index(chosen, nudge.x, 4);
+            ui.data_mut(|data| data.insert_temp(chosen_id, chosen));
+            if nudge.reset || nudge.y != 0.0 {
+                values[first + chosen] = if nudge.reset {
+                    prism_project::IDENTITY_CURVE[chosen]
+                } else {
+                    ((values[first + chosen] + nudge.y * 0.01).clamp(0.0, 1.0) * 1000.0).round()
+                        / 1000.0
+                };
+                self.commit_now(ui, "curves", stored, values);
+            }
+        }
+        chosen
+    }
+
+    /// Commits section `key`'s values at once: each key press is one edit.
+    pub(super) fn commit_now(&self, ui: &Ui, key: &str, stored: &[f32], now: &[f32]) {
+        set_pending(ui, key, None);
+        if let Some(command) = changes(key, stored, now) {
+            self.ui.invoke_command_invoked(command.into());
+        }
+    }
+
     /// Commits section `key`'s dragged values when the gesture ends.
     pub(super) fn finish(&self, ui: &Ui, response: &Response, key: &str, stored: &[f32]) {
         if !(response.drag_stopped() || response.clicked()) {
@@ -422,6 +460,16 @@ impl Studio {
                 values[index] = value;
                 set_pending(ui, key, Some(values.clone()));
             }
+            if let Some(nudge) = super::widgets::nudge(ui, &response) {
+                value = if nudge.reset {
+                    defaults.get(index).copied().unwrap_or(0.0)
+                } else {
+                    let step = (high - low) / 100.0;
+                    ((value + (nudge.x + nudge.y) * step).clamp(low, high) * 100.0).round() / 100.0
+                };
+                values[index] = value;
+                self.commit_now(ui, key, stored, &values);
+            }
             let painter = ui.painter();
             painter.text(
                 rect.left_center(),
@@ -509,6 +557,8 @@ impl Studio {
                 set_pending(ui, "curves", Some(values.clone()));
             }
         }
+        let chosen = self.curve_keys(ui, &response, (&stored, &mut values), first);
+        let focused = response.has_focus();
         let painter = ui.painter();
         painter.rect_filled(graph, 2.0, theme::WELL);
         for step in 1..4 {
@@ -537,6 +587,9 @@ impl Studio {
             let centre = to_screen(index as f32 / 4.0, output);
             painter.circle_filled(centre, 5.0, colour);
             painter.circle_stroke(centre, 5.0, Stroke::new(1.0, theme::WELL));
+            if focused && usize::try_from(index) == Ok(chosen) {
+                painter.circle_stroke(centre, 8.0, Stroke::new(2.0, theme::ACCENT_TEXT));
+            }
         }
         let response = response.on_hover_text(tr(
             "Drag a point up or down; double-click a point to put it back on the line.",
@@ -583,6 +636,16 @@ impl Studio {
                 values[index * 2 + 1] = (amount * 1000.0).round() / 1000.0;
                 set_pending(ui, "wheels", Some(values.clone()));
             }
+            if let Some(nudge) = super::widgets::nudge(ui, &response) {
+                let (hue, amount) = if nudge.reset {
+                    (0.0, 0.0)
+                } else {
+                    nudged_wheel(values[index * 2], values[index * 2 + 1], nudge.x, nudge.y)
+                };
+                values[index * 2] = hue;
+                values[index * 2 + 1] = amount;
+                self.commit_now(ui, "wheels", &stored, &values);
+            }
             paint_wheel(ui, centre, radius, values[index * 2], values[index * 2 + 1]);
             ui.painter().text(
                 pos2(centre.x, rect.bottom() + 8.0),
@@ -619,6 +682,25 @@ impl Studio {
             self.finish(ui, &response, "wheels", &stored);
         }
     }
+}
+
+/// A wheel's hue and amount after the arrow keys move its puck `x` and `y`
+/// hundredths of the radius (up and right positive), as a drag would.
+pub(super) fn nudged_wheel(hue: f32, amount: f32, x: f32, y: f32) -> (f32, f32) {
+    let angle = hue.to_radians();
+    let (along, up) = (
+        amount.mul_add(angle.cos(), x * 0.01),
+        amount.mul_add(angle.sin(), y * 0.01),
+    );
+    let amount = along.hypot(up).min(1.0);
+    if amount < 1e-4 {
+        return (0.0, 0.0);
+    }
+    let hue = up.atan2(along).to_degrees().rem_euclid(360.0);
+    (
+        (hue * 10.0).round() / 10.0,
+        (amount * 1000.0).round() / 1000.0,
+    )
 }
 
 /// A hue disc, grey at the centre, with a puck at `hue` and `amount`.

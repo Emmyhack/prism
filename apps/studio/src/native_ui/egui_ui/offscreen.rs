@@ -155,6 +155,25 @@ impl Offscreen {
             })
     }
 
+    /// The request a screen reader sends to move the keyboard focus to the
+    /// control named `name` in the last frame.
+    pub(in crate::native_ui) fn focus_request(&self, name: &str) -> Option<egui::Event> {
+        let (target_node, _) = self
+            .accessibility
+            .as_ref()?
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(name))?;
+        Some(egui::Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Focus,
+                target_node: *target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            },
+        ))
+    }
+
     /// Draws at `width` × `height` points from the next frame.
     pub(in crate::native_ui) fn set_size(&mut self, width: u32, height: u32) {
         self.size = [width, height];

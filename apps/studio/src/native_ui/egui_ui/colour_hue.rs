@@ -73,7 +73,34 @@ impl Studio {
                 set_pending(ui, "huesat", Some(values.clone()));
             }
         }
+        // From the keyboard, Left and Right choose a colour's point and Up
+        // and Down move it a hundredth of the range; Home puts it back.
+        let chosen_id = memory_id("huesat-chosen");
+        let mut chosen = ui
+            .data(|data| data.get_temp::<usize>(chosen_id))
+            .unwrap_or(0);
+        if let Some(nudge) = super::widgets::nudge(ui, &response) {
+            chosen = super::widgets::step_index(chosen, nudge.x, 5);
+            ui.data_mut(|data| data.insert_temp(chosen_id, chosen));
+            if nudge.reset || nudge.y != 0.0 {
+                values[first + chosen] = if nudge.reset {
+                    0.0
+                } else {
+                    let moved = values[first + chosen] + nudge.y * unit / 100.0;
+                    (moved.clamp(-unit, unit) * 100.0).round() / 100.0
+                };
+                self.commit_now(ui, "huesat", &stored, &values);
+            }
+        }
         paint(ui, plot, graph, &values[first..first + 6], unit);
+        if response.has_focus() {
+            #[allow(clippy::cast_precision_loss)]
+            let x = plot.left() + (chosen as f32 + 0.5) / 6.0 * plot.width();
+            let y = plot.center().y
+                - (values[first + chosen] / unit).clamp(-1.0, 1.0) * plot.height() / 2.0;
+            ui.painter()
+                .circle_stroke(pos2(x, y), 8.0, Stroke::new(2.0, theme::ACCENT_TEXT));
+        }
         let response = response.on_hover_text(tr(
             "Drag a colour's point up or down; double-click it to put it back. \
              Hue shifts up to 180°; saturation and luminance change by up to 100%.",

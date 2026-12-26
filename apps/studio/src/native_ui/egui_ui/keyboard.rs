@@ -3,7 +3,9 @@
 //! through `edit-shortcut`, and Ctrl/Cmd Z, S, N, O, I and K work everywhere.
 //! Keys typed into a text field stay with the field. While Tab has put the
 //! keyboard focus on a control, Space and Return press it and the arrows
-//! and Tab move the focus, so those keys do not also reach Studio.
+//! and Tab move the focus, so those keys do not also reach Studio. A focused
+//! fader, colour control or handle takes the arrows and Home to change its
+//! value (`widgets::nudge`).
 
 use super::Studio;
 use crate::i18n::ident;
@@ -68,6 +70,7 @@ impl Studio {
     pub(super) fn keyboard(&self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
         let focused = ctx.memory(|memory| memory.focused().is_some());
+        let adjusting = super::widgets::focus_adjusts(ctx);
         let presses: Vec<(Key, Modifiers)> = ctx.input(|input| {
             input
                 .events
@@ -86,6 +89,10 @@ impl Studio {
         });
         for (key, modifiers) in presses {
             if focused && !typing && navigates(key, modifiers) {
+                continue;
+            }
+            // Home puts a focused fader, wheel or curve point back to neutral.
+            if adjusting && !typing && key == Key::Home && modifiers.is_none() {
                 continue;
             }
             self.key_pressed(key, modifiers, typing);
