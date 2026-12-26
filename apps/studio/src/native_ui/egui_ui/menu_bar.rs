@@ -222,6 +222,11 @@ impl Studio {
                 C("timeline.clip_track_down"),
             ),
             item("Speed/Duration…", clip, C("clip.speed_dialog")),
+            if self.runtime.scene_cuts_running() {
+                item("Cancel Scene Detection", true, C("clip.scene_cuts"))
+            } else {
+                item("Detect Scene Cuts…", video, C("clip.scene_cuts"))
+            },
             item("Add Clip Marker", clip, C("clip.add_marker")),
             item("Reverse", clip, C("clip.reverse")),
             item("Open Nested Sequence", clip, C("clip.open_nest")),

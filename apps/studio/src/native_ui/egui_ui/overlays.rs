@@ -1,5 +1,6 @@
 //! Windows drawn over the screen: Commands (the action
-//! palette), Clip Speed / Duration, Paste Attributes, Rename or Delete
+//! palette), Clip Speed / Duration, Detect Scene Cuts
+//! (`scene_dialog.rs`), Paste Attributes, Rename or Delete
 //! Sequence and New Multicam Source (`multicam.rs`). Each dims the screen
 //! behind it; clicking the dimmed area closes it.
 
@@ -58,6 +59,7 @@ impl Studio {
         }
         let open = self.ui.get_palette_open()
             || self.ui.get_speed_dialog_open()
+            || self.ui.get_scene_dialog_open()
             || self.ui.get_paste_attributes_open()
             || self.ui.get_workspace_save_open()
             || !self.ui.get_sequence_dialog().is_empty()
@@ -75,6 +77,8 @@ impl Studio {
                     self.palette(ui);
                 } else if self.ui.get_speed_dialog_open() {
                     self.speed_dialog(ui);
+                } else if self.ui.get_scene_dialog_open() {
+                    self.scene_dialog(ui);
                 } else if self.ui.get_workspace_save_open() {
                     self.workspace_save_dialog(ui);
                 } else if !self.ui.get_sequence_dialog().is_empty() {

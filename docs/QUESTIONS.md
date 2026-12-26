@@ -4175,6 +4175,58 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Scene-cut detection (#568)
+
+**Question.** A long recording (a screen capture, event footage, phone
+clips joined into one file) often holds many shots. Cutting them apart
+by hand means scrubbing for every change of shot. Should Prism find the
+cuts, and what should it do with them?
+
+**Answer (approved 2026-12-26).**
+- **The command.** Clip › Detect Scene Cuts… (also on a video clip's
+  right-click menu) opens a dialog:
+  - **Sensitivity:** Low, Medium or High.
+  - **Action:** split the clip at each cut, or add a sequence marker at
+    each cut. Markers are named by the scene they start ("Scene 2",
+    "Scene 3"…).
+- **The search.** FFmpeg's `scdet` (LGPL, so ADR-012 is unaffected)
+  scores each frame against the one before, on a copy scaled to 320 px
+  wide. The thresholds are 15 (Low), 10 (Medium, `scdet`'s default) and
+  6 (High).
+  - Only the clip's own source range is read, so a trimmed clip is quick.
+  - Measured: a hard cut scores 18 to 44 and a moving picture with no cut
+    scores under 1.5. Brightening the same picture by 20 levels scores
+    8.3, and by a further 30 levels 11.6: Medium finds the second, and
+    only High finds the first.
+  - It runs at about 25 times real time, so an hour takes 2 to 3 minutes.
+- **In Studio.** The search runs in the background, with progress on the
+  feedback line. Running the command again (its menu item reads Cancel
+  Scene Detection meanwhile) cancels it, as does closing the project.
+  - Each cut is placed on the sequence frame that first shows the new
+    shot, following the clip's speed. Cuts at the clip's own ends are
+    left out.
+  - All the splits (each also splitting linked audio) or all the markers
+    are one undoable edit.
+  - If the clip was moved, trimmed or re-timed during the search, nothing
+    changes, and the feedback line asks for a new search.
+  - Sound clips, frame holds, time-remapped clips and nested sequences
+    are refused with a message.
+- **Elsewhere.** `prism_export::detect_scene_cuts` returns the cuts in
+  source time, for the CLI and scripts later.
+- **Tests.**
+  - `crates/prism-export/tests/scene_cuts.rs` makes a source with a gentle
+    change at 2 s, a clearer one at 3 s and a hard cut at 4 s. It checks
+    that Low finds only 4 s, Medium finds 3 s and 4 s, and High finds all
+    three. It also checks a clip's own range and that a cancelled search
+    stops.
+  - `scene_cuts_ui_tests.rs` makes a source with cuts at 1.5 s and 3 s and
+    linked sound. It checks that splitting cuts picture and sound in one
+    undoable step, that markers are named by scene, that running the
+    command again cancels a search, and that a sound clip is refused.
+- **Not yet.** Fades and dissolves within the source (`scdet` scores
+  frame against frame, so a slow fade does not count as a cut), a
+  scripting operation, and a person trying it on real long recordings.
+
 ## Smooth slow motion (#565)
 
 **Question.** A clip at a speed other than 100% shows the nearest source

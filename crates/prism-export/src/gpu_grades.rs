@@ -214,7 +214,7 @@ pub fn adjustment_mask(ffmpeg: &Path, key: &MaskKey) -> Result<Picture, ExportEr
 
 /// A fresh pair of temporary paths for one `FFmpeg` run's output and
 /// diagnostics.
-fn scratch_files(kind: &str) -> (PathBuf, PathBuf) {
+pub(super) fn scratch_files(kind: &str) -> (PathBuf, PathBuf) {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let stem = std::env::temp_dir().join(format!(
         "prism-{kind}-{}-{}",
