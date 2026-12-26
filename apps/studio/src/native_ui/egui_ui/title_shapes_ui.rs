@@ -8,6 +8,7 @@
 use super::property_list::{Open, note, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr};
 use egui::{DragValue, Ui};
 use prism_project::{
     MAX_TITLE_SHAPES, RgbaColor, TitleShape, TitleShapeKind, TitleStroke, TitleStyle,
@@ -65,11 +66,11 @@ fn from_bytes([red, green, blue, alpha]: [u8; 4]) -> RgbaColor {
 /// The name a shape has in the list: its number and outline.
 pub(super) fn shape_label(index: usize, shape: &TitleShape) -> String {
     let kind = match shape.kind {
-        TitleShapeKind::Rectangle => "Rectangle",
-        TitleShapeKind::Ellipse => "Ellipse",
-        TitleShapeKind::Line => "Line",
+        TitleShapeKind::Rectangle => en("Rectangle"),
+        TitleShapeKind::Ellipse => en("Ellipse"),
+        TitleShapeKind::Line => en("Line"),
     };
-    format!("{} {kind}", index + 1)
+    format!("{} {}", index + 1, tr(kind))
 }
 
 /// A percentage `DragValue` editing a fraction.
@@ -144,16 +145,28 @@ impl Studio {
     fn shape_list(&self, ui: &mut Ui, style: &mut TitleStyle, chosen: &mut usize) {
         let room = style.shapes.len() < MAX_TITLE_SHAPES;
         row(ui, "Add", |ui| {
-            for (label, kind) in [
-                ("Rectangle", TitleShapeKind::Rectangle),
-                ("Ellipse", TitleShapeKind::Ellipse),
-                ("Line", TitleShapeKind::Line),
+            for (label, hint, kind) in [
+                (
+                    en("Rectangle"),
+                    en("Add a rectangle under the text"),
+                    TitleShapeKind::Rectangle,
+                ),
+                (
+                    en("Ellipse"),
+                    en("Add an ellipse under the text"),
+                    TitleShapeKind::Ellipse,
+                ),
+                (
+                    en("Line"),
+                    en("Add a line under the text"),
+                    TitleShapeKind::Line,
+                ),
             ] {
                 let add = Action::new(label)
                     .quiet()
                     .height(24.0)
                     .enabled(room)
-                    .hint(format!("Add {} under the text", label.to_lowercase()))
+                    .hint(hint)
                     .show(ui, &self.icons);
                 #[cfg(test)]
                 if kind == TitleShapeKind::Ellipse {
@@ -184,14 +197,14 @@ impl Studio {
                     *chosen = index;
                 }
                 for (label, hint, enabled, kind) in [
-                    ("Back", "Send backward", index > 0, 0),
+                    (en("Back"), en("Send backward"), index > 0, 0),
                     (
-                        "Forward",
-                        "Bring forward",
+                        en("Forward"),
+                        en("Bring forward"),
                         index + 1 < style.shapes.len(),
                         1,
                     ),
-                    ("Remove", "Remove this shape", true, 2),
+                    (en("Remove"), en("Remove this shape"), true, 2),
                 ] {
                     if Action::new(label)
                         .quiet()

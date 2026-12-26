@@ -6,6 +6,7 @@
 use super::property_list::{Open, note, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use egui::{DragValue, Ui};
 use prism_project::{RgbaColor, TitleShadow, TitleStyle};
 
@@ -44,9 +45,9 @@ impl Studio {
         let mut style = self.ui.title_style_draft();
         row(ui, "Style", |ui| {
             for (label, on) in [
-                ("Italic", &mut style.italic),
-                ("All Caps", &mut style.all_caps),
-                ("Underline", &mut style.underline),
+                (en("Italic"), &mut style.italic),
+                (en("All Caps"), &mut style.all_caps),
+                (en("Underline"), &mut style.underline),
             ] {
                 if Action::new(label)
                     .quiet()
@@ -67,7 +68,7 @@ impl Studio {
                         .range(-200.0..=1000.0)
                         .speed(2.0),
                 )
-                .on_hover_text("Letter spacing, in thousandths of the font size")
+                .on_hover_text(tr("Letter spacing, in thousandths of the font size"))
                 .changed()
             {
                 style.tracking = tracking / 1000.0;
@@ -81,7 +82,7 @@ impl Studio {
                     .fixed_decimals(2)
                     .suffix("×"),
             )
-            .on_hover_text("Line spacing, as a multiple of the font's");
+            .on_hover_text(tr("Line spacing, as a multiple of the font's"));
         });
         row(ui, "Offset", |ui| {
             for (axis, value) in ["X", "Y"].into_iter().zip(&mut style.offset) {
@@ -122,7 +123,7 @@ impl Studio {
                 let mut colour = self.ui.title_shadow_color();
                 if ui
                     .add(egui::TextEdit::singleline(&mut colour).desired_width(90.0))
-                    .on_hover_text("Shadow colour, #RRGGBBAA")
+                    .on_hover_text(tr("Shadow colour, #RRGGBBAA"))
                     .changed()
                 {
                     self.ui.set_title_shadow_color(colour);
@@ -145,7 +146,7 @@ impl Studio {
                     .speed(1.0)
                     .suffix("°"),
             )
-            .on_hover_text("Direction, clockwise from right");
+            .on_hover_text(tr("Direction, clockwise from right"));
         });
         row(ui, "Softness", |ui| {
             ui.add(
@@ -181,9 +182,9 @@ impl Studio {
                     egui::RichText::new(text).font(theme::font(11.0)),
                 )
                 .on_hover_text(if layer.live {
-                    "Shows at the playhead"
+                    tr("Shows at the playhead")
                 } else {
-                    "Not at the playhead"
+                    tr("Not at the playhead")
                 })
                 .clicked();
             if clicked {
@@ -226,7 +227,7 @@ impl Studio {
             let mut find = self.ui.get_text_query().to_string();
             let field = ui.add(
                 egui::TextEdit::singleline(&mut find)
-                    .hint_text("Words to find")
+                    .hint_text(tr("Words to find"))
                     .desired_width(ui.available_width()),
             );
             #[cfg(test)]
@@ -242,7 +243,7 @@ impl Studio {
             if ui
                 .add(
                     egui::TextEdit::singleline(&mut with)
-                        .hint_text("Replace with")
+                        .hint_text(tr("Replace with"))
                         .desired_width(ui.available_width()),
                 )
                 .changed()
@@ -252,14 +253,16 @@ impl Studio {
         });
         ui.horizontal(|ui| {
             let mut match_case = self.ui.text_match_case();
-            if ui.checkbox(&mut match_case, "Match case").changed() {
+            if ui.checkbox(&mut match_case, tr("Match case")).changed() {
                 self.ui.set_text_match_case(match_case);
             }
             let replace = Action::new("Replace All")
                 .primary()
                 .enabled(!self.ui.get_text_query().is_empty())
                 .show(ui, &self.icons)
-                .on_hover_text("Replace in every title and caption, as one undoable step");
+                .on_hover_text(tr(
+                    "Replace in every title and caption, as one undoable step",
+                ));
             #[cfg(test)]
             {
                 self.probe.borrow_mut().replace_all = Some(replace.rect);
@@ -318,7 +321,7 @@ impl Studio {
         if words.len() > SPELLING_ROWS {
             note(
                 ui,
-                &format!("And {} more.", words.len() - SPELLING_ROWS),
+                &tr_with("And {} more.", &(words.len() - SPELLING_ROWS).to_string()),
                 10.0,
                 theme::text_faint(),
             );

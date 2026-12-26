@@ -1194,6 +1194,8 @@ mod clipboard;
 mod colour_ui;
 mod effect_presets;
 mod effects_ui;
+#[cfg(test)]
+pub(crate) use effects_ui::core_labels;
 mod egui_ui;
 mod frame_export;
 mod frame_hold;

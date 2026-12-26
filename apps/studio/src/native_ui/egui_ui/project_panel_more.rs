@@ -977,7 +977,11 @@ impl Studio {
                     let (rect, response) =
                         list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
                     response.dnd_set_drag_payload(EffectDrag::Effect(item.index));
-                    super::widgets::describe_row(&response, selected == item.index, &item.name);
+                    super::widgets::describe_row(
+                        &response,
+                        selected == item.index,
+                        &tr(&item.name),
+                    );
                     let painter = ui.painter();
                     painter.text(
                         rect.min + vec2(10.0, 4.0),
@@ -990,7 +994,7 @@ impl Studio {
                         painter,
                         rect.left() + 30.0,
                         rect.top() + 12.0,
-                        &item.name,
+                        &tr(&item.name),
                         theme::font(12.0),
                         theme::TEXT,
                         rect.width() - 40.0,
@@ -999,7 +1003,7 @@ impl Studio {
                         painter,
                         rect.left() + 30.0,
                         rect.top() + 28.0,
-                        &item.detail,
+                        &tr(&item.detail),
                         theme::font(10.0),
                         theme::text_faint(),
                         rect.width() - 40.0,

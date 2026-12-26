@@ -1718,6 +1718,50 @@ fn the_project_and_browser_panels_read_in_french() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn effect_controls_read_in_french() -> TestResult {
+    use crate::i18n::{Language, set_language};
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_inspector_open(true);
+    studio.ui.set_inspector_tab("Properties".into());
+    studio.ui.set_inspector_section("Clip".into());
+    studio.ui.set_selected_clip_index(0);
+    studio.ui.set_inspector_name("interview.mp4".into());
+    studio.ui.set_inspector_track("V1".into());
+    studio
+        .ui
+        .set_clip_effects(toolkit::list(vec![crate::native_ui::EffectItem {
+            name: "Gaussian Blur".into(),
+            enabled: true,
+            params: toolkit::list(vec![crate::native_ui::EffectParam {
+                label: "Radius".into(),
+                value: "10".into(),
+            }]),
+            ..Default::default()
+        }]));
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    set_language(Language::French);
+    let image = settle(&mut screen, &studio, 3);
+    let names = screen.accessible_names();
+    set_language(Language::English);
+    snapshot(&image?, "EFFECT_CONTROLS_FRENCH");
+    for french in ["Flou gaussien", "Titre"] {
+        assert!(
+            names.iter().any(|name| name == french),
+            "{french} in {names:?}"
+        );
+    }
+    for english in ["Gaussian Blur", "Title"] {
+        assert!(
+            !names.iter().any(|name| name == english),
+            "{english} in {names:?}"
+        );
+    }
+    Ok(())
+}
+
 /// One frame with `events`, run as the window runs it: keys, then drawing.
 fn frame_with_keys(
     screen: &mut Offscreen,

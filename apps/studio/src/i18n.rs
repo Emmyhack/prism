@@ -125,6 +125,13 @@ pub(crate) fn tr(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// Whether the French catalogue has `text`, for tests that check labels
+/// made outside the interface code.
+#[cfg(test)]
+pub(crate) fn french_has(text: &str) -> bool {
+    french().contains_key(text)
+}
+
 /// `template` translated, with its one `{}` replaced by `value`, for
 /// labels such as "Open {}" that carry a name or number.
 pub(crate) fn tr_with(template: &str, value: &str) -> String {
@@ -387,7 +394,8 @@ mod tests {
     #[test]
     fn every_label_shown_has_a_french_translation_and_none_is_stale()
     -> Result<(), Box<dyn std::error::Error>> {
-        let labels = shown_labels()?;
+        let mut labels = shown_labels()?;
+        labels.extend(crate::native_ui::core_labels());
         assert!(
             labels.len() > 300,
             "the scan finds the labels: {}",

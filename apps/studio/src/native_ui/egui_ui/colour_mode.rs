@@ -7,6 +7,7 @@ use super::panels::{Tab, panel_group};
 use super::scope_view;
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, ident, tr, tr_args, tr_with};
 use crate::native_ui::toolkit::Model;
 use crate::native_ui::{TimelineClipItem, selection};
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -20,10 +21,10 @@ const CARD: egui::Vec2 = vec2(120.0, 104.0);
 
 /// Scope HUD bits in the `colour_huds` property, in drawing order.
 pub(super) const HUDS: [(i32, &str, i32); 4] = [
-    (1, "Waveform", 1),
-    (2, "Parade", 3),
-    (4, "Vectorscope", 2),
-    (8, "Histogram", 0),
+    (1, en("Waveform"), 1),
+    (2, en("Parade"), 3),
+    (4, en("Vectorscope"), 2),
+    (8, en("Histogram"), 0),
 ];
 
 /// Where Colour mode puts its panels.
@@ -94,9 +95,9 @@ impl Studio {
         self.clip_grid_group(ui, layout.grid);
         self.colour_monitor_group(ui, layout.monitor);
         let tabs = [Tab {
-            id: "Colour",
-            label: "Colour".into(),
-            hint: "Grade the selected clip",
+            id: ident("Colour"),
+            label: tr("Colour").into_owned(),
+            hint: en("Grade the selected clip"),
         }];
         let (_, body) = panel_group(ui, layout.controls, &tabs, "Colour", false);
         self.colour_panel(ui, body);
@@ -150,16 +151,16 @@ impl Studio {
     fn clip_grid_group(&self, ui: &mut Ui, rect: Rect) {
         let clips = self.grid_clips();
         let tabs = [Tab {
-            id: "Clip Grid",
-            label: format!("Clip Grid ({})", clips.len()),
-            hint: "The sequence's video clips in order",
+            id: ident("Clip Grid"),
+            label: tr_with("Clip Grid ({})", &clips.len().to_string()),
+            hint: en("The sequence's video clips in order"),
         }];
         let (_, body) = panel_group(ui, rect, &tabs, "Clip Grid", false);
         if clips.is_empty() {
             ui.painter().text(
                 body.center(),
                 Align2::CENTER_CENTER,
-                "No video clips in the sequence",
+                tr("No video clips in the sequence"),
                 theme::font(11.0),
                 theme::text_faint(),
             );
@@ -219,7 +220,7 @@ impl Studio {
             painter.text(
                 picture.center(),
                 Align2::CENTER_CENTER,
-                "No preview",
+                tr("No preview"),
                 theme::font(9.0),
                 theme::text_faint(),
             );
@@ -235,13 +236,13 @@ impl Studio {
         let graded = !clip.grade.is_empty();
         let detail = if graded {
             let count = clip.grade.len();
-            format!(
-                "{} · {count} colour effect{}",
-                clip.track,
-                if count == 1 { "" } else { "s" }
-            )
+            if count == 1 {
+                tr_with("{} · 1 colour effect", &clip.track)
+            } else {
+                tr_args("{} · {} colour effects", &[&clip.track, &count.to_string()])
+            }
         } else {
-            format!("{} · no grade", clip.track)
+            tr_with("{} · no grade", &clip.track)
         };
         painter.text(
             pos2(rect.left() + 5.0, picture.bottom() + 19.0),
@@ -263,23 +264,25 @@ impl Studio {
             );
         }
         let hint = if graded {
-            format!(
+            let grade: Vec<_> = clip.grade.iter().map(|name| tr(name)).collect();
+            tr_args(
                 "{} on {}: {}",
-                clip.item.name,
-                clip.track,
-                clip.grade.join(", ")
+                &[&clip.item.name, &clip.track, &grade.join(", ")],
             )
         } else {
-            format!("{} on {}: no colour effects", clip.item.name, clip.track)
+            tr_args(
+                "{} on {}: no colour effects",
+                &[&clip.item.name, &clip.track],
+            )
         };
         response.on_hover_text(hint).clicked()
     }
 
     fn colour_monitor_group(&self, ui: &mut Ui, rect: Rect) {
         let tabs = [Tab {
-            id: "Colour Monitor",
-            label: format!("Colour Monitor: {}", self.ui.get_sequence_name()),
-            hint: "Program, with comparison views and scope HUDs",
+            id: ident("Colour Monitor"),
+            label: tr_with("Colour Monitor: {}", &self.ui.get_sequence_name()),
+            hint: en("Program, with comparison views and scope HUDs"),
         }];
         let (clicked, body) = panel_group(
             ui,
@@ -316,12 +319,17 @@ impl Studio {
         let mode = Self::comparison_mode(ui);
         let can = self.reference_frame(ui).is_some() || self.can_capture_reference();
         for (value, label, hint, width) in [
-            (0, "Single", "Show only the Program picture", 56.0),
-            (1, "Side by Side", "The held reference beside Program", 90.0),
+            (0, en("Single"), en("Show only the Program picture"), 56.0),
+            (
+                1,
+                en("Side by Side"),
+                en("The held reference beside Program"),
+                90.0,
+            ),
             (
                 2,
-                "Split",
-                "Wipe between the held reference and Program; drag the divider",
+                en("Split"),
+                en("Wipe between the held reference and Program; drag the divider"),
                 46.0,
             ),
         ] {
@@ -331,8 +339,8 @@ impl Studio {
         }
         if button(
             ui,
-            "Hold Frame",
-            "Hold the current Program frame as the reference",
+            &tr("Hold Frame"),
+            &tr("Hold the current Program frame as the reference"),
             84.0,
             false,
             self.can_capture_reference(),
@@ -346,7 +354,7 @@ impl Studio {
             if button(
                 ui,
                 label,
-                &format!("Show the {label} over the picture"),
+                &tr_with("Show the {} over the picture", &tr(label)),
                 82.0,
                 on,
                 true,

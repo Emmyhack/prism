@@ -4,6 +4,7 @@
 use super::Studio;
 use super::property_list::{Open, buttons, note, row, section, value_field};
 use super::theme;
+use crate::i18n::en;
 use crate::native_ui::toolkit::Model as _;
 use egui::Ui;
 
@@ -37,14 +38,14 @@ impl Studio {
             24.0,
             &[
                 (
-                    "Add Point at Playhead",
-                    "Split the stretch under the playhead without changing playback",
+                    en("Add Point at Playhead"),
+                    en("Split the stretch under the playhead without changing playback"),
                     enabled,
                     false,
                 ),
                 (
-                    "Remove Time Remap",
-                    "Play the clip at its constant speed again",
+                    en("Remove Time Remap"),
+                    en("Play the clip at its constant speed again"),
                     enabled && remapped,
                     false,
                 ),
@@ -98,15 +99,15 @@ impl Studio {
                 }
             }
             let mut items = vec![(
-                "Freeze",
-                "Hold this stretch on its first frame",
+                en("Freeze"),
+                en("Hold this stretch on its first frame"),
                 enabled && speed != "Freeze",
                 speed == "Freeze",
             )];
             if index + 1 < count {
                 items.push((
-                    "Remove",
-                    "Remove the point that ends this stretch",
+                    en("Remove"),
+                    en("Remove the point that ends this stretch"),
                     enabled,
                     false,
                 ));

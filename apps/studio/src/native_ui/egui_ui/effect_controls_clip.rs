@@ -3,29 +3,30 @@
 use super::property_list::{Open, ROW, bind, buttons, note, nudge, row, section};
 use super::widgets::Action;
 use super::{Studio, theme};
+use crate::i18n::{en, tr};
 use crate::native_ui::toolkit::Model as _;
 use egui::{Sense, Ui, vec2};
 
 /// Keyframe properties of a video clip, two rows of three.
 const VIDEO_KEYFRAMES: [[(&str, &str); 3]; 2] = [
     [
-        ("positionX", "Position X"),
-        ("positionY", "Position Y"),
-        ("rotation", "Rotation"),
+        ("positionX", en("Position X")),
+        ("positionY", en("Position Y")),
+        ("rotation", en("Rotation")),
     ],
     [
-        ("scaleX", "Scale X"),
-        ("scaleY", "Scale Y"),
-        ("opacity", "Opacity"),
+        ("scaleX", en("Scale X")),
+        ("scaleY", en("Scale Y")),
+        ("opacity", en("Opacity")),
     ],
 ];
 const EASINGS: [(&str, &str); 6] = [
-    ("linear", "Linear"),
-    ("hold", "Hold"),
-    ("easeIn", "Ease In"),
-    ("easeOut", "Ease Out"),
-    ("easeInOut", "Ease In/Out"),
-    ("bezier", "Custom"),
+    ("linear", en("Linear")),
+    ("hold", en("Hold")),
+    ("easeIn", en("Ease In")),
+    ("easeOut", en("Ease Out")),
+    ("easeInOut", en("Ease In/Out")),
+    ("bezier", en("Custom")),
 ];
 
 /// An indented block, as the old `padding-left: 38px` layouts.
@@ -51,7 +52,7 @@ fn labelled<R>(ui: &mut Ui, label: &str, contents: impl FnOnce(&mut Ui) -> R) ->
             ui.painter().text(
                 rect.left_center(),
                 egui::Align2::LEFT_CENTER,
-                label,
+                tr(label),
                 theme::font(12.0),
                 theme::TEXT,
             );
@@ -173,7 +174,7 @@ impl Studio {
                 });
             };
             if self.ui.get_selected_is_audio() {
-                choose(ui, &[("audioGain", "Volume")]);
+                choose(ui, &[("audioGain", en("Volume"))]);
             } else {
                 for line in VIDEO_KEYFRAMES {
                     choose(ui, &line);
@@ -186,7 +187,7 @@ impl Studio {
                 ui.painter().text(
                     rect.left_center(),
                     egui::Align2::LEFT_CENTER,
-                    "Time / Value",
+                    tr("Time / Value"),
                     theme::font(12.0),
                     theme::TEXT,
                 );
@@ -233,8 +234,8 @@ impl Studio {
                 &self.icons,
                 28.0,
                 &[
-                    ("Add Keyframe", "", enabled, false),
-                    ("Delete Keyframe", "", enabled, false),
+                    (en("Add Keyframe"), "", enabled, false),
+                    (en("Delete Keyframe"), "", enabled, false),
                 ],
             ) {
                 Some(0) => self.run("timeline.set_keyframe"),
@@ -257,7 +258,7 @@ impl Studio {
                     .map(move |(setting, param)| {
                         (
                             format!("effect.{effect}.{setting}"),
-                            format!("{} · {}", item.name, param.label),
+                            format!("{} · {}", tr(&item.name), tr(&param.label)),
                         )
                     })
                     .collect::<Vec<_>>()
@@ -266,10 +267,10 @@ impl Studio {
         if choices.is_empty() {
             return;
         }
-        let shown = choices
-            .iter()
-            .find(|(id, _)| id == current)
-            .map_or("Effect setting…", |(_, label)| label.as_str());
+        let shown = choices.iter().find(|(id, _)| id == current).map_or_else(
+            || tr("Effect setting…").into_owned(),
+            |(_, label)| label.clone(),
+        );
         egui::ComboBox::from_id_salt("effect-keyframe-setting")
             .selected_text(shown)
             .width(ui.available_width().min(260.0))
@@ -291,10 +292,10 @@ impl Studio {
                 self.ui.get_selected_has_transition(),
                 self.ui.get_selected_is_audio(),
             ) {
-                (true, false) => "Remove Dissolve",
-                (false, false) => "Cross Dissolve",
-                (true, true) => "Remove Crossfade",
-                (false, true) => "Crossfade",
+                (true, false) => en("Remove Dissolve"),
+                (false, false) => en("Cross Dissolve"),
+                (true, true) => en("Remove Crossfade"),
+                (false, true) => en("Crossfade"),
             };
             match buttons(
                 ui,
@@ -302,14 +303,14 @@ impl Studio {
                 28.0,
                 &[
                     (
-                        "Match Frame",
-                        "Show the selected clip's source frame in the Source monitor · F",
+                        en("Match Frame"),
+                        en("Show the selected clip's source frame in the Source monitor · F"),
                         true,
                         false,
                     ),
                     (
                         dissolve,
-                        "Apply or remove a cross dissolve or crossfade at the clip's end",
+                        en("Apply or remove a cross dissolve or crossfade at the clip's end"),
                         enabled && self.ui.get_selected_has_next(),
                         false,
                     ),
@@ -325,15 +326,20 @@ impl Studio {
                 28.0,
                 &[
                     (
-                        "Duplicate",
-                        "Duplicate to the end of the track",
+                        en("Duplicate"),
+                        en("Duplicate to the end of the track"),
                         enabled,
                         false,
                     ),
-                    ("Clear", "Delete the clip and leave its gap", enabled, false),
                     (
-                        "Ripple Delete",
-                        "Delete the clip and close the gap",
+                        en("Clear"),
+                        en("Delete the clip and leave its gap"),
+                        enabled,
+                        false,
+                    ),
+                    (
+                        en("Ripple Delete"),
+                        en("Delete the clip and close the gap"),
                         enabled,
                         false,
                     ),
@@ -350,8 +356,8 @@ impl Studio {
                     &self.icons,
                     28.0,
                     &[
-                        ("Move Track Up", "", true, false),
-                        ("Move Track Down", "", true, false),
+                        (en("Move Track Up"), "", true, false),
+                        (en("Move Track Down"), "", true, false),
                     ],
                 ) {
                     Some(0) => self.run("timeline.track_up"),
@@ -391,20 +397,20 @@ impl Studio {
                 28.0,
                 &[
                     (
-                        "Split A/V",
-                        "Split the matching picture and sound together",
+                        en("Split A/V"),
+                        en("Split the matching picture and sound together"),
                         can,
                         false,
                     ),
                     (
-                        "Delete A/V",
-                        "Remove both aligned clips, leaving their gaps",
+                        en("Delete A/V"),
+                        en("Remove both aligned clips, leaving their gaps"),
                         can,
                         false,
                     ),
                     (
-                        "Ripple Delete A/V",
-                        "Remove matching picture and sound and close time on both tracks",
+                        en("Ripple Delete A/V"),
+                        en("Remove matching picture and sound and close time on both tracks"),
                         can,
                         false,
                     ),
@@ -455,20 +461,24 @@ impl Studio {
             return;
         }
         let detail = if self.ui.get_selected_companion_index() >= 0 {
-            "Slip edits aligned A/V · Roll and Slide edit this track"
+            en("Slip edits aligned A/V · Roll and Slide edit this track")
         } else {
-            "Precision edits affect the selected track"
+            en("Precision edits affect the selected track")
         };
         note(ui, detail, 10.0, theme::text_faint());
         for (label, back, forward) in [
-            ("Slip", "timeline.slip_left", "timeline.slip_right"),
-            ("Roll In", "timeline.roll_in_left", "timeline.roll_in_right"),
+            (en("Slip"), "timeline.slip_left", "timeline.slip_right"),
             (
-                "Roll Out",
+                en("Roll In"),
+                "timeline.roll_in_left",
+                "timeline.roll_in_right",
+            ),
+            (
+                en("Roll Out"),
                 "timeline.roll_out_left",
                 "timeline.roll_out_right",
             ),
-            ("Slide", "timeline.slide_left", "timeline.slide_right"),
+            (en("Slide"), "timeline.slide_left", "timeline.slide_right"),
         ] {
             row(ui, label, |ui| self.nudges(ui, enabled, back, forward));
         }

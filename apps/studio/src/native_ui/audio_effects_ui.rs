@@ -15,7 +15,7 @@ use prism_project::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, Project, TrackK
 /// Catalog indexes at and above this are audio effects.
 pub(super) const AUDIO_CATALOG_OFFSET: usize = 100;
 
-fn detail(kind: &AudioEffectKind) -> &'static str {
+pub(super) fn detail(kind: &AudioEffectKind) -> &'static str {
     match kind {
         AudioEffectKind::HighPass { .. } => "Audio · removes rumble and hum below a cutoff",
         AudioEffectKind::Equalizer { .. } => "Audio · low, mid and high tone",

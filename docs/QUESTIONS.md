@@ -3983,6 +3983,14 @@ Panel text moves to the catalogue file by file. Settled while doing it:
   interface language, so a message written in English anywhere in Studio
   is translated where it is read. Messages that carry a value are
   translated where they are written.
+- **Names made in the project crate.** Effect names, descriptions and
+  setting labels, blend modes and caption style presets come from
+  `prism-project`, outside the scanned files. Studio translates them where
+  they are drawn, and a test lists every one of them and fails when the
+  catalogue lacks it. Settings built from parts (`Reds hue`, `Master 25%`)
+  have whole entries, so French can order the words its own way.
+- **Effect Controls search** matches a setting's English and French
+  names, as the effects browser does.
 
 ## Accessibility (#510, part 2)
 
