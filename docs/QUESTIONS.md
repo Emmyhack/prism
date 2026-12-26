@@ -4144,6 +4144,40 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Wider colour grades (#560)
+
+**Question.** Since #556, an adjustment layer renders on the GPU when its
+enabled effects are colour-only as defined for clip layers (Curves, Tone,
+Color Wheels, Basic Color temperature and tint). That list was written for
+clip layers, whose effects run on the decoded source, often 4:2:0 YUV. An
+adjustment layer's effects run on the composited stack as RGBA. Which more
+effects can a colour table carry there?
+
+**Answer (approved 2026-12-26).**
+- **Checked.** `crates/prism-export/tests/grades.rs` runs each effect with
+  `FFmpeg` on opaque RGBA pictures, as the stack always is (a test pattern,
+  gradients and colour bars), and
+  looks each pixel up in the effect's colour table instead. Every one below
+  matches exactly (0/255), with alpha unchanged:
+  - Basic Color exposure, contrast and saturation.
+  - Black & White, Colour Match, HSL Secondary and Hue/Saturation.
+  - LUT, at full and partial intensity.
+  - Invert, Posterize, Tint, Gamma and Vibrance.
+
+  On RGBA input, `FFmpeg` converts to full-resolution YUV for filters such
+  as `lutyuv` and `hue`, so no chroma is subsampled.
+- **Accepted.** `prism_export::adjustment_grade` accepts those effects, as
+  well as the four from #556. Masks, and so whatever a mask limits, still
+  decline, as do spatial effects: blur, sharpen, vignettes, mosaic,
+  distortions, keys and the like.
+- **Playback** skips a LUT whose file is offline, as preview does
+  elsewhere.
+- **Checked end to end.** An adjustment layer with a LUT at 70%, exposure
+  with contrast and saturation, Hue/Saturation and a gamma, at 75% opacity:
+  - Export: the worst frame is within 0.13/255 mean of the standard export
+    in H.264, and 0.14 in ProRes HQ.
+  - GPU playback: within 2.31 of the export, without Hue/Saturation.
+
 ## Colour adjustment layers on the GPU (#556)
 
 **Question.** Render on GPU and GPU playback both used the standard
@@ -4178,7 +4212,9 @@ grades. Can those be drawn on the GPU?
   the read waiting for the whole export.
 - **Still declined.** An adjustment with any other enabled effect (blur,
   sharpen, vignette, anti-flicker, masks, LUTs, Black & White, or exposure,
-  contrast or saturation) uses the standard export. The result says
+  contrast or saturation) uses the standard export. (Since #560, LUTs,
+  Black & White, exposure, contrast, saturation and several more are
+  accepted; see "Wider colour grades (#560)".) The result says
   "Rendered with FFmpeg: the GPU does not draw adjustment layers beyond
   colour grades yet".
 - **Checked.** The parity sequence with V2 as a colour adjustment layer
