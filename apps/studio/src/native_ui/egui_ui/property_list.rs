@@ -31,6 +31,7 @@ pub(super) fn section(
     reset: Option<bool>,
 ) -> (bool, bool) {
     let id = ui.id().with(("section", title));
+    let title = &*crate::i18n::tr(title);
     let is_open = match open {
         Open::Local(default) => ui
             .ctx()
@@ -87,7 +88,7 @@ pub(super) fn section(
         );
         reset_clicked = Action::new("Reset")
             .icon_only("retry")
-            .hint(format!("Reset {title}"))
+            .hint(crate::i18n::tr_with("Reset {}", title))
             .quiet()
             .enabled(enabled)
             .show_at(ui, icons, button)
@@ -118,7 +119,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, contents: impl FnOnce(&mut Ui) ->
                 ui.painter(),
                 rect.left(),
                 rect.center().y,
-                label,
+                &crate::i18n::tr(label),
                 theme::font(12.0),
                 theme::TEXT,
                 LABEL,
@@ -192,7 +193,7 @@ fn text_field(
             .frame(egui::Frame::NONE)
             .font(theme::font(12.0))
             .text_color(colour)
-            .hint_text(egui::RichText::new(placeholder).color(theme::text_faint()))
+            .hint_text(egui::RichText::new(crate::i18n::tr(placeholder)).color(theme::text_faint()))
             .vertical_align(egui::Align::Center)
             .desired_width(rect.width() - 14.0);
         ui.add(edit)
@@ -270,7 +271,7 @@ pub(super) fn group_label(ui: &mut Ui, text: &str) {
     ui.painter().text(
         rect.left_center(),
         Align2::LEFT_CENTER,
-        text,
+        crate::i18n::tr(text),
         theme::bold(12.0),
         theme::TEXT_STRONG,
     );
@@ -280,7 +281,7 @@ pub(super) fn group_label(ui: &mut Ui, text: &str) {
 pub(super) fn note(ui: &mut Ui, text: &str, size: f32, colour: Color32) {
     ui.add(
         egui::Label::new(
-            egui::RichText::new(text)
+            egui::RichText::new(crate::i18n::tr(text))
                 .font(theme::font(size))
                 .color(colour),
         )

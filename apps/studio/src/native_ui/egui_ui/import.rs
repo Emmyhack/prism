@@ -3,6 +3,7 @@
 
 use super::widgets::{Action, empty_state, field};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
@@ -11,18 +12,18 @@ const GAP: f32 = 3.0;
 /// The label of the media sort order and of the media filter.
 fn sort_label(sort: i32) -> &'static str {
     match sort {
-        0 => "Project order",
-        1 => "Name A–Z",
-        _ => "Name Z–A",
+        0 => en("Project order"),
+        1 => en("Name A–Z"),
+        _ => en("Name Z–A"),
     }
 }
 
 fn filter_label(filter: i32) -> &'static str {
     match filter {
-        0 => "All media",
-        1 => "In sequence",
-        2 => "Unused",
-        _ => "Offline",
+        0 => en("All media"),
+        1 => en("In sequence"),
+        2 => en("Unused"),
+        _ => en("Offline"),
     }
 }
 
@@ -53,7 +54,7 @@ impl Studio {
         ui.spacing_mut().item_spacing.y = 6.0;
         let width = ui.available_width();
         ui.label(
-            egui::RichText::new("Project")
+            egui::RichText::new(tr("Project"))
                 .font(theme::font(11.0))
                 .color(theme::text_dim()),
         );
@@ -63,7 +64,7 @@ impl Studio {
         painter.text(
             pos2(card.left() + 10.0, card.center().y),
             Align2::LEFT_CENTER,
-            "Project media",
+            tr("Project media"),
             theme::font(12.0),
             theme::TEXT_STRONG,
         );
@@ -76,7 +77,7 @@ impl Studio {
         );
         ui.add_space(10.0);
         ui.label(
-            egui::RichText::new("Locations")
+            egui::RichText::new(tr("Locations"))
                 .font(theme::font(11.0))
                 .color(theme::text_dim()),
         );
@@ -94,7 +95,7 @@ impl Studio {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             wrapped(
                 ui,
-                "Your original files stay in place. Prism saves references to your footage.",
+                &tr("Your original files stay in place. Prism saves references to your footage."),
                 theme::font(11.0),
                 theme::text_faint(),
             );
@@ -123,7 +124,7 @@ impl Studio {
         painter.text(
             pos2(bar.left() + 12.0, bar.center().y),
             Align2::LEFT_CENTER,
-            "Project media",
+            tr("Project media"),
             theme::font(13.0),
             theme::TEXT_STRONG,
         );
@@ -173,10 +174,12 @@ impl Studio {
         painter.text(
             pos2(footer.left() + 12.0, footer.center().y),
             Align2::LEFT_CENTER,
-            format!(
+            tr_args(
                 "{} of {} items",
-                self.ui.get_media_cards().row_count(),
-                self.ui.get_media_count()
+                &[
+                    &self.ui.get_media_cards().row_count().to_string(),
+                    &self.ui.get_media_count().to_string(),
+                ],
             ),
             theme::font(11.0),
             theme::text_dim(),
@@ -204,29 +207,33 @@ impl Studio {
     fn import_settings(&self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 10.0;
         ui.label(
-            egui::RichText::new("Import settings")
+            egui::RichText::new(tr("Import settings"))
                 .font(theme::bold(13.0))
                 .color(theme::TEXT_STRONG),
         );
         ui.label(
-            egui::RichText::new("Add to sequence")
+            egui::RichText::new(tr("Add to sequence"))
                 .font(theme::font(12.0))
                 .color(theme::TEXT),
         );
         wrapped(
             ui,
-            "Clips are appended in selection order to the first unlocked video and audio tracks.",
+            &tr(
+                "Clips are appended in selection order to the first unlocked video and audio tracks.",
+            ),
             theme::font(11.0),
             theme::text_dim(),
         );
         ui.label(
-            egui::RichText::new("Save")
+            egui::RichText::new(tr("Save"))
                 .font(theme::font(12.0))
                 .color(theme::TEXT),
         );
         wrapped(
             ui,
-            "A new project asks where to save its .prism file; an open project saves after import.",
+            &tr(
+                "A new project asks where to save its .prism file; an open project saves after import.",
+            ),
             theme::font(11.0),
             theme::text_dim(),
         );

@@ -8,6 +8,7 @@
 use super::text_panel::matches;
 use super::widgets::{Action, empty_state, field};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::TranscriptWordItem;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -131,11 +132,11 @@ impl Studio {
                 Stroke::new(1.5, theme::ACCENT),
             );
         }
-        let hint = if word.estimated {
+        let hint = tr(if word.estimated {
             "Click to select and move here; Shift+click to extend. Timing estimated from the caption."
         } else {
             "Click to select and move here; Shift+click to extend"
-        };
+        });
         if response.on_hover_text(hint).clicked() {
             let from = self.ui.get_transcript_from();
             if ui.input(|input| input.modifiers.shift) && from >= 0 {
@@ -164,9 +165,13 @@ impl Studio {
         let status = match chosen {
             Some(chosen) if !chosen.is_empty() => {
                 let count = chosen.len();
-                format!("{count} word{} selected", if count == 1 { "" } else { "s" })
+                if count == 1 {
+                    tr("1 word selected").into_owned()
+                } else {
+                    tr_with("{} words selected", &count.to_string())
+                }
             }
-            _ => format!("{} words", words.len()),
+            _ => tr_with("{} words", &words.len().to_string()),
         };
         painter.text(
             pos2(footer.left() + 8.0, top + 13.0),
@@ -178,20 +183,20 @@ impl Studio {
         let has = chosen.is_some_and(|chosen| !chosen.is_empty());
         let selection = [
             (
-                "Mark",
-                "Set sequence In and Out to the selected words",
+                en("Mark"),
+                en("Set sequence In and Out to the selected words"),
                 "transcript.mark",
                 52.0,
             ),
             (
-                "Lift",
-                "Remove the selected words' time from the tracks, leaving a gap",
+                en("Lift"),
+                en("Remove the selected words' time from the tracks, leaving a gap"),
                 "transcript.lift",
                 48.0,
             ),
             (
-                "Delete",
-                "Remove the selected words' time and close the gap",
+                en("Delete"),
+                en("Remove the selected words' time and close the gap"),
                 "transcript.delete",
                 62.0,
             ),
@@ -199,14 +204,14 @@ impl Studio {
         self.footer_row(ui, (footer.right() - 4.0, top), &selection, has);
         let whole = [
             (
-                "Remove Fillers",
-                "Cut every um, uh and similar filler word, closing the gaps",
+                en("Remove Fillers"),
+                en("Cut every um, uh and similar filler word, closing the gaps"),
                 "transcript.fillers",
                 110.0,
             ),
             (
-                "Remove Pauses",
-                "Cut silences over 1 s between words down to 0.5 s, closing the gaps",
+                en("Remove Pauses"),
+                en("Cut silences over 1 s between words down to 0.5 s, closing the gaps"),
                 "transcript.pauses",
                 110.0,
             ),

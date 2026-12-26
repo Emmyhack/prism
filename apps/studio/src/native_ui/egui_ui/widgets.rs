@@ -401,21 +401,25 @@ pub(super) fn describe_row(response: &Response, selected: bool, label: &str) {
 /// A centred heading and detail for an empty list, in `rect`.
 pub(super) fn empty_state(ui: &Ui, rect: Rect, heading: &str, detail: &str) {
     let painter = ui.painter();
+    let (heading, detail) = (crate::i18n::tr(heading), crate::i18n::tr(detail));
     let centre = rect.center();
     painter.text(
         centre - vec2(0.0, 10.0),
         Align2::CENTER_CENTER,
-        heading,
+        &heading,
         theme::font(13.0),
         theme::text_dim(),
     );
-    painter.text(
-        centre + vec2(0.0, 10.0),
-        Align2::CENTER_CENTER,
-        detail,
+    // The detail wraps to the panel, so a longer translation stays inside.
+    let galley = painter.layout(
+        detail.into_owned(),
         theme::font(11.0),
         theme::text_faint(),
+        (rect.width() - 24.0).max(40.0),
     );
+    let mut origin = centre + vec2(-galley.size().x / 2.0, 3.0);
+    origin.x = origin.x.max(rect.left() + 12.0);
+    painter.galley(origin, galley, theme::text_faint());
 }
 
 /// One line of `text` with its left edge at `left` and vertically centred on
@@ -445,19 +449,24 @@ pub(super) fn text_elided(
 /// right, a divider below, as the old `PanelBar`.
 pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
     let painter = ui.painter();
+    let (title, detail) = (crate::i18n::tr(title), crate::i18n::tr(detail));
     painter.hline(
         rect.x_range(),
         rect.bottom() - 0.5,
         Stroke::new(1.0, theme::divider()),
     );
     let detail_width = painter
-        .layout_no_wrap(detail.to_owned(), theme::font(11.0), theme::text_dim())
+        .layout_no_wrap(
+            detail.clone().into_owned(),
+            theme::font(11.0),
+            theme::text_dim(),
+        )
         .size()
         .x;
     painter.text(
         egui::pos2(rect.right() - 10.0, rect.center().y),
         Align2::RIGHT_CENTER,
-        detail,
+        &detail,
         theme::font(11.0),
         theme::text_dim(),
     );
@@ -465,7 +474,7 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
         painter,
         rect.left() + 10.0,
         rect.center().y,
-        title,
+        &title,
         theme::bold(12.0),
         theme::TEXT_STRONG,
         rect.width() - 20.0 - detail_width,
@@ -474,7 +483,8 @@ pub(super) fn panel_bar(ui: &Ui, rect: Rect, title: &str, detail: &str) {
 
 /// Records `text` as the hover help the status line shows next frame.
 pub(super) fn set_context_help(ctx: &egui::Context, text: &str) {
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(CONTEXT_HELP_NEXT), text.to_owned()));
+    let text = crate::i18n::tr(text).into_owned();
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(CONTEXT_HELP_NEXT), text));
 }
 
 const CONTEXT_HELP_NEXT: &str = "prism-context-help-next";

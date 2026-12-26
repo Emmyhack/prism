@@ -1,7 +1,9 @@
 use super::{Studio, widgets::Action};
+use crate::i18n::{en, tr, tr_with};
 use egui::containers::menu::{MenuButton, MenuConfig, SubMenuButton};
 use egui::{Id, Key, PopupCloseBehavior, Rect, Ui};
 use prism_core::ProjectId;
+use std::borrow::Cow;
 
 const BIN_DIALOG: &str = "project-edit-bin";
 
@@ -22,9 +24,9 @@ enum BinAction {
 impl BinAction {
     fn label(&self) -> &'static str {
         match self {
-            Self::Create(_) => "New Bin",
-            Self::Rename(_) => "Rename Bin",
-            Self::Remove(_) => "Remove Bin",
+            Self::Create(_) => en("New Bin"),
+            Self::Rename(_) => en("Rename Bin"),
+            Self::Remove(_) => en("Remove Bin"),
         }
     }
 }
@@ -42,7 +44,7 @@ fn bin_search(ui: &mut Ui, project: Option<ProjectId>) -> String {
     let input = ui.add(
         egui::TextEdit::singleline(&mut search)
             .id_salt(id)
-            .hint_text("Search bins")
+            .hint_text(tr("Search bins"))
             .desired_width(180.0),
     );
     if input.changed() {
@@ -72,7 +74,7 @@ fn bin_results(ui: &mut Ui, bins: &[String], mut row: impl FnMut(&mut Ui, &str))
                 row(ui, path);
             }
             if bins.is_empty() {
-                ui.weak("No matching bins");
+                ui.weak(tr("No matching bins"));
             }
         });
 }
@@ -93,7 +95,7 @@ impl Studio {
             .show_at(ui, &self.icons, rect);
         egui::Popup::menu(&button).show(|ui| {
             if let Some(project) = project_id
-                && ui.button("New Bin…").clicked()
+                && ui.button(tr("New Bin…")).clicked()
             {
                 let parent = self
                     .runtime
@@ -114,12 +116,12 @@ impl Studio {
                 ui.close();
             }
             for (label, command) in [
-                ("Title", "timeline.add_title"),
-                ("Caption", "caption.add"),
-                ("Adjustment Layer", "project.new_adjustment_layer"),
+                (en("Title"), "timeline.add_title"),
+                (en("Caption"), "caption.add"),
+                (en("Adjustment Layer"), "project.new_adjustment_layer"),
             ] {
                 if ui
-                    .add_enabled(has_sequence, egui::Button::new(label))
+                    .add_enabled(has_sequence, egui::Button::new(tr(label)))
                     .clicked()
                 {
                     self.ui.invoke_command_invoked(command.into());
@@ -127,7 +129,10 @@ impl Studio {
                 }
             }
             if ui
-                .add_enabled(project_id.is_some(), egui::Button::new("Multicam Source…"))
+                .add_enabled(
+                    project_id.is_some(),
+                    egui::Button::new(tr("Multicam Source…")),
+                )
                 .clicked()
             {
                 self.ui.invoke_command_invoked("multicam.new".into());
@@ -146,25 +151,28 @@ impl Studio {
         let id = Id::new(BIN_DIALOG);
         let active = self.runtime.active_media_bin.borrow().clone();
         let label = match active.as_deref() {
-            Some("") => "Root",
-            Some(path) => path.rsplit('/').next().unwrap_or(path),
-            None => "Bins",
+            Some("") => tr("Root"),
+            Some(path) => Cow::Borrowed(path.rsplit('/').next().unwrap_or(path)),
+            None => tr("Bins"),
         };
         ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
             let label = if label.chars().count() > 8 {
                 format!("{}…", label.chars().take(7).collect::<String>())
             } else {
-                label.to_owned()
+                label.into_owned()
             };
             MenuButton::new(label)
                 .config(searchable_menu())
                 .ui(ui, |ui| {
-                    if ui.selectable_label(active.is_none(), "All Media").clicked() {
+                    if ui
+                        .selectable_label(active.is_none(), tr("All Media"))
+                        .clicked()
+                    {
                         self.runtime.show_bin(&self.ui, None);
                         ui.close();
                     }
                     if ui
-                        .selectable_label(active.as_deref() == Some(""), "Project Root")
+                        .selectable_label(active.as_deref() == Some(""), tr("Project Root"))
                         .clicked()
                     {
                         self.runtime.show_bin(&self.ui, Some(String::new()));
@@ -193,7 +201,7 @@ impl Studio {
                     active
                         .as_deref()
                         .filter(|name| !name.is_empty())
-                        .unwrap_or("Project bins"),
+                        .map_or_else(|| tr("Project bins"), Cow::Borrowed),
                 );
         });
         if let Some(draft) = ui.data(|data| data.get_temp::<BinDraft>(id)) {
@@ -207,13 +215,13 @@ impl Studio {
 
     fn bin_action_menu(ui: &mut Ui, id: Id, project: ProjectId, active: Option<&str>) {
         let active = active.filter(|path| !path.is_empty());
-        let choice = if ui.button("New Bin…").clicked() {
+        let choice = if ui.button(tr("New Bin…")).clicked() {
             Some((BinAction::Create(active.map(str::to_owned)), String::new()))
         } else if let Some(path) = active {
-            if ui.button("Rename Bin…").clicked() {
+            if ui.button(tr("Rename Bin…")).clicked() {
                 let name = path.rsplit('/').next().unwrap_or(path).to_owned();
                 Some((BinAction::Rename(path.to_owned()), name))
-            } else if ui.button("Remove Bin…").clicked() {
+            } else if ui.button(tr("Remove Bin…")).clicked() {
                 Some((BinAction::Remove(path.to_owned()), String::new()))
             } else {
                 None
@@ -240,7 +248,7 @@ impl Studio {
         let mut open = true;
         let mut apply = false;
         let mut cancel = ui.input(|input| input.key_pressed(Key::Escape));
-        egui::Window::new(draft.action.label())
+        egui::Window::new(tr(draft.action.label()))
             .id(id.with("window"))
             .open(&mut open)
             .collapsible(false)
@@ -250,26 +258,28 @@ impl Studio {
                 if let BinAction::Remove(path) = &draft.action {
                     let parent = path
                         .rsplit_once('/')
-                        .map_or("Project Root", |(parent, _)| parent);
-                    ui.label(format!("Remove {path} and its nested bins?"));
-                    ui.label(format!("Their media will move to {parent}."));
+                        .map_or_else(|| tr("Project Root"), |(parent, _)| Cow::Borrowed(parent));
+                    ui.label(tr_with("Remove {} and its nested bins?", path));
+                    ui.label(tr_with("Their media will move to {}.", &parent));
                 } else {
                     if let BinAction::Create(Some(parent)) = &draft.action {
                         ui.label(parent);
                     }
                     let entry = ui
                         .text_edit_singleline(&mut draft.name)
-                        .on_hover_text("Bin name");
+                        .on_hover_text(tr("Bin name"));
                     apply = entry.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
                 }
                 ui.horizontal(|ui| {
                     let (enabled, label) = match draft.action {
-                        BinAction::Remove(_) => (true, "Remove"),
-                        BinAction::Create(_) => (!draft.name.trim().is_empty(), "Create"),
-                        BinAction::Rename(_) => (!draft.name.trim().is_empty(), "Rename"),
+                        BinAction::Remove(_) => (true, en("Remove")),
+                        BinAction::Create(_) => (!draft.name.trim().is_empty(), en("Create")),
+                        BinAction::Rename(_) => (!draft.name.trim().is_empty(), en("Rename")),
                     };
-                    apply |= ui.add_enabled(enabled, egui::Button::new(label)).clicked();
-                    cancel |= ui.button("Cancel").clicked();
+                    apply |= ui
+                        .add_enabled(enabled, egui::Button::new(tr(label)))
+                        .clicked();
+                    cancel |= ui.button(tr("Cancel")).clicked();
                 });
             });
         if apply && !cancel {
@@ -306,7 +316,7 @@ impl Studio {
             .borrow()
             .as_ref()
             .map(|project| project.id);
-        SubMenuButton::new("Move to Bin")
+        SubMenuButton::new(tr("Move to Bin"))
             .config(searchable_menu())
             .ui(ui, |ui| {
                 let move_here = |ui: &mut Ui, label: &str, path| {
@@ -317,7 +327,7 @@ impl Studio {
                         ui.close();
                     }
                 };
-                move_here(ui, "Project Root", None);
+                move_here(ui, &tr("Project Root"), None);
                 let search = bin_search(ui, project);
                 bin_results(ui, &matching_bins(&bins, &search), |ui, path| {
                     move_here(ui, path, Some(path.to_owned()));

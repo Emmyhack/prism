@@ -1,6 +1,7 @@
 //! Thumbnail cards shared by Import and the Project panel.
 use super::widgets::text_elided;
 use super::{Studio, theme};
+use crate::i18n::{tr, tr_args};
 use crate::native_ui::MediaCard;
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -49,7 +50,7 @@ impl Studio {
                     ui.painter().text(
                         pos2(area.center().x, area.top() + 40.0),
                         Align2::CENTER_TOP,
-                        "No matching media",
+                        tr("No matching media"),
                         theme::font(12.0),
                         theme::text_dim(),
                     );
@@ -135,10 +136,10 @@ impl Studio {
             rect.width() - 16.0,
         );
         let (detail, colour) = if card.offline {
-            ("Offline · relink source".to_owned(), theme::WARNING)
+            (tr("Offline · relink source").into_owned(), theme::WARNING)
         } else {
             (
-                format!("{} · {} uses", card.file_size, card.uses),
+                tr_args("{} · {} uses", &[&card.file_size, &card.uses.to_string()]),
                 theme::text_dim(),
             )
         };

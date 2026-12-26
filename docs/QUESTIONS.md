@@ -3949,6 +3949,35 @@ The interface can be shown in another language. Settled while building it:
 - **Layout.** Header tabs and the Continue editing button size themselves
   to their label, because French words are often longer.
 
+## Interface language: panel contents (#510, part 3)
+
+Panel text moves to the catalogue file by file. Settled while doing it:
+
+- **Every drawn string is checked.** A test reads the egui sources as
+  tokens and finds each literal that looks like interface text (capital
+  first letter, or a sentence). Each must be passed to a call that
+  translates it (`tr`, `tr_with`, `tr_args`, or a shared builder that
+  calls `tr` itself), to a call that never shows it (ids, logs), or be on
+  a short list of protocol strings. Files not yet moved are listed in the
+  test and come off that list as they are translated, so new English
+  cannot slip in where the work is done.
+- **Tables and `match` arms.** Labels kept in tables are wrapped in
+  `en("…")`, which does nothing at run time and tells the test the text
+  is translated where it is drawn. Ids that only happen to look like words
+  (a tab's key) are wrapped in `key("…")`. A literal in a `match` pattern
+  or a comparison is treated as an id.
+- **Text with values.** `tr_with` fills one `{}`; `tr_args` fills several
+  in order, and a translation may number them (`{1} … {0}`) to reorder
+  them. A test checks that every translation keeps its English
+  placeholders.
+- **Data stays as it is.** Undo history and metadata field names are
+  stored in English and translated where they are shown, so a project
+  opened in another language reads correctly. Clip, media and marker names
+  are never translated.
+- **Searching.** The effects browser matches the English and the
+  translated names, so either language finds an effect.
+- **Long text wraps.** An empty panel's hint wraps to the panel's width.
+
 ## Accessibility (#510, part 2)
 
 Settled while building it:

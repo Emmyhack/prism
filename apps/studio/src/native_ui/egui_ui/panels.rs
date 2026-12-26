@@ -161,7 +161,7 @@ pub(super) fn draw_tab(
     let response = if tab.hint.is_empty() {
         response
     } else {
-        response.on_hover_text(tab.hint)
+        response.on_hover_text(crate::i18n::tr(tab.hint))
     };
     response.clicked()
 }

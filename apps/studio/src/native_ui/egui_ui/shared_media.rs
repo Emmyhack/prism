@@ -5,6 +5,7 @@ use super::webdav::{
     DavEntry, create_share_link, dav_parent, download_webdav, ensure_trailing_slash, webdav_list,
 };
 use super::{Studio, theme};
+use crate::i18n::{key, tr, tr_args, tr_with};
 use egui::{Rect, Sense, Ui, vec2};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
@@ -66,7 +67,7 @@ impl Studio {
         let rect = body.shrink(12.0);
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         panel.label(
-            egui::RichText::new("Free media from Wikimedia Commons").font(theme::bold(13.0)),
+            egui::RichText::new(tr("Free media from Wikimedia Commons")).font(theme::bold(13.0)),
         );
         if self.receive_commons_message() {
             return;
@@ -75,20 +76,20 @@ impl Studio {
         panel.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut state.query)
-                    .hint_text("Search images, video, or audio")
+                    .hint_text(tr("Search images, video, or audio"))
                     .desired_width(ui.available_width() - 90.0),
             );
             if ui
                 .add_enabled(
                     state.receiver.is_none() && !state.query.trim().is_empty(),
-                    egui::Button::new("Search"),
+                    egui::Button::new(tr("Search")),
                 )
                 .clicked()
             {
                 let query = state.query.trim().to_owned();
                 let (sender, receiver) = std::sync::mpsc::channel();
                 state.receiver = Some(receiver);
-                state.status = "Searching Wikimedia Commons…".into();
+                state.status = tr("Searching Wikimedia Commons…").into_owned();
                 state.items.clear();
                 state.continuation = None;
                 std::thread::spawn(move || {
@@ -121,7 +122,7 @@ impl Studio {
                 if ui
                     .add_enabled(
                         state.receiver.is_none(),
-                        egui::Button::new("Load more results"),
+                        egui::Button::new(tr("Load more results")),
                     )
                     .clicked()
                 {
@@ -129,7 +130,7 @@ impl Studio {
                     let continuation = state.continuation.clone();
                     let (sender, receiver) = std::sync::mpsc::channel();
                     state.receiver = Some(receiver);
-                    state.status = "Loading more Commons results…".into();
+                    state.status = tr("Loading more Commons results…").into_owned();
                     std::thread::spawn(move || {
                         let _ = sender.send(CommonsMessage::Search(
                             search_commons(&query, continuation.as_deref()),
@@ -139,7 +140,7 @@ impl Studio {
                 }
             });
         }
-        if panel.button("Export attribution report…").clicked() {
+        if panel.button(tr("Export attribution report…")).clicked() {
             let csv = commons_attribution_csv(&self.runtime);
             if let Some(path) = rfd::FileDialog::new()
                 .set_file_name("prism-stock-attribution.csv")
@@ -148,14 +149,18 @@ impl Studio {
                 match std::fs::write(path, csv) {
                     Ok(()) => self
                         .ui
-                        .set_feedback("Exported stock attribution report".into()),
+                        .set_feedback(tr("Exported stock attribution report").into_owned().into()),
                     Err(error) => self.ui.set_feedback(
-                        format!("Could not export attribution report: {error}").into(),
+                        tr_with(
+                            "Could not export attribution report: {}",
+                            &error.to_string(),
+                        )
+                        .into(),
                     ),
                 }
             }
         }
-        panel.label("License and creator are recorded in custom metadata when imported. Check each item’s terms before use.");
+        panel.label(tr("License and creator are recorded in custom metadata when imported. Check each item’s terms before use."));
     }
 
     /// Applies a finished background search or download. Returns true once a
@@ -178,19 +183,19 @@ impl Studio {
                     state.items = result.items;
                 }
                 state.continuation = result.continuation;
-                state.status = format!("{} results", state.items.len());
+                state.status = tr_with("{} results", &state.items.len().to_string());
             }
             CommonsMessage::Search(Err(error), _) => {
-                state.status = format!("Search failed: {error}");
+                state.status = tr_with("Search failed: {}", &error);
             }
             CommonsMessage::Download(Ok(path), item) => {
-                state.status = format!("Imported {}", item.title);
+                state.status = tr_with("Imported {}", &item.title);
                 drop(state);
                 self.record_stock_import(&path, &item);
                 return true;
             }
             CommonsMessage::Download(Err(error), _) => {
-                state.status = format!("Download failed: {error}");
+                state.status = tr_with("Download failed: {}", &error);
             }
         }
         false
@@ -221,7 +226,7 @@ impl Studio {
         };
         drop(project);
         for (key, value) in [
-            ("stock:provider", "Wikimedia Commons"),
+            ("stock:provider", key("Wikimedia Commons")),
             ("stock:creator", item.creator.as_str()),
             ("stock:license", item.license.as_str()),
             ("stock:license_url", item.license_url.as_str()),
@@ -248,19 +253,19 @@ impl Studio {
                 }
                 ui.vertical(|ui| {
                     ui.label(egui::RichText::new(&item.title).font(theme::bold(11.0)));
-                    ui.label(format!("Creator: {}", item.creator));
-                    ui.label(format!("License: {}", item.license));
+                    ui.label(tr_with("Creator: {}", &item.creator));
+                    ui.label(tr_with("License: {}", &item.license));
                 });
             });
             ui.horizontal(|ui| {
-                ui.hyperlink_to("Source", &item.page_url);
+                ui.hyperlink_to(tr("Source"), &item.page_url);
                 if !item.license_url.is_empty() {
-                    ui.hyperlink_to("License", &item.license_url);
+                    ui.hyperlink_to(tr("License"), &item.license_url);
                 }
                 if ui
                     .add_enabled(
                         state.receiver.is_none(),
-                        egui::Button::new("Download and Import"),
+                        egui::Button::new(tr("Download and Import")),
                     )
                     .clicked()
                 {
@@ -268,7 +273,7 @@ impl Studio {
                     if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
                         let (sender, receiver) = std::sync::mpsc::channel();
                         state.receiver = Some(receiver);
-                        state.status = format!("Downloading {}…", item.title);
+                        state.status = tr_with("Downloading {}…", &item.title);
                         std::thread::spawn(move || {
                             let _ = sender.send(CommonsMessage::Download(
                                 download_commons(&item.download_url, &path).map(|()| path),
@@ -283,10 +288,10 @@ impl Studio {
 
     pub(super) fn shared_libraries(&self, ui: &mut Ui, body: Rect) {
         let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(8.0)));
-        egui::CollapsingHeader::new("Connect to a Nextcloud or WebDAV library")
+        egui::CollapsingHeader::new(tr("Connect to a Nextcloud or WebDAV library"))
             .default_open(true)
             .show(&mut panel, |ui| self.webdav_library(ui));
-        egui::CollapsingHeader::new("Browse local, NAS, or synced folders")
+        egui::CollapsingHeader::new(tr("Browse local, NAS, or synced folders"))
             .default_open(false)
             .show(&mut panel, |ui| {
                 let rect = ui.available_rect_before_wrap();
@@ -317,7 +322,7 @@ impl Studio {
             );
             let can_connect = state.receiver.is_none() && state.server.starts_with("https://");
             if ui
-                .add_enabled(can_connect, egui::Button::new("Connect"))
+                .add_enabled(can_connect, egui::Button::new(tr("Connect")))
                 .clicked()
             {
                 state.current_url = ensure_trailing_slash(&state.server);
@@ -328,25 +333,25 @@ impl Studio {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut state.username)
-                    .hint_text("Username")
+                    .hint_text(tr("Username"))
                     .desired_width(120.0),
             );
             ui.add(
                 egui::TextEdit::singleline(&mut state.password)
                     .password(true)
-                    .hint_text("App password")
+                    .hint_text(tr("App password"))
                     .desired_width(170.0),
             );
             if crate::saved_libraries::can_remember_passwords() {
-                ui.checkbox(&mut state.remember, "Remember in Keychain")
-                    .on_hover_text("Keep this app password in your macOS login Keychain");
+                ui.checkbox(&mut state.remember, tr("Remember in Keychain"))
+                    .on_hover_text(tr("Keep this app password in your macOS login Keychain"));
             }
             if state.receiver.is_some() {
                 ui.spinner();
             }
         });
         ui.small(
-            "Uses a free self-hosted Nextcloud/WebDAV server. Credentials are sent only over HTTPS and are never saved with libraries; only the Keychain keeps a password, when you ask.",
+            tr("Uses a free self-hosted Nextcloud/WebDAV server. Credentials are sent only over HTTPS and are never saved with libraries; only the Keychain keeps a password, when you ask."),
         );
         if !state.status.is_empty() {
             ui.label(&state.status);
@@ -369,28 +374,31 @@ fn receive_library_message(state: &mut LibrariesState) -> Option<PathBuf> {
     match message {
         LibraryMessage::Listed(Ok(entries)) => {
             state.entries = entries;
-            state.status = format!("{} items · encrypted WebDAV", state.entries.len());
+            state.status = tr_with(
+                "{} items · encrypted WebDAV",
+                &state.entries.len().to_string(),
+            );
         }
         LibraryMessage::Listed(Err(error)) => {
-            state.status = format!("Could not browse library: {error}");
+            state.status = tr_with("Could not browse library: {}", &error);
         }
         LibraryMessage::Downloaded(Ok(path)) => {
             let name = path
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or("asset");
-            state.status = format!("Downloaded {name}");
+            state.status = tr_with("Downloaded {}", name);
             return Some(path);
         }
         LibraryMessage::Downloaded(Err(error)) => {
-            state.status = format!("Download failed: {error}");
+            state.status = tr_with("Download failed: {}", &error);
         }
         LibraryMessage::Shared(Ok(link)) => {
-            state.status = format!("Copied read-only link {link}");
+            state.status = tr_with("Copied read-only link {}", &link);
             state.copied_link = Some(link);
         }
         LibraryMessage::Shared(Err(error)) => {
-            state.status = format!("Could not share: {error}");
+            state.status = tr_with("Could not share: {}", &error);
         }
     }
     None
@@ -403,7 +411,7 @@ fn webdav_listing(ui: &mut Ui, state: &mut LibrariesState) {
         if ui
             .add_enabled(
                 state.receiver.is_none() && !at_root,
-                egui::Button::new("Up"),
+                egui::Button::new(tr("Up")),
             )
             .clicked()
             && let Some(parent) = dav_parent(&state.current_url)
@@ -413,7 +421,7 @@ fn webdav_listing(ui: &mut Ui, state: &mut LibrariesState) {
         }
         ui.label(&state.current_url);
         if ui
-            .add_enabled(state.receiver.is_none(), egui::Button::new("Refresh"))
+            .add_enabled(state.receiver.is_none(), egui::Button::new(tr("Refresh")))
             .clicked()
         {
             spawn_dav_list(state);
@@ -437,18 +445,23 @@ fn webdav_entry(ui: &mut Ui, state: &mut LibrariesState, entry: &DavEntry) {
             spawn_dav_list(state);
         }
     } else {
-        ui.label(format!("{} · {} bytes", entry.name, entry.size));
+        ui.label(tr_args(
+            "{} · {} bytes",
+            &[&entry.name, &entry.size.to_string()],
+        ));
     }
     if let Some(access) = entry.access {
-        ui.weak(access.label());
+        ui.weak(tr(access.label()));
     }
     if entry.access.is_some_and(|access| access.share)
         && ui
             .add_enabled(
                 state.receiver.is_none(),
-                egui::Button::new("Copy Share Link"),
+                egui::Button::new(tr("Copy Share Link")),
             )
-            .on_hover_text("Create a read-only public link on the server and copy it")
+            .on_hover_text(tr(
+                "Create a read-only public link on the server and copy it",
+            ))
             .clicked()
     {
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -458,7 +471,7 @@ fn webdav_entry(ui: &mut Ui, state: &mut LibrariesState, entry: &DavEntry) {
             state.password.clone(),
         );
         state.receiver = Some(receiver);
-        state.status = format!("Sharing {}…", entry.name);
+        state.status = tr_with("Sharing {}…", &entry.name);
         std::thread::spawn(move || {
             let _ = sender.send(LibraryMessage::Shared(create_share_link(
                 &url, &username, &password,
@@ -471,7 +484,7 @@ fn webdav_entry(ui: &mut Ui, state: &mut LibrariesState, entry: &DavEntry) {
     if ui
         .add_enabled(
             state.receiver.is_none(),
-            egui::Button::new("Download and Import"),
+            egui::Button::new(tr("Download and Import")),
         )
         .clicked()
         && let Some(path) = rfd::FileDialog::new()
@@ -483,7 +496,7 @@ fn webdav_entry(ui: &mut Ui, state: &mut LibrariesState, entry: &DavEntry) {
         let username = state.username.clone();
         let password = state.password.clone();
         state.receiver = Some(receiver);
-        state.status = format!("Downloading {}…", entry.name);
+        state.status = tr_with("Downloading {}…", &entry.name);
         std::thread::spawn(move || {
             let result = download_webdav(&url, &username, &password, &path).map(|()| path);
             let _ = sender.send(LibraryMessage::Downloaded(result));
@@ -543,16 +556,16 @@ fn search_commons(
     }
     let output = command
         .output()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
+        .map_err(|error| tr_with("Could not start curl: {}", &error.to_string()))?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
     let root: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("Invalid Commons response: {error}"))?;
+        .map_err(|error| tr_with("Invalid Commons response: {}", &error.to_string()))?;
     let pages = root
         .pointer("/query/pages")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| "Commons returned no file results".to_owned())?;
+        .ok_or_else(|| tr("Commons returned no file results").into_owned())?;
     let items = pages.iter().filter_map(commons_item).collect();
     let continuation = root
         .get("continue")
@@ -588,13 +601,12 @@ fn commons_item(page: &serde_json::Value) -> Option<CommonsItem> {
     let item = CommonsItem {
         title: page["title"]
             .as_str()
-            .unwrap_or("Untitled media")
-            .to_owned(),
+            .map_or_else(|| tr("Untitled media").into_owned(), str::to_owned),
         download_url: text(&info["url"]),
         page_url: text(&info["descriptionurl"]),
-        creator: read("Artist"),
-        license: read("LicenseShortName"),
-        license_url: text(&metadata["LicenseUrl"]["value"]),
+        creator: read(key("Artist")),
+        license: read(key("LicenseShortName")),
+        license_url: text(&metadata[key("LicenseUrl")]["value"]),
         thumbnail: crate::native_ui::toolkit::Image::default(),
     };
     if item.download_url.is_empty() || item.page_url.is_empty() {
@@ -668,7 +680,7 @@ fn commons_attribution_csv(runtime: &super::NativeExportRuntime) -> String {
             continue;
         };
         let fields = &log.custom_fields;
-        if fields.get("stock:provider").map(String::as_str) != Some("Wikimedia Commons") {
+        if fields.get("stock:provider").map(String::as_str) != Some(key("Wikimedia Commons")) {
             continue;
         }
         let values = [
@@ -692,7 +704,7 @@ fn download_commons(url: &str, path: &std::path::Path) -> Result<(), String> {
     if !(url.starts_with("https://upload.wikimedia.org/")
         || url.starts_with("https://commons.wikimedia.org/"))
     {
-        return Err("Commons returned an unexpected download host".to_owned());
+        return Err(tr("Commons returned an unexpected download host").into_owned());
     }
     let output = std::process::Command::new("curl")
         .args([
@@ -711,7 +723,7 @@ fn download_commons(url: &str, path: &std::path::Path) -> Result<(), String> {
         .arg(path)
         .arg(url)
         .output()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
+        .map_err(|error| tr_with("Could not start curl: {}", &error.to_string()))?;
     if output.status.success() && path.metadata().is_ok_and(|metadata| metadata.len() > 0) {
         Ok(())
     } else {
@@ -726,7 +738,7 @@ pub(super) fn spawn_dav_list(state: &mut LibrariesState) {
     let password = state.password.clone();
     let (sender, receiver) = std::sync::mpsc::channel();
     state.receiver = Some(receiver);
-    state.status = "Loading shared library…".into();
+    state.status = tr("Loading shared library…").into_owned();
     std::thread::spawn(move || {
         let _ = sender.send(LibraryMessage::Listed(webdav_list(
             &url, &username, &password,

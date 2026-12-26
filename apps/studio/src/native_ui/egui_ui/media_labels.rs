@@ -3,6 +3,7 @@
 //! palette and are saved in the asset's media log as one undoable edit.
 
 use super::Studio;
+use crate::i18n::{en, tr};
 use crate::native_ui::MediaCard;
 use crate::native_ui::marker_colors_ui::{marker_color_label, marker_rgb};
 use egui::{Color32, Ui};
@@ -19,9 +20,9 @@ impl Studio {
     /// The Label submenu: None, then every colour with its swatch.
     pub(super) fn media_label_menu(&self, ui: &mut Ui, card: &MediaCard) {
         ui.add_enabled_ui(card.asset_id.is_some(), |ui| {
-            ui.menu_button("Label", |ui| {
+            ui.menu_button(tr("Label"), |ui| {
                 if ui
-                    .selectable_label(card.log.label.is_none(), "None")
+                    .selectable_label(card.log.label.is_none(), tr("None"))
                     .clicked()
                 {
                     self.set_media_label(card, None);
@@ -65,9 +66,9 @@ impl Studio {
         };
         let command = prism_commands::Command::SetMediaLog { id, log };
         let name = if label.is_some() {
-            "Label media"
+            en("Label media")
         } else {
-            "Remove media label"
+            en("Remove media label")
         };
         if let Err(error) = self.runtime.commit(&self.ui, command, name) {
             self.ui.set_feedback(error.into());

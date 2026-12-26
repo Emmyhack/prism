@@ -1,4 +1,5 @@
 use super::{Studio, theme};
+use crate::i18n::tr;
 use crate::native_ui::media_browser::{Entry, MediaBrowser};
 use egui::{Key, Rect, Ui};
 use std::path::PathBuf;
@@ -62,10 +63,10 @@ fn browser_location(ui: &mut Ui, browser: &mut MediaBrowser) {
     ui.horizontal(|ui| {
         let ready = !browser.loading();
         if ui
-            .add_enabled(ready, egui::Button::new("Open Folder…"))
+            .add_enabled(ready, egui::Button::new(tr("Open Folder…")))
             .clicked()
         {
-            let mut dialog = rfd::FileDialog::new().set_title("Browse Media Folder");
+            let mut dialog = rfd::FileDialog::new().set_title(tr("Browse Media Folder"));
             if let Some(directory) = &browser.directory {
                 dialog = dialog.set_directory(directory);
             }
@@ -78,7 +79,7 @@ fn browser_location(ui: &mut Ui, browser: &mut MediaBrowser) {
             .as_deref()
             .and_then(std::path::Path::parent);
         if ui
-            .add_enabled(ready && parent.is_some(), egui::Button::new("Up"))
+            .add_enabled(ready && parent.is_some(), egui::Button::new(tr("Up")))
             .clicked()
             && let Some(parent) = parent
         {
@@ -87,7 +88,7 @@ fn browser_location(ui: &mut Ui, browser: &mut MediaBrowser) {
         if ui
             .add_enabled(
                 ready && browser.directory.is_some(),
-                egui::Button::new("Refresh"),
+                egui::Button::new(tr("Refresh")),
             )
             .clicked()
             && let Some(path) = browser.directory.clone()
@@ -98,7 +99,7 @@ fn browser_location(ui: &mut Ui, browser: &mut MediaBrowser) {
     let field = ui.add_enabled(
         !browser.loading(),
         egui::TextEdit::singleline(&mut browser.location)
-            .hint_text("Folder path")
+            .hint_text(tr("Folder path"))
             .desired_width(f32::INFINITY),
     );
     if field.lost_focus()
@@ -119,15 +120,15 @@ fn browser_filters(ui: &mut Ui, browser: &mut MediaBrowser) -> egui::Response {
     ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut browser.query)
-                .hint_text("Filter by name")
+                .hint_text(tr("Filter by name"))
                 .desired_width(100.0),
         );
-        ui.checkbox(&mut browser.media_only, "Media only");
-        ui.selectable_value(&mut browser.grid, false, "List");
-        ui.selectable_value(&mut browser.grid, true, "Grid");
+        ui.checkbox(&mut browser.media_only, tr("Media only"));
+        ui.selectable_value(&mut browser.grid, false, tr("List"));
+        ui.selectable_value(&mut browser.grid, true, tr("Grid"));
         ui.add_enabled(
             !browser.selected.is_empty() && !browser.loading(),
-            egui::Button::new("Import Selected"),
+            egui::Button::new(tr("Import Selected")),
         )
     })
     .inner
@@ -148,7 +149,7 @@ fn browser_entries(ui: &mut Ui, browser: &mut MediaBrowser) -> (BrowserAction, O
         .filter(|entry| entry.matches(&query, browser.media_only))
         .collect();
     if visible.is_empty() && !loading {
-        ui.label("No matching files or folders.");
+        ui.label(tr("No matching files or folders."));
         return (BrowserAction::None, None);
     }
     let columns = if browser.grid && ui.available_width() >= 300.0 {

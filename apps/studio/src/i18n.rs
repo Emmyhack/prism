@@ -131,6 +131,46 @@ pub(crate) fn tr_with(template: &str, value: &str) -> String {
     tr(template).replacen("{}", value, 1)
 }
 
+/// `template` translated, with its `{}` replaced by `values` in order. A
+/// translation may reorder them with `{0}`, `{1}`… instead.
+pub(crate) fn tr_args(template: &str, values: &[&str]) -> String {
+    let translated = tr(template);
+    if values
+        .iter()
+        .enumerate()
+        .any(|(index, _)| translated.contains(&format!("{{{index}}}")))
+    {
+        let mut text = translated.into_owned();
+        for (index, value) in values.iter().enumerate() {
+            text = text.replace(&format!("{{{index}}}"), value);
+        }
+        return text;
+    }
+    let mut text = String::with_capacity(translated.len());
+    let mut values = values.iter();
+    let mut rest = translated.as_ref();
+    while let Some(at) = rest.find("{}") {
+        text.push_str(&rest[..at]);
+        text.push_str(values.next().copied().unwrap_or("{}"));
+        rest = &rest[at + 2..];
+    }
+    text.push_str(rest);
+    text
+}
+
+/// Marks `text` as interface text that is translated where it is drawn,
+/// for labels kept in tables and `match` arms; the catalogue test finds
+/// it here.
+pub(crate) const fn en(text: &'static str) -> &'static str {
+    text
+}
+
+/// Marks `text` as an id that is never drawn, such as a tab's key, so the
+/// catalogue test does not ask for a translation of it.
+pub(crate) const fn key(text: &'static str) -> &'static str {
+    text
+}
+
 #[derive(Serialize, Deserialize)]
 struct Stored {
     version: u32,
@@ -178,6 +218,10 @@ pub(crate) fn save(store: &Path, language: Language) -> std::io::Result<()> {
     let bytes = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
     std::fs::write(store, bytes)
 }
+
+#[cfg(test)]
+#[path = "i18n_coverage_tests.rs"]
+mod coverage_tests;
 
 #[cfg(test)]
 mod tests {
@@ -335,6 +379,7 @@ mod tests {
             labels.insert(title);
             labels.insert(detail);
         }
+        labels.extend(super::coverage_tests::translated_texts()?);
         labels.retain(|label| !label.is_empty());
         Ok(labels)
     }

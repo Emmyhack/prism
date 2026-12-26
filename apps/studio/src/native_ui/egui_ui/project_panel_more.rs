@@ -4,6 +4,7 @@ use super::project_panel::{column_header, list_frame, list_row, list_row_sensing
 use super::property_list::plain_field;
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
+use crate::i18n::{en, tr, tr_args, tr_with};
 use crate::native_ui::effect_presets::{BUILT_IN_PRESETS, BuiltInPreset};
 use crate::native_ui::effects_ui::effect_search_matches;
 use crate::native_ui::toolkit::Model;
@@ -62,6 +63,14 @@ impl EffectCategory {
     }
 }
 
+/// A status word ("READY", "SAVED R3") in the interface language.
+fn status(word: &str) -> String {
+    match word.strip_prefix("SAVED R") {
+        Some(revision) => tr_with("SAVED R{}", revision),
+        None => tr(word).into_owned(),
+    }
+}
+
 fn wrapped(ui: &mut Ui, text: &str, size: f32, colour: Color32) {
     ui.add(
         egui::Label::new(
@@ -80,7 +89,7 @@ impl Studio {
         // The footer's left holds the caption track menu, with the count.
         let editor = if selected >= 0 { 124.0 } else { 0.0 };
         let (header, list, editor_rect, footer) = list_frame(ui, body, "", editor);
-        column_header(ui, header, "Caption", "In");
+        column_header(ui, header, &tr("Caption"), &tr("In"));
         self.caption_display_controls(ui, header);
         let jump = ui.data_mut(|data| data.remove_temp::<i32>(egui::Id::new("caption-scroll-to")));
         let mut rows = ui.new_child(egui::UiBuilder::new().max_rect(list));
@@ -134,13 +143,13 @@ impl Studio {
                         response.scroll_to_me(Some(egui::Align::Center));
                     }
                     response.context_menu(|ui| {
-                        let action = if ui.button("Split at Playhead").clicked() {
+                        let action = if ui.button(tr("Split at Playhead")).clicked() {
                             Some(self.runtime.split_caption_at_playhead(&self.ui, index))
                         } else if ui
                             .add_enabled(
                                 usize::try_from(index + 1)
                                     .is_ok_and(|next| next < captions.row_count()),
-                                egui::Button::new("Merge with Next"),
+                                egui::Button::new(tr("Merge with Next")),
                             )
                             .clicked()
                         {
@@ -172,11 +181,11 @@ impl Studio {
         if names.len() > 1 {
             ui.separator();
             ui.label(
-                egui::RichText::new("Also show")
+                egui::RichText::new(tr("Also show"))
                     .font(theme::font(11.0))
                     .color(theme::text_dim()),
             );
-            let none = ui.selectable_label(shown_with.is_none(), "No Second Track");
+            let none = ui.selectable_label(shown_with.is_none(), tr("No Second Track"));
             items.push((none, "caption.track_with_none".to_owned()));
             for (index, track) in names
                 .iter()
@@ -202,16 +211,16 @@ impl Studio {
     /// subtitle streams carry it.
     fn caption_track_language_menu(&self, ui: &mut Ui) {
         let current = self.ui.caption_track_language();
-        let label = current.as_deref().map_or("None", |code| {
+        let label = current.as_deref().map_or(en("None"), |code| {
             crate::native_ui::caption_tracks_ui::language_name(code)
         });
         let mut items = Vec::new();
         // Inter has no "⏵", egui's usual submenu arrow.
-        let button = egui::Button::new(format!("Language: {label}")).right_text("›");
+        let button = egui::Button::new(tr_with("Language: {}", &tr(label))).right_text("›");
         #[cfg_attr(not(test), allow(unused_variables))]
         let (menu, _) = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             items.push((
-                ui.selectable_label(current.is_none(), "None"),
+                ui.selectable_label(current.is_none(), tr("None")),
                 "none".to_owned(),
             ));
             for (code, name) in crate::native_ui::caption_tracks_ui::CAPTION_LANGUAGES {
@@ -250,13 +259,13 @@ impl Studio {
                     egui::TextEdit::singleline(&mut draft)
                         .desired_width(64.0)
                         .char_limit(3)
-                        .hint_text("Code"),
+                        .hint_text(tr("Code")),
                 );
                 let code = draft.trim().to_lowercase();
                 let known = prism_project::language_name(&code);
                 let set = ui
-                    .add_enabled(known.is_some(), egui::Button::new("Set"))
-                    .on_hover_text("Set an ISO 639-2 code, such as yor for Yoruba");
+                    .add_enabled(known.is_some(), egui::Button::new(tr("Set")))
+                    .on_hover_text(tr("Set an ISO 639-2 code, such as yor for Yoruba"));
                 (field, set)
             })
             .inner;
@@ -264,11 +273,11 @@ impl Studio {
         let known = prism_project::language_name(&code);
         let hint = match known {
             Some(name) => name,
-            None if code.is_empty() => "Any ISO 639-2 code, such as yor",
-            None => "Not an ISO 639-2 code",
+            None if code.is_empty() => en("Any ISO 639-2 code, such as yor"),
+            None => en("Not an ISO 639-2 code"),
         };
         ui.label(
-            egui::RichText::new(hint)
+            egui::RichText::new(tr(hint))
                 .font(theme::font(11.0))
                 .color(theme::text_dim()),
         );
@@ -333,7 +342,7 @@ impl Studio {
                 self.caption_track_shown_with_items(ui, &names, active);
                 self.caption_track_language_menu(ui);
                 ui.separator();
-                let add = ui.button("New Track");
+                let add = ui.button(tr("New Track"));
                 let id = egui::Id::new(("caption-track-name", active, name.as_str()));
                 let mut draft = ui
                     .data_mut(|data| data.get_temp::<String>(id))
@@ -345,11 +354,11 @@ impl Studio {
                                 .desired_width(140.0)
                                 .char_limit(prism_project::MAX_CAPTION_TRACK_NAME),
                         );
-                        (field, ui.button("Rename"))
+                        (field, ui.button(tr("Rename")))
                     })
                     .inner;
                 ui.data_mut(|data| data.insert_temp(id, draft.clone()));
-                let delete = ui.add_enabled(names.len() > 1, egui::Button::new("Delete Track"));
+                let delete = ui.add_enabled(names.len() > 1, egui::Button::new(tr("Delete Track")));
                 #[cfg(test)]
                 self.probe.borrow_mut().caption_track_actions.extend([
                     ("new", add.rect),
@@ -419,11 +428,11 @@ impl Studio {
         }
         egui::Popup::menu(&words).show(|ui| {
             for (label, command) in [
-                ("One Word Each", "caption.words_1"),
-                ("Two Words Each", "caption.words_2"),
-                ("Three Words Each", "caption.words_3"),
+                (en("One Word Each"), "caption.words_1"),
+                (en("Two Words Each"), "caption.words_2"),
+                (en("Three Words Each"), "caption.words_3"),
             ] {
-                let item = ui.button(label);
+                let item = ui.button(tr(label));
                 #[cfg(test)]
                 {
                     self.probe.borrow_mut().caption_word_items.push(item.rect);
@@ -451,9 +460,9 @@ impl Studio {
         let enabled = self.ui.get_has_project();
         let mut right = footer.right() - 4.0;
         for (width, label, command, on) in [
-            (96.0, "Export…", "caption.export", has_captions),
-            (96.0, "Import…", "caption.import_captions", enabled),
-            (52.0, "Add", "caption.add", enabled),
+            (96.0, en("Export…"), "caption.export", has_captions),
+            (96.0, en("Import…"), "caption.import_captions", enabled),
+            (52.0, en("Add"), "caption.add", enabled),
         ] {
             right -= width;
             let slot = Rect::from_min_size(pos2(right, footer.top() + 2.0), vec2(width, 28.0));
@@ -484,7 +493,7 @@ impl Studio {
                         .id_salt(("caption-text", caption))
                         .desired_width(width)
                         .desired_rows(2)
-                        .hint_text("Caption text"),
+                        .hint_text(tr("Caption text")),
                 )
             })
             .inner;
@@ -498,7 +507,7 @@ impl Studio {
         ui.horizontal(|ui| {
             let half = (width - 70.0) / 2.0;
             ui.label(
-                egui::RichText::new("In")
+                egui::RichText::new(tr("In"))
                     .font(theme::font(11.0))
                     .color(theme::text_dim()),
             );
@@ -507,14 +516,14 @@ impl Studio {
                 "caption-start",
                 &self.ui.get_caption_start(),
                 half,
-                "Seconds",
+                &tr("Seconds"),
             );
             if let Some(text) = edit.text {
                 self.ui.set_caption_start(text.into());
             }
             apply |= edit.accepted;
             ui.label(
-                egui::RichText::new("Length")
+                egui::RichText::new(tr("Duration"))
                     .font(theme::font(11.0))
                     .color(theme::text_dim()),
             );
@@ -523,7 +532,7 @@ impl Studio {
                 "caption-duration",
                 &self.ui.get_caption_duration(),
                 half,
-                "Seconds",
+                &tr("Seconds"),
             );
             if let Some(text) = edit.text {
                 self.ui.set_caption_duration(text.into());
@@ -559,7 +568,10 @@ impl Studio {
     fn caption_navigation(&self, ui: &mut Ui) {
         let selected = self.ui.get_selected_caption();
         let captions = self.ui.get_captions();
-        for (label, delta) in [("Previous", -1), ("Next", 1)] {
+        for (label, hint, delta) in [
+            (en("Previous"), en("Previous caption"), -1),
+            (en("Next"), en("Next caption"), 1),
+        ] {
             let index = selected.saturating_add(delta);
             let caption = usize::try_from(index)
                 .ok()
@@ -568,7 +580,7 @@ impl Studio {
                 .quiet()
                 .height(26.0)
                 .enabled(caption.is_some())
-                .hint(format!("{label} caption"))
+                .hint(hint)
                 .show(ui, &self.icons);
             #[cfg(test)]
             if delta < 0 {
@@ -657,14 +669,18 @@ impl Studio {
             |ui| {
                 let compact = rect.width() < 310.0;
                 for (label, short, kind) in [
-                    ("Video Effects", "Video", EffectCategory::Video),
-                    ("Audio Effects", "Audio", EffectCategory::Audio),
-                    ("Transitions", "Transitions", EffectCategory::Transitions),
-                    ("Presets", "Presets", EffectCategory::Presets),
+                    (en("Video Effects"), en("Video"), EffectCategory::Video),
+                    (en("Audio Effects"), en("Audio"), EffectCategory::Audio),
+                    (
+                        en("Transitions"),
+                        en("Transitions"),
+                        EffectCategory::Transitions,
+                    ),
+                    (en("Presets"), en("Presets"), EffectCategory::Presets),
                 ] {
                     let tab = ui
-                        .selectable_label(kind == category, if compact { short } else { label })
-                        .on_hover_text(label);
+                        .selectable_label(kind == category, tr(if compact { short } else { label }))
+                        .on_hover_text(tr(label));
                     #[cfg(test)]
                     match kind {
                         EffectCategory::Video => {}
@@ -723,13 +739,13 @@ impl Studio {
             .id_salt("transitions")
             .show(&mut rows, |ui| {
                 if !video.is_empty() {
-                    ui.label("Video Transitions");
+                    ui.label(tr("Video Transitions"));
                     for kind in &video {
                         self.video_transition_row(ui, *kind);
                     }
                 }
                 if fade_in || fade_out || !crossfades.is_empty() {
-                    ui.label("Audio Transitions");
+                    ui.label(tr("Audio Transitions"));
                     if fade_in {
                         self.audio_fade_row(ui, false);
                     }
@@ -744,7 +760,11 @@ impl Studio {
     }
 
     fn audio_fade_row(&self, ui: &mut Ui, out: bool) {
-        let label = if out { "Fade Out" } else { "Fade In" };
+        let (label, remove) = if out {
+            (en("Fade Out"), en("Remove Fade Out"))
+        } else {
+            (en("Fade In"), en("Remove Fade In"))
+        };
         let suffix = if out { "out" } else { "in" };
         let selected = self.ui.get_selected_is_audio();
         let has_fade = usize::try_from(self.ui.get_selected_clip_index())
@@ -763,7 +783,7 @@ impl Studio {
             }
             if Action::new("Remove")
                 .enabled(selected && has_fade)
-                .hint(format!("Remove {label}"))
+                .hint(remove)
                 .show(ui, &self.icons)
                 .clicked()
             {
@@ -845,10 +865,10 @@ impl Studio {
                 continue;
             }
             let row = rows
-                .add(egui::Button::new(preset.name).sense(Sense::click_and_drag()))
-                .on_hover_text(format!(
+                .add(egui::Button::new(tr(preset.name)).sense(Sense::click_and_drag()))
+                .on_hover_text(tr_with(
                     "{}. Click to apply or drag onto a matching clip.",
-                    preset.detail
+                    &tr(preset.detail),
                 ));
             row.dnd_set_drag_payload(EffectDrag::Preset(preset));
             #[cfg(test)]
@@ -897,17 +917,17 @@ impl Studio {
             return;
         }
         rows.label(
-            egui::RichText::new("Your presets")
+            egui::RichText::new(tr("Your presets"))
                 .font(theme::font(11.0))
                 .color(theme::text_dim()),
         );
         for (index, preset) in shown {
-            let kind = if preset.audio { "Audio" } else { "Video" };
+            let kind = tr(if preset.audio { "Audio" } else { "Video" });
             let row = rows
                 .add(egui::Button::new(preset.name.as_str()).sense(Sense::click_and_drag()))
-                .on_hover_text(format!(
-                    "{kind} · {}. Click to apply or drag onto a matching clip.",
-                    preset.path
+                .on_hover_text(tr_args(
+                    "{} · {}. Click to apply or drag onto a matching clip.",
+                    &[&kind, &preset.path],
                 ));
             row.dnd_set_drag_payload(EffectDrag::Own {
                 index,
@@ -922,7 +942,7 @@ impl Studio {
                     .invoke_command_invoked(format!("effect.preset.own.{index}").into());
             }
             row.context_menu(|menu| {
-                if menu.button("Remove from list").clicked() {
+                if menu.button(tr("Remove from list")).clicked() {
                     self.ui
                         .invoke_command_invoked(format!("effect.preset.forget.{index}").into());
                 }
@@ -1008,7 +1028,7 @@ impl Studio {
                 let available = autosave.as_str() != "UNAVAILABLE";
                 wrapped(
                     ui,
-                    &format!("Autosave: {autosave}"),
+                    &tr_with("Autosave: {}", &status(&autosave)),
                     12.0,
                     if autosave.as_str() == "FAILED" {
                         theme::ERROR
@@ -1027,10 +1047,13 @@ impl Studio {
                     {
                         self.ui.invoke_command_invoked("autosave.toggle".into());
                     }
-                    if Action::new(&format!("Keep {}", self.ui.get_autosave_retention()))
-                        .enabled(available)
-                        .show(ui, &self.icons)
-                        .clicked()
+                    if Action::new(&tr_with(
+                        "Keep {}",
+                        &self.ui.get_autosave_retention().to_string(),
+                    ))
+                    .enabled(available)
+                    .show(ui, &self.icons)
+                    .clicked()
                     {
                         self.ui.invoke_command_invoked("autosave.retention".into());
                     }
@@ -1039,7 +1062,7 @@ impl Studio {
                 let codecs = self.ui.get_codec_status();
                 wrapped(
                     ui,
-                    &format!("Codecs: {codecs}"),
+                    &tr_with("Codecs: {}", &status(&codecs)),
                     12.0,
                     if codecs.as_str() == "READY" {
                         theme::TEXT
@@ -1051,7 +1074,7 @@ impl Studio {
                 let thumbnails = self.ui.get_media_task_status();
                 wrapped(
                     ui,
-                    &format!("Thumbnails: {thumbnails}"),
+                    &tr_with("Thumbnails: {}", &status(&thumbnails)),
                     12.0,
                     if thumbnails.as_str() == "COMPLETE WITH ERRORS" {
                         theme::WARNING
@@ -1061,7 +1084,7 @@ impl Studio {
                 );
                 let pending = self.ui.get_media_task_pending();
                 let pending = if pending > 0 {
-                    format!(" · {pending} pending")
+                    tr_with(" · {} pending", &pending.to_string())
                 } else {
                     String::new()
                 };
@@ -1079,7 +1102,7 @@ impl Studio {
                 };
                 wrapped(
                     ui,
-                    &format!("Proxy: {proxy}"),
+                    &tr_with("Proxy: {}", &status(&proxy)),
                     12.0,
                     if generating {
                         theme::WARNING
@@ -1101,12 +1124,12 @@ impl Studio {
         } else {
             theme::TEXT
         };
-        wrapped(ui, &format!("Cache: {cache}"), 12.0, colour);
+        wrapped(ui, &tr_with("Cache: {}", &status(&cache)), 12.0, colour);
         wrapped(ui, &self.ui.get_cache_detail(), 11.0, theme::text_dim());
         let label = if cleaning {
-            "Cleaning Derived Cache…"
+            en("Cleaning Derived Cache…")
         } else {
-            "Clean Derived Cache"
+            en("Clean Derived Cache")
         };
         if Action::new(label)
             .enabled(!cleaning && cache.as_str() != "UNAVAILABLE")
@@ -1118,7 +1141,7 @@ impl Studio {
         ui.separator();
         wrapped(
             ui,
-            &format!("Export: {}", self.ui.get_export_status()),
+            &tr_with("Export: {}", &status(&self.ui.get_export_status())),
             12.0,
             theme::TEXT,
         );

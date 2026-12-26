@@ -4,6 +4,8 @@
 //! share links. Credentials go to `curl` on its standard input, never on
 //! its command line.
 
+use crate::i18n::{en, tr, tr_with};
+
 #[derive(Clone)]
 pub(super) struct DavEntry {
     pub(super) name: String,
@@ -37,10 +39,10 @@ impl Access {
     /// Words for the listing: "read only", "can edit", "can edit and share".
     pub(super) const fn label(self) -> &'static str {
         match (self.write, self.share) {
-            (false, false) => "read only",
-            (false, true) => "read only, can share",
-            (true, false) => "can edit",
-            (true, true) => "can edit and share",
+            (false, false) => en("read only"),
+            (false, true) => en("read only, can share"),
+            (true, false) => en("can edit"),
+            (true, true) => en("can edit and share"),
         }
     }
 }
@@ -101,7 +103,7 @@ pub(super) fn webdav_list(
     password: &str,
 ) -> Result<Vec<DavEntry>, String> {
     if !url.starts_with("https://") {
-        return Err("WebDAV requires HTTPS".into());
+        return Err(tr("WebDAV requires HTTPS").into_owned());
     }
     let body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\"><d:prop><d:resourcetype/><d:getcontentlength/><oc:permissions/><d:current-user-privilege-set/></d:prop></d:propfind>";
     let mut child = std::process::Command::new("curl")
@@ -129,7 +131,7 @@ pub(super) fn webdav_list(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
+        .map_err(|error| tr_with("Could not start curl: {}", &error.to_string()))?;
     if let Some(mut stdin) = child.stdin.take() {
         std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
             .map_err(|error| error.to_string())?;
@@ -148,7 +150,7 @@ pub(super) fn webdav_list(
 /// folders first, excluding the folder itself and links to other hosts.
 pub(super) fn parse_dav_listing(xml: &str, url: &str) -> Result<Vec<DavEntry>, String> {
     let document = roxmltree::Document::parse(xml)
-        .map_err(|error| format!("Invalid WebDAV response: {error}"))?;
+        .map_err(|error| tr_with("Invalid WebDAV response: {}", &error.to_string()))?;
     let origin = url
         .split_once("//")
         .map(|(_, rest)| {
@@ -225,7 +227,7 @@ pub(super) fn download_webdav(
     path: &std::path::Path,
 ) -> Result<(), String> {
     if !url.starts_with("https://") {
-        return Err("WebDAV downloads require HTTPS".into());
+        return Err(tr("WebDAV downloads require HTTPS").into_owned());
     }
     let mut child = std::process::Command::new("curl")
         .args([
@@ -247,7 +249,7 @@ pub(super) fn download_webdav(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
+        .map_err(|error| tr_with("Could not start curl: {}", &error.to_string()))?;
     if let Some(mut stdin) = child.stdin.take() {
         std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
             .map_err(|error| error.to_string())?;
@@ -306,10 +308,11 @@ pub(super) fn create_share_link(
     username: &str,
     password: &str,
 ) -> Result<String, String> {
-    let (root, path) = nextcloud_path(url, username)
-        .ok_or("Share links need a Nextcloud address (…/remote.php/dav/files/you/)")?;
+    let (root, path) = nextcloud_path(url, username).ok_or_else(|| {
+        tr("Share links need a Nextcloud address (…/remote.php/dav/files/you/)").into_owned()
+    })?;
     if !root.starts_with("https://") {
-        return Err("Share links require HTTPS".into());
+        return Err(tr("Share links require HTTPS").into_owned());
     }
     let mut child = std::process::Command::new("curl")
         .args([
@@ -335,7 +338,7 @@ pub(super) fn create_share_link(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Could not start curl: {error}"))?;
+        .map_err(|error| tr_with("Could not start curl: {}", &error.to_string()))?;
     if let Some(mut stdin) = child.stdin.take() {
         std::io::Write::write_all(&mut stdin, curl_config(username, password).as_bytes())
             .map_err(|error| error.to_string())?;
@@ -351,17 +354,17 @@ pub(super) fn create_share_link(
 
 /// The link in a Nextcloud OCS share reply.
 fn share_link_from(reply: &[u8]) -> Result<String, String> {
-    let value: serde_json::Value =
-        serde_json::from_slice(reply).map_err(|error| format!("Invalid share reply: {error}"))?;
+    let value: serde_json::Value = serde_json::from_slice(reply)
+        .map_err(|error| tr_with("Invalid share reply: {}", &error.to_string()))?;
     value["ocs"]["data"]["url"]
         .as_str()
         .filter(|link| link.starts_with("https://"))
         .map(str::to_owned)
         .ok_or_else(|| {
-            value["ocs"]["meta"]["message"]
-                .as_str()
-                .unwrap_or("The server did not return a link")
-                .to_owned()
+            value["ocs"]["meta"]["message"].as_str().map_or_else(
+                || tr("The server did not return a link").into_owned(),
+                str::to_owned,
+            )
         })
 }
 
