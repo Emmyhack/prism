@@ -59,14 +59,14 @@ pub(super) fn parse_percent(text: &str) -> Result<RationalTime, String> {
 }
 
 /// The clip at timeline `index` with its sequence and track.
-struct Selected<'a> {
-    sequence_id: SequenceId,
-    track_id: TrackId,
-    video: bool,
-    clip: &'a Clip,
+pub(super) struct Selected<'a> {
+    pub(super) sequence_id: SequenceId,
+    pub(super) track_id: TrackId,
+    pub(super) video: bool,
+    pub(super) clip: &'a Clip,
 }
 
-fn selected(project: &Project, index: i32) -> Result<Selected<'_>, String> {
+pub(super) fn selected(project: &Project, index: i32) -> Result<Selected<'_>, String> {
     let sequence = project.active_sequence().ok_or("Open a sequence first")?;
     let position = usize::try_from(index).map_err(|_| "Select a clip first")?;
     let (track, clip) = sequence

@@ -112,6 +112,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) gpu_failure_reported: Cell<bool>,
     pub(super) nest_previews: RefCell<super::nest_preview::NestPreviews>,
     pub(super) stabilise_jobs: RefCell<super::stabilise_ui::StabiliseJobs>,
+    /// The scene-cut search running, if any (#568).
+    pub(super) scene_cuts: RefCell<Option<super::scene_cuts_ui::SceneCutsJob>>,
     /// Source frame sizes for drawing masks on the Program monitor.
     pub(super) frame_sizes: RefCell<super::program_mask::FrameSizes>,
     /// The mask being tracked, if any.
@@ -249,6 +251,7 @@ impl NativeExportRuntime {
             gpu_failure_reported: Cell::new(false),
             nest_previews: RefCell::default(),
             stabilise_jobs: RefCell::default(),
+            scene_cuts: RefCell::new(None),
             frame_sizes: RefCell::default(),
             mask_tracking: RefCell::default(),
             transcription: RefCell::new(None),
@@ -629,6 +632,7 @@ impl NativeExportRuntime {
                 RationalTime::ZERO,
             ),
             "clip.speed_dialog" => self.open_speed_dialog(ui),
+            scenes if scenes.starts_with("clip.scene_cuts") => self.scene_cuts_command(scenes, ui),
             hold if hold.starts_with("clip.hold.") => self.frame_hold_command(hold, ui),
             blend if blend.starts_with("clip.blend.") => self.blend_command(blend, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
