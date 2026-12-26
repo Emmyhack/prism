@@ -1,6 +1,7 @@
 //! Adjustment layers in the GPU export (`docs/QUESTIONS.md`, "Colour
-//! adjustment layers on the GPU (#556)"). An adjustment clip whose enabled
-//! effects only map each colour to another reaches the GPU as a colour
+//! adjustment layers on the GPU (#556)", and "Wider colour grades (#560)").
+//! An adjustment clip whose enabled effects only map each colour to another
+//! reaches the GPU as a colour
 //! table: `FFmpeg` runs the clip's effects once over every colour, as the
 //! export graph runs them over the picture beneath, and the GPU looks each
 //! pixel of the stack up. A keyframed clip has a window, and so a table, per
@@ -11,7 +12,7 @@ use super::adjustment_export::AdjustmentWindow;
 use super::{ExportError, SequenceExportPlan};
 use prism_core::LutId;
 use prism_gpu::ColourTable;
-use prism_project::VideoEffect;
+use prism_project::{VideoEffect, VideoEffectKind};
 use prism_timeline::RationalTime;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -21,21 +22,46 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
 
 /// The `FFmpeg` filters of `effects` as a colour grade the GPU can apply, or
-/// `None` when they hold anything but colour-only effects. An empty string
-/// when no effect is enabled.
+/// `None` when an enabled effect is not one [`maps_colours`] accepts. An
+/// empty string when no effect is enabled.
 #[must_use]
 pub fn adjustment_grade(effects: &[VideoEffect], luts: &BTreeMap<LutId, String>) -> Option<String> {
-    if prism_render::colour_table_start(effects) != 0 {
-        return None;
-    }
     let enabled: Vec<VideoEffect> = effects
         .iter()
         .filter(|effect| effect.enabled)
         .copied()
         .collect();
+    if !enabled.iter().all(|effect| maps_colours(&effect.kind)) {
+        return None;
+    }
     Some(prism_render::ffmpeg_effect_filters(
         &enabled, 1.0, luts, "fx",
     ))
+}
+
+/// Whether `kind`, run by `FFmpeg` on RGBA as an adjustment layer's effects
+/// run over the stack, changes each pixel by its colour alone and keeps its
+/// alpha, so a colour table carries it exactly (`docs/QUESTIONS.md`, "Wider
+/// colour grades (#560)"; checked in `tests/grades.rs`). Masks are not:
+/// they, and so whatever they limit, are declined.
+const fn maps_colours(kind: &VideoEffectKind) -> bool {
+    matches!(
+        kind,
+        VideoEffectKind::BasicColor { .. }
+            | VideoEffectKind::Curves { .. }
+            | VideoEffectKind::Tone { .. }
+            | VideoEffectKind::ColorWheels { .. }
+            | VideoEffectKind::BlackAndWhite
+            | VideoEffectKind::ColourMatch { .. }
+            | VideoEffectKind::HslSecondary { .. }
+            | VideoEffectKind::HueSaturation { .. }
+            | VideoEffectKind::Lut { .. }
+            | VideoEffectKind::Invert { .. }
+            | VideoEffectKind::Posterize { .. }
+            | VideoEffectKind::Tint { .. }
+            | VideoEffectKind::Gamma { .. }
+            | VideoEffectKind::Vibrance { .. }
+    )
 }
 
 /// The colour table of `grade` (from [`adjustment_grade`]): its filters run
@@ -234,7 +260,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
-    fn only_colour_only_effects_make_a_grade() {
+    fn only_effects_that_map_colours_make_a_grade() {
         let luts = BTreeMap::new();
         let warm = VideoEffect::new(VideoEffectKind::BasicColor {
             exposure: 0.0,
@@ -261,10 +287,22 @@ mod tests {
             adjustment_grade(&[warm], &luts)
         );
         assert_eq!(adjustment_grade(&[warm, blur], &luts), None);
-        assert_eq!(adjustment_grade(&[brighter], &luts), None);
-        assert_eq!(
-            adjustment_grade(&[VideoEffect::new(VideoEffectKind::BlackAndWhite)], &luts),
-            None
-        );
+        // On the RGBA stack, exposure and Black & White map colours too
+        // (#560).
+        let grey = VideoEffect::new(VideoEffectKind::BlackAndWhite);
+        assert!(adjustment_grade(&[brighter, grey], &luts).is_some());
+        // A mask, and so what it limits, is not a grade.
+        let mut mask = VideoEffect::new(VideoEffectKind::Mask {
+            center_x: 0.5,
+            center_y: 0.5,
+            width: 0.5,
+            height: 0.5,
+            roundness: 1.0,
+            feather: 0.1,
+            invert: 0.0,
+        });
+        assert_eq!(adjustment_grade(&[mask, grey], &luts), None);
+        mask.limits_next = true;
+        assert_eq!(adjustment_grade(&[mask, grey], &luts), None);
     }
 }

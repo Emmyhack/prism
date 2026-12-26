@@ -15,6 +15,7 @@ use prism_project::{
     TransitionDirection, TransitionKind, TransitionSettings, VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -376,7 +377,9 @@ fn sequences_the_gpu_path_does_not_draw_use_the_graph_and_say_why() -> TestResul
     let adjustment = adjustment_layer(&mut project, sequence_id)?;
     project.set_clip_effects(
         adjustment,
-        vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+        vec![VideoEffect::new(VideoEffectKind::GaussianBlur {
+            radius: 3.0,
+        })],
     );
     project.validate()?;
     let output = folder.join("adjusted.mp4");
@@ -626,6 +629,73 @@ fn colour_adjustment_layers_match_the_ffmpeg_export() -> TestResult {
         prores <= 1.0,
         "keyed: differs by up to {prores:.2} in ProRes HQ"
     );
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// V2's clip as an adjustment layer with effects that map colours on the
+/// RGBA stack (#560): a LUT at 70%, exposure with contrast and saturation,
+/// a hue and saturation change and a gamma, at 75% opacity.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn wider_colour_grades_match_the_ffmpeg_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("wider-grades")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "320x180", 4)?;
+    let size = (320, 180);
+    let (mut project, sequence_id) = sequence(&media, size)?;
+    let cube = folder.join("look.cube");
+    let mut text = String::from("LUT_3D_SIZE 3\n");
+    for blue in 0..3_u8 {
+        for green in 0..3_u8 {
+            for red in 0..3_u8 {
+                let [r, g, b] = [red, green, blue].map(|value| f64::from(value) / 2.0);
+                let _ = writeln!(text, "{:.4} {:.4} {:.4}", r.sqrt(), g * 0.8 + 0.1, b * b);
+            }
+        }
+    }
+    std::fs::write(&cube, text)?;
+    let lut = prism_core::LutId::new();
+    project.set_lut_path(lut, cube.to_string_lossy().into_owned());
+    let adjustment = adjustment_layer(&mut project, sequence_id)?;
+    let mut ranges = [prism_project::HueRange::NEUTRAL; 6];
+    ranges[2] = prism_project::HueRange {
+        hue: 25.0,
+        saturation: -0.4,
+        luminance: 0.1,
+    };
+    project.set_clip_effects(
+        adjustment,
+        vec![
+            VideoEffect::new(VideoEffectKind::Lut {
+                lut,
+                intensity: 0.7,
+            }),
+            VideoEffect::new(VideoEffectKind::BasicColor {
+                exposure: 0.3,
+                contrast: 0.2,
+                saturation: -0.3,
+                temperature: 0.0,
+                tint: 0.0,
+            }),
+            VideoEffect::new(VideoEffectKind::HueSaturation { ranges }),
+            VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.2 }),
+        ],
+    );
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.75;
+    project.validate()?;
+    let (h264, prores) = parity((&ffmpeg, &ffprobe), (&project, sequence_id), size, &folder)?;
+    eprintln!("wider grade, worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
+    assert!(h264 <= 1.0, "differs by up to {h264:.2} in H.264");
+    assert!(prores <= 1.0, "differs by up to {prores:.2} in ProRes HQ");
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }

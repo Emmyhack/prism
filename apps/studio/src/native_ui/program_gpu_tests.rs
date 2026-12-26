@@ -978,6 +978,79 @@ fn colour_adjustment_gpu_playback_matches_export() -> TestResult {
     Ok(())
 }
 
+/// Two streamed tracks with an adjustment layer between them whose effects
+/// map colours on the RGBA stack (#560): a LUT at 70%, exposure with
+/// contrast and saturation, and a gamma, at 75% opacity.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn wider_grade_gpu_playback_matches_export() -> TestResult {
+    use std::fmt::Write as _;
+    let (ffmpeg, ffprobe) = tools()?;
+    let source = test_source(&ffmpeg, "320x180", 3)?;
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let cube = source.with_extension("cube");
+    let mut text = String::from("LUT_3D_SIZE 3\n");
+    for blue in 0..3_u8 {
+        for green in 0..3_u8 {
+            for red in 0..3_u8 {
+                let [r, g, b] = [red, green, blue].map(|value| f64::from(value) / 2.0);
+                let _ = writeln!(text, "{:.4} {:.4} {:.4}", r.sqrt(), g * 0.8 + 0.1, b * b);
+            }
+        }
+    }
+    std::fs::write(&cube, text)?;
+    let lut = prism_core::LutId::new();
+    project.set_lut_path(lut, cube.to_string_lossy().into_owned());
+    let adjustment = adjustment_above(&mut project, sequence_id, 1)?;
+    project.set_clip_effects(
+        adjustment,
+        vec![
+            VideoEffect::new(VideoEffectKind::Lut {
+                lut,
+                intensity: 0.7,
+            }),
+            VideoEffect::new(VideoEffectKind::BasicColor {
+                exposure: 0.3,
+                contrast: 0.2,
+                saturation: -0.3,
+                temperature: 0.0,
+                tint: 0.0,
+            }),
+            VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.2 }),
+        ],
+    );
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.75;
+    project.validate()?;
+    let grades = found_stack(&project, sequence_id, RationalTime::ZERO)
+        .ok_or("the frame plays on the GPU")?
+        .grades;
+    assert!(grades.len() == 1 && grades[0].filters.contains("lut3d"));
+    let worst = played_in_order(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        &[0, 10, 25, 40, 55],
+    )?;
+    std::fs::remove_file(&cube)?;
+    std::fs::remove_file(&source)?;
+    eprintln!("wider-graded GPU playback differs from export by up to {worst:.2}");
+    assert!(worst <= 7.0, "differs from export by {worst:.2}");
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures keyed 1080p playback"]
 fn keyed_1080p_playback() -> TestResult {

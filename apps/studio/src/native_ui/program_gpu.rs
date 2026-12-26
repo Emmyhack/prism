@@ -348,10 +348,17 @@ pub(super) fn playback_layers(
         if project.is_adjustment_media(clip.media_id) {
             let local = time.checked_sub(clip.timeline_start).ok()?;
             let opacity = project.evaluate_clip_transform(clip, local).opacity;
-            // Anything but a colour grade takes the CPU path.
+            // Anything but a colour grade takes the CPU path. A LUT whose
+            // file is offline is bypassed, as preview bypasses it elsewhere.
+            let online: std::collections::BTreeMap<_, _> = project
+                .luts()
+                .iter()
+                .filter(|(_, path)| std::path::Path::new(path.as_str()).is_file())
+                .map(|(id, path)| (*id, path.clone()))
+                .collect();
             let filters = prism_export::adjustment_grade(
                 &project.evaluate_clip_effects(clip, local),
-                project.luts(),
+                &online,
             )?;
             if !filters.is_empty() && opacity > 0.0 {
                 grades.push(PlaybackGrade {
