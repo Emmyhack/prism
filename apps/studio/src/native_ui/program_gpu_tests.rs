@@ -1051,6 +1051,91 @@ fn wider_grade_gpu_playback_matches_export() -> TestResult {
     Ok(())
 }
 
+/// Two streamed tracks with a masked colour adjustment layer between them
+/// (#562): an ellipse moving by keyframes, exposure with contrast and
+/// saturation, a path mask and a gamma, at 80% opacity.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn masked_grade_gpu_playback_matches_export() -> TestResult {
+    let (ffmpeg, ffprobe) = tools()?;
+    let source = test_source(&ffmpeg, "320x180", 3)?;
+    let (mut project, sequence_id) = stacked(
+        &source,
+        &[
+            (ClipTransform::default(), ClipBlendMode::Normal),
+            (half_size(), ClipBlendMode::Normal),
+        ],
+        (320, 180),
+    )?;
+    let adjustment = adjustment_above(&mut project, sequence_id, 1)?;
+    project.set_clip_effects(
+        adjustment,
+        vec![
+            VideoEffect::new(VideoEffectKind::Mask {
+                center_x: 0.4,
+                center_y: 0.5,
+                width: 0.6,
+                height: 0.8,
+                roundness: 0.8,
+                feather: 0.3,
+                invert: 0.0,
+            }),
+            VideoEffect::new(VideoEffectKind::BasicColor {
+                exposure: 0.4,
+                contrast: 0.2,
+                saturation: -0.3,
+                temperature: 0.0,
+                tint: 0.0,
+            }),
+            VideoEffect::new(VideoEffectKind::PathMask {
+                points: prism_project::DEFAULT_MASK_POINTS,
+                count: 4,
+                feather: 0.05,
+                expansion: 0.1,
+                invert: 0.0,
+                shapes: prism_project::MaskShapes::one(4),
+            }),
+            VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.3 }),
+        ],
+    );
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.8;
+    project.set_clip_keyframes(
+        adjustment,
+        [(0, 0.25), (18, 0.75)]
+            .into_iter()
+            .map(|(tenths, value)| prism_project::PropertyKeyframe {
+                property: prism_project::AnimatedProperty::Effect {
+                    effect: 0,
+                    setting: 0,
+                },
+                time: RationalTime::new(tenths, 10).unwrap_or(RationalTime::ZERO),
+                value,
+                interpolation: prism_project::KeyframeInterpolation::Linear,
+            })
+            .collect(),
+    );
+    project.validate()?;
+    let stack = found_stack(&project, sequence_id, RationalTime::ZERO)
+        .ok_or("the frame plays on the GPU")?;
+    assert!(stack.grades.len() == 1 && stack.grades[0].mask.is_some());
+    let worst = played_in_order(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        &[0, 10, 25, 40, 55],
+    )?;
+    std::fs::remove_file(&source)?;
+    eprintln!("masked-grade GPU playback differs from export by up to {worst:.2}");
+    assert!(worst <= 7.0, "differs from export by {worst:.2}");
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures keyed 1080p playback"]
 fn keyed_1080p_playback() -> TestResult {

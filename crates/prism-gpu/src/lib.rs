@@ -236,9 +236,10 @@ pub struct FramePlan {
 
 /// An adjustment layer's colour grade (`docs/QUESTIONS.md`, "Colour
 /// adjustment layers on the GPU (#556)"): once the first `beneath` layers are
-/// stacked, `table` is applied to a copy of the whole canvas, which is faded
-/// by `opacity` as `colorchannelmixer` fades it and laid back over, as the
-/// export graph does.
+/// stacked, `table` is applied to a copy of the whole canvas, which takes
+/// `mask`'s alpha when there is one (#562), is faded by `opacity` as
+/// `colorchannelmixer` fades it and is laid back over, as the export graph
+/// does.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Adjustment {
     /// How many of the plan's layers it applies to: the layers it sits on.
@@ -247,6 +248,9 @@ pub struct Adjustment {
     pub table: ColourTable,
     /// Its opacity, 0 to 1.
     pub opacity: f32,
+    /// Its masks' coverage as a canvas-sized picture whose alpha is used, or
+    /// `None` for the whole canvas.
+    pub mask: Option<Picture>,
 }
 
 /// Why a frame could not be rendered.
@@ -394,6 +398,16 @@ fn check(plan: &FramePlan) -> Result<(), GpuError> {
             "the adjustments are out of order or above the stack",
         ));
     }
+    if plan.adjustments.iter().any(|adjustment| {
+        adjustment.mask.as_ref().is_some_and(|mask| {
+            (mask.width, mask.height) != (plan.width, plan.height)
+                || Picture::new(mask.width, mask.height, Arc::clone(&mask.rgba)).is_none()
+        })
+    }) {
+        return Err(GpuError::InvalidPlan(
+            "an adjustment's mask does not fit the canvas",
+        ));
+    }
     for picture in pictures {
         if Picture::new(picture.width, picture.height, Arc::clone(&picture.rgba)).is_none() {
             return Err(GpuError::InvalidPlan(
@@ -469,7 +483,11 @@ fn adjusted_cpu(
     let picture = Picture::new(width, height, canvas.as_slice())
         .ok_or(GpuError::InvalidPlan("canvas size"))?;
     let mut graded = whole.applied(&picture);
-    if (adjustment.opacity - 1.0).abs() < f32::EPSILON {
+    if let Some(mask) = &adjustment.mask {
+        for (pixel, covered) in graded.chunks_exact_mut(4).zip(mask.rgba.chunks_exact(4)) {
+            pixel[3] = covered[3];
+        }
+    } else if (adjustment.opacity - 1.0).abs() < f32::EPSILON {
         *canvas = graded;
         return Ok(());
     }

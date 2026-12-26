@@ -700,6 +700,88 @@ fn wider_colour_grades_match_the_ffmpeg_export() -> TestResult {
     Ok(())
 }
 
+/// V2's clip as a masked colour adjustment layer (#562): an ellipse moving
+/// by keyframes, exposure with contrast and saturation, a path mask between
+/// the colour effects, and a gamma, at 80% opacity.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn masked_colour_grades_match_the_ffmpeg_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("masked-grades")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "320x180", 4)?;
+    let size = (320, 180);
+    let (mut project, sequence_id) = sequence(&media, size)?;
+    let adjustment = adjustment_layer(&mut project, sequence_id)?;
+    project.set_clip_effects(adjustment, masked_grade());
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.8;
+    // The ellipse's centre moves from left to right.
+    let centre = AnimatedProperty::Effect {
+        effect: 0,
+        setting: 0,
+    };
+    project.set_clip_keyframes(
+        adjustment,
+        [(0, 0.25), (20, 0.75)]
+            .into_iter()
+            .map(|(tenths, value)| -> TestResult<PropertyKeyframe> {
+                Ok(PropertyKeyframe {
+                    property: centre,
+                    time: RationalTime::new(tenths, 10)?,
+                    value,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+            })
+            .collect::<TestResult<Vec<_>>>()?,
+    );
+    project.validate()?;
+    let (h264, prores) = parity((&ffmpeg, &ffprobe), (&project, sequence_id), size, &folder)?;
+    eprintln!("masked grade, worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
+    assert!(h264 <= 1.0, "differs by up to {h264:.2} in H.264");
+    assert!(prores <= 1.0, "differs by up to {prores:.2} in ProRes HQ");
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// An ellipse mask, exposure with contrast and saturation, a path mask and
+/// a gamma.
+fn masked_grade() -> Vec<VideoEffect> {
+    vec![
+        VideoEffect::new(VideoEffectKind::Mask {
+            center_x: 0.4,
+            center_y: 0.5,
+            width: 0.6,
+            height: 0.8,
+            roundness: 0.8,
+            feather: 0.3,
+            invert: 0.0,
+        }),
+        VideoEffect::new(VideoEffectKind::BasicColor {
+            exposure: 0.4,
+            contrast: 0.2,
+            saturation: -0.3,
+            temperature: 0.0,
+            tint: 0.0,
+        }),
+        VideoEffect::new(VideoEffectKind::PathMask {
+            points: prism_project::DEFAULT_MASK_POINTS,
+            count: 4,
+            feather: 0.05,
+            expansion: 0.1,
+            invert: 0.0,
+            shapes: prism_project::MaskShapes::one(4),
+        }),
+        VideoEffect::new(VideoEffectKind::Gamma { gamma: 1.3 }),
+    ]
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU; measures a 4K export"]
 fn four_k_export_on_the_gpu_and_with_the_graph() -> TestResult {

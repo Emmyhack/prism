@@ -318,6 +318,7 @@ fn adjustments_grade_the_stack_beneath_on_the_gpu_as_on_the_cpu() -> TestResult 
         beneath,
         table: table.clone(),
         opacity,
+        mask: None,
     };
     let plan = FramePlan {
         width: 160,
@@ -331,6 +332,29 @@ fn adjustments_grade_the_stack_beneath_on_the_gpu_as_on_the_cpu() -> TestResult 
         ],
     };
     assert_matches(&renderer, "adjustments", &plan)?;
+    // Masked: the graded copy takes the mask's alpha, at full and partial
+    // opacity (#562).
+    let mut masked = plan.clone();
+    masked.adjustments[1].mask = Some(picture(160, 120, 23, true));
+    masked.adjustments[2].mask = Some(picture(160, 120, 24, true));
+    assert_matches(&renderer, "masked adjustments", &masked)?;
+    assert_ne!(render_cpu(&masked)?, render_cpu(&plan)?);
+    // A clear mask changes nothing.
+    let mut clear_mask = plan.clone();
+    clear_mask.adjustments = vec![Adjustment {
+        mask: Some(Picture::new(160, 120, vec![0; 160 * 120 * 4]).ok_or("mask")?),
+        ..adjustment(1, 1.0)
+    }];
+    let mut none = plan.clone();
+    none.adjustments.clear();
+    assert_eq!(renderer.render(&clear_mask)?, render_cpu(&none)?);
+    // One of another size is refused.
+    let mut wrong = plan.clone();
+    wrong.adjustments[0].mask = Some(picture(80, 60, 25, true));
+    assert!(matches!(
+        renderer.render(&wrong),
+        Err(GpuError::InvalidPlan(_))
+    ));
     // Each adjustment changes the frame, and only what is beneath it: one
     // over the top layer differs from one between the layers.
     let mut bare = plan.clone();
