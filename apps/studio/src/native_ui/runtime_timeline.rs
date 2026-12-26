@@ -1007,6 +1007,7 @@ impl NativeExportRuntime {
         self.poll_multicam_grid(ui);
         self.poll_nest_preview(ui);
         self.poll_stabilise(ui);
+        self.poll_scene_cuts(ui);
         self.poll_transcription(ui);
         self.poll_insights(ui);
         self.poll_loudness(ui);

@@ -91,7 +91,7 @@ fn lut_with_intensity(chain: &mut String, path: &str, intensity: f32, labels: &s
 /// option value (`\`, `'`, `:`), then as graph text (`\`, `'`, `[`, `]`,
 /// `,`, `;`).
 #[must_use]
-pub(crate) fn filter_path(path: &str) -> String {
+pub fn filter_path(path: &str) -> String {
     let escape = |text: &str, special: &[char]| {
         let mut escaped = String::with_capacity(text.len());
         for character in text.chars() {

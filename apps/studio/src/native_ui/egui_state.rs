@@ -265,6 +265,9 @@ struct Properties {
     speed_dialog_ripple: RefCell<bool>,
     speed_dialog_sampling: RefCell<SharedString>,
     speed_dialog_video: RefCell<bool>,
+    scene_dialog_open: RefCell<bool>,
+    scene_dialog_sensitivity: RefCell<SharedString>,
+    scene_dialog_split: RefCell<bool>,
     speed_dialog_by_duration: RefCell<bool>,
     speed_dialog_detail: RefCell<SharedString>,
     paste_attributes_open: RefCell<bool>,
@@ -630,6 +633,9 @@ impl PrismStudio {
                 speed_dialog_ripple: RefCell::new(false),
                 speed_dialog_sampling: RefCell::new(Default::default()),
                 speed_dialog_video: RefCell::new(false),
+                scene_dialog_open: RefCell::new(false),
+                scene_dialog_sensitivity: RefCell::new("medium".into()),
+                scene_dialog_split: RefCell::new(true),
                 speed_dialog_by_duration: RefCell::new(false),
                 speed_dialog_detail: RefCell::new(Default::default()),
                 paste_attributes_open: RefCell::new(false),
@@ -1259,6 +1265,12 @@ impl PrismStudio {
     pub fn set_speed_dialog_sampling(&self, value: SharedString) { *self.0.properties.speed_dialog_sampling.borrow_mut() = value; }
     pub fn get_speed_dialog_video(&self) -> bool { self.0.properties.speed_dialog_video.borrow().clone() }
     pub fn set_speed_dialog_video(&self, value: bool) { *self.0.properties.speed_dialog_video.borrow_mut() = value; }
+    pub fn get_scene_dialog_open(&self) -> bool { self.0.properties.scene_dialog_open.borrow().clone() }
+    pub fn set_scene_dialog_open(&self, value: bool) { *self.0.properties.scene_dialog_open.borrow_mut() = value; }
+    pub fn get_scene_dialog_sensitivity(&self) -> SharedString { self.0.properties.scene_dialog_sensitivity.borrow().clone() }
+    pub fn set_scene_dialog_sensitivity(&self, value: SharedString) { *self.0.properties.scene_dialog_sensitivity.borrow_mut() = value; }
+    pub fn get_scene_dialog_split(&self) -> bool { self.0.properties.scene_dialog_split.borrow().clone() }
+    pub fn set_scene_dialog_split(&self, value: bool) { *self.0.properties.scene_dialog_split.borrow_mut() = value; }
     pub fn get_speed_dialog_by_duration(&self) -> bool { self.0.properties.speed_dialog_by_duration.borrow().clone() }
     pub fn set_speed_dialog_by_duration(&self, value: bool) { *self.0.properties.speed_dialog_by_duration.borrow_mut() = value; }
     pub fn get_speed_dialog_detail(&self) -> SharedString { self.0.properties.speed_dialog_detail.borrow().clone() }

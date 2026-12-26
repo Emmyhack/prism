@@ -42,7 +42,9 @@ mod retime;
 mod transcription;
 pub use mix_export::{render_sequence_audio, render_sequence_speech_wav};
 pub use transcription::SequenceTranscriber;
+mod scene_cuts;
 mod sequence_export;
+pub use scene_cuts::{SceneSensitivity, detect_scene_cuts};
 mod stabilise_analysis;
 pub use stabilise_analysis::analyse_stabilisation;
 mod title_frames;
@@ -480,6 +482,9 @@ pub enum ExportError {
     /// A Stabilise analysis could not be made.
     #[error("stabilise analysis failed: {0}")]
     Stabilise(String),
+    /// Scene cuts could not be detected (#568).
+    #[error("scene detection failed: {0}")]
+    SceneCuts(String),
     /// Independent output inspection failed.
     #[error("export validation probe failed: {0}")]
     Probe(#[from] MediaError),
