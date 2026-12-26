@@ -453,6 +453,7 @@ mod hold_dtos;
 mod keyframe_dtos;
 mod marker_dtos;
 mod multicam_dtos;
+mod pitch_dtos;
 mod protocol;
 mod runtime;
 mod snapshot;
@@ -493,6 +494,7 @@ pub use multicam_dtos::{
     ClipAngleChangeDto, ClipAngleDto, MulticamAngleDto, MulticamSoundDto, MulticamSourceDto,
     RemoveMulticamSourceDto,
 };
+pub use pitch_dtos::ClipMaintainPitchDto;
 pub use protocol::{
     AnimatedPropertyDto, ClipEdgeDto, ClipRefDto, KeyframeInterpolationDto, LinkedClipIdDto,
     Operation, ProtocolError, RationalTimeDto, RecipeExecutionPlan, RecipeRequest, TrackKindDto,

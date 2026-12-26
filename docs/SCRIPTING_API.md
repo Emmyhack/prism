@@ -287,6 +287,16 @@ report `frameSampling` when it is not `nearest`. Python:
 `setClipFrameSampling` and `FRAME_SAMPLINGS`; TypeScript:
 `setClipFrameSampling` and the `FrameSampling` type.
 
+Maintain Audio Pitch (`docs/QUESTIONS.md`, "Maintain Audio Pitch (#572)") is
+exposed through `setClipMaintainPitch` (`sequenceId`, `trackId`, `clipId`,
+`maintain`). It applies to audio clips on unlocked tracks. `maintain` is
+`true` (the default) to keep a re-timed clip's pitch, or `false` to let the
+pitch follow the speed like tape, in export and in playback. A linked video
+clip is not changed: set it on the audio clip. Splits, duplicates and pastes
+keep it. Snapshot and clipboard clips report `maintainPitch: false` and leave
+it out when pitch is kept. Python: `SetClipMaintainPitch`; JavaScript and
+TypeScript: `setClipMaintainPitch`.
+
 Audio clip types are exposed through `setClipAudioType` (`sequenceId`,
 `trackId`, `clipId`, `audioType`): `audioType` is `dialogue`, `music`, `sfx`
 or `ambience`, or `null` to clear it, and applies to audio clips on unlocked

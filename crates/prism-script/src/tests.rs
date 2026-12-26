@@ -744,6 +744,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
             time_remap: None,
             blend_mode: prism_project::ClipBlendMode::Multiply,
             frame_sampling: prism_project::FrameSampling::Blend,
+            maintain_pitch: true,
             audio_type: None,
         }],
         links: vec![ClipboardLink {

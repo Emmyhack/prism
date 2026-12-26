@@ -265,6 +265,8 @@ struct Properties {
     speed_dialog_ripple: RefCell<bool>,
     speed_dialog_sampling: RefCell<SharedString>,
     speed_dialog_video: RefCell<bool>,
+    speed_dialog_audio: RefCell<bool>,
+    speed_dialog_pitch: RefCell<bool>,
     scene_dialog_open: RefCell<bool>,
     scene_dialog_sensitivity: RefCell<SharedString>,
     scene_dialog_split: RefCell<bool>,
@@ -633,6 +635,8 @@ impl PrismStudio {
                 speed_dialog_ripple: RefCell::new(false),
                 speed_dialog_sampling: RefCell::new(Default::default()),
                 speed_dialog_video: RefCell::new(false),
+                speed_dialog_audio: RefCell::new(false),
+                speed_dialog_pitch: RefCell::new(true),
                 scene_dialog_open: RefCell::new(false),
                 scene_dialog_sensitivity: RefCell::new("medium".into()),
                 scene_dialog_split: RefCell::new(true),
@@ -1265,6 +1269,10 @@ impl PrismStudio {
     pub fn set_speed_dialog_sampling(&self, value: SharedString) { *self.0.properties.speed_dialog_sampling.borrow_mut() = value; }
     pub fn get_speed_dialog_video(&self) -> bool { self.0.properties.speed_dialog_video.borrow().clone() }
     pub fn set_speed_dialog_video(&self, value: bool) { *self.0.properties.speed_dialog_video.borrow_mut() = value; }
+    pub fn get_speed_dialog_audio(&self) -> bool { self.0.properties.speed_dialog_audio.borrow().clone() }
+    pub fn set_speed_dialog_audio(&self, value: bool) { *self.0.properties.speed_dialog_audio.borrow_mut() = value; }
+    pub fn get_speed_dialog_pitch(&self) -> bool { self.0.properties.speed_dialog_pitch.borrow().clone() }
+    pub fn set_speed_dialog_pitch(&self, value: bool) { *self.0.properties.speed_dialog_pitch.borrow_mut() = value; }
     pub fn get_scene_dialog_open(&self) -> bool { self.0.properties.scene_dialog_open.borrow().clone() }
     pub fn set_scene_dialog_open(&self, value: bool) { *self.0.properties.scene_dialog_open.borrow_mut() = value; }
     pub fn get_scene_dialog_sensitivity(&self) -> SharedString { self.0.properties.scene_dialog_sensitivity.borrow().clone() }

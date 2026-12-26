@@ -272,7 +272,7 @@ pub use multicam_sync::{
 };
 pub use probe::{
     DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,
-    MixAudioRequest, atempo_filter, fingerprint, fingerprint_with_control,
+    MixAudioRequest, atempo_filter, fingerprint, fingerprint_with_control, retime_audio_filter,
 };
 pub use proxy::{
     FfmpegProxyGenerator, MediaFingerprint, MediaSourceSelection, ProxyProfile, ProxyRequest,

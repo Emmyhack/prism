@@ -277,6 +277,9 @@ impl Project {
         if let Some(sampling) = self.clip_frame_sampling.get(&from).copied() {
             self.clip_frame_sampling.insert(to, sampling);
         }
+        if self.clip_pitch_follows_speed.contains(&from) {
+            self.clip_pitch_follows_speed.insert(to);
+        }
         if let Some(kind) = self.clip_audio_types.get(&from).copied() {
             self.clip_audio_types.insert(to, kind);
         }

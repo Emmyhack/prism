@@ -322,9 +322,15 @@ impl Studio {
         let video = self.ui.get_speed_dialog_video();
         // A video clip has a third row: how its frames are made (#565).
         let sampling_row = if video { 38.0 } else { 0.0 };
-        let Some(inner) =
-            Self::dialog_box(ui, 380.0, 236.0 + sampling_row, "Clip Speed / Duration")
-        else {
+        // Audio, or a video clip's linked audio, has Maintain Audio Pitch (#572).
+        let audio = self.ui.get_speed_dialog_audio();
+        let pitch_row = if audio { 28.0 } else { 0.0 };
+        let Some(inner) = Self::dialog_box(
+            ui,
+            380.0,
+            236.0 + sampling_row + pitch_row,
+            "Clip Speed / Duration",
+        ) else {
             self.ui.set_speed_dialog_open(false);
             return;
         };
@@ -387,6 +393,9 @@ impl Studio {
         {
             self.ui.set_speed_dialog_ripple(ripple);
         }
+        if audio {
+            self.maintain_pitch_row(ui, inner.top() + 130.0 + sampling_row, inner);
+        }
         let detail = ui.painter().layout(
             self.ui.get_speed_dialog_detail().to_string(),
             theme::font(10.0),
@@ -394,7 +403,7 @@ impl Studio {
             inner.width(),
         );
         ui.painter().galley(
-            pos2(inner.left(), inner.top() + 134.0 + sampling_row),
+            pos2(inner.left(), inner.top() + 134.0 + sampling_row + pitch_row),
             detail,
             theme::text_dim(),
         );
@@ -403,6 +412,25 @@ impl Studio {
             self.ui.set_speed_dialog_open(false);
         } else if ok || apply {
             self.ui.invoke_command_invoked("clip.speed_apply".into());
+        }
+    }
+
+    /// The Speed/Duration dialog's Maintain Audio Pitch check box, at `top`
+    /// (#572).
+    fn maintain_pitch_row(&self, ui: &mut Ui, top: f32, inner: Rect) {
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(
+            pos2(inner.left(), top),
+            vec2(inner.width(), 24.0),
+        )));
+        let mut pitch = self.ui.get_speed_dialog_pitch();
+        if row
+            .checkbox(&mut pitch, tr("Maintain Audio Pitch"))
+            .on_hover_text(tr(
+                "Off: the sound plays like tape, its pitch rising and falling with the speed",
+            ))
+            .changed()
+        {
+            self.ui.set_speed_dialog_pitch(pitch);
         }
     }
 
