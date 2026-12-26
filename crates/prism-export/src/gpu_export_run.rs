@@ -238,20 +238,84 @@ const fn prism_compositor_mode(mode: prism_project::ClipBlendMode) -> prism_gpu:
     }
 }
 
-/// A title or caption picture and the time it shows, `[start, end)`.
+/// A title or caption and the time it shows, `[start, end)`: a still
+/// picture, or an animated title drawn at each frame.
 struct Overlay {
     start: RationalTime,
     end: RationalTime,
-    picture: Picture,
+    look: Look,
 }
 
-/// Every still title and caption, drawn as the export's title layers are.
+enum Look {
+    Still(Picture),
+    /// Drawn at each frame as the export graph's title clip is, again only
+    /// when its animation state changes.
+    Animated(Box<Animated>),
+}
+
+struct Animated {
+    title: prism_project::Title,
+    style: prism_project::TitleStyle,
+    drawn: Option<(prism_project::TitleAnimationState, Picture)>,
+}
+
+impl Overlay {
+    /// The picture at `time`, a frame inside its window.
+    fn picture_at(
+        &mut self,
+        time: RationalTime,
+        (width, height): (u32, u32),
+    ) -> Result<Picture, ExportError> {
+        match &mut self.look {
+            Look::Still(picture) => Ok(picture.clone()),
+            Look::Animated(animated) => {
+                let Animated {
+                    title,
+                    style,
+                    drawn,
+                } = animated.as_mut();
+                let state = style.animation.state_at(title.start, title.duration, time);
+                if let Some((previous, picture)) = drawn.as_ref()
+                    && *previous == state
+                {
+                    return Ok(picture.clone());
+                }
+                let picture = draw_title(title, style, time, (width, height))?;
+                *drawn = Some((state, picture.clone()));
+                Ok(picture)
+            }
+        }
+    }
+}
+
+/// `title` drawn at `time` on a transparent frame, as the export's title
+/// layers are.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn draw_title(
+    title: &prism_project::Title,
+    style: &prism_project::TitleStyle,
+    time: RationalTime,
+    (width, height): (u32, u32),
+) -> Result<Picture, ExportError> {
+    let size = |value: u32| usize::try_from(value).map_err(|_| ExportError::InvalidVideoSettings);
+    let mut frame = prism_render::CpuFrame::transparent(size(width)?, size(height)?)
+        .map_err(|_| ExportError::InvalidVideoSettings)?;
+    prism_render::render_styled_titles(&mut frame, &[(title, style.clone())], time)?;
+    let rgba: Vec<u8> = frame
+        .pixels
+        .iter()
+        .flat_map(|pixel| [pixel.red, pixel.green, pixel.blue, pixel.alpha])
+        .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8)
+        .collect();
+    Picture::new(width, height, rgba).ok_or(ExportError::InvalidVideoSettings)
+}
+
+/// Every title and caption: still ones drawn once, animated titles left to
+/// be drawn at each frame.
 fn overlays(
     plan: &SequenceExportPlan,
     (width, height): (u32, u32),
 ) -> Result<Vec<Overlay>, ExportError> {
-    let size = |value: u32| usize::try_from(value).map_err(|_| ExportError::InvalidVideoSettings);
     let styled = plan.titles.iter().map(|title| {
         (
             title,
@@ -268,20 +332,19 @@ fn overlays(
     styled
         .chain(captions)
         .map(|(title, style)| {
-            let mut frame = prism_render::CpuFrame::transparent(size(width)?, size(height)?)
-                .map_err(|_| ExportError::InvalidVideoSettings)?;
-            prism_render::render_styled_titles(&mut frame, &[(title, style)], title.start)?;
-            let rgba: Vec<u8> = frame
-                .pixels
-                .iter()
-                .flat_map(|pixel| [pixel.red, pixel.green, pixel.blue, pixel.alpha])
-                .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8)
-                .collect();
+            let look = if style.animation.is_animated() {
+                Look::Animated(Box::new(Animated {
+                    title: title.clone(),
+                    style,
+                    drawn: None,
+                }))
+            } else {
+                Look::Still(draw_title(title, &style, title.start, (width, height))?)
+            };
             Ok(Overlay {
                 start: title.start,
                 end: title.start.checked_add(title.duration)?,
-                picture: Picture::new(width, height, rgba)
-                    .ok_or(ExportError::InvalidVideoSettings)?,
+                look,
             })
         })
         .collect()
@@ -361,7 +424,7 @@ pub(super) fn run(
     progress: &dyn Fn(u8),
 ) -> Result<PictureRenderer, ExportError> {
     let request = job.request;
-    let overlays = overlays(plan, (request.width, request.height))?;
+    let mut overlays = overlays(plan, (request.width, request.height))?;
     let mut lanes: Vec<Lane> = pieces
         .into_iter()
         .map(|pieces| Lane {
@@ -393,7 +456,7 @@ pub(super) fn run(
     let drawn = draw_frames(
         job,
         plan,
-        (&mut lanes, &overlays),
+        (&mut lanes, &mut overlays),
         &mut renderer,
         &mut encoder,
         progress,
@@ -437,7 +500,7 @@ pub(super) fn run(
 fn draw_frames(
     job: &Job<'_>,
     plan: &SequenceExportPlan,
-    (lanes, overlays): (&mut [Lane], &[Overlay]),
+    (lanes, overlays): (&mut [Lane], &mut [Overlay]),
     renderer: &mut FrameRenderer,
     encoder: &mut Child,
     progress: &dyn Fn(u8),
@@ -464,18 +527,16 @@ fn draw_frames(
                 layers.push(layer);
             }
         }
-        layers.extend(
-            overlays
-                .iter()
-                .filter(|overlay| overlay.start <= time && time < overlay.end)
-                .map(|overlay| {
-                    Layer::new(
-                        overlay.picture.clone(),
-                        ClipTransform::default(),
-                        prism_gpu::BlendMode::Normal,
-                    )
-                }),
-        );
+        for overlay in overlays
+            .iter_mut()
+            .filter(|overlay| overlay.start <= time && time < overlay.end)
+        {
+            layers.push(Layer::new(
+                overlay.picture_at(time, (request.width, request.height))?,
+                ClipTransform::default(),
+                prism_gpu::BlendMode::Normal,
+            ));
+        }
         let frame = FramePlan {
             width: request.width,
             height: request.height,

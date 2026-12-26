@@ -1302,6 +1302,24 @@ fn format_timestamp(time: RationalTime) -> Result<String, ExportError> {
     Ok(format!("{seconds}.{subsecond:09}"))
 }
 
+/// The `trim` keeping `duration` of a stream on the `frame_rate` grid.
+/// `FFmpeg` rounds the duration to frames, and one under half a frame to 0,
+/// which it takes as no limit; a segment shorter than a frame keeps the
+/// one frame inside it, as one of half a frame or more already does
+/// (#550).
+fn trim_to(duration: RationalTime, frame_rate: RationalTime) -> Result<String, ExportError> {
+    let frame = RationalTime::new(
+        i64::from(frame_rate.timescale()),
+        u32::try_from(frame_rate.value()).map_err(|_| ExportError::InvalidVideoSettings)?,
+    )?;
+    let timed = format_timestamp(duration)?;
+    Ok(if duration < frame {
+        format!("trim=duration={timed}:end_frame=1")
+    } else {
+        format!("trim=duration={timed}")
+    })
+}
+
 fn temporary_output_path(output: &Path) -> Result<PathBuf, ExportError> {
     let parent = output
         .parent()

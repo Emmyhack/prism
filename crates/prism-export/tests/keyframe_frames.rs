@@ -1,13 +1,17 @@
 //! A keyframed clip exports every frame of its length, as a still one does,
 //! and its last frame shows the final keyframe's value; a keyframed
-//! adjustment layer reaches every frame too (issue #522).
+//! adjustment layer reaches every frame too (issue #522); and a keyframed
+//! clip before a transition that starts between two frames keeps the
+//! track in time (issue #550).
 //! Opt-in: needs `PRISM_FFMPEG` and `PRISM_FFPROBE`.
 
+use prism_core::TransitionId;
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_export::{BasicMp4Exporter, SequenceMp4ExportRequest};
 use prism_project::{
     AnimatedProperty, Clip, ClipTransform, KeyframeInterpolation, MediaAsset, NORMAL_SPEED,
-    Project, PropertyKeyframe, Sequence, SequenceCanvas, Track, TrackKind,
+    Project, PropertyKeyframe, Sequence, SequenceCanvas, Track, TrackKind, Transition,
+    TransitionAlignment, TransitionKind,
 };
 use prism_timeline::RationalTime;
 use std::path::{Path, PathBuf};
@@ -288,6 +292,101 @@ fn a_keyframed_adjustment_layer_reaches_every_frame() -> TestResult {
             *value < 20.0,
             "frame {frame} is grey under the layer: {value}"
         );
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+/// White for 1.5 s with keyframes, then black, with a half-second dissolve
+/// centred on the cut: it starts at 1.25 s, between two frames, so the
+/// keyframed clip's last piece before it is half a frame long.
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn a_keyframed_clip_before_a_transition_between_frames_keeps_the_track_in_time() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder =
+        std::env::temp_dir().join(format!("prism-keyframe-transition-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let (white, black) = (folder.join("white.mp4"), folder.join("black.mp4"));
+    for (colour, path) in [("white", &white), ("black", &black)] {
+        let status = Command::new(&ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+            .arg(format!("color=c={colour}:s=160x90:r=30:d=3"))
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(path)
+            .status()?;
+        if !status.success() {
+            return Err("could not generate the sources".into());
+        }
+    }
+    let (mut project, sequence_id, outgoing) = project(&white, 45)?;
+    let black_id = MediaAssetId::new();
+    project.media.insert(
+        black_id,
+        MediaAsset {
+            id: black_id,
+            source_path: black.to_string_lossy().into_owned(),
+            proxy_path: None,
+            proxy_source_fingerprint: None,
+        },
+    );
+    let incoming = Clip {
+        id: ClipId::new(),
+        media_id: black_id,
+        timeline_start: RationalTime::new(3, 2)?,
+        source_start: RationalTime::new(1, 2)?,
+        source_duration: RationalTime::new(3, 2)?,
+        speed: NORMAL_SPEED,
+        transform: ClipTransform::default(),
+    };
+    let sequence = project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?;
+    sequence.transitions.push(Transition {
+        id: TransitionId::new(),
+        outgoing_clip: outgoing,
+        incoming_clip: incoming.id,
+        duration: RationalTime::new(1, 2)?,
+        alignment: TransitionAlignment::Centered,
+        kind: TransitionKind::Dissolve,
+    });
+    sequence.tracks[0].clips.push(incoming);
+    // Keyframes that keep it opaque: the clip is still exported a piece
+    // per frame.
+    project.set_clip_keyframes(
+        outgoing,
+        [0, 44]
+            .into_iter()
+            .map(|frame| -> TestResult<PropertyKeyframe> {
+                Ok(PropertyKeyframe {
+                    property: AnimatedProperty::Opacity,
+                    time: RationalTime::new(frame, 30)?,
+                    value: 1.0,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+            })
+            .collect::<TestResult<Vec<_>>>()?,
+    );
+    project.validate()?;
+    let output = folder.join("keyed.mp4");
+    export(&ffmpeg, &ffprobe, &project, sequence_id, &output)?;
+    assert_eq!(frame_count(&ffprobe, &output)?, 90);
+    let levels = frame_levels(&ffmpeg, &output)?;
+    assert!(
+        levels[36] > 230.0,
+        "white before the dissolve: {}",
+        levels[36]
+    );
+    // Halfway through the dissolve, at 1.5 s, it is half and half.
+    assert!(
+        (90.0..170.0).contains(&levels[45]),
+        "half white at 1.5 s: {}",
+        levels[45]
+    );
+    // From 1.8 s the dissolve is over and only the black clip shows.
+    for (frame, level) in levels.iter().enumerate().skip(54) {
+        assert!(*level < 25.0, "frame {frame} is black: {level}");
     }
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())

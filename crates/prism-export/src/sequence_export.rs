@@ -721,7 +721,7 @@ impl BasicMp4Exporter {
         let format = options.format;
         let declined = options
             .render_on_gpu
-            .then(|| super::gpu_export::unsupported(project, plan))
+            .then(|| super::gpu_export::unsupported(plan))
             .flatten();
         if options.render_on_gpu && declined.is_none() {
             let job = super::gpu_export_run::Job {
@@ -1529,6 +1529,7 @@ fn build_filter(
                     let effects = ffmpeg_effect_filters(effects, 1.0, &plan.luts, &label);
                     let input = video_inputs[track_index][segment_index][0];
                     let trim_duration = format_timestamp(*duration)?;
+                    let trim = super::trim_to(*duration, request.frame_rate)?;
                     // A held frame: keep the first frame and repeat it for
                     // the whole duration.
                     let pts = if *held {
@@ -1541,13 +1542,13 @@ fn build_filter(
                     if *transform == ClipTransform::default() {
                         let _ = write!(
                             filter,
-                            "[{input}:v:0]{pts},fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease{effects},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
+                            "[{input}:v:0]{pts},fps={frame_rate}:round=near,{trim},setpts=PTS-STARTPTS,scale={dimensions}:force_original_aspect_ratio=decrease{effects},pad={dimensions}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgba[{label}];"
                         );
                         continue;
                     }
                     let _ = write!(
                         filter,
-                        "[{input}:v:0]{pts},fps={frame_rate}:round=near,trim=duration={trim_duration},setpts=PTS-STARTPTS[{label}_raw];"
+                        "[{input}:v:0]{pts},fps={frame_rate}:round=near,{trim},setpts=PTS-STARTPTS[{label}_raw];"
                     );
                     filter.push_str(
                         &ffmpeg_timed_clip_transform_filter(
@@ -1736,10 +1737,20 @@ fn build_filter(
                 }
             }
         }
+        let frame = RationalTime::new(
+            i64::from(request.frame_rate.timescale()),
+            u32::try_from(request.frame_rate.value())
+                .map_err(|_| ExportError::InvalidVideoSettings)?,
+        )?;
         for segment_index in 0..track.segments.len() {
             let duration = match track.segments[segment_index] {
+                // A clip shorter than a frame keeps one frame (`trim_to`).
+                // Its silence lasts that frame too: `concat` cannot tell
+                // how long a lone frame lasts, so it would end the piece
+                // with the silence, part way into the frame, and the next
+                // piece would start a frame early (#550).
+                SequenceVideoSegment::Clip { duration, .. } => duration.max(frame),
                 SequenceVideoSegment::Gap { duration, .. }
-                | SequenceVideoSegment::Clip { duration, .. }
                 | SequenceVideoSegment::Dissolve { duration, .. } => duration,
             };
             let _ = write!(
