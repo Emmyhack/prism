@@ -46,14 +46,11 @@ pub enum PictureRenderer {
 /// Why the GPU path cannot draw `plan` as the `FFmpeg` graph does, if it
 /// cannot.
 pub(super) fn unsupported(plan: &SequenceExportPlan) -> Option<&'static str> {
-    if plan
-        .video_tracks
-        .iter()
-        .any(|track| !track.adjustments.is_empty())
-    {
+    if !super::gpu_grades::all_colour(plan) {
         // Their effects run over the finished stack beneath, which the
-        // GPU would have to send back through `FFmpeg` frame by frame.
-        return Some("adjustment layers");
+        // GPU would have to send back through `FFmpeg` frame by frame; a
+        // colour grade reaches it as a colour table (#556).
+        return Some("adjustment layers beyond colour grades");
     }
     None
 }

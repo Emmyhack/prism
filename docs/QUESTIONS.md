@@ -4128,7 +4128,8 @@ kept identical to what the CPU and export draw?
   With these, one clip exports bit for bit as the graph exports it.
 - **What it does not draw yet.** A sequence with an adjustment layer is
   composited by the `FFmpeg` graph even with Render on GPU on, and the
-  export says so. Held frames, effect keyframes and animated titles were
+  export says so. (Since #556, only an adjustment layer beyond a colour
+  grade; see "Colour adjustment layers on the GPU (#556)".) Held frames, effect keyframes and animated titles were
   added by #549 (see "Render on GPU: held frames, keyed effects and
   animated titles (#549)").
   Without a GPU, or if the device is lost during an export, the frames are
@@ -4141,6 +4142,51 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## Colour adjustment layers on the GPU (#556)
+
+**Question.** Render on GPU and GPU playback both used the standard
+`FFmpeg` path for any sequence with an adjustment layer, because an
+adjustment layer's effects run over the finished stack beneath it, and the
+GPU only composites pictures it is given. Most adjustment layers are colour
+grades. Can those be drawn on the GPU?
+
+**Answer (approved 2026-12-26).**
+- **Which layers.** An adjustment clip whose enabled effects are all
+  colour-only, as `prism_render::colour_table_start` defines them: Curves,
+  Tone, Color Wheels, and Basic Color using only temperature and tint. Each
+  of these maps a colour to another the same way wherever it is, so
+  `FFmpeg` can run the clip's effects once over every colour
+  (`haldclutsrc` at level 16, in RGBA as the export graph runs them) to
+  make a 48 MiB colour table (`prism_export::adjustment_grade`,
+  `adjustment_colour_table`).
+- **`prism-gpu`.** A `FramePlan` holds `adjustments`. Each is a table
+  applied to a copy of the whole canvas once its first `beneath` layers are
+  stacked. The copy is faded by the clip's opacity as `colorchannelmixer`
+  fades it and laid back over in Normal mode, as the export graph does. At
+  full opacity the table is applied in place. `render_cpu` draws the same
+  plan, and a test holds the two to the same pixels.
+- **Export (part 1).** A clip without keyframes needs one table, built
+  once and kept for the whole export. A keyframed clip has a window, and so
+  a table, per frame. The tables for the next few frames (half the cores,
+  from two to six) are built ahead on their own threads, one `FFmpeg` each
+  (about 0.2 s), and a table is dropped when no coming frame uses it.
+  Each table's `FFmpeg` writes the table to a temporary file, not a pipe.
+  On macOS a pipe is made close-on-exec only after it is opened, so a
+  decoder or encoder started meanwhile can inherit its write end and keep
+  the read waiting for the whole export.
+- **Still declined.** An adjustment with any other enabled effect (blur,
+  sharpen, vignette, anti-flicker, masks, LUTs, Black & White, or exposure,
+  contrast or saturation) uses the standard export. The result says
+  "Rendered with FFmpeg: the GPU does not draw adjustment layers beyond
+  colour grades yet".
+- **Checked.** The parity sequence with V2 as a colour adjustment layer
+  (Color Wheels and a warm Basic Color). It grades V1's push between
+  corner-pinned clips, and not V3's clip or the title above it. Opaque and
+  still, the worst frame is within 0.18/255 mean of the standard export in
+  H.264 and 0.19 in ProRes HQ. At 60% opacity, with the temperature keyed
+  from cool to warm, it is within 0.19 and 0.20.
+- **Playback** is part 2.
 
 ## Render on GPU by default (#554)
 
@@ -4160,7 +4206,7 @@ to off at every launch. Should it be the default?
   If the device is lost during an export, the export still finishes on
   the CPU from the same plan.
 - **Adjustment layers** still use the standard export, and the result
-  says so.
+  says so. (Since #556, colour grades are drawn on the GPU.)
 - **CLI.** `export-sequence --render-on-gpu` opts in. It is off unless
   given, and `SequenceExportOptions::default()` is unchanged, so scripts
   and the library behave as before.

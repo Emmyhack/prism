@@ -2,7 +2,7 @@
 //! place and blend onto the canvas), all on storage buffers of packed RGBA
 //! so every step can follow the CPU's integer arithmetic.
 
-use crate::{Colour, FramePlan, GpuError, Layer, Picture, Transition, black, check};
+use crate::{Adjustment, Colour, FramePlan, GpuError, Layer, Picture, Transition, black, check};
 use prism_compositor::BlendMode;
 use prism_project::ClipTransform;
 use std::borrow::Cow;
@@ -351,7 +351,9 @@ impl GpuRenderer {
             buffer: self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
                 size,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+                usage: wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_SRC
+                    | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
             width,
@@ -744,6 +746,46 @@ impl GpuRenderer {
         )
     }
 
+    /// Lays `adjustment` over the canvas: its table applied to a copy of
+    /// the canvas, faded and stacked back, or applied in place when the
+    /// copy would be opaque.
+    fn adjusted(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        adjustment: &Adjustment,
+        canvas: (&wgpu::Buffer, (usize, usize)),
+    ) -> Result<(), GpuError> {
+        let (buffer, size) = canvas;
+        let to_u32 = |value: usize| {
+            u32::try_from(value).map_err(|_| GpuError::TooLarge("canvas".to_owned()))
+        };
+        let colour = Colour::whole(adjustment.table.clone(), to_u32(size.0)?, to_u32(size.1)?);
+        let whole = Surface {
+            buffer: buffer.clone(),
+            width: size.0,
+            height: size.1,
+        };
+        if (adjustment.opacity - 1.0).abs() < f32::EPSILON {
+            return self.coloured(encoder, &whole, &colour);
+        }
+        let copy = self.empty("prism-gpu adjustment", size.0, size.1)?;
+        encoder.copy_buffer_to_buffer(buffer, 0, &copy.buffer, 0, buffer.size());
+        self.coloured(encoder, &copy, &colour)?;
+        let graded = Positioned {
+            surface: copy,
+            left: 0,
+            top: 0,
+            faded: self.fade_table(adjustment.opacity),
+        };
+        let params = self.placement_params(size, &graded, blend_index(BlendMode::Normal))?;
+        self.dispatch(
+            encoder,
+            &self.stack,
+            &[&params, &graded.surface.buffer, &graded.faded, buffer],
+            size,
+        )
+    }
+
     /// Encodes `plan`, submits it and asks for the canvas to be mapped:
     /// the download buffer and where the mapping's result arrives.
     fn encode_and_submit(
@@ -761,8 +803,14 @@ impl GpuRenderer {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        for layer in &plan.layers {
-            self.stacked(&mut encoder, layer, (&canvas, canvas_size))?;
+        let mut adjustments = plan.adjustments.iter().peekable();
+        for stacked in 0..=plan.layers.len() {
+            if let Some(layer) = stacked.checked_sub(1).map(|index| &plan.layers[index]) {
+                self.stacked(&mut encoder, layer, (&canvas, canvas_size))?;
+            }
+            while let Some(adjustment) = adjustments.next_if(|next| next.beneath == stacked) {
+                self.adjusted(&mut encoder, adjustment, (&canvas, canvas_size))?;
+            }
         }
         if let Some(texture) = texture {
             self.present(&mut encoder, &canvas, texture);

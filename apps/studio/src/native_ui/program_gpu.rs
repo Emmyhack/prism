@@ -701,6 +701,7 @@ pub(super) fn plan(
         }
     }
     Ok(FramePlan {
+        adjustments: Vec::new(),
         width: frame.canvas.width,
         height: frame.canvas.height,
         layers,

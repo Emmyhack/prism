@@ -9,9 +9,9 @@ use prism_export::{
     SequenceExportOptions, SequenceMp4ExportRequest,
 };
 use prism_project::{
-    AnimatedProperty, Clip, ClipBlendMode, ClipTransform, KeyframeInterpolation, MediaAsset,
-    NORMAL_SPEED, Project, PropertyKeyframe, RgbaColor, Sequence, SequenceCanvas, Title,
-    TitleAlignment, TitleFontWeight, Track, TrackKind, Transition, TransitionAlignment,
+    AnimatedProperty, Clip, ClipBlendMode, ClipTransform, ColorWheel, KeyframeInterpolation,
+    MediaAsset, NORMAL_SPEED, Project, PropertyKeyframe, RgbaColor, Sequence, SequenceCanvas,
+    Title, TitleAlignment, TitleFontWeight, Track, TrackKind, Transition, TransitionAlignment,
     TransitionDirection, TransitionKind, TransitionSettings, VideoEffect, VideoEffectKind,
 };
 use prism_timeline::RationalTime;
@@ -373,7 +373,32 @@ fn sequences_the_gpu_path_does_not_draw_use_the_graph_and_say_why() -> TestResul
     let media = folder.join("source.mp4");
     source(&ffmpeg, &media, "320x180", 4)?;
     let (mut project, sequence_id) = sequence(&media, (320, 180))?;
-    // V2's clip becomes an adjustment layer over V1.
+    let adjustment = adjustment_layer(&mut project, sequence_id)?;
+    project.set_clip_effects(
+        adjustment,
+        vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+    );
+    project.validate()?;
+    let output = folder.join("adjusted.mp4");
+    let (done, _) = export(
+        (&ffmpeg, &ffprobe),
+        (&project, sequence_id),
+        (320, 180),
+        &output,
+        (true, ExportFormat::H264Mp4),
+    )?;
+    assert_eq!(
+        done.picture,
+        PictureRenderer::FfmpegInstead("adjustment layers beyond colour grades".to_owned())
+    );
+    assert!(output.is_file());
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// Turns V2's clip into an adjustment layer over V1, with no effects yet;
+/// its id.
+fn adjustment_layer(project: &mut Project, sequence_id: SequenceId) -> TestResult<ClipId> {
     let layer = MediaAssetId::new();
     project.media.insert(
         layer,
@@ -393,26 +418,8 @@ fn sequences_the_gpu_path_does_not_draw_use_the_graph_and_say_why() -> TestResul
     adjustment.transform = ClipTransform::default();
     let adjustment = adjustment.id;
     project.set_clip_blend_mode(adjustment, ClipBlendMode::Normal);
-    project.set_clip_effects(
-        adjustment,
-        vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
-    );
-    project.validate()?;
-    let output = folder.join("adjusted.mp4");
-    let (done, _) = export(
-        (&ffmpeg, &ffprobe),
-        (&project, sequence_id),
-        (320, 180),
-        &output,
-        (true, ExportFormat::H264Mp4),
-    )?;
-    assert_eq!(
-        done.picture,
-        PictureRenderer::FfmpegInstead("adjustment layers".to_owned())
-    );
-    assert!(output.is_file());
-    std::fs::remove_dir_all(&folder)?;
-    Ok(())
+    project.set_clip_effects(adjustment, Vec::new());
+    Ok(adjustment)
 }
 
 /// The worst frame between the graph's export and the GPU's, in H.264 and
@@ -530,6 +537,95 @@ fn held_frames_keyed_effects_and_animated_titles_match_the_ffmpeg_export() -> Te
     eprintln!("worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
     assert!(h264 <= 1.0, "differs by up to {h264:.2} in H.264");
     assert!(prores <= 1.0, "differs by up to {prores:.2} in ProRes HQ");
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// V2's clip as a colour adjustment layer: it grades V1 (a push between
+/// corner-pinned clips) and not V3's clip or the title above it. Once
+/// opaque and still, once faded with its temperature keyed from cool to
+/// warm, a table a frame.
+#[test]
+#[ignore = "requires PRISM_FFMPEG, PRISM_FFPROBE and a GPU"]
+fn colour_adjustment_layers_match_the_ffmpeg_export() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = folder("graded")?;
+    let media = folder.join("source.mp4");
+    source(&ffmpeg, &media, "320x180", 4)?;
+    let size = (320, 180);
+    let (mut project, sequence_id) = sequence(&media, size)?;
+    let adjustment = adjustment_layer(&mut project, sequence_id)?;
+    project.set_clip_effects(
+        adjustment,
+        vec![
+            VideoEffect::new(VideoEffectKind::ColorWheels {
+                wheels: [
+                    ColorWheel {
+                        hue: 200.0,
+                        amount: 0.4,
+                        lightness: -0.1,
+                    },
+                    ColorWheel::NEUTRAL,
+                    ColorWheel {
+                        hue: 40.0,
+                        amount: 0.3,
+                        lightness: 0.05,
+                    },
+                ],
+            }),
+            VideoEffect::new(VideoEffectKind::BasicColor {
+                exposure: 0.0,
+                contrast: 0.0,
+                saturation: 0.0,
+                temperature: 0.6,
+                tint: -0.2,
+            }),
+        ],
+    );
+    project.validate()?;
+    let (h264, prores) = parity((&ffmpeg, &ffprobe), (&project, sequence_id), size, &folder)?;
+    eprintln!("still grade, worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
+    assert!(h264 <= 1.0, "still: differs by up to {h264:.2} in H.264");
+    assert!(
+        prores <= 1.0,
+        "still: differs by up to {prores:.2} in ProRes HQ"
+    );
+    project
+        .sequences
+        .get_mut(&sequence_id)
+        .ok_or("no sequence")?
+        .tracks[1]
+        .clips[0]
+        .transform
+        .opacity = 0.6;
+    let temperature = AnimatedProperty::Effect {
+        effect: 1,
+        setting: 3,
+    };
+    project.set_clip_keyframes(
+        adjustment,
+        [(0, -0.8), (20, 0.8)]
+            .into_iter()
+            .map(|(tenths, value)| -> TestResult<PropertyKeyframe> {
+                Ok(PropertyKeyframe {
+                    property: temperature,
+                    time: RationalTime::new(tenths, 10)?,
+                    value,
+                    interpolation: KeyframeInterpolation::Linear,
+                })
+            })
+            .collect::<TestResult<Vec<_>>>()?,
+    );
+    project.validate()?;
+    let keyed = folder.join("keyed");
+    std::fs::create_dir(&keyed)?;
+    let (h264, prores) = parity((&ffmpeg, &ffprobe), (&project, sequence_id), size, &keyed)?;
+    eprintln!("keyed grade, worst frame: H.264 {h264:.2}, ProRes HQ {prores:.2}");
+    assert!(h264 <= 1.0, "keyed: differs by up to {h264:.2} in H.264");
+    assert!(
+        prores <= 1.0,
+        "keyed: differs by up to {prores:.2} in ProRes HQ"
+    );
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }

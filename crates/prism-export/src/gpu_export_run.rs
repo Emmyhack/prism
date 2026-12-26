@@ -4,7 +4,7 @@
 
 use super::gpu_export::{Decoder, PictureRenderer, Piece};
 use super::{ExportCancellation, ExportError, SequenceExportPlan, SequenceMp4ExportRequest};
-use prism_gpu::{Backend, FramePlan, FrameRenderer, Layer, Picture, Transition};
+use prism_gpu::{Adjustment, Backend, FramePlan, FrameRenderer, Layer, Picture, Transition};
 use prism_project::ClipTransform;
 use prism_timeline::RationalTime;
 use std::ffi::OsString;
@@ -452,10 +452,11 @@ pub(super) fn run(
             })
         })
         .ok_or(ExportError::InvalidOutput("encoder diagnostics"))?;
+    let mut grades = super::gpu_grades::Grades::new(job.ffmpeg, plan)?;
     let drawn = draw_frames(
         job,
         plan,
-        (&mut lanes, &mut overlays),
+        (&mut lanes, &mut overlays, &mut grades),
         &mut renderer,
         &mut encoder,
         progress,
@@ -499,7 +500,7 @@ pub(super) fn run(
 fn draw_frames(
     job: &Job<'_>,
     plan: &SequenceExportPlan,
-    (lanes, overlays): (&mut [Lane], &mut [Overlay]),
+    (lanes, overlays, grades): (&mut [Lane], &mut [Overlay], &mut super::gpu_grades::Grades),
     renderer: &mut FrameRenderer,
     encoder: &mut Child,
     progress: &dyn Fn(u8),
@@ -520,10 +521,23 @@ fn draw_frames(
             return Err(ExportError::Cancelled);
         }
         let time = super::title_frames::frame_time(index, request.frame_rate)?;
+        let ahead = i128::try_from(super::gpu_grades::ahead()).unwrap_or(2);
+        let coming = (index..(index + ahead).min(first + count))
+            .map(|later| super::title_frames::frame_time(later, request.frame_rate))
+            .collect::<Result<Vec<_>, _>>()?;
+        grades.prepare(&coming);
         let mut layers = Vec::with_capacity(lanes.len() + overlays.len());
-        for lane in lanes.iter_mut() {
+        let mut adjustments = Vec::new();
+        for (track, lane) in lanes.iter_mut().enumerate() {
             if let Some(layer) = lane.layer(job.ffmpeg, (time, request.frame_rate))? {
                 layers.push(layer);
+            }
+            if let Some((table, opacity)) = grades.grade(track, time)? {
+                adjustments.push(Adjustment {
+                    beneath: layers.len(),
+                    table,
+                    opacity,
+                });
             }
         }
         for overlay in overlays
@@ -537,6 +551,7 @@ fn draw_frames(
             ));
         }
         let frame = FramePlan {
+            adjustments,
             width: request.width,
             height: request.height,
             layers,

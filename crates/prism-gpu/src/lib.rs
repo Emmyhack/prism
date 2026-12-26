@@ -230,6 +230,23 @@ pub struct FramePlan {
     pub height: u32,
     /// The layers, bottom first.
     pub layers: Vec<Layer>,
+    /// Colour adjustments over the stack, in order of `beneath`.
+    pub adjustments: Vec<Adjustment>,
+}
+
+/// An adjustment layer's colour grade (`docs/QUESTIONS.md`, "Colour
+/// adjustment layers on the GPU (#556)"): once the first `beneath` layers are
+/// stacked, `table` is applied to a copy of the whole canvas, which is faded
+/// by `opacity` as `colorchannelmixer` fades it and laid back over, as the
+/// export graph does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Adjustment {
+    /// How many of the plan's layers it applies to: the layers it sits on.
+    pub beneath: usize,
+    /// Its effects' table.
+    pub table: ColourTable,
+    /// Its opacity, 0 to 1.
+    pub opacity: f32,
 }
 
 /// Why a frame could not be rendered.
@@ -364,6 +381,19 @@ fn check(plan: &FramePlan) -> Result<(), GpuError> {
                 .map(|transition| &transition.incoming),
         )
     });
+    if plan
+        .adjustments
+        .windows(2)
+        .any(|pair| pair[0].beneath > pair[1].beneath)
+        || plan
+            .adjustments
+            .last()
+            .is_some_and(|last| last.beneath > plan.layers.len())
+    {
+        return Err(GpuError::InvalidPlan(
+            "the adjustments are out of order or above the stack",
+        ));
+    }
     for picture in pictures {
         if Picture::new(picture.width, picture.height, Arc::clone(&picture.rgba)).is_none() {
             return Err(GpuError::InvalidPlan(
@@ -397,7 +427,15 @@ pub fn render_cpu(plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
             canvas_size,
         ))
     };
-    for layer in &plan.layers {
+    let mut adjustments = plan.adjustments.iter().peekable();
+    let mut adjust = |canvas: &mut Vec<u8>, stacked: usize| -> Result<(), GpuError> {
+        while let Some(adjustment) = adjustments.next_if(|next| next.beneath == stacked) {
+            adjusted_cpu(canvas, (plan.width, plan.height), adjustment)?;
+        }
+        Ok(())
+    };
+    adjust(&mut canvas, 0)?;
+    for (index, layer) in plan.layers.iter().enumerate() {
         let mut placed = place(&layer.picture, layer.colour.as_ref(), layer.transform)?;
         if let Some(transition) = &layer.transition {
             let incoming = place(
@@ -416,6 +454,28 @@ pub fn render_cpu(plan: &FramePlan) -> Result<Vec<u8>, GpuError> {
         }
         prism_compositor::composite_rgba8(&mut canvas, &placed, layer.blend)
             .map_err(|error| GpuError::Gpu(error.to_string()))?;
+        adjust(&mut canvas, index + 1)?;
     }
     Ok(canvas)
+}
+
+/// Lays `adjustment` over `canvas` on the CPU.
+fn adjusted_cpu(
+    canvas: &mut Vec<u8>,
+    (width, height): (u32, u32),
+    adjustment: &Adjustment,
+) -> Result<(), GpuError> {
+    let whole = Colour::whole(adjustment.table.clone(), width, height);
+    let picture = Picture::new(width, height, canvas.as_slice())
+        .ok_or(GpuError::InvalidPlan("canvas size"))?;
+    let mut graded = whole.applied(&picture);
+    if (adjustment.opacity - 1.0).abs() < f32::EPSILON {
+        *canvas = graded;
+        return Ok(());
+    }
+    for pixel in graded.chunks_exact_mut(4) {
+        pixel[3] = prism_render::faded_alpha(pixel[3], adjustment.opacity);
+    }
+    prism_compositor::composite_rgba8(canvas, &graded, BlendMode::Normal)
+        .map_err(|error| GpuError::Gpu(error.to_string()))
 }
