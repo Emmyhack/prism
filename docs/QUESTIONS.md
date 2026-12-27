@@ -4429,6 +4429,31 @@ empty parts black. How should Prism deliver graphics with transparency?
   for such exports and says why ("transparency renders with FFmpeg").
 - **Not yet.** Transparency in the GPU compositor.
 
+## Out-of-sync badges (#646)
+
+**Question.** Linked picture and sound can drift apart when one side is
+edited alone. How should Studio show this, and put it right?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Detection.** Each member of a link that plays the same media has an
+  anchor: where its source time zero falls on the timeline
+  (`timeline_start − source_start / speed`). A picture clip and a sound
+  clip of the same media whose anchors differ are out of sync.
+- **Badge.** Each one shows a red badge beside the link icon with the
+  difference in sequence frames, measured from the first linked member of
+  the other kind. "+5" means 5 frames later than its partner; "<1" means
+  less than a frame.
+- **Move into Sync** (right-click) moves the clip by the difference. When
+  another clip is in the way, it is refused and suggests Slip into Sync.
+- **Slip into Sync** keeps the clip in place and changes its source
+  start. When the media would have to start before zero, it is refused
+  and suggests Move into Sync.
+- **Scope.** Only the chosen clip changes and the link stays. Each action
+  is one undoable step.
+- **Not yet.** Prism does not store media lengths, so Slip into Sync
+  checks only that the new source start is not before zero, not that the
+  range stays within the media.
+
 ## Custom keyboard shortcuts (#642)
 
 **Question.** The Keyboard Shortcuts panel listed the Standard and Prism

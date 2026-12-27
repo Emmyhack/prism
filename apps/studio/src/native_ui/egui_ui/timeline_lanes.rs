@@ -21,6 +21,8 @@ const AUDIO: [Color32; 3] = [
     Color32::from_rgb(0x53, 0x9a, 0x85),
 ];
 const CLIP_TEXT: Color32 = Color32::from_rgb(0xe8, 0xdf, 0xf3);
+/// The out-of-sync badge (#646): a clear red, as editors expect.
+const OUT_OF_SYNC: Color32 = Color32::from_rgb(0xd9, 0x3a, 0x3a);
 const HANDLE: f32 = 7.0;
 
 /// The `clip-adjusted` mode for a drag with `tool`, pressed in the clip's
@@ -685,6 +687,27 @@ impl Studio {
             );
             reserved = 14.0;
         }
+        // Out of step with its linked partner (#646): a red box with the
+        // difference in frames, left of the link badge.
+        if !clip.out_of_sync.is_empty() && rect.width() >= 40.0 {
+            let galley = painter.layout_no_wrap(
+                clip.out_of_sync.to_string(),
+                egui::FontId::monospace(9.0),
+                Color32::WHITE,
+            );
+            let size = vec2(galley.size().x + 6.0, 12.0);
+            let badge = Rect::from_min_size(
+                pos2(rect.right() - 4.0 - reserved - size.x, rect.top() + 2.0),
+                size,
+            );
+            painter.rect_filled(badge, 2.0, OUT_OF_SYNC);
+            painter.galley(
+                pos2(badge.left() + 3.0, badge.center().y - galley.size().y / 2.0),
+                galley,
+                Color32::WHITE,
+            );
+            reserved += size.x + 4.0;
+        }
         super::widgets::text_elided(
             painter,
             rect.left() + 5.0,
@@ -954,6 +977,11 @@ impl Studio {
             (en("Unlink"), "clip.unlink"),
         ] {
             item(ui, label, command);
+        }
+        // Out of step with its linked partner (#646).
+        if !clip.out_of_sync.is_empty() {
+            item(ui, "Move into Sync", "clip.move_into_sync");
+            item(ui, "Slip into Sync", "clip.slip_into_sync");
         }
         ui.separator();
         for (label, command) in [

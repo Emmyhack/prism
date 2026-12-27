@@ -53,6 +53,8 @@
     "Cancel image sequence import": "Annuler l’importation de la séquence d’images",
     "Keep Transparency": "Conserver la transparence",
     "What no clip covers is left clear, for compositing elsewhere. Exports with transparency render without the GPU.": "Ce qu’aucun plan ne couvre reste transparent, pour la composition ailleurs. Les exports avec transparence sont rendus sans le GPU.",
+    "Move into Sync": "Déplacer pour synchroniser",
+    "Slip into Sync": "Glisser pour synchroniser",
     "AAC audio · smallest files, for the web": "Audio AAC · fichiers les plus légers, pour le web",
     "Change": "Modifier",
     "Change the keys for {}": "Modifier les touches de {}",
