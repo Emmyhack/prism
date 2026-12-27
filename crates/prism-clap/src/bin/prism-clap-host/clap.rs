@@ -380,6 +380,17 @@ impl<'library> Instance<'library> {
         });
     }
 
+    /// Clears the plugin's processing state; parameters stay as set, and
+    /// the plugin's clock starts again.
+    pub fn reset(&mut self) {
+        if let Some(reset) = self.vtable().reset {
+            // SAFETY: on an initialised plugin, from the thread that
+            // processes.
+            unsafe { reset(self.plugin) };
+        }
+        self.steady_time = 0;
+    }
+
     /// Processes `frames` frames of planar audio and returns the plugin's
     /// output, planar.
     pub fn process(&mut self, planar: &[f32], frames: usize) -> Result<Vec<f32>, String> {

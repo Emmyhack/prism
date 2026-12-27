@@ -13,6 +13,7 @@ const PLUGIN: &str = "dev.prism.test-gain";
 const GAIN: u32 = 0;
 const CRASH: u32 = 1;
 const HANG: u32 = 2;
+const SMOOTHING: u32 = 3;
 
 fn host() -> PluginHost {
     PluginHost::new(env!("CARGO_BIN_EXE_prism-clap-host"))
@@ -106,6 +107,7 @@ fn a_plugin_file_is_found_and_described() -> TestResult {
             (GAIN, "Gain", -60.0, 24.0, 0.0, false),
             (CRASH, "Crash", 0.0, 1.0, 0.0, true),
             (HANG, "Hang", 0.0, 1.0, 0.0, true),
+            (SMOOTHING, "Smoothing", 0.0, 1.0, 0.0, false),
         ]
     );
     std::fs::remove_dir_all(&folder)?;
@@ -116,7 +118,7 @@ fn a_plugin_file_is_found_and_described() -> TestResult {
 fn a_plugin_processes_audio_exactly_in_blocks() -> TestResult {
     let (folder, plugin) = installed("process")?;
     let mut gain = host().open(&plugin, PLUGIN, 48_000.0, 2, 512)?;
-    assert_eq!(gain.params().len(), 3);
+    assert_eq!(gain.params().len(), 4);
     // At its default the gain changes nothing.
     let original = stereo(1500);
     let mut audio = original.clone();
@@ -221,6 +223,28 @@ fn missing_and_broken_plugins_are_reported() -> TestResult {
         PluginHost::new(folder.join("no-host")).describe(&plugin),
         Err(ClapError::Start(_))
     ));
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+fn reset_clears_a_plugins_state_but_keeps_its_parameters() -> TestResult {
+    let (folder, plugin) = installed("reset")?;
+    let mut smooth = host().open(&plugin, PLUGIN, 48_000.0, 2, 300)?;
+    smooth.set_param(SMOOTHING, 0.9)?;
+    let original = stereo(1000);
+    let mut first = original.clone();
+    smooth.process(&mut first)?;
+    assert_ne!(first, original, "the low-pass changed the sound");
+    // Carrying on remembers the last samples, so the same audio differs.
+    let mut carried = original.clone();
+    smooth.process(&mut carried)?;
+    assert_ne!(carried, first);
+    // After a reset it starts as it did, still smoothing.
+    smooth.reset()?;
+    let mut again = original.clone();
+    smooth.process(&mut again)?;
+    assert_eq!(again, first);
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }

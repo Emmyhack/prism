@@ -3,6 +3,9 @@
 //! The first slice operates on interleaved `f32` buffers. It deliberately does
 //! not perform I/O, locking, logging, or allocation inside `process`, making it
 //! suitable for a future realtime callback or dedicated audio render thread.
+//! CLAP plugins ([`PluginEffect`]) are the exception: they run in a process of
+//! their own and are talked to over pipes, so a mix that uses one belongs on a
+//! render thread that works ahead of the device, as playback's does.
 
 use std::f32::consts::FRAC_PI_4;
 
@@ -16,6 +19,7 @@ mod limiter;
 mod live_loudness;
 mod loudness;
 mod mix;
+mod plugin_stage;
 mod reverb;
 mod sync;
 mod track_inserts;
@@ -35,6 +39,7 @@ pub use mix::{
     MixLevels, MixPlan, MixReport, MixScratch, MixSource, MixTrack, TrackTap, render_mix,
     render_mix_metered, render_mix_tapped,
 };
+pub use plugin_stage::{PluginEffect, plugin_failures, retry_plugins, set_plugin_host};
 pub use sync::{ENVELOPE_RATE, SyncError, SyncMatch, find_offset};
 use thiserror::Error;
 pub use true_peak::TruePeak;

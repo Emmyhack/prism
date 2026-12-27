@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+prism-clap = { path = "../prism-clap" }
 thiserror.workspace = true
 
 [lints]

@@ -18,6 +18,7 @@
 use super::denoise::Denoiser;
 use super::enhance::Enhancer;
 use super::mix::{GainPoint, MIX_SAMPLE_RATE, MixClip, MixSource, gain_at};
+use super::plugin_stage::{PluginEffect, PluginStage};
 use super::reverb::Reverb;
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -42,7 +43,7 @@ pub struct EffectAutomation {
 }
 
 /// One clip effect, with the parameters `prism_project::AudioEffectKind` has.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ClipEffect {
     /// 12 dB per octave high-pass at `cutoff_hz`.
     HighPass {
@@ -107,6 +108,8 @@ pub enum ClipEffect {
         /// How much is done, 0 to 100 %.
         amount: f32,
     },
+    /// A CLAP plugin, run in its own process (see [`super::plugin_stage`]).
+    Plugin(PluginEffect),
 }
 
 /// Most hum notches; `ranges` in the project caps Harmonics at the same.
@@ -133,8 +136,8 @@ fn hum_notch(index: usize, [frequency, harmonics, reduction]: [f32; 3]) -> Coeff
 }
 
 impl ClipEffect {
-    fn values(self) -> [f32; 3] {
-        match self {
+    fn values(&self) -> [f32; 3] {
+        match *self {
             Self::HighPass { cutoff_hz } => [cutoff_hz, 0.0, 0.0],
             Self::Equalizer {
                 low_db,
@@ -162,6 +165,7 @@ impl ClipEffect {
             } => [frequency_hz, threshold_db, reduction_db],
             Self::Reverb { size, damping, mix } => [size, damping, mix],
             Self::EnhanceSpeech { amount } => [amount, 0.0, 0.0],
+            Self::Plugin(_) => [0.0; 3],
         }
     }
 }
@@ -277,7 +281,7 @@ impl Biquad {
 }
 
 /// One effect's running state.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 enum Stage {
     Filters(Vec<Biquad>),
     Compressor {
@@ -290,6 +294,7 @@ enum Stage {
     DeEsser(DeEsser),
     Reverb(Box<Reverb>),
     Enhance(Box<Enhancer>),
+    Plugin(Box<PluginStage>),
 }
 
 const ATTACK: f32 = 0.010;
@@ -364,8 +369,8 @@ impl DeEsser {
 }
 
 impl Stage {
-    fn new(effect: ClipEffect, animated: bool) -> Self {
-        match effect {
+    fn new(effect: &ClipEffect, animated: bool) -> Self {
+        match effect.clone() {
             ClipEffect::HighPass { cutoff_hz } => {
                 Self::Filters(vec![Biquad::new(Coefficients::high_pass(cutoff_hz))])
             }
@@ -417,10 +422,11 @@ impl Stage {
             ClipEffect::DeEsser { .. } => Self::DeEsser(DeEsser::new(effect.values())),
             ClipEffect::Reverb { .. } => Self::Reverb(Box::new(Reverb::new(effect.values()))),
             ClipEffect::EnhanceSpeech { amount } => Self::Enhance(Box::new(Enhancer::new(amount))),
+            ClipEffect::Plugin(plugin) => Self::Plugin(Box::new(PluginStage::new(&plugin))),
         }
     }
 
-    fn update(&mut self, effect: ClipEffect, values: [f32; 3]) {
+    fn update(&mut self, effect: &ClipEffect, values: [f32; 3]) {
         match (self, effect, values) {
             (Self::Filters(filters), ClipEffect::HighPass { .. }, [cutoff, _, _]) => {
                 filters[0].c = Coefficients::high_pass(cutoff);
@@ -496,12 +502,25 @@ impl Stage {
             Self::DeEsser(de_esser) => de_esser.process(frame),
             Self::Reverb(reverb) => reverb.process(frame),
             Self::Enhance(enhancer) => enhancer.process(frame),
+            // Plugins take whole blocks, in `process_block`.
+            Self::Plugin(_) => {}
+        }
+    }
+
+    /// Runs interleaved stereo `samples` through this stage.
+    fn process_block(&mut self, samples: &mut [f32]) {
+        if let Self::Plugin(plugin) = self {
+            plugin.process(samples);
+        } else {
+            for frame in samples.chunks_exact_mut(2) {
+                self.process(frame);
+            }
         }
     }
 }
 
 /// A chain of stages, in order: a clip's effects, or a track's inserts.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub(super) struct Chain(Vec<Stage>);
 
 /// A chain's effects and the curves that automate them.
@@ -512,7 +531,6 @@ impl Chain {
         Self(
             effects
                 .iter()
-                .copied()
                 .enumerate()
                 .map(|(index, effect)| {
                     Stage::new(effect, automation.iter().any(|curve| curve.stage == index))
@@ -524,7 +542,7 @@ impl Chain {
     #[allow(clippy::cast_precision_loss)]
     fn update(&mut self, (effects, automation): Settings<'_>, frame: i64) {
         let at = (frame - frame.rem_euclid(CONTROL_FRAMES)) as f64;
-        for (index, (stage, &effect)) in self.0.iter_mut().zip(effects).enumerate() {
+        for (index, (stage, effect)) in self.0.iter_mut().zip(effects).enumerate() {
             let mut values = effect.values();
             let mut changed = false;
             for curve in automation.iter().filter(|curve| curve.stage == index) {
@@ -543,21 +561,38 @@ impl Chain {
 
     /// Runs `samples`, which start at frame `start` of the chain's own time
     /// (clip-local for a clip, the timeline for a track).
+    ///
+    /// Each stage runs over a whole piece before the next: the same samples
+    /// as running every stage frame by frame, since a stage's output
+    /// depends only on what came in before, and it lets a plugin take
+    /// blocks. Automated settings change at the same frames as before:
+    /// pieces then end at every control point.
     pub(super) fn process(&mut self, settings: Settings<'_>, start: i64, samples: &mut [f32]) {
-        let animated = !settings.1.is_empty();
-        for (frame, samples) in (start..).zip(samples.chunks_exact_mut(2)) {
-            if animated && (frame == start || frame % CONTROL_FRAMES == 0) {
-                self.update(settings, frame);
-            }
+        if settings.1.is_empty() {
             for stage in &mut self.0 {
-                stage.process(samples);
+                stage.process_block(samples);
             }
+            return;
+        }
+        let frames = i64::try_from(samples.len() / 2).unwrap_or(i64::MAX);
+        let mut done = 0_i64;
+        while done < frames {
+            let frame = start + done;
+            self.update(settings, frame);
+            let next = (frame.div_euclid(CONTROL_FRAMES) + 1) * CONTROL_FRAMES;
+            let count = (frames - done).min(next - frame);
+            #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+            let piece = &mut samples[(done as usize * 2)..((done + count) as usize * 2)];
+            for stage in &mut self.0 {
+                stage.process_block(piece);
+            }
+            done += count;
         }
     }
 }
 
 /// Where a cached chain stopped.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct Cached {
     effects: Vec<ClipEffect>,
     automation: Vec<EffectAutomation>,

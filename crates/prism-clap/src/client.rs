@@ -316,6 +316,23 @@ impl PluginInstance {
         result.map_err(|error| self.fail(error))
     }
 
+    /// Clears the plugin's processing state, as if it had just been
+    /// opened, keeping its parameters.
+    ///
+    /// # Errors
+    ///
+    /// When the plugin has failed, or fails now.
+    pub fn reset(&mut self) -> Result<(), ClapError> {
+        let result = self.session().and_then(|session| {
+            session.send(&Request::Reset)?;
+            match session.reply()? {
+                Reply::Done => Ok(()),
+                other => Err(unexpected(&other)),
+            }
+        });
+        result.map_err(|error| self.fail(error))
+    }
+
     /// Processes `audio`, one buffer per channel, in place.
     ///
     /// # Errors

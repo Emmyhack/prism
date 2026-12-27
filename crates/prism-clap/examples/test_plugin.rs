@@ -1,9 +1,12 @@
 //! A CLAP plugin for Prism's tests: a stereo gain, `dev.prism.test-gain`.
 //!
 //! Parameters: Gain (dB, −60 to 24, default 0); Crash, which when on
-//! aborts the process at the next block; and Hang, which when on never
-//! returns from the next block. The output is each input sample times
-//! `10^(gain / 20)`, computed in `f64` and rounded to `f32` once.
+//! aborts the process at the next block; Hang, which when on never
+//! returns from the next block; and Smoothing (0 to 1, default 0). The
+//! output is each input sample times `10^(gain / 20)`, computed in `f64`
+//! and rounded to `f32` once. With smoothing `s` above 0 it then goes
+//! through a one-pole low-pass per channel, `y += (1 − s) · (x − y)`,
+//! whose memory `reset` clears: the plugin has state, as real ones do.
 
 #![allow(unsafe_code, non_upper_case_globals)]
 
@@ -34,6 +37,7 @@ use std::ptr::{null, null_mut};
 const GAIN: clap_id = 0;
 const CRASH: clap_id = 1;
 const HANG: clap_id = 2;
+const SMOOTHING: clap_id = 3;
 
 /// The plugin's state, with CLAP's view of it first.
 #[repr(C)]
@@ -42,6 +46,9 @@ struct Gain {
     decibels: f64,
     crash: bool,
     hang: bool,
+    smoothing: f64,
+    /// The low-pass's last output, per channel.
+    memory: [f32; 2],
 }
 
 /// The plugin's feature list, ending in NULL.
@@ -143,7 +150,7 @@ unsafe extern "C" fn create_plugin(
             deactivate: Some(nothing),
             start_processing: Some(init),
             stop_processing: Some(nothing),
-            reset: Some(nothing),
+            reset: Some(reset),
             process: Some(process),
             get_extension: Some(get_extension),
             on_main_thread: Some(nothing),
@@ -151,6 +158,8 @@ unsafe extern "C" fn create_plugin(
         decibels: 0.0,
         crash: false,
         hang: false,
+        smoothing: 0.0,
+        memory: [0.0; 2],
     }));
     // SAFETY: just made; `destroy` frees it.
     unsafe {
@@ -174,6 +183,11 @@ unsafe extern "C" fn init(_plugin: *const clap_plugin) -> bool {
 }
 
 unsafe extern "C" fn nothing(_plugin: *const clap_plugin) {}
+
+unsafe extern "C" fn reset(plugin: *const clap_plugin) {
+    // SAFETY: a live plugin.
+    unsafe { state(plugin) }.memory = [0.0; 2];
+}
 
 unsafe extern "C" fn destroy(plugin: *const clap_plugin) {
     // SAFETY: made by `create_plugin` with `Box::into_raw`, freed once.
@@ -242,6 +256,7 @@ unsafe fn apply(gain: &mut Gain, events: *const clap_input_events) {
             GAIN => gain.decibels = event.value.clamp(-60.0, 24.0),
             CRASH => gain.crash = event.value >= 0.5,
             HANG => gain.hang = event.value >= 0.5,
+            SMOOTHING => gain.smoothing = event.value.clamp(0.0, 1.0),
             _ => {}
         }
     }
@@ -280,15 +295,22 @@ unsafe extern "C" fn process(
                 std::slice::from_raw_parts_mut(*output.data32.add(channel), frames),
             )
         };
+        #[allow(clippy::cast_possible_truncation)]
+        let keep = gain.smoothing as f32;
+        let memory = &mut gain.memory[channel.min(1)];
         for (out, sample) in to.iter_mut().zip(from) {
             *out = sample * factor;
+            if keep > 0.0 {
+                *memory += (1.0 - keep) * (*out - *memory);
+                *out = *memory;
+            }
         }
     }
     CLAP_PROCESS_CONTINUE
 }
 
 unsafe extern "C" fn param_count(_plugin: *const clap_plugin) -> u32 {
-    3
+    4
 }
 
 unsafe extern "C" fn param_info(
@@ -300,6 +322,14 @@ unsafe extern "C" fn param_info(
         0 => (GAIN, "Gain", -60.0, 24.0, 0.0, CLAP_PARAM_IS_AUTOMATABLE),
         1 => (CRASH, "Crash", 0.0, 1.0, 0.0, CLAP_PARAM_IS_STEPPED),
         2 => (HANG, "Hang", 0.0, 1.0, 0.0, CLAP_PARAM_IS_STEPPED),
+        3 => (
+            SMOOTHING,
+            "Smoothing",
+            0.0,
+            1.0,
+            0.0,
+            CLAP_PARAM_IS_AUTOMATABLE,
+        ),
         _ => return false,
     };
     // SAFETY: the host gives room for one answer.
@@ -325,6 +355,7 @@ unsafe extern "C" fn param_value(plugin: *const clap_plugin, id: clap_id, value:
         GAIN => gain.decibels,
         CRASH => f64::from(u8::from(gain.crash)),
         HANG => f64::from(u8::from(gain.hang)),
+        SMOOTHING => gain.smoothing,
         _ => return false,
     };
     // SAFETY: the host gives room for the value.
