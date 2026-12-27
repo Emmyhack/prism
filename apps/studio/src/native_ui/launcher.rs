@@ -316,7 +316,7 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             "edit.paste_attributes",
             "Paste attributes",
             "Copy the copied clip's motion, keyframes, speed or fades onto the selection",
-            "",
+            "Ctrl/⌘ Alt V",
             ui.get_selected_clip_index() >= 0,
         ),
         (
@@ -515,6 +515,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             "Shrink tracks",
             "Make every track one step shorter",
             "Shift -",
+            ui.get_has_project(),
+        ),
+        (
+            "timeline.rename_track",
+            "Rename track",
+            "Name the selected track; the name shows beside V1 or A1 in its header and the mixer",
+            "",
+            ui.get_selected_track_index() >= 0,
+        ),
+        (
+            "sequence.delete_empty_tracks",
+            "Delete empty tracks",
+            "Remove every unlocked track with no clips, keeping one video and one audio track",
+            "",
             ui.get_has_project(),
         ),
         (

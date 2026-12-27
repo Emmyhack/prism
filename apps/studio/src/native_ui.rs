@@ -1318,6 +1318,7 @@ mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
 pub(crate) mod track_heights;
+mod track_names_ui;
 mod transition_ui;
 mod trim_mode;
 mod xmp_sidecar;

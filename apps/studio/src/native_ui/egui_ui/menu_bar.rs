@@ -206,7 +206,12 @@ impl Studio {
                 C("timeline.paste"),
             ),
             item("Paste Insert", project, C("timeline.paste_insert")),
-            item("Paste Attributes…", clip, C("edit.paste_attributes")),
+            keyed(
+                "Paste Attributes…",
+                "Ctrl/⌘ Alt V",
+                clip,
+                C("edit.paste_attributes"),
+            ),
             item("Remove Attributes…", clip, C("edit.remove_attributes")),
             S,
             item("Clear", clip, C("timeline.delete")),
@@ -454,6 +459,16 @@ impl Studio {
                 "Shift -",
                 project,
                 C("timeline.shrink_tracks"),
+            ),
+            item(
+                "Rename Track…",
+                self.ui.get_selected_track_index() >= 0,
+                C("timeline.rename_track"),
+            ),
+            item(
+                "Delete Empty Tracks",
+                project,
+                C("sequence.delete_empty_tracks"),
             ),
             S,
             check(

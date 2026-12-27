@@ -250,6 +250,13 @@ pub enum Event {
         /// New blend mode.
         mode: prism_project::ClipBlendMode,
     },
+    /// A track was named, or its name cleared.
+    TrackRenamed {
+        /// Renamed track.
+        id: TrackId,
+        /// Its name; `None` when cleared.
+        name: Option<String>,
+    },
     /// Whether an audio clip keeps its pitch when re-timed changed.
     ClipMaintainPitchChanged {
         /// Updated clip.

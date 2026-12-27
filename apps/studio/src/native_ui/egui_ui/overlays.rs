@@ -477,11 +477,16 @@ impl Studio {
             ));
     }
 
-    /// Rename Sequence (a name field) or Delete Sequence (a confirmation).
+    /// Rename Sequence or Rename Track (a name field), or Delete Sequence
+    /// (a confirmation).
     fn sequence_dialog(&self, ui: &mut Ui) {
         let deleting = self.ui.get_sequence_dialog().as_str() == "delete";
+        // Rename Track (#629): a blank name clears the track's name.
+        let track = self.ui.get_sequence_dialog().as_str() == "rename-track";
         let title = if deleting {
             en("Delete Sequence")
+        } else if track {
+            en("Rename Track")
         } else {
             en("Rename Sequence")
         };
@@ -529,7 +534,7 @@ impl Studio {
             ),
             &self.icons,
             &mut text,
-            "Sequence name",
+            if track { "Track name" } else { "Sequence name" },
             false,
             slot.width(),
         );
@@ -539,12 +544,19 @@ impl Studio {
         if response.changed() {
             self.ui.set_sequence_dialog_name(text.as_str().into());
         }
-        let named = !text.trim().is_empty();
+        let named = track || !text.trim().is_empty();
         let (cancel, ok) = self.dialog_buttons(ui, inner, named);
         if cancel {
             close(self);
         } else if named && (ok || submitted(ui, &response)) {
-            self.ui.invoke_command_invoked("sequence.rename".into());
+            self.ui.invoke_command_invoked(
+                if track {
+                    "track.rename"
+                } else {
+                    "sequence.rename"
+                }
+                .into(),
+            );
         }
     }
 

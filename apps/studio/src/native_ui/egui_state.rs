@@ -30,7 +30,7 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct ExportBatchItem { pub name: SharedString, pub detail: SharedString, pub status: SharedString, pub why: SharedString, pub removable: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool, pub modified: SharedString }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub source_patched: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32, pub height: f32 }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub title: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub source_patched: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32, pub height: f32 }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct PanelTabItem { pub id: SharedString, pub label: SharedString, pub hint: SharedString }
 struct Properties {
     palette_open: RefCell<bool>,
@@ -219,6 +219,7 @@ struct Properties {
     sequence_dialog_name: RefCell<SharedString>,
     sequence_dialog_detail: RefCell<SharedString>,
     track_heights: RefCell<std::collections::BTreeMap<String, f32>>,
+    renaming_track: RefCell<i32>,
     inspector_name: RefCell<SharedString>,
     inspector_track: RefCell<SharedString>,
     inspector_path: RefCell<SharedString>,
@@ -602,6 +603,7 @@ impl PrismStudio {
                 sequence_dialog_name: RefCell::new(Default::default()),
                 sequence_dialog_detail: RefCell::new(Default::default()),
                 track_heights: RefCell::new(std::collections::BTreeMap::new()),
+                renaming_track: RefCell::new(-1),
                 inspector_name: RefCell::new(SharedString::from("")),
                 inspector_track: RefCell::new(SharedString::from("")),
                 inspector_path: RefCell::new(SharedString::from("")),
@@ -1199,6 +1201,8 @@ impl PrismStudio {
     pub fn set_sequence_dialog_name(&self, value: SharedString) { *self.0.properties.sequence_dialog_name.borrow_mut() = value; }
     pub fn get_track_heights(&self) -> std::collections::BTreeMap<String, f32> { self.0.properties.track_heights.borrow().clone() }
     pub fn set_track_heights(&self, value: std::collections::BTreeMap<String, f32>) { *self.0.properties.track_heights.borrow_mut() = value; }
+    pub fn get_renaming_track(&self) -> i32 { *self.0.properties.renaming_track.borrow() }
+    pub fn set_renaming_track(&self, value: i32) { *self.0.properties.renaming_track.borrow_mut() = value; }
     pub fn get_sequence_dialog_detail(&self) -> SharedString { self.0.properties.sequence_dialog_detail.borrow().clone() }
     pub fn set_sequence_dialog_detail(&self, value: SharedString) { *self.0.properties.sequence_dialog_detail.borrow_mut() = value; }
     pub fn get_inspector_name(&self) -> SharedString { self.0.properties.inspector_name.borrow().clone() }

@@ -780,6 +780,9 @@ impl NativeExportRuntime {
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
             "timeline.expand_tracks" => self.step_track_heights(ui, true),
             "timeline.shrink_tracks" => self.step_track_heights(ui, false),
+            "timeline.rename_track" => self.open_rename_track(ui, ui.get_selected_track_index()),
+            "track.rename" => self.rename_track(ui),
+            "sequence.delete_empty_tracks" => self.delete_empty_tracks(ui),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
             "timeline.toggle_work_area" => {
                 ui.set_show_work_area(!ui.show_work_area());
