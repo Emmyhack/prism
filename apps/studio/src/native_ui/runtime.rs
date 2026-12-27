@@ -1190,6 +1190,8 @@ impl NativeExportRuntime {
             loudness_report: ui.export_loudness_report(),
             limiter: ui.export_loudness_limiter(),
             render_on_gpu: ui.export_render_on_gpu() && !format.is_audio_only(),
+            // Only the formats that can carry it (#648).
+            alpha: ui.export_alpha() && prism_export::supports_alpha(format),
             format,
         };
         let report = prism_export::loudness_report_path(&output);

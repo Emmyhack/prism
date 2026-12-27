@@ -4401,6 +4401,34 @@ docking).**
 - **Not yet (later parts):** dragging tabs between groups, splitting
   groups, and floating the Project group's panels.
 
+## Transparency in ProRes 4444 exports (#648)
+
+**Question.** ProRes 4444 and 4444 XQ exports were always opaque, with
+empty parts black. How should Prism deliver graphics with transparency?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **The option.** Keep Transparency is a checkbox in Studio's Export panel,
+  shown only for ProRes 4444 and 4444 XQ. The CLI's `export-sequence` takes
+  `--alpha`.
+  - Any other format is refused before any work
+    (`ExportError::AlphaUnsupported`; the CLI names the two formats).
+  - Jobs added to the export queue keep the choice.
+- **What is clear.** Every part of the frame no clip covers:
+  - gaps;
+  - letterbox and pillarbox bands around media of another shape;
+  - frames where no track has a clip.
+
+  Clips, titles and captions keep their own transparency over that clear
+  background.
+- **How.** The export graph is built as usual and then rewritten:
+  - a clear base, `format=rgba` before each pad and clear pad colour;
+  - a final `yuva444p10le` picture, which the encoder is also given.
+
+  FFmpeg's ProRes decoder reports these files as `yuva444p12le`.
+- **GPU.** Transparency is composited by FFmpeg. Render on GPU steps aside
+  for such exports and says why ("transparency renders with FFmpeg").
+- **Not yet.** Transparency in the GPU compositor.
+
 ## Out-of-sync badges (#646)
 
 **Question.** Linked picture and sound can drift apart when one side is

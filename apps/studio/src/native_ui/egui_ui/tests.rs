@@ -353,6 +353,56 @@ fn render_on_gpu_is_offered_for_pictures_and_on_by_default() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn keep_transparency_is_offered_only_for_prores_4444() -> TestResult {
+    let studio = studio()?;
+    studio.ui.set_active_workspace("EXPORT".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 3)?;
+    assert!(
+        screen.accessible_centre("Keep Transparency").is_none(),
+        "not for H.264"
+    );
+    let index_of = |wanted: prism_export::ExportFormat| {
+        prism_export::ExportFormat::ALL
+            .iter()
+            .position(|format| *format == wanted)
+            .and_then(|index| i32::try_from(index).ok())
+            .ok_or("a format")
+    };
+    for flavour in [
+        prism_export::ProResFlavour::P4444,
+        prism_export::ProResFlavour::P4444Xq,
+    ] {
+        studio
+            .ui
+            .set_export_format_index(index_of(prism_export::ExportFormat::ProRes(flavour))?);
+        settle(&mut screen, &studio, 3)?;
+        assert!(
+            screen.accessible_centre("Keep Transparency").is_some(),
+            "{flavour:?}"
+        );
+    }
+    assert!(!studio.ui.export_alpha(), "off by default");
+    let centre = screen
+        .accessible_centre("Keep Transparency")
+        .ok_or("checkbox")?;
+    click(&mut screen, &studio, centre.x, centre.y - MENU)?;
+    assert!(studio.ui.export_alpha(), "it can be switched on");
+    studio
+        .ui
+        .set_export_format_index(index_of(prism_export::ExportFormat::ProRes(
+            prism_export::ProResFlavour::Hq,
+        ))?);
+    settle(&mut screen, &studio, 3)?;
+    assert!(
+        screen.accessible_centre("Keep Transparency").is_none(),
+        "not for ProRes 422 HQ"
+    );
+    Ok(())
+}
+
 const FORMAT_X: f32 = 300.0;
 const FORMAT_Y: f32 = 319.0;
 const TRACK_X: f32 = 373.0;

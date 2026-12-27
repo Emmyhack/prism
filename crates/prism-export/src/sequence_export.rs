@@ -620,6 +620,7 @@ impl BasicMp4Exporter {
         super::captions::check_sidecar(captions, project, sequence_id, &request.output)?;
         super::loudness_export::check_report(options, &request.output)?;
         let format = options.format;
+        super::alpha_export::check(format, options.alpha)?;
         let chosen = self.format_encoder(options)?;
         if cancellation.is_some_and(ExportCancellation::is_cancelled) {
             return Err(ExportError::Cancelled);
@@ -725,15 +726,17 @@ impl BasicMp4Exporter {
         let declined = options
             .render_on_gpu
             .then(|| {
-                super::gpu_export::unsupported(plan).or_else(|| {
-                    match prism_gpu::GpuRenderer::new() {
+                // Transparency is composited by FFmpeg (#648).
+                let alpha = options.alpha.then_some(super::alpha_export::GPU_DECLINED);
+                alpha
+                    .or_else(|| super::gpu_export::unsupported(plan))
+                    .or_else(|| match prism_gpu::GpuRenderer::new() {
                         Ok(renderer) => {
                             gpu = Some(renderer);
                             None
                         }
                         Err(_) => Some(super::gpu_export::NO_GPU),
-                    }
-                })
+                    })
             })
             .flatten();
         if let Some(gpu) = gpu {
@@ -758,7 +761,7 @@ impl BasicMp4Exporter {
             project,
             (plan, request),
             (output, audio),
-            (format, encoder),
+            (format, encoder, options.alpha),
             cancellation,
         )?;
         Ok(declined.map_or(super::PictureRenderer::Ffmpeg, |why| {
@@ -772,7 +775,7 @@ impl BasicMp4Exporter {
         project: &Project,
         (plan, request): (&SequenceExportPlan, &SequenceMp4ExportRequest),
         (output, audio): (&Path, Option<&Path>),
-        (format, encoder): (ExportFormat, VideoEncoder),
+        (format, encoder, alpha): (ExportFormat, VideoEncoder, bool),
         cancellation: Option<&ExportCancellation>,
     ) -> Result<(), ExportError> {
         let title_layers =
@@ -787,6 +790,9 @@ impl BasicMp4Exporter {
             (format, encoder),
         )?;
         super::deinterlace::deinterlace_arguments(Some(&self.ffprobe), &mut arguments);
+        if alpha {
+            super::alpha_export::make_transparent(&mut arguments);
+        }
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
         let result = run_encoder(command, cancellation)?;

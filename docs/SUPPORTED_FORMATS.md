@@ -74,7 +74,9 @@ Other qualified inputs, each with tests of its own:
   DCIM folders, with split recordings joined. See "Camera card ingest (#595)".
 
 Export formats are listed in `docs/QUESTIONS.md`, "Export formats",
-"DNxHR export" and "AV1 and ProRes 4444 export (#638)", and checked by `crates/prism-export/tests/export_formats.rs`.
+"DNxHR export", "AV1 and ProRes 4444 export (#638)" and "Transparency in
+ProRes 4444 exports (#648)", and checked by
+`crates/prism-export/tests/export_formats.rs`.
 
 ## Not qualified
 

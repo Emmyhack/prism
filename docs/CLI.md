@@ -435,6 +435,13 @@ matches the standard export within 1/255. A sequence with an adjustment layer,
 or a machine with no GPU, uses the standard export instead. It is off unless
 given, so scripts keep their behaviour.
 
+`--alpha` keeps transparency, with `--format prores-4444` or
+`--format prores-4444xq` only (any other format is refused). Gaps,
+letterbox bands and frames no clip covers come out clear, so the file can
+be composited elsewhere. Transparency renders with FFmpeg, so
+`--render-on-gpu` steps aside and the result says why (`docs/QUESTIONS.md`,
+"Transparency in ProRes 4444 exports (#648)").
+
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With
 `--loudness` (and optionally `--true-peak` and `--limit`, as above) it adds

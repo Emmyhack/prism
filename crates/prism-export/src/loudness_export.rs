@@ -151,6 +151,7 @@ impl LoudnessReport {
 
 /// Options for [`BasicMp4Exporter::export_sequence_with_options`].
 #[derive(Clone, Debug, Default, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent export choices
 pub struct SequenceExportOptions {
     /// How the sequence's captions are carried.
     pub captions: CaptionExport,
@@ -170,6 +171,10 @@ pub struct SequenceExportOptions {
     /// rendering (#509)"): off by default. A sequence the GPU path does not
     /// draw as export does is composited by `FFmpeg` as usual.
     pub render_on_gpu: bool,
+    /// Keep transparency (`docs/QUESTIONS.md`, "Transparency in `ProRes`
+    /// 4444 exports (#648)"): what no clip covers is clear. `ProRes` 4444
+    /// and 4444 XQ only; off by default.
+    pub alpha: bool,
 }
 
 /// A finished sequence export.
