@@ -402,13 +402,16 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
             };
             MixerTrackItem {
                 track_index: i32::try_from(row).unwrap_or(-1),
-                name: names
-                    .get(row)
-                    .map_or_else(
+                name: {
+                    let code = names.get(row).map_or_else(
                         || format!("A{}", row + 1),
                         |placement| placement.name.clone(),
-                    )
-                    .into(),
+                    );
+                    project
+                        .track_name(track.id)
+                        .map_or(code.clone(), |name| format!("{code} \u{b7} {name}"))
+                        .into()
+                },
                 gain_db: gain_db_text(displayed_gain).into(),
                 pan: pan_text(controls.pan).into(),
                 submix_ids: project

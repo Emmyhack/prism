@@ -6,6 +6,9 @@ use thiserror::Error;
 /// Structured command failure.
 #[derive(Debug, Error, Eq, PartialEq)]
 pub enum CommandError {
+    /// A track name breaks the naming rules.
+    #[error("invalid track name: {0}")]
+    InvalidTrackName(&'static str),
     /// The command is unavailable in the current project context.
     #[error("command is disabled in the current context: {command}")]
     Disabled {

@@ -348,6 +348,16 @@ pub enum Command {
         /// New blend mode.
         mode: prism_project::ClipBlendMode,
     },
+    /// Names a track, or clears its name when `name` is blank
+    /// (`docs/QUESTIONS.md`, "Track names (#629)").
+    RenameTrack {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Track to name.
+        track_id: TrackId,
+        /// The new name; blank for none.
+        name: String,
+    },
     /// Sets whether a re-timed audio clip keeps its pitch, or lets it
     /// follow its speed like tape (`docs/QUESTIONS.md`, "Maintain Audio
     /// Pitch (#572)").
@@ -1209,6 +1219,11 @@ impl CommandEngine {
                 clip_id,
                 maintain,
             } => set_clip_maintain_pitch(project, sequence_id, track_id, clip_id, maintain),
+            Command::RenameTrack {
+                sequence_id,
+                track_id,
+                name,
+            } => operations::rename_track(project, sequence_id, track_id, &name),
             Command::SetClipAudioType {
                 sequence_id,
                 track_id,

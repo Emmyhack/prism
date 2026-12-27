@@ -57,10 +57,14 @@ pub(super) fn exercise(
     let scaled = transforms(runtime)[0];
     assert!((scaled.scale_x - 0.5).abs() < 1e-6, "{}", ui.get_feedback());
 
-    // Paste only Motion onto the second half.
+    // Paste only Motion onto the second half: Ctrl/Cmd+Alt+V opens the
+    // dialog, as in Premiere (#634).
     ui.set_selected_clip_index(1);
     ui.invoke_clip_selected(1);
-    ui.invoke_command_invoked("edit.paste_attributes".into());
+    window.key(
+        egui::Key::V,
+        egui::Modifiers::COMMAND | egui::Modifiers::ALT,
+    )?;
     assert!(ui.get_paste_attributes_open(), "{}", ui.get_feedback());
     draw(window, "PASTE_ATTRIBUTES");
     ui.set_paste_attributes_keyframes(false);

@@ -196,6 +196,9 @@ impl Project {
         let mut clips = 0;
         for track in &mut copy.tracks {
             let new = derived(track.id, key);
+            if let Some(name) = self.track_names.get(&track.id).cloned() {
+                self.track_names.insert(new, name);
+            }
             let controls = self.track_audio(track.id);
             self.set_track_audio(new, controls);
             if let Some(submix) = self.track_submix(track.id) {

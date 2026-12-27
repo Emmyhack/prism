@@ -246,8 +246,23 @@ impl Studio {
         // Registered first so the header's buttons, added after, take their
         // own clicks; the row keeps the right-click menu.
         let response = ui.interact(row, ui.id().with(("track-header", index)), Sense::click());
-        super::widgets::describe_as(&response, egui::WidgetType::Button, &track.name);
+        let described = if track.title.is_empty() {
+            track.name.to_string()
+        } else {
+            format!("{} {}", track.name, track.title)
+        };
+        super::widgets::describe_as(&response, egui::WidgetType::Button, &described);
         painter.rect_filled(row, 0.0, Color32::from_rgb(0x27, 0x27, 0x2f));
+        if !track.title.is_empty() {
+            // The name along the bottom edge, below the buttons.
+            painter.with_clip_rect(row.shrink2(vec2(4.0, 0.0))).text(
+                pos2(row.left() + 6.0, row.bottom() - 1.0),
+                Align2::LEFT_BOTTOM,
+                track.title.as_str(),
+                theme::font(9.0),
+                theme::text_dim(),
+            );
+        }
         painter.hline(
             row.x_range(),
             row.bottom() + 0.5,
@@ -576,6 +591,7 @@ impl Studio {
         item(ui, "Add Video Track", true, "add-video");
         item(ui, "Add Audio Track", true, "add-audio");
         item(ui, "Delete Track", !track.locked, "delete");
+        item(ui, "Rename Track…", true, "rename");
     }
 
     /// Timecodes, the marked range, ticks, captions, markers; click or drag

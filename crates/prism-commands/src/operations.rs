@@ -682,6 +682,33 @@ pub(super) fn set_clip_maintain_pitch(
     })
 }
 
+/// Names a track or clears its name. A locked track can be renamed: the
+/// name changes no media.
+pub(super) fn rename_track(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    track_id: TrackId,
+    name: &str,
+) -> Result<Event, CommandError> {
+    find_track_mut(project, sequence_id, track_id)?;
+    let name = name.trim();
+    if name.chars().count() > prism_project::TRACK_NAME_LIMIT {
+        return Err(CommandError::InvalidTrackName(
+            "a track name is at most 64 characters",
+        ));
+    }
+    if name.chars().any(char::is_control) {
+        return Err(CommandError::InvalidTrackName(
+            "a track name cannot hold control characters",
+        ));
+    }
+    project.set_track_name(track_id, name);
+    Ok(Event::TrackRenamed {
+        id: track_id,
+        name: project.track_name(track_id).map(str::to_owned),
+    })
+}
+
 /// Sets or clears an audio clip's type.
 pub(super) fn set_clip_audio_type(
     project: &mut Project,
