@@ -174,6 +174,12 @@ pub enum MediaError {
         /// Encoder names that were acceptable.
         wanted: String,
     },
+    /// Reading, joining or copying a camera card failed.
+    #[error("camera card: {reason}")]
+    CameraCard {
+        /// Why.
+        reason: String,
+    },
 }
 
 const MAX_REFERENCE_FRAME_BYTES: usize = 512 * 1024 * 1024;
@@ -238,6 +244,7 @@ pub fn is_still_image(path: &Path) -> bool {
         })
 }
 
+mod camera_card;
 mod catalog;
 mod conform;
 mod encoder_listing;
@@ -251,6 +258,10 @@ mod proxy;
 mod reverse;
 mod speech;
 
+pub use camera_card::{
+    CameraCard, CardDetails, CardLayout, IngestOutcome, IngestRequest, PartTiming, Recording,
+    find_card_root, ingest_card, join_recording, probe_part, read_card, settle_card,
+};
 pub use catalog::{
     AudioMetadata, FrameRateEvidence, MediaArtifactError, MediaArtifactKind, MediaArtifactWorker,
     MediaCatalog, MediaCatalogEntry, MediaItemKind, PacketTimingEvidence, PacketTimingReport,

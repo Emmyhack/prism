@@ -1,12 +1,15 @@
 //! Directory navigation and filtering for the Media Browser.
 
+use prism_media::CameraCard;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-pub(super) const VIDEO_EXTENSIONS: &[&str] =
-    &["mp4", "mov", "m4v", "mkv", "avi", "webm", "mpeg", "mpg"];
+pub(super) const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "mov", "m4v", "mkv", "avi", "webm", "mpeg", "mpg", "mts", "m2ts", "mxf",
+];
 pub(super) const AUDIO_EXTENSIONS: &[&str] =
     &["wav", "aif", "aiff", "mp3", "m4a", "aac", "flac", "ogg"];
 
@@ -24,7 +27,7 @@ impl Entry {
     }
 }
 
-type DirectoryRead = io::Result<(PathBuf, Vec<Entry>)>;
+type DirectoryRead = io::Result<(PathBuf, Vec<Entry>, Option<CameraCard>)>;
 
 #[derive(Default)]
 pub(super) struct MediaBrowser {
@@ -36,6 +39,13 @@ pub(super) struct MediaBrowser {
     pub(super) entries: Vec<Entry>,
     pub(super) selected: BTreeSet<PathBuf>,
     pub(super) error: Option<String>,
+    /// The camera card the folder is on (`docs/QUESTIONS.md`, "Camera card
+    /// ingest"), listed by recording.
+    pub(super) card: Option<CameraCard>,
+    /// Whether the card is shown by recording rather than by file.
+    pub(super) card_view: bool,
+    /// The card recordings selected, by index.
+    pub(super) card_selected: BTreeSet<usize>,
     request: Option<Receiver<DirectoryRead>>,
 }
 
@@ -43,6 +53,7 @@ impl MediaBrowser {
     pub(super) fn new() -> Self {
         Self {
             media_only: true,
+            card_view: true,
             ..Self::default()
         }
     }
@@ -57,12 +68,26 @@ impl MediaBrowser {
         let (sender, receiver) = mpsc::channel();
         self.error = None;
         self.request = Some(receiver);
+        // Moving around one card keeps what was found on it.
+        let known = self.card.clone();
         std::thread::spawn(move || {
-            let result = path
-                .canonicalize()
-                .and_then(|directory| read_entries(&directory).map(|entries| (directory, entries)));
+            let result = path.canonicalize().and_then(|directory| {
+                let entries = read_entries(&directory)?;
+                let card = read_card(&directory, known);
+                Ok((directory, entries, card))
+            });
             let _ = sender.send(result);
         });
+    }
+
+    /// Reads the folder again, and its camera card from scratch.
+    pub(super) fn refresh(&mut self) {
+        if let Some(path) = self.directory.clone()
+            && !self.loading()
+        {
+            self.card = None;
+            self.open(path);
+        }
     }
 
     pub(super) fn poll(&mut self) {
@@ -74,15 +99,36 @@ impl MediaBrowser {
         };
         self.request = None;
         match result {
-            Ok((directory, entries)) => {
+            Ok((directory, entries, card)) => {
                 self.location = directory.to_string_lossy().into_owned();
                 self.directory = Some(directory);
                 self.entries = entries;
                 self.selected.clear();
+                if card.as_ref().map(|card| &card.root) != self.card.as_ref().map(|card| &card.root)
+                {
+                    self.card_selected.clear();
+                }
+                self.card = card;
             }
             Err(error) => self.error = Some(format!("Could not open folder: {error}")),
         }
     }
+}
+
+/// The camera card `directory` is on, its recordings inspected: `known`
+/// when that is the same card.
+fn read_card(directory: &Path, known: Option<CameraCard>) -> Option<CameraCard> {
+    let root = prism_media::find_card_root(directory)?;
+    if let Some(card) = known.filter(|card| card.root == root) {
+        return Some(card);
+    }
+    let mut card = prism_media::read_card(&root).ok()?;
+    let ffprobe = super::media_tool("ffprobe");
+    let never = AtomicBool::new(false);
+    prism_media::settle_card(&mut card, &mut |part| {
+        prism_media::probe_part(&ffprobe, part, &never).map_err(|error| error.to_string())
+    });
+    Some(card)
 }
 
 fn read_entries(directory: &Path) -> io::Result<Vec<Entry>> {

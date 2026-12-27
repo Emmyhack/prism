@@ -1088,6 +1088,204 @@ fn media_browser_imports_a_selected_file_into_the_project() -> TestResult {
     Ok(())
 }
 
+/// Polls the camera card job until it finishes.
+fn finish_card_job(studio: &Studio) -> TestResult {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while studio.runtime.card_job.borrow().is_some() {
+        studio.runtime.poll_card_job(&studio.ui);
+        if std::time::Instant::now() > deadline {
+            return Err("the camera card job took over a minute".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+/// Writes a card whose `GoPro` folder holds a two-second take split into
+/// one-second chapters, and a cut-short file; returns the `GoPro` folder.
+fn write_gopro_card(folder: &std::path::Path) -> TestResult<std::path::PathBuf> {
+    let chapters = folder.join("GOPRO_CARD/DCIM/100GOPRO");
+    std::fs::create_dir_all(&chapters)?;
+    // A two-second take split into one-second chapters, as a GoPro does.
+    let status = std::process::Command::new(crate::native_ui::media_tool("ffmpeg"))
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("testsrc2=s=160x90:r=30:d=2")
+        .args(["-f", "lavfi", "-i", "sine=f=440:d=2", "-shortest"])
+        .args(["-c:v", "mpeg2video", "-g", "15", "-c:a", "aac"])
+        .args([
+            "-f",
+            "segment",
+            "-segment_time",
+            "1",
+            "-segment_format",
+            "mp4",
+        ])
+        .args(["-segment_start_number", "1", "-reset_timestamps", "1"])
+        .arg(chapters.join("GX%02d0001.MP4"))
+        .status()?;
+    if !status.success() {
+        return Err("could not write the chapters".into());
+    }
+    std::fs::write(chapters.join("GX010002.MP4"), b"cut short")?;
+    Ok(chapters)
+}
+
+/// Opens `chapters` in the Media Browser and waits for its card view.
+fn show_card(screen: &mut Offscreen, studio: &Studio, chapters: &std::path::Path) -> TestResult {
+    settle(screen, studio, 1)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        {
+            let mut browser = studio.runtime.media_browser.borrow_mut();
+            if !browser.loading()
+                && browser.directory.as_deref() != Some(chapters.canonicalize()?.as_path())
+            {
+                browser.open(chapters.to_path_buf());
+            }
+        }
+        settle(screen, studio, 1)?;
+        if studio.probe.borrow().card_recording.is_some() {
+            return Ok(());
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("the Media Browser did not show the card".into());
+        }
+    }
+}
+
+/// Ingests the whole card shown in the Media Browser and checks the copy,
+/// its report, the skipped file and the one undoable step.
+fn check_card_ingest(
+    studio: &Studio,
+    folder: &std::path::Path,
+    path: &std::path::Path,
+    depth: usize,
+) -> TestResult {
+    // Ingest copies the whole card, checks it and imports from the copy.
+    let card = studio
+        .runtime
+        .media_browser
+        .borrow()
+        .card
+        .clone()
+        .ok_or("no card")?;
+    let destination = folder.join("Footage");
+    std::fs::create_dir_all(&destination)?;
+    studio
+        .runtime
+        .ingest_camera_card(&studio.ui, card, None, destination.clone())?;
+    finish_card_job(studio)?;
+    let feedback = studio.ui.get_feedback().to_string();
+    assert!(
+        feedback.starts_with(
+            "Ingested GOPRO_CARD: 3 file(s) checked against the card, 1 recording(s) imported"
+        ),
+        "{feedback}"
+    );
+    assert!(
+        feedback.contains("skipped incomplete: GX010002"),
+        "{feedback}"
+    );
+    assert_eq!(studio.runtime.undo.borrow().len(), depth + 1);
+    let project = prism_persistence::load(path)?;
+    assert!(project.media.values().any(|asset| {
+        asset
+            .source_path
+            .ends_with("Footage/GOPRO_CARD/Joined/GX010001.mov")
+    }));
+    assert!(
+        destination
+            .join("GOPRO_CARD/DCIM/100GOPRO/GX020001.MP4")
+            .is_file()
+    );
+    let reports = std::fs::read_dir(destination.join("GOPRO_CARD"))?
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("Ingest report")
+        })
+        .count();
+    assert_eq!(reports, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires FFmpeg, FFprobe and offscreen rendering"]
+fn media_browser_lists_a_camera_card_and_imports_and_ingests_it() -> TestResult {
+    let studio = studio()?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let folder = std::env::temp_dir().join(format!("prism-card-ui-{}-{nonce}", std::process::id()));
+    let chapters = write_gopro_card(&folder)?;
+    let path = folder.join("Card.prism");
+    *studio.runtime.project_path.borrow_mut() = Some(path.clone());
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Card"));
+    prism_persistence::save_atomic(&prism_project::Project::new("Card"), &path)?;
+    studio.ui.set_active_workspace("EDIT".into());
+    studio.ui.set_browser_tab("Media Browser".into());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    show_card(&mut screen, &studio, &chapters)?;
+    {
+        let browser = studio.runtime.media_browser.borrow();
+        let card = browser.card.as_ref().ok_or("no card")?;
+        assert_eq!(card.name, "GOPRO_CARD");
+        assert_eq!(card.recordings.len(), 2);
+        assert_eq!(card.recordings[0].parts.len(), 2);
+        assert!(
+            !card.recordings[1].complete(),
+            "the cut-short file is incomplete"
+        );
+    }
+    let row = studio
+        .probe
+        .borrow()
+        .card_recording
+        .ok_or("no row")?
+        .center();
+    click(&mut screen, &studio, row.x, row.y - MENU)?;
+    let import = studio
+        .probe
+        .borrow()
+        .card_import
+        .ok_or("no Import")?
+        .center();
+    click(&mut screen, &studio, import.x, import.y - MENU)?;
+    assert!(
+        studio.runtime.card_job.borrow().is_some(),
+        "{}",
+        studio.ui.get_feedback()
+    );
+    finish_card_job(&studio)?;
+    assert_eq!(
+        studio.ui.get_feedback().as_str(),
+        "Imported 1 recording(s) from GOPRO_CARD"
+    );
+    let project = prism_persistence::load(&path)?;
+    let media: Vec<String> = project
+        .media
+        .values()
+        .map(|asset| asset.source_path.clone())
+        .collect();
+    assert_eq!(media.len(), 1);
+    assert!(
+        media[0].ends_with("cards/GOPRO_CARD/GX010001.mov"),
+        "{media:?}"
+    );
+    let length = crate::native_ui::source_length(std::path::Path::new(&media[0]))?
+        .ok_or("no length")?
+        .as_seconds_f64();
+    assert!((length - 2.0).abs() < 0.15, "joined take is {length} s");
+    let depth = studio.runtime.undo.borrow().len();
+
+    check_card_ingest(&studio, &folder, &path, depth)?;
+    drop(studio);
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}
+
 #[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;

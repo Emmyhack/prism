@@ -782,7 +782,7 @@ fn location(value: &str) -> String {
     }
 }
 
-fn camera_metadata(tags: &std::collections::BTreeMap<String, String>) -> CameraMetadata {
+pub(crate) fn camera_metadata(tags: &std::collections::BTreeMap<String, String>) -> CameraMetadata {
     CameraMetadata {
         make: first_tag(
             tags,

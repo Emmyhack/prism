@@ -3055,6 +3055,7 @@ dependencies = [
  "prism-audio",
  "prism-cache",
  "prism-timeline",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",
