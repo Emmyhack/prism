@@ -292,7 +292,10 @@ pub use insight::{
     INSIGHT_VERSION, InsightRequest, MediaInsight, SIGNATURE_BYTES, analyse as analyse_media,
     visual_distance, visual_tags,
 };
-pub use interlace::{FieldOrder, deinterlace_filter, deinterlace_graph, known_field_order};
+pub use interlace::{
+    FieldOrder, deinterlace_filter, deinterlace_graph, inspected_field_order, known_field_order,
+    set_field_order_overrides,
+};
 pub use multicam_sync::{
     MAX_SOUND_OFFSET_SECONDS, MulticamSyncError, delays_from_in_points, delays_from_sound,
     delays_from_starts, delays_from_timecode, timecode_time,

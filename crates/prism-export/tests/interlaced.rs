@@ -123,7 +123,26 @@ fn comb(ffmpeg: &Path, file: &Path) -> TestResult<f64> {
 }
 
 fn export(ffmpeg: &Path, ffprobe: &Path, source: &Path, output: &Path) -> TestResult {
-    let (project, sequence_id) = project(source)?;
+    export_as(ffmpeg, ffprobe, (source, None), output)
+}
+
+/// Exports `source`, its field order set by hand to `order` when given
+/// (Interpret Footage, #652).
+fn export_as(
+    ffmpeg: &Path,
+    ffprobe: &Path,
+    (source, order): (&Path, Option<prism_project::MediaFieldOrder>),
+    output: &Path,
+) -> TestResult {
+    let (mut project, sequence_id) = project(source)?;
+    let media_id = *project.media.keys().next().ok_or("media")?;
+    CommandEngine::execute(
+        &mut project,
+        Command::SetMediaFieldOrder {
+            media_id,
+            field_order: order,
+        },
+    )?;
     BasicMp4Exporter::new(ffmpeg, ffprobe).export_sequence_with_options(
         &project,
         sequence_id,
@@ -183,6 +202,75 @@ fn interlaced_sources_export_as_whole_frames_and_progressive_ones_keep_their_lin
     let kept = comb(&ffmpeg, &lined)?;
     assert!(kept > 100.0, "progressive lines are kept: {kept}");
 
+    fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn interpret_footage_overrides_what_the_file_says() -> TestResult {
+    use prism_project::MediaFieldOrder;
+    let ffmpeg = tool("PRISM_FFMPEG")?;
+    let ffprobe = tool("PRISM_FFPROBE")?;
+    let folder = std::env::temp_dir().join(format!("prism-interpret-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder)?;
+    let interlaced = folder.join("fields.mpg");
+    make(&ffmpeg, &interlaced, true)?;
+
+    // Interlaced footage read as Progressive is left woven: it combs.
+    let woven = folder.join("woven.mp4");
+    export_as(
+        &ffmpeg,
+        &ffprobe,
+        (&interlaced, Some(MediaFieldOrder::Progressive)),
+        &woven,
+    )?;
+    let combing = comb(&ffmpeg, &woven)?;
+    assert!(
+        combing > 10.0,
+        "read as progressive, it still combs: {combing}"
+    );
+
+    // Interlaced footage whose file says progressive combs as the file
+    // says, and comes out clean read as Upper Field First.
+    let mislabelled = folder.join("mislabelled.mpg");
+    let status = Process::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(
+            "color=c=black:s=720x288:r=50:d=2,format=yuv420p,\
+             geq=lum='if(between(X\\,mod(24*N\\,480)\\,mod(24*N\\,480)+200)\\,235\\,16)':cb=128:cr=128,\
+             weave=first_field=top,setfield=prog",
+        )
+        .args(["-c:v", "mpeg2video", "-b:v", "12M", "-maxrate", "12M", "-bufsize", "4M"])
+        .arg(&mislabelled)
+        .status()?;
+    assert!(
+        status.success(),
+        "ffmpeg could not make the mislabelled source"
+    );
+    let as_file = folder.join("as-file.mp4");
+    export_as(&ffmpeg, &ffprobe, (&mislabelled, None), &as_file)?;
+    let combed = comb(&ffmpeg, &as_file)?;
+    assert!(combed > 10.0, "as the file says, it combs: {combed}");
+    let fixed = folder.join("fixed.mp4");
+    export_as(
+        &ffmpeg,
+        &ffprobe,
+        (&mislabelled, Some(MediaFieldOrder::UpperFirst)),
+        &fixed,
+    )?;
+    let clean_fixed = comb(&ffmpeg, &fixed)?;
+    assert!(
+        clean_fixed < 2.0,
+        "read as upper field first, it is clean: {clean_fixed}"
+    );
+
+    // Back to As in File: the file's own order again.
+    let own = folder.join("own.mp4");
+    export_as(&ffmpeg, &ffprobe, (&interlaced, None), &own)?;
+    let clean = comb(&ffmpeg, &own)?;
+    assert!(clean < 2.0, "as in file, deinterlaced again: {clean}");
     fs::remove_dir_all(&folder)?;
     Ok(())
 }

@@ -434,6 +434,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_selected_media_index() >= 0,
         ),
         (
+            "media.interpret",
+            "Interpret Footage",
+            "Read the selected source's fields as progressive, upper or lower field first",
+            "",
+            ui.get_has_project(),
+        ),
+        (
             "media.conform",
             "Conform frame rate",
             "Copy variable-frame-rate media at a constant rate and use the copy",

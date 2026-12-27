@@ -190,6 +190,8 @@ struct Properties {
     export_loudness_limiter: Cell<bool>,
     export_render_on_gpu: Cell<bool>,
     export_alpha: Cell<bool>,
+    interpret_open: Cell<bool>,
+    interpret_choice: Cell<i32>,
     sound_match_targets: Cell<[f32; 5]>,
     colour_picking: Cell<bool>,
     colour_pick_effect: Cell<Option<usize>>,
@@ -578,6 +580,8 @@ impl PrismStudio {
                 export_loudness_limiter: Cell::new(false),
                 export_render_on_gpu: Cell::new(true),
                 export_alpha: Cell::new(false),
+                interpret_open: Cell::new(false),
+                interpret_choice: Cell::new(0),
                 sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
                 colour_picking: Cell::new(false),
                 colour_pick_effect: Cell::new(None),
@@ -1123,6 +1127,11 @@ impl PrismStudio {
     /// Keep Transparency for `ProRes` 4444 exports (#648); off by default.
     pub(super) fn export_alpha(&self) -> bool { self.0.properties.export_alpha.get() }
     pub(super) fn set_export_alpha(&self, value: bool) { self.0.properties.export_alpha.set(value); }
+    /// Interpret Footage (#652): the dialog and its chosen field order.
+    pub(super) fn get_interpret_open(&self) -> bool { self.0.properties.interpret_open.get() }
+    pub(super) fn set_interpret_open(&self, value: bool) { self.0.properties.interpret_open.set(value); }
+    pub(super) fn get_interpret_choice(&self) -> i32 { self.0.properties.interpret_choice.get() }
+    pub(super) fn set_interpret_choice(&self, value: i32) { self.0.properties.interpret_choice.set(value); }
     pub(super) fn sound_match_targets(&self) -> [f32; 5] { self.0.properties.sound_match_targets.get() }
     pub(super) fn set_sound_match_targets(&self, value: [f32; 5]) { self.0.properties.sound_match_targets.set(value); }
     /// Whether the next click on the Program picture picks the HSL

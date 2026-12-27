@@ -64,7 +64,8 @@ impl Studio {
             || self.ui.get_workspace_save_open()
             || !self.ui.get_sequence_dialog().is_empty()
             || self.runtime.multicam.draft.borrow().is_some()
-            || self.runtime.manager_open.get();
+            || self.runtime.manager_open.get()
+            || self.ui.get_interpret_open();
         if !open {
             return;
         }
@@ -88,6 +89,8 @@ impl Studio {
                     self.multicam_dialog(ui);
                 } else if self.runtime.manager_open.get() {
                     self.project_manager_dialog(ui);
+                } else if self.ui.get_interpret_open() {
+                    self.interpret_dialog(ui);
                 } else {
                     self.paste_attributes_dialog(ui);
                 }
@@ -561,6 +564,55 @@ impl Studio {
     }
 
     /// Save as New Workspace: a name for the current arrangement.
+    /// Interpret Footage (#652): the field order for the selected source.
+    fn interpret_dialog(&self, ui: &mut Ui) {
+        use crate::native_ui::interpret_footage::{CHOICES, file_label, label};
+        let Some(inner) = Self::dialog_box(ui, 360.0, 236.0, en("Interpret Footage")) else {
+            self.ui.set_interpret_open(false);
+            return;
+        };
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.ui.set_interpret_open(false);
+            return;
+        }
+        let source = self.ui.get_selected_media().to_string();
+        let path = self.runtime.selected_media_path(&self.ui);
+        let file = path.as_deref().map_or(en("not stated"), |path| {
+            file_label(std::path::Path::new(path))
+        });
+        ui.painter().text(
+            pos2(inner.left(), inner.top() + 30.0),
+            Align2::LEFT_CENTER,
+            crate::i18n::tr_with("Field order of {}", &source),
+            theme::font(12.0),
+            theme::TEXT,
+        );
+        let mut chosen = self.ui.get_interpret_choice();
+        for ((index, row), order) in (0_i32..).zip(0_u8..).zip(CHOICES) {
+            let slot = Rect::from_min_size(
+                pos2(inner.left(), inner.top() + 46.0 + 26.0 * f32::from(row)),
+                vec2(inner.width(), 24.0),
+            );
+            let text = if order.is_none() {
+                crate::i18n::tr_args("As in File ({})", &[&tr(file)])
+            } else {
+                tr(label(order)).into_owned()
+            };
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+            if child.radio(chosen == index, text).clicked() {
+                chosen = index;
+            }
+        }
+        self.ui.set_interpret_choice(chosen);
+        let (cancel, ok) = self.dialog_buttons(ui, inner, true);
+        if cancel {
+            self.ui.set_interpret_open(false);
+        } else if ok || ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            self.ui
+                .invoke_command_invoked(format!("media.interpret.{chosen}").into());
+        }
+    }
+
     fn workspace_save_dialog(&self, ui: &mut Ui) {
         let Some(inner) = Self::dialog_box(ui, 360.0, 150.0, "Save as New Workspace") else {
             self.ui.set_workspace_save_open(false);

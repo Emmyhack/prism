@@ -4659,7 +4659,8 @@ do?
     them.
   - Each test fails with the change taken out.
 - **Not yet.**
-  - Overriding a clip's field order (Interpret Footage).
+  - ~~Overriding a clip's field order (Interpret Footage).~~ Done: see
+    "Interpret Footage: field order (#652)".
   - Field-rate (double-rate) deinterlacing.
   - Interlaced export.
 ## Track names (#629)
@@ -5868,3 +5869,49 @@ Resolved 2026-12-27 (#626):
 - **Tests.** A unit test covers the cycling order; the offscreen Studio test
   duplicates a sequence, matches until the copy opens with the clip
   selected, and undoes the duplicate.
+
+## Interpret Footage: field order (#652)
+
+**Question.** Prism deinterlaces a source when its file says it is
+interlaced (#624). Files often say nothing, or the wrong thing. How can an
+editor correct them?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Opening it.** Right-click a source in the Project panel › Interpret
+  Footage…, or use the command launcher for the selected source. A dialog
+  offers:
+  - As in File, which names what the file says (or "not stated");
+  - Progressive;
+  - Upper Field First;
+  - Lower Field First.
+- **Effect.** The choice replaces what the file says in preview and in
+  every export path: the filter-graph export, frame export and the GPU
+  export's decoders.
+  - Progressive never deinterlaces.
+  - The interlaced choices deinterlace with that field first, using #624's
+    `bwdif` filter.
+- **How.** `prism_media` keeps hand-set orders by file, ahead of what
+  inspection found, so every place that asks for a file's field order gets
+  the override.
+  - Studio sets them whenever the project changes.
+  - An export sets them from its own project before reading any picture.
+  - Each project sets or clears only its own files, so exports running at
+    the same time never change each other's.
+- **Storage.**
+  - The choice belongs to the source and is saved in the project
+    (`media_field_order` table, schema v70).
+  - It is undoable through `Command::SetMediaFieldOrder`, which scripts
+    can also use (`setMediaFieldOrder` with `mediaId` and `fieldOrder`:
+    `progressive`, `upper`, `lower`, or absent for the file's own).
+  - Sources left As in File store nothing.
+- **Display.** The Metadata panel's Field order row shows the order in use
+  and adds "set in Interpret Footage" when it was set by hand.
+- **Tests.**
+  - Real media: interlaced footage read as Progressive stays combed.
+    Interlaced footage whose file says progressive combs as the file says,
+    and comes out clean read as Upper Field First. As in File deinterlaces
+    again.
+  - The export test fails with the override step taken out.
+- **Not yet.**
+  - Overriding the frame rate or pixel aspect ratio.
+  - Field-rate (double-rate) deinterlacing.

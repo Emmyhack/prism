@@ -46,6 +46,36 @@ impl FieldOrder {
 /// Field orders read so far, by file.
 static KNOWN: Mutex<Option<HashMap<PathBuf, FieldOrder>>> = Mutex::new(None);
 
+/// Field orders the project sets by hand (Interpret Footage), by file;
+/// they come before what inspecting the file found.
+static OVERRIDES: Mutex<Option<HashMap<PathBuf, FieldOrder>>> = Mutex::new(None);
+
+/// Sets, or with `None` clears, the hand-set field order of each file
+/// (Interpret Footage, `docs/QUESTIONS.md`, "Interpret Footage: field
+/// order (#652)"). Files not named keep theirs, so one project's export
+/// never changes another's.
+pub fn set_field_order_overrides(
+    overrides: impl IntoIterator<Item = (PathBuf, Option<FieldOrder>)>,
+) {
+    let mut guard = OVERRIDES.lock().unwrap_or_else(PoisonError::into_inner);
+    let map = guard.get_or_insert_with(HashMap::new);
+    for (path, order) in overrides {
+        match order {
+            Some(order) => map.insert(path, order),
+            None => map.remove(&path),
+        };
+    }
+}
+
+/// The field order set by hand for `path`, if any.
+fn overridden(path: &Path) -> Option<FieldOrder> {
+    OVERRIDES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|overrides| overrides.get(path).copied())
+}
+
 /// Records what inspecting `path` found.
 pub(crate) fn remember_field_order(path: &Path, order: FieldOrder) {
     KNOWN
@@ -59,17 +89,26 @@ pub(crate) fn remember_field_order(path: &Path, order: FieldOrder) {
 /// trailing comma; empty when it is progressive or not yet inspected.
 #[must_use]
 pub fn deinterlace_filter(path: &Path) -> &'static str {
+    known_field_order(path).map_or("", FieldOrder::deinterlace_filter)
+}
+
+/// The order set by hand for `path`, else what inspecting it found, if
+/// it has been inspected.
+#[must_use]
+pub fn known_field_order(path: &Path) -> Option<FieldOrder> {
+    if let Some(order) = overridden(path) {
+        return Some(order);
+    }
     KNOWN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|known| known.get(path).copied())
-        .map_or("", FieldOrder::deinterlace_filter)
 }
 
-/// What inspecting `path` found, if it has been inspected.
+/// What inspecting `path` found, ignoring any order set by hand.
 #[must_use]
-pub fn known_field_order(path: &Path) -> Option<FieldOrder> {
+pub fn inspected_field_order(path: &Path) -> Option<FieldOrder> {
     KNOWN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

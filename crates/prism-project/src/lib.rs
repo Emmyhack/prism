@@ -14,6 +14,7 @@ mod track_names;
 pub use track_names::TRACK_NAME_LIMIT;
 mod effect_library;
 mod effects;
+mod field_orders;
 mod fonts;
 mod frame_sampling;
 mod holds;
@@ -26,6 +27,7 @@ mod media_removal;
 mod stabilise;
 mod transcript;
 mod transition_settings;
+pub use field_orders::MediaFieldOrder;
 pub use media_log::MediaLog;
 mod adjustment;
 mod multicam_source;
@@ -257,6 +259,7 @@ pub struct Project {
     luts: BTreeMap<LutId, String>,
     audio_plugins: BTreeMap<prism_core::AudioPluginId, AudioPlugin>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    media_field_orders: BTreeMap<MediaAssetId, MediaFieldOrder>,
     stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     multicam_sources: BTreeMap<prism_core::MulticamId, MulticamSource>,
     clip_angles: BTreeMap<ClipId, ClipAngle>,
@@ -303,6 +306,7 @@ impl Project {
             luts: BTreeMap::new(),
             audio_plugins: BTreeMap::new(),
             media_logs: BTreeMap::new(),
+            media_field_orders: BTreeMap::new(),
             stabilisation_analyses: BTreeMap::new(),
             multicam_sources: BTreeMap::new(),
             clip_angles: BTreeMap::new(),
@@ -359,6 +363,7 @@ impl Project {
             luts: state.luts,
             audio_plugins: state.audio_plugins,
             media_logs: state.media_logs,
+            media_field_orders: state.media_field_orders,
             stabilisation_analyses: state.stabilisation_analyses,
             multicam_sources: state.multicam_sources,
             clip_angles: state.clip_angles,
@@ -698,13 +703,7 @@ impl Project {
         self.validate_luts()?;
         self.validate_clip_audio_effects()?;
         self.validate_audio_plugins()?;
-        if self
-            .media_logs
-            .keys()
-            .any(|id| !self.media.contains_key(id))
-        {
-            return Err(ProjectValidationError::OrphanMediaLog.into());
-        }
+        self.validate_media_records()?;
         self.validate_stabilisation()?;
         self.validate_multicam()?;
         self.validate_captions()?;
@@ -1015,6 +1014,8 @@ pub struct RestoredProject {
     pub audio_plugins: BTreeMap<prism_core::AudioPluginId, AudioPlugin>,
     /// Logging fields keyed by source media.
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
+    /// Field orders set by hand (Interpret Footage, #652, schema v70).
+    pub media_field_orders: BTreeMap<MediaAssetId, MediaFieldOrder>,
     /// Stabilise analyses keyed by source media (schema v59).
     pub stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     /// Multicam sources (schema v61).
@@ -1687,6 +1688,9 @@ pub enum ProjectValidationError {
     /// Logging fields refer to absent media.
     #[error("media log refers to unknown source media")]
     OrphanMediaLog,
+    /// A field order set by hand refers to absent media (#652).
+    #[error("a field order refers to unknown source media")]
+    OrphanMediaFieldOrder,
     /// A Stabilise analysis is for media the project does not hold, or is
     /// malformed.
     #[error("a stabilisation analysis is invalid or its media is missing")]

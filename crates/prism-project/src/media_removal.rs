@@ -30,6 +30,7 @@ impl Project {
         }
         self.media.remove(&media_id);
         self.media_logs.remove(&media_id);
+        self.media_field_orders.remove(&media_id);
         self.stabilisation_analyses.remove(&media_id);
         self.media_bins.members.remove(&media_id);
         let markers: Vec<MarkerId> = self

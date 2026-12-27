@@ -83,6 +83,15 @@ pub enum Operation {
         /// New user-visible name.
         name: String,
     },
+    /// Set how a source's fields are read (Interpret Footage, #652):
+    /// `progressive`, `upper` or `lower`, or none for what the file says.
+    SetMediaFieldOrder {
+        /// Source asset to interpret.
+        media_id: Uuid,
+        /// The field order, or absent for what the file says.
+        #[serde(default)]
+        field_order: Option<String>,
+    },
     /// Name a track, or clear its name with a blank `name`.
     RenameTrack {
         /// Owning sequence.
@@ -904,6 +913,9 @@ pub enum ProtocolError {
         "invalid title animation: a slide needs an edge, a typewriter a unit, and no other move takes either"
     )]
     InvalidTitleAnimation,
+    /// A field order other than `progressive`, `upper` or `lower` (#652).
+    #[error("invalid field order {0:?}: use progressive, upper or lower")]
+    InvalidFieldOrder(String),
 }
 
 impl RecipeRequest {
@@ -1029,6 +1041,18 @@ impl Operation {
             Self::RenameSequence { sequence_id, name } => Command::RenameSequence {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 name,
+            },
+            Self::SetMediaFieldOrder {
+                media_id,
+                field_order,
+            } => Command::SetMediaFieldOrder {
+                media_id: MediaAssetId::from_uuid(media_id),
+                field_order: field_order
+                    .map(|name| {
+                        prism_project::MediaFieldOrder::from_name(&name)
+                            .ok_or(ProtocolError::InvalidFieldOrder(name))
+                    })
+                    .transpose()?,
             },
             Self::RenameTrack {
                 sequence_id,

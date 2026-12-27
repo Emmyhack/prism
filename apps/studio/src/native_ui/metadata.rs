@@ -88,6 +88,32 @@ fn video_rows(rows: &mut Vec<MetadataRow>, codec: String, video: &prism_media::V
     }
 }
 
+/// The field order in use (#624), and whether Interpret Footage set it by
+/// hand (#652); nothing when neither the file nor the project says.
+pub(super) fn field_order_row(
+    rows: &mut Vec<MetadataRow>,
+    path: &Path,
+    file: Option<prism_media::FieldOrder>,
+) {
+    let name = |order| match order {
+        prism_media::FieldOrder::Progressive => "Progressive",
+        prism_media::FieldOrder::UpperFirst => "Upper field first",
+        prism_media::FieldOrder::LowerFirst => "Lower field first",
+    };
+    let in_use = prism_media::known_field_order(path).or(file);
+    let by_hand = in_use.is_some() && in_use != prism_media::inspected_field_order(path).or(file);
+    if let Some(order) = in_use {
+        rows.push(row(
+            "Field order",
+            if by_hand {
+                format!("{} · set in Interpret Footage", name(order))
+            } else {
+                name(order).to_owned()
+            },
+        ));
+    }
+}
+
 /// The rows the Metadata panel shows for a file at `path` of `size` bytes.
 pub(super) fn metadata_rows(
     path: &str,
@@ -124,7 +150,10 @@ pub(super) fn metadata_rows(
     for stream in &metadata.streams {
         let codec = stream.codec.clone().unwrap_or_else(|| "unknown".to_owned());
         match &stream.kind {
-            StreamKind::Video(video) => video_rows(&mut rows, codec, video),
+            StreamKind::Video(video) => {
+                video_rows(&mut rows, codec, video);
+                field_order_row(&mut rows, Path::new(path), video.field_order);
+            }
             StreamKind::Audio(audio) => {
                 rows.push(heading("Audio"));
                 rows.push(row("Codec", codec));
