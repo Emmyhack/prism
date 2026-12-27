@@ -259,6 +259,7 @@ mod h264;
 mod hardware_decode;
 mod image_sequence;
 mod insight;
+mod interlace;
 mod multicam_sync;
 mod probe;
 mod proxy;
@@ -291,6 +292,7 @@ pub use insight::{
     INSIGHT_VERSION, InsightRequest, MediaInsight, SIGNATURE_BYTES, analyse as analyse_media,
     visual_distance, visual_tags,
 };
+pub use interlace::{FieldOrder, deinterlace_filter, deinterlace_graph, known_field_order};
 pub use multicam_sync::{
     MAX_SOUND_OFFSET_SECONDS, MulticamSyncError, delays_from_in_points, delays_from_sound,
     delays_from_starts, delays_from_timecode, timecode_time,

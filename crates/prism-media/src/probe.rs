@@ -598,7 +598,7 @@ impl FfprobeInspector {
                 "-v",
                 "error",
                 "-show_entries",
-                "format=format_name,duration:format_tags:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries:stream_tags=rotate,timecode",
+                "format=format_name,duration:format_tags:stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,channel_layout,color_space,color_transfer,color_primaries,field_order:stream_tags=rotate,timecode",
                 "-of",
                 "json",
             ])
@@ -607,7 +607,19 @@ impl FfprobeInspector {
         let output = supervised_process::capture(&mut command, 4 * 1024 * 1024, 65_536, control)?;
         ensure_success(&output)?;
         let raw: ProbeOutput = serde_json::from_slice(&output.stdout)?;
-        raw.try_into()
+        let metadata: MediaMetadata = raw.try_into()?;
+        // Preview and export deinterlace what this finds interlaced.
+        if let Some(order) = metadata
+            .streams
+            .iter()
+            .find_map(|stream| match &stream.kind {
+                StreamKind::Video(video) => video.field_order,
+                _ => None,
+            })
+        {
+            crate::interlace::remember_field_order(path, order);
+        }
+        Ok(metadata)
     }
 
     /// Inspects packet timestamps for one zero-based video-stream ordinal.
@@ -704,6 +716,7 @@ struct ProbeStream {
     color_space: Option<String>,
     color_transfer: Option<String>,
     color_primaries: Option<String>,
+    field_order: Option<String>,
     tags: Option<ProbeTags>,
 }
 
@@ -877,6 +890,10 @@ impl TryFrom<ProbeStream> for StreamMetadata {
                         .and_then(|tags| tags.rotate.as_deref())
                         .and_then(|value| value.parse().ok()),
                     timecode: raw.tags.and_then(|tags| tags.timecode),
+                    field_order: raw
+                        .field_order
+                        .as_deref()
+                        .and_then(crate::FieldOrder::from_ffprobe),
                 })
             }
             Some("audio") => StreamKind::Audio(AudioMetadata {
