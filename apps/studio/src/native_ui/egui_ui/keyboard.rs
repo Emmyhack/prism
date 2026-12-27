@@ -23,14 +23,19 @@ fn key_name(key: Key) -> String {
         Key::End => ident("End").to_owned(),
         Key::Delete => ident("Delete").to_owned(),
         Key::Backspace => ident("Backspace").to_owned(),
+        // egui's symbol is the minus sign U+2212; the table uses "-".
+        Key::Minus => "-".to_owned(),
         other => other.symbol_or_name().to_lowercase(),
     }
 }
 
 /// Digits and the backquote key go by where they sit on the keyboard, so
-/// Shift+1 is still 1 (not `!`) and other layouts reach them too.
-fn by_place(key: Key, physical: Option<Key>) -> Key {
+/// Shift+1 is still 1 (not `!`) and other layouts reach them too. With
+/// Shift, so do = and - (Expand and Shrink Tracks), which Shift turns into
+/// + and _.
+fn by_place(key: Key, physical: Option<Key>, shift: bool) -> Key {
     match physical {
+        Some(place @ (Key::Equals | Key::Minus)) if shift => place,
         Some(
             place @ (Key::Backtick
             | Key::Num0
@@ -82,7 +87,7 @@ impl Studio {
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some((by_place(*key, *physical_key), *modifiers)),
+                    } => Some((by_place(*key, *physical_key, modifiers.shift), *modifiers)),
                     _ => None,
                 })
                 .collect()
@@ -191,9 +196,16 @@ mod tests {
 
     #[test]
     fn shifted_digits_keep_their_place() {
-        assert_eq!(by_place(Key::Exclamationmark, Some(Key::Num1)), Key::Num1);
-        assert_eq!(by_place(Key::A, Some(Key::Q)), Key::A);
-        assert_eq!(by_place(Key::M, None), Key::M);
+        assert_eq!(
+            by_place(Key::Exclamationmark, Some(Key::Num1), true),
+            Key::Num1
+        );
+        assert_eq!(by_place(Key::A, Some(Key::Q), false), Key::A);
+        assert_eq!(by_place(Key::M, None, false), Key::M);
+        // Shift+= is + and Shift+- is _ by name; with Shift they go by place.
+        assert_eq!(by_place(Key::Plus, Some(Key::Equals), true), Key::Equals);
+        assert_eq!(by_place(Key::Minus, Some(Key::Minus), true), Key::Minus);
+        assert_eq!(by_place(Key::Equals, Some(Key::Equals), false), Key::Equals);
         assert_eq!(key_name(Key::Num3), "3");
         assert_eq!(key_name(Key::Backtick), "`");
         assert!(
@@ -215,5 +227,30 @@ mod tests {
             crate::edit_shortcuts::resolve(&key_name(Key::Backslash), false, false, false, true)
                 .is_some()
         );
+        // Minus zooms out (#632) and Shift+Minus shrinks tracks (#631).
+        assert_eq!(
+            crate::edit_shortcuts::resolve(&key_name(Key::Minus), false, false, false, true),
+            Some(crate::edit_shortcuts::Target::Command("view.zoom_out"))
+        );
+        for premiere in [false, true] {
+            assert_eq!(
+                crate::edit_shortcuts::resolve(&key_name(Key::Minus), false, true, false, premiere),
+                Some(crate::edit_shortcuts::Target::Command(
+                    "timeline.shrink_tracks"
+                ))
+            );
+            assert_eq!(
+                crate::edit_shortcuts::resolve(
+                    &key_name(Key::Equals),
+                    false,
+                    true,
+                    false,
+                    premiere
+                ),
+                Some(crate::edit_shortcuts::Target::Command(
+                    "timeline.expand_tracks"
+                ))
+            );
+        }
     }
 }
