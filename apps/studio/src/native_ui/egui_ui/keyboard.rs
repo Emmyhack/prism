@@ -175,6 +175,8 @@ impl Studio {
             Key::O => "project.open",
             Key::I => "project.import_media",
             Key::K if editing => "timeline.add_edit",
+            // Premiere's Paste Attributes (#634).
+            Key::V if editing && modifiers.alt => "edit.paste_attributes",
             _ => return false,
         };
         self.ui.invoke_command_invoked(command.into());
