@@ -1078,7 +1078,8 @@ fn write_report(
 }
 
 /// `seconds` since 1970 as `YYYY-MM-DD_HH:MM:SS` in UTC.
-fn utc_stamp(seconds: u64) -> String {
+#[must_use]
+pub fn utc_stamp(seconds: u64) -> String {
     let days = i64::try_from(seconds / 86_400).unwrap_or(0);
     let time = seconds % 86_400;
     // Howard Hinnant's days-to-civil.

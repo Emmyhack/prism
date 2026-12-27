@@ -343,9 +343,11 @@ impl Studio {
         }
     }
 
-    /// Empty lane space: a click seeks; with the Selection tool a drag draws
-    /// a box that selects every clip it touches; other tools scrub; the Hand
-    /// tool pans. Right-click adds tracks.
+    /// Empty lane space: a click seeks, and with the Selection tool also
+    /// selects the gap under it (`docs/QUESTIONS.md`, "Ripple deleting
+    /// gaps"); with the Selection tool a drag draws a box that selects every
+    /// clip it touches; other tools scrub; the Hand tool pans. Right-click
+    /// selects the gap there and offers Ripple Delete, and adds tracks.
     fn lane_background(&self, ui: &mut Ui, area: Rect, view: View) {
         let response = ui.interact(area, ui.id().with("lanes"), Sense::click_and_drag());
         super::widgets::describe(&response, egui::WidgetType::Other, "Timeline tracks");
@@ -358,8 +360,19 @@ impl Studio {
                     return;
                 }
                 self.ui.invoke_seek(view.ratio(pos.x));
+                if tool.as_str() == "V" {
+                    self.ui
+                        .invoke_timeline_gap_clicked(view.ratio(pos.x), lane_row(area, pos));
+                }
             }
         }
+        if response.secondary_clicked()
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            self.ui
+                .invoke_timeline_gap_clicked(view.ratio(pos.x), lane_row(area, pos));
+        }
+        self.selected_gap(ui, area, view);
         let origin = if response.dragged() || response.drag_stopped() || response.drag_started() {
             drag_origin(ui, &response)
         } else {
@@ -414,6 +427,14 @@ impl Studio {
         }
         let has_project = self.ui.get_has_project();
         response.context_menu(|ui| {
+            if self.ui.get_selected_gap_row() >= 0 {
+                if ui.button(tr("Ripple Delete")).clicked() {
+                    self.ui
+                        .invoke_command_invoked("timeline.ripple_delete".into());
+                    ui.close();
+                }
+                ui.separator();
+            }
             for (label, command) in [
                 (en("Add Video Track"), "timeline.add_video_track"),
                 (en("Add Audio Track"), "timeline.add_audio_track"),
@@ -427,6 +448,37 @@ impl Studio {
                 }
             }
         });
+    }
+
+    /// The selected gap, outlined on its track.
+    fn selected_gap(&self, ui: &Ui, area: Rect, view: View) {
+        let Ok(row) = u16::try_from(self.ui.get_selected_gap_row()) else {
+            return;
+        };
+        let (left, right) = (
+            view.x(self.ui.get_selected_gap_start()),
+            view.x(self.ui.get_selected_gap_end()),
+        );
+        let rect = Rect::from_min_max(
+            pos2(left, area.top() + f32::from(row) * ROW_H + 1.0),
+            pos2(right, area.top() + f32::from(row) * ROW_H + ROW_H - 2.0),
+        );
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().selected_gap = Some(rect);
+        }
+        let painter = ui.painter().with_clip_rect(area);
+        painter.rect_filled(
+            rect,
+            2.0,
+            Color32::from_rgba_unmultiplied(0x92, 0x85, 0xf5, 0x30),
+        );
+        painter.rect_stroke(
+            rect,
+            2.0,
+            Stroke::new(1.5, theme::ACCENT),
+            StrokeKind::Inside,
+        );
     }
 
     fn timeline_clip(
@@ -962,6 +1014,12 @@ fn zoom_at(ui: &crate::native_ui::PrismStudio, view: View, x: f32) {
     ui.set_timeline_zoom(zoom);
     ui.set_timeline_offset(offset);
     ui.invoke_view_changed();
+}
+
+/// The track row under `pos` in the lanes `area`.
+#[allow(clippy::cast_possible_truncation)]
+fn lane_row(area: Rect, pos: egui::Pos2) -> i32 {
+    ((pos.y - area.top()) / ROW_H).floor() as i32
 }
 
 #[cfg(test)]

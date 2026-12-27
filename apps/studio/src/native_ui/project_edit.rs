@@ -416,6 +416,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
     }));
     ui.set_selected_caption(-1);
     ui.set_duration_label(display_timecode_in(duration, timecode).into());
+    super::gap_selection::refresh(ui, project);
     update_export_summary(ui, project);
     let labels = (0..6)
         .map(|index| {
@@ -690,6 +691,13 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
+    ui.on_timeline_gap_clicked(move |ratio, row| {
+        if let Some(ui) = weak.upgrade() {
+            handler.select_gap(&ui, ratio, row);
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
     ui.on_media_dropped(move |index, ratio, row| {
         if let Some(ui) = weak.upgrade()
             && let Err(error) = handler.drop_media(&ui, index, ratio, row)
@@ -815,6 +823,18 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
         export_runtime.remember_project(&ui, path);
     }
     bind_editor_callbacks(&ui, &export_runtime);
+    if crate::crash_reports::default_folder()
+        .and_then(|folder| crate::crash_reports::take_unseen(&folder))
+        .is_some()
+    {
+        ui.set_feedback(
+            crate::i18n::tr(
+                "Prism closed unexpectedly last time. Help › Crash Reports… shows the report",
+            )
+            .into_owned()
+            .into(),
+        );
+    }
     run_event_loop(ui, export_runtime)
 }
 

@@ -182,6 +182,15 @@ impl Studio {
         ]
     }
 
+    fn help_menu() -> Vec<Entry> {
+        vec![
+            item("Keyboard Shortcuts", true, Act::Shortcuts),
+            item("Find an Action…", true, Act::Palette),
+            S,
+            item("Crash Reports…", true, C("help.crash_reports")),
+        ]
+    }
+
     fn edit_menu(&self) -> Vec<Entry> {
         let clip = self.ui.get_selected_clip_index() >= 0;
         let project = self.ui.get_has_project();
@@ -198,9 +207,14 @@ impl Studio {
             ),
             item("Paste Insert", project, C("timeline.paste_insert")),
             item("Paste Attributes…", clip, C("edit.paste_attributes")),
+            item("Remove Attributes…", clip, C("edit.remove_attributes")),
             S,
             item("Clear", clip, C("timeline.delete")),
-            item("Ripple Delete", clip, C("timeline.ripple_delete")),
+            item(
+                "Ripple Delete",
+                clip || self.ui.get_selected_gap_row() >= 0,
+                C("timeline.ripple_delete"),
+            ),
             item("Duplicate", clip, C("timeline.duplicate")),
             S,
             item("Keyboard Shortcuts…", true, Act::Shortcuts),
@@ -569,6 +583,16 @@ impl Studio {
             item("Step Forward One Frame", clips, C("playback.step_forward")),
             item("Go to Previous Edit", clips, C("playback.previous_edit")),
             item("Go to Next Edit", clips, C("playback.next_edit")),
+            item(
+                "Go to Previous Edit on Any Track",
+                clips,
+                C("playback.previous_edit_any"),
+            ),
+            item(
+                "Go to Next Edit on Any Track",
+                clips,
+                C("playback.next_edit_any"),
+            ),
             item("Go to Start", clips, C("playback.start")),
             item("Go to End", clips, C("playback.end")),
         ]
@@ -893,13 +917,7 @@ impl Studio {
                 (en("Playback"), self.playback_menu()),
                 (en("View"), self.view_menu()),
                 (en("Window"), self.window_menu()),
-                (
-                    en("Help"),
-                    vec![
-                        item("Keyboard Shortcuts", true, Act::Shortcuts),
-                        item("Find an Action…", true, Act::Palette),
-                    ],
-                ),
+                (en("Help"), Self::help_menu()),
             ];
             for (title, entries) in menus {
                 ui.menu_button(tr(title), |ui| {

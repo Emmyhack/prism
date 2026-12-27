@@ -4303,6 +4303,103 @@ Prism do this?
   - that the original sequence is unchanged.
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
+## Remove Attributes (#610)
+
+**Question.** Premiere's Edit › Remove Attributes returns chosen
+attributes of the selected clips to their defaults. How should Prism do
+this?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Where.** Edit › Remove Attributes…, after Paste Attributes. It
+  opens the Paste Attributes dialog in remove mode: the title is "Remove
+  Attributes", and the same five check boxes (ticked as last used) read:
+  - Motion: back to the default position, scale, rotation and opacity;
+  - Keyframes: all removed;
+  - Speed: back to 100%, with nearest-frame sampling and pitch kept;
+  - Audio fades: removed;
+  - Video effects: all removed.
+- **What it changes.** The selected clips, or their link group, in one
+  undoable step. Video attributes apply to video clips and fades to
+  audio clips, as with Paste Attributes.
+- **Built on Paste Attributes.** It pastes from a copy of the first
+  selected clip of each kind with those attributes at their defaults, so
+  both commands follow the same tested steps: speed first, then motion,
+  effects, keyframes and fades. When the selected clips already have
+  none of the chosen attributes, it says there is nothing to remove.
+- **Tests.**
+  - A unit test removes motion alone and then everything from a video
+    clip and an audio clip. It checks each default, that an unselected
+    clip keeps its attributes, and the nothing-to-remove message.
+  - The dialog test opens remove mode and checks that OK sends the
+    remove command.
+- **Not yet.** Removing a single effect from a group of clips, and
+  removing blend mode, hold and time remapping.
+
+## Crash reports (#616)
+
+**Question.** When Studio crashes, autosave recovery brings the work
+back, but nothing records why. What should Prism keep, and where?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **A local report.** When Studio panics, on any thread, a plain-text
+  report is written to "Crash Reports" in Studio's settings folder
+  (beside `language.json`; `PRISM_CONFIG_DIR` moves it). The file is
+  named "Prism crash <UTC time>.txt" and holds:
+  - the time (UTC), Prism's version, and the OS and architecture;
+  - the thread, the panic message and the source location;
+  - a backtrace.
+
+  It names no project, media or other file of the user's. Then the usual
+  message is printed as before.
+- **Nothing is sent.** No network and no service are involved. The user
+  chooses whether to attach a report to a bug report.
+- **Retention.** The 10 newest reports are kept; older ones are removed
+  when a new one is written.
+- **Next launch.** If there is a report not yet announced, the status
+  line says once: "Prism closed unexpectedly last time. Help › Crash
+  Reports… shows the report". Autosave recovery works as before.
+- **Help › Crash Reports…** opens the folder in the file manager (open,
+  explorer or xdg-open), or says there are no reports.
+- **Tests.**
+  - Unit tests check the report's contents, naming (a second report in
+    the same second gets "(2)"), keeping ten, and announcing a report
+    once.
+  - A hook test panics a named thread and reads the report it wrote.
+- **Not yet.** Reports for crashes outside Rust code (a GPU driver fault,
+  for example), and including the last actions taken.
+
+## Source format qualification (#620)
+
+**Question.** Prism decodes through FFmpeg. Which source formats are
+known to work from inspection through editing to export, and how is
+that kept true?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **The test.** A real-media test,
+  `crates/prism-export/tests/source_formats.rs`, covers 17 formats. For
+  each, it makes a two-second source of a known colour and a 1 kHz tone,
+  inspects it, edits it onto a sequence and exports to H.264. It checks:
+  - the inspected length and frame size;
+  - the export's length;
+  - the colour, within 12 per channel;
+  - the loudness: the source's, less the centre pan law's 3 dB, within
+    0.75 dB.
+- **The formats.** Camera and mastering codecs:
+  - H.264, H.265, ProRes 422 HQ, DNxHR HQ in MXF, MPEG-2 in TS, VP9,
+    AV1, Motion JPEG, DV, FFV1.
+  - Audio files: WAV, AIFF, FLAC, MP3, AAC, ALAC, Opus.
+- **Missing encoders.** A format whose encoder the configured FFmpeg
+  lacks is skipped and named. The test fails if most formats are
+  skipped.
+- **docs/SUPPORTED_FORMATS.md** lists the results and what is not
+  qualified: camera raw, interlaced field order, HDR, alpha sources and
+  long files.
+- **Findings.**
+  - Every format exported 3 dB below its source: the pan law, the same
+    for all.
+  - DNxHR's own coding shifts the test colour. FFmpeg alone reads it as
+    55, 124, 195, and Prism reads it within 2 of that.
+  - No format needed a fix.
 
 ## Clip groups (#613)
 
@@ -5420,3 +5517,47 @@ Resolved 2026-12-27 (#614):
   - *Studio:* the offscreen workspace test applies Iris Round from the
     browser, softens it, changes it to Clock Wipe and then Dip to Colour,
     sets the colour, draws the picker and removes the transition.
+
+## Ripple deleting gaps
+
+Resolved 2026-12-27 (#618):
+
+- **Selecting a gap.** With the Selection tool, a click on empty space in a
+  track before or between clips moves the playhead, as before, and also
+  selects the gap there: from the end of the clip before it (or the
+  sequence start) to the start of the clip after it. The gap is outlined
+  in the accent colour, and selecting a clip clears it. Space after a
+  track's last clip is not a gap. A right-click selects the gap too, and
+  the menu offers Ripple Delete.
+- **Closing it.** Delete, Edit › Ripple Delete or the right-click menu close
+  the selected gap in one undoable step (engine `RippleDeleteGap`): every
+  clip from the gap's end onward moves back by its length on that track
+  and on every other unlocked, sync-locked track, as Ripple Delete does for
+  clips. Markers and titles do not move.
+- **Refusals.** A locked track, a range with a clip in it, a gap with
+  nothing after it, and another sync-locked track with a clip in the range
+  are refused with a message naming the cause (turn off that track's
+  sync-lock to close the gap on its own).
+- **Scripts.** `rippleDeleteGap` takes `sequenceId`, `trackId`, `start` and
+  `end`. The Python, JavaScript and TypeScript SDKs have it.
+- **Tests.** Engine unit tests cover the shift, sync-locked tracks and each
+  refusal; a protocol test closes a gap beside a sync-locked track; the
+  offscreen Studio test cuts a gap, selects it with a real click, closes it
+  with the Delete key, undoes, and closes it again from a right-click.
+
+## Edit navigation on targeted tracks
+
+Resolved 2026-12-27 (#622):
+
+- **Up and Down** (Playback › Go to Previous Edit and Go to Next Edit, the
+  Program buttons) move the playhead to the previous or next clip start or
+  end on the targeted tracks, so a targeted dialogue track can be stepped
+  through without stopping at every music or B-roll cut. When no track is
+  targeted they use every shown track (visible video, unmuted audio), as
+  before. The sequence start and end are always stops.
+- **Shift+Up and Shift+Down** (Playback › Go to Previous Edit on Any Track
+  and Go to Next Edit on Any Track, also in Commands) always use every
+  shown track, whatever is targeted.
+- **Tests.** Unit tests cover targeted, untargeted and any-track stepping
+  and the key bindings in both keyboard presets; the offscreen Studio test
+  presses Shift+Down and Shift+Up and checks the playhead.

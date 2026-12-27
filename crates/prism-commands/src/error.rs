@@ -111,6 +111,9 @@ pub enum CommandError {
         "a sync-locked track has a clip in the deleted range; delete it too or turn off that track's sync-lock"
     )]
     SyncLockedClipInRange,
+    /// A gap to close has a clip in it, or nothing after it.
+    #[error("not a gap: {0}")]
+    NotAGap(&'static str),
     /// A caption is invalid or would overlap another.
     #[error("invalid caption: {0}")]
     InvalidCaption(&'static str),

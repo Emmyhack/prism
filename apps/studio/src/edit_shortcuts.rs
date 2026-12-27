@@ -266,7 +266,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             false,
             "Previous edit",
             C("playback.previous_edit"),
-            "Jump to the preceding enabled boundary",
+            "Jump to the preceding edit on the targeted tracks",
         ),
         binding(
             "Down",
@@ -274,7 +274,23 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             false,
             "Next edit",
             C("playback.next_edit"),
-            "Jump to the following enabled boundary",
+            "Jump to the following edit on the targeted tracks",
+        ),
+        binding(
+            "Up",
+            false,
+            true,
+            "Previous edit on any track",
+            C("playback.previous_edit_any"),
+            "Jump to the preceding edit on any shown track",
+        ),
+        binding(
+            "Down",
+            false,
+            true,
+            "Next edit on any track",
+            C("playback.next_edit_any"),
+            "Jump to the following edit on any shown track",
         ),
         binding(
             "Home",
@@ -723,6 +739,23 @@ pub(crate) fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shift_arrows_go_to_edits_on_any_track() {
+        for premiere in [false, true] {
+            assert_eq!(
+                resolve("Down", false, false, false, premiere),
+                Some(Target::Command("playback.next_edit"))
+            );
+            assert_eq!(
+                resolve("Down", false, true, false, premiere),
+                Some(Target::Command("playback.next_edit_any"))
+            );
+            assert_eq!(
+                resolve("Up", false, true, false, premiere),
+                Some(Target::Command("playback.previous_edit_any"))
+            );
+        }
+    }
     #[test]
     fn familiar_keys_never_invoke_a_different_editing_operation() {
         assert_eq!(

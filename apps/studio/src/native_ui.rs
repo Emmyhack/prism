@@ -949,22 +949,41 @@ fn matched_source(
     Some((media_index, clip.source_start.checked_add(offset).ok()?))
 }
 
+/// Where a navigation command moves the playhead. Previous and Next Edit
+/// look at the targeted tracks (`targets`, the `track-targets` property)
+/// when any are targeted and at every shown track otherwise; the `_any`
+/// variants always look at every shown track (`docs/QUESTIONS.md`, "Edit
+/// navigation on targeted tracks").
 fn navigation_target(
     project: &Project,
     position: RationalTime,
     command: &str,
+    targets: &str,
 ) -> Option<RationalTime> {
     let sequence = project.active_sequence()?;
     let duration = sequence.duration().ok()?;
     match command {
         "playback.start" => Some(RationalTime::ZERO),
         "playback.end" => Some(duration),
-        "playback.previous_edit" | "playback.next_edit" => {
+        "playback.previous_edit"
+        | "playback.next_edit"
+        | "playback.previous_edit_any"
+        | "playback.next_edit_any" => {
+            let targeted = if command.ends_with("_any") {
+                Vec::new()
+            } else {
+                targeting::targeted_tracks(sequence, targets)
+            };
             let mut boundaries = vec![RationalTime::ZERO, duration];
             for track in &sequence.tracks {
-                if (track.kind == TrackKind::Video && !track.visible)
-                    || (track.kind == TrackKind::Audio && track.muted)
-                {
+                let shown = !((track.kind == TrackKind::Video && !track.visible)
+                    || (track.kind == TrackKind::Audio && track.muted));
+                let included = if targeted.is_empty() {
+                    shown
+                } else {
+                    targeted.contains(&track.id)
+                };
+                if !included {
                     continue;
                 }
                 for clip in &track.clips {
@@ -974,7 +993,7 @@ fn navigation_target(
                     }
                 }
             }
-            if command == "playback.next_edit" {
+            if command.starts_with("playback.next_edit") {
                 Some(
                     boundaries
                         .into_iter()
@@ -1214,6 +1233,7 @@ mod export_batch;
 mod export_batch_tests;
 mod frame_export;
 mod frame_hold;
+mod gap_selection;
 mod graphic_templates;
 mod image_sequence_import;
 mod launcher;

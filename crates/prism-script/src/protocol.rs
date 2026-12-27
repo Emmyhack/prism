@@ -524,6 +524,18 @@ pub enum Operation {
         /// Distinct selected clips.
         clips: Vec<ClipRefDto>,
     },
+    /// Close an empty range on a track; other sync-locked tracks close the
+    /// same range.
+    RippleDeleteGap {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Track with the gap.
+        track_id: Uuid,
+        /// Exact gap start.
+        start: RationalTimeDto,
+        /// Exact gap end.
+        end: RationalTimeDto,
+    },
     /// Move one clip edge and ripple later material on unlocked tracks.
     RippleTrim {
         /// Owning sequence.
@@ -1418,6 +1430,17 @@ impl Operation {
             Self::RippleDeleteClips { sequence_id, clips } => Command::RippleDeleteClips {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 clips: clips.into_iter().map(ClipRef::from).collect(),
+            },
+            Self::RippleDeleteGap {
+                sequence_id,
+                track_id,
+                start,
+                end,
+            } => Command::RippleDeleteGap {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
+                start: start.try_into()?,
+                end: end.try_into()?,
             },
             Self::RippleTrim {
                 sequence_id,
