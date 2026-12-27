@@ -3,7 +3,7 @@ import unittest
 from prism import (
     MulticamAngle, CreateMulticamSource, RemoveMulticamSource, SetMulticamSound, SetClipAngle,
     RgbaColor, SetTitleAnimation, SetTitleStyle, TitleAnimation, TitleMove, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
-    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, FONT_FAMILIES, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipFrameSampling, SetClipMaintainPitch, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, SetAudioPlugin, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, FONT_FAMILIES, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipFrameSampling, SetClipMaintainPitch, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -456,7 +456,25 @@ class ProtocolTests(unittest.TestCase):
             AudioEffect("enhanceSpeech").as_dict(),
             {"type": "enhanceSpeech", "enabled": True, "amount": 70.0},
         )
+        self.assertEqual(
+            AudioEffect("plugin", plugin="p").as_dict(),
+            {"type": "plugin", "enabled": True, "plugin": "p"},
+        )
+        self.assertEqual(
+            SetAudioPlugin("p", "/Gain.clap", "dev.gain", params={0: -6}).as_dict(),
+            {"type": "setAudioPlugin", "id": "p", "path": "/Gain.clap", "pluginId": "dev.gain",
+             "name": "", "params": [{"id": 0, "value": -6.0}]},
+        )
+        for bad_plugin in (
+            SetAudioPlugin("p", " ", "dev.gain"),
+            SetAudioPlugin("p", "/Gain.clap", ""),
+            SetAudioPlugin("p", "/Gain.clap", "dev.gain", params={0: float("nan")}),
+        ):
+            with self.assertRaises(ValueError):
+                bad_plugin.as_dict()
         for bad in (
+            AudioEffect("plugin"),
+            AudioEffect("reverb", plugin="p"),
             AudioEffect("chorus"),
             AudioEffect("highPass"),
             AudioEffect("compressor", {"thresholdDb": -10, "ratio": 50}),

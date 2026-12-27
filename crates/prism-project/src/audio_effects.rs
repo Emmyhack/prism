@@ -83,6 +83,14 @@ pub enum AudioEffectKind {
         /// How much is done, 0 to 100 %.
         amount: f32,
     },
+    /// A CLAP plugin (`docs/QUESTIONS.md`, "CLAP audio plugins"): which
+    /// plugin and its settings are the project's entry `plugin`
+    /// (`Project::audio_plugin`), one entry per effect. Its parameters are
+    /// the plugin's own, so it has none of the fixed kind here.
+    Plugin {
+        /// The project's entry for this effect's plugin.
+        plugin: prism_core::AudioPluginId,
+    },
 }
 
 /// The audio effects the browser offers, with their default parameters.
@@ -133,6 +141,7 @@ impl AudioEffectKind {
             Self::DeEsser { .. } => "De-esser",
             Self::Reverb { .. } => "Reverb",
             Self::EnhanceSpeech { .. } => "Enhance Speech",
+            Self::Plugin { .. } => "Plugin",
         }
     }
 
@@ -181,6 +190,7 @@ impl AudioEffectKind {
                 ("Mix (%)", 0.0, 100.0),
             ],
             Self::EnhanceSpeech { .. } => &[("Amount (%)", 0.0, 100.0)],
+            Self::Plugin { .. } => &[],
         }
     }
 
@@ -215,6 +225,7 @@ impl AudioEffectKind {
             } => vec![frequency_hz, threshold_db, reduction_db],
             Self::Reverb { size, damping, mix } => vec![size, damping, mix],
             Self::EnhanceSpeech { amount } => vec![amount],
+            Self::Plugin { .. } => Vec::new(),
         }
     }
 
@@ -253,6 +264,7 @@ impl AudioEffectKind {
             },
             (Self::Reverb { .. }, &[size, damping, mix]) => Self::Reverb { size, damping, mix },
             (Self::EnhanceSpeech { .. }, &[amount]) => Self::EnhanceSpeech { amount },
+            (plugin @ Self::Plugin { .. }, &[]) => plugin,
             _ => return None,
         })
     }

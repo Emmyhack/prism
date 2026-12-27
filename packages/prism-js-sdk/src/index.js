@@ -401,6 +401,27 @@ export function addLut({ id, sourcePath }) {
   return { type: "addLut", id, sourcePath };
 }
 
+/**
+ * Lists or changes a CLAP plugin effect's plugin and settings under `id`,
+ * which a `plugin` audio effect names. `params` are `{ id, value }` in the
+ * plugin's own ids and units; parameters not listed stay at their defaults.
+ * An entry no effect uses is dropped when the transaction commits, so set it
+ * in the same transaction as the effect stack that uses it.
+ */
+export function setAudioPlugin({ id, path, pluginId, name = "", params = [] }) {
+  if (typeof path !== "string" || path.trim() === "") throw new TypeError("path is required");
+  if (typeof pluginId !== "string" || pluginId.trim() === "") throw new TypeError("pluginId is required");
+  const seen = new Set();
+  const checked = params.map((param) => {
+    if (!Number.isInteger(param.id) || param.id < 0 || param.id > 0xffffffff) throw new TypeError("param id must be a whole number");
+    if (seen.has(param.id)) throw new TypeError(`param ${param.id} is set twice`);
+    seen.add(param.id);
+    if (typeof param.value !== "number" || !Number.isFinite(param.value)) throw new TypeError("param value must be a number");
+    return { id: param.id, value: param.value };
+  });
+  return { type: "setAudioPlugin", id, path, pluginId, name, params: checked };
+}
+
 /** Points a listed LUT at another file; every clip using it follows. */
 export function relinkLut({ id, sourcePath }) {
   if (typeof sourcePath !== "string" || sourcePath.trim() === "") throw new TypeError("sourcePath is required");
@@ -429,6 +450,14 @@ const AUDIO_EFFECTS = {
  * default 20) or enhanceSpeech (amount 0-100 %, default 70).
  * `enabled: false` bypasses it but keeps its settings. */
 export function audioEffect(type, settings = {}, { enabled = true } = {}) {
+  if (type === "plugin") {
+    if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
+    const keys = Object.keys(settings);
+    if (typeof settings.plugin !== "string" || keys.length !== 1) {
+      throw new TypeError("plugin needs only plugin (the id given to setAudioPlugin)");
+    }
+    return { type, enabled, plugin: settings.plugin };
+  }
   if (!Object.hasOwn(AUDIO_EFFECTS, type)) throw new TypeError(`unknown audio effect ${JSON.stringify(type)}`);
   if (typeof enabled !== "boolean") throw new TypeError("enabled must be a boolean");
   const ranges = AUDIO_EFFECTS[type];

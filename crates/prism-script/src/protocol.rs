@@ -609,6 +609,8 @@ pub enum Operation {
     SetClipAudioEffects(super::ClipAudioEffectsDto),
     /// List a LUT file for LUT effects.
     AddLut(super::LutDto),
+    /// List or change a plugin effect's plugin and settings.
+    SetAudioPlugin(super::AudioPluginDto),
     /// Point a listed LUT at another file.
     RelinkLut(super::LutDto),
     /// Point a clip at other media and a new source start.
@@ -1463,6 +1465,7 @@ impl Operation {
             Self::SetClipAudioEffects(dto) => dto.into_command(),
             Self::SetTrackAudioEffects(dto) => dto.into_command(),
             Self::AddLut(dto) => dto.into_add(),
+            Self::SetAudioPlugin(dto) => dto.into_command(),
             Self::RelinkLut(dto) => dto.into_relink(),
             Self::SetMarkerColor(dto) => dto.into_command(),
             Self::SetMarkerDuration(dto) => dto.into_command()?,

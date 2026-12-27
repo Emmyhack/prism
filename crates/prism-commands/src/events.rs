@@ -181,6 +181,11 @@ pub enum Event {
         /// The LUT.
         id: prism_core::LutId,
     },
+    /// A plugin effect's plugin or settings were set or removed.
+    AudioPluginChanged {
+        /// The project's entry.
+        id: prism_core::AudioPluginId,
+    },
     /// A sequence or clip marker's colour changed.
     MarkerColorChanged {
         /// Updated marker.

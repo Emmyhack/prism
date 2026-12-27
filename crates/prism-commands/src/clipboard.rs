@@ -90,6 +90,9 @@ pub struct ClipboardPayload {
     pub links: Vec<ClipboardLink>,
     /// LUT files used by copied effects.
     pub luts: BTreeMap<prism_core::LutId, String>,
+    /// Plugins and settings of copied plugin effects, by their entries in
+    /// the copied project; a paste gives each pasted effect a new entry.
+    pub audio_plugins: BTreeMap<prism_core::AudioPluginId, prism_project::AudioPlugin>,
 }
 
 /// How a paste makes room for the pasted clips.
@@ -183,8 +186,21 @@ pub fn copy_clips(
             None
         })
         .collect();
+    let audio_plugins = copied
+        .iter()
+        .flat_map(|clip| &clip.audio_effects)
+        .filter_map(|effect| {
+            if let prism_project::AudioEffectKind::Plugin { plugin } = effect.kind {
+                return project
+                    .audio_plugin(plugin)
+                    .map(|entry| (plugin, entry.clone()));
+            }
+            None
+        })
+        .collect();
     Ok(ClipboardPayload {
         luts,
+        audio_plugins,
         version: CLIPBOARD_VERSION,
         clips: copied,
         links,
@@ -439,10 +455,7 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_audio_type(id, clip.audio_type);
-        if !clip.audio_effects.is_empty() && clip.track_kind != TrackKind::Audio {
-            return Err(CommandError::InvalidClipboard);
-        }
-        project.set_clip_audio_effects(id, clip.audio_effects.clone());
+        paste_audio_effects(project, &request.payload.audio_plugins, clip, id)?;
         let angle = clip.angle.filter(|angle| {
             project
                 .multicam_source(angle.source)
@@ -451,6 +464,30 @@ fn place_clips(
         });
         project.set_clip_angle(id, angle);
     }
+    Ok(())
+}
+
+/// Gives pasted clip `id` the copied clip's audio effects, its plugin
+/// effects with new entries, copies of the payload's.
+fn paste_audio_effects(
+    project: &mut Project,
+    plugins: &BTreeMap<prism_core::AudioPluginId, prism_project::AudioPlugin>,
+    clip: &ClipboardClip,
+    id: ClipId,
+) -> Result<(), CommandError> {
+    if !clip.audio_effects.is_empty() && clip.track_kind != TrackKind::Audio {
+        return Err(CommandError::InvalidClipboard);
+    }
+    let mut effects = clip.audio_effects.clone();
+    for effect in &mut effects {
+        if let prism_project::AudioEffectKind::Plugin { plugin } = effect.kind {
+            let entry = plugins.get(&plugin).ok_or(CommandError::InvalidClipboard)?;
+            let copy = prism_project::copied_plugin_id(id.as_uuid(), plugin);
+            project.set_audio_plugin(copy, Some(entry.clone()));
+            effect.kind = prism_project::AudioEffectKind::Plugin { plugin: copy };
+        }
+    }
+    project.set_clip_audio_effects(id, effects);
     Ok(())
 }
 

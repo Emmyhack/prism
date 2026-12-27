@@ -413,6 +413,16 @@ pub enum Command {
         /// The LUT file.
         source_path: String,
     },
+    /// Sets, or with `None` removes, the project's entry `id` for a plugin
+    /// effect's plugin and settings. An entry no effect uses is dropped
+    /// when the transaction commits, so add one in the same transaction as
+    /// the effect that uses it.
+    SetAudioPlugin {
+        /// The entry.
+        id: prism_core::AudioPluginId,
+        /// The plugin and its settings.
+        plugin: Option<prism_project::AudioPlugin>,
+    },
     /// Updates project-local logging fields for a source asset.
     SetMediaLog {
         /// Source asset to update.
@@ -1192,6 +1202,10 @@ impl CommandEngine {
             Command::Marker(command) => marker_moves::apply(project, command),
             Command::Caption(command) => captions::apply(project, command),
             Command::AddLut { id, source_path } => luts::add_lut(project, id, source_path),
+            Command::SetAudioPlugin { id, plugin } => {
+                project.set_audio_plugin(id, plugin);
+                Ok(Event::AudioPluginChanged { id })
+            }
             Command::RelinkLut { id, source_path } => luts::relink_lut(project, id, source_path),
             Command::CreateMediaBin { path } => {
                 if project.media_bins().folders.contains(&path) {
@@ -1687,6 +1701,8 @@ mod linked_edit_tests;
 mod multicam_tests;
 #[cfg(test)]
 mod nesting_tests;
+#[cfg(test)]
+mod plugin_effect_tests;
 #[cfg(test)]
 mod ripple_delete_tests;
 #[cfg(test)]

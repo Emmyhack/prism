@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 mod audio;
 mod audio_effects;
+mod audio_plugins;
 mod audio_types;
 mod autosave;
 mod blend_modes;
@@ -57,7 +58,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 64;
+const STORAGE_SCHEMA_VERSION: u32 = 65;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -187,6 +188,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_effects = effects::read_clip_effects(connection)?;
     let marker_colors = marker_colors::read_marker_colors(connection)?;
     let luts = effects::read_luts(connection)?;
+    let audio_plugins = audio_plugins::read(connection)?;
     let clip_audio_effects = audio_effects::read(connection)?;
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_frame_sampling = frame_sampling::read(connection)?;
@@ -219,6 +221,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         marker_durations: marker_colors::read_marker_durations(connection)?,
         marker_comments: marker_colors::read_marker_comments(connection)?,
         luts,
+        audio_plugins,
         media_logs: media_log::read(connection)?,
         stabilisation_analyses: stabilisation::read(connection)?,
         multicam_sources: multicam::read_sources(connection)?,
@@ -314,6 +317,8 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM clip_blend_mode;
          DELETE FROM clip_audio_effect;
          DELETE FROM track_audio_effect;
+         DELETE FROM audio_plugin_param;
+         DELETE FROM audio_plugin;
          DELETE FROM clip_effect_keyframe;
          DELETE FROM media_bin_member;
          DELETE FROM media_bin;
@@ -438,6 +443,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     effects::write_luts(transaction, project)?;
     effect_keyframes::write(transaction, project)?;
     audio_effects::write(transaction, project)?;
+    audio_plugins::write(transaction, project)?;
     blend_modes::write(transaction, project)?;
     frame_sampling::write(transaction, project)?;
     clip_pitch::write(transaction, project)?;

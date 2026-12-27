@@ -10,7 +10,7 @@ use super::audio_buffers::{
 };
 use prism_audio::{
     ClipEffect, Crossfade, CrossfadeCurve, EffectAutomation, GainPoint, GainShape, MIX_SAMPLE_RATE,
-    MixClip, MixDucking, MixPlan, MixSource, MixTrack,
+    MixClip, MixDucking, MixPlan, MixSource, MixTrack, PluginEffect,
 };
 use prism_core::{MediaAssetId, SequenceId};
 use prism_project::{
@@ -266,7 +266,7 @@ pub fn build_mix_plan(
                 .track_audio_effects(track.id)
                 .iter()
                 .filter(|effect| effect.enabled)
-                .map(|effect| mix_effect(effect.kind))
+                .filter_map(|effect| mix_effect(project, effect.kind))
                 .collect(),
             clips,
         });
@@ -399,9 +399,10 @@ impl MixSource for CachedMixSource<'_> {
         available
     }
 }
-/// An audio effect in mix form.
-fn mix_effect(kind: AudioEffectKind) -> ClipEffect {
-    match kind {
+/// An audio effect in mix form. A plugin effect whose entry is missing
+/// has nothing to run and is left out.
+fn mix_effect(project: &Project, kind: AudioEffectKind) -> Option<ClipEffect> {
+    Some(match kind {
         AudioEffectKind::HighPass { cutoff_hz } => ClipEffect::HighPass { cutoff_hz },
         AudioEffectKind::Equalizer {
             low_db,
@@ -448,7 +449,15 @@ fn mix_effect(kind: AudioEffectKind) -> ClipEffect {
         },
         AudioEffectKind::Reverb { size, damping, mix } => ClipEffect::Reverb { size, damping, mix },
         AudioEffectKind::EnhanceSpeech { amount } => ClipEffect::EnhanceSpeech { amount },
-    }
+        AudioEffectKind::Plugin { plugin } => {
+            let plugin = project.audio_plugin(plugin)?;
+            ClipEffect::Plugin(PluginEffect {
+                path: plugin.path.clone().into(),
+                plugin_id: plugin.plugin_id.clone(),
+                params: plugin.param_values(),
+            })
+        }
+    })
 }
 
 /// A clip's enabled audio effects in mix form, in stack order.
@@ -464,8 +473,11 @@ fn clip_effects(
         .enumerate()
         .filter(|(_, effect)| effect.enabled)
     {
+        let Some(mixed) = mix_effect(project, effect.kind) else {
+            continue;
+        };
         let stage = effects.len();
-        effects.push(mix_effect(effect.kind));
+        effects.push(mixed);
         for setting in 0..effect.kind.ranges().len() {
             let points: Vec<_> = project
                 .clip_keyframes(clip_id)

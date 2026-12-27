@@ -441,6 +441,7 @@ impl TransactionDebugger {
 
 mod audio_dtos;
 mod audio_effect_dtos;
+mod audio_plugin_dtos;
 mod audio_type_dtos;
 mod blend_dtos;
 mod caption_dtos;
@@ -470,6 +471,7 @@ pub use audio_dtos::{
 pub use audio_effect_dtos::{
     AudioEffectDto, AudioEffectKindDto, ClipAudioEffectsDto, TrackAudioEffectsDto,
 };
+pub use audio_plugin_dtos::{AudioPluginDto, PluginParamDto};
 pub use audio_type_dtos::{AudioTypeDto, ClipAudioTypeDto};
 pub use blend_dtos::{BlendModeDto, ClipBlendModeDto};
 pub use caption_dtos::{

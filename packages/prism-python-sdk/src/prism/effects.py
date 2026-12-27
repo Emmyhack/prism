@@ -276,6 +276,42 @@ class AddLut:
 
 
 @dataclass(frozen=True)
+class SetAudioPlugin:
+    """Lists or changes a CLAP plugin effect's plugin and settings under `id`,
+    which a `plugin` AudioEffect names. `params` maps the plugin's parameter
+    ids to values in its own units; parameters not listed stay at their
+    defaults. An entry no effect uses is dropped when the transaction
+    commits, so set it in the same transaction as the effect stack."""
+
+    id: str
+    path: str
+    plugin_id: str
+    name: str = ""
+    params: dict[int, float] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        if not self.path.strip():
+            raise ValueError("path is required")
+        if not self.plugin_id.strip():
+            raise ValueError("plugin_id is required")
+        params = []
+        for param_id, value in self.params.items():
+            if isinstance(param_id, bool) or not isinstance(param_id, int) or not 0 <= param_id <= 0xFFFFFFFF:
+                raise ValueError("param ids are whole numbers")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"param {param_id} is not a number")
+            params.append({"id": param_id, "value": float(value)})
+        return {
+            "type": "setAudioPlugin",
+            "id": self.id,
+            "path": self.path,
+            "pluginId": self.plugin_id,
+            "name": self.name,
+            "params": params,
+        }
+
+
+@dataclass(frozen=True)
 class RelinkLut:
     """Points a listed LUT at another file; every clip using it follows."""
 
@@ -312,15 +348,23 @@ class AudioEffect:
     default 4; reductionDb 0-60, default 30), deEsser (frequencyHz
     3000-10000, default 6000; thresholdDb -60-0, default -30; reductionDb
     0-24, default 8), reverb (size 0-1, default 0.5; damping 0-1, default
-    0.5; mix 0-100 %, default 20) or enhanceSpeech (amount 0-100 %, default
-    70).
+    0.5; mix 0-100 %, default 20), enhanceSpeech (amount 0-100 %, default
+    70) or plugin (a CLAP plugin: `plugin` names the entry SetAudioPlugin
+    lists, and `settings` stays empty).
     `enabled=False` bypasses it but keeps its settings."""
 
     type: str
     settings: dict[str, float] = field(default_factory=dict)
     enabled: bool = True
+    plugin: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
+        if self.type == "plugin":
+            if not self.plugin or self.settings:
+                raise ValueError("plugin needs only plugin (the id given to SetAudioPlugin)")
+            return {"type": "plugin", "enabled": self.enabled, "plugin": self.plugin}
+        if self.plugin is not None:
+            raise ValueError(f"{self.type} takes no plugin")
         ranges = _AUDIO_EFFECTS.get(self.type)
         if ranges is None:
             raise ValueError(f"unknown audio effect {self.type!r}")

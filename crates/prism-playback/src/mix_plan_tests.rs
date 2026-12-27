@@ -608,3 +608,87 @@ fn crossfades_reach_into_both_handles_and_shift_the_incoming_clips_points() -> T
     assert_eq!(plan.tracks[2], before.tracks[2]);
     Ok(())
 }
+
+#[test]
+fn plugin_effects_join_the_plan_and_ones_without_an_entry_are_left_out() -> TestResult {
+    use prism_audio::{ClipEffect, PluginEffect};
+    use prism_core::AudioPluginId;
+    use prism_project::{AudioEffect, AudioEffectKind, AudioPlugin, PluginParam};
+    let mut f = fixture()?;
+    let track = f.project.sequences[&f.sequence_id].tracks[1].id;
+    let second = f.project.sequences[&f.sequence_id].tracks[1].clips[1].id;
+    let (listed, insert) = (AudioPluginId::new(), AudioPluginId::new());
+    let gain = |value| AudioPlugin {
+        path: "/plugins/Gain.clap".to_owned(),
+        plugin_id: "dev.prism.test-gain".to_owned(),
+        name: "Gain".to_owned(),
+        params: vec![PluginParam { id: 0, value }],
+    };
+    f.project.set_audio_plugin(listed, Some(gain(-6.0)));
+    f.project.set_audio_plugin(insert, Some(gain(3.0)));
+    f.project.set_clip_audio_effects(
+        second,
+        vec![
+            AudioEffect::new(AudioEffectKind::Plugin { plugin: listed }),
+            AudioEffect::new(AudioEffectKind::Plugin {
+                plugin: AudioPluginId::new(),
+            }),
+            AudioEffect::new(AudioEffectKind::Equalizer {
+                low_db: 0.0,
+                mid_db: 0.0,
+                high_db: 0.0,
+            }),
+        ],
+    );
+    f.project.set_clip_keyframes(
+        second,
+        vec![prism_project::PropertyKeyframe {
+            property: AnimatedProperty::Effect {
+                effect: 2,
+                setting: 0,
+            },
+            time: RationalTime::ZERO,
+            value: 4.0,
+            interpolation: KeyframeInterpolation::Hold,
+        }],
+    );
+    f.project.set_track_audio_effects(
+        track,
+        vec![AudioEffect::new(AudioEffectKind::Plugin { plugin: insert })],
+    );
+    let (plan, _) = build_mix_plan(&f.project, f.sequence_id, &f.sources)?;
+    let plugin = |value| {
+        ClipEffect::Plugin(PluginEffect {
+            path: PathBuf::from("/plugins/Gain.clap"),
+            plugin_id: "dev.prism.test-gain".to_owned(),
+            params: vec![(0, value)],
+        })
+    };
+    let clip = plan
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|clip| !clip.effects.is_empty())
+        .ok_or("missing clip effects")?;
+    assert_eq!(
+        clip.effects,
+        vec![
+            plugin(-6.0),
+            ClipEffect::Equalizer {
+                low_db: 0.0,
+                mid_db: 0.0,
+                high_db: 0.0,
+            },
+        ]
+    );
+    // The equalizer's automation follows it to stage 1.
+    assert_eq!(clip.effect_automation.len(), 1);
+    assert_eq!(clip.effect_automation[0].stage, 1);
+    let inserts: Vec<_> = plan
+        .tracks
+        .iter()
+        .flat_map(|track| &track.effects)
+        .collect();
+    assert_eq!(inserts, [&plugin(3.0)]);
+    Ok(())
+}

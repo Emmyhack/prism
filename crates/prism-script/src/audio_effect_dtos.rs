@@ -96,6 +96,12 @@ pub enum AudioEffectKindDto {
         #[serde(default = "default_enhance_amount")]
         amount: f32,
     },
+    /// A CLAP plugin: names the project's entry for its plugin and settings,
+    /// which the effect added with it (Studio's Effects browser does both).
+    Plugin {
+        /// The project's plugin entry.
+        plugin: Uuid,
+    },
 }
 
 const fn half() -> f32 {
@@ -211,6 +217,9 @@ impl From<AudioEffectDto> for AudioEffect {
             AudioEffectKindDto::EnhanceSpeech { amount } => {
                 AudioEffectKind::EnhanceSpeech { amount }
             }
+            AudioEffectKindDto::Plugin { plugin } => AudioEffectKind::Plugin {
+                plugin: prism_core::AudioPluginId::from_uuid(plugin),
+            },
         };
         Self {
             enabled: value.enabled,
@@ -272,6 +281,9 @@ impl From<AudioEffect> for AudioEffectDto {
             AudioEffectKind::EnhanceSpeech { amount } => {
                 AudioEffectKindDto::EnhanceSpeech { amount }
             }
+            AudioEffectKind::Plugin { plugin } => AudioEffectKindDto::Plugin {
+                plugin: plugin.as_uuid(),
+            },
         };
         Self {
             enabled: value.enabled,

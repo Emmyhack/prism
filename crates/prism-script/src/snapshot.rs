@@ -28,6 +28,9 @@ pub struct ProjectSnapshotDto {
     /// LUT files that LUT effects use; omitted when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub luts: Vec<super::LutDto>,
+    /// Plugin effects' plugins and settings; omitted when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_plugins: Vec<super::AudioPluginDto>,
     /// Multicam sources; omitted when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub multicam_sources: Vec<super::MulticamSourceDto>,
@@ -462,6 +465,11 @@ impl From<&Project> for ProjectSnapshotDto {
                     id: id.as_uuid(),
                     source_path: path.clone(),
                 })
+                .collect(),
+            audio_plugins: project
+                .audio_plugins()
+                .iter()
+                .map(|(id, plugin)| super::AudioPluginDto::new(*id, plugin))
                 .collect(),
             multicam_sources: project.multicam_sources().map(Into::into).collect(),
             sequences: project
