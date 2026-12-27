@@ -267,7 +267,7 @@ mod speech;
 
 pub use camera_card::{
     CameraCard, CardDetails, CardLayout, IngestOutcome, IngestRequest, PartTiming, Recording,
-    find_card_root, ingest_card, join_recording, probe_part, read_card, settle_card,
+    find_card_root, ingest_card, join_recording, probe_part, read_card, settle_card, utc_stamp,
 };
 pub use catalog::{
     AudioMetadata, FrameRateEvidence, MediaArtifactError, MediaArtifactKind, MediaArtifactWorker,

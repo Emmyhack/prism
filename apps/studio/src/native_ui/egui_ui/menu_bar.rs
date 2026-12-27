@@ -182,6 +182,15 @@ impl Studio {
         ]
     }
 
+    fn help_menu() -> Vec<Entry> {
+        vec![
+            item("Keyboard Shortcuts", true, Act::Shortcuts),
+            item("Find an Action…", true, Act::Palette),
+            S,
+            item("Crash Reports…", true, C("help.crash_reports")),
+        ]
+    }
+
     fn edit_menu(&self) -> Vec<Entry> {
         let clip = self.ui.get_selected_clip_index() >= 0;
         let project = self.ui.get_has_project();
@@ -906,13 +915,7 @@ impl Studio {
                 (en("Playback"), self.playback_menu()),
                 (en("View"), self.view_menu()),
                 (en("Window"), self.window_menu()),
-                (
-                    en("Help"),
-                    vec![
-                        item("Keyboard Shortcuts", true, Act::Shortcuts),
-                        item("Find an Action…", true, Act::Palette),
-                    ],
-                ),
+                (en("Help"), Self::help_menu()),
             ];
             for (title, entries) in menus {
                 ui.menu_button(tr(title), |ui| {
