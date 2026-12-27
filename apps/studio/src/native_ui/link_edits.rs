@@ -27,6 +27,10 @@ pub(super) fn linked_peers<'a>(
     sequence: &'a Sequence,
     clip_id: ClipId,
 ) -> Vec<(TrackId, &'a Clip)> {
+    // Editing one side of a link (#636): no partners come along.
+    if super::one_side::active() {
+        return Vec::new();
+    }
     let Some(link) = project.link_of_clip(clip_id) else {
         return Vec::new();
     };

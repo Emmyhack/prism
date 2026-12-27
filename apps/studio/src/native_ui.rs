@@ -433,6 +433,9 @@ fn aligned_av_commands(
 /// edits, or a pair the user unlinked) edit on their own; Clip › Link pairs
 /// them.
 fn aligned_av_companion_index(project: &Project, index: i32) -> Option<usize> {
+    if one_side::active() {
+        return None;
+    }
     let sequence = project.active_sequence()?;
     let selected = usize::try_from(index).ok()?;
     let clip = sequence
@@ -1129,6 +1132,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         inspector_section: ui.get_inspector_section().to_string(),
         browser_tab: ui.get_browser_tab().to_string(),
         snapping: ui.get_snap_enabled(),
+        linked_selection: ui.get_linked_selection(),
         show_work_area: ui.show_work_area(),
         show_program_captions: ui.show_program_captions(),
         caption_size: ui.caption_size() as u8,
@@ -1186,6 +1190,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
         .into(),
     );
     ui.set_snap_enabled(view.snapping);
+    ui.set_linked_selection(view.linked_selection);
     ui.set_show_work_area(view.show_work_area);
     ui.set_show_program_captions(view.show_program_captions);
     ui.set_caption_size(view.caption_size);
@@ -1255,6 +1260,9 @@ mod multicam_grid;
 mod multicam_ui;
 mod nest_preview;
 mod nest_ui;
+mod one_side;
+#[cfg(test)]
+mod one_side_tests;
 mod panel_focus;
 mod paste_attributes;
 mod project_manager;

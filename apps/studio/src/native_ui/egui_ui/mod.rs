@@ -165,6 +165,7 @@ impl eframe::App for Studio {
             },
             scale,
         );
+        crate::native_ui::one_side::sync(&self.ui);
         self.keyboard(ctx);
         self.runtime.poll(&self.ui);
         self.textures.prune();

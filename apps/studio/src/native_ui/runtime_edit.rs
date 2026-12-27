@@ -258,6 +258,12 @@ impl NativeExportRuntime {
             .borrow()
             .clone()
             .ok_or_else(|| "Open a project first".to_owned())?;
+        super::one_side::sync(ui);
+        let commands = if super::one_side::active() {
+            super::one_side::wrap(&updated, &super::one_side::selected(ui, &updated), commands)
+        } else {
+            commands
+        };
         let outcome = CommandEngine::execute_transaction(&mut updated, label, commands)
             .map_err(|e| e.to_string())?;
         if let Some(before) = self.project.borrow().as_ref() {

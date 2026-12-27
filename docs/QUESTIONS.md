@@ -4326,6 +4326,34 @@ Prism do this?
   - that the original sequence is unchanged.
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
+## Linked Selection (#636)
+
+**Question.** Linked picture and sound always edited together. How
+should an editor move, trim or delete one side alone?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Linked Selection toggle.** A chain button in the Timeline header
+  (after Snap), Sequence › Linked Selection and the command launcher. It
+  is on by default and saved with the workspace.
+- **While it is off,** clicking a linked clip selects only that clip, and
+  its partner is not highlighted. Moving (also to another track),
+  trimming, slipping, sliding, rolling, clearing, ripple deleting,
+  splitting, duplicating and speed changes then apply to that clip
+  alone.
+- **Alt/Option-click** does the same for the clip clicked while Linked
+  Selection is on, until the next plain click, as in Premiere.
+- **The link is kept.**
+  - A one-sided edit is one undoable step: unlink the selected clips'
+    groups, make the edit, link the members that remain under the same
+    link IDs.
+  - A plain click (or turning the toggle back on) edits both sides
+    together again, now out of sync where one side moved.
+  - Deleting one side of a pair leaves no link, because a link needs two
+    clips.
+- **Edits that keep their own link bookkeeping stay linked:** Insert,
+  Overwrite, Lift, Extract, Paste, and Link, Unlink, Group and Ungroup.
+- **Not yet:** out-of-sync offset badges on clips.
+
 ## Paste Attributes shortcut (#634)
 
 **Question.** Paste Attributes was only in menus. Which shortcut should
