@@ -3,7 +3,7 @@ import unittest
 from prism import (
     MulticamAngle, CreateMulticamSource, RemoveMulticamSource, SetMulticamSound, SetClipAngle,
     RgbaColor, SetTitleAnimation, SetTitleStyle, TitleAnimation, TitleMove, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
-    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipFrameSampling, SetClipMaintainPitch, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
+    AddLut, RelinkLut, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, FONT_FAMILIES, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipFrameSampling, SetClipMaintainPitch, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
     RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
@@ -533,7 +533,11 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(SetCaptionStyle("s", None).as_dict()["style"])
         track = SetCaptionTrackStyle("s", 1, CaptionStyle(italic=True, placement="top")).as_dict()
         self.assertEqual((track["index"], track["style"]["italic"], track["style"]["placement"]), (1, True, "top"))
+        self.assertEqual(standard["font"], "Inter")
+        self.assertEqual(CaptionStyle(font="Oswald").as_dict()["font"], "Oswald")
+        self.assertIn("JetBrains Mono", FONT_FAMILIES)
         for bad in (CaptionStyle(size=0.5), CaptionStyle(placement="side"), CaptionStyle(alignment="justify"),
+                    CaptionStyle(font="Arial"),
                     CaptionStyle(outline=CaptionOutline(RgbaColor(0, 0, 0, 1), 1.0))):
             with self.assertRaises(ValueError):
                 SetCaptionStyle("s", bad).as_dict()

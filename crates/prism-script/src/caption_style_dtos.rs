@@ -5,7 +5,7 @@ use super::title_dtos::{RgbaColorDto, TitleAlignmentDto};
 use super::{Deserialize, RgbaColor, Serialize, TitleAlignment, Uuid};
 use prism_commands::{CaptionCommand, Command};
 use prism_core::SequenceId;
-use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle};
+use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, FontFamily};
 
 /// Where captions sit in the picture.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -17,6 +17,47 @@ pub enum CaptionPlacementDto {
     Middle,
     /// Near the top.
     Top,
+}
+
+/// A packaged font family, by its name (`docs/QUESTIONS.md`, "Caption and
+/// title fonts").
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub enum FontFamilyDto {
+    /// Inter, the default.
+    Inter,
+    /// Montserrat.
+    Montserrat,
+    /// Oswald.
+    Oswald,
+    /// Merriweather.
+    Merriweather,
+    /// `JetBrains Mono`.
+    #[serde(rename = "JetBrains Mono")]
+    JetBrainsMono,
+}
+
+impl From<FontFamily> for FontFamilyDto {
+    fn from(family: FontFamily) -> Self {
+        match family {
+            FontFamily::Inter => Self::Inter,
+            FontFamily::Montserrat => Self::Montserrat,
+            FontFamily::Oswald => Self::Oswald,
+            FontFamily::Merriweather => Self::Merriweather,
+            FontFamily::JetBrainsMono => Self::JetBrainsMono,
+        }
+    }
+}
+
+impl From<FontFamilyDto> for FontFamily {
+    fn from(dto: FontFamilyDto) -> Self {
+        match dto {
+            FontFamilyDto::Inter => Self::Inter,
+            FontFamilyDto::Montserrat => Self::Montserrat,
+            FontFamilyDto::Oswald => Self::Oswald,
+            FontFamilyDto::Merriweather => Self::Merriweather,
+            FontFamilyDto::JetBrainsMono => Self::JetBrainsMono,
+        }
+    }
 }
 
 /// A caption outline: colour and width as a fraction of the text size.
@@ -55,6 +96,8 @@ pub struct CaptionStyleDto {
     pub alignment: TitleAlignmentDto,
     /// Vertical placement.
     pub placement: CaptionPlacementDto,
+    /// Font family.
+    pub font: FontFamilyDto,
 }
 
 fn color_dto(color: RgbaColor) -> RgbaColorDto {
@@ -90,6 +133,7 @@ impl From<CaptionStyle> for CaptionStyleDto {
                 CaptionPlacement::Middle => CaptionPlacementDto::Middle,
                 CaptionPlacement::Top => CaptionPlacementDto::Top,
             },
+            font: style.font.into(),
         }
     }
 }
@@ -120,6 +164,7 @@ impl From<CaptionStyleDto> for CaptionStyle {
                 CaptionPlacementDto::Middle => CaptionPlacement::Middle,
                 CaptionPlacementDto::Top => CaptionPlacement::Top,
             },
+            font: dto.font.into(),
         }
     }
 }

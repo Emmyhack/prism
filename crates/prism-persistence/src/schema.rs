@@ -159,6 +159,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::caption_tracks::LANGUAGE_TABLE)?;
     connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
     connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
+    super::caption_styles::add_font_columns(connection)?;
     connection.execute_batch(super::transition_settings::TABLE)?;
     connection.execute_batch(super::title_animations::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
@@ -643,6 +644,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // the table starts empty.
         connection.execute_batch(super::clip_pitch::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 63;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 63 {
+        // Caption fonts (#578): existing caption styles draw in Inter.
+        super::caption_styles::add_font_columns(connection)?;
+        connection.execute_batch("PRAGMA user_version = 64;")?;
     }
     Ok(())
 }

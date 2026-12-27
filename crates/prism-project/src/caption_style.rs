@@ -4,7 +4,7 @@
 //! are relative to the frame and the text, so a style looks the same at
 //! any resolution. A sequence without one uses [`CaptionStyle::STANDARD`].
 
-use super::{Project, ProjectError, ProjectValidationError, RgbaColor, TitleAlignment};
+use super::{FontFamily, Project, ProjectError, ProjectValidationError, RgbaColor, TitleAlignment};
 use prism_core::SequenceId;
 use std::collections::BTreeMap;
 
@@ -52,6 +52,8 @@ pub struct CaptionStyle {
     pub alignment: TitleAlignment,
     /// Bottom, middle or top of the title-safe area.
     pub placement: CaptionPlacement,
+    /// The packaged font family the letters are drawn in.
+    pub font: FontFamily,
 }
 
 const WHITE: RgbaColor = RgbaColor {
@@ -84,6 +86,7 @@ impl CaptionStyle {
         shadow: None,
         alignment: TitleAlignment::Center,
         placement: CaptionPlacement::Bottom,
+        font: FontFamily::Inter,
     };
 
     /// The built-in styles, by name, offered in the Captions panel.

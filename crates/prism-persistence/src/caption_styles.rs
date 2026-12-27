@@ -1,11 +1,14 @@
 //! Storage for caption styles (schema v50): one row per sequence with a
 //! style. A sequence without a row uses the standard look. Caption tracks
 //! with a style of their own have a row in `caption_track_style` (v54), and
-//! captions with one have a row in `caption_own_style` (v55).
+//! captions with one have a row in `caption_own_style` (v55). Each row's
+//! `font` column (v64) names a packaged font family.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
 use prism_core::{CaptionId, SequenceId};
-use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, RgbaColor, TitleAlignment};
+use prism_project::{
+    CaptionOutline, CaptionPlacement, CaptionStyle, FontFamily, RgbaColor, TitleAlignment,
+};
 use rusqlite::{Connection, Row, params_from_iter, types::Value};
 use std::collections::BTreeMap;
 
@@ -25,6 +28,25 @@ macro_rules! style_columns {
      background_red REAL, background_green REAL, background_blue REAL, background_alpha REAL,
      shadow_red REAL, shadow_green REAL, shadow_blue REAL, shadow_alpha REAL"
     };
+}
+
+/// Adds the `font` column (v64) to each caption style table that lacks
+/// it: fresh databases, which are written before they are migrated, and
+/// the v63 to v64 migration. Older rows draw in Inter.
+pub(super) fn add_font_columns(connection: &Connection) -> Result<(), PersistenceError> {
+    for table in ["caption_style", "caption_track_style", "caption_own_style"] {
+        let exists: bool = connection.query_row(
+            &format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = 'font'"),
+            [],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            connection.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN font TEXT NOT NULL DEFAULT 'Inter';"
+            ))?;
+        }
+    }
+    Ok(())
 }
 
 /// Table definition shared by fresh databases and the v49 to v50 migration.
@@ -63,10 +85,10 @@ const COLUMNS: &str = "size, bold, italic, all_caps, alignment, placement, \
      fill_red, fill_green, fill_blue, fill_alpha, \
      outline_red, outline_green, outline_blue, outline_alpha, outline_width, \
      background_red, background_green, background_blue, background_alpha, \
-     shadow_red, shadow_green, shadow_blue, shadow_alpha";
+     shadow_red, shadow_green, shadow_blue, shadow_alpha, font";
 
 /// How many values [`COLUMNS`] holds.
-const STYLE_VALUES: usize = 23;
+const STYLE_VALUES: usize = 24;
 
 fn colour(color: Option<RgbaColor>) -> [Value; 4] {
     let part =
@@ -106,6 +128,7 @@ fn style_values(style: &CaptionStyle) -> Vec<Value> {
     );
     values.extend(colour(style.background));
     values.extend(colour(style.shadow));
+    values.push(Value::Text(style.font.name().to_owned()));
     values
 }
 
@@ -204,6 +227,7 @@ fn read_style(row: &Row<'_>, first: usize) -> rusqlite::Result<CaptionStyle> {
             2 => CaptionPlacement::Top,
             _ => CaptionPlacement::Bottom,
         },
+        font: FontFamily::resolve(&row.get::<_, String>(first + 23)?),
     })
 }
 
@@ -364,6 +388,82 @@ mod tests {
                 .flat_map(|track| &track.captions)
                 .all(|caption| caption.style.is_none())
         );
+        Ok(())
+    }
+
+    #[test]
+    fn caption_fonts_round_trip_and_v63_projects_draw_in_inter()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::FontFamily;
+        let mut project = Project::new("Caption fonts");
+        let sequence_id = prism_core::SequenceId::new();
+        project.sequences.insert(
+            sequence_id,
+            Sequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+                tracks: Vec::new(),
+                markers: Vec::new(),
+                titles: Vec::new(),
+                transitions: Vec::new(),
+            },
+        );
+        let in_font = |font| CaptionStyle {
+            font,
+            ..CaptionStyle::STANDARD
+        };
+        project.set_caption_style(sequence_id, Some(in_font(FontFamily::Oswald)));
+        project.set_captions(
+            sequence_id,
+            vec![prism_project::Caption {
+                id: prism_core::CaptionId::new(),
+                start: prism_timeline::RationalTime::from_integer(0),
+                duration: prism_timeline::RationalTime::from_integer(1),
+                text: "Own".to_owned(),
+                words: Vec::new(),
+                style: Some(in_font(FontFamily::JetBrainsMono)),
+            }],
+        );
+        project.add_caption_track(sequence_id, "Second")?;
+        project.set_caption_track_style(sequence_id, 1, Some(in_font(FontFamily::Merriweather)))?;
+
+        let mut connection = Connection::open_in_memory()?;
+        save_to_connection(&mut connection, &project)?;
+        let loaded = load_from_connection(&connection)?;
+        assert_eq!(
+            loaded.caption_style(sequence_id),
+            Some(in_font(FontFamily::Oswald))
+        );
+        assert_eq!(
+            loaded.caption_track_style(sequence_id, 1),
+            Some(in_font(FontFamily::Merriweather))
+        );
+        assert_eq!(
+            loaded.caption_tracks(sequence_id),
+            project.caption_tracks(sequence_id)
+        );
+
+        connection.execute_batch(
+            "ALTER TABLE caption_style DROP COLUMN font;
+             ALTER TABLE caption_track_style DROP COLUMN font;
+             ALTER TABLE caption_own_style DROP COLUMN font;
+             PRAGMA user_version = 63;",
+        )?;
+        let migrated = load_from_connection(&connection)?;
+        assert_eq!(
+            migrated.caption_style(sequence_id),
+            Some(CaptionStyle::STANDARD)
+        );
+        assert_eq!(
+            migrated.caption_track_style(sequence_id, 1),
+            Some(CaptionStyle::STANDARD)
+        );
+        assert_eq!(
+            migrated.caption_tracks(sequence_id).tracks[0].captions[0].style,
+            Some(CaptionStyle::STANDARD)
+        );
+        let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        assert_eq!(version, crate::STORAGE_SCHEMA_VERSION);
         Ok(())
     }
 }

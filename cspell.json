@@ -64,7 +64,9 @@
     "luma",
     "lutyuv",
     "gbrap",
-    "lrint"
+    "lrint",
+    "Merriweather",
+    "jetbrainsmono"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"

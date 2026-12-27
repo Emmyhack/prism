@@ -43,7 +43,10 @@ export interface CaptionStyle {
   readonly fill?: RgbaColor; readonly outline?: { readonly color: RgbaColor; readonly width: number } | null;
   readonly background?: RgbaColor | null; readonly shadow?: RgbaColor | null;
   readonly alignment?: "left" | "center" | "right"; readonly placement?: "bottom" | "middle" | "top";
+  readonly font?: FontFamily;
 }
+/** The font families Prism packages for captions and titles (docs/QUESTIONS.md, "Caption and title fonts"). A title's `fontFamily` draws in Inter when it names another. */
+export type FontFamily = "Inter" | "Montserrat" | "Oswald" | "Merriweather" | "JetBrains Mono";
 export interface TitleValue { readonly id: string; readonly text: string; readonly fontFamily: string; readonly fontSize: number; readonly fontWeight: "regular" | "bold"; readonly alignment: "left" | "center" | "right"; readonly fill: RgbaColor; readonly stroke: TitleStroke | null; readonly background: RgbaColor | null; readonly start: RationalTime; readonly duration: RationalTime; }
 export interface AddTitleOperation { readonly type: "addTitle"; readonly sequenceId: string; readonly title: TitleValue; }
 export interface UpdateTitleOperation { readonly type: "updateTitle"; readonly sequenceId: string; readonly title: TitleValue; }

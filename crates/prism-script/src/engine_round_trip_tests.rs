@@ -204,7 +204,8 @@ fn caption_styles_run_through_the_engine(
     };
     let transaction = request(project.revision(), serde_json::json!([
         {"type": "setCaptionStyle", "sequenceId": sequence,
-            "style": {"size": 0.06, "placement": "top", "background": null}},
+            "style": {"size": 0.06, "placement": "top", "background": null,
+                "font": "JetBrains Mono"}},
         {"type": "addCaptionTrack", "sequenceId": sequence, "name": "Second"},
         {"type": "setCaptionTrackStyle", "sequenceId": sequence, "index": 1,
             "style": {"italic": true, "outline": {"color": {"red": 0, "green": 0, "blue": 0, "alpha": 1}, "width": 0.1}}}
@@ -217,6 +218,14 @@ fn caption_styles_run_through_the_engine(
     assert_eq!(style["placement"], "top");
     assert!(style["background"].is_null());
     assert_eq!(style["bold"], true, "Standard's other settings");
+    assert_eq!(style["font"], "JetBrains Mono");
+    assert_eq!(
+        project
+            .caption_style(prism_core::SequenceId::from_uuid(sequence.parse()?))
+            .map(|style| style.font),
+        Some(prism_project::FontFamily::JetBrainsMono)
+    );
+    assert_eq!(main["captionTracks"][1]["style"]["font"], "Inter");
     assert!(main["captionTracks"][0]["style"].is_null());
     assert_eq!(main["captionTracks"][1]["style"]["italic"], true);
     assert!(
@@ -233,6 +242,15 @@ fn caption_styles_run_through_the_engine(
             project.revision(),
             serde_json::json!([{"type": "setCaptionStyle", "sequenceId": sequence,
             "style": {"font": "Arial"}}])
+        )
+        .is_err(),
+        "packaged fonts only"
+    );
+    assert!(
+        request(
+            project.revision(),
+            serde_json::json!([{"type": "setCaptionStyle", "sequenceId": sequence,
+            "style": {"typeface": "Inter"}}])
         )
         .is_err(),
         "unknown style settings are refused"
