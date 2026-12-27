@@ -193,6 +193,9 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         .flat_map(|link| link.clips.iter().copied())
         .collect::<BTreeSet<_>>();
     let linked = &linked;
+    // Out-of-sync linked clips (#646): clip → "+5".
+    let out_of_sync = super::sync_badges::badges(project);
+    let out_of_sync = &out_of_sync;
     let timeline_items = project
         .active_sequence()
         .map(|sequence| {
@@ -244,6 +247,11 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                         TimelineClipItem {
                             fade_ratios,
                             linked: linked.contains(&clip.id),
+                            out_of_sync: out_of_sync
+                                .get(&clip.id)
+                                .map(String::as_str)
+                                .unwrap_or_default()
+                                .into(),
                             name: name.into(),
                             source_path: project
                                 .media

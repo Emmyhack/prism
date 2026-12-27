@@ -754,6 +754,8 @@ impl NativeExportRuntime {
             "edit.remove_attributes_apply" => self.apply_remove_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),
             "clip.unlink" => self.set_linked(ui, Some(false)),
+            "clip.move_into_sync" => self.sync_clip(ui, false),
+            "clip.slip_into_sync" => self.sync_clip(ui, true),
             "clip.toggle_link" => self.set_linked(ui, None),
             "clip.group" | "clip.ungroup" => self.clip_group_command(command, ui),
             "help.crash_reports" => {
