@@ -807,6 +807,9 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "window.dock_all" => super::floating_panels::dock_all(ui),
+            "keyboard.reset" => Self::reset_shortcuts(ui),
+            "keyboard.export" => Self::export_shortcuts(ui),
+            "keyboard.import" => Self::import_shortcuts(ui),
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
                 ui.set_feedback(
