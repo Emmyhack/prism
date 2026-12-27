@@ -335,6 +335,12 @@ impl Studio {
         vec![
             item("New Sequence", project, C("sequence.new")),
             item("Duplicate Sequence", has_sequence, C("sequence.duplicate")),
+            keyed(
+                "Make Subsequence",
+                "Shift U",
+                has_sequence,
+                C("sequence.make_subsequence"),
+            ),
             item("Rename Sequence…", has_sequence, C("sequence.rename_open")),
             item("Delete Sequence…", has_sequence, C("sequence.delete_open")),
             Entry::Submenu("Open Sequence", sequences),

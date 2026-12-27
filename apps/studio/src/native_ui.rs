@@ -1237,6 +1237,7 @@ mod scene_cuts_ui;
 mod selection;
 mod snapping;
 mod stabilise_ui;
+mod subsequence;
 mod targeting;
 mod text_panel;
 mod time_remap_ui;

@@ -476,6 +476,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "sequence.make_subsequence",
+            "Make subsequence",
+            "A new sequence from the marked range, or the selected clips, with everything in it",
+            "Shift U",
+            ui.get_has_project(),
+        ),
+        (
             "sequence.render_selection",
             "Render Selection",
             "Draw the selected clips' stretch of the sequence once so it plays back smoothly",

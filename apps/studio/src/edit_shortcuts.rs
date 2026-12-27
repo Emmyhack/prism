@@ -197,6 +197,14 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "Toggle timeline snapping",
         ),
         binding(
+            "u",
+            false,
+            true,
+            "Make Subsequence",
+            C("sequence.make_subsequence"),
+            "A new sequence from the marked range or the selected clips",
+        ),
+        binding(
             "s",
             false,
             true,

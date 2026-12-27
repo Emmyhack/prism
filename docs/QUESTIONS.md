@@ -4265,6 +4265,44 @@ next?
   - An egui test covers Add to Queue, Start Queue and Remove.
 - **Not yet.** Keeping the queue between sessions, running two jobs at
   once, and per-job ranges (In to Out).
+## Make Subsequence (#604)
+
+**Question.** Editors often move one section of a sequence into its own
+sequence, to work on it separately or hand it to someone else. How should
+Prism do this?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Where.** Sequence › Make Subsequence, Shift+U, and the Commands
+  palette. It takes the marked range: In to Out, In to the end, or the
+  start to Out. When nothing is marked, it takes the span of the selected
+  clips.
+- **What it holds.** Everything in the range on every track, starting at
+  zero. Tracks keep their settings, and locked tracks stay locked.
+  Effects, keyframes, links, fades and transitions inside the range are
+  copied. Clips that cross In or Out are trimmed to the range. Markers
+  inside the range keep their distance from In. Titles and captions that
+  cross In or Out are shortened to the range, and captions keep the
+  timing of the words that remain.
+- **Built from tested commands.** It is one undoable step: duplicate the
+  sequence, unlock the copy's locked tracks, remove or shorten markers,
+  titles and captions outside the range, extract everything after Out and
+  then everything before In on every track, and lock the locked tracks
+  again.
+- **The open sequence** does not change and stays open, as in Premiere.
+  The new sequence is named "<name> Sub 01" ("Sub 02" for the next one,
+  and so on) and appears as a tab.
+- **Tests.** A unit test makes a subsequence of 5 s to 15 s from a
+  sequence containing a locked video track with two clips, an audio clip
+  across the whole range, markers, titles and a caption with words. It
+  checks:
+  - each clip's timeline start, source start and length;
+  - that the locked track stays locked;
+  - which markers and titles remain, and where;
+  - the caption's new timing and remaining words;
+  - the naming;
+  - that the original sequence is unchanged.
+- **Not yet.** A subsequence of only the selected clips' tracks, and
+  dragging the range to the Project panel to make one.
 
 ## Camera card ingest (#595)
 
