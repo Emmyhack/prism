@@ -1809,6 +1809,17 @@
     "Decode video on the graphics card's video decoder where FFmpeg offers one; off decodes in software": "Décoder la vidéo avec le décodeur vidéo de la carte graphique quand FFmpeg en propose un ; désactivé, décode par logiciel",
     "Hardware decoding on · video decodes with {}": "Décodage matériel activé · la vidéo est décodée avec {}",
     "Hardware decoding unavailable · FFmpeg offers no hardware decoder here, so video decodes in software": "Décodage matériel indisponible · FFmpeg ne propose ici aucun décodeur matériel, la vidéo est donc décodée par logiciel",
-    "Hardware decoding off · video decodes in software": "Décodage matériel désactivé · la vidéo est décodée par logiciel"
+    "Hardware decoding off · video decodes in software": "Décodage matériel désactivé · la vidéo est décodée par logiciel",
+    "Render In to Out": "Rendu de l’entrée à la sortie",
+    "Delete Render Files": "Supprimer les fichiers de rendu",
+    "Delete render files": "Supprimer les fichiers de rendu",
+    "Draw the marked range (or the whole sequence) once so it plays back smoothly": "Calculer une fois la plage marquée (ou toute la séquence) pour une lecture fluide",
+    "Remove the frames Render In to Out kept for this project": "Supprimer les images conservées par Rendu de l’entrée à la sortie pour ce projet",
+    "Rendering · 0 of {} frames": "Rendu · 0 image sur {}",
+    "Rendering · {} of {} frames": "Rendu · {} images sur {}",
+    "Rendered {} frames in {} s · {} of rendered frames kept": "{} images rendues en {} s · {} d’images rendues conservées",
+    "Render stopped after {} of {} frames · they are kept": "Rendu arrêté après {} images sur {} · elles sont conservées",
+    "Deleted {} rendered frames ({})": "{} images rendues supprimées ({})",
+    "Could not delete the render files: {}": "Impossible de supprimer les fichiers de rendu : {}"
   }
 }

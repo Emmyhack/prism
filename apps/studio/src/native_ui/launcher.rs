@@ -441,6 +441,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "sequence.render",
+            "Render In to Out",
+            "Draw the marked range (or the whole sequence) once so it plays back smoothly",
+            "",
+            ui.get_has_project(),
+        ),
+        (
+            "sequence.delete_renders",
+            "Delete render files",
+            "Remove the frames Render In to Out kept for this project",
+            "",
+            ui.get_has_project(),
+        ),
+        (
             "multicam.toggle_grid",
             "Multicam angles in Program",
             "Show every angle of the multicam clip under the playhead beside the Program picture",
