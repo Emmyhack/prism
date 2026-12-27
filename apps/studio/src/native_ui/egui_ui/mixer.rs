@@ -974,6 +974,19 @@ impl Studio {
                 }
             });
             note(ui, "The standard layout uses the keys most editors share. Keys for commands Prism does not have yet stay reserved and say so. Save Layout keeps the choice with the project.", 11.0, theme::text_dim());
+            // Your own keys for this layout (#642), kept for every project.
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (label, hint, command) in [
+                    (en("Reset to Defaults"), en("Give every shortcut in this layout its own keys back"), "keyboard.reset"),
+                    (en("Export…"), en("Save your changed keys as a file"), "keyboard.export"),
+                    (en("Import…"), en("Use changed keys from a file"), "keyboard.import"),
+                ] {
+                    if Action::new(label).hint(hint).quiet().height(26.0).show(ui, &self.icons).clicked() {
+                        self.ui.invoke_command_invoked(command.into());
+                    }
+                }
+            });
             let mut query = self.ui.get_shortcut_query().to_string();
             let width = ui.available_width();
             field(ui, &self.icons, &mut query, "Find a command or key", true, width);
@@ -986,15 +999,39 @@ impl Studio {
                 note(ui, "No matching shortcut", 11.0, theme::text_dim());
             }
             ui.spacing_mut().item_spacing.y = 0.0;
+            let capturing = self.ui.get_shortcut_capture();
             for item in items.iter() {
                 let (rect, _) = ui.allocate_exact_size(vec2(width, 44.0), Sense::hover());
-                let painter = ui.painter();
+                let waiting = capturing.as_str() == item.id.as_str();
+                let painter = ui.painter().clone();
+                if waiting {
+                    painter.rect_filled(rect, 3.0, theme::ACCENT.gamma_multiply(0.18));
+                }
                 painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::divider()));
                 let (keys, name) = if item.available { (theme::ACCENT_TEXT, theme::TEXT) } else { (theme::text_faint(), theme::text_dim()) };
-                text_elided(painter, rect.left() + 4.0, rect.top() + 12.0, &item.keys, egui::FontId::monospace(12.0), keys, 110.0);
-                text_elided(painter, rect.left() + 120.0, rect.top() + 12.0, &tr(&item.name), theme::font(12.0), name, rect.width() - 124.0);
-                let detail = if item.available { tr(&item.detail).into_owned() } else { tr_with("Not built yet · {}", &tr(&item.detail)) };
-                text_elided(painter, rect.left() + 120.0, rect.top() + 29.0, &detail, theme::font(10.0), theme::text_faint(), rect.width() - 124.0);
+                let text_width = rect.width() - 124.0 - 84.0;
+                text_elided(&painter, rect.left() + 4.0, rect.top() + 12.0, &item.keys, egui::FontId::monospace(12.0), keys, 110.0);
+                text_elided(&painter, rect.left() + 120.0, rect.top() + 12.0, &tr(&item.name), theme::font(12.0), name, text_width);
+                let detail = if waiting {
+                    tr("Press the new keys · Esc cancels · Delete clears the key").into_owned()
+                } else if !item.available {
+                    tr_with("Not built yet · {}", &tr(&item.detail))
+                } else if item.custom {
+                    tr_with("Custom · {}", &tr(&item.detail))
+                } else {
+                    tr(&item.detail).into_owned()
+                };
+                let colour = if waiting { theme::ACCENT_TEXT } else { theme::text_faint() };
+                text_elided(&painter, rect.left() + 120.0, rect.top() + 29.0, &detail, theme::font(10.0), colour, text_width);
+                let change = Rect::from_min_size(pos2(rect.right() - 80.0, rect.top() + 9.0), vec2(64.0, 26.0));
+                let button = Action::new(en("Change"))
+                    .hint(tr_with("Change the keys for {}", &tr(&item.name)))
+                    .quiet()
+                    .active(waiting)
+                    .show_at(ui, &self.icons, change);
+                if button.clicked() {
+                    crate::native_ui::shortcut_editor::start_change(&self.ui, &item.id);
+                }
             }
         });
     }

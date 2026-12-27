@@ -107,6 +107,21 @@ impl Studio {
     /// One key press; returns whether Studio used it.
     pub(super) fn key_pressed(&self, key: Key, modifiers: Modifiers, typing: bool) -> bool {
         let primary = modifiers.command || modifiers.ctrl;
+        // Change in the Keyboard Shortcuts panel takes the next key (#642).
+        if !self.ui.get_shortcut_capture().is_empty() {
+            let name = if key == Key::Escape {
+                ident("Escape").to_owned()
+            } else {
+                key_name(key)
+            };
+            return crate::native_ui::shortcut_editor::capture(
+                &self.ui,
+                &name,
+                primary,
+                modifiers.shift,
+                modifiers.alt,
+            );
+        }
         if !typing
             && !primary
             && let Some(used) = self.pen_key(key)
