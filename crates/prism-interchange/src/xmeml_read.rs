@@ -343,6 +343,11 @@ pub fn read_xmeml(text: &str) -> Result<(Timeline, Report), InterchangeError> {
     let timeline = Timeline {
         name: sequence.text_of("name").unwrap_or("Sequence").to_owned(),
         frame_rate: rate,
+        drop_frame: sequence
+            .child("timecode")
+            .and_then(|timecode| timecode.text_of("displayformat"))
+            .is_some_and(|format| format.trim().eq_ignore_ascii_case("DF"))
+            && prism_timeline::Timecode::allows_drop_frame(rate),
         canvas,
         markers,
         tracks,

@@ -7,7 +7,8 @@
 //! its cut, so a dissolve that starts before Prism's cut moves the cut
 //! there; the incoming clip shows its media from that earlier point.
 //! Speed and frame holds are `M2` lines and sequence markers `* LOC:`
-//! comments.
+//! comments. A drop-frame sequence is written `FCM: DROP FRAME` with
+//! drop-frame timecode (`HH:MM:SS;FF`) throughout.
 
 use crate::model::{Clip, Item, Marker, Timeline, Track};
 use crate::{InterchangeError, Report};
@@ -47,7 +48,7 @@ pub fn write_edl(timeline: &Timeline) -> Result<(String, Report), InterchangeErr
         "audio tracks were",
         "left out: export the sound separately",
     );
-    let clock = Clock::new(timeline.frame_rate)?;
+    let clock = Clock::new(timeline.frame_rate, timeline.drop_frame)?;
     let mut writer = Writer {
         clock,
         text: String::new(),
@@ -56,7 +57,13 @@ pub fn write_edl(timeline: &Timeline) -> Result<(String, Report), InterchangeErr
         clip_markers: 0,
     };
     let _ = writeln!(writer.text, "TITLE: {}", title(&timeline.name));
-    writer.text.push_str("FCM: NON-DROP FRAME\n\n");
+    writer
+        .text
+        .push_str(if writer.clock.timecode.is_drop_frame() {
+            "FCM: DROP FRAME\n\n"
+        } else {
+            "FCM: NON-DROP FRAME\n\n"
+        });
     let markers = match track {
         Some(track) => writer.track(track, &timeline.markers)?,
         None => timeline.markers.len(),
@@ -96,19 +103,15 @@ fn title(name: &str) -> String {
 /// Whole frames and timecode at the sequence's rate.
 struct Clock {
     rate: RationalTime,
-    /// Frames per timecode second: 30 for 29.97.
-    base: i64,
+    /// How frames are numbered.
+    timecode: prism_timeline::Timecode,
 }
 
 impl Clock {
-    fn new(rate: RationalTime) -> Result<Self, InterchangeError> {
-        let base = rate
-            .value()
-            .checked_add(i64::from(rate.timescale()) - 1)
-            .map(|value| value / i64::from(rate.timescale()))
-            .filter(|base| *base > 0)
+    fn new(rate: RationalTime, drop_frame: bool) -> Result<Self, InterchangeError> {
+        let timecode = prism_timeline::Timecode::new(rate, drop_frame)
             .ok_or_else(|| InterchangeError::Time("the frame rate".to_owned()))?;
-        Ok(Self { rate, base })
+        Ok(Self { rate, timecode })
     }
 
     /// `time` in whole frames, rounded to the nearest, and whether it
@@ -125,14 +128,7 @@ impl Clock {
     }
 
     fn timecode(&self, frames: i64) -> String {
-        let frames = frames.max(0);
-        let (seconds, frame) = (frames / self.base, frames % self.base);
-        format!(
-            "{:02}:{:02}:{:02}:{frame:02}",
-            seconds / 3600,
-            seconds / 60 % 60,
-            seconds % 60
-        )
+        self.timecode.format(frames.max(0))
     }
 }
 

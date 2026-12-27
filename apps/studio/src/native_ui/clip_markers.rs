@@ -120,7 +120,7 @@ fn source_media(ui: &PrismStudio, project: &Project) -> Option<MediaAssetId> {
 /// sequence, in timeline order.
 pub(super) fn clip_marker_items(
     project: &Project,
-    frame_rate: RationalTime,
+    timecode: prism_timeline::Timecode,
     duration: RationalTime,
 ) -> Vec<ClipMarkerItem> {
     occurrences(project)
@@ -130,7 +130,7 @@ pub(super) fn clip_marker_items(
             duration: super::preview::timing_text(project.marker_duration(id)),
             label: label.into(),
             color: marker_rgb(project.marker_color(id)),
-            timecode: super::display_timecode_at_rate(at, frame_rate).into(),
+            timecode: super::display_timecode_in(at, timecode).into(),
             #[allow(clippy::cast_possible_truncation)]
             ratio: if duration.is_positive() {
                 (at.as_seconds_f64() / duration.as_seconds_f64()) as f32

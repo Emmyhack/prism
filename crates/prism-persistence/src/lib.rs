@@ -29,6 +29,7 @@ mod caption_styles;
 mod caption_tracks;
 mod captions;
 mod clip_pitch;
+mod drop_frame;
 mod effect_keyframes;
 mod effects;
 mod frame_sampling;
@@ -58,7 +59,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 65;
+const STORAGE_SCHEMA_VERSION: u32 = 66;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -189,6 +190,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let marker_colors = marker_colors::read_marker_colors(connection)?;
     let luts = effects::read_luts(connection)?;
     let audio_plugins = audio_plugins::read(connection)?;
+    let drop_frame_sequences = drop_frame::read(connection)?;
     let clip_audio_effects = audio_effects::read(connection)?;
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_frame_sampling = frame_sampling::read(connection)?;
@@ -208,6 +210,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         sequences,
         sequence_frame_rates,
         sequence_canvases,
+        drop_frame_sequences,
         clip_keyframes,
         clip_links,
         audio,
@@ -317,6 +320,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM clip_blend_mode;
          DELETE FROM clip_audio_effect;
          DELETE FROM track_audio_effect;
+         DELETE FROM sequence_drop_frame;
          DELETE FROM audio_plugin_param;
          DELETE FROM audio_plugin;
          DELETE FROM clip_effect_keyframe;
@@ -444,6 +448,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     effect_keyframes::write(transaction, project)?;
     audio_effects::write(transaction, project)?;
     audio_plugins::write(transaction, project)?;
+    drop_frame::write(transaction, project)?;
     blend_modes::write(transaction, project)?;
     frame_sampling::write(transaction, project)?;
     clip_pitch::write(transaction, project)?;

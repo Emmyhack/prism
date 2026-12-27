@@ -91,6 +91,11 @@ strips types; they must use erasable TypeScript syntax and `.ts` import paths.
 `setSequenceFrameRate` sets a sequence's exact frames per second (positive, at
 most 1000) from scripts.
 
+`setSequenceTimecode` sets whether a sequence counts in drop-frame timecode
+(`{sequenceId, dropFrame}`); only 29.97 and 59.94 fps sequences can. Snapshot
+sequences give `dropFrame: true` when they do (`docs/QUESTIONS.md`,
+"Drop-frame timecode").
+
 A recipe's answer may carry one `export` or an `exports` list (at most eight),
 run in order after its transaction; every preset is validated before the
 transaction applies. The SDK `emit` helpers write the list form. Each export is

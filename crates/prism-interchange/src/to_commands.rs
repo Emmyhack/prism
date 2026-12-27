@@ -50,6 +50,11 @@ pub fn import_commands(
                 sequence_id,
                 frame_rate: timeline.frame_rate,
             },
+            Command::SetSequenceTimecode {
+                sequence_id,
+                drop_frame: timeline.drop_frame
+                    && prism_timeline::Timecode::allows_drop_frame(timeline.frame_rate),
+            },
         ],
         last: Vec::new(),
         media: BTreeMap::new(),

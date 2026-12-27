@@ -221,6 +221,7 @@ pub fn read_otio(text: &str) -> Result<(Timeline, Report), InterchangeError> {
                 .unwrap_or("Imported timeline")
                 .to_owned(),
             frame_rate,
+            drop_frame: false,
             canvas: canvas(&document),
             markers,
             tracks,

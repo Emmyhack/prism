@@ -10,6 +10,8 @@ pub struct Timeline {
     pub name: String,
     /// Frames per second.
     pub frame_rate: RationalTime,
+    /// Whether its timecode is drop-frame (29.97 and 59.94 fps only).
+    pub drop_frame: bool,
     /// The picture's width and height, when the file gives them.
     pub canvas: Option<(u32, u32)>,
     /// Sequence markers, at sequence times.

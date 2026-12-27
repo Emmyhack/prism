@@ -227,6 +227,7 @@ pub struct Project {
     pub sequences: BTreeMap<SequenceId, Sequence>,
     sequence_frame_rates: BTreeMap<SequenceId, RationalTime>,
     sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
+    drop_frame_sequences: BTreeSet<SequenceId>,
     clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     clip_links: BTreeMap<LinkId, ClipLink>,
     audio: ProjectAudio,
@@ -270,6 +271,7 @@ impl Project {
             sequences: BTreeMap::new(),
             sequence_frame_rates: BTreeMap::new(),
             sequence_canvases: BTreeMap::new(),
+            drop_frame_sequences: BTreeSet::new(),
             clip_keyframes: BTreeMap::new(),
             clip_links: BTreeMap::new(),
             audio: ProjectAudio::default(),
@@ -323,6 +325,7 @@ impl Project {
             sequences: state.sequences,
             sequence_frame_rates: state.sequence_frame_rates,
             sequence_canvases: state.sequence_canvases,
+            drop_frame_sequences: state.drop_frame_sequences,
             clip_keyframes: state.clip_keyframes,
             clip_links: state.clip_links,
             audio: state.audio,
@@ -526,6 +529,50 @@ impl Project {
         Ok(())
     }
 
+    /// Whether a sequence is set to show drop-frame timecode. It shows it
+    /// only at a rate that has one; see [`Self::sequence_timecode`].
+    #[must_use]
+    pub fn sequence_drop_frame(&self, sequence_id: SequenceId) -> bool {
+        self.drop_frame_sequences.contains(&sequence_id)
+    }
+
+    /// Sets whether an existing sequence shows drop-frame timecode
+    /// (`docs/QUESTIONS.md`, "Drop-frame timecode"). Projects saved before
+    /// the setting show non-drop-frame.
+    ///
+    /// # Errors
+    /// Returns a validation error when the sequence is missing.
+    pub fn set_sequence_drop_frame(
+        &mut self,
+        sequence_id: SequenceId,
+        drop_frame: bool,
+    ) -> Result<(), ProjectValidationError> {
+        if !self.sequences.contains_key(&sequence_id) {
+            return Err(ProjectValidationError::SequenceSettingOrphan);
+        }
+        if drop_frame {
+            self.drop_frame_sequences.insert(sequence_id);
+        } else {
+            self.drop_frame_sequences.remove(&sequence_id);
+        }
+        Ok(())
+    }
+
+    /// How a sequence numbers its frames: its rate, drop-frame when it is
+    /// set so and the rate has one.
+    #[must_use]
+    pub fn sequence_timecode(&self, sequence_id: SequenceId) -> Option<prism_timeline::Timecode> {
+        prism_timeline::Timecode::new(
+            self.sequence_frame_rate(sequence_id)?,
+            self.sequence_drop_frame(sequence_id),
+        )
+    }
+
+    /// Sequences set to show drop-frame timecode.
+    pub fn drop_frame_sequences(&self) -> impl Iterator<Item = SequenceId> + '_ {
+        self.drop_frame_sequences.iter().copied()
+    }
+
     /// Iterates explicitly stored sequence frame-rate settings.
     pub fn sequence_frame_rates(&self) -> impl Iterator<Item = (SequenceId, RationalTime)> + '_ {
         self.sequence_frame_rates
@@ -564,6 +611,13 @@ impl Project {
             if !frame_rate.is_positive() || *frame_rate > RationalTime::from_integer(1_000) {
                 return Err(ProjectValidationError::InvalidSequenceFrameRate.into());
             }
+        }
+        if self
+            .drop_frame_sequences
+            .iter()
+            .any(|sequence_id| !self.sequences.contains_key(sequence_id))
+        {
+            return Err(ProjectValidationError::SequenceSettingOrphan.into());
         }
         for (sequence_id, canvas) in &self.sequence_canvases {
             if !self.sequences.contains_key(sequence_id) {
@@ -898,6 +952,8 @@ pub struct RestoredProject {
     pub sequence_frame_rates: BTreeMap<SequenceId, RationalTime>,
     /// Output-pixel canvas settings keyed by sequence.
     pub sequence_canvases: BTreeMap<SequenceId, SequenceCanvas>,
+    /// Sequences set to show drop-frame timecode.
+    pub drop_frame_sequences: BTreeSet<SequenceId>,
     /// Ordered scalar keyframes keyed by their owning clip.
     pub clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     /// Persisted linked-clip groups keyed by identifier.

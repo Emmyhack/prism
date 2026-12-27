@@ -1855,6 +1855,12 @@
     "Draw the selected clips' stretch of the sequence once so it plays back smoothly": "Calculer une fois la portion de séquence des clips sélectionnés pour une lecture fluide",
     "Select the clips to render first": "Sélectionnez d’abord les clips à rendre",
     "Nothing to render between those points": "Rien à rendre entre ces points",
-    "Could not remove the rendered frames: {}": "Impossible de supprimer les images rendues : {}"
+    "Could not remove the rendered frames: {}": "Impossible de supprimer les images rendues : {}",
+    "Drop-Frame Timecode": "Timecode drop-frame",
+    "Count 29.97 and 59.94 fps sequences in drop-frame timecode (HH:MM:SS;FF)": "Compter les séquences à 29,97 et 59,94 i/s en timecode drop-frame (HH:MM:SS;FF)",
+    "Drop-frame timecode needs a 29.97 or 59.94 fps sequence": "Le timecode drop-frame exige une séquence à 29,97 ou 59,94 i/s",
+    "Timecode is now drop-frame (HH:MM:SS;FF)": "Le timecode est désormais drop-frame (HH:MM:SS;FF)",
+    "Timecode is now non-drop-frame (HH:MM:SS:FF)": "Le timecode est désormais non drop-frame (HH:MM:SS:FF)",
+    "Change timecode": "Modifier le timecode"
   }
 }

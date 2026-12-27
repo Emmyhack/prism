@@ -19,7 +19,8 @@ export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | CreateMulticamSourceOperation | RemoveMulticamSourceOperation | SetMulticamSoundOperation | SetClipAngleOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipFrameSamplingOperation | SetClipMaintainPitchOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
   | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | SetAudioPluginOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
-  | SetSequenceFrameRateOperation;
+  | SetSequenceFrameRateOperation
+  | SetSequenceTimecodeOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
 export interface DeleteMarkerOperation { readonly type: "deleteMarker"; readonly sequenceId: string; readonly markerId: string; }
 /** A marker on source media at a source time; it shows on every clip using that footage. */
@@ -652,6 +653,11 @@ export function setClipFades(sequenceId: string, trackId: string, clipId: string
 }
 export function setMasterGain(sequenceId: string, gain: number): SetMasterGainOperation {
   return { type: "setMasterGain", sequenceId, gain: audioGain(gain) };
+}
+/** Drop-frame (HH:MM:SS;FF) or non-drop-frame timecode for a 29.97 or 59.94 fps sequence. */
+export interface SetSequenceTimecodeOperation { readonly type: "setSequenceTimecode"; readonly sequenceId: string; readonly dropFrame: boolean; }
+export function setSequenceTimecode(sequenceId: string, dropFrame: boolean): SetSequenceTimecodeOperation {
+  return { type: "setSequenceTimecode", sequenceId, dropFrame };
 }
 export interface SetSequenceFrameRateOperation { readonly type: "setSequenceFrameRate"; readonly sequenceId: string; readonly frameRate: RationalTime; }
 export function setSequenceFrameRate(sequenceId: string, frameRate: RationalTime): SetSequenceFrameRateOperation {

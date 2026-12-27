@@ -40,6 +40,7 @@ pub(crate) fn timebase(rate: RationalTime) -> (i64, bool, RationalTime) {
 #[must_use]
 pub fn write_xmeml(timeline: &Timeline) -> (String, Report) {
     let (base, ntsc, rate) = timebase(timeline.frame_rate);
+    let drop_frame = timeline.drop_frame && rate == timeline.frame_rate;
     let mut writer = Writer::new(
         rate,
         format!(
@@ -77,10 +78,16 @@ pub fn write_xmeml(timeline: &Timeline) -> (String, Report) {
     );
     let _ = writeln!(
         text,
-        "  <sequence id=\"sequence-1\">\n    <name>{}</name>\n    <duration>{duration}</duration>\n    {}\n    <timecode>\n      {}\n      <string>00:00:00:00</string>\n      <frame>0</frame>\n      <displayformat>NDF</displayformat>\n    </timecode>\n    <media>\n      <video>",
+        "  <sequence id=\"sequence-1\">\n    <name>{}</name>\n    <duration>{duration}</duration>\n    {}\n    <timecode>\n      {}\n      <string>{}</string>\n      <frame>0</frame>\n      <displayformat>{}</displayformat>\n    </timecode>\n    <media>\n      <video>",
         escape(timeline.name.as_str()),
         writer.rate_xml,
-        writer.rate_xml
+        writer.rate_xml,
+        if drop_frame {
+            "00:00:00;00"
+        } else {
+            "00:00:00:00"
+        },
+        if drop_frame { "DF" } else { "NDF" }
     );
     if let Some((width, height)) = timeline.canvas {
         let _ = writeln!(

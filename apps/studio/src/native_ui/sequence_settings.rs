@@ -1,4 +1,5 @@
-//! Sequence › Frame Size: the sequence canvas every export preset must match.
+//! Sequence › Frame Size: the sequence canvas every export preset must match;
+//! Sequence › Drop-Frame Timecode: how 29.97 and 59.94 sequences count frames.
 
 use super::{NativeExportRuntime, PrismStudio};
 use crate::native_ui::active_sequence::ActiveSequence as _;
@@ -54,4 +55,47 @@ impl NativeExportRuntime {
         );
         Ok(())
     }
+
+    /// Switches the open sequence between drop-frame and non-drop-frame
+    /// timecode. Only 29.97 and 59.94 fps sequences have a drop-frame count.
+    pub(super) fn toggle_drop_frame(&self, ui: &PrismStudio) -> Result<(), String> {
+        let (sequence_id, drop_frame) = {
+            let project = self.project.borrow();
+            let project = project
+                .as_ref()
+                .ok_or_else(|| "Import media or open a project first".to_owned())?;
+            let sequence_id = project
+                .active_sequence_key()
+                .copied()
+                .ok_or_else(|| "Open a sequence first".to_owned())?;
+            let allowed = project
+                .sequence_frame_rate(sequence_id)
+                .is_some_and(prism_timeline::Timecode::allows_drop_frame);
+            if !allowed {
+                return Err("Drop-frame timecode needs a 29.97 or 59.94 fps sequence".to_owned());
+            }
+            (sequence_id, !project.sequence_drop_frame(sequence_id))
+        };
+        self.commit(
+            ui,
+            Command::SetSequenceTimecode {
+                sequence_id,
+                drop_frame,
+            },
+            "Change timecode",
+        )?;
+        ui.set_feedback(
+            if drop_frame {
+                "Timecode is now drop-frame (HH:MM:SS;FF)"
+            } else {
+                "Timecode is now non-drop-frame (HH:MM:SS:FF)"
+            }
+            .into(),
+        );
+        Ok(())
+    }
 }
+
+#[cfg(test)]
+#[path = "sequence_settings_tests.rs"]
+mod tests;

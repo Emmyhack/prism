@@ -68,6 +68,9 @@ pub fn timeline_from_project(
         Timeline {
             name: sequence.name.clone(),
             frame_rate,
+            drop_frame: project
+                .sequence_timecode(sequence_id)
+                .is_some_and(|timecode| timecode.is_drop_frame()),
             canvas: project
                 .sequence_canvas(sequence_id)
                 .map(|canvas| (canvas.width, canvas.height)),

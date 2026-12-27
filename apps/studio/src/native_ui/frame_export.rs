@@ -12,7 +12,8 @@ impl NativeExportRuntime {
         let name = format!(
             "{} {}.png",
             ui.get_sequence_name(),
-            self.display_timecode(self.playhead.get()).replace(':', "-")
+            self.display_timecode(self.playhead.get())
+                .replace([':', ';'], "-")
         );
         let Some(path) = rfd::FileDialog::new()
             .set_title("Export Frame")

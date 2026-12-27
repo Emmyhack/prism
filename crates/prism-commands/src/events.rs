@@ -84,6 +84,13 @@ pub enum Event {
         /// Removed title.
         id: TitleId,
     },
+    /// A sequence's timecode numbering changed.
+    SequenceTimecodeChanged {
+        /// Updated sequence.
+        sequence_id: SequenceId,
+        /// Whether it shows drop-frame timecode.
+        drop_frame: bool,
+    },
     /// A sequence frame-rate setting changed.
     SequenceFrameRateChanged {
         /// Updated sequence.

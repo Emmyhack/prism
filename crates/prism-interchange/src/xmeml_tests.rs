@@ -45,6 +45,7 @@ fn sample() -> Timeline {
     Timeline {
         name: "Edit & cut".to_owned(),
         frame_rate: at(25, 1),
+        drop_frame: false,
         canvas: Some((3840, 2160)),
         markers: vec![marker("Act two", frames(100))],
         tracks: vec![
@@ -125,6 +126,13 @@ fn ntsc_rates_and_held_frames_come_back() -> Result<(), InterchangeError> {
     let (read, report) = read_xmeml(&text)?;
     assert!(report.is_empty(), "{:?}", report.lines());
     assert_eq!(read, timeline);
+    assert!(text.contains("<displayformat>NDF</displayformat>"));
+    // Drop-frame is written and read back.
+    timeline.drop_frame = true;
+    let (text, _) = write_xmeml(&timeline);
+    assert!(text.contains("<string>00:00:00;00</string>"));
+    assert!(text.contains("<displayformat>DF</displayformat>"));
+    assert_eq!(read_xmeml(&text)?.0, timeline);
     Ok(())
 }
 

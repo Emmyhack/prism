@@ -2,7 +2,7 @@
 //! the rows the timeline's caption lanes draw, and SRT import and export. Each edit is
 //! one undoable step.
 
-use super::{CaptionItem, NativeExportRuntime, PrismStudio, display_timecode_at_rate};
+use super::{CaptionItem, NativeExportRuntime, PrismStudio, display_timecode_in};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{CaptionCommand, Command};
 use prism_core::{CaptionId, SequenceId};
@@ -29,10 +29,10 @@ const NEW_CAPTION: RationalTime = RationalTime::from_integer(2);
 pub(super) fn caption_items(
     project: &Project,
     sequence_id: SequenceId,
-    frame_rate: RationalTime,
+    timecode: prism_timeline::Timecode,
     duration: RationalTime,
 ) -> Vec<CaptionItem> {
-    caption_rows(project.captions(sequence_id), frame_rate, duration)
+    caption_rows(project.captions(sequence_id), timecode, duration)
 }
 
 /// The tracks other than the active one that have captions, as the
@@ -40,7 +40,7 @@ pub(super) fn caption_items(
 pub(super) fn other_caption_lanes(
     project: &Project,
     sequence_id: SequenceId,
-    frame_rate: RationalTime,
+    timecode: prism_timeline::Timecode,
     duration: RationalTime,
 ) -> Vec<(usize, Vec<CaptionItem>)> {
     let tracks = project.caption_tracks(sequence_id);
@@ -49,13 +49,13 @@ pub(super) fn other_caption_lanes(
         .iter()
         .enumerate()
         .filter(|(index, track)| *index != tracks.active && !track.captions.is_empty())
-        .map(|(index, track)| (index, caption_rows(&track.captions, frame_rate, duration)))
+        .map(|(index, track)| (index, caption_rows(&track.captions, timecode, duration)))
         .collect()
 }
 
 fn caption_rows(
     captions: &[Caption],
-    frame_rate: RationalTime,
+    timecode: prism_timeline::Timecode,
     duration: RationalTime,
 ) -> Vec<CaptionItem> {
     let total = duration.as_seconds_f64();
@@ -72,7 +72,7 @@ fn caption_rows(
         .map(|caption| CaptionItem {
             editor_text: caption.text.as_str().into(),
             text: caption.text.replace('\n', " / ").into(),
-            timecode: display_timecode_at_rate(caption.start, frame_rate).into(),
+            timecode: display_timecode_in(caption.start, timecode).into(),
             start: super::timing_text(caption.start),
             duration: super::timing_text(caption.duration),
             ratio: ratio(caption.start),

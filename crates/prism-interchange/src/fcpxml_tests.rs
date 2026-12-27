@@ -43,6 +43,7 @@ fn sample() -> Timeline {
     Timeline {
         name: "Edit & cut".to_owned(),
         frame_rate: at(30_000, 1001),
+        drop_frame: false,
         canvas: Some((3840, 2160)),
         markers: vec![marker("Act two", at(4, 1))],
         tracks: vec![
@@ -85,6 +86,19 @@ fn a_written_timeline_reads_back_the_same() -> Result<(), InterchangeError> {
     let (read, report) = read_fcpxml(&text)?;
     assert!(report.is_empty(), "{:?}", report.lines());
     assert_eq!(read, timeline);
+    Ok(())
+}
+
+#[test]
+fn drop_frame_timecode_reads_back() -> Result<(), InterchangeError> {
+    let mut timeline = sample();
+    timeline.drop_frame = true;
+    let (text, _) = write_fcpxml(&timeline);
+    assert!(text.contains("tcFormat=\"DF\""));
+    assert_eq!(read_fcpxml(&text)?.0, timeline);
+    // Only 29.97 and 59.94 have drop-frame; a DF tag at 25 fps is ignored.
+    let pal = text.replace("frameDuration=\"1001/30000s\"", "frameDuration=\"1/25s\"");
+    assert!(!read_fcpxml(&pal)?.0.drop_frame);
     Ok(())
 }
 

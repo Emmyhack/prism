@@ -77,6 +77,13 @@ pub(super) fn insert_stream_media_into_project(
                     sequence_id,
                     frame_rate,
                 });
+                // NTSC footage gets the broadcast default: drop-frame.
+                if prism_timeline::Timecode::allows_drop_frame(frame_rate) {
+                    commands.push(Command::SetSequenceTimecode {
+                        sequence_id,
+                        drop_frame: true,
+                    });
+                }
             }
             commands.push(Command::CreateTrack {
                 sequence_id,
@@ -340,9 +347,9 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
     );
     super::mixer::apply_mixer(ui, project);
     ui.set_sequence_name(sequence.map_or("Main sequence", |s| s.name.as_str()).into());
-    let frame_rate = sequence
-        .and_then(|sequence| project.sequence_frame_rate(sequence.id))
-        .unwrap_or(RationalTime::from_integer(30));
+    let timecode = sequence
+        .and_then(|sequence| project.sequence_timecode(sequence.id))
+        .unwrap_or_default();
     let duration = sequence
         .and_then(|s| s.duration().ok())
         .unwrap_or(RationalTime::ZERO);
@@ -359,7 +366,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                         duration.as_seconds_f64(),
                     ),
                     color: super::marker_colors_ui::marker_rgb(project.marker_color(marker.id)),
-                    timecode: display_timecode_at_rate(marker.time, frame_rate).into(),
+                    timecode: display_timecode_in(marker.time, timecode).into(),
                     label: marker.label.clone().into(),
                     ratio: if duration.is_positive() {
                         (marker.time.as_seconds_f64() / duration.as_seconds_f64()) as f32
@@ -372,27 +379,27 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         .unwrap_or_default();
     ui.set_timeline_markers(super::toolkit::list(marker_items));
     ui.set_text_items(super::toolkit::list(super::text_panel::text_items(
-        project, frame_rate, duration,
+        project, timecode, duration,
     )));
     ui.set_transcript_words(super::toolkit::list(
         super::transcript_edit::transcript_items(project, duration),
     ));
     ui.set_selected_marker_index(-1);
     ui.set_clip_markers(super::toolkit::list(
-        super::clip_markers::clip_marker_items(project, frame_rate, duration),
+        super::clip_markers::clip_marker_items(project, timecode, duration),
     ));
     ui.set_selected_clip_marker_index(-1);
     ui.set_captions(super::toolkit::list(
         sequence
             .map(|sequence| {
-                super::captions_ui::caption_items(project, sequence.id, frame_rate, duration)
+                super::captions_ui::caption_items(project, sequence.id, timecode, duration)
             })
             .unwrap_or_default(),
     ));
     ui.set_caption_lanes(
         sequence
             .map(|sequence| {
-                super::captions_ui::other_caption_lanes(project, sequence.id, frame_rate, duration)
+                super::captions_ui::other_caption_lanes(project, sequence.id, timecode, duration)
             })
             .unwrap_or_default(),
     );
@@ -408,7 +415,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
         tracks.tracks.get(tracks.active)?.language.clone()
     }));
     ui.set_selected_caption(-1);
-    ui.set_duration_label(display_timecode_at_rate(duration, frame_rate).into());
+    ui.set_duration_label(display_timecode_in(duration, timecode).into());
     update_export_summary(ui, project);
     let labels = (0..6)
         .map(|index| {
@@ -417,7 +424,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .and_then(|t| t.checked_div_i64(5))
                 .map_or_else(
                     |_| "--:--:--:--".to_owned(),
-                    |time| display_timecode_at_rate(time, frame_rate),
+                    |time| display_timecode_in(time, timecode),
                 )
                 .into()
         })

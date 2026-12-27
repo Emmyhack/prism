@@ -95,32 +95,13 @@ pub fn delays_from_in_points(
 /// numbers 0 and 1 (0 to 3 at 59.94) each minute but every tenth.
 #[must_use]
 pub fn timecode_time(timecode: &str, rate: RationalTime) -> Option<RationalTime> {
-    if !rate.is_positive() {
+    let text = timecode.trim();
+    let drop = text.contains(';') || text.contains('.');
+    let numbering = prism_timeline::Timecode::new(rate, drop)?;
+    if drop != numbering.is_drop_frame() || text.split([':', ';', '.']).count() != 4 {
         return None;
     }
-    let drop = timecode.contains(';') || timecode.contains('.');
-    let fields: Vec<i64> = timecode
-        .trim()
-        .split([':', ';', '.'])
-        .map(|field| field.parse().ok().filter(|value| *value >= 0))
-        .collect::<Option<_>>()?;
-    let [hours, minutes, seconds, frames] = fields[..] else {
-        return None;
-    };
-    let base = (rate.value() + i64::from(rate.timescale()) - 1) / i64::from(rate.timescale());
-    if minutes > 59 || seconds > 59 || frames >= base {
-        return None;
-    }
-    let mut count = ((hours * 60 + minutes) * 60 + seconds) * base + frames;
-    if drop {
-        let dropped = match base {
-            30 => 2,
-            60 => 4,
-            _ => return None,
-        };
-        let total_minutes = hours * 60 + minutes;
-        count -= dropped * (total_minutes - total_minutes / 10);
-    }
+    let count = numbering.parse(text).filter(|count| *count >= 0)?;
     // count frames last 1 / rate each.
     RationalTime::new(
         count.checked_mul(i64::from(rate.timescale()))?,

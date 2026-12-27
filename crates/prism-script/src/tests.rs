@@ -212,6 +212,50 @@ fn converts_sequence_frame_rate_operation() -> Result<(), Box<dyn std::error::Er
 }
 
 #[test]
+fn sequence_timecode_operation_and_snapshot() -> Result<(), Box<dyn std::error::Error>> {
+    let sequence_id = prism_core::SequenceId::new();
+    let mut project = prism_project::Project::new("Timecode");
+    prism_commands::CommandEngine::execute_transaction(
+        &mut project,
+        "Setup",
+        vec![
+            Command::CreateSequence {
+                id: sequence_id,
+                name: "Main".to_owned(),
+            },
+            Command::SetSequenceFrameRate {
+                sequence_id,
+                frame_rate: prism_timeline::RationalTime::NTSC_FRAME_RATE,
+            },
+        ],
+    )?;
+    let snapshot = serde_json::to_value(crate::ProjectSnapshotDto::from(&project))?;
+    assert!(
+        snapshot["sequences"][0].get("dropFrame").is_none(),
+        "omitted when off"
+    );
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "tc", "apiVersion": API_VERSION,
+        "operation": {"type": "setSequenceTimecode", "sequenceId": sequence_id.as_uuid(), "dropFrame": true}
+    }))?;
+    let command = request.into_command()?;
+    assert!(matches!(
+        command,
+        Command::SetSequenceTimecode {
+            drop_frame: true,
+            ..
+        }
+    ));
+    prism_commands::CommandEngine::execute(&mut project, command)?;
+    let snapshot = serde_json::to_value(crate::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(
+        snapshot["sequences"][0]["dropFrame"],
+        serde_json::json!(true)
+    );
+    Ok(())
+}
+
+#[test]
 fn converts_audio_control_operations() -> Result<(), Box<dyn std::error::Error>> {
     use prism_commands::AudioCommand;
     let seq = "00000000-0000-0000-0000-000000000001";

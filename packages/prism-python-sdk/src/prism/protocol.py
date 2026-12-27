@@ -2062,3 +2062,18 @@ class SetSequenceFrameRate:
             raise ValueError("frame_rate must be a positive RationalTime")
         return {"type": "setSequenceFrameRate", "sequenceId": self.sequence_id,
                 "frameRate": self.frame_rate.as_dict()}
+
+
+@dataclass(frozen=True)
+class SetSequenceTimecode:
+    """Set whether a 29.97 or 59.94 fps sequence shows drop-frame timecode
+    (HH:MM:SS;FF); Prism refuses drop-frame at other rates."""
+
+    sequence_id: str
+    drop_frame: bool
+
+    def as_dict(self) -> dict[str, Any]:
+        if not isinstance(self.drop_frame, bool):
+            raise ValueError("drop_frame must be a boolean")
+        return {"type": "setSequenceTimecode", "sequenceId": self.sequence_id,
+                "dropFrame": self.drop_frame}
