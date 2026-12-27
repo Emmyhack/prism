@@ -146,7 +146,7 @@ impl Studio {
             for (label, motion, hint) in [
                 (en("Still"), TitleMotion::Still, en("Stays in place")),
                 (
-                    en("Roll"),
+                    en("Roll Up"),
                     TitleMotion::Roll,
                     en("Rolls up from below the frame to above it, as credits do"),
                 ),
