@@ -504,6 +504,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "timeline.expand_tracks",
+            "Expand tracks",
+            "Make every track one step taller; drag a track header's bottom edge for one track",
+            "Shift =",
+            ui.get_has_project(),
+        ),
+        (
+            "timeline.shrink_tracks",
+            "Shrink tracks",
+            "Make every track one step shorter",
+            "Shift -",
+            ui.get_has_project(),
+        ),
+        (
             "sequence.make_subsequence",
             "Make subsequence",
             "A new sequence from the marked range, or the selected clips, with everything in it",
