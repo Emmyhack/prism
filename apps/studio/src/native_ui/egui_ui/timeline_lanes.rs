@@ -757,6 +757,7 @@ impl Studio {
         if response.hovered() && ui.input(|input| input.pointer.primary_pressed()) {
             self.ui
                 .set_extend_selection(modifiers.shift || modifiers.command || modifiers.ctrl);
+            self.ui.set_select_single_clip(modifiers.alt);
             if tool.as_str() == "A" {
                 self.ui.invoke_clip_select_forward(index);
             }

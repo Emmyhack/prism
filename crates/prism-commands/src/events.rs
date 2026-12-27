@@ -427,6 +427,18 @@ pub enum Event {
         /// Dissolved group identifier.
         id: LinkId,
     },
+    /// A clip group was made.
+    ClipsGrouped {
+        /// New group identifier.
+        id: prism_core::GroupId,
+        /// Number of member clips.
+        clip_count: usize,
+    },
+    /// A clip group was dissolved.
+    ClipsUngrouped {
+        /// Dissolved group identifier.
+        id: prism_core::GroupId,
+    },
     /// A multiselection moved, including linked partners.
     ClipsMoved {
         /// Number of clips moved.

@@ -123,6 +123,7 @@ impl Project {
                 }
             }
         }
-        Ok(())
+        // Clip groups sit beside links (`clip_groups.rs`).
+        self.validate_clip_groups()
     }
 }

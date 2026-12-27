@@ -313,6 +313,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_selected_clip_index() >= 0,
         ),
         (
+            "clip.group",
+            "Group selected clips",
+            "Clips on any tracks then select, move and delete together; Alt-click picks one",
+            "Ctrl/⌘ G",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
+            "clip.ungroup",
+            "Ungroup selected clips",
+            "Each clip then selects on its own",
+            "Ctrl/⌘ Shift G",
+            ui.get_selected_clip_index() >= 0,
+        ),
+        (
             "clip.unlink",
             "Unlink selected clips",
             "Each clip then edits on its own; Ctrl/⌘ L toggles",

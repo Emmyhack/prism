@@ -747,6 +747,7 @@ impl NativeExportRuntime {
             "clip.link" => self.set_linked(ui, Some(true)),
             "clip.unlink" => self.set_linked(ui, Some(false)),
             "clip.toggle_link" => self.set_linked(ui, None),
+            "clip.group" | "clip.ungroup" => self.clip_group_command(command, ui),
             "clip.speed_apply" => self.apply_speed_dialog(ui),
             "sequence.frame_landscape"
             | "sequence.frame_4k"

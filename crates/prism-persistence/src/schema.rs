@@ -140,6 +140,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::multicam::TABLES)?;
     connection.execute_batch(super::frame_sampling::TABLE)?;
     connection.execute_batch(super::clip_pitch::TABLE)?;
+    connection.execute_batch(super::clip_groups::TABLE)?;
     add_audio_effect_columns(connection)?;
     connection.execute_batch(super::effect_keyframes::EFFECT_KEYFRAME_TABLE)?;
     connection.execute_batch(super::audio_effects::TABLE)?;
@@ -675,6 +676,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         rebuild_transitions(connection, "clock_wipe", TRANSITION_KINDS)?;
         super::transition_settings::add_colour_column(connection)?;
         connection.execute_batch("PRAGMA user_version = 67;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 67 {
+        // Clip groups (#613): older projects have none.
+        connection.execute_batch(super::clip_groups::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 68;")?;
     }
     Ok(())
 }

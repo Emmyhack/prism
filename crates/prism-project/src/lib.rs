@@ -8,6 +8,7 @@ mod blend_modes;
 mod caption_style;
 mod caption_tracks;
 mod captions;
+mod clip_groups;
 mod clip_pitch;
 mod effect_library;
 mod effects;
@@ -58,6 +59,7 @@ pub use caption_tracks::{
     is_caption_language, language_name,
 };
 pub use captions::{Caption, CaptionWord};
+pub use clip_groups::ClipGroup;
 pub use effects::{
     CURVE_INPUTS, CURVE_NAMES, ColorWheel, GREEN_SCREEN, HUE_RANGES, HueRange, IDENTITY_CURVE,
     MAX_CLIP_EFFECTS, SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect,
@@ -230,6 +232,7 @@ pub struct Project {
     drop_frame_sequences: BTreeSet<SequenceId>,
     clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     clip_links: BTreeMap<LinkId, ClipLink>,
+    clip_groups: BTreeMap<prism_core::GroupId, ClipGroup>,
     audio: ProjectAudio,
     sync_off_tracks: BTreeSet<TrackId>,
     source_markers: BTreeMap<MarkerId, SourceMarker>,
@@ -274,6 +277,7 @@ impl Project {
             drop_frame_sequences: BTreeSet::new(),
             clip_keyframes: BTreeMap::new(),
             clip_links: BTreeMap::new(),
+            clip_groups: BTreeMap::new(),
             audio: ProjectAudio::default(),
             sync_off_tracks: BTreeSet::new(),
             source_markers: BTreeMap::new(),
@@ -328,6 +332,7 @@ impl Project {
             drop_frame_sequences: state.drop_frame_sequences,
             clip_keyframes: state.clip_keyframes,
             clip_links: state.clip_links,
+            clip_groups: state.clip_groups,
             audio: state.audio,
             sync_off_tracks: state.sync_off_tracks,
             source_markers: state.source_markers,
@@ -958,6 +963,8 @@ pub struct RestoredProject {
     pub clip_keyframes: BTreeMap<ClipId, Vec<PropertyKeyframe>>,
     /// Persisted linked-clip groups keyed by identifier.
     pub clip_links: BTreeMap<LinkId, ClipLink>,
+    /// Clip groups keyed by identifier (schema v68).
+    pub clip_groups: BTreeMap<prism_core::GroupId, ClipGroup>,
     /// Non-neutral audio mix controls.
     pub audio: ProjectAudio,
     /// Tracks with sync-lock turned off; every other track is sync-locked.
@@ -1622,6 +1629,12 @@ pub enum ProjectError {
 /// Structured authoritative project invariant failures.
 #[derive(Debug, Error, Eq, PartialEq)]
 pub enum ProjectValidationError {
+    /// A clip group is malformed or names a missing clip.
+    #[error("invalid clip group: {reason}")]
+    InvalidClipGroup {
+        /// Which rule failed.
+        reason: &'static str,
+    },
     /// An audio mix control is orphaned or out of range.
     #[error("invalid audio control: {reason}")]
     InvalidAudio {

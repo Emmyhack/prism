@@ -4304,6 +4304,45 @@ Prism do this?
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
 
+## Clip groups (#613)
+
+**Question.** Premiere's Clip › Group puts clips together so they select,
+move and delete as one, including clips on the same track. Prism's links
+keep one take's picture and sound in sync on different tracks. How should
+grouping work?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Group and Ungroup.** Clip › Group (Ctrl/⌘ G) groups the selected
+  clips, on any tracks including the same one. Clip › Ungroup
+  (Ctrl/⌘ Shift G) dissolves the groups of the selected clips. Both are
+  in the Commands palette too.
+- **Separate from links.** A clip may be in a link and in a group at
+  once, but in at most one group. Grouping clips that are already in
+  groups merges those groups into one, in one undoable step.
+- **Selecting.** Clicking a grouped clip selects the whole group, and
+  Alt-click selects just that clip. Shift/Ctrl/⌘-click and marquee add or
+  remove whole groups. Every edit that works on the selection then acts
+  on the group: move, delete, ripple delete, copy and cut, and Paste and
+  Remove Attributes. Linked partners come along as before.
+- **Clips leaving the timeline** leave their groups, and a group left
+  with one clip dissolves. Undo restores both clips and group. Duplicate
+  Sequence and Make Subsequence copy groups.
+- **Stored** in the project (schema v68, one row per member clip); older
+  projects open with no groups.
+- **Tests.**
+  - Command tests group two clips on one track with a clip on another,
+    and check the refusals (one clip, a clip in two groups, a locked
+    track), pruning on delete and Ungroup.
+  - A persistence test covers the round trip, the copy made by Duplicate
+    Sequence and the migration from v67.
+  - A Studio test checks click, Alt-click and Shift-click selection, a
+    group delete with its linked sound, undo and Ungroup.
+- **Not yet.**
+  - A group badge on timeline clips.
+  - Keeping both halves of a split clip in its group (the right half
+    leaves it).
+  - Group commands in scripts.
+
 ## Camera card ingest (#595)
 
 **Question.** Footage arrives on camera cards whose folders hold more than

@@ -247,6 +247,8 @@ impl Studio {
             ),
             item("Link", clip, C("clip.link")),
             item("Unlink", clip, C("clip.unlink")),
+            keyed("Group", "Ctrl/⌘ G", clip, C("clip.group")),
+            keyed("Ungroup", "Ctrl/⌘ Shift G", clip, C("clip.ungroup")),
             S,
             item("Move Track Up", clip, C("timeline.track_up")),
             item("Move Track Down", clip, C("timeline.track_down")),
