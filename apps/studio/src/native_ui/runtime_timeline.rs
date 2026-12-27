@@ -153,6 +153,7 @@ impl NativeExportRuntime {
         }
         Self::show_clip_fades(ui, project, clip_id);
         ui.set_clip_effects(super::toolkit::list(super::audio_effects_ui::effect_items(
+            project,
             project.clip_audio_effects(clip_id),
         )));
     }
@@ -1013,6 +1014,7 @@ impl NativeExportRuntime {
         self.poll_nest_preview(ui);
         self.poll_stabilise(ui);
         self.poll_scene_cuts(ui);
+        Self::poll_plugins(ui);
         self.poll_transcription(ui);
         self.poll_insights(ui);
         self.poll_loudness(ui);

@@ -1194,6 +1194,7 @@ mod clipboard;
 mod colour_ui;
 mod effect_presets;
 mod effects_ui;
+mod plugins_ui;
 #[cfg(test)]
 pub(crate) use effects_ui::core_labels;
 mod card_ingest;

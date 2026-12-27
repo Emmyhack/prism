@@ -353,7 +353,7 @@ pub(super) fn parse_pan(text: &str) -> Result<f32, String> {
 }
 
 /// Audio tracks of the first sequence with their sequence row.
-fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
+pub(super) fn audio_tracks(project: &Project) -> Vec<(usize, &prism_project::Track)> {
     project
         .active_sequence()
         .map(|sequence| {
@@ -435,6 +435,10 @@ pub(super) fn apply_mixer(ui: &PrismStudio, project: &Project) {
                 loudness: ui.track_loudness(track.id),
                 loudness_source: ui.loudness_source() == Some(track.id),
                 inserts: project.track_audio_effects(track.id).to_vec(),
+                plugin_inserts: super::plugins_ui::plugin_rows(
+                    project,
+                    project.track_audio_effects(track.id),
+                ),
                 stereo_width: controls.stereo_width,
                 invert_polarity: controls.invert_polarity,
                 limiter_db: controls.limiter_db,
@@ -653,6 +657,7 @@ impl NativeExportRuntime {
             (_, "submix-create") => Some(self.create_submix_for_track(ui, row)),
             (_, "loudness-source") => Some(self.choose_loudness_source(ui, row)),
             (_, "loudness-match") => Some(self.match_track_loudness(ui, row, value)),
+            (_, "insert-plugin") => Some(self.add_plugin_insert(ui, row, value)),
             _ => None,
         }
     }

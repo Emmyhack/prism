@@ -6,7 +6,9 @@
 
 use prism_commands::Command;
 use prism_core::{SequenceId, TrackId};
-use prism_project::{AUDIO_EFFECTS, AudioEffect, MAX_TRACK_AUDIO_EFFECTS, Project};
+use prism_project::{
+    AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_TRACK_AUDIO_EFFECTS, Project,
+};
 
 /// Whether `action` is an insert action.
 pub(super) fn is_insert_action(action: &str) -> bool {
@@ -85,6 +87,22 @@ pub(super) fn insert_command(
             let setting = setting
                 .parse::<usize>()
                 .map_err(|_| "Unknown insert setting")?;
+            // A plugin keeps its settings in its entry.
+            if let AudioEffectKind::Plugin { plugin } = effects[slot].kind {
+                let number = number.trim().parse::<f64>().map_err(|_| "Enter a number")?;
+                let entry = project
+                    .audio_plugin(plugin)
+                    .ok_or("That insert's plugin is missing")?;
+                return Ok((
+                    Command::SetAudioPlugin {
+                        id: plugin,
+                        plugin: Some(super::super::plugins_ui::with_param(
+                            entry, setting, number,
+                        )?),
+                    },
+                    "Track Insert Setting",
+                ));
+            }
             let number = number.trim().parse::<f32>().map_err(|_| "Enter a number")?;
             effects[slot].kind =
                 super::super::audio_effects_ui::with_setting(effects[slot].kind, setting, number)?;
@@ -170,6 +188,54 @@ mod tests {
         );
         apply(&mut project, ids, "insert-remove", "0")?;
         assert_eq!(project.track_audio_effects(track_id).len(), 4);
+        Ok(())
+    }
+
+    #[test]
+    fn a_plugin_insert_setting_changes_its_entry() -> Result<(), Box<dyn std::error::Error>> {
+        use prism_core::AudioPluginId;
+        use prism_project::{AudioEffect, AudioPlugin, PluginParam};
+        let mut project = Project::new("Plugin inserts");
+        let (sequence_id, track_id, plugin) =
+            (SequenceId::new(), TrackId::new(), AudioPluginId::new());
+        CommandEngine::execute_transaction(
+            &mut project,
+            "Setup",
+            vec![
+                Command::CreateSequence {
+                    id: sequence_id,
+                    name: "Main".to_owned(),
+                },
+                Command::CreateTrack {
+                    sequence_id,
+                    id: track_id,
+                    kind: TrackKind::Audio,
+                },
+                Command::SetAudioPlugin {
+                    id: plugin,
+                    plugin: Some(AudioPlugin {
+                        path: "/elsewhere/Gain.clap".to_owned(),
+                        plugin_id: "dev.prism.test-gain".to_owned(),
+                        name: "Gain".to_owned(),
+                        params: vec![PluginParam { id: 4, value: 1.0 }],
+                    }),
+                },
+                Command::SetTrackAudioEffects {
+                    sequence_id,
+                    track_id,
+                    effects: vec![AudioEffect::new(AudioEffectKind::Plugin { plugin })],
+                },
+            ],
+        )?;
+        let ids = (sequence_id, track_id);
+        apply(&mut project, ids, "insert-set", "0.0.2.5")?;
+        assert_eq!(
+            project
+                .audio_plugin(plugin)
+                .map(|entry| entry.params.clone()),
+            Some(vec![PluginParam { id: 4, value: 2.5 }])
+        );
+        assert!(apply(&mut project, ids, "insert-set", "0.3.1").is_err());
         Ok(())
     }
 }

@@ -87,6 +87,9 @@ impl NativeExportRuntime {
         *self.project.borrow_mut() = Some(project);
         self.set_project_path(ui, path.to_path_buf());
         self.reset_view(ui);
+        if let Some(project) = self.project.borrow().as_ref() {
+            NativeExportRuntime::report_missing_plugins(ui, project);
+        }
         Ok(())
     }
 }

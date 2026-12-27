@@ -26,7 +26,7 @@ else
     echo "release-check: real-media tests skipped; set PRISM_FFMPEG and PRISM_FFPROBE" >&2
 fi
 
-"$cargo_bin" build --release --locked -p prism-studio -p prism-cli
+"$cargo_bin" build --release --locked -p prism-studio -p prism-cli -p prism-clap
 git diff --check
 git diff --cached --check
 

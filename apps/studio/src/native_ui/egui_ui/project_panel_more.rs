@@ -973,7 +973,21 @@ impl Studio {
                         "Try another word, or clear the search.",
                     );
                 }
+                let mut plugins_heading = false;
                 for item in visible {
+                    let plugin = usize::try_from(item.index).is_ok_and(|index| {
+                        index >= crate::native_ui::plugins_ui::PLUGIN_CATALOG_OFFSET
+                    });
+                    if plugin && !plugins_heading {
+                        plugins_heading = true;
+                        ui.add_space(6.0);
+                        ui.label(
+                            egui::RichText::new(tr("Plugins"))
+                                .font(theme::bold(11.0))
+                                .color(theme::text_dim()),
+                        );
+                        ui.add_space(2.0);
+                    }
                     let (rect, response) =
                         list_row_sensing(ui, 40.0, selected == item.index, Sense::click_and_drag());
                     response.dnd_set_drag_payload(EffectDrag::Effect(item.index));

@@ -9,14 +9,26 @@ use super::{Studio, theme};
 use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::MixerTrackItem;
 use egui::{Rect, Ui};
-use prism_project::{AUDIO_EFFECTS, AudioEffect, MAX_TRACK_AUDIO_EFFECTS};
+use prism_project::{AUDIO_EFFECTS, MAX_TRACK_AUDIO_EFFECTS};
+
+/// An insert's name: its plugin's, or the built-in effect's.
+fn insert_name(track: &MixerTrackItem, slot: usize) -> String {
+    match track.plugin_inserts.get(slot) {
+        Some(Some((name, _))) => name.clone(),
+        _ => track
+            .inserts
+            .get(slot)
+            .map(|insert| tr(insert.kind.name()).into_owned())
+            .unwrap_or_default(),
+    }
+}
 
 /// The slot button's text: the first insert's name, and how many more.
-fn summary(inserts: &[AudioEffect]) -> String {
-    match inserts {
-        [] => en("Inserts").to_owned(),
-        [only] => tr(only.kind.name()).into_owned(),
-        [first, rest @ ..] => format!("{} +{}", tr(first.kind.name()), rest.len()),
+fn summary(track: &MixerTrackItem) -> String {
+    match track.inserts.len() {
+        0 => en("Inserts").to_owned(),
+        1 => insert_name(track, 0),
+        count => format!("{} +{}", insert_name(track, 0), count - 1),
     }
 }
 
@@ -32,7 +44,7 @@ fn setting_text(value: f32, low: f32, high: f32) -> String {
 impl Studio {
     pub(super) fn insert_slots(&self, ui: &mut Ui, slot: Rect, row: i32, track: &MixerTrackItem) {
         let inserts = &track.inserts;
-        let response = Action::new(&summary(inserts))
+        let response = Action::new(&summary(track))
             .hint(
                 "Effects on the whole track, before its fader: the sum of its clips \
                  runs through them in order",
@@ -60,8 +72,8 @@ impl Studio {
                             .color(theme::text_dim()),
                     );
                 }
-                for (slot, insert) in inserts.iter().enumerate() {
-                    self.insert_slot(ui, row, (slot, inserts.len()), insert);
+                for slot in 0..inserts.len() {
+                    self.insert_slot(ui, row, (slot, inserts.len()), track);
                 }
                 if inserts.len() < MAX_TRACK_AUDIO_EFFECTS {
                     ui.separator();
@@ -83,6 +95,26 @@ impl Studio {
                             }
                         }
                     });
+                    let plugins = crate::native_ui::plugins_ui::plugin_names();
+                    if !plugins.is_empty() {
+                        ui.label(
+                            egui::RichText::new(tr("Plugins"))
+                                .font(theme::font(11.0))
+                                .color(theme::text_dim()),
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            ui.set_max_width(220.0);
+                            for (index, name) in plugins.iter().enumerate() {
+                                if ui.button(name).clicked() {
+                                    self.mixer_action_value(
+                                        row,
+                                        "insert-plugin",
+                                        &index.to_string(),
+                                    );
+                                }
+                            }
+                        });
+                    }
                 } else {
                     ui.label(
                         egui::RichText::new(tr_with(
@@ -101,14 +133,17 @@ impl Studio {
         ui: &mut Ui,
         row: i32,
         (slot, count): (usize, usize),
-        insert: &AudioEffect,
+        track: &MixerTrackItem,
     ) {
+        let Some(insert) = track.inserts.get(slot) else {
+            return;
+        };
         ui.separator();
         let value = slot.to_string();
         ui.horizontal(|ui| {
             let mut on = insert.enabled;
             let response = ui
-                .checkbox(&mut on, tr(insert.kind.name()))
+                .checkbox(&mut on, insert_name(track, slot))
                 .on_hover_text(tr("Untick to bypass; its settings are kept"));
             #[cfg(test)]
             if (row, slot) == (0, 0) {
@@ -135,24 +170,28 @@ impl Studio {
                 self.mixer_action_value(row, "insert-remove", &value);
             }
         });
-        for (setting, ((label, low, high), current)) in insert
-            .kind
-            .ranges()
-            .iter()
-            .zip(insert.kind.values())
-            .enumerate()
-        {
+        let rows: Vec<(String, String)> = match track.plugin_inserts.get(slot) {
+            Some(Some((_, params))) => params
+                .iter()
+                .map(|param| (param.label.to_string(), param.value.to_string()))
+                .collect(),
+            _ => insert
+                .kind
+                .ranges()
+                .iter()
+                .zip(insert.kind.values())
+                .map(|((label, low, high), current)| {
+                    (tr(label).into_owned(), setting_text(current, *low, *high))
+                })
+                .collect(),
+        };
+        for (setting, (label, current)) in rows.iter().enumerate() {
             ui.label(
-                egui::RichText::new(tr(label))
+                egui::RichText::new(label)
                     .font(theme::font(11.0))
                     .color(theme::TEXT),
             );
-            let edit = value_field(
-                ui,
-                &format!("insert-{row}-{slot}-{setting}"),
-                &setting_text(current, *low, *high),
-                true,
-            );
+            let edit = value_field(ui, &format!("insert-{row}-{slot}-{setting}"), current, true);
             if edit.accepted {
                 self.mixer_action_value(
                     row,
@@ -172,16 +211,35 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::summary;
+    use crate::native_ui::MixerTrackItem;
     use prism_project::{AudioEffect, AudioEffectKind};
 
     #[test]
     fn the_slot_button_names_the_first_insert() {
         let high_pass = AudioEffect::new(AudioEffectKind::HighPass { cutoff_hz: 80.0 });
-        assert_eq!(summary(&[]), "Inserts");
-        assert_eq!(summary(&[high_pass]), "High-Pass Filter");
+        let track = |inserts: Vec<AudioEffect>, plugin: Option<&str>| MixerTrackItem {
+            plugin_inserts: inserts
+                .iter()
+                .enumerate()
+                .map(|(slot, _)| {
+                    plugin
+                        .filter(|_| slot == 0)
+                        .map(|name| (name.to_owned(), Vec::new()))
+                })
+                .collect(),
+            inserts,
+            ..Default::default()
+        };
+        assert_eq!(summary(&track(Vec::new(), None)), "Inserts");
+        assert_eq!(summary(&track(vec![high_pass], None)), "High-Pass Filter");
         assert_eq!(
-            summary(&[high_pass, high_pass, high_pass]),
+            summary(&track(vec![high_pass; 3], None)),
             "High-Pass Filter +2"
+        );
+        assert_eq!(
+            summary(&track(vec![high_pass; 2], Some("Prism Test Gain"))),
+            "Prism Test Gain +1",
+            "a plugin insert shows its plugin's name"
         );
     }
 }

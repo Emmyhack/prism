@@ -22,7 +22,7 @@ if [ -z "$version" ]; then
     exit 1
 fi
 
-"$cargo_bin" build --release --locked -p prism-studio -p prism-cli
+"$cargo_bin" build --release --locked -p prism-studio -p prism-cli -p prism-clap
 
 rm -rf "$package_root"
 mkdir -p \
@@ -33,6 +33,7 @@ mkdir -p \
     "$package_root/share/licenses/prism-studio"
 cp target/release/prism-studio "$package_root/bin/prism-studio"
 cp target/release/prism-cli "$package_root/bin/prism-cli"
+cp target/release/prism-clap-host "$package_root/bin/prism-clap-host"
 cp packaging/linux/com.prism-editor.studio.desktop \
     "$package_root/share/applications/com.prism-editor.studio.desktop"
 cp packaging/linux/application-x-prism-project.xml \
