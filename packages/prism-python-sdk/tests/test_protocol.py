@@ -639,6 +639,16 @@ class ProtocolTests(unittest.TestCase):
             SetTransitionStyle("s", "x", "dipToBlack").as_dict(),
             {"type": "setTransitionStyle", "sequenceId": "s", "transitionId": "x", "kind": "dipToBlack"},
         )
+        self.assertEqual(
+            SetTransitionStyle("s", "x", "clockWipe", softness=10).as_dict(),
+            {"type": "setTransitionStyle", "sequenceId": "s", "transitionId": "x", "kind": "clockWipe",
+             "softness": 10},
+        )
+        self.assertEqual(
+            SetTransitionStyle("s", "x", "dipToColor", color="#0A80C8").as_dict(),
+            {"type": "setTransitionStyle", "sequenceId": "s", "transitionId": "x", "kind": "dipToColor",
+             "color": "#0a80c8"},
+        )
         for bad in (
             lambda: SetTransitionStyle("s", "x", "iris"),
             lambda: SetTransitionStyle("s", "x", "constantPower"),
@@ -646,6 +656,10 @@ class ProtocolTests(unittest.TestCase):
             lambda: SetTransitionStyle("s", "x", "push", softness=10),
             lambda: SetTransitionStyle("s", "x", "wipe", softness=51),
             lambda: SetTransitionStyle("s", "x", "slide", "sideways"),
+            lambda: SetTransitionStyle("s", "x", "irisBox", "up"),
+            lambda: SetTransitionStyle("s", "x", "dipToBlack", color="#ffffff"),
+            lambda: SetTransitionStyle("s", "x", "dipToColor", color="teal"),
+            lambda: SetTransitionStyle("s", "x", "dipToColor", softness=5),
         ):
             with self.assertRaises(ValueError):
                 bad()

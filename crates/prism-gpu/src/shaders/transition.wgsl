@@ -1,12 +1,12 @@
 // Mixes the incoming picture into the outgoing one as
 // `prism_render::mix_transition` does: a dissolve or dip by 8.8 shares, a
-// wipe by each coordinate's share (truncated), a push or slide by moving
-// whole pixels.
+// wipe by each coordinate's share and an iris or clock wipe by each
+// pixel's (truncated), a push or slide by moving whole pixels.
 
 struct Params {
     width: u32,
     height: u32,
-    // 0: shares, 1: wipe, 2: push, 3: slide.
+    // 0: shares, 1: wipe, 2: push, 3: slide, 4: iris or clock wipe.
     mode: u32,
     horizontal: u32,
     entering_low: u32,
@@ -80,10 +80,13 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 + 128u) >> 8u;
             result = result | (min(mixed, 255u) << (c * 8u));
         }
-    } else if (params.mode == 1u) {
+    } else if (params.mode == 1u || params.mode == 4u) {
         var along = id.y;
         if (params.horizontal == 1u) {
             along = id.x;
+        }
+        if (params.mode == 4u) {
+            along = index;
         }
         let weight = weights[along];
         for (var c = 0u; c < 4u; c = c + 1u) {

@@ -252,13 +252,31 @@ fn dips_follow_the_xfade_curve_and_round_trip_by_name() {
     assert_eq!(TransitionKind::DipToBlack.track_kind(), TrackKind::Video);
     assert_eq!(TransitionKind::DipToWhite.xfade_name(), "fadewhite");
     assert_eq!(TransitionKind::Dissolve.xfade_name(), "fade");
-    assert_eq!(TransitionKind::DipToWhite.dip_colour(), Some([255; 3]));
-    assert_eq!(TransitionKind::Dissolve.dip_colour(), None);
+    let plain = crate::TransitionSettings::default();
+    assert_eq!(TransitionKind::DipToWhite.dip_colour(plain), Some([255; 3]));
+    assert_eq!(TransitionKind::Dissolve.dip_colour(plain), None);
+    let teal = crate::TransitionSettings {
+        colour: [0, 128, 128],
+        ..plain
+    };
+    assert_eq!(
+        TransitionKind::DipToColour.dip_colour(teal),
+        Some([0, 128, 128])
+    );
+    assert_eq!(TransitionKind::DipToBlack.dip_colour(teal), Some([0; 3]));
+    for kind in TransitionKind::VIDEO {
+        assert_eq!(TransitionKind::from_name(kind.name()), Some(kind));
+    }
     let close =
         |left: [f32; 3], right: [f32; 3]| left.iter().zip(right).all(|(a, b)| (a - b).abs() < 1e-4);
     assert!(close(
         TransitionKind::Dissolve.video_weights(0.25),
         [0.75, 0.25, 0.0]
+    ));
+    // Dip to Colour follows the dips' curve.
+    assert!(close(
+        TransitionKind::DipToColour.video_weights(0.5),
+        TransitionKind::DipToBlack.video_weights(0.5)
     ));
     let dip = TransitionKind::DipToBlack;
     assert!(close(dip.video_weights(0.0), [1.0, 0.0, 0.0]));

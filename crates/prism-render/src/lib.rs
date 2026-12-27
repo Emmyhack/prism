@@ -31,7 +31,7 @@ mod title_shapes;
 mod video_transitions;
 pub use video_transitions::{
     apply_video_transition, ffmpeg_xfade_transition, mix_shares, mix_transition, moved_by,
-    moves_horizontally, wipe_weights,
+    moves_horizontally, shape_weights, wipe_weights,
 };
 
 pub use clip_transform::{

@@ -1144,7 +1144,8 @@ pub struct Marker {
 }
 
 /// Supported timeline transition type (`docs/QUESTIONS.md`, "Audio
-/// crossfades", "Dip transitions" and "Wipe, push and slide transitions").
+/// crossfades", "Dip transitions", "Wipe, push and slide transitions" and
+/// "Iris and clock wipes").
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransitionKind {
     /// Linear cross-dissolve between video clips.
@@ -1160,6 +1161,17 @@ pub enum TransitionKind {
     /// The incoming clip slides in over the outgoing clip, which holds
     /// still.
     Slide,
+    /// The outgoing clip fades to a chosen colour, then the incoming clip
+    /// fades up.
+    DipToColour,
+    /// A circle grows from the centre, revealing the incoming clip.
+    IrisRound,
+    /// A rectangle the frame's shape grows from the centre, revealing the
+    /// incoming clip.
+    IrisBox,
+    /// A hand sweeps clockwise from 12 o'clock, revealing the incoming
+    /// clip.
+    ClockWipe,
     /// Audio crossfade whose two gains keep constant power (sine/cosine).
     ConstantPower,
     /// Audio crossfade whose two gains change linearly.
@@ -1177,13 +1189,17 @@ impl TransitionKind {
     ];
 
     /// The video transitions, in menu order.
-    pub const VIDEO: [Self; 6] = [
+    pub const VIDEO: [Self; 10] = [
         Self::Dissolve,
         Self::DipToBlack,
         Self::DipToWhite,
+        Self::DipToColour,
         Self::Wipe,
         Self::Push,
         Self::Slide,
+        Self::IrisRound,
+        Self::IrisBox,
+        Self::ClockWipe,
     ];
 
     /// The stored and inspected name.
@@ -1196,6 +1212,10 @@ impl TransitionKind {
             Self::Wipe => "wipe",
             Self::Push => "push",
             Self::Slide => "slide",
+            Self::DipToColour => "dip_to_color",
+            Self::IrisRound => "iris_round",
+            Self::IrisBox => "iris_box",
+            Self::ClockWipe => "clock_wipe",
             Self::ConstantPower => "constant_power",
             Self::ConstantGain => "constant_gain",
             Self::ExponentialFade => "exponential_fade",
@@ -1218,12 +1238,51 @@ impl TransitionKind {
         matches!(self, Self::Wipe | Self::Push | Self::Slide)
     }
 
-    /// The colour a dip passes through, as 8-bit RGB; None for the others.
+    /// Whether the transition reveals the incoming clip by a shape (Iris
+    /// Round, Iris Box or Clock Wipe), drawn from the centre.
     #[must_use]
-    pub const fn dip_colour(self) -> Option<[u8; 3]> {
+    pub const fn shaped(self) -> bool {
+        matches!(self, Self::IrisRound | Self::IrisBox | Self::ClockWipe)
+    }
+
+    /// Whether the transition is drawn by position rather than by mixing
+    /// whole frames: the moving and shaped kinds.
+    #[must_use]
+    pub const fn drawn_by_position(self) -> bool {
+        self.moves() || self.shaped()
+    }
+
+    /// Whether the transition's edge may be soft: Wipe and the shaped
+    /// kinds.
+    #[must_use]
+    pub const fn soft_edged(self) -> bool {
+        matches!(self, Self::Wipe) || self.shaped()
+    }
+
+    /// Whether the transition passes through a colour: the dips.
+    #[must_use]
+    pub const fn dips(self) -> bool {
+        matches!(
+            self,
+            Self::DipToBlack | Self::DipToWhite | Self::DipToColour
+        )
+    }
+
+    /// Whether [`TransitionSettings`] can hold anything but the defaults
+    /// for this kind.
+    #[must_use]
+    pub const fn has_settings(self) -> bool {
+        self.drawn_by_position() || matches!(self, Self::DipToColour)
+    }
+
+    /// The colour a dip passes through, as 8-bit RGB, with `settings`
+    /// giving Dip to Colour's; None for the others.
+    #[must_use]
+    pub const fn dip_colour(self, settings: TransitionSettings) -> Option<[u8; 3]> {
         match self {
             Self::DipToBlack => Some([0, 0, 0]),
             Self::DipToWhite => Some([255, 255, 255]),
+            Self::DipToColour => Some(settings.colour),
             _ => None,
         }
     }
@@ -1245,7 +1304,7 @@ impl TransitionKind {
         } else {
             0.0
         };
-        if self.dip_colour().is_none() {
+        if !self.dips() {
             return [1.0 - progress, progress, 0.0];
         }
         let smoothstep = |edge0: f32, edge1: f32, x: f32| {
@@ -1258,8 +1317,9 @@ impl TransitionKind {
         [outgoing, incoming, (1.0 - outgoing - incoming).max(0.0)]
     }
 
-    /// The `FFmpeg` `xfade` transition export renders a dissolve or dip
-    /// with; the moving kinds use a custom expression
+    /// The `FFmpeg` `xfade` transition export renders a dissolve or a
+    /// black or white dip with; Dip to Colour and the kinds drawn by
+    /// position use a custom expression
     /// (`prism_render::ffmpeg_xfade_transition`).
     #[must_use]
     pub const fn xfade_name(self) -> &'static str {
@@ -1277,9 +1337,13 @@ impl TransitionKind {
             Self::Dissolve
             | Self::DipToBlack
             | Self::DipToWhite
+            | Self::DipToColour
             | Self::Wipe
             | Self::Push
-            | Self::Slide => TrackKind::Video,
+            | Self::Slide
+            | Self::IrisRound
+            | Self::IrisBox
+            | Self::ClockWipe => TrackKind::Video,
             Self::ConstantPower | Self::ConstantGain | Self::ExponentialFade => TrackKind::Audio,
         }
     }

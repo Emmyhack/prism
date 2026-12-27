@@ -65,7 +65,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
              duration_value INTEGER NOT NULL CHECK(duration_value > 0),
              duration_scale INTEGER NOT NULL CHECK(duration_scale > 0),
              alignment TEXT NOT NULL DEFAULT 'centered' CHECK(alignment IN ('start_at_cut', 'centered', 'end_at_cut')),
-             kind TEXT NOT NULL CHECK(kind IN ('dissolve', 'dip_to_black', 'dip_to_white', 'wipe', 'push', 'slide', 'constant_power', 'constant_gain', 'exponential_fade')),
+             kind TEXT NOT NULL CHECK(kind IN ('dissolve', 'dip_to_black', 'dip_to_white', 'dip_to_color', 'wipe', 'push', 'slide', 'iris_round', 'iris_box', 'clock_wipe', 'constant_power', 'constant_gain', 'exponential_fade')),
              UNIQUE(sequence_id, position)
          );
          CREATE TABLE IF NOT EXISTS title (
@@ -668,11 +668,19 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         connection.execute_batch(super::drop_frame::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 66;")?;
     }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 66 {
+        // Iris, clock wipes and Dip to Colour (#614): transitions may take
+        // the new kinds, and settings a colour (black in older projects).
+        rebuild_transitions(connection, "clock_wipe", TRANSITION_KINDS)?;
+        super::transition_settings::add_colour_column(connection)?;
+        connection.execute_batch("PRAGMA user_version = 67;")?;
+    }
     Ok(())
 }
 
 /// The transition kinds the current schema stores.
-const TRANSITION_KINDS: &str = "'dissolve', 'dip_to_black', 'dip_to_white', 'wipe', 'push', 'slide', 'constant_power', 'constant_gain', 'exponential_fade'";
+pub(crate) const TRANSITION_KINDS: &str = "'dissolve', 'dip_to_black', 'dip_to_white', 'dip_to_color', 'wipe', 'push', 'slide', 'iris_round', 'iris_box', 'clock_wipe', 'constant_power', 'constant_gain', 'exponential_fade'";
 
 /// Rebuilds the transition table so its kind may be any of `kinds`, unless
 /// its definition already names `newest`. `SQLite` cannot widen a CHECK in

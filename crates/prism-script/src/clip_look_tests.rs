@@ -307,6 +307,7 @@ fn set_clip_time_remap_runs_through_the_engine_and_shows_in_the_snapshot()
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn set_transition_style_runs_through_the_engine_and_shows_in_the_snapshot()
 -> Result<(), Box<dyn std::error::Error>> {
     let sequence = "00000000-0000-0000-0000-000000000001";
@@ -378,6 +379,56 @@ fn set_transition_style_runs_through_the_engine_and_shows_in_the_snapshot()
     let shown = &snapshot["sequences"][0]["transitions"][0];
     assert_eq!(shown["kind"], "dissolve");
     assert!(shown.get("direction").is_none() && shown.get("softness").is_none());
+
+    // Irises and the clock take a softness; a dip to color a colour.
+    let style = |project: &mut Project,
+                 operation: serde_json::Value|
+     -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "shape", "apiVersion": API_VERSION, "operation": operation
+        }))?;
+        CommandEngine::execute_transaction(project, "Shape", vec![request.into_command()?])?;
+        let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&*project))?;
+        Ok(snapshot["sequences"][0]["transitions"][0].clone())
+    };
+    for kind in ["irisRound", "irisBox", "clockWipe"] {
+        let shown = style(
+            &mut project,
+            serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                               "transitionId": transition, "kind": kind, "softness": 15}),
+        )?;
+        assert_eq!(shown["kind"], kind);
+        assert_eq!(shown["softness"], 15);
+        assert!(shown.get("direction").is_none() && shown.get("color").is_none());
+    }
+    let shown = style(
+        &mut project,
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "dipToColor", "color": "#0A80c8"}),
+    )?;
+    assert_eq!(shown["kind"], "dipToColor");
+    assert_eq!(shown["color"], "#0a80c8");
+    assert!(shown.get("softness").is_none());
+    for operation in [
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "irisBox", "direction": "up"}),
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "dipToBlack", "color": "#ffffff"}),
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "dipToColor", "color": "teal"}),
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "dipToColor", "color": "#12345"}),
+        serde_json::json!({"type": "setTransitionStyle", "sequenceId": sequence,
+                           "transitionId": transition, "kind": "dipToColor", "softness": 5}),
+    ] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId": "bad", "apiVersion": API_VERSION, "operation": operation
+        }))?;
+        assert!(matches!(
+            request.into_command(),
+            Err(super::ProtocolError::InvalidTransitionStyle)
+        ));
+    }
     Ok(())
 }
 

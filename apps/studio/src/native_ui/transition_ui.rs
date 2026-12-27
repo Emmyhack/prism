@@ -1,6 +1,7 @@
 //! Transitions at a cut: the video Cross Dissolve, Dip to Black, Dip to
-//! White, Wipe, Push and Slide, and the audio crossfades (Constant Power,
-//! Constant Gain and Exponential Fade).
+//! White, Dip to Colour, Wipe, Push, Slide, Iris Round, Iris Box and Clock
+//! Wipe, and the audio crossfades (Constant Power, Constant Gain and
+//! Exponential Fade).
 
 use super::*;
 use prism_project::{Clip, TransitionAlignment, TransitionDirection, TransitionSettings};
@@ -14,6 +15,10 @@ pub(super) const fn transition_title(kind: TransitionKind) -> &'static str {
         TransitionKind::Wipe => "Wipe",
         TransitionKind::Push => "Push",
         TransitionKind::Slide => "Slide",
+        TransitionKind::DipToColour => "Dip to Colour",
+        TransitionKind::IrisRound => "Iris Round",
+        TransitionKind::IrisBox => "Iris Box",
+        TransitionKind::ClockWipe => "Clock Wipe",
         TransitionKind::ConstantPower => "Constant Power",
         TransitionKind::ConstantGain => "Constant Gain",
         TransitionKind::ExponentialFade => "Exponential Fade",
@@ -21,10 +26,12 @@ pub(super) const fn transition_title(kind: TransitionKind) -> &'static str {
 }
 
 /// The command that sets the selected cut's video transition to `kind` with
-/// `settings` (`docs/QUESTIONS.md`, "Wipe, push and slide transitions").
+/// `settings` (`docs/QUESTIONS.md`, "Wipe, push and slide transitions" and
+/// "Iris and clock wipes").
 pub(super) fn restyle_command(kind: TransitionKind, settings: TransitionSettings) -> String {
+    let [red, green, blue] = settings.colour;
     format!(
-        "timeline.restyle_transition.{}.{}.{}",
+        "timeline.restyle_transition.{}.{}.{}.{red:02x}{green:02x}{blue:02x}",
         kind.name(),
         settings.direction.name(),
         settings.softness
@@ -39,13 +46,47 @@ pub(super) fn parse_restyle_command(command: &str) -> Option<(TransitionKind, Tr
     let kind = TransitionKind::from_name(parts.next()?)?;
     let direction = TransitionDirection::from_name(parts.next()?)?;
     let softness = parts.next()?.parse().ok()?;
+    let hex = parts.next()?;
+    if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+    let colour = [channel(0)?, channel(2)?, channel(4)?];
     parts.next().is_none().then_some((
         kind,
         TransitionSettings {
             direction,
             softness,
+            colour,
         },
     ))
+}
+
+/// The settings a transition keeps when it becomes `to`: the direction from
+/// one moving kind to another, the softness from one soft-edged kind to
+/// another, and the colour while it stays a Dip to Colour.
+pub(super) fn carried(
+    from: TransitionKind,
+    settings: TransitionSettings,
+    to: TransitionKind,
+) -> TransitionSettings {
+    TransitionSettings {
+        direction: if to.moves() && from.moves() {
+            settings.direction
+        } else {
+            TransitionDirection::default()
+        },
+        softness: if to.soft_edged() && from.soft_edged() {
+            settings.softness
+        } else {
+            0
+        },
+        colour: if to == TransitionKind::DipToColour && from == TransitionKind::DipToColour {
+            settings.colour
+        } else {
+            [0; 3]
+        },
+    }
 }
 
 /// What toggling a cut does.
@@ -166,16 +207,12 @@ impl NativeExportRuntime {
         }) {
             if !audio && kind.is_some_and(|kind| kind != existing.kind) {
                 // Another video kind: changed in place, keeping the
-                // duration, and the direction from one moving kind to the
-                // next.
-                let settings = TransitionSettings {
-                    direction: if chosen.moves() {
-                        project.transition_settings(existing.id).direction
-                    } else {
-                        TransitionDirection::default()
-                    },
-                    softness: 0,
-                };
+                // duration, and what settings the new kind shares.
+                let settings = carried(
+                    existing.kind,
+                    project.transition_settings(existing.id),
+                    chosen,
+                );
                 return Ok(CutEdit {
                     operations: vec![Command::SetTransitionStyle {
                         sequence_id: sequence.id,

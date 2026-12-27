@@ -824,20 +824,23 @@ the same for a whole selection (`clips`, a non-empty list of
 tracks stays in sync. Markers and titles do not move.
 
 Transitions use `addTransition` and `deleteTransition`. `dissolve`,
-`dipToBlack`, `dipToWhite`, `wipe`, `push` and `slide` join adjacent video
-clips (`docs/QUESTIONS.md`, "Dip transitions" and "Wipe, push and slide
-transitions"); `constantPower`, `constantGain` and `exponentialFade`
+`dipToBlack`, `dipToWhite`, `dipToColor`, `wipe`, `push`, `slide`,
+`irisRound`, `irisBox` and `clockWipe` join adjacent video clips
+(`docs/QUESTIONS.md`, "Dip transitions", "Wipe, push and slide transitions"
+and "Iris and clock wipes"); `constantPower`, `constantGain` and `exponentialFade`
 crossfade adjacent audio clips. The command layer requires adjacent clips on
 a track of the matching kind and a positive duration that fits both source
 ranges.
 
 `setTransitionStyle` (`sequenceId`, `transitionId`, `kind`, optional
-`direction` and `softness`) changes a video transition to another video kind
-in one undo step, keeping its duration and alignment. `direction` (`left`,
-`right`, `up` or `down`; default `left`) applies to `wipe`, `push` and
-`slide`, and `softness` (a whole percentage from 0 to 50 of the frame;
-default 0, a hard edge) to `wipe` only; anything else is refused with
-`InvalidTransitionStyle`. The snapshot reports each transition's `kind`,
-and `direction` and `softness` where they apply. The SDKs build it with
+`direction`, `softness` and `color`) changes a video transition to another
+video kind in one undo step, keeping its duration and alignment. `direction`
+(`left`, `right`, `up` or `down`; default `left`) applies to `wipe`, `push`
+and `slide`; `softness` (a whole percentage from 0 to 50; default 0, a hard
+edge) to `wipe`, `irisRound`, `irisBox` and `clockWipe`; and `color`
+(`#rrggbb`; default black) to `dipToColor` only. Anything else is refused
+with `InvalidTransitionStyle`. The snapshot reports each transition's
+`kind`, and `direction`, `softness` and `color` (lower-case `#rrggbb`) where
+they apply. The SDKs build it with
 `SetTransitionStyle` (Python) and `setTransitionStyle` (JavaScript and
 TypeScript).

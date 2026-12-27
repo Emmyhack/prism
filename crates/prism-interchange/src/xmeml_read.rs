@@ -182,7 +182,7 @@ fn rate_of(rate: &Node) -> Result<RationalTime, InterchangeError> {
 }
 
 /// Transition names read, Premiere's and Final Cut Pro 7's.
-const TRANSITIONS: [(&str, TransitionKind); 13] = [
+const TRANSITIONS: [(&str, TransitionKind); 18] = [
     ("Cross Dissolve", TransitionKind::Dissolve),
     ("Additive Dissolve", TransitionKind::Dissolve),
     ("Film Dissolve", TransitionKind::Dissolve),
@@ -191,6 +191,11 @@ const TRANSITIONS: [(&str, TransitionKind); 13] = [
     ("Wipe", TransitionKind::Wipe),
     ("Push", TransitionKind::Push),
     ("Slide", TransitionKind::Slide),
+    ("Dip to Color", TransitionKind::DipToColour),
+    ("Fade to Color", TransitionKind::DipToColour),
+    ("Iris Round", TransitionKind::IrisRound),
+    ("Iris Box", TransitionKind::IrisBox),
+    ("Clock Wipe", TransitionKind::ClockWipe),
     ("Constant Power", TransitionKind::ConstantPower),
     ("Cross Fade (+3dB)", TransitionKind::ConstantPower),
     ("Constant Gain", TransitionKind::ConstantGain),

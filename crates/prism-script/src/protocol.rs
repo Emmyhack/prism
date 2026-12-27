@@ -821,6 +821,14 @@ pub enum TransitionKindDto {
     Push,
     /// The incoming clip slides in over the outgoing clip (video tracks).
     Slide,
+    /// Dip through a chosen colour (video tracks).
+    DipToColor,
+    /// A circle grows from the centre (video tracks).
+    IrisRound,
+    /// A rectangle grows from the centre (video tracks).
+    IrisBox,
+    /// A hand sweeps clockwise from 12 o'clock (video tracks).
+    ClockWipe,
     /// Constant-power audio crossfade.
     ConstantPower,
     /// Linear audio crossfade.
@@ -1567,6 +1575,10 @@ impl From<TransitionKindDto> for prism_project::TransitionKind {
             TransitionKindDto::Wipe => Self::Wipe,
             TransitionKindDto::Push => Self::Push,
             TransitionKindDto::Slide => Self::Slide,
+            TransitionKindDto::DipToColor => Self::DipToColour,
+            TransitionKindDto::IrisRound => Self::IrisRound,
+            TransitionKindDto::IrisBox => Self::IrisBox,
+            TransitionKindDto::ClockWipe => Self::ClockWipe,
             TransitionKindDto::ConstantPower => Self::ConstantPower,
             TransitionKindDto::ConstantGain => Self::ConstantGain,
             TransitionKindDto::ExponentialFade => Self::ExponentialFade,
@@ -1584,6 +1596,10 @@ impl From<prism_project::TransitionKind> for TransitionKindDto {
             TransitionKind::Wipe => Self::Wipe,
             TransitionKind::Push => Self::Push,
             TransitionKind::Slide => Self::Slide,
+            TransitionKind::DipToColour => Self::DipToColor,
+            TransitionKind::IrisRound => Self::IrisRound,
+            TransitionKind::IrisBox => Self::IrisBox,
+            TransitionKind::ClockWipe => Self::ClockWipe,
             TransitionKind::ConstantPower => Self::ConstantPower,
             TransitionKind::ConstantGain => Self::ConstantGain,
             TransitionKind::ExponentialFade => Self::ExponentialFade,

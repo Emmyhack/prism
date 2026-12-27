@@ -181,7 +181,7 @@ fn sequence(media: &Path, (width, height): (u32, u32)) -> TestResult<(Project, S
         transition.id,
         TransitionSettings {
             direction: TransitionDirection::Left,
-            softness: 0,
+            ..TransitionSettings::default()
         },
     );
     let tone = clip(media_id, 0, 0, 30, ClipTransform::default())?;

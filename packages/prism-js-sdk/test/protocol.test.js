@@ -346,6 +346,12 @@ test("emits frame hold and its release", () => {
   assert.throws(() => setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "dipToBlack", direction: "left" }), TypeError);
   assert.throws(() => setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "wipe", softness: 51 }), TypeError);
   assert.throws(() => setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "constantPower" }), TypeError);
+  assert.deepEqual(setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "irisRound", softness: 10 }), { type: "setTransitionStyle", sequenceId: "s", transitionId: "x", kind: "irisRound", softness: 10 });
+  assert.deepEqual(setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "dipToColor", color: "#0A80C8" }), { type: "setTransitionStyle", sequenceId: "s", transitionId: "x", kind: "dipToColor", color: "#0a80c8" });
+  assert.throws(() => setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "clockWipe", direction: "up" }), TypeError);
+  assert.throws(() => setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "dipToBlack", color: "#ffffff" }), TypeError);
+  assert.throws(() => setTransitionStyle({ sequenceId: "s", transitionId: "x", kind: "dipToColor", color: "teal" }), TypeError);
+  assert.equal(addTransition({ sequenceId: "s", id: "t", outgoingClip: "a", incomingClip: "b", duration: new RationalTime(1, 1), kind: "irisBox" }).kind, "irisBox");
   assert.deepEqual(setClipAudioType({ sequenceId: "s", trackId: "t", clipId: "c", audioType: "dialogue" }), { type: "setClipAudioType", sequenceId: "s", trackId: "t", clipId: "c", audioType: "dialogue" });
   assert.deepEqual(setClipAudioType({ sequenceId: "s", trackId: "t", clipId: "c" }), { type: "setClipAudioType", sequenceId: "s", trackId: "t", clipId: "c", audioType: null });
   assert.throws(() => setClipAudioType({ sequenceId: "s", trackId: "t", clipId: "c", audioType: "speech" }), TypeError);

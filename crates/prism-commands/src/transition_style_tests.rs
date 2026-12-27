@@ -107,6 +107,7 @@ fn kind_of(fixture: &Fixture, transition_id: TransitionId) -> Option<TransitionK
 const PLAIN: TransitionSettings = TransitionSettings {
     direction: TransitionDirection::Left,
     softness: 0,
+    colour: [0; 3],
 };
 
 #[test]
@@ -116,6 +117,7 @@ fn a_video_transition_changes_kind_and_settings_with_undo() -> TestResult {
     let soft_up = TransitionSettings {
         direction: TransitionDirection::Up,
         softness: 20,
+        colour: [0; 3],
     };
     let command = set(&fixture, fixture.dissolve, TransitionKind::Wipe, soft_up);
     let outcome = CommandEngine::execute_transaction(&mut fixture.project, "Wipe", vec![command])?;
@@ -174,6 +176,7 @@ const fn soft_up_hard() -> TransitionSettings {
     TransitionSettings {
         direction: TransitionDirection::Up,
         softness: 0,
+        colour: [0; 3],
     }
 }
 
@@ -206,6 +209,7 @@ fn changes_are_refused_for_crossfades_unsuited_settings_and_locked_tracks() -> T
     let too_soft = TransitionSettings {
         direction: TransitionDirection::Left,
         softness: 51,
+        colour: [0; 3],
     };
     let command = set(&fixture, fixture.dissolve, TransitionKind::Wipe, too_soft);
     assert_eq!(
@@ -216,6 +220,7 @@ fn changes_are_refused_for_crossfades_unsuited_settings_and_locked_tracks() -> T
     let soft = TransitionSettings {
         direction: TransitionDirection::Left,
         softness: 10,
+        colour: [0; 3],
     };
     let command = set(&fixture, fixture.dissolve, TransitionKind::Slide, soft);
     assert_eq!(
@@ -259,6 +264,7 @@ fn deleting_the_transition_drops_its_settings() -> TestResult {
     let right = TransitionSettings {
         direction: TransitionDirection::Right,
         softness: 0,
+        colour: [0; 3],
     };
     let command = set(&fixture, fixture.dissolve, TransitionKind::Push, right);
     CommandEngine::execute(&mut fixture.project, command)?;
@@ -278,5 +284,57 @@ fn deleting_the_transition_drops_its_settings() -> TestResult {
         Some(TransitionKind::Push)
     );
     assert_eq!(fixture.project.transition_settings(fixture.dissolve), right);
+    Ok(())
+}
+
+#[test]
+fn irises_clock_wipes_and_colour_dips_take_their_own_settings() -> TestResult {
+    let mut fixture = fixture()?;
+    let soft = TransitionSettings {
+        softness: 30,
+        ..PLAIN
+    };
+    for kind in [
+        TransitionKind::IrisRound,
+        TransitionKind::IrisBox,
+        TransitionKind::ClockWipe,
+    ] {
+        let command = set(&fixture, fixture.dissolve, kind, soft);
+        CommandEngine::execute_transaction(&mut fixture.project, "Shape", vec![command])?;
+        assert_eq!(kind_of(&fixture, fixture.dissolve), Some(kind));
+        assert_eq!(fixture.project.transition_settings(fixture.dissolve), soft);
+        // Shapes have no direction.
+        let up = TransitionSettings {
+            direction: TransitionDirection::Up,
+            ..soft
+        };
+        let command = set(&fixture, fixture.dissolve, kind, up);
+        assert!(matches!(
+            CommandEngine::execute_transaction(&mut fixture.project, "Up", vec![command]),
+            Err(CommandError::InvalidTransition)
+        ));
+    }
+    let teal = TransitionSettings {
+        colour: [0, 128, 128],
+        ..PLAIN
+    };
+    let command = set(
+        &fixture,
+        fixture.dissolve,
+        TransitionKind::DipToColour,
+        teal,
+    );
+    CommandEngine::execute_transaction(&mut fixture.project, "Teal", vec![command])?;
+    assert_eq!(fixture.project.transition_settings(fixture.dissolve), teal);
+    // Only Dip to Colour takes a colour.
+    let command = set(&fixture, fixture.dissolve, TransitionKind::DipToBlack, teal);
+    assert!(matches!(
+        CommandEngine::execute_transaction(&mut fixture.project, "Black", vec![command]),
+        Err(CommandError::InvalidTransition)
+    ));
+    // Back to a dissolve drops the colour.
+    let command = set(&fixture, fixture.dissolve, TransitionKind::Dissolve, PLAIN);
+    CommandEngine::execute_transaction(&mut fixture.project, "Dissolve", vec![command])?;
+    assert!(fixture.project.all_transition_settings().is_empty());
     Ok(())
 }

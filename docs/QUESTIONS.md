@@ -2624,7 +2624,8 @@ them as kinds too:
   match within the export's chroma subsampling. A moving transition costs
   about 3.4 s per second of window to export at 1080p; preview draws a
   1080p frame in 12 to 19 ms in release builds.
-- **Not yet.** Other wipe shapes (iris, clock) and a choice of dip colour.
+- **Not yet.** Other wipe shapes (iris, clock) and a choice of dip colour;
+  added by #614 (see "Iris and clock wipes").
 
 ## Shapes in titles
 
@@ -3675,8 +3676,8 @@ dissolves (and audio crossfades), sequence markers and markers on the clips'
 media, constant speed, frame holds, track enable, mute and lock, and track and
 clip names. Effects, masks, keyframes, Motion, blend modes, fades, titles and
 captions are not carried. Nested sequences and adjustment layers are
-written as gaps. Dips, wipes, pushes and slides are written as
-dissolves. Each export and import lists what it left out or changed in a
+written as gaps. Dips, wipes, pushes, slides, irises and clock wipes are
+written as dissolves, and their direction, softness or colour is left out. Each export and import lists what it left out or changed in a
 report of plain sentences, so nothing is dropped silently.
 
 Prism's own details that a format has no field for, such as a locked track,
@@ -5289,3 +5290,56 @@ Resolved 2026-12-27 (#608):
   drop-frame, the menu switches the duration readout between 00:01:09;29
   and 00:01:09:27, undo restores it, a new sequence copies it, and a 25 fps
   sequence refuses it.
+
+## Iris and clock wipes
+
+Resolved 2026-12-27 (#614):
+
+- **Four kinds.** Iris Round (a circle grows from the centre, revealing the
+  incoming clip), Iris Box (a rectangle the frame's shape grows from the
+  centre), Clock Wipe (a hand sweeps clockwise from 12 o'clock) and Dip to
+  Colour (Dip to Black's curve through any colour). They use Cross
+  Dissolve's lengths, alignment and source handles.
+- **Settings.** The irises and Clock Wipe take an edge softness from 0 to
+  50 percent, as Wipe does: of the distance to the far corner for Iris
+  Round, of the half-frame for Iris Box, and of a turn for Clock Wipe. They
+  have no direction. Dip to Colour takes an 8-bit RGB colour (default
+  black). Settings are saved beside the transition, with the colour in a
+  new column, from storage schema v67. Older files take the new kinds
+  after migrating, and their transitions dip through black.
+- **Changing kind.** Changing a transition keeps the direction between
+  moving kinds, the softness between soft-edged kinds (Wipe, the irises,
+  Clock Wipe) and nothing else.
+- **One expression everywhere.** Export draws each with an `xfade` custom
+  expression in planar RGB. Program preview computes the same values per
+  pixel on the CPU (`prism_render::shape_weights`), and the GPU blends with
+  them. Dip to Colour copies `fadeblack`'s curve and mixes with 8.8 shares
+  in preview, as the other dips do. Expressions use no `st`/`ld`
+  variables: `xfade` evaluates slices on several threads that share them,
+  and an early Dip to Colour that used them came out with the wrong alpha.
+- **Studio.** The Effects browser lists the new kinds under Video
+  Transitions. Effect Controls' Transition section shows Softness for the
+  irises and Clock Wipe, and a Colour picker for Dip to Colour. The picker
+  commits when the mouse is released, one undo step per change.
+- **Scripts.** `addTransition` and `setTransitionStyle` take `dipToColor`,
+  `irisRound`, `irisBox` and `clockWipe`; `setTransitionStyle` takes
+  `color` as `#rrggbb`. Snapshots report `softness` and `color` where they
+  apply. The Python, JavaScript and TypeScript SDKs have them.
+- **Interchange.** OTIO, FCPXML and Premiere XML carry the kind by name
+  (`Iris Round`, `Iris Box`, `Clock Wipe`, `Dip to Color`; `Fade to Color`
+  is also read). A transition's direction, softness or colour is not
+  carried, and the export report now says how many were left out.
+- **Tests.**
+  - *Render unit tests:* the irises grow from the centre, the clock sweeps
+    clockwise, soft edges mix, and no expression stores variables.
+  - *Real FFmpeg:* every new kind, hard and soft, and Dip to Colour export
+    as the preview draws them (`crates/prism-export/tests/moving_transitions.rs`
+    and the ignored Studio preview test). The GPU matches the CPU for every
+    kind.
+  - *Engine, storage, scripting and interchange:* commands accept and
+    refuse settings by kind; settings round-trip through storage and the
+    v66 migration; the protocol and SDK builders are checked; every format
+    keeps the kind.
+  - *Studio:* the offscreen workspace test applies Iris Round from the
+    browser, softens it, changes it to Clock Wipe and then Dip to Colour,
+    sets the colour, draws the picker and removes the transition.

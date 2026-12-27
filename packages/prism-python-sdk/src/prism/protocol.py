@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import math
+import re
 from typing import Any
 
 from .effects import (  # noqa: F401  (re-exported)
@@ -958,10 +959,9 @@ class AddTransition:
     kind: str = "dissolve"
 
     def as_dict(self) -> dict[str, Any]:
-        if self.kind not in {"dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide", "constantPower", "constantGain",
-                             "exponentialFade"}:
+        if self.kind not in {*VIDEO_TRANSITION_KINDS, "constantPower", "constantGain", "exponentialFade"}:
             raise ValueError(
-                "kind must be dissolve, dipToBlack, dipToWhite, wipe, push, slide, constantPower, constantGain or exponentialFade")
+                f"kind must be one of {', '.join(VIDEO_TRANSITION_KINDS)}, constantPower, constantGain or exponentialFade")
         if self.alignment not in {"startAtCut", "centered", "endAtCut"}:
             raise ValueError("alignment must be startAtCut, centered, or endAtCut")
         return {"type": "addTransition", "sequenceId": self.sequence_id, "id": self.id, "outgoingClip": self.outgoing_clip, "incomingClip": self.incoming_clip, "duration": self.duration.as_dict(), "alignment": self.alignment, "kind": self.kind}
@@ -1445,7 +1445,9 @@ class SetClipBlendMode:
         }
 
 
-VIDEO_TRANSITION_KINDS = ("dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide")
+VIDEO_TRANSITION_KINDS = ("dissolve", "dipToBlack", "dipToWhite", "dipToColor", "wipe", "push", "slide", "irisRound",
+                          "irisBox", "clockWipe")
+SOFT_EDGED_TRANSITION_KINDS = ("wipe", "irisRound", "irisBox", "clockWipe")
 TRANSITION_DIRECTIONS = ("left", "right", "up", "down")
 
 
@@ -1454,7 +1456,9 @@ class SetTransitionStyle:
     """Changes a video transition to another video kind, keeping its duration.
 
     ``direction`` applies to wipe, push and slide (Prism defaults to left);
-    ``softness``, 0 to 50 percent, to wipe only (default 0, a hard edge).
+    ``softness``, 0 to 50 percent, to wipe, irisRound, irisBox and clockWipe
+    (default 0, a hard edge); ``color``, ``#rrggbb``, to dipToColor only
+    (default black).
     """
 
     sequence_id: str
@@ -1462,6 +1466,7 @@ class SetTransitionStyle:
     kind: str = "dissolve"
     direction: str | None = None
     softness: int | None = None
+    color: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in VIDEO_TRANSITION_KINDS:
@@ -1472,10 +1477,15 @@ class SetTransitionStyle:
             if self.direction not in TRANSITION_DIRECTIONS:
                 raise ValueError(f"direction must be one of {', '.join(TRANSITION_DIRECTIONS)}")
         if self.softness is not None:
-            if self.kind != "wipe":
-                raise ValueError("softness applies to wipe")
+            if self.kind not in SOFT_EDGED_TRANSITION_KINDS:
+                raise ValueError("softness applies to wipe, irisRound, irisBox and clockWipe")
             if isinstance(self.softness, bool) or not isinstance(self.softness, int) or not 0 <= self.softness <= 50:
                 raise ValueError("softness must be a whole number from 0 to 50")
+        if self.color is not None:
+            if self.kind != "dipToColor":
+                raise ValueError("color applies to dipToColor")
+            if not isinstance(self.color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", self.color):
+                raise ValueError("color must be #rrggbb")
 
     def as_dict(self) -> dict[str, Any]:
         value: dict[str, Any] = {
@@ -1488,6 +1498,8 @@ class SetTransitionStyle:
             value["direction"] = self.direction
         if self.softness is not None:
             value["softness"] = self.softness
+        if self.color is not None:
+            value["color"] = self.color.lower()
         return value
 
 

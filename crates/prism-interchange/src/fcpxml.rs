@@ -23,13 +23,17 @@ pub(crate) const FORMAT: &str = "FCPXML";
 pub(crate) const LINK_KEY: &str = "com.prism.link";
 
 /// Transition names written, and read back, for each kind.
-pub(crate) const TRANSITION_NAMES: [(TransitionKind, &str); 9] = [
+pub(crate) const TRANSITION_NAMES: [(TransitionKind, &str); 13] = [
     (TransitionKind::Dissolve, "Cross Dissolve"),
     (TransitionKind::DipToBlack, "Dip to Black"),
     (TransitionKind::DipToWhite, "Dip to White"),
     (TransitionKind::Wipe, "Wipe"),
     (TransitionKind::Push, "Push"),
     (TransitionKind::Slide, "Slide"),
+    (TransitionKind::DipToColour, "Dip to Color"),
+    (TransitionKind::IrisRound, "Iris Round"),
+    (TransitionKind::IrisBox, "Iris Box"),
+    (TransitionKind::ClockWipe, "Clock Wipe"),
     (TransitionKind::ConstantPower, "Constant Power"),
     (TransitionKind::ConstantGain, "Constant Gain"),
     (TransitionKind::ExponentialFade, "Exponential Fade"),

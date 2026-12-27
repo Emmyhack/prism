@@ -260,9 +260,12 @@ pub struct TransitionSnapshotDto {
     /// Direction of a wipe, push or slide.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<super::TransitionDirectionDto>,
-    /// A wipe's edge softness in percent.
+    /// The edge softness in percent of a wipe, iris or clock wipe.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub softness: Option<u8>,
+    /// A dip to color's colour as `#rrggbb`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// One link group.
@@ -402,8 +405,15 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                     .kind
                     .moves()
                     .then(|| project.transition_settings(transition.id).direction.into()),
-                softness: (transition.kind == prism_project::TransitionKind::Wipe)
+                softness: transition
+                    .kind
+                    .soft_edged()
                     .then(|| project.transition_settings(transition.id).softness),
+                color: (transition.kind == prism_project::TransitionKind::DipToColour).then(|| {
+                    super::transition_style_dtos::hex_colour(
+                        project.transition_settings(transition.id).colour,
+                    )
+                }),
                 id: transition.id.as_uuid(),
                 outgoing_clip: transition.outgoing_clip.as_uuid(),
                 incoming_clip: transition.incoming_clip.as_uuid(),

@@ -107,6 +107,8 @@ pub(super) fn exercise(
         .video_transitions_tab
         .ok_or("missing transitions tab")?;
     window.click(tab.center())?;
+    // The list scrolls; searching brings the row into view.
+    ui.set_effect_query("Constant Gain".into());
     draw(window, "CROSSFADE_BROWSER");
     let apply = window
         .probe()
@@ -148,11 +150,13 @@ pub(super) fn exercise(
     let crossfades = kinds(runtime);
     dips(ui, runtime, window, &crossfades)?;
     moves(ui, runtime, window, &crossfades)?;
+    shapes(ui, runtime, window, &crossfades)?;
 
     while runtime.undo.borrow().len() > depth {
         runtime.apply_history(ui, false)?;
     }
     assert_eq!(kinds(runtime), before);
+    ui.set_effect_query("".into());
     ui.set_browser_tab("Media".into());
     Ok(())
 }
@@ -170,6 +174,7 @@ fn dips(
     ui.set_selected_clips(String::new().into());
     ui.invoke_clip_selected(index);
     assert!(!ui.get_selected_is_audio() && ui.get_selected_has_next());
+    ui.set_effect_query("Dip to Black".into());
     draw(window, "DIP_BROWSER");
     let apply = window
         .probe()
@@ -240,6 +245,7 @@ fn moves(
     let index = index_of(runtime, first).ok_or("the video clip is missing")?;
     ui.set_selected_clips(String::new().into());
     ui.invoke_clip_selected(index);
+    ui.set_effect_query("Wipe".into());
     draw(window, "WIPE_BROWSER");
     let apply = window
         .probe()
@@ -268,6 +274,7 @@ fn moves(
     let soft_up = TransitionSettings {
         direction: TransitionDirection::Up,
         softness: 25,
+        ..TransitionSettings::default()
     };
     runtime.handle(
         &super::transition_ui::restyle_command(TransitionKind::Wipe, soft_up),
@@ -281,7 +288,7 @@ fn moves(
     draw(window, "WIPE_CONTROLS");
     assert!(
         runtime
-            .handle("timeline.restyle_transition.wipe.up.51", ui)
+            .handle("timeline.restyle_transition.wipe.up.51.000000", ui)
             .is_err(),
         "softness stops at 50%"
     );
@@ -289,7 +296,7 @@ fn moves(
     runtime.handle("timeline.transition.push", ui)?;
     let up = TransitionSettings {
         direction: TransitionDirection::Up,
-        softness: 0,
+        ..TransitionSettings::default()
     };
     assert_eq!(
         last_transition(runtime),
@@ -305,6 +312,105 @@ fn moves(
             TransitionSettings::default()
         ))
     );
+    runtime.handle("timeline.transition.dissolve", ui)?;
+    assert_eq!(kinds(runtime), before);
+    Ok(())
+}
+
+/// Iris Round from the browser, softened as Effect Controls does, changed in
+/// place to Clock Wipe (keeping its softness) and to Dip to Colour, whose
+/// colour is set, then removed (`docs/QUESTIONS.md`, "Iris and clock
+/// wipes").
+fn shapes(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+    before: &[TransitionKind],
+) -> TestResult {
+    let first = two_clips(ui, runtime, TrackKind::Video)?;
+    let index = index_of(runtime, first).ok_or("the video clip is missing")?;
+    ui.set_selected_clips(String::new().into());
+    ui.invoke_clip_selected(index);
+    ui.set_effect_query("Iris Round".into());
+    draw(window, "IRIS_BROWSER");
+    let apply = window
+        .probe()
+        .video_transition_apply
+        .iter()
+        .find(|(kind, _)| *kind == TransitionKind::IrisRound)
+        .map(|(_, rect)| rect.center())
+        .ok_or("missing Iris Round row")?;
+    window.click(apply)?;
+    assert_eq!(
+        kinds(runtime)[before.len()..],
+        [TransitionKind::IrisRound],
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(
+        ui.get_timeline_transitions()
+            .iter()
+            .any(|item| item.title.as_str() == "Iris Round")
+    );
+    let (id, _, duration, _) = last_transition(runtime).ok_or("no transition")?;
+    let soft = TransitionSettings {
+        softness: 20,
+        ..TransitionSettings::default()
+    };
+    runtime.handle(
+        &super::transition_ui::restyle_command(TransitionKind::IrisRound, soft),
+        ui,
+    )?;
+    assert_eq!(
+        last_transition(runtime),
+        Some((id, TransitionKind::IrisRound, duration, soft))
+    );
+    assert!(
+        runtime
+            .handle(
+                &super::transition_ui::restyle_command(
+                    TransitionKind::IrisRound,
+                    TransitionSettings {
+                        direction: TransitionDirection::Up,
+                        ..soft
+                    }
+                ),
+                ui
+            )
+            .is_err(),
+        "an iris has no direction"
+    );
+    // Clock Wipe keeps the softness; Dip to Colour drops it.
+    runtime.handle("timeline.transition.clock_wipe", ui)?;
+    assert_eq!(
+        last_transition(runtime),
+        Some((id, TransitionKind::ClockWipe, duration, soft))
+    );
+    runtime.handle("timeline.transition.dip_to_color", ui)?;
+    assert_eq!(
+        last_transition(runtime),
+        Some((
+            id,
+            TransitionKind::DipToColour,
+            duration,
+            TransitionSettings::default()
+        ))
+    );
+    let teal = TransitionSettings {
+        colour: [0, 128, 128],
+        ..TransitionSettings::default()
+    };
+    runtime.handle(
+        &super::transition_ui::restyle_command(TransitionKind::DipToColour, teal),
+        ui,
+    )?;
+    assert_eq!(ui.get_selected_transition_settings(), Some(teal));
+    draw(window, "DIP_COLOUR_CONTROLS");
+    assert!(
+        window.probe().transition_colour.is_some(),
+        "Effect Controls shows the dip's colour"
+    );
+    runtime.handle("timeline.transition.dissolve", ui)?;
     runtime.handle("timeline.transition.dissolve", ui)?;
     assert_eq!(kinds(runtime), before);
     Ok(())

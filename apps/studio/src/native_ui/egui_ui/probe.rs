@@ -77,6 +77,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The Transitions tab's Apply to Cut buttons for video transitions.
     #[cfg(test)]
     pub(in crate::native_ui) video_transition_apply: Vec<(prism_project::TransitionKind, Rect)>,
+    /// Effect Controls' colour picker for a Dip to Colour.
+    #[cfg(test)]
+    pub(in crate::native_ui) transition_colour: Option<Rect>,
     #[cfg(test)]
     pub(super) effect_presets_tab: Option<Rect>,
     #[cfg(test)]
