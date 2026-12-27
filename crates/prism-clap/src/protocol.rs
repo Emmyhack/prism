@@ -87,6 +87,9 @@ pub enum Request {
         /// Its new value.
         value: f64,
     },
+    /// Clears the open plugin's state (delay lines, envelopes, tails) as
+    /// if it had just been activated; its parameters stay as set.
+    Reset,
     /// Processes the audio frame that follows: `frames` frames of every
     /// channel.
     Process {

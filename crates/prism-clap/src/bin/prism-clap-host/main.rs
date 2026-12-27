@@ -112,6 +112,10 @@ fn run(
                     Err(message) => write_json(replies, &failed(message))?,
                 }
             }
+            Request::Reset => {
+                plugin.reset();
+                write_json(replies, &Reply::Done)?;
+            }
             Request::Close => return Ok(()),
             Request::Describe { .. } | Request::Open { .. } => {
                 write_json(replies, &failed("a plugin is already open"))?;

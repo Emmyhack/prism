@@ -4977,8 +4977,8 @@ Resolved 2026-12-27 (#584):
 
 ## CLAP audio plugins
 
-Part 1 resolved 2026-12-27 (#585; effects in projects, playback and export,
-and the Effects browser follow):
+Parts 1 and 2 resolved 2026-12-27 (#585; plugin effects in projects and the
+Effects browser follow):
 
 - **Out of process.** Plugins never run inside Prism. The
   `prism-clap-host` program (crate `prism-clap`) loads one plugin and
@@ -5006,6 +5006,24 @@ and the Effects browser follow):
   are searched up to eight levels deep, never inside a bundle. Describing
   a file lists each plugin's id, name, vendor, version, CLAP features and
   visible parameters (id, name, range, default, whether stepped).
+- **In the mix.** A plugin is a mix effect (`prism_audio::PluginEffect`:
+  its file, its id and its parameter values by id; parameters not listed
+  are at their defaults), as a clip effect or a track insert. Playback and
+  export render through the same stage, so a plugin sounds the same in
+  both. The mix stays pure as with the built-in effects: every chain the
+  mix starts (each 2 s segment, after its 1 s pre-roll) resets the plugin
+  (CLAP `reset`) and sets every parameter, so a sample depends only on its
+  timeline position, not on how the range was split into blocks. Effect
+  chains now run each stage over a whole block before the next, which
+  gives the same samples as running them frame by frame and lets plugins
+  take blocks of up to 4096 frames. Open plugins are pooled between
+  chains, since starting a host process is slow. A plugin that cannot be
+  opened (missing file, not a plugin, no host program) or that crashes or
+  hangs is bypassed (its stage passes the sound through) and listed by
+  `plugin_failures`, and is not tried again until `retry_plugins`. Plugins
+  talk over pipes, so a mix that uses one belongs on a render thread that
+  works ahead of the device, as playback's does; the realtime callback
+  never runs it.
 - **Limits.** Only audio effects with one main input port and one main
   output port of the same channel count as the audio are hosted, in 32-bit
   float. Parameter changes apply from the next block. Plugin
@@ -5015,8 +5033,13 @@ and the Effects browser follow):
   accepted and ignored. VST3 and Audio Units are later steps.
 - **Tests.** The repository builds a CLAP plugin of its own
   (`crates/prism-clap/examples/test_plugin.rs`): a stereo gain with Crash
-  and Hang switches. Tests find and describe it, process audio through it
+  and Hang switches, and a Smoothing low-pass whose memory `reset` clears. Tests find and describe it, process audio through it
   in blocks and compare bit for bit, crash it and hang it and see it
   bypassed with the audio untouched, and are refused cleanly for a missing
   plugin id, a channel layout it does not take, a missing file, a file
-  that is not a plugin, and a missing host program.
+  that is not a plugin, and a missing host program. Reset clears the
+  low-pass and keeps its parameters. In the mix, the smoothed plugin gives
+  identical samples rendered whole, in 1024- and 997-frame blocks, and from
+  a seek part way through; its gain matches the dry mix times the factor;
+  saved-less parameters are at their defaults; and a missing or crashing
+  plugin passes the sound through unchanged and is reported.
