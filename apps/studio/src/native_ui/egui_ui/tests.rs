@@ -249,12 +249,20 @@ fn export_format_menu_renames_the_destination_and_limits_captions() -> TestResul
     studio.ui.set_active_workspace("EXPORT".into());
     studio.ui.set_export_output("/tmp/Film.mp4".into());
     let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
     settle(&mut screen, &studio, 3)?;
     // Open the Format menu and choose WAV audio.
     click(&mut screen, &studio, FORMAT_X, FORMAT_Y - MENU)?;
     let image = settle(&mut screen, &studio, 2)?;
     snapshot(&image, "EXPORT-FORMATS");
-    click(&mut screen, &studio, FORMAT_X, WAV_Y - MENU)?;
+    assert!(
+        screen.accessible_centre("DNxHR HQX 10-bit (MOV)").is_some(),
+        "the menu lists DNxHR"
+    );
+    let wav = screen
+        .accessible_centre("WAV audio")
+        .ok_or("the menu lists WAV audio")?;
+    click(&mut screen, &studio, wav.x, wav.y - MENU)?;
     settle(&mut screen, &studio, 2)?;
     assert_eq!(studio.ui.export_format(), prism_export::ExportFormat::Wav);
     assert_eq!(studio.ui.get_export_output().as_str(), "/tmp/Film.wav");
@@ -295,7 +303,6 @@ fn render_on_gpu_is_offered_for_pictures_and_on_by_default() -> TestResult {
 
 const FORMAT_X: f32 = 300.0;
 const FORMAT_Y: f32 = 319.0;
-const WAV_Y: f32 = 491.0;
 const TRACK_X: f32 = 373.0;
 const TRACK_Y: f32 = 660.0;
 
