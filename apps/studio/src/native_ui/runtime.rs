@@ -800,6 +800,7 @@ impl NativeExportRuntime {
             }
             "sequence.render" => self.render_in_to_out(ui),
             "sequence.render_selection" => self.render_selection(ui),
+            "sequence.make_subsequence" => self.make_subsequence(ui),
             "sequence.delete_renders" => self.delete_render_files(ui),
             "sequence.lift" | "sequence.extract" => {
                 self.lift_or_extract(ui, command == "sequence.extract")
