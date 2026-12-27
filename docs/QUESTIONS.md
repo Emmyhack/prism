@@ -5343,3 +5343,30 @@ Resolved 2026-12-27 (#614):
   - *Studio:* the offscreen workspace test applies Iris Round from the
     browser, softens it, changes it to Clock Wipe and then Dip to Colour,
     sets the colour, draws the picker and removes the transition.
+
+## Ripple deleting gaps
+
+Resolved 2026-12-27 (#618):
+
+- **Selecting a gap.** With the Selection tool, a click on empty space in a
+  track before or between clips moves the playhead, as before, and also
+  selects the gap there: from the end of the clip before it (or the
+  sequence start) to the start of the clip after it. The gap is outlined
+  in the accent colour, and selecting a clip clears it. Space after a
+  track's last clip is not a gap. A right-click selects the gap too, and
+  the menu offers Ripple Delete.
+- **Closing it.** Delete, Edit › Ripple Delete or the right-click menu close
+  the selected gap in one undoable step (engine `RippleDeleteGap`): every
+  clip from the gap's end onward moves back by its length on that track
+  and on every other unlocked, sync-locked track, as Ripple Delete does for
+  clips. Markers and titles do not move.
+- **Refusals.** A locked track, a range with a clip in it, a gap with
+  nothing after it, and another sync-locked track with a clip in the range
+  are refused with a message naming the cause (turn off that track's
+  sync-lock to close the gap on its own).
+- **Scripts.** `rippleDeleteGap` takes `sequenceId`, `trackId`, `start` and
+  `end`. The Python, JavaScript and TypeScript SDKs have it.
+- **Tests.** Engine unit tests cover the shift, sync-locked tracks and each
+  refusal; a protocol test closes a gap beside a sync-locked track; the
+  offscreen Studio test cuts a gap, selects it with a real click, closes it
+  with the Delete key, undoes, and closes it again from a right-click.

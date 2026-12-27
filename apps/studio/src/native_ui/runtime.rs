@@ -638,6 +638,11 @@ impl NativeExportRuntime {
             | "timeline.ripple_delete_av"
             | "timeline.move_av"
             | "timeline.trim_av" => self.edit_aligned_av(command, ui),
+            "timeline.delete" | "timeline.ripple_delete"
+                if ui.get_selected_gap_row() >= 0 && ui.get_selected_clip_index() < 0 =>
+            {
+                self.ripple_delete_gap(ui)
+            }
             "timeline.delete" | "timeline.ripple_delete" if self.selection_group(ui).is_some() => {
                 self.delete_selection(command, ui)
             }
@@ -1417,6 +1422,9 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn select_clip(&self, ui: &PrismStudio, index: i32) {
+        if index >= 0 {
+            super::gap_selection::clear(ui);
+        }
         ui.set_selected_clip_index(index);
         self.update_inspector(ui);
         let selected = self.project.borrow().as_ref().and_then(|p| {

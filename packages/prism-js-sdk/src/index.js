@@ -964,6 +964,13 @@ export function deleteClips({ sequenceId, clips }) {
 }
 
 /** Ripple-deletes a selection plus linked partners in one step; other sync-locked tracks close the same range. */
+/** Closes the empty range [start, end) on a track; other sync-locked tracks close the same range. */
+export function rippleDeleteGap({ sequenceId, trackId, start, end }) {
+  if (!(start instanceof RationalTime) || !(end instanceof RationalTime)) throw new TypeError("start and end must be RationalTime");
+  if (start.value * end.timescale >= end.value * start.timescale) throw new RangeError("gap start must be before its end");
+  return { type: "rippleDeleteGap", sequenceId, trackId, start: start.toJSON(), end: end.toJSON() };
+}
+
 export function rippleDeleteClips({ sequenceId, clips }) {
   return { type: "rippleDeleteClips", sequenceId, clips: clipRefs(clips) };
 }

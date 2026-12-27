@@ -416,6 +416,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
     }));
     ui.set_selected_caption(-1);
     ui.set_duration_label(display_timecode_in(duration, timecode).into());
+    super::gap_selection::refresh(ui, project);
     update_export_summary(ui, project);
     let labels = (0..6)
         .map(|index| {
@@ -686,6 +687,13 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
                 handler.select_clip(&ui, index);
                 ui.set_inspector_section("Clip".into());
             }
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
+    ui.on_timeline_gap_clicked(move |ratio, row| {
+        if let Some(ui) = weak.upgrade() {
+            handler.select_gap(&ui, ratio, row);
         }
     });
     let weak = ui.as_weak();

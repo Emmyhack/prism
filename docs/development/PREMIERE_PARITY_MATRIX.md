@@ -49,7 +49,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Track targeting and source patching | Partial | Per-track targets saved with the workspace and used by Insert, Overwrite, Lift and Extract; locked tracks are never targets. Track header source patches override Insert and Overwrite destinations per stream for the session. Sync Lock controls ripple participation. |
 | Add Edit | Available | Ctrl/Cmd+K cuts every crossing clip on unlocked targeted tracks as one edit, including straddling linked partners. With no targets, it uses the selected clip or uniquely aligned pair. |
 | Add Edit to All Tracks | Available | Ctrl/Cmd+Shift+K splits crossing clips on all unlocked tracks in one saved undo transaction, including muted/hidden tracks. |
-| Clear and Ripple Delete | Partial | Selected clip/unique aligned pair; full selection, sync-lock and gap semantics pending. |
+| Clear and Ripple Delete | Implemented | Clips, linked groups and multiselections; sync-locked tracks close the same range; gaps are selected with a click and closed with Delete (`docs/QUESTIONS.md`, "Ripple deleting gaps"). |
 | Persistent Link/Unlink and grouping | Partial | Imported and appended A/V pairs are saved as link groups and edit together; Clip › Link and Unlink (Ctrl/Cmd+L) create and dissolve groups. Timeline clips display a link badge. Grouping clips on the same track remains open. |
 | Track lock, visibility, mute and reorder | Available | More complete header controls, audio solo, targeting and track management remain pending. |
 | Track creation/deletion, track height and channel configuration | Partial | Model/command foundations; complete native track configuration workflow pending. |

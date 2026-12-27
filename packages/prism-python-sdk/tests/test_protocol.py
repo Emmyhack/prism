@@ -4,7 +4,7 @@ from prism import (
     MulticamAngle, CreateMulticamSource, RemoveMulticamSource, SetMulticamSound, SetClipAngle,
     RgbaColor, SetTitleAnimation, SetTitleStyle, TitleAnimation, TitleMove, TitleShadow, TitleShape, TitleStroke, TitleStyle, bezier_ease,
     AddLut, RelinkLut, SetAudioPlugin, AudioEffect, SetClipAudioEffects, SetTrackAudioEffects, effect_property, API_VERSION, VideoEffect, SetClipEffects, AddCaption, AddCaptionTrack, SelectCaptionTrack, RenameCaptionTrack, DeleteCaptionTrack, ShowCaptionTrackWith, SetCaptionTrackLanguage, CaptionOutline, CaptionStyle, CAPTION_STYLE_PRESETS, FONT_FAMILIES, SetCaptionStyle, SetCaptionTrackStyle, ReplaceTrackCaptions, AddClipMarker, AddMarker, CaptionValue, DeleteCaption, ReplaceCaptions, UpdateCaption, DeleteClipMarker, RenameClipMarker, SetMarkerColor, SetMarkerDuration, SetMarkerComment, AddTitle, AddTransition, ClipTransform, CreateSequence, RenameSequence, DuplicateSequence, NestSequence, AddAdjustmentLayer, DeleteSequence, CreateTrack, DeleteTrack, DeleteClip, DeleteClipKeyframe, DeleteClips, DeleteMarker, DeleteTitle, DeleteTransition, DuplicateClip, EditPlacement, ExtractRange, ImportMedia, InsertClip, InsertEdit, LiftRange, LinkClips, MoveClip, MoveClipToTrack, MoveClips, OverwriteEdit, PasteClips, SetClipHold, SetClipTimeRemap, TimeRemapPoint, SetClipBlendMode, SetClipFrameSampling, SetClipMaintainPitch, SetTransitionStyle, SetClipAudioType, SetClipKeyframe, SetClipSource, SetClipSpeed, SetClipTransform, SetMediaProxy, SetSequenceCanvas,
-    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetSequenceTimecode, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
+    RationalTime, RecipeRequest, ReorderTrack, SetClipFades, SetMasterGain, SetSequenceFrameRate, SetSequenceTimecode, SetTrackEffects, SetTrackDucking, Ducking, SetTrackGain, SetTrackLimiter, SetTrackPan, SetTrackSolo, RippleDelete, RippleDeleteClips, RippleDeleteGap, RippleTrim, RollEdit, SetTrackLocked, SetTrackMuted, SetTrackSyncLock, SetTrackVisible, SlideEdit, SlipClip, SplitClip, TitleValue, TransactionRequest, TrimClip, UnlinkClips, UpdateTitle,
 )
 
 
@@ -705,6 +705,13 @@ class ProtocolTests(unittest.TestCase):
         )
         with self.assertRaises(TypeError):
             SetTrackSyncLock("s", "t", 0).as_dict()  # type: ignore[arg-type]
+        self.assertEqual(
+            RippleDeleteGap("s", "t", RationalTime(1, 1), RationalTime(5, 2)).as_dict(),
+            {"type": "rippleDeleteGap", "sequenceId": "s", "trackId": "t",
+             "start": {"value": 1, "timescale": 1}, "end": {"value": 5, "timescale": 2}},
+        )
+        with self.assertRaises(ValueError):
+            RippleDeleteGap("s", "t", RationalTime(2, 1), RationalTime(2, 1)).as_dict()
         rippled = RippleDeleteClips("s", (("t", "a"), ("u", "b"))).as_dict()
         self.assertEqual(rippled["type"], "rippleDeleteClips")
         self.assertEqual(rippled["clips"], [{"trackId": "t", "clipId": "a"}, {"trackId": "u", "clipId": "b"}])

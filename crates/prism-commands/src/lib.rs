@@ -737,6 +737,18 @@ pub enum Command {
         /// Clip to remove.
         clip_id: ClipId,
     },
+    /// Closes an empty range (a gap) on a track: later clips there, and on
+    /// other unlocked, sync-locked tracks, move back by its length.
+    RippleDeleteGap {
+        /// Owning sequence.
+        sequence_id: SequenceId,
+        /// Track with the gap.
+        track_id: TrackId,
+        /// Exact gap start.
+        start: RationalTime,
+        /// Exact gap end, after `start`.
+        end: RationalTime,
+    },
     /// Removes a clip and closes the resulting gap on its track.
     RippleDelete {
         /// Owning sequence.
@@ -1491,6 +1503,19 @@ impl CommandEngine {
                     shifted_count,
                 },
             ),
+            Command::RippleDeleteGap {
+                sequence_id,
+                track_id,
+                start,
+                end,
+            } => ripple_gap::ripple_delete_gap(project, sequence_id, track_id, start, end).map(
+                |shifted_count| Event::GapRippleDeleted {
+                    track_id,
+                    start,
+                    end,
+                    shifted_count,
+                },
+            ),
             Command::RippleDeleteClips { sequence_id, clips } => {
                 ripple_delete_clips(project, sequence_id, &clips).map(|shifted_count| {
                     Event::ClipsRippleDeleted {
@@ -1638,6 +1663,7 @@ mod media_bins;
 mod multicam;
 mod ripple;
 mod ripple_delete;
+mod ripple_gap;
 mod source_markers;
 use ripple_delete::ripple_delete_clips;
 mod nesting;
@@ -1718,6 +1744,8 @@ mod nesting_tests;
 mod plugin_effect_tests;
 #[cfg(test)]
 mod ripple_delete_tests;
+#[cfg(test)]
+mod ripple_gap_tests;
 #[cfg(test)]
 mod ripple_tests;
 #[cfg(test)]

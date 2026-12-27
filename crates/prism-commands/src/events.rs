@@ -391,6 +391,17 @@ pub enum Event {
         /// Number of clips shifted.
         shifted_count: usize,
     },
+    /// A gap was closed.
+    GapRippleDeleted {
+        /// Track that had the gap.
+        track_id: TrackId,
+        /// Gap start.
+        start: RationalTime,
+        /// Gap end.
+        end: RationalTime,
+        /// Number of clips moved on that track.
+        shifted_count: usize,
+    },
     /// A multiselection was ripple-deleted.
     ClipsRippleDeleted {
         /// Number of clips selected.

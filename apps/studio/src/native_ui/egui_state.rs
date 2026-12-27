@@ -61,6 +61,9 @@ struct Properties {
     selected_media: RefCell<SharedString>,
     selected_media_index: RefCell<i32>,
     selected_clip_index: RefCell<i32>,
+    selected_gap_row: RefCell<i32>,
+    selected_gap_start: RefCell<f32>,
+    selected_gap_end: RefCell<f32>,
     selected_companion_index: RefCell<i32>,
     selected_track_index: RefCell<i32>,
     search: RefCell<SharedString>,
@@ -369,6 +372,7 @@ struct Callbacks {
     command_invoked: RefCell<Option<Rc<dyn Fn(SharedString) -> ()>>>,
     open_recent: RefCell<Option<Rc<dyn Fn(i32) -> ()>>>,
     media_dropped: RefCell<Option<Rc<dyn Fn(i32, f32, i32) -> ()>>>,
+    timeline_gap_clicked: RefCell<Option<Rc<dyn Fn(f32, i32) -> ()>>>,
     media_matches: RefCell<Option<Rc<dyn Fn(SharedString, SharedString) -> bool>>>,
     media_selected: RefCell<Option<Rc<dyn Fn(i32) -> ()>>>,
     clip_selected: RefCell<Option<Rc<dyn Fn(i32) -> ()>>>,
@@ -437,6 +441,9 @@ impl PrismStudio {
                 selected_media: RefCell::new(SharedString::from("")),
                 selected_media_index: RefCell::new(-1),
                 selected_clip_index: RefCell::new(-1),
+                selected_gap_row: RefCell::new(-1),
+                selected_gap_start: RefCell::new(0.0),
+                selected_gap_end: RefCell::new(0.0),
                 selected_companion_index: RefCell::new(-1),
                 selected_track_index: RefCell::new(-1),
                 search: RefCell::new(SharedString::from("")),
@@ -806,6 +813,12 @@ impl PrismStudio {
     pub fn set_selected_media_index(&self, value: i32) { *self.0.properties.selected_media_index.borrow_mut() = value; }
     pub fn get_selected_clip_index(&self) -> i32 { self.0.properties.selected_clip_index.borrow().clone() }
     pub fn set_selected_clip_index(&self, value: i32) { *self.0.properties.selected_clip_index.borrow_mut() = value; }
+    pub fn get_selected_gap_row(&self) -> i32 { self.0.properties.selected_gap_row.borrow().clone() }
+    pub fn set_selected_gap_row(&self, value: i32) { *self.0.properties.selected_gap_row.borrow_mut() = value; }
+    pub fn get_selected_gap_start(&self) -> f32 { self.0.properties.selected_gap_start.borrow().clone() }
+    pub fn set_selected_gap_start(&self, value: f32) { *self.0.properties.selected_gap_start.borrow_mut() = value; }
+    pub fn get_selected_gap_end(&self) -> f32 { self.0.properties.selected_gap_end.borrow().clone() }
+    pub fn set_selected_gap_end(&self, value: f32) { *self.0.properties.selected_gap_end.borrow_mut() = value; }
     pub fn get_selected_companion_index(&self) -> i32 { self.0.properties.selected_companion_index.borrow().clone() }
     pub fn set_selected_companion_index(&self, value: i32) { *self.0.properties.selected_companion_index.borrow_mut() = value; }
     pub fn get_selected_track_index(&self) -> i32 { self.0.properties.selected_track_index.borrow().clone() }
@@ -1479,6 +1492,8 @@ impl PrismStudio {
     pub fn invoke_open_recent(&self, arg0: i32) -> () { let handler = self.0.callbacks.open_recent.borrow().clone(); handler.map(|handler| handler(arg0)).unwrap_or_default() }
     pub fn on_media_dropped(&self, handler: impl Fn(i32, f32, i32) -> () + 'static) { *self.0.callbacks.media_dropped.borrow_mut() = Some(Rc::new(handler)); }
     pub fn invoke_media_dropped(&self, arg0: i32, arg1: f32, arg2: i32) -> () { let handler = self.0.callbacks.media_dropped.borrow().clone(); handler.map(|handler| handler(arg0, arg1, arg2)).unwrap_or_default() }
+    pub fn on_timeline_gap_clicked(&self, handler: impl Fn(f32, i32) -> () + 'static) { *self.0.callbacks.timeline_gap_clicked.borrow_mut() = Some(Rc::new(handler)); }
+    pub fn invoke_timeline_gap_clicked(&self, arg0: f32, arg1: i32) -> () { let handler = self.0.callbacks.timeline_gap_clicked.borrow().clone(); handler.map(|handler| handler(arg0, arg1)).unwrap_or_default() }
     pub fn on_media_matches(&self, handler: impl Fn(SharedString, SharedString) -> bool + 'static) { *self.0.callbacks.media_matches.borrow_mut() = Some(Rc::new(handler)); }
     pub fn invoke_media_matches(&self, arg0: SharedString, arg1: SharedString) -> bool { let handler = self.0.callbacks.media_matches.borrow().clone(); handler.map(|handler| handler(arg0, arg1)).unwrap_or_default() }
     pub fn on_media_selected(&self, handler: impl Fn(i32) -> () + 'static) { *self.0.callbacks.media_selected.borrow_mut() = Some(Rc::new(handler)); }

@@ -200,7 +200,11 @@ impl Studio {
             item("Paste Attributes…", clip, C("edit.paste_attributes")),
             S,
             item("Clear", clip, C("timeline.delete")),
-            item("Ripple Delete", clip, C("timeline.ripple_delete")),
+            item(
+                "Ripple Delete",
+                clip || self.ui.get_selected_gap_row() >= 0,
+                C("timeline.ripple_delete"),
+            ),
             item("Duplicate", clip, C("timeline.duplicate")),
             S,
             item("Keyboard Shortcuts…", true, Act::Shortcuts),

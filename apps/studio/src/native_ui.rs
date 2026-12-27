@@ -1211,6 +1211,7 @@ mod export_batch;
 mod export_batch_tests;
 mod frame_export;
 mod frame_hold;
+mod gap_selection;
 mod graphic_templates;
 mod image_sequence_import;
 mod launcher;
