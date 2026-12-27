@@ -207,6 +207,58 @@ fn export_queues_on_click_and_the_status_line_dismisses_feedback() -> TestResult
 }
 
 #[test]
+fn export_queue_lists_jobs_and_sends_its_commands() -> TestResult {
+    use crate::native_ui::egui_state::ExportBatchItem;
+    let studio = studio()?;
+    let commands = recorded_commands(&studio.ui);
+    studio.ui.set_active_workspace("EXPORT".into());
+    studio.ui.set_can_export(true);
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    screen.enable_accessibility();
+    settle(&mut screen, &studio, 3)?;
+    assert!(
+        screen.accessible_centre("Start Queue").is_none(),
+        "nothing to start"
+    );
+    let add = screen
+        .accessible_centre("Add to Queue")
+        .ok_or("Add to Queue is offered")?;
+    click(&mut screen, &studio, add.x, add.y - MENU)?;
+    assert_eq!(commands.borrow().as_slice(), ["export.batch_add"]);
+    let job = |name: &str, status: &str, why: &str, removable| ExportBatchItem {
+        name: name.into(),
+        detail: "Sequence 01 · H.264 (MP4)".into(),
+        status: status.into(),
+        why: why.into(),
+        removable,
+    };
+    studio.ui.set_export_batch(vec![
+        job("web.mp4", "Done", "", true),
+        job("master.mov", "Failed", "no prores_ks", true),
+        job("mix.wav", "Waiting", "", true),
+    ]);
+    let image = settle(&mut screen, &studio, 3)?;
+    snapshot(&image, "EXPORT-QUEUE");
+    let start = screen
+        .accessible_centre("Start Queue")
+        .ok_or("Start Queue is offered with a job waiting")?;
+    click(&mut screen, &studio, start.x, start.y - MENU)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("export.batch_start")
+    );
+    let remove = screen
+        .accessible_centre("Remove web.mp4")
+        .ok_or("each job can be removed")?;
+    click(&mut screen, &studio, remove.x, remove.y - MENU)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("export.batch_remove.0")
+    );
+    Ok(())
+}
+
+#[test]
 fn export_lists_caption_tracks_to_leave_out() -> TestResult {
     let studio = studio()?;
     studio.ui.set_active_workspace("EXPORT".into());

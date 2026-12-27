@@ -1198,6 +1198,9 @@ mod effects_ui;
 pub(crate) use effects_ui::core_labels;
 mod card_ingest;
 mod egui_ui;
+mod export_batch;
+#[cfg(test)]
+mod export_batch_tests;
 mod frame_export;
 mod frame_hold;
 mod graphic_templates;

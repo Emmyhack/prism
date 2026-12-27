@@ -1326,6 +1326,11 @@ impl NativeExportRuntime {
         }) {
             ui.set_feedback(note.into());
         }
+        if terminal {
+            let state = controller.state().cloned();
+            drop(controller);
+            self.batch_job_finished(ui, state.as_ref());
+        }
     }
 }
 
