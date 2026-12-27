@@ -215,8 +215,10 @@ impl Studio {
         let current = self.ui.export_format();
         let mut chosen = current;
         ui.add_enabled_ui(!busy, |ui| {
+            // Every format shows at once, without scrolling.
             egui::ComboBox::from_id_salt("export-format")
                 .width(width)
+                .height(f32::INFINITY)
                 .selected_text(current.label())
                 .show_ui(ui, |ui| {
                     for format in prism_export::ExportFormat::ALL {
