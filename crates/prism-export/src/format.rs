@@ -6,9 +6,13 @@
 use super::ExportError;
 use prism_media::{H264Encoder, lists_encoder};
 
-/// A `ProRes` 422 flavour, highest data rate first.
+/// A `ProRes` flavour, highest data rate first.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ProResFlavour {
+    /// `ProRes` 4444 XQ (10-bit 4:4:4, the highest data rate).
+    P4444Xq,
+    /// `ProRes` 4444 (10-bit 4:4:4).
+    P4444,
     /// `ProRes` 422 HQ.
     Hq,
     /// `ProRes` 422.
@@ -23,11 +27,27 @@ impl ProResFlavour {
     /// The `-profile:v` value both `ProRes` encoders take.
     const fn profile(self) -> &'static str {
         match self {
+            Self::P4444Xq => "4444xq",
+            Self::P4444 => "4444",
             Self::Hq => "hq",
             Self::Standard => "standard",
             Self::Lt => "lt",
             Self::Proxy => "proxy",
         }
+    }
+
+    /// The pixel format `prores_ks` codes the flavour in.
+    const fn pixel_format(self) -> &'static str {
+        match self {
+            Self::P4444Xq | Self::P4444 => "yuv444p10le",
+            Self::Hq | Self::Standard | Self::Lt | Self::Proxy => "yuv422p10le",
+        }
+    }
+
+    /// Whether Apple `VideoToolbox` is offered for the flavour: Prism
+    /// drives it for 4:2:2 only.
+    const fn videotoolbox(self) -> bool {
+        !matches!(self, Self::P4444Xq | Self::P4444)
     }
 }
 
@@ -76,7 +96,9 @@ pub enum ExportFormat {
     H264Mp4,
     /// H.265 (HEVC) video and AAC audio in MP4.
     H265Mp4,
-    /// `ProRes` 422 video and 24-bit PCM audio in `QuickTime` MOV.
+    /// AV1 video and AAC audio in MP4 (#638).
+    Av1Mp4,
+    /// `ProRes` video and 24-bit PCM audio in `QuickTime` MOV.
     ProRes(ProResFlavour),
     /// Avid `DNxHR` video and 24-bit PCM audio in `QuickTime` MOV.
     Dnxhr(DnxhrProfile),
@@ -90,9 +112,12 @@ pub enum ExportFormat {
 
 impl ExportFormat {
     /// Every format, in the order Studio lists them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 17] = [
         Self::H264Mp4,
         Self::H265Mp4,
+        Self::Av1Mp4,
+        Self::ProRes(ProResFlavour::P4444Xq),
+        Self::ProRes(ProResFlavour::P4444),
         Self::ProRes(ProResFlavour::Hq),
         Self::ProRes(ProResFlavour::Standard),
         Self::ProRes(ProResFlavour::Lt),
@@ -113,6 +138,9 @@ impl ExportFormat {
         match self {
             Self::H264Mp4 => "h264",
             Self::H265Mp4 => "h265",
+            Self::Av1Mp4 => "av1",
+            Self::ProRes(ProResFlavour::P4444Xq) => "prores-4444xq",
+            Self::ProRes(ProResFlavour::P4444) => "prores-4444",
             Self::ProRes(ProResFlavour::Hq) => "prores-hq",
             Self::ProRes(ProResFlavour::Standard) => "prores",
             Self::ProRes(ProResFlavour::Lt) => "prores-lt",
@@ -142,6 +170,9 @@ impl ExportFormat {
         match self {
             Self::H264Mp4 => "H.264 (MP4)",
             Self::H265Mp4 => "H.265 (MP4)",
+            Self::Av1Mp4 => "AV1 (MP4)",
+            Self::ProRes(ProResFlavour::P4444Xq) => "ProRes 4444 XQ (MOV)",
+            Self::ProRes(ProResFlavour::P4444) => "ProRes 4444 (MOV)",
             Self::ProRes(ProResFlavour::Hq) => "ProRes 422 HQ (MOV)",
             Self::ProRes(ProResFlavour::Standard) => "ProRes 422 (MOV)",
             Self::ProRes(ProResFlavour::Lt) => "ProRes 422 LT (MOV)",
@@ -161,7 +192,7 @@ impl ExportFormat {
     #[must_use]
     pub const fn extension(self) -> &'static str {
         match self {
-            Self::H264Mp4 | Self::H265Mp4 => "mp4",
+            Self::H264Mp4 | Self::H265Mp4 | Self::Av1Mp4 => "mp4",
             Self::ProRes(_) | Self::Dnxhr(_) => "mov",
             Self::Vp9WebM => "webm",
             Self::Wav => "wav",
@@ -178,7 +209,7 @@ impl ExportFormat {
     /// The `FFmpeg` muxer.
     pub(crate) const fn muxer(self) -> &'static str {
         match self {
-            Self::H264Mp4 | Self::H265Mp4 => "mp4",
+            Self::H264Mp4 | Self::H265Mp4 | Self::Av1Mp4 => "mp4",
             Self::ProRes(_) | Self::Dnxhr(_) => "mov",
             Self::Vp9WebM => "webm",
             Self::Wav => "wav",
@@ -191,14 +222,14 @@ impl ExportFormat {
     pub(crate) const fn is_quicktime(self) -> bool {
         matches!(
             self,
-            Self::H264Mp4 | Self::H265Mp4 | Self::ProRes(_) | Self::Dnxhr(_)
+            Self::H264Mp4 | Self::H265Mp4 | Self::Av1Mp4 | Self::ProRes(_) | Self::Dnxhr(_)
         )
     }
 
     /// The audio encoder arguments; `kbps` applies to AAC and Opus.
     pub(crate) fn audio_arguments(self, kbps: u32) -> Vec<String> {
         let (codec, bitrate) = match self {
-            Self::H264Mp4 | Self::H265Mp4 => ("aac", Some(kbps)),
+            Self::H264Mp4 | Self::H265Mp4 | Self::Av1Mp4 => ("aac", Some(kbps)),
             Self::ProRes(_) | Self::Dnxhr(_) | Self::Wav => ("pcm_s24le", None),
             Self::Vp9WebM => ("libopus", Some(kbps)),
             Self::Mp3 => ("libmp3lame", Some(320)),
@@ -213,7 +244,7 @@ impl ExportFormat {
     /// The audio encoder this format needs that `listing` must offer.
     const fn audio_encoder(self) -> &'static str {
         match self {
-            Self::H264Mp4 | Self::H265Mp4 => "aac",
+            Self::H264Mp4 | Self::H265Mp4 | Self::Av1Mp4 => "aac",
             Self::ProRes(_) | Self::Dnxhr(_) | Self::Wav => "pcm_s24le",
             Self::Vp9WebM => "libopus",
             Self::Mp3 => "libmp3lame",
@@ -249,6 +280,8 @@ impl ExportFormat {
             Self::H264Mp4 => return h264().map(|encoder| Some(VideoEncoder::H264(encoder))),
             Self::Wav | Self::Mp3 => return Ok(None),
             Self::H265Mp4 => &[VideoEncoder::X265, VideoEncoder::HevcVideoToolbox],
+            Self::Av1Mp4 => &[VideoEncoder::SvtAv1, VideoEncoder::AomAv1],
+            Self::ProRes(flavour) if !flavour.videotoolbox() => &[VideoEncoder::ProResKs(flavour)],
             Self::ProRes(flavour) => &[
                 VideoEncoder::ProResKs(flavour),
                 VideoEncoder::ProResVideoToolbox(flavour),
@@ -289,6 +322,10 @@ pub(crate) enum VideoEncoder {
     Dnxhd(DnxhrProfile),
     /// `libvpx-vp9` (BSD-3-Clause).
     Vp9,
+    /// `libsvtav1`, SVT-AV1 (BSD-3-Clause-Clear).
+    SvtAv1,
+    /// `libaom-av1` (BSD-2-Clause).
+    AomAv1,
 }
 
 impl VideoEncoder {
@@ -301,6 +338,8 @@ impl VideoEncoder {
             Self::ProResVideoToolbox(_) => "prores_videotoolbox",
             Self::Dnxhd(_) => "dnxhd",
             Self::Vp9 => "libvpx-vp9",
+            Self::SvtAv1 => "libsvtav1",
+            Self::AomAv1 => "libaom-av1",
         }
     }
 
@@ -346,7 +385,7 @@ impl VideoEncoder {
                 "-profile:v",
                 flavour.profile(),
                 "-pix_fmt",
-                "yuv422p10le",
+                flavour.pixel_format(),
                 "-vendor",
                 "apl0",
             ],
@@ -380,6 +419,21 @@ impl VideoEncoder {
                 "-b:v",
                 &bitrate,
             ],
+            Self::SvtAv1 => vec![
+                "-c:v", name, "-pix_fmt", "yuv420p", "-preset", "8", "-b:v", &bitrate,
+            ],
+            Self::AomAv1 => vec![
+                "-c:v",
+                name,
+                "-pix_fmt",
+                "yuv420p",
+                "-cpu-used",
+                "6",
+                "-row-mt",
+                "1",
+                "-b:v",
+                &bitrate,
+            ],
         };
         arguments.into_iter().map(str::to_owned).collect()
     }
@@ -393,7 +447,7 @@ mod tests {
 
     const EVERYTHING: &str = " V....D libx264  x\n V....D libx265  x\n V....D hevc_videotoolbox x\n \
         VFS... prores_ks x\n V....D prores_videotoolbox x\n V....D libvpx-vp9 x\n VFS..D dnxhd x\n \
-        A....D aac x\n A....D pcm_s24le x\n A....D libopus x\n A....D libmp3lame x\n";
+        V....D libsvtav1 x\n V....D libaom-av1 x\n A....D aac x\n A....D pcm_s24le x\n A....D libopus x\n A....D libmp3lame x\n";
 
     fn pick(format: ExportFormat, listing: &str) -> Result<Option<VideoEncoder>, ExportError> {
         format.encoders(listing, || Ok(H264Encoder::X264))
@@ -522,5 +576,45 @@ mod tests {
             joined(ExportFormat::Vp9WebM.container_arguments()),
             "-f webm"
         );
+    }
+
+    #[test]
+    fn av1_prefers_svt_and_prores_4444_needs_prores_ks() -> Result<(), ExportError> {
+        assert_eq!(
+            pick(ExportFormat::Av1Mp4, EVERYTHING)?,
+            Some(VideoEncoder::SvtAv1)
+        );
+        let no_svt = EVERYTHING.replace("libsvtav1", "gone");
+        assert_eq!(
+            pick(ExportFormat::Av1Mp4, &no_svt)?,
+            Some(VideoEncoder::AomAv1)
+        );
+        let neither = no_svt.replace("libaom-av1", "gone");
+        assert!(matches!(
+            pick(ExportFormat::Av1Mp4, &neither),
+            Err(ExportError::NoEncoder { wanted, .. }) if wanted == "libsvtav1, libaom-av1"
+        ));
+        let four = ExportFormat::ProRes(ProResFlavour::P4444);
+        assert_eq!(
+            pick(four, EVERYTHING)?,
+            Some(VideoEncoder::ProResKs(ProResFlavour::P4444))
+        );
+        // VideoToolbox alone cannot make 4444 here: Prism drives it for
+        // 4:2:2 only.
+        let toolbox_only = EVERYTHING.replace("prores_ks", "gone");
+        assert!(pick(four, &toolbox_only).is_err());
+        let arguments = VideoEncoder::ProResKs(ProResFlavour::P4444Xq).arguments(0);
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["-profile:v", "4444xq"])
+        );
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["-pix_fmt", "yuv444p10le"])
+        );
+        assert_eq!(ExportFormat::Av1Mp4.extension(), "mp4");
+        Ok(())
     }
 }

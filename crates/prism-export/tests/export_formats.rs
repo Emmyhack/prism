@@ -158,9 +158,25 @@ fn video_cases() -> [(
     &'static str,
     &'static str,
     &'static str,
-); 9] {
+); 12] {
     [
         (ExportFormat::H265Mp4, "hevc", "Main", "yuv420p", "mov_text"),
+        (ExportFormat::Av1Mp4, "av1", "Main", "yuv420p", "mov_text"),
+        (
+            ExportFormat::ProRes(ProResFlavour::P4444Xq),
+            "prores",
+            "XQ",
+            // FFmpeg's ProRes decoder reads 4444 as 12-bit.
+            "yuv444p12le",
+            "mov_text",
+        ),
+        (
+            ExportFormat::ProRes(ProResFlavour::P4444),
+            "prores",
+            "4444",
+            "yuv444p12le",
+            "mov_text",
+        ),
         (
             ExportFormat::ProRes(ProResFlavour::Hq),
             "prores",

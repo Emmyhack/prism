@@ -73,8 +73,8 @@ Other qualified inputs, each with tests of its own:
 - **Camera cards:** Sony XAVC and XDCAM, AVCHD, Canon XF, GoPro and
   DCIM folders, with split recordings joined. See "Camera card ingest (#595)".
 
-Export formats are listed in `docs/QUESTIONS.md`, "Export formats" and
-"DNxHR export", and checked by `crates/prism-export/tests/export_formats.rs`.
+Export formats are listed in `docs/QUESTIONS.md`, "Export formats",
+"DNxHR export" and "AV1 and ProRes 4444 export (#638)", and checked by `crates/prism-export/tests/export_formats.rs`.
 
 ## Not qualified
 

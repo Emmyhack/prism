@@ -120,7 +120,8 @@ transaction applies, and so is a caption file that already exists. Add
 export"); an empty list or a repeated track is refused before the transaction
 applies, and a track the sequence does not have before the export renders.
 `"format"` chooses what to write (`docs/QUESTIONS.md`, "Export formats"):
-`"h264"` (the default), `"h265"`, `"prores-hq"`, `"prores"`, `"prores-lt"`,
+`"h264"` (the default), `"h265"`, `"av1"`, `"prores-4444xq"`,
+`"prores-4444"`, `"prores-hq"`, `"prores"`, `"prores-lt"`,
 `"prores-proxy"`, `"dnxhr-hqx"`, `"dnxhr-hq"`, `"dnxhr-sq"`, `"dnxhr-lb"`,
 `"dnxhr-444"`, `"vp9"`, `"wav"` or `"mp3"`, as `export-sequence --format`
 in `docs/CLI.md`; the output must end in the format's extension, and an
