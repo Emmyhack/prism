@@ -4265,6 +4265,39 @@ next?
 - **Not yet.** Keeping the queue between sessions, running two jobs at
   once, and per-job ranges (In to Out).
 
+## Crash reports (#616)
+
+**Question.** When Studio crashes, autosave recovery brings the work
+back, but nothing records why. What should Prism keep, and where?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **A local report.** When Studio panics, on any thread, a plain-text
+  report is written to "Crash Reports" in Studio's settings folder
+  (beside `language.json`; `PRISM_CONFIG_DIR` moves it). The file is
+  named "Prism crash <UTC time>.txt" and holds:
+  - the time (UTC), Prism's version, and the OS and architecture;
+  - the thread, the panic message and the source location;
+  - a backtrace.
+
+  It names no project, media or other file of the user's. Then the usual
+  message is printed as before.
+- **Nothing is sent.** No network and no service are involved. The user
+  chooses whether to attach a report to a bug report.
+- **Retention.** The 10 newest reports are kept; older ones are removed
+  when a new one is written.
+- **Next launch.** If there is a report not yet announced, the status
+  line says once: "Prism closed unexpectedly last time. Help › Crash
+  Reports… shows the report". Autosave recovery works as before.
+- **Help › Crash Reports…** opens the folder in the file manager (open,
+  explorer or xdg-open), or says there are no reports.
+- **Tests.**
+  - Unit tests check the report's contents, naming (a second report in
+    the same second gets "(2)"), keeping ten, and announcing a report
+    once.
+  - A hook test panics a named thread and reads the report it wrote.
+- **Not yet.** Reports for crashes outside Rust code (a GPU driver fault,
+  for example), and including the last actions taken.
+
 ## Camera card ingest (#595)
 
 **Question.** Footage arrives on camera cards whose folders hold more than

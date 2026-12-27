@@ -747,6 +747,14 @@ impl NativeExportRuntime {
             "clip.link" => self.set_linked(ui, Some(true)),
             "clip.unlink" => self.set_linked(ui, Some(false)),
             "clip.toggle_link" => self.set_linked(ui, None),
+            "help.crash_reports" => {
+                let folder = crate::crash_reports::default_folder()
+                    .ok_or("No settings folder for crash reports")?;
+                if crate::crash_reports::reports(&folder).is_empty() {
+                    return Err("No crash reports: Prism has not crashed".to_owned());
+                }
+                crate::crash_reports::reveal(&folder).map_err(|error| error.to_string())
+            }
             "clip.speed_apply" => self.apply_speed_dialog(ui),
             "sequence.frame_landscape"
             | "sequence.frame_4k"

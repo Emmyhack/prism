@@ -815,6 +815,18 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
         export_runtime.remember_project(&ui, path);
     }
     bind_editor_callbacks(&ui, &export_runtime);
+    if crate::crash_reports::default_folder()
+        .and_then(|folder| crate::crash_reports::take_unseen(&folder))
+        .is_some()
+    {
+        ui.set_feedback(
+            crate::i18n::tr(
+                "Prism closed unexpectedly last time. Help › Crash Reports… shows the report",
+            )
+            .into_owned()
+            .into(),
+        );
+    }
     run_event_loop(ui, export_runtime)
 }
 

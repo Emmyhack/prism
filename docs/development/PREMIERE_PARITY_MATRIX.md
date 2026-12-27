@@ -99,7 +99,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Productions, shared projects and collaboration | Integration | Ownership, locking, conflict/recovery and shared-media workflows required. |
 | Autosave, recovery and project integrity | Partial | Atomic persistence/recovery foundations; interruption, disk-full and migration qualification pending. |
 | Preferences, accessibility and localization | Partial | View › Language (English, French, following the system locale) for menus, panels and dialogs; screen-reader names for every clickable control, keyboard focus and a visible focus ring (`docs/QUESTIONS.md`, "Interface language (#510, part 1)", "Accessibility (#510, part 2)"). A central preferences window, more languages and testing with real screen readers remain open. |
-| Packaging, updates, crash reports and performance | Partial | Signed distribution, supported systems and measured long-project release gates pending. |
+| Packaging, updates, crash reports and performance | Partial | Packaging scripts for macOS, Windows and Linux (`scripts/package-*`); local crash reports written on any panic and offered from Help › Crash Reports… (`docs/QUESTIONS.md`, "Crash reports (#616)"). Signed distribution, updates, supported systems and measured long-project release gates pending. |
 
 ## Execution order and acceptance
 

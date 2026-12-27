@@ -1,6 +1,7 @@
 //! Desktop Prism Studio entry point.
 
 mod contrast;
+mod crash_reports;
 mod edit_shortcuts;
 mod gpu_setting;
 mod i18n;
@@ -33,6 +34,9 @@ fn main() {
         _ => None,
     };
     if let Some(project) = graphical_project {
+        if let Some(folder) = crash_reports::default_folder() {
+            crash_reports::install(folder);
+        }
         i18n::set_language(i18n::load(i18n::default_store().as_deref()));
         contrast::set_high_contrast(contrast::load(contrast::default_store().as_deref()));
         if let Err(error) = native_ui::launch(project) {
