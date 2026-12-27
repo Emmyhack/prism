@@ -122,8 +122,14 @@ impl Studio {
         }
         if self.ui.get_paste_attributes_open() {
             if key == Key::Enter {
-                self.ui
-                    .invoke_command_invoked("edit.paste_attributes_apply".into());
+                self.ui.invoke_command_invoked(
+                    if self.ui.get_paste_attributes_removing() {
+                        "edit.remove_attributes_apply"
+                    } else {
+                        "edit.paste_attributes_apply"
+                    }
+                    .into(),
+                );
                 return true;
             }
             return false;

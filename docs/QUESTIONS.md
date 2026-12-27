@@ -4303,6 +4303,37 @@ Prism do this?
   - that the original sequence is unchanged.
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
+## Remove Attributes (#610)
+
+**Question.** Premiere's Edit › Remove Attributes returns chosen
+attributes of the selected clips to their defaults. How should Prism do
+this?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Where.** Edit › Remove Attributes…, after Paste Attributes. It
+  opens the Paste Attributes dialog in remove mode: the title is "Remove
+  Attributes", and the same five check boxes (ticked as last used) read:
+  - Motion: back to the default position, scale, rotation and opacity;
+  - Keyframes: all removed;
+  - Speed: back to 100%, with nearest-frame sampling and pitch kept;
+  - Audio fades: removed;
+  - Video effects: all removed.
+- **What it changes.** The selected clips, or their link group, in one
+  undoable step. Video attributes apply to video clips and fades to
+  audio clips, as with Paste Attributes.
+- **Built on Paste Attributes.** It pastes from a copy of the first
+  selected clip of each kind with those attributes at their defaults, so
+  both commands follow the same tested steps: speed first, then motion,
+  effects, keyframes and fades. When the selected clips already have
+  none of the chosen attributes, it says there is nothing to remove.
+- **Tests.**
+  - A unit test removes motion alone and then everything from a video
+    clip and an audio clip. It checks each default, that an unselected
+    clip keeps its attributes, and the nothing-to-remove message.
+  - The dialog test opens remove mode and checks that OK sends the
+    remove command.
+- **Not yet.** Removing a single effect from a group of clips, and
+  removing blend mode, hold and time remapping.
 
 ## Camera card ingest (#595)
 
