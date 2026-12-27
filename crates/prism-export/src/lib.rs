@@ -5,6 +5,7 @@
 //! effects, and production codec distribution remain separate milestones.
 
 mod adjustment_export;
+mod alpha_export;
 mod audio_only_export;
 mod blend_export;
 mod captions;
@@ -22,6 +23,7 @@ mod format;
 mod gpu_export;
 mod gpu_export_run;
 mod gpu_grades;
+pub use alpha_export::supports_alpha;
 pub use format::{DnxhrProfile, ExportFormat, ProResFlavour};
 pub use gpu_export::{NO_GPU, PictureRenderer};
 pub use gpu_grades::{
@@ -405,6 +407,9 @@ pub enum ExportError {
     /// Explicit sequence output dimensions or frame rate were invalid.
     #[error("sequence export video settings are invalid")]
     InvalidVideoSettings,
+    /// Transparency was asked for in a format that cannot carry it (#648).
+    #[error("only ProRes 4444 and ProRes 4444 XQ keep transparency")]
+    AlphaUnsupported,
     /// Requested dimensions do not match the sequence's persisted canvas.
     #[error(
         "export dimensions {requested_width}x{requested_height} do not match sequence canvas {canvas_width}x{canvas_height}"

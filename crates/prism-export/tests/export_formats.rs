@@ -366,3 +366,138 @@ fn audio_only_formats_export_the_mix_alone() -> TestResult {
     fs::remove_dir_all(&folder)?;
     Ok(())
 }
+
+/// The alpha of one frame at `seconds`, row by row (`width` wide).
+fn alpha_at(ffmpeg: &Path, file: &Path, seconds: f64) -> TestResult<Vec<u8>> {
+    let output = Process::new(ffmpeg)
+        .args(["-v", "error", "-nostdin", "-ss"])
+        .arg(format!("{seconds}"))
+        .arg("-i")
+        .arg(file)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "format=rgba,alphaextract",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "gray",
+            "-",
+        ])
+        .output()?;
+    if !output.status.success() {
+        return Err("ffmpeg could not read the alpha".into());
+    }
+    Ok(output.stdout)
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn prores_4444_keeps_transparency_where_nothing_covers_the_frame() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-alpha-{}", Uuid::new_v4()));
+    fs::create_dir(&folder)?;
+    let fixture = folder.join("tone.mov");
+    make_fixture(&ffmpeg, &fixture)?;
+    // A 16:9 clip on a 4:3 canvas (bands above and below), then a second
+    // of nothing.
+    let (mut project, sequence_id) = project(&fixture)?;
+    project.set_sequence_canvas(sequence_id, SequenceCanvas::new(320, 240)?)?;
+    let marker_track = project
+        .sequences
+        .get(&sequence_id)
+        .and_then(|sequence| {
+            sequence
+                .tracks
+                .iter()
+                .find(|track| track.kind == TrackKind::Audio)
+        })
+        .map(|track| track.id)
+        .ok_or("audio track")?;
+    // Silence after the clip makes the timeline a second longer.
+    let media_id = *project.media.keys().next().ok_or("media")?;
+    CommandEngine::execute(
+        &mut project,
+        Command::InsertClip {
+            sequence_id,
+            track_id: marker_track,
+            id: prism_core::ClipId::new(),
+            media_id,
+            timeline_start: RationalTime::new(SECONDS, 1)?,
+            source_start: RationalTime::ZERO,
+            source_duration: RationalTime::from_integer(1),
+        },
+    )?;
+    let request = |output: PathBuf| -> TestResult<SequenceMp4ExportRequest> {
+        Ok(SequenceMp4ExportRequest {
+            height: 240,
+            ..request(output)?
+        })
+    };
+    let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
+
+    // Any other format refuses transparency before any work.
+    let refused_output = folder.join("refused.mp4");
+    let refused = exporter.export_sequence_with_options(
+        &project,
+        sequence_id,
+        &request(refused_output.clone())?,
+        &SequenceExportOptions {
+            alpha: true,
+            ..SequenceExportOptions::default()
+        },
+        None,
+        |_| {},
+    );
+    assert!(
+        matches!(refused, Err(ExportError::AlphaUnsupported)),
+        "{refused:?}"
+    );
+    assert!(!refused_output.exists());
+
+    for flavour in [ProResFlavour::P4444, ProResFlavour::P4444Xq] {
+        let output = folder.join(format!("clear-{flavour:?}.mov"));
+        let export = exporter.export_sequence_with_options(
+            &project,
+            sequence_id,
+            &request(output.clone())?,
+            &SequenceExportOptions {
+                format: ExportFormat::ProRes(flavour),
+                alpha: true,
+                // Transparency steps around the GPU, and says so.
+                render_on_gpu: true,
+                ..SequenceExportOptions::default()
+            },
+            None,
+            |_| {},
+        )?;
+        assert_eq!(
+            export.picture,
+            prism_export::PictureRenderer::FfmpegInstead(
+                "transparency renders with FFmpeg".to_owned()
+            )
+        );
+        let found = streams(&ffprobe, &output)?;
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("codec_type=video")
+                    && line.contains("pix_fmt=yuva444p12le")),
+            "{flavour:?}: {found:?}"
+        );
+        let width = 320;
+        let clip = alpha_at(&ffmpeg, &output, 0.5)?;
+        assert_eq!(clip.len(), 320 * 240);
+        assert_eq!(clip[10 * width + 160], 0, "the band above is clear");
+        assert_eq!(clip[230 * width + 160], 0, "the band below is clear");
+        assert_eq!(clip[120 * width + 160], 255, "the picture is opaque");
+        let gap = alpha_at(&ffmpeg, &output, 2.5)?;
+        assert!(
+            gap.iter().all(|&alpha| alpha == 0),
+            "after the clip, all clear"
+        );
+    }
+    fs::remove_dir_all(&folder)?;
+    Ok(())
+}

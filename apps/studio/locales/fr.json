@@ -51,6 +51,8 @@
     "Cancel conform": "Annuler la conformation",
     "Cancel Export": "Annuler l’exportation",
     "Cancel image sequence import": "Annuler l’importation de la séquence d’images",
+    "Keep Transparency": "Conserver la transparence",
+    "What no clip covers is left clear, for compositing elsewhere. Exports with transparency render without the GPU.": "Ce qu’aucun plan ne couvre reste transparent, pour la composition ailleurs. Les exports avec transparence sont rendus sans le GPU.",
     "AAC audio · smallest files, for the web": "Audio AAC · fichiers les plus légers, pour le web",
     "Linked Selection": "Sélection liée",
     "Linked Selection: off edits one side of linked clips; Alt-click for one click": "Sélection liée : désactivée, modifie un seul côté des éléments liés ; Alt-clic pour un seul clic",

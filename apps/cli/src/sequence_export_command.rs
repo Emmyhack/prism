@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 /// Parsed `export-sequence` command.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent command-line switches
 pub struct ExportSequenceArgs {
     /// Project to read.
     pub project: PathBuf,
@@ -36,6 +37,9 @@ pub struct ExportSequenceArgs {
     /// Composite the picture on the GPU (`--render-on-gpu`; `docs/QUESTIONS.md`,
     /// "Render on GPU by default (#554)"); off unless given.
     pub render_on_gpu: bool,
+    /// Keep transparency (`--alpha`; `docs/QUESTIONS.md`, "Transparency in
+    /// `ProRes` 4444 exports (#648)"); `ProRes` 4444 and 4444 XQ only.
+    pub alpha: bool,
     /// Captions: `--burn-captions`, `--caption-file srt|vtt`,
     /// `--embed-captions` and `--caption-tracks 0,2` (`docs/QUESTIONS.md`,
     /// "Captions on scripted exports" and "Caption tracks on export").
@@ -173,7 +177,7 @@ pub fn parse_export_sequence(
     let mut values = Values::default();
     let (mut loudness_report, mut limiter) = (false, false);
     let (mut burn_captions, mut embed_captions) = (false, false);
-    let mut render_on_gpu = false;
+    let (mut render_on_gpu, mut alpha) = (false, false);
     while let Some(flag) = arguments.next() {
         let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
         // The options without a value.
@@ -183,6 +187,7 @@ pub fn parse_export_sequence(
             "--burn-captions" => Some(&mut burn_captions),
             "--embed-captions" => Some(&mut embed_captions),
             "--render-on-gpu" => Some(&mut render_on_gpu),
+            "--alpha" => Some(&mut alpha),
             _ => None,
         };
         if let Some(switch) = switch {
@@ -228,6 +233,12 @@ pub fn parse_export_sequence(
         .map(|value| checked_format(&text(value, "--format")?, &output))
         .transpose()?
         .unwrap_or_default();
+    if alpha && !prism_export::supports_alpha(format) {
+        return Err(CliError::InvalidValue {
+            option: "--alpha",
+            value: "only --format prores-4444 and prores-4444xq keep transparency".to_owned(),
+        });
+    }
     Ok(ExportSequenceArgs {
         project: PathBuf::from(required(values.project, "--project")?),
         sequence_id: SequenceId::from_uuid(parse_uuid(
@@ -244,6 +255,7 @@ pub fn parse_export_sequence(
         loudness_report,
         limiter,
         render_on_gpu,
+        alpha,
         captions,
         ffmpeg: PathBuf::from(required(values.ffmpeg, "--ffmpeg")?),
         ffprobe: PathBuf::from(required(values.ffprobe, "--ffprobe")?),
@@ -291,6 +303,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 captions: parsed.captions,
                 format: parsed.format,
                 render_on_gpu: parsed.render_on_gpu,
+                alpha: parsed.alpha,
             },
             None,
             |_| {},
@@ -377,6 +390,34 @@ mod tests {
         assert!(!parse_all(&[])?.render_on_gpu, "off unless asked");
         assert!(parse_all(&["--render-on-gpu"])?.render_on_gpu);
         assert!(parse_all(&["--render-on-gpu", "--render-on-gpu"]).is_err());
+        // Transparency (#648): ProRes 4444 only.
+        assert!(!parse_all(&[])?.alpha, "off unless asked");
+        assert!(parse_all(&["--alpha"]).is_err(), "not with H.264");
+        let prores = |extra: &[&str]| {
+            let mut arguments: Vec<OsString> = [
+                "export-sequence",
+                "--project",
+                "edit.prism",
+                "--sequence",
+                "11111111-1111-4111-8111-111111111111",
+                "--preset",
+                "youtube-1080p",
+                "--output",
+                "out.mov",
+                "--ffmpeg",
+                "ffmpeg",
+                "--ffprobe",
+                "ffprobe",
+            ]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+            arguments.extend(extra.iter().map(OsString::from));
+            parse_export_sequence(arguments)
+        };
+        assert!(prores(&["--format", "prores-4444", "--alpha"])?.alpha);
+        assert!(prores(&["--format", "prores-4444xq", "--alpha"])?.alpha);
+        assert!(prores(&["--format", "prores-hq", "--alpha"]).is_err());
         assert!(parse_all(&["--limit", "--loudness", "web"])?.limiter);
         assert!(matches!(
             parse_all(&["--limit"]),

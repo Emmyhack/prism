@@ -610,6 +610,7 @@ fn run_recipe_exports(
             limiter: export.limiter,
             format,
             render_on_gpu: false,
+            alpha: false,
         };
         let done = exporter.export_sequence_with_options(
             project,

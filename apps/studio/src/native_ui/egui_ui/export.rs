@@ -275,6 +275,25 @@ impl Studio {
         self.export_summaries(ui);
     }
 
+    /// Keep Transparency (`docs/QUESTIONS.md`, "Transparency in `ProRes` 4444
+    /// exports (#648)"), shown only for the formats that can carry it.
+    fn export_alpha(&self, ui: &mut Ui, busy: bool) {
+        if !prism_export::supports_alpha(self.ui.export_format()) {
+            return;
+        }
+        let mut alpha = self.ui.export_alpha();
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Checkbox::new(&mut alpha, tr("Keep Transparency").into_owned()),
+            )
+            .on_hover_text(tr("What no clip covers is left clear, for compositing elsewhere. Exports with transparency render without the GPU."))
+            .changed()
+        {
+            self.ui.set_export_alpha(alpha);
+        }
+    }
+
     /// Render on GPU (`docs/QUESTIONS.md`, "GPU rendering (#509)"), for
     /// formats with a picture; on by default, and the choice is saved
     /// (#554).
@@ -377,6 +396,7 @@ impl Studio {
         let audio_only = self.ui.export_format().is_audio_only();
         self.export_video_summary(ui, audio_only);
         self.export_on_gpu(ui, busy);
+        self.export_alpha(ui, busy);
         text(ui, &tr("Audio"), theme::bold(12.0), theme::TEXT_STRONG);
         text(
             ui,
