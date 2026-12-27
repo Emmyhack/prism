@@ -197,6 +197,8 @@ impl Studio {
             Key::K if editing => "timeline.add_edit",
             // Premiere's Paste Attributes (#634).
             Key::V if editing && modifiers.alt => "edit.paste_attributes",
+            // Edit › Preferences… (#650).
+            Key::Comma => "edit.preferences",
             _ => return false,
         };
         self.ui.invoke_command_invoked(command.into());

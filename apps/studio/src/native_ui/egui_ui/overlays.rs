@@ -64,7 +64,8 @@ impl Studio {
             || self.ui.get_workspace_save_open()
             || !self.ui.get_sequence_dialog().is_empty()
             || self.runtime.multicam.draft.borrow().is_some()
-            || self.runtime.manager_open.get();
+            || self.runtime.manager_open.get()
+            || self.ui.get_preferences_open();
         if !open {
             return;
         }
@@ -88,6 +89,8 @@ impl Studio {
                     self.multicam_dialog(ui);
                 } else if self.runtime.manager_open.get() {
                     self.project_manager_dialog(ui);
+                } else if self.ui.get_preferences_open() {
+                    self.preferences_dialog(ui);
                 } else {
                     self.paste_attributes_dialog(ui);
                 }

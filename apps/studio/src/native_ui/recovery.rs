@@ -83,10 +83,6 @@ impl NativeExportRuntime {
         ui: &PrismStudio,
         toggle_enabled: bool,
     ) -> Result<(), String> {
-        let project_path =
-            self.project_path.borrow().clone().ok_or_else(|| {
-                "Save the project before changing autosave preferences".to_owned()
-            })?;
         let mut preferences = self.autosave_preferences.get();
         if toggle_enabled {
             preferences.enabled = !preferences.enabled;
@@ -98,6 +94,19 @@ impl NativeExportRuntime {
                 _ => 1,
             };
         }
+        self.set_autosave_preferences(ui, preferences)
+    }
+
+    /// Saves `preferences` beside the project and puts them in use.
+    pub(super) fn set_autosave_preferences(
+        &self,
+        ui: &PrismStudio,
+        preferences: AutosavePreferences,
+    ) -> Result<(), String> {
+        let project_path =
+            self.project_path.borrow().clone().ok_or_else(|| {
+                "Save the project before changing autosave preferences".to_owned()
+            })?;
         AutosavePreferencesStore::new(project_path.with_extension("autosave.json"))
             .save(preferences)
             .map_err(|error| error.to_string())?;

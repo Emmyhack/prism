@@ -807,6 +807,11 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "window.dock_all" => super::floating_panels::dock_all(ui),
+            "edit.preferences" => {
+                ui.set_preferences_open(true);
+                Ok(())
+            }
+            prefs if prefs.starts_with("preferences.") => self.preferences_command(ui, prefs),
             "keyboard.reset" => Self::reset_shortcuts(ui),
             "keyboard.export" => Self::export_shortcuts(ui),
             "keyboard.import" => Self::import_shortcuts(ui),
