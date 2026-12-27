@@ -491,6 +491,7 @@ pub(super) fn audio_effects(
 /// A CLAP plugin from the browser's scan on the selected audio clip: an
 /// entry of its own, its parameters in Effect Controls by name and range,
 /// edits and reset as one undoable step each, and presets refused.
+#[allow(clippy::too_many_lines)]
 pub(super) fn plugin_effects(
     ui: &PrismStudio,
     runtime: &NativeExportRuntime,
