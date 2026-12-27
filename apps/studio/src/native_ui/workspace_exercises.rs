@@ -145,6 +145,45 @@ pub(super) fn exercise_reverse_match(
     assert!(ui.get_selected_clip_index() >= 0);
     assert_eq!(runtime.source_position.get(), source);
     assert_eq!(runtime.undo.borrow().len(), depth);
+    // A duplicate sequence uses the same frame: matching again cycles from
+    // the open sequence's uses into the copy's, opening it.
+    let original = super::active_sequence::active();
+    let original_name = ui.get_sequence_name().to_string();
+    runtime.seek_time(ui, prism_timeline::RationalTime::ZERO);
+    runtime.handle("sequence.duplicate", ui)?;
+    let copy = super::active_sequence::active();
+    assert_ne!(copy, original);
+    super::active_sequence::set_active(original);
+    runtime.show_open_sequence(ui);
+    ui.set_selected_media_index(media);
+    ui.set_source_ready(true);
+    runtime.source_position.set(source);
+    let mut opened_copy = false;
+    for _ in 0..8 {
+        runtime.handle("source.reverse_match_frame", ui)?;
+        if super::active_sequence::active() == copy {
+            opened_copy = true;
+            break;
+        }
+    }
+    assert!(opened_copy, "{}", ui.get_feedback());
+    let copy_name = format!("in {original_name} Copy");
+    assert!(
+        ui.get_feedback().contains(&copy_name),
+        "{}",
+        ui.get_feedback()
+    );
+    assert!(ui.get_selected_clip_index() >= 0);
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    super::active_sequence::set_active(original);
+    runtime.show_open_sequence(ui);
+    ui.set_selected_media_index(media);
+    ui.set_source_ready(true);
+    runtime.handle("source.reverse_match_frame", ui)?;
+    assert_eq!(runtime.playhead.get(), timeline);
     runtime
         .source_position
         .set(prism_timeline::RationalTime::from_integer(1_000_000));
