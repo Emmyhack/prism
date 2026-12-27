@@ -3746,7 +3746,8 @@ EDL and the way in (part 3), settled while building it:
   - Every event uses reel `AX`, with `* FROM CLIP NAME:` and
     `* SOURCE FILE:` comments naming the file, as other editors write them.
   - The record side starts at 01:00:00:00. Timecode is non-drop-frame,
-    counting 30 frames a second at 29.97 fps. Times between frames round to
+    counting 30 frames a second at 29.97 fps, unless the sequence counts in
+    drop-frame (see "Drop-frame timecode"). Times between frames round to
     the nearest frame, and the report says so.
   - An EDL dissolve begins at its cut. A Prism dissolve that starts before
     the cut moves the cut back to where the dissolve starts, and the
@@ -5248,3 +5249,43 @@ Resolved 2026-12-27 (#585, in four parts):
   applies a plugin from the browser, edits, refuses and resets its
   parameter in Effect Controls, refuses to save it as a preset, adds it
   as a Mixer insert, edits that, and undoes every step.
+
+## Drop-frame timecode
+
+Resolved 2026-12-27 (#608):
+
+- **What it is.** At 29.97 fps, counting 30 frame numbers a second drifts
+  3.6 s an hour behind the clock. Drop-frame timecode skips frame numbers
+  00 and 01 at the start of every minute except every tenth (00 to 03 at
+  59.94), so an hour of picture reads 01:00:00;00. No frames are dropped;
+  only the numbering changes. It is written with `;` before the frames.
+- **Per sequence.** Each sequence counts in drop-frame or non-drop-frame.
+  Only 29.97 and 59.94 fps sequences can drop frames; any other rate is
+  refused. A sequence made from the first 29.97 or 59.94 file starts in
+  drop-frame, as broadcast footage expects. A new sequence copies the open
+  one's setting, and a duplicated sequence keeps it. Projects saved before
+  this count non-drop-frame (storage schema v66).
+- **One numbering.** `prism_timeline::Timecode` formats and parses both
+  counts and is shared by every readout: Program, Source, the Timecode
+  panel, markers, captions, the Text panel and Export Frame names. It also
+  reads camera timecode for multicam sync, accepting `:`, `;`, `.` or `,`
+  between fields.
+- **Studio.** Sequence › Drop-Frame Timecode (also in Commands) switches
+  the open sequence in one undoable step. It is ticked while the sequence
+  drops frames and disabled at other rates.
+- **Scripts.** `setSequenceTimecode {sequenceId, dropFrame}`; snapshots
+  give `dropFrame: true` on drop-frame sequences. The Python, JavaScript
+  and TypeScript SDKs have it.
+- **Interchange.** EDLs write `FCM: DROP FRAME` and drop-frame record
+  times. Final Cut Pro XML writes and reads `tcFormat="DF"`; Premiere XML
+  writes and reads `<displayformat>DF</displayformat>`. Importing either
+  sets the new sequence's count.
+- **Tests.** Every frame of a day at 29.97 formats and parses back
+  (non-drop-frame and 59.94 every seventh frame), with known values
+  (frame 17982 is 00:10:00;00 and 107892 is 01:00:00;00). Skipped numbers
+  and malformed text are refused. Other tests cover the engine command
+  (refusal and undo), storage and the v65 migration, the protocol, SDKs
+  and each interchange format. In Studio, an NTSC sequence starts in
+  drop-frame, the menu switches the duration readout between 00:01:09;29
+  and 00:01:09:27, undo restores it, a new sequence copies it, and a 25 fps
+  sequence refuses it.

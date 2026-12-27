@@ -17,6 +17,7 @@ impl Project {
         let sequence = self.sequences.remove(&sequence_id)?;
         self.sequence_frame_rates.remove(&sequence_id);
         self.sequence_canvases.remove(&sequence_id);
+        self.drop_frame_sequences.remove(&sequence_id);
         self.captions.remove(&sequence_id);
         self.caption_tracks.remove(&sequence_id);
         self.caption_styles.remove(&sequence_id);
@@ -243,6 +244,9 @@ impl Project {
         }
         if let Some(canvas) = self.sequence_canvases.get(&from).copied() {
             self.sequence_canvases.insert(to, canvas);
+        }
+        if self.drop_frame_sequences.contains(&from) {
+            self.drop_frame_sequences.insert(to);
         }
         if let Some(gain) = self.audio.master_gains.get(&from).copied() {
             self.audio.master_gains.insert(to, gain);

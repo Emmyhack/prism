@@ -1205,24 +1205,19 @@ pub(super) fn display_timecode(time: RationalTime) -> String {
 }
 
 pub(super) fn display_timecode_at_rate(time: RationalTime, frame_rate: RationalTime) -> String {
-    let scale = u32::try_from(frame_rate.value()).unwrap_or(30);
-    let frames = time
-        .to_ticks(scale, prism_timeline::RoundingMode::Floor)
-        .unwrap_or(0)
-        .checked_div(i64::from(frame_rate.timescale()))
-        .unwrap_or(0)
-        .max(0);
-    #[allow(clippy::cast_possible_truncation)]
-    let nominal = frame_rate.as_seconds_f64().round().max(1.0) as i64;
-    let minute = nominal.saturating_mul(60);
-    let hour = minute.saturating_mul(60);
-    format!(
-        "{:02}:{:02}:{:02}:{:02}",
-        frames / hour,
-        frames / minute % 60,
-        frames / nominal % 60,
-        frames % nominal
+    display_timecode_in(
+        time,
+        prism_timeline::Timecode::new(frame_rate, false).unwrap_or_default(),
     )
+}
+
+/// `time` as timecode in `timecode`'s numbering, at the start of the frame
+/// it falls in (`docs/QUESTIONS.md`, "Drop-frame timecode").
+pub(super) fn display_timecode_in(
+    time: RationalTime,
+    timecode: prism_timeline::Timecode,
+) -> String {
+    timecode.format(timecode.frame_at(time).max(0))
 }
 
 pub(super) fn timing_text(time: RationalTime) -> super::toolkit::SharedString {

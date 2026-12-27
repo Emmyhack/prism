@@ -45,6 +45,7 @@ fn sample() -> Timeline {
     Timeline {
         name: "Edit".to_owned(),
         frame_rate: RationalTime::from_integer(25),
+        drop_frame: false,
         canvas: None,
         markers: vec![
             Marker {
@@ -119,8 +120,30 @@ M2   AX       000.0                00:00:05:00
 }
 
 #[test]
+fn drop_frame_sequences_write_drop_frame_timecode() -> Result<(), InterchangeError> {
+    let clock = Clock::new(RationalTime::NTSC_FRAME_RATE, true)?;
+    // The record side's hour reads as one hour in drop-frame.
+    assert_eq!(clock.timecode(107_892), "01:00:00;00");
+    let mut timeline = sample();
+    timeline.frame_rate = RationalTime::NTSC_FRAME_RATE;
+    timeline.drop_frame = true;
+    let (text, _) = write_edl(&timeline)?;
+    assert!(text.contains("FCM: DROP FRAME\n"), "{text}");
+    let event = text
+        .lines()
+        .find(|line| line.starts_with("001"))
+        .unwrap_or_default();
+    assert!(
+        event.contains("01:00:01;00"),
+        "the first clip starts 1 s in: {event}"
+    );
+    assert!(!text.contains("NON-DROP"));
+    Ok(())
+}
+
+#[test]
 fn ntsc_counts_thirty_frames_a_second_and_rounds_between_frames() -> Result<(), InterchangeError> {
-    let clock = Clock::new(RationalTime::new(30_000, 1001)?)?;
+    let clock = Clock::new(RationalTime::new(30_000, 1001)?, false)?;
     // 3600 s at 29.97 fps is 107892.107… frames, rounded down.
     assert_eq!(
         clock.frames(RationalTime::from_integer(3600))?,

@@ -87,6 +87,9 @@ pub struct SequenceSnapshotDto {
     pub name: String,
     /// Exact frames per second.
     pub frame_rate: RationalTimeDto,
+    /// Whether it shows drop-frame timecode; omitted when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drop_frame: bool,
     /// Canvas width in output pixels.
     pub width: u32,
     /// Canvas height in output pixels.
@@ -361,6 +364,9 @@ fn sequence_snapshot(project: &Project, sequence: &prism_project::Sequence) -> S
                 .sequence_frame_rate(sequence.id)
                 .unwrap_or(prism_project::DEFAULT_SEQUENCE_FRAME_RATE),
         ),
+        drop_frame: project
+            .sequence_timecode(sequence.id)
+            .is_some_and(|timecode| timecode.is_drop_frame()),
         width: canvas.map_or(1920, |canvas| canvas.width),
         height: canvas.map_or(1080, |canvas| canvas.height),
         duration: time(

@@ -490,6 +490,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "sequence.drop_frame",
+            "Drop-Frame Timecode",
+            "Count 29.97 and 59.94 fps sequences in drop-frame timecode (HH:MM:SS;FF)",
+            "",
+            ui.get_has_project() && ui.get_sequence_drop_frame_allowed(),
+        ),
+        (
             "multicam.toggle_grid",
             "Multicam angles in Program",
             "Show every angle of the multicam clip under the playhead beside the Program picture",

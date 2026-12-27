@@ -135,6 +135,15 @@ pub enum Command {
         /// Exact frames per second.
         frame_rate: RationalTime,
     },
+    /// Sets whether a sequence shows drop-frame timecode
+    /// (`docs/QUESTIONS.md`, "Drop-frame timecode"). Turning it on needs a
+    /// 29.97 or 59.94 fps sequence; at other rates it is refused.
+    SetSequenceTimecode {
+        /// Sequence to update.
+        sequence_id: SequenceId,
+        /// Drop-frame, or non-drop-frame.
+        drop_frame: bool,
+    },
     /// Changes a sequence's authoritative output-pixel canvas.
     SetSequenceCanvas {
         /// Sequence to update.
@@ -1057,6 +1066,10 @@ impl CommandEngine {
                 sequence_id,
                 frame_rate,
             } => set_sequence_frame_rate(project, sequence_id, frame_rate),
+            Command::SetSequenceTimecode {
+                sequence_id,
+                drop_frame,
+            } => operations::set_sequence_timecode(project, sequence_id, drop_frame),
             Command::SetSequenceCanvas {
                 sequence_id,
                 canvas,
@@ -1721,6 +1734,8 @@ mod stabilise_tests;
 mod tests;
 #[cfg(test)]
 mod time_remap_tests;
+#[cfg(test)]
+mod timecode_tests;
 #[cfg(test)]
 mod track_tests;
 #[cfg(test)]

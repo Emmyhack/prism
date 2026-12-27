@@ -92,9 +92,10 @@ pub fn write_fcpxml(timeline: &Timeline) -> (String, Report) {
     }
     let _ = writeln!(
         text,
-        "    </resources>\n    <library>\n        <event name=\"Prism\">\n            <project name=\"{}\">\n                <sequence format=\"r1\" duration=\"{}\" tcStart=\"0s\" tcFormat=\"NDF\" audioLayout=\"stereo\" audioRate=\"48k\">\n                    <spine>\n                        <gap name=\"Gap\" offset=\"0s\" start=\"0s\" duration=\"{}\">",
+        "    </resources>\n    <library>\n        <event name=\"Prism\">\n            <project name=\"{}\">\n                <sequence format=\"r1\" duration=\"{}\" tcStart=\"0s\" tcFormat=\"{}\" audioLayout=\"stereo\" audioRate=\"48k\">\n                    <spine>\n                        <gap name=\"Gap\" offset=\"0s\" start=\"0s\" duration=\"{}\">",
         escape(timeline.name.as_str()),
         fcp_time(total),
+        if timeline.drop_frame { "DF" } else { "NDF" },
         fcp_time(total)
     );
     let (mut video, mut audio) = (0_i32, 0_i32);

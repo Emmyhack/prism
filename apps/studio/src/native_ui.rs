@@ -1007,6 +1007,13 @@ fn export_preset(index: i32) -> Result<ExportPreset, String> {
 }
 
 fn update_export_summary(ui: &PrismStudio, project: &Project) {
+    // Sequence › Drop-Frame Timecode follows the open sequence.
+    let open = project.active_sequence_key().copied();
+    ui.set_sequence_drop_frame(open.is_some_and(|id| project.sequence_drop_frame(id)));
+    ui.set_sequence_drop_frame_allowed(
+        open.and_then(|id| project.sequence_frame_rate(id))
+            .is_some_and(prism_timeline::Timecode::allows_drop_frame),
+    );
     // Anything to hear or see: visible video, unmuted audio (a podcast
     // exports over a black picture) or a title.
     let target = project
@@ -1290,7 +1297,7 @@ mod xmp_sidecar;
 
 use launcher::{filter_launcher, launch_default_export, launcher_actions};
 use preview::{
-    PreviewWorker, ProxyGeneration, display_timecode, display_timecode_at_rate, parse_timing,
+    PreviewWorker, ProxyGeneration, display_timecode, display_timecode_in, parse_timing,
     program_preview_target, timing_text,
 };
 use project::import_media_into_project;

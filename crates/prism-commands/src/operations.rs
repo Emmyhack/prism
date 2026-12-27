@@ -268,6 +268,28 @@ pub(super) fn set_sequence_frame_rate(
     })
 }
 
+pub(super) fn set_sequence_timecode(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    drop_frame: bool,
+) -> Result<Event, CommandError> {
+    let rate = project
+        .sequence_frame_rate(sequence_id)
+        .ok_or(CommandError::SequenceNotFound)?;
+    if drop_frame && !prism_timeline::Timecode::allows_drop_frame(rate) {
+        return Err(CommandError::Invariant(
+            "drop-frame timecode needs a 29.97 or 59.94 fps sequence".to_owned(),
+        ));
+    }
+    project
+        .set_sequence_drop_frame(sequence_id, drop_frame)
+        .map_err(|error| CommandError::Invariant(error.to_string()))?;
+    Ok(Event::SequenceTimecodeChanged {
+        sequence_id,
+        drop_frame,
+    })
+}
+
 pub(super) fn set_sequence_canvas(
     project: &mut Project,
     sequence_id: SequenceId,

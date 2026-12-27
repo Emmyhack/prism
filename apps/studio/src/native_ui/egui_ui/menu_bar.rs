@@ -407,6 +407,12 @@ impl Studio {
                     ),
                 ],
             ),
+            check(
+                "Drop-Frame Timecode",
+                self.ui.get_sequence_drop_frame(),
+                project && self.ui.get_sequence_drop_frame_allowed(),
+                C("sequence.drop_frame"),
+            ),
             S,
             item("Add Video Track", project, C("timeline.add_video_track")),
             item("Add Audio Track", project, C("timeline.add_audio_track")),

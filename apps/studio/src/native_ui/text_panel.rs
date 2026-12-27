@@ -3,7 +3,7 @@
 //! edited, and Replace All changes a phrase in every title and caption as
 //! one undoable step.
 
-use super::{NativeExportRuntime, PrismStudio, TextItem, display_timecode_at_rate};
+use super::{NativeExportRuntime, PrismStudio, TextItem, display_timecode_in};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{CaptionCommand, Command};
 use prism_project::{Project, Title};
@@ -50,7 +50,7 @@ pub(super) fn text_lines(project: &Project) -> Vec<(TextLine, RationalTime, Stri
 /// The panel's rows.
 pub(super) fn text_items(
     project: &Project,
-    frame_rate: RationalTime,
+    timecode: prism_timeline::Timecode,
     duration: RationalTime,
 ) -> Vec<TextItem> {
     let total = duration.as_seconds_f64();
@@ -64,7 +64,7 @@ pub(super) fn text_items(
             }
             .into(),
             text: text.into(),
-            timecode: display_timecode_at_rate(start, frame_rate).into(),
+            timecode: display_timecode_in(start, timecode).into(),
             #[allow(clippy::cast_possible_truncation)]
             ratio: if total > 0.0 {
                 (start.as_seconds_f64() / total) as f32

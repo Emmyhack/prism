@@ -275,6 +275,8 @@ pub fn read_fcpxml(text: &str) -> Result<(Timeline, Report), InterchangeError> {
                 .unwrap_or("Imported timeline")
                 .to_owned(),
             frame_rate,
+            drop_frame: sequence.get("tcFormat") == Some("DF")
+                && prism_timeline::Timecode::allows_drop_frame(frame_rate),
             canvas,
             markers: std::mem::take(&mut reader.markers),
             tracks,

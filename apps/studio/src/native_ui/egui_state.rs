@@ -51,6 +51,8 @@ struct Properties {
     export_format_index: RefCell<i32>,
     sequence_width: RefCell<i32>,
     sequence_height: RefCell<i32>,
+    sequence_drop_frame: RefCell<bool>,
+    sequence_drop_frame_allowed: RefCell<bool>,
     can_export: RefCell<bool>,
     export_video_summary: RefCell<SharedString>,
     export_audio_summary: RefCell<SharedString>,
@@ -425,6 +427,8 @@ impl PrismStudio {
                 export_format_index: RefCell::new(0),
                 sequence_width: RefCell::new(1920),
                 sequence_height: RefCell::new(1080),
+                sequence_drop_frame: RefCell::new(false),
+                sequence_drop_frame_allowed: RefCell::new(false),
                 can_export: RefCell::new(false),
                 export_video_summary: RefCell::new(SharedString::from("No video sequence")),
                 export_audio_summary: RefCell::new(SharedString::from("No audio track")),
@@ -782,6 +786,10 @@ impl PrismStudio {
     pub fn set_sequence_width(&self, value: i32) { *self.0.properties.sequence_width.borrow_mut() = value; }
     pub fn get_sequence_height(&self) -> i32 { self.0.properties.sequence_height.borrow().clone() }
     pub fn set_sequence_height(&self, value: i32) { *self.0.properties.sequence_height.borrow_mut() = value; }
+    pub fn get_sequence_drop_frame(&self) -> bool { self.0.properties.sequence_drop_frame.borrow().clone() }
+    pub fn set_sequence_drop_frame(&self, value: bool) { *self.0.properties.sequence_drop_frame.borrow_mut() = value; }
+    pub fn get_sequence_drop_frame_allowed(&self) -> bool { self.0.properties.sequence_drop_frame_allowed.borrow().clone() }
+    pub fn set_sequence_drop_frame_allowed(&self, value: bool) { *self.0.properties.sequence_drop_frame_allowed.borrow_mut() = value; }
     pub fn get_can_export(&self) -> bool { self.0.properties.can_export.borrow().clone() }
     pub fn set_can_export(&self, value: bool) { *self.0.properties.can_export.borrow_mut() = value; }
     pub fn get_export_video_summary(&self) -> SharedString { self.0.properties.export_video_summary.borrow().clone() }

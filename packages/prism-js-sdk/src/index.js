@@ -72,6 +72,12 @@ export function setSequenceFrameRate({ sequenceId, frameRate }) {
   return { type: "setSequenceFrameRate", sequenceId, frameRate: frameRate.toJSON() };
 }
 
+/** Sets whether a 29.97 or 59.94 fps sequence shows drop-frame timecode (HH:MM:SS;FF). */
+export function setSequenceTimecode({ sequenceId, dropFrame }) {
+  if (typeof dropFrame !== "boolean") throw new TypeError("dropFrame must be a boolean");
+  return { type: "setSequenceTimecode", sequenceId, dropFrame };
+}
+
 export function createTrack({ sequenceId, id, kind }) {
   if (kind !== "video" && kind !== "audio") throw new TypeError("kind must be video or audio");
   return { type: "createTrack", sequenceId, id, kind };

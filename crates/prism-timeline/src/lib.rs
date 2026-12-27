@@ -2,9 +2,11 @@
 
 mod retiming;
 mod snap;
+mod timecode;
 
 pub use retiming::{RetimeError, RetimePoint, TimeMap};
 pub use snap::snap_to_nearest;
+pub use timecode::Timecode;
 
 use std::cmp::Ordering;
 use thiserror::Error;

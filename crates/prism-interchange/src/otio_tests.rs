@@ -36,6 +36,7 @@ fn sample() -> Timeline {
     Timeline {
         name: "Edit".to_owned(),
         frame_rate: RationalTime::new(30_000, 1001).unwrap_or(RationalTime::ZERO),
+        drop_frame: false,
         canvas: Some((1920, 1080)),
         markers: vec![marker("Act two", time(4, 1), MarkerColor::Violet)],
         tracks: vec![

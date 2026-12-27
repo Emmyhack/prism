@@ -159,6 +159,12 @@ impl NativeExportRuntime {
                         frame_rate,
                     });
                 }
+                if project.sequence_drop_frame(open) {
+                    commands.push(Command::SetSequenceTimecode {
+                        sequence_id: id,
+                        drop_frame: true,
+                    });
+                }
                 if let Some(canvas) = project.sequence_canvas(open) {
                     commands.push(Command::SetSequenceCanvas {
                         sequence_id: id,

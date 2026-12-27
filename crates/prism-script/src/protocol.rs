@@ -126,6 +126,13 @@ pub enum Operation {
         /// Exact positive frame rate, at most 1000 fps.
         frame_rate: RationalTimeDto,
     },
+    /// Set whether a 29.97 or 59.94 fps sequence shows drop-frame timecode.
+    SetSequenceTimecode {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Drop-frame (`HH:MM:SS;FF`), or non-drop-frame.
+        drop_frame: bool,
+    },
     /// Add a named exact-time sequence marker.
     AddMarker {
         /// Owning sequence.
@@ -1028,6 +1035,13 @@ impl Operation {
             } => Command::SetSequenceFrameRate {
                 sequence_id: SequenceId::from_uuid(sequence_id),
                 frame_rate: frame_rate.try_into()?,
+            },
+            Self::SetSequenceTimecode {
+                sequence_id,
+                drop_frame,
+            } => Command::SetSequenceTimecode {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                drop_frame,
             },
             Self::AddMarker {
                 sequence_id,

@@ -348,8 +348,19 @@ impl NativeExportRuntime {
         floor_to_frame(time, self.frame_duration())
     }
 
+    /// `time` in the active sequence's timecode: drop-frame when it is set
+    /// so (`docs/QUESTIONS.md`, "Drop-frame timecode").
     pub(super) fn display_timecode(&self, time: RationalTime) -> String {
-        display_timecode_at_rate(time, self.frame_rate())
+        super::display_timecode_in(time, self.timecode())
+    }
+
+    /// How the active sequence numbers its frames.
+    pub(super) fn timecode(&self) -> prism_timeline::Timecode {
+        self.project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.sequence_timecode(*project.active_sequence_key()?))
+            .unwrap_or_default()
     }
 
     #[allow(clippy::too_many_lines)]
@@ -741,6 +752,7 @@ impl NativeExportRuntime {
             | "sequence.frame_4k"
             | "sequence.frame_vertical"
             | "sequence.frame_square" => self.set_frame_size(ui, command),
+            "sequence.drop_frame" => self.toggle_drop_frame(ui),
             "export.refresh" => {
                 if let Some(project) = self.project.borrow().as_ref() {
                     update_export_summary(ui, project);
