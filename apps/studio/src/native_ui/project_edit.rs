@@ -323,6 +323,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                 .zip(super::track_layout::placements(&s.tracks))
                 .map(|(track, placement)| TrackItem {
                     name: placement.name.into(),
+                    title: project.track_name(track.id).unwrap_or("").into(),
                     display_row: i32::try_from(placement.row).unwrap_or(i32::MAX),
                     audio: track.kind == TrackKind::Audio,
                     locked: track.locked,

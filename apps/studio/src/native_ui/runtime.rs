@@ -778,6 +778,9 @@ impl NativeExportRuntime {
             "timeline.add_video_track" => self.add_track(ui, TrackKind::Video),
             "timeline.add_audio_track" => self.add_track(ui, TrackKind::Audio),
             "timeline.delete_track" => self.delete_track(ui, ui.get_selected_track_index()),
+            "timeline.rename_track" => self.open_rename_track(ui, ui.get_selected_track_index()),
+            "track.rename" => self.rename_track(ui),
+            "sequence.delete_empty_tracks" => self.delete_empty_tracks(ui),
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
             "timeline.toggle_work_area" => {
                 ui.set_show_work_area(!ui.show_work_area());

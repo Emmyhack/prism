@@ -50,6 +50,7 @@ impl Project {
             }
             .into());
         }
+        self.validate_track_names()?;
         Ok(())
     }
 }

@@ -49,6 +49,7 @@ mod time_remap;
 mod title_animations;
 mod title_shapes;
 mod title_styles;
+mod track_names;
 mod transition_settings;
 
 pub use autosave::{
@@ -60,7 +61,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 68;
+const STORAGE_SCHEMA_VERSION: u32 = 69;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -197,6 +198,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_blend_modes = blend_modes::read(connection)?;
     let clip_frame_sampling = frame_sampling::read(connection)?;
     let clip_pitch_follows_speed = clip_pitch::read(connection)?;
+    let track_names = track_names::read(connection)?;
     let transition_settings = transition_settings::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
@@ -237,6 +239,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         clip_blend_modes,
         clip_frame_sampling,
         clip_pitch_follows_speed,
+        track_names,
         transition_settings,
         clip_audio_types,
         clip_time_remaps,
@@ -352,6 +355,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM track_audio;
          DELETE FROM track_gain_keyframe;
          DELETE FROM track_audio_automation_mode;
+         DELETE FROM track_name;
          DELETE FROM track_submix;
          DELETE FROM audio_submix;
          DELETE FROM sequence_audio;
@@ -457,6 +461,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     frame_sampling::write(transaction, project)?;
     clip_pitch::write(transaction, project)?;
     clip_groups::write(transaction, project)?;
+    track_names::write(transaction, project)?;
     transition_settings::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;

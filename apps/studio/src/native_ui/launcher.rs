@@ -504,6 +504,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "timeline.rename_track",
+            "Rename track",
+            "Name the selected track; the name shows beside V1 or A1 in its header and the mixer",
+            "",
+            ui.get_selected_track_index() >= 0,
+        ),
+        (
+            "sequence.delete_empty_tracks",
+            "Delete empty tracks",
+            "Remove every unlocked track with no clips, keeping one video and one audio track",
+            "",
+            ui.get_has_project(),
+        ),
+        (
             "sequence.make_subsequence",
             "Make subsequence",
             "A new sequence from the marked range, or the selected clips, with everything in it",

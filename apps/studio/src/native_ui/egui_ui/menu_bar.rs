@@ -443,6 +443,16 @@ impl Studio {
                 self.ui.get_selected_track_index() >= 0,
                 C("timeline.delete_track"),
             ),
+            item(
+                "Rename Track…",
+                self.ui.get_selected_track_index() >= 0,
+                C("timeline.rename_track"),
+            ),
+            item(
+                "Delete Empty Tracks",
+                project,
+                C("sequence.delete_empty_tracks"),
+            ),
             S,
             check(
                 "Snapping",
