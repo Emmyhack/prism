@@ -96,6 +96,9 @@ pub(crate) struct ViewPreferences {
     pub workspace: String,
     /// Targeted track IDs as canonical UUID strings.
     pub targeted_tracks: Vec<String>,
+    /// Track heights other than the default, by canonical track UUID
+    /// (#631).
+    pub track_heights: BTreeMap<String, f32>,
     /// The Export panel's loudness choice: 0 Off, 1 Web, 2 Broadcast, 3 Custom.
     pub export_loudness: i32,
     /// The Custom target's integrated loudness, -40 to -5 LUFS.
@@ -139,6 +142,7 @@ impl Default for ViewPreferences {
             keyboard_preset: "Premiere".into(),
             workspace: "Editing".into(),
             targeted_tracks: Vec::new(),
+            track_heights: BTreeMap::new(),
             export_loudness: 0,
             custom_lufs: -16.0,
             custom_true_peak_dbtp: -1.0,
@@ -230,6 +234,10 @@ impl ViewPreferences {
                 .is_some_and(|layout| !crate::native_ui::program_toolbar::valid_layout(layout))
             || self.targeted_tracks.len() > 256
             || !self.targeted_tracks.iter().all(|id| is_canonical_uuid(id))
+            || self.track_heights.len() > 256
+            || !self.track_heights.iter().all(|(id, height)| {
+                is_canonical_uuid(id) && crate::native_ui::track_heights::HEIGHTS.contains(height)
+            })
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

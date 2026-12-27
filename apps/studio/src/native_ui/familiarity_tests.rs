@@ -972,6 +972,7 @@ pub(super) fn exercise(
     super::paste_attributes_tests::exercise(ui, runtime, window)?;
     super::sync_lock_tests::exercise(ui, runtime, window)?;
     super::trim_mode_tests::exercise(ui, runtime, window)?;
+    super::track_heights::tests::exercise(ui, runtime, window)?;
     super::track_names_ui::tests::exercise(ui, runtime, window)?;
     super::clip_markers_tests::exercise(ui, runtime, window)?;
     super::frame_hold_tests::exercise(ui, runtime)?;

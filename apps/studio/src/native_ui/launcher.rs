@@ -504,6 +504,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "timeline.expand_tracks",
+            "Expand tracks",
+            "Make every track one step taller; drag a track header's bottom edge for one track",
+            "Shift =",
+            ui.get_has_project(),
+        ),
+        (
+            "timeline.shrink_tracks",
+            "Shrink tracks",
+            "Make every track one step shorter",
+            "Shift -",
+            ui.get_has_project(),
+        ),
+        (
             "timeline.rename_track",
             "Rename track",
             "Name the selected track; the name shows beside V1 or A1 in its header and the mixer",

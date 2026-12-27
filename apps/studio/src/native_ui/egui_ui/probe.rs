@@ -259,6 +259,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) clips: Vec<Option<Rect>>,
     /// Each track's header row, by its index in `tracks`.
     pub(in crate::native_ui) track_headers: Vec<Option<Rect>>,
+    /// Each track header's bottom edge, which sets its height (#631).
+    #[cfg(test)]
+    pub(in crate::native_ui) track_height_grips: Vec<Option<Rect>>,
     /// Each media row in the Project panel, top to bottom.
     pub(in crate::native_ui) media_rows: Vec<Rect>,
 }

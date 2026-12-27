@@ -335,6 +335,7 @@ pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project
                     sync_locked: project.is_sync_locked(track.id),
                     level: 0.0,
                     hold: 0.0,
+                    height: super::track_heights::height_of(&ui.get_track_heights(), track.id),
                 })
                 .collect::<Vec<_>>()
         })

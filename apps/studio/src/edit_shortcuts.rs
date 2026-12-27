@@ -428,6 +428,22 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             C("project.import_media"),
             "Choose source files",
         ),
+        binding(
+            "=",
+            false,
+            true,
+            "Expand tracks",
+            C("timeline.expand_tracks"),
+            "Make every track one step taller",
+        ),
+        binding(
+            "-",
+            false,
+            true,
+            "Shrink tracks",
+            C("timeline.shrink_tracks"),
+            "Make every track one step shorter",
+        ),
     ];
     // 1 to 9 switch the multicam clip under the playhead to that angle.
     rows.extend(

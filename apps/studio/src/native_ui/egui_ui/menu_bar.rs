@@ -448,6 +448,18 @@ impl Studio {
                 self.ui.get_selected_track_index() >= 0,
                 C("timeline.delete_track"),
             ),
+            keyed(
+                "Expand Tracks",
+                "Shift =",
+                project,
+                C("timeline.expand_tracks"),
+            ),
+            keyed(
+                "Shrink Tracks",
+                "Shift -",
+                project,
+                C("timeline.shrink_tracks"),
+            ),
             item(
                 "Rename Track…",
                 self.ui.get_selected_track_index() >= 0,
