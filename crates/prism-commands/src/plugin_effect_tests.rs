@@ -267,9 +267,11 @@ fn sequence_copies_give_track_inserts_entries_of_their_own() -> TestResult {
     )?;
     let copied_track = project.sequences[&copy].tracks[0].id;
     let copied_clip = project.sequences[&copy].tracks[0].clips[0].id;
-    let copied_insert = match project.track_audio_effects(copied_track)[0].kind {
-        AudioEffectKind::Plugin { plugin } => plugin,
-        _ => return Err("the insert is not a plugin".into()),
+    let AudioEffectKind::Plugin {
+        plugin: copied_insert,
+    } = project.track_audio_effects(copied_track)[0].kind
+    else {
+        return Err("the insert is not a plugin".into());
     };
     assert_ne!(copied_insert, insert);
     assert_eq!(project.audio_plugin(copied_insert), Some(&gain(2.0)));

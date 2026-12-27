@@ -455,17 +455,7 @@ fn place_clips(
             return Err(CommandError::InvalidClipboard);
         }
         project.set_clip_audio_type(id, clip.audio_type);
-        if !clip.audio_effects.is_empty() && clip.track_kind != TrackKind::Audio {
-            return Err(CommandError::InvalidClipboard);
-        }
-        let mut audio_effects = clip.audio_effects.clone();
-        paste_audio_plugins(
-            project,
-            &request.payload.audio_plugins,
-            id,
-            &mut audio_effects,
-        )?;
-        project.set_clip_audio_effects(id, audio_effects);
+        paste_audio_effects(project, &request.payload.audio_plugins, clip, id)?;
         let angle = clip.angle.filter(|angle| {
             project
                 .multicam_source(angle.source)
@@ -477,15 +467,19 @@ fn place_clips(
     Ok(())
 }
 
-/// Gives pasted clip `id`'s plugin effects new entries, copies of the
-/// payload's.
-fn paste_audio_plugins(
+/// Gives pasted clip `id` the copied clip's audio effects, its plugin
+/// effects with new entries, copies of the payload's.
+fn paste_audio_effects(
     project: &mut Project,
     plugins: &BTreeMap<prism_core::AudioPluginId, prism_project::AudioPlugin>,
+    clip: &ClipboardClip,
     id: ClipId,
-    effects: &mut [prism_project::AudioEffect],
 ) -> Result<(), CommandError> {
-    for effect in effects {
+    if !clip.audio_effects.is_empty() && clip.track_kind != TrackKind::Audio {
+        return Err(CommandError::InvalidClipboard);
+    }
+    let mut effects = clip.audio_effects.clone();
+    for effect in &mut effects {
         if let prism_project::AudioEffectKind::Plugin { plugin } = effect.kind {
             let entry = plugins.get(&plugin).ok_or(CommandError::InvalidClipboard)?;
             let copy = prism_project::copied_plugin_id(id.as_uuid(), plugin);
@@ -493,6 +487,7 @@ fn paste_audio_plugins(
             effect.kind = prism_project::AudioEffectKind::Plugin { plugin: copy };
         }
     }
+    project.set_clip_audio_effects(id, effects);
     Ok(())
 }
 
