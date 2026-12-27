@@ -197,6 +197,14 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "Toggle timeline snapping",
         ),
         binding(
+            "s",
+            false,
+            true,
+            "Audio Scrubbing",
+            C("playback.toggle_audio_scrub"),
+            "Hear the sound while dragging the playhead or stepping frames",
+        ),
+        binding(
             "m",
             false,
             false,

@@ -529,6 +529,12 @@ impl Studio {
                 clips,
                 C("playback.loop"),
             ),
+            check(
+                "Audio Scrubbing",
+                self.runtime.audio_scrubbing.get(),
+                true,
+                C("playback.toggle_audio_scrub"),
+            ),
             item("Play Backward", clips, C("playback.reverse")),
             item("Play Forward", clips, C("playback.forward")),
             item(source, self.ui.get_source_ready(), C("source.play_pause")),

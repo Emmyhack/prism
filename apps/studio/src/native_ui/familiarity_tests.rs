@@ -731,6 +731,114 @@ fn faster_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult
     Ok(())
 }
 
+/// Where the scrub session's sound is, once it has played.
+fn scrub_heard(runtime: &NativeExportRuntime) -> TestResult<prism_timeline::RationalTime> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let heard = runtime
+            .scrub_audio
+            .borrow()
+            .as_ref()
+            .and_then(|scrub| scrub.audio.position());
+        if let Some(heard) = heard {
+            return Ok(heard);
+        }
+        if std::time::Instant::now() > deadline {
+            return Err("the scrub sound never played".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Waits until the scrub session's sound has stopped moving, and returns
+/// where it stopped.
+fn scrub_settled(runtime: &NativeExportRuntime) -> TestResult<prism_timeline::RationalTime> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut last = scrub_heard(runtime)?;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let now = scrub_heard(runtime)?;
+        if now == last {
+            return Ok(now);
+        }
+        last = now;
+        if std::time::Instant::now() > deadline {
+            return Err("the scrub sound never stopped".into());
+        }
+    }
+}
+
+/// Audio scrubbing: dragging the ruler while paused plays a burst at the
+/// playhead that stops by itself, a leftward drag plays backward, a frame
+/// step plays, Shift+S turns it off and on, and playing closes it.
+fn audio_scrubbing(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    window: &TestWindow,
+) -> TestResult {
+    assert!(!ui.get_playing());
+    assert!(runtime.audio_scrubbing.get(), "audio scrubbing starts on");
+    assert!(runtime.scrub_audio.borrow().is_none());
+    draw(window, "SCRUB");
+    let probe = window.probe();
+    let ruler = probe.ruler.ok_or("missing timeline ruler")?;
+    let (_, view) = probe.lanes.ok_or("missing timeline lanes")?;
+    let y = ruler.center().y;
+    drag(
+        window,
+        egui::pos2(view.x(0.1), y),
+        egui::pos2(view.x(0.7), y),
+    )?;
+    assert!(ui.get_playhead_ratio() > 0.6, "{}", ui.get_playhead_ratio());
+    assert!(
+        runtime.scrub_audio.borrow().is_some(),
+        "dragging the ruler plays sound"
+    );
+    // The burst ends by itself, a little past where the drag stopped.
+    let playhead = runtime.playhead.get();
+    let stopped = scrub_settled(runtime)?;
+    let burst = prism_timeline::RationalTime::new(1, 5)?;
+    assert!(stopped > playhead.checked_sub(burst)?, "{stopped:?}");
+    assert!(stopped <= playhead.checked_add(burst)?, "{stopped:?}");
+    // Dragging left plays backward: the sound ends before the playhead.
+    drag(
+        window,
+        egui::pos2(view.x(0.7), y),
+        egui::pos2(view.x(0.3), y),
+    )?;
+    let playhead = runtime.playhead.get();
+    let stopped = scrub_settled(runtime)?;
+    assert!(stopped < playhead, "{stopped:?} {playhead:?}");
+    // A frame step plays that frame forward.
+    runtime.handle("playback.step_forward", ui)?;
+    let playhead = runtime.playhead.get();
+    let stopped = scrub_settled(runtime)?;
+    assert!(stopped >= playhead, "{stopped:?} {playhead:?}");
+    // Shift+S turns it off, closing the session; dragging is then silent.
+    assert!(ui.invoke_edit_shortcut("s".into(), false, true, false));
+    assert!(!runtime.audio_scrubbing.get());
+    assert!(runtime.scrub_audio.borrow().is_none());
+    drag(
+        window,
+        egui::pos2(view.x(0.3), y),
+        egui::pos2(view.x(0.5), y),
+    )?;
+    assert!(runtime.scrub_audio.borrow().is_none(), "off is silent");
+    assert!(ui.invoke_edit_shortcut("s".into(), false, true, false));
+    assert!(runtime.audio_scrubbing.get());
+    // Playing closes the scrub session.
+    drag(
+        window,
+        egui::pos2(view.x(0.5), y),
+        egui::pos2(view.x(0.2), y),
+    )?;
+    assert!(runtime.scrub_audio.borrow().is_some());
+    runtime.handle("playback.play_pause", ui)?;
+    assert!(runtime.scrub_audio.borrow().is_none(), "play closes it");
+    runtime.handle("playback.play_pause", ui)?;
+    Ok(())
+}
+
 /// Track Select Forward (A): pressing a clip selects it and everything after
 /// it on every track, and the same drag moves them together.
 fn track_select_forward(
@@ -855,6 +963,7 @@ pub(super) fn exercise(
     ripple_edit_tool(ui, runtime, window)?;
     sequence_in_out_lift_extract(ui, runtime, window)?;
     jkl_shuttle(ui, runtime)?;
+    audio_scrubbing(ui, runtime, window)?;
     track_select_forward(ui, runtime, window)?;
     hand_tool(ui, runtime, window)?;
     super::speed_tests::exercise(ui, runtime, window)?;

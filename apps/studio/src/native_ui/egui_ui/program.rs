@@ -68,7 +68,7 @@ impl Studio {
         };
         if let Some(ratio) = scrub.show(ui, bar, "program-scrub") {
             self.ui.set_focused_panel("program".into());
-            self.ui.invoke_seek(ratio);
+            self.ui.invoke_scrub(ratio);
         }
         self.program_transport(
             ui,

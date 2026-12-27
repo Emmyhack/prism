@@ -67,7 +67,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Proxy generation, assignment and switching | Partial | Background jobs and fingerprint checks; ingest presets and broad camera-format qualification pending. |
 | Media cache and background jobs | Partial | Derived cache cleanup and supervised workers; full resource scheduling/preferences pending. |
 | Playback reliability and A/V sync | Partial | Continuous decoder and audio clock foundation; device latency, long media and broad format qualification remain open. |
-| Scrub audio, native device I/O and external monitoring | Missing | Low-latency playback, output routing and supported-device acceptance. |
+| Scrub audio, native device I/O and external monitoring | Partial | Scrubbing sound is available: dragging the ruler or Program scrub bar plays bursts in the drag's direction, frame steps play their frame, and Playback › Audio Scrubbing (Shift+S) toggles it. Missing: low-latency playback, output routing and supported-device acceptance. |
 | Mixed codecs, VFR, interlace, image sequences and stills | Partial | FFmpeg inspection/decoding foundation; explicit supported-format matrix and edge-case qualification required. |
 | Sequence frame rates and timecode | Partial | Rational time and sequence-rate work; DF/NDF, mixed-rate conversion and UI/export agreement need coverage. |
 | GPU acceleration and full-resolution rendering | Partial | Engine foundations are not a qualified end-to-end accelerated pipeline. |

@@ -97,6 +97,10 @@ pub(super) struct NativeExportRuntime {
     pub(super) shuttle: Cell<Option<shuttle::Shuttle>>,
     /// The running shuttle's sound, whose clock moves the playhead.
     pub(super) shuttle_audio: RefCell<Option<super::mix_playback::MixPlayback>>,
+    /// Playback › Audio Scrubbing.
+    pub(super) audio_scrubbing: Cell<bool>,
+    /// The open scrub session, between scrub moves.
+    pub(super) scrub_audio: RefCell<Option<super::scrub_audio::ScrubSound>>,
     /// A frame export rendering in the background.
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
@@ -153,6 +157,7 @@ impl Drop for NativeExportRuntime {
         }
         self.mix_playback.get_mut().take();
         self.shuttle_audio.get_mut().take();
+        self.scrub_audio.get_mut().take();
     }
 }
 
@@ -253,6 +258,8 @@ impl NativeExportRuntime {
             sequence_out: Cell::new(None),
             shuttle: Cell::new(None),
             shuttle_audio: RefCell::new(None),
+            audio_scrubbing: Cell::new(true),
+            scrub_audio: RefCell::new(None),
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
             media_conform: RefCell::new(None),
@@ -890,7 +897,20 @@ impl NativeExportRuntime {
                     .get()
                     .checked_add(delta)
                     .map_err(|e| e.to_string())?;
+                let from = self.playhead.get();
                 self.seek_time(ui, time.max(RationalTime::ZERO));
+                // That frame's sound.
+                let frames = usize::try_from(
+                    frame
+                        .to_ticks(48_000, prism_timeline::RoundingMode::NearestTiesAway)
+                        .unwrap_or(1_600),
+                )
+                .unwrap_or(1_600);
+                self.scrub_sound(ui, from, frames);
+                Ok(())
+            }
+            "playback.toggle_audio_scrub" => {
+                self.toggle_audio_scrubbing(ui);
                 Ok(())
             }
             "export.destination" => {

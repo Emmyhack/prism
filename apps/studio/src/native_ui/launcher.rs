@@ -257,6 +257,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "playback.toggle_audio_scrub",
+            "Toggle audio scrubbing",
+            "Hear the sound while dragging the playhead or stepping frames",
+            "Shift S",
+            true,
+        ),
+        (
             "clip.reverse",
             "Reverse clip",
             "Play the selected clip and its linked sound backwards (renders once per file); again to undo",

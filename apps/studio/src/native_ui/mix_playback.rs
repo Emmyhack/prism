@@ -141,6 +141,12 @@ impl MixPlayback {
         self.session.seek_at_rate(frame_of(playhead), rate);
     }
 
+    /// Plays `frames` of sound from `at` at `rate`, then falls silent: a
+    /// scrub burst.
+    pub(super) fn burst(&self, at: RationalTime, rate: i64, frames: usize) {
+        self.session.burst(frame_of(at), rate, frames);
+    }
+
     /// Where the sound is now, or `None` before the first audio of the
     /// session has played.
     pub(super) fn position(&self) -> Option<RationalTime> {
@@ -317,24 +323,31 @@ pub(super) fn playback_plan(
 impl NativeExportRuntime {
     /// Starts shuttle sound from the playhead at `rate`.
     pub(super) fn start_shuttle_audio(&self, rate: i64) -> Result<MixPlayback, String> {
+        self.stop_scrub_audio();
+        let playback = self.start_mix_session()?;
+        playback.shuttle(self.playhead.get(), rate);
+        Ok(playback)
+    }
+
+    /// Starts a mix session from the playhead, for a shuttle or scrubbing.
+    pub(super) fn start_mix_session(&self) -> Result<MixPlayback, String> {
         let project = self.project.borrow();
         let Some(project) = project.as_ref() else {
             return Err("No project is open".to_owned());
         };
         let project = self.with_nest_renders(project);
-        let playback = MixPlayback::start(
+        MixPlayback::start(
             &project,
             self.playhead.get(),
             &mut self.audio_sources.borrow_mut(),
             (&super::media_tool("ffmpeg"), &super::media_tool("ffprobe")),
-        )?;
-        playback.shuttle(self.playhead.get(), rate);
-        Ok(playback)
+        )
     }
 
     /// Starts Program playback audio from the playhead.
     pub(super) fn start_audio_playback(&self, ui: &PrismStudio) -> Result<(), String> {
         self.stop_audio_preview();
+        self.stop_scrub_audio();
         let project = self.project.borrow();
         let Some(project) = project.as_ref() else {
             return Ok(());

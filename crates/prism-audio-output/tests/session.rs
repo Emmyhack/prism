@@ -476,3 +476,69 @@ fn shuttle_plays_backward_reversed_and_faster_averaged_with_its_clock() -> TestR
     assert_eq!(clock.sample().timeline_frame, 48_000 + 480);
     Ok(())
 }
+
+#[test]
+fn a_burst_plays_its_length_faded_out_then_silence() -> TestResult {
+    let mut harness = Harness::start(plan(1.0))?;
+    harness.session.play();
+    harness.step()?;
+    harness.session.burst(96_000, 1, 2_000);
+    // The burst's segment holds exactly its length once rendered.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while harness.session.buffered_frames() != 2_000 {
+        if Instant::now() > deadline {
+            return Err("the burst was never rendered".into());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let mut out = vec![0.0; 2_400 * 2];
+    for block in out.chunks_exact_mut(DEVICE_BLOCK * 2) {
+        harness.consumer.fill(block, LATENCY, harness.now);
+        harness.now += 10_000_000;
+    }
+    let expected = reference(&plan(1.0), 96_000, 2_000)?;
+    // Whole between the fades, faded out over its last 256 frames, silent
+    // after.
+    assert_eq!(
+        bits(&out[FADE * 2..(2_000 - FADE) * 2]),
+        bits(&expected[FADE * 2..(2_000 - FADE) * 2])
+    );
+    for (index, (played, full)) in out[..4_000]
+        .chunks_exact(2)
+        .zip(expected.chunks_exact(2))
+        .enumerate()
+        .skip(2_000 - FADE)
+    {
+        assert!(played[0].abs() <= full[0].abs() + 1e-6, "fade at {index}");
+    }
+    assert!(out[(2_000 - 1) * 2].abs() < 0.01, "ends faded out");
+    assert!(
+        out[4_000..].iter().all(|sample| *sample == 0.0),
+        "silent after"
+    );
+    assert!(
+        !harness.session.clock().sample().advancing,
+        "the clock stops"
+    );
+    // A backward burst plays the mix reversed.
+    harness.session.burst(240_000, -1, 1_500);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while harness.session.buffered_frames() != 1_500 {
+        if Instant::now() > deadline {
+            return Err("the backward burst was never rendered".into());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let mut out = vec![0.0; 1_440 * 2];
+    for block in out.chunks_exact_mut(DEVICE_BLOCK * 2) {
+        harness.consumer.fill(block, LATENCY, harness.now);
+        harness.now += 10_000_000;
+    }
+    let forward = reference(&plan(1.0), 240_000 - 1_499, 1_500)?;
+    let reversed: Vec<f32> = forward.chunks_exact(2).rev().flatten().copied().collect();
+    assert_eq!(
+        bits(&out[FADE * 2..(1_500 - FADE) * 2]),
+        bits(&reversed[FADE * 2..(1_500 - FADE) * 2])
+    );
+    Ok(())
+}

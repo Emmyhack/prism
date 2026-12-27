@@ -1267,6 +1267,7 @@ mod runtime_source;
 mod runtime_timeline;
 mod runtime_titles;
 mod runtime_view;
+mod scrub_audio;
 mod sequence_marks;
 mod sequence_settings;
 mod shuttle;

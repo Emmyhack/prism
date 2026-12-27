@@ -236,6 +236,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The Markers panel's listed rows: (clip marker, index in its list).
     #[cfg(test)]
     pub(in crate::native_ui) marker_rows: Vec<(bool, i32)>,
+    /// The timeline ruler.
+    #[cfg(test)]
+    pub(in crate::native_ui) ruler: Option<Rect>,
     /// The ruler flag of the first sequence marker.
     #[cfg(test)]
     pub(in crate::native_ui) first_marker_flag: Option<Rect>,

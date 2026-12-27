@@ -373,6 +373,7 @@ struct Callbacks {
     clip_adjusted: RefCell<Option<Rc<dyn Fn(i32, f32, SharedString, f32) -> ()>>>,
     clip_moved_to_row: RefCell<Option<Rc<dyn Fn(i32, f32, i32, f32) -> ()>>>,
     seek: RefCell<Option<Rc<dyn Fn(f32) -> ()>>>,
+    scrub: RefCell<Option<Rc<dyn Fn(f32) -> ()>>>,
     track_action: RefCell<Option<Rc<dyn Fn(i32, SharedString) -> ()>>>,
     mixer_action: RefCell<Option<Rc<dyn Fn(i32, SharedString, SharedString) -> ()>>>,
     effect_search: RefCell<Option<Rc<dyn Fn(SharedString) -> ()>>>,
@@ -1481,6 +1482,9 @@ impl PrismStudio {
     pub fn invoke_clip_moved_to_row(&self, arg0: i32, arg1: f32, arg2: i32, arg3: f32) -> () { let handler = self.0.callbacks.clip_moved_to_row.borrow().clone(); handler.map(|handler| handler(arg0, arg1, arg2, arg3)).unwrap_or_default() }
     pub fn on_seek(&self, handler: impl Fn(f32) -> () + 'static) { *self.0.callbacks.seek.borrow_mut() = Some(Rc::new(handler)); }
     pub fn invoke_seek(&self, arg0: f32) -> () { let handler = self.0.callbacks.seek.borrow().clone(); handler.map(|handler| handler(arg0)).unwrap_or_default() }
+    pub fn on_scrub(&self, handler: impl Fn(f32) -> () + 'static) { *self.0.callbacks.scrub.borrow_mut() = Some(Rc::new(handler)); }
+    /// A ruler or scrub-bar move: the scrub handler, or else the seek one.
+    pub fn invoke_scrub(&self, arg0: f32) -> () { let handler = self.0.callbacks.scrub.borrow().clone(); match handler { Some(handler) => handler(arg0), None => self.invoke_seek(arg0) } }
     pub fn on_track_action(&self, handler: impl Fn(i32, SharedString) -> () + 'static) { *self.0.callbacks.track_action.borrow_mut() = Some(Rc::new(handler)); }
     pub fn invoke_track_action(&self, arg0: i32, arg1: SharedString) -> () { let handler = self.0.callbacks.track_action.borrow().clone(); handler.map(|handler| handler(arg0, arg1)).unwrap_or_default() }
     pub fn on_mixer_action(&self, handler: impl Fn(i32, SharedString, SharedString) -> () + 'static) { *self.0.callbacks.mixer_action.borrow_mut() = Some(Rc::new(handler)); }

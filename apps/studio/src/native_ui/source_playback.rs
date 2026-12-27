@@ -89,6 +89,7 @@ impl NativeExportRuntime {
                 ],
             )
             .map_err(|error| error.to_string())?;
+            self.stop_scrub_audio();
             let playback = MixPlayback::start(
                 &sound,
                 origin,
