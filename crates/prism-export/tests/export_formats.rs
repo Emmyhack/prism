@@ -7,8 +7,8 @@ use prism_audio::measure_integrated_loudness;
 use prism_commands::{Command, CommandEngine};
 use prism_core::{CaptionId, MediaAssetId, SequenceId, TrackId};
 use prism_export::{
-    BasicMp4Exporter, CaptionExport, ExportError, ExportFormat, LoudnessTarget, ProResFlavour,
-    SequenceExportOptions, SequenceMp4ExportRequest,
+    BasicMp4Exporter, CaptionExport, DnxhrProfile, ExportError, ExportFormat, LoudnessTarget,
+    ProResFlavour, SequenceExportOptions, SequenceMp4ExportRequest,
 };
 use prism_project::{Caption, Project, SequenceCanvas, TrackKind};
 use prism_timeline::RationalTime;
@@ -120,7 +120,7 @@ fn request(output: PathBuf) -> TestResult<SequenceMp4ExportRequest> {
 fn streams(ffprobe: &Path, file: &Path) -> TestResult<Vec<String>> {
     let output = Process::new(ffprobe)
         .args(["-v", "error", "-show_entries"])
-        .arg("stream=codec_type,codec_name,profile,width,height,r_frame_rate")
+        .arg("stream=codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate")
         .args(["-of", "compact=p=0"])
         .arg(file)
         .output()?;
@@ -150,6 +150,76 @@ fn loudness(ffmpeg: &Path, file: &Path) -> TestResult<f64> {
     Ok(measure_integrated_loudness(&stereo, 48_000)?.lufs)
 }
 
+/// Each video format with the codec, profile and pixel format `ffprobe`
+/// reports, and its embedded caption codec.
+fn video_cases() -> [(
+    ExportFormat,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+); 9] {
+    [
+        (ExportFormat::H265Mp4, "hevc", "Main", "yuv420p", "mov_text"),
+        (
+            ExportFormat::ProRes(ProResFlavour::Hq),
+            "prores",
+            "HQ",
+            "yuv422p10le",
+            "mov_text",
+        ),
+        (
+            ExportFormat::ProRes(ProResFlavour::Proxy),
+            "prores",
+            "Proxy",
+            "yuv422p10le",
+            "mov_text",
+        ),
+        (
+            ExportFormat::Dnxhr(DnxhrProfile::Lb),
+            "dnxhd",
+            "DNXHR LB",
+            "yuv422p",
+            "mov_text",
+        ),
+        (
+            ExportFormat::Dnxhr(DnxhrProfile::Sq),
+            "dnxhd",
+            "DNXHR SQ",
+            "yuv422p",
+            "mov_text",
+        ),
+        (
+            ExportFormat::Dnxhr(DnxhrProfile::Hq),
+            "dnxhd",
+            "DNXHR HQ",
+            "yuv422p",
+            "mov_text",
+        ),
+        (
+            ExportFormat::Dnxhr(DnxhrProfile::Hqx),
+            "dnxhd",
+            "DNXHR HQX",
+            "yuv422p10le",
+            "mov_text",
+        ),
+        (
+            ExportFormat::Dnxhr(DnxhrProfile::Dnx444),
+            "dnxhd",
+            "DNXHR 444",
+            "yuv444p10le",
+            "mov_text",
+        ),
+        (
+            ExportFormat::Vp9WebM,
+            "vp9",
+            "Profile 0",
+            "yuv420p",
+            "webvtt",
+        ),
+    ]
+}
+
 #[test]
 #[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
 fn every_video_format_exports_picture_sound_and_captions() -> TestResult {
@@ -160,23 +230,7 @@ fn every_video_format_exports_picture_sound_and_captions() -> TestResult {
     make_fixture(&ffmpeg, &fixture)?;
     let (project, sequence_id) = project(&fixture)?;
     let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
-    let cases = [
-        (ExportFormat::H265Mp4, "hevc", "Main", "mov_text"),
-        (
-            ExportFormat::ProRes(ProResFlavour::Hq),
-            "prores",
-            "HQ",
-            "mov_text",
-        ),
-        (
-            ExportFormat::ProRes(ProResFlavour::Proxy),
-            "prores",
-            "Proxy",
-            "mov_text",
-        ),
-        (ExportFormat::Vp9WebM, "vp9", "Profile 0", "webvtt"),
-    ];
-    for (format, video_codec, profile, subtitle_codec) in cases {
+    for (format, video_codec, profile, pixels, subtitle_codec) in video_cases() {
         let output = folder.join(format!("film-{}.{}", format.id(), format.extension()));
         let export = exporter.export_sequence_with_options(
             &project,
@@ -209,6 +263,7 @@ fn every_video_format_exports_picture_sound_and_captions() -> TestResult {
             video.contains(&format!("codec_name={video_codec}|"))
                 && video.contains(&format!("profile={profile}|"))
                 && video.contains("width=320|height=180")
+                && video.contains(&format!("pix_fmt={pixels}|"))
                 && video.contains("r_frame_rate=30/1"),
             "{format:?}: {video}"
         );
