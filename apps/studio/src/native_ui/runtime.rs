@@ -804,6 +804,7 @@ impl NativeExportRuntime {
                 );
                 Ok(())
             }
+            "window.dock_all" => super::floating_panels::dock_all(ui),
             "timeline.toggle_snap" => {
                 ui.set_snap_enabled(!ui.get_snap_enabled());
                 ui.set_feedback(
