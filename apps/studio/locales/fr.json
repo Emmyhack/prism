@@ -234,8 +234,6 @@
     "Inspect source range, relinking, and proxies": "Voir la plage source, la reliaison et les proxys",
     "Inspect the decoded Program frame histogram, waveform and chroma": "Voir l’histogramme, la forme d’onde et la chrominance de l’image décodée du Programme",
     "Inspect undoable session actions": "Voir les actions annulables de la session",
-    "Jump to the following enabled track boundary": "Aller à la limite de piste active suivante",
-    "Jump to the preceding enabled track boundary": "Aller à la limite de piste active précédente",
     "Jump to the sequence marker after the playhead": "Aller au repère de séquence après la tête de lecture",
     "Jump to the sequence marker before the playhead": "Aller au repère de séquence avant la tête de lecture",
     "Keep the Source monitor on the clip under Program's playhead": "Garder le moniteur Source sur le clip sous la tête de lecture du Programme",
@@ -1877,6 +1875,14 @@
     "Drop-frame timecode needs a 29.97 or 59.94 fps sequence": "Le timecode drop-frame exige une séquence à 29,97 ou 59,94 i/s",
     "Timecode is now drop-frame (HH:MM:SS;FF)": "Le timecode est désormais drop-frame (HH:MM:SS;FF)",
     "Timecode is now non-drop-frame (HH:MM:SS:FF)": "Le timecode est désormais non drop-frame (HH:MM:SS:FF)",
-    "Change timecode": "Modifier le timecode"
+    "Change timecode": "Modifier le timecode",
+    "Go to Next Edit on Any Track": "Aller au point de montage suivant sur toute piste",
+    "Go to Previous Edit on Any Track": "Aller au point de montage précédent sur toute piste",
+    "Go to next edit on any track": "Aller au point de montage suivant sur toute piste",
+    "Go to previous edit on any track": "Aller au point de montage précédent sur toute piste",
+    "Jump to the following edit on any shown track": "Aller au point de montage suivant sur toute piste affichée",
+    "Jump to the preceding edit on any shown track": "Aller au point de montage précédent sur toute piste affichée",
+    "Jump to the following edit on the targeted tracks, or any track when none is targeted": "Aller au point de montage suivant sur les pistes ciblées, ou sur toute piste si aucune n'est ciblée",
+    "Jump to the preceding edit on the targeted tracks, or any track when none is targeted": "Aller au point de montage précédent sur les pistes ciblées, ou sur toute piste si aucune n'est ciblée"
   }
 }

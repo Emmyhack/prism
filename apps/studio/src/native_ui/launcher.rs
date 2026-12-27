@@ -199,15 +199,29 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
         (
             "playback.previous_edit",
             "Go to previous edit",
-            "Jump to the preceding enabled track boundary",
+            "Jump to the preceding edit on the targeted tracks, or any track when none is targeted",
             "↑",
             sequence,
         ),
         (
             "playback.next_edit",
             "Go to next edit",
-            "Jump to the following enabled track boundary",
+            "Jump to the following edit on the targeted tracks, or any track when none is targeted",
             "↓",
+            sequence,
+        ),
+        (
+            "playback.previous_edit_any",
+            "Go to previous edit on any track",
+            "Jump to the preceding edit on any shown track",
+            "Shift ↑",
+            sequence,
+        ),
+        (
+            "playback.next_edit_any",
+            "Go to next edit on any track",
+            "Jump to the following edit on any shown track",
+            "Shift ↓",
             sequence,
         ),
         (

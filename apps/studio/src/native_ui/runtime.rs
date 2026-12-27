@@ -890,12 +890,20 @@ impl NativeExportRuntime {
                 self.update_ruler(ui);
                 Ok(())
             }
-            "playback.start" | "playback.end" | "playback.previous_edit" | "playback.next_edit" => {
+            "playback.start"
+            | "playback.end"
+            | "playback.previous_edit"
+            | "playback.next_edit"
+            | "playback.previous_edit_any"
+            | "playback.next_edit_any" => {
+                let targets = ui.get_track_targets();
                 let target = self
                     .project
                     .borrow()
                     .as_ref()
-                    .and_then(|project| navigation_target(project, self.playhead.get(), command))
+                    .and_then(|project| {
+                        navigation_target(project, self.playhead.get(), command, &targets)
+                    })
                     .ok_or_else(|| "Open a sequence to navigate its edits".to_owned())?;
                 self.stop_playback(ui);
                 self.seek_time(ui, target);

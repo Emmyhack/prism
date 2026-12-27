@@ -571,6 +571,16 @@ impl Studio {
             item("Step Forward One Frame", clips, C("playback.step_forward")),
             item("Go to Previous Edit", clips, C("playback.previous_edit")),
             item("Go to Next Edit", clips, C("playback.next_edit")),
+            item(
+                "Go to Previous Edit on Any Track",
+                clips,
+                C("playback.previous_edit_any"),
+            ),
+            item(
+                "Go to Next Edit on Any Track",
+                clips,
+                C("playback.next_edit_any"),
+            ),
             item("Go to Start", clips, C("playback.start")),
             item("Go to End", clips, C("playback.end")),
         ]
