@@ -4221,6 +4221,42 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Audio scrubbing (#591)
+
+**Question.** Dragging the playhead while paused, and stepping a frame,
+are silent. Editors play the sound under the playhead as you scrub. How
+should Prism?
+
+**Answer (approved 2026-12-27).**
+- **Bursts.** While paused, each move of the timeline ruler or the
+  Program scrub bar plays 80 ms of sound from the playhead, in the move's
+  direction: reversed when dragging left (the shuttle's rate-aware seek,
+  "Shuttle sound (#586)"). Stepping a frame (arrow keys, Program's step
+  buttons, Playback menu) plays that frame's sound. Marker and Clip Grid
+  jumps stay silent.
+- **Ends by itself.** A burst is a seek with a length
+  (`PlaybackSession::burst`): the output thread renders exactly that many
+  frames, fading in over the first 256 and out over the last 256, then
+  nothing until the next seek. So the sound stops within 80 ms of the
+  pointer stopping, however late Studio next polls.
+- **One session.** The first move opens a mix session that later moves
+  reuse, keeping what it decoded. It closes after five idle seconds, and
+  when playback, a shuttle or Source playback starts.
+- **The setting.** Playback › Audio Scrubbing, Shift+S and the Commands
+  palette turn it on or off. It is on by default and kept in
+  `playback.json` beside the recent-projects list, so it holds for every
+  project.
+- **Tests.** A session test plays a 2,000-frame burst: whole between the
+  fades, faded out at the end, silent after, and the clock stops; a
+  backward burst is the mix reversed. The Studio journey drags the real
+  ruler right and left and checks the sound plays and then stops near the
+  playhead (past it going right, before it going left), that a frame step
+  plays, that Shift+S turns it off (dragging is then silent) and on, and
+  that playing closes the session. The setting saves, loads and defaults
+  to on.
+- **Not yet.** Scrubbing sound in the Source monitor, and bursts whose
+  speed follows the drag's speed.
+
 ## Shuttle sound (#586)
 
 **Question.** J (backward) and L at 2× or faster play the picture only,

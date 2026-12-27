@@ -107,12 +107,23 @@ impl PlaybackSession {
     /// rising. The rate is limited to [`MAX_RATE`] either way; 0 is 1. The
     /// clock follows the rate.
     pub fn seek_at_rate(&self, frame: i64, rate: i64) {
-        let rate = if rate == 0 {
-            1
-        } else {
-            rate.clamp(-MAX_RATE, MAX_RATE)
-        };
-        let _ = self.messages.send(Message::Seek { frame, rate });
+        let _ = self.messages.send(Message::Seek {
+            frame,
+            rate: valid_rate(rate),
+            length: None,
+        });
+    }
+
+    /// Plays `frames` output frames from timeline frame `frame` at `rate`
+    /// (as [`Self::seek_at_rate`]), fading out at the end, then silence
+    /// until the next seek: a burst for audio scrubbing. The burst ends
+    /// by itself, however late the next call comes.
+    pub fn burst(&self, frame: i64, rate: i64, frames: usize) {
+        let _ = self.messages.send(Message::Seek {
+            frame,
+            rate: valid_rate(rate),
+            length: Some(frames),
+        });
     }
 
     /// Starts the loudness readings again from silence.
@@ -163,5 +174,18 @@ impl Drop for PlaybackSession {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+/// A rate the feeder plays: 0 is 1, and past [`MAX_RATE`] is [`MAX_RATE`].
+const fn valid_rate(rate: i64) -> i64 {
+    if rate == 0 {
+        1
+    } else if rate > MAX_RATE {
+        MAX_RATE
+    } else if rate < -MAX_RATE {
+        -MAX_RATE
+    } else {
+        rate
     }
 }

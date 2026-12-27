@@ -14,6 +14,9 @@
 //! speeds average each run of `|rate|` frames into one, so the pitch rises
 //! with the speed as a tape's does. A shuttle waits only briefly for
 //! chunks, then plays what is missing as silence instead of stalling.
+//!
+//! A seek may also be a burst, for audio scrubbing: it plays a set number of
+//! output frames, fading out at the end, then nothing until the next seek.
 
 use super::clock::{Segment, Shared, queue_segment};
 use super::meters::MAX_METERED_TRACKS;
@@ -57,7 +60,7 @@ pub const MAX_RATE: i64 = 8;
 const MAX_SPEED: usize = 8;
 const _: () = assert!(MAX_RATE == 8);
 
-/// Frames over which audio fades in after a seek.
+/// Frames over which audio fades in after a seek, and out at a burst's end.
 const SEEK_FADE_FRAMES: usize = 256;
 
 /// A mix plan with the sources its clips index.
@@ -106,7 +109,12 @@ impl PlaybackPlan {
 /// Messages from the session to the output thread.
 pub(crate) enum Message {
     Plan(PlaybackPlan),
-    Seek { frame: i64, rate: i64 },
+    Seek {
+        frame: i64,
+        rate: i64,
+        /// Output frames to play before stopping: a scrub burst.
+        length: Option<usize>,
+    },
     ResetLoudness,
     Stop,
 }
@@ -123,6 +131,8 @@ pub(crate) struct Feeder {
     position: i64,
     /// Timeline frames each output frame advances: see [`MAX_RATE`].
     rate: i64,
+    /// Output frames a burst has still to play; `None` plays on.
+    remaining: Option<usize>,
     generation: u64,
     fade_in_remaining: usize,
     waiting_since: Option<Instant>,
@@ -161,6 +171,7 @@ impl Feeder {
             previous: None,
             position: start_frame,
             rate: 1,
+            remaining: None,
             generation: 1,
             fade_in_remaining: SEEK_FADE_FRAMES,
             waiting_since: None,
@@ -220,7 +231,11 @@ impl Feeder {
             match message {
                 Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Message::Plan(plan)) => self.set_plan(plan),
-                Ok(Message::Seek { frame, rate }) => self.seek(frame, rate),
+                Ok(Message::Seek {
+                    frame,
+                    rate,
+                    length,
+                }) => self.seek(frame, rate, length),
                 Ok(Message::ResetLoudness) => {
                     self.reset_loudness();
                     self.meters.publish_loudness(
@@ -251,9 +266,10 @@ impl Feeder {
         self.match_track_meters();
     }
 
-    fn seek(&mut self, frame: i64, rate: i64) {
+    fn seek(&mut self, frame: i64, rate: i64, length: Option<usize>) {
         self.position = frame;
         self.rate = rate;
+        self.remaining = length;
         self.generation += 1;
         self.previous = None;
         self.fade_in_remaining = SEEK_FADE_FRAMES;
@@ -340,6 +356,10 @@ impl Feeder {
         if ring.capacity_frames() - ring.buffered_frames() < BLOCK_FRAMES as u64 {
             return false;
         }
+        if self.remaining == Some(0) {
+            // A burst has played; wait for the next seek.
+            return false;
+        }
         if self.rate != 1 {
             return self.render_shuttle_block();
         }
@@ -382,7 +402,7 @@ impl Feeder {
             }
         }
         drop(cache);
-        self.queue_block(frames, true);
+        self.queue_block(1, true);
         true
     }
 
@@ -423,14 +443,15 @@ impl Feeder {
         }
         fold(wide, &mut self.block, speed, self.rate < 0);
         // Shuttled sound is not loudness-measured.
-        self.queue_block(self.rate * BLOCK, false);
+        self.queue_block(self.rate, false);
         true
     }
 
-    /// Fades in after a seek, queues the block, publishes the meters and
-    /// advances the position by `advance` timeline frames. `measure` adds
-    /// the block to the loudness readings.
-    fn queue_block(&mut self, advance: i64, measure: bool) {
+    /// Fades in after a seek, queues the block (only what a burst has left,
+    /// faded out at its end), publishes the meters and advances the
+    /// position by `rate` timeline frames for each frame queued. `measure`
+    /// adds the block to the loudness readings.
+    fn queue_block(&mut self, rate: i64, measure: bool) {
         for frame in self.block.chunks_exact_mut(2) {
             if self.fade_in_remaining == 0 {
                 break;
@@ -441,11 +462,27 @@ impl Feeder {
             frame[1] *= gain;
             self.fade_in_remaining -= 1;
         }
+        let queued = self
+            .remaining
+            .map_or(BLOCK_FRAMES, |left| left.min(BLOCK_FRAMES));
+        if let Some(left) = self.remaining {
+            for (index, frame) in self.block.chunks_exact_mut(2).take(queued).enumerate() {
+                let after = left - index - 1;
+                if after < SEEK_FADE_FRAMES {
+                    #[allow(clippy::cast_precision_loss)]
+                    let gain = after as f32 / SEEK_FADE_FRAMES as f32;
+                    frame[0] *= gain;
+                    frame[1] *= gain;
+                }
+            }
+            self.remaining = Some(left - queued);
+        }
+        let block = &self.block[..queued * 2];
         // Only this thread writes, so the space checked before rendering
         // remains.
-        let _ = self.shared.ring.push(&self.block);
+        let _ = self.shared.ring.push(block);
         if measure {
-            self.loudness.push(&self.block);
+            self.loudness.push(block);
         }
         self.meters.publish(
             &self.levels,
@@ -455,7 +492,7 @@ impl Feeder {
             ),
             self.position,
         );
-        self.position += advance;
+        self.position += rate * i64::try_from(queued).unwrap_or(BLOCK);
     }
 }
 

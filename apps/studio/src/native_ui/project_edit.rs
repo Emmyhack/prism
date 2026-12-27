@@ -728,6 +728,13 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
     });
     let weak = ui.as_weak();
     let handler = Rc::clone(runtime);
+    ui.on_scrub(move |ratio| {
+        if let Some(ui) = weak.upgrade() {
+            handler.scrub_ratio(&ui, ratio);
+        }
+    });
+    let weak = ui.as_weak();
+    let handler = Rc::clone(runtime);
     ui.on_track_action(move |index, action| {
         if let Some(ui) = weak.upgrade()
             && let Err(error) = handler.change_track(&ui, index, action.as_str())
@@ -782,6 +789,11 @@ pub fn launch(project_path: Option<PathBuf>) -> Result<(), NativeUiError> {
     export_runtime.gpu_rendering.set(gpu.playback);
     export_runtime.hardware_decode.set(gpu.hardware_decode);
     super::program_gpu::apply_hardware_decode(gpu.hardware_decode);
+    export_runtime
+        .audio_scrubbing
+        .set(crate::playback_setting::load(
+            crate::playback_setting::default_store().as_deref(),
+        ));
     ui.set_export_render_on_gpu(gpu.export);
     if export_runtime.project.borrow().is_some() {
         export_runtime.reset_view(&ui);

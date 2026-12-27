@@ -11,6 +11,7 @@ mod metadata_sets;
 #[allow(clippy::wildcard_imports)]
 #[cfg_attr(test, allow(clippy::unwrap_used, clippy::panic))]
 mod native_ui;
+mod playback_setting;
 mod recent_projects;
 mod saved_libraries;
 mod saved_presets;

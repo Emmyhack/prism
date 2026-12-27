@@ -565,6 +565,10 @@ impl Studio {
     /// to move the playhead.
     fn ruler(&self, ui: &mut Ui, rect: Rect, view: View) {
         let response = ui.interact(rect, ui.id().with("ruler"), Sense::click_and_drag());
+        #[cfg(test)]
+        {
+            self.probe.borrow_mut().ruler = Some(rect);
+        }
         super::widgets::describe(&response, egui::WidgetType::Slider, "Timeline ruler");
         let painter = ui.painter().with_clip_rect(rect);
         painter.rect_filled(rect, 0.0, theme::PANEL);
@@ -617,7 +621,7 @@ impl Studio {
             } else {
                 view.ratio(pos.x)
             };
-            self.ui.invoke_seek(ratio);
+            self.ui.invoke_scrub(ratio);
         }
     }
 
