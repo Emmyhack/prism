@@ -22,7 +22,7 @@ use std::rc::{Rc, Weak as RcWeak};
 /// A marker flag: where it sits (0 to 1 across a clip or source) and its colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct MarkerFlag { pub at: f32, pub range: f32, pub color: Color }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineMarkerItem { pub comment: SharedString, pub duration: SharedString, pub range: f32, pub label: SharedString, pub ratio: f32, pub timecode: SharedString, pub color: Color }
-#[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool }
+#[derive(Clone, Debug, Default, PartialEq)] pub struct ShortcutItem { pub keys: SharedString, pub name: SharedString, pub detail: SharedString, pub available: bool, pub id: SharedString, pub custom: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32, pub title: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub asset_id: Option<prism_core::MediaAssetId>, pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub source_path: SharedString, pub proxy_assigned: bool, pub uses: i32, pub log: prism_project::MediaLog }
@@ -154,6 +154,7 @@ struct Properties {
     selected_clips: RefCell<SharedString>,
     extend_selection: RefCell<bool>,
     select_single_clip: RefCell<bool>,
+    shortcut_capture: RefCell<SharedString>,
     linked_selection: RefCell<bool>,
     floating_panels: RefCell<Vec<crate::view_preferences::FloatingPanel>>,
     tracks: RefCell<ModelRc<TrackItem>>,
@@ -541,6 +542,7 @@ impl PrismStudio {
                 selected_clips: RefCell::new(Default::default()),
                 extend_selection: RefCell::new(Default::default()),
                 select_single_clip: RefCell::new(false),
+                shortcut_capture: RefCell::new(SharedString::default()),
                 linked_selection: RefCell::new(true),
                 floating_panels: RefCell::new(Vec::new()),
                 tracks: RefCell::new(Default::default()),
@@ -1027,6 +1029,9 @@ impl PrismStudio {
     /// Whether the clip click in progress selects one clip of a group (Alt).
     pub fn get_select_single_clip(&self) -> bool { *self.0.properties.select_single_clip.borrow() }
     pub fn set_select_single_clip(&self, value: bool) { *self.0.properties.select_single_clip.borrow_mut() = value; }
+    /// The binding (by its default keys' id) whose new keys the next key press sets (#642).
+    pub fn get_shortcut_capture(&self) -> SharedString { self.0.properties.shortcut_capture.borrow().clone() }
+    pub fn set_shortcut_capture(&self, value: SharedString) { *self.0.properties.shortcut_capture.borrow_mut() = value; }
     pub fn get_linked_selection(&self) -> bool { *self.0.properties.linked_selection.borrow() }
     pub fn set_linked_selection(&self, value: bool) { *self.0.properties.linked_selection.borrow_mut() = value; }
     pub fn get_floating_panels(&self) -> Vec<crate::view_preferences::FloatingPanel> { self.0.properties.floating_panels.borrow().clone() }

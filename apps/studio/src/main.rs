@@ -2,6 +2,7 @@
 
 mod contrast;
 mod crash_reports;
+mod custom_shortcuts;
 mod edit_shortcuts;
 mod gpu_setting;
 mod i18n;
