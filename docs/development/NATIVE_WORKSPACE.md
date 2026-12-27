@@ -114,8 +114,9 @@ the interface.
   outside that clip, it opens the clip’s source In instead. Locked clips can still
   be inspected. Source scrubbing respects the selected original/proxy mode.
 
-- Up/Down jump to previous/next edit boundaries across visible video and unmuted audio
-  tracks, including gap edges. Home/End jump to sequence bounds. Jumps and playback
+- Up/Down jump to previous/next edit boundaries on the targeted tracks, or across
+  visible video and unmuted audio tracks when none is targeted, including gap edges.
+  Shift+Up/Down always use every visible and unmuted track. Home/End jump to sequence bounds. Jumps and playback
   reveal the playhead when it leaves a zoomed view. Fit (F) restores the full timeline.
 
 - Source monitors show a highlighted In/Out range with boundary ticks and a distinct

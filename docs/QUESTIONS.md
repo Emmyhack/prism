@@ -5408,3 +5408,20 @@ Resolved 2026-12-27 (#618):
   refusal; a protocol test closes a gap beside a sync-locked track; the
   offscreen Studio test cuts a gap, selects it with a real click, closes it
   with the Delete key, undoes, and closes it again from a right-click.
+
+## Edit navigation on targeted tracks
+
+Resolved 2026-12-27 (#622):
+
+- **Up and Down** (Playback › Go to Previous Edit and Go to Next Edit, the
+  Program buttons) move the playhead to the previous or next clip start or
+  end on the targeted tracks, so a targeted dialogue track can be stepped
+  through without stopping at every music or B-roll cut. When no track is
+  targeted they use every shown track (visible video, unmuted audio), as
+  before. The sequence start and end are always stops.
+- **Shift+Up and Shift+Down** (Playback › Go to Previous Edit on Any Track
+  and Go to Next Edit on Any Track, also in Commands) always use every
+  shown track, whatever is targeted.
+- **Tests.** Unit tests cover targeted, untargeted and any-track stepping
+  and the key bindings in both keyboard presets; the offscreen Studio test
+  presses Shift+Down and Shift+Up and checks the playhead.

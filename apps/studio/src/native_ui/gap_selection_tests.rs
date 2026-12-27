@@ -136,6 +136,29 @@ pub(in crate::native_ui) fn exercise(
     assert_eq!(with_gap, [cut[0], cut[2]], "{}", ui.get_feedback());
     draw(window, "GAP");
 
+    // Shift+Down and Shift+Up step between edits on any track: the first
+    // clip's end, then back to the start.
+    ui.invoke_seek(0.0);
+    window.key(egui::Key::ArrowDown, egui::Modifiers::SHIFT)?;
+    let first_end = {
+        use crate::native_ui::active_sequence::ActiveSequence as _;
+        let project = runtime.project.borrow();
+        let sequence = project
+            .as_ref()
+            .and_then(|project| project.active_sequence())
+            .ok_or("no sequence")?;
+        sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .filter_map(|clip| clip.timeline_end().ok())
+            .min()
+            .ok_or("no clips")?
+    };
+    assert_eq!(runtime.playhead.get(), first_end, "{}", ui.get_feedback());
+    window.key(egui::Key::ArrowUp, egui::Modifiers::SHIFT)?;
+    assert_eq!(runtime.playhead.get(), RationalTime::ZERO);
+
     // A click in the gap selects it.
     let v1 = track_named(ui, "V1")?;
     window.click(lane(window, 0.45, v1)?)?;

@@ -887,7 +887,7 @@ fn edit_navigation_handles_gaps_edges_and_hidden_tracks() -> Result<(), Box<dyn 
         .ok_or("Missing sequence")?;
     sequence.tracks[0].clips[1].timeline_start = RationalTime::new(3, 1)?;
     let time = |seconds| RationalTime::new(seconds, 1).unwrap();
-    let target = |at, command| super::navigation_target(&project, time(at), command);
+    let target = |at, command| super::navigation_target(&project, time(at), command, "");
     assert_eq!(target(0, "playback.next_edit"), Some(time(1)));
     assert_eq!(target(1, "playback.next_edit"), Some(time(3)));
     assert_eq!(target(2, "playback.previous_edit"), Some(time(1)));
@@ -898,13 +898,51 @@ fn edit_navigation_handles_gaps_edges_and_hidden_tracks() -> Result<(), Box<dyn 
     assert_eq!(target(2, "playback.end"), Some(time(4)));
     project.sequences.values_mut().next().unwrap().tracks[0].visible = false;
     assert_eq!(
-        super::navigation_target(&project, time(0), "playback.next_edit"),
+        super::navigation_target(&project, time(0), "playback.next_edit", ""),
         Some(time(4))
     );
     assert_eq!(
-        super::navigation_target(&Project::new("Empty"), time(0), "playback.next_edit"),
+        super::navigation_target(&Project::new("Empty"), time(0), "playback.next_edit", ""),
         None
     );
+    Ok(())
+}
+
+#[test]
+fn edit_navigation_follows_targeted_tracks() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project = Project::new("Targeted navigation");
+    insert_video_into_project(
+        &mut project,
+        std::path::Path::new("first.mp4"),
+        RationalTime::new(4, 1)?,
+    )?;
+    let sequence = project
+        .sequences
+        .values_mut()
+        .next()
+        .ok_or("Missing sequence")?;
+    // V1 has one clip from 0 to 4; a second video track has a clip from 1 to 2.
+    let mut upper = sequence.tracks[0].clone();
+    upper.id = prism_core::TrackId::new();
+    upper.clips[0].id = prism_core::ClipId::new();
+    upper.clips[0].timeline_start = RationalTime::new(1, 1)?;
+    upper.clips[0].source_duration = RationalTime::new(1, 1)?;
+    let (v1, v2) = (sequence.tracks[0].id, upper.id);
+    sequence.tracks.push(upper);
+    let time = |seconds| RationalTime::new(seconds, 1).unwrap();
+    let target =
+        |command, targets: &str| super::navigation_target(&project, time(0), command, targets);
+    let id = |track: prism_core::TrackId| track.as_uuid().to_string();
+    // Nothing targeted: every shown track.
+    assert_eq!(target("playback.next_edit", ""), Some(time(1)));
+    // V1 targeted: V2's edits are skipped; Shift still finds them.
+    assert_eq!(target("playback.next_edit", &id(v1)), Some(time(4)));
+    assert_eq!(target("playback.next_edit_any", &id(v1)), Some(time(1)));
+    assert_eq!(target("playback.next_edit", &id(v2)), Some(time(1)));
+    let from_end = super::navigation_target(&project, time(4), "playback.previous_edit", &id(v1));
+    assert_eq!(from_end, Some(time(0)));
+    let any = super::navigation_target(&project, time(4), "playback.previous_edit_any", &id(v1));
+    assert_eq!(any, Some(time(2)));
     Ok(())
 }
 
