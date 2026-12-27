@@ -5086,8 +5086,7 @@ Resolved 2026-12-27 (#584):
 
 ## CLAP audio plugins
 
-Parts 1 to 3 resolved 2026-12-27 (#585; the Effects browser and Effect
-Controls follow):
+Resolved 2026-12-27 (#585, in four parts):
 
 - **Out of process.** Plugins never run inside Prism. The
   `prism-clap-host` program (crate `prism-clap`) loads one plugin and
@@ -5154,10 +5153,28 @@ Controls follow):
   set entries with `setAudioPlugin` and name them with `{"type":
   "plugin", "plugin": id}`; snapshots and clipboard payloads list
   `audioPlugins`.
+- **In Studio.** On start Studio scans the folders above in the
+  background, describing each file with the host program, and lists the
+  audio effect plugins under a Plugins heading in the Effects browser's
+  Audio tab (searchable by name and maker). Applying or dropping one adds
+  it to the selected audio clips, each with an entry of its own, as one
+  undoable step. Effect Controls names it after the plugin and lists every
+  parameter by its name, at its value or default; an edit is checked
+  against the plugin's range (whole numbers for stepped parameters) and
+  Reset returns all of them to the defaults. A plugin the scan did not
+  find shows "(missing)" and the values the project keeps, by id. The
+  Mixer's insert menu lists the plugins too, and a plugin insert's
+  parameters are edited there the same way. Opening a project names the
+  plugins whose files are missing, and the first time the mix bypasses a
+  plugin Studio says which and why. Studio and the CLI find
+  `prism-clap-host` beside themselves, where the package scripts put it
+  (on macOS in `Contents/MacOS` and `Contents/Resources/bin`), or at
+  `PRISM_CLAP_HOST`.
 - **Limits.** Only audio effects with one main input port and one main
   output port of the same channel count as the audio are hosted, in 32-bit
   float. Parameter changes apply from the next block. Plugin
-  windows, state chunks (presets saved by the plugin), latency
+  windows, keyframes on plugin parameters, effect presets holding a
+  plugin, state chunks (presets saved by the plugin), latency
   compensation, tails, MIDI and note events, and parameter changes inside
   a block are not supported. Calls a plugin makes to its host are
   accepted and ignored. VST3 and Audio Units are later steps.
@@ -5182,4 +5199,9 @@ Controls follow):
   project opens and saves plugins after migrating, that an effect whose
   entry is gone is refused on load, that the mix plan carries plugins
   with their settings and leaves out one without an entry, and the
-  scripting round trip.
+  scripting round trip. In Studio, unit tests search the scanned list,
+  range-check parameters (stepped ones rounded, missing plugins' by id)
+  and name missing plugin files once, and the offscreen workspace test
+  applies a plugin from the browser, edits, refuses and resets its
+  parameter in Effect Controls, refuses to save it as a preset, adds it
+  as a Mixer insert, edits that, and undoes every step.

@@ -9,8 +9,10 @@ use super::{
     EffectCatalogItem, EffectItem, EffectParam, NativeExportRuntime, PrismStudio, selection,
 };
 use prism_commands::{ClipRef, Command};
-use prism_core::SequenceId;
-use prism_project::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, Project, TrackKind};
+use prism_core::{AudioPluginId, SequenceId};
+use prism_project::{
+    AUDIO_EFFECTS, AudioEffect, AudioEffectKind, AudioPlugin, Project, TrackKind, copied_plugin_id,
+};
 
 /// Catalog indexes at and above this are audio effects.
 pub(super) const AUDIO_CATALOG_OFFSET: usize = 100;
@@ -59,28 +61,41 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
         .collect()
 }
 
-/// Effect Controls rows for an audio clip's stack.
-pub(super) fn effect_items(effects: &[AudioEffect]) -> Vec<EffectItem> {
+/// Effect Controls rows for an audio clip's stack: a plugin effect shows
+/// its plugin's name and parameters.
+pub(super) fn effect_items(project: &Project, effects: &[AudioEffect]) -> Vec<EffectItem> {
     effects
         .iter()
-        .map(|effect| EffectItem {
-            name: effect.kind.name().into(),
-            enabled: effect.enabled,
-            params: super::toolkit::list(
-                effect
-                    .kind
-                    .ranges()
-                    .iter()
-                    .zip(effect.kind.values())
-                    .map(|((label, _, _), value)| EffectParam {
-                        label: (*label).into(),
-                        value: format!("{value}").into(),
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            ..Default::default()
+        .map(|effect| match effect.kind {
+            AudioEffectKind::Plugin { plugin } => EffectItem {
+                name: super::plugins_ui::effect_name(project, plugin).into(),
+                enabled: effect.enabled,
+                params: super::toolkit::list(super::plugins_ui::effect_params(project, plugin)),
+                ..Default::default()
+            },
+            _ => built_in_item(effect),
         })
         .collect()
+}
+
+fn built_in_item(effect: &AudioEffect) -> EffectItem {
+    EffectItem {
+        name: effect.kind.name().into(),
+        enabled: effect.enabled,
+        params: super::toolkit::list(
+            effect
+                .kind
+                .ranges()
+                .iter()
+                .zip(effect.kind.values())
+                .map(|((label, _, _), value)| EffectParam {
+                    label: (*label).into(),
+                    value: format!("{value}").into(),
+                })
+                .collect::<Vec<_>>(),
+        ),
+        ..Default::default()
+    }
 }
 
 /// Whether `clip` is on an audio track of `sequence_id`.
@@ -151,36 +166,54 @@ impl NativeExportRuntime {
         stack: &[AudioEffect],
         drop_target: Option<i32>,
     ) -> Result<(), String> {
+        self.apply_audio_stack_with(ui, name, stack, &[], drop_target)
+    }
+
+    /// Adds `stack` to each target audio clip in one step. A plugin effect
+    /// in it names an entry in `entries` (or else the project's), and each
+    /// clip gets a copy of that entry of its own.
+    pub(super) fn apply_audio_stack_with(
+        &self,
+        ui: &PrismStudio,
+        name: &str,
+        stack: &[AudioEffect],
+        entries: &[(AudioPluginId, AudioPlugin)],
+        drop_target: Option<i32>,
+    ) -> Result<(), String> {
         let (commands, count) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let sequence_id = first_sequence(project)?;
-            let targets = match drop_target {
-                Some(index) => vec![
-                    selection::clip_at(project, index)
-                        .ok_or("That clip is no longer on the timeline")?,
-                ],
-                None => selection::group_or_clip(
-                    project,
-                    &ui.get_selected_clips(),
-                    ui.get_selected_clip_index(),
-                )?,
-            };
-            let targets: Vec<ClipRef> = targets
-                .into_iter()
-                .filter(|clip| is_audio(project, sequence_id, *clip))
-                .collect();
+            let targets = super::plugins_ui::audio_targets(project, sequence_id, ui, drop_target)?;
             if targets.is_empty() {
                 return Err("Audio effects apply to audio clips; select one first".to_owned());
             }
-            let commands: Vec<Command> = targets
-                .iter()
-                .map(|clip| {
-                    let mut effects = project.clip_audio_effects(clip.clip_id).to_vec();
-                    effects.extend_from_slice(stack);
-                    set(sequence_id, *clip, effects)
-                })
-                .collect();
+            let entry = |id: AudioPluginId| {
+                entries
+                    .iter()
+                    .find(|(listed, _)| *listed == id)
+                    .map(|(_, plugin)| plugin)
+                    .or_else(|| project.audio_plugin(id))
+                    .cloned()
+                    .ok_or_else(|| format!("{name} names a plugin this project does not have"))
+            };
+            let mut commands = Vec::new();
+            for clip in &targets {
+                let mut effects = project.clip_audio_effects(clip.clip_id).to_vec();
+                for effect in stack {
+                    let mut effect = *effect;
+                    if let AudioEffectKind::Plugin { plugin } = effect.kind {
+                        let own = copied_plugin_id(clip.clip_id.as_uuid(), plugin);
+                        commands.push(Command::SetAudioPlugin {
+                            id: own,
+                            plugin: Some(entry(plugin)?),
+                        });
+                        effect.kind = AudioEffectKind::Plugin { plugin: own };
+                    }
+                    effects.push(effect);
+                }
+                commands.push(set(sequence_id, *clip, effects));
+            }
             (commands, targets.len())
         };
         self.commit_commands(ui, commands, &format!("Apply {name}"))?;
@@ -208,44 +241,56 @@ impl NativeExportRuntime {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
             let mut effects = project.clip_audio_effects(clip.clip_id).to_vec();
-            let name = effects
-                .get(index)
-                .map(|effect| effect.kind.name())
-                .ok_or("That effect is no longer on the clip")?;
-            let (label, feedback) = match action {
-                "toggle" => {
-                    effects[index].enabled = !effects[index].enabled;
-                    let state = if effects[index].enabled { "on" } else { "off" };
-                    ("Turn effect on or off", format!("{name} turned {state}"))
+            let name = match effects.get(index).map(|effect| effect.kind) {
+                Some(AudioEffectKind::Plugin { plugin }) => {
+                    super::plugins_ui::effect_name(project, plugin)
                 }
-                "reset" => {
-                    effects[index].kind = effects[index].kind.reset();
-                    ("Reset effect", format!("{name} reset"))
-                }
-                "remove" => {
-                    effects.remove(index);
-                    ("Remove effect", format!("Removed {name}"))
-                }
-                "up" if index > 0 => {
-                    effects.swap(index, index - 1);
-                    ("Reorder effects", format!("Moved {name} up"))
-                }
-                "down" if index + 1 < effects.len() => {
-                    effects.swap(index, index + 1);
-                    ("Reorder effects", format!("Moved {name} down"))
-                }
-                "up" | "down" => return Ok(()),
-                _ => return Err("Unknown effect action".to_owned()),
+                Some(kind) => kind.name().to_owned(),
+                None => return Err("That effect is no longer on the clip".to_owned()),
             };
-            let commands = super::effects_ui::remap_effect_keyframes(
-                project,
-                sequence_id,
-                clip,
-                action,
-                index,
-                set(sequence_id, clip, effects),
-            );
-            (commands, label, feedback)
+            // A plugin keeps its settings in its entry: reset clears them.
+            if let (Some(AudioEffectKind::Plugin { plugin }), "reset") =
+                (effects.get(index).map(|effect| effect.kind), action)
+            {
+                let reset = NativeExportRuntime::reset_plugin(plugin, project)
+                    .ok_or("That effect is no longer on the clip")?;
+                (vec![reset], "Reset effect", format!("{name} reset"))
+            } else {
+                let (label, feedback) = match action {
+                    "toggle" => {
+                        effects[index].enabled = !effects[index].enabled;
+                        let state = if effects[index].enabled { "on" } else { "off" };
+                        ("Turn effect on or off", format!("{name} turned {state}"))
+                    }
+                    "reset" => {
+                        effects[index].kind = effects[index].kind.reset();
+                        ("Reset effect", format!("{name} reset"))
+                    }
+                    "remove" => {
+                        effects.remove(index);
+                        ("Remove effect", format!("Removed {name}"))
+                    }
+                    "up" if index > 0 => {
+                        effects.swap(index, index - 1);
+                        ("Reorder effects", format!("Moved {name} up"))
+                    }
+                    "down" if index + 1 < effects.len() => {
+                        effects.swap(index, index + 1);
+                        ("Reorder effects", format!("Moved {name} down"))
+                    }
+                    "up" | "down" => return Ok(()),
+                    _ => return Err("Unknown effect action".to_owned()),
+                };
+                let commands = super::effects_ui::remap_effect_keyframes(
+                    project,
+                    sequence_id,
+                    clip,
+                    action,
+                    index,
+                    set(sequence_id, clip, effects),
+                );
+                (commands, label, feedback)
+            }
         };
         self.commit_commands(ui, commands, label)?;
         self.update_inspector(ui);
@@ -262,6 +307,14 @@ impl NativeExportRuntime {
         setting: usize,
         value: f32,
     ) -> Result<(), String> {
+        let plugin = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| super::plugins_ui::plugin_effect(project, clip, index));
+        if let Some(plugin) = plugin {
+            return self.edit_plugin_param(ui, plugin, setting, f64::from(value));
+        }
         let command = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;

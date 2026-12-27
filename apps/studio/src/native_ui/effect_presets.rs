@@ -83,6 +83,14 @@ struct EffectPreset {
     luts: BTreeMap<LutId, String>,
 }
 
+/// Why a preset cannot hold a stack with a CLAP plugin: presets keep
+/// effects, and a plugin's settings live in the project.
+const PLUGIN_PRESETS: &str = "Presets cannot hold CLAP plugins yet";
+
+fn is_plugin(effect: &AudioEffect) -> bool {
+    matches!(effect.kind, prism_project::AudioEffectKind::Plugin { .. })
+}
+
 fn referenced_luts(effects: &[VideoEffect]) -> BTreeSet<LutId> {
     effects
         .iter()
@@ -134,6 +142,9 @@ impl EffectPreset {
             || audio_effects.iter().any(|effect| !effect.kind.is_valid())
         {
             return Err("The preset contains an invalid effect stack".to_owned());
+        }
+        if audio_effects.iter().any(is_plugin) {
+            return Err(PLUGIN_PRESETS.to_owned());
         }
         let listed_luts = file.luts.len();
         let luts = file
@@ -225,6 +236,8 @@ impl NativeExportRuntime {
             let audio_effects = project.clip_audio_effects(clip.clip_id);
             if super::effects_ui::is_video(project, sequence, clip) && !effects.is_empty() {
                 EffectPreset::from_clip(project, effects)?
+            } else if audio_effects.iter().any(is_plugin) {
+                return Err(PLUGIN_PRESETS.to_owned());
             } else if !audio_effects.is_empty() {
                 EffectPreset {
                     effects: Vec::new(),

@@ -766,6 +766,7 @@ pub(super) fn bind_editor_callbacks(ui: &PrismStudio, runtime: &Rc<NativeExportR
             ui.set_feedback(error.into());
         }
     });
+    super::plugins_ui::start_scan();
     NativeExportRuntime::search_effects(ui, "");
     refresh_shortcuts(ui);
 }

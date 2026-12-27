@@ -14,7 +14,7 @@ $PackageName = "Prism-Studio-$Version-windows-x86_64"
 $PackageRoot = Join-Path $OutputRoot $PackageName
 $Archive = Join-Path $OutputRoot "$PackageName.zip"
 
-& $CargoBin build --release --locked -p prism-studio -p prism-cli
+& $CargoBin build --release --locked -p prism-studio -p prism-cli -p prism-clap
 if ($LASTEXITCODE -ne 0) { throw "package-windows: release build failed" }
 
 if (Test-Path $PackageRoot) { Remove-Item -Recurse -Force $PackageRoot }
@@ -22,6 +22,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $PackageRoot "bin") | Out-N
 New-Item -ItemType Directory -Force -Path (Join-Path $PackageRoot "licenses") | Out-Null
 Copy-Item "target/release/prism-studio.exe" (Join-Path $PackageRoot "bin/Prism Studio.exe")
 Copy-Item "target/release/prism-cli.exe" (Join-Path $PackageRoot "bin/prism-cli.exe")
+Copy-Item "target/release/prism-clap-host.exe" (Join-Path $PackageRoot "bin/prism-clap-host.exe")
 Copy-Item "assets/brand/prism-icon-1024.png" (Join-Path $PackageRoot "PrismStudio.png")
 Copy-Item "LICENSE" (Join-Path $PackageRoot "licenses/Apache-2.0.txt")
 & $CargoBin run --release --locked -p prism-license-inventory -- (Join-Path $PackageRoot "licenses/THIRD_PARTY_NOTICES.txt")

@@ -488,6 +488,152 @@ pub(super) fn audio_effects(
     Ok(())
 }
 
+/// A CLAP plugin from the browser's scan on the selected audio clip: an
+/// entry of its own, its parameters in Effect Controls by name and range,
+/// edits and reset as one undoable step each, and presets refused.
+#[allow(clippy::too_many_lines)]
+pub(super) fn plugin_effects(
+    ui: &PrismStudio,
+    runtime: &NativeExportRuntime,
+    clip_id: prism_core::ClipId,
+) -> TestResult {
+    use prism_project::{AudioEffectKind, PluginParam};
+    super::plugins_ui::set_plugins(vec![super::plugins_ui::ScannedPlugin {
+        path: "/plugins/Gain.clap".into(),
+        info: prism_clap::PluginInfo {
+            id: "dev.prism.test-gain".to_owned(),
+            name: "Prism Test Gain".to_owned(),
+            vendor: "Prism".to_owned(),
+            version: "1".to_owned(),
+            features: vec!["audio-effect".to_owned()],
+            params: vec![prism_clap::ParamInfo {
+                id: 0,
+                name: "Gain".to_owned(),
+                min: -60.0,
+                max: 12.0,
+                default: 0.0,
+                stepped: false,
+            }],
+        },
+    }]);
+    let depth = runtime.undo.borrow().len();
+    let selected = ui.get_selected_clip_index();
+    let row = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("a project")?;
+        (0..ui.get_timeline_clips().row_count())
+            .find(|&row| {
+                i32::try_from(row)
+                    .ok()
+                    .and_then(|row| super::selection::clip_at(project, row))
+                    .is_some_and(|clip| clip.clip_id == clip_id)
+            })
+            .ok_or("the audio clip on the timeline")?
+    };
+    ui.set_selected_clip_index(i32::try_from(row)?);
+    ui.invoke_effect_search("test gain".into());
+    let item = ui
+        .get_effect_catalog()
+        .row_data(0)
+        .ok_or("the plugin is listed")?;
+    assert_eq!(item.index, 1000);
+    run(ui, &format!("effect.apply.{}", item.index));
+    let entry = |runtime: &NativeExportRuntime| {
+        let project = runtime.project.borrow();
+        let project = project.as_ref()?;
+        let AudioEffectKind::Plugin { plugin } = project.clip_audio_effects(clip_id).last()?.kind
+        else {
+            return None;
+        };
+        Some((plugin, project.audio_plugin(plugin)?.clone()))
+    };
+    let (id, plugin) = entry(runtime).ok_or_else(|| ui.get_feedback().to_string())?;
+    assert_eq!(plugin.path, "/plugins/Gain.clap");
+    assert!(plugin.params.is_empty());
+    let last = ui.get_clip_effects().row_count() - 1;
+    let row = ui
+        .get_clip_effects()
+        .row_data(last)
+        .ok_or("Effect Controls lists it")?;
+    assert_eq!(row.name.as_str(), "Prism Test Gain");
+    assert_eq!(
+        row.params
+            .row_data(0)
+            .map(|param| (param.label.to_string(), param.value.to_string())),
+        Some(("Gain".to_owned(), "0".to_owned()))
+    );
+    let index = i32::try_from(last)?;
+    ui.invoke_effect_edit(index, 0, "-6".into());
+    assert_eq!(
+        entry(runtime).map(|(_, plugin)| plugin.params),
+        Some(vec![PluginParam { id: 0, value: -6.0 }]),
+        "{}",
+        ui.get_feedback()
+    );
+    ui.invoke_effect_edit(index, 0, "40".into());
+    assert_eq!(ui.get_feedback(), "Gain must be from -60 to 12");
+    run(ui, &format!("effect.reset.{last}"));
+    assert_eq!(
+        entry(runtime).map(|(same, plugin)| (same, plugin.params)),
+        Some((id, Vec::new()))
+    );
+    let refused = runtime.handle("effect.preset.save", ui);
+    assert!(
+        refused.is_err_and(|error| error.contains("CLAP")),
+        "presets cannot hold plugins"
+    );
+    // As a track insert from the Mixer: an entry of its own, set by slot.
+    let track = {
+        let project = runtime.project.borrow();
+        let project = project.as_ref().ok_or("a project")?;
+        super::mixer::audio_tracks(project)
+            .first()
+            .map(|(_, track)| track.id)
+            .ok_or("an audio track")?
+    };
+    let inserts = |runtime: &NativeExportRuntime| {
+        let project = runtime.project.borrow();
+        project.as_ref().map_or_else(Vec::new, |project| {
+            project
+                .track_audio_effects(track)
+                .iter()
+                .filter_map(|effect| match effect.kind {
+                    AudioEffectKind::Plugin { plugin } => project.audio_plugin(plugin).cloned(),
+                    _ => None,
+                })
+                .collect()
+        })
+    };
+    let before = runtime
+        .project
+        .borrow()
+        .as_ref()
+        .map_or(0, |project| project.track_audio_effects(track).len());
+    ui.invoke_mixer_action(0, "insert-plugin".into(), "0".into());
+    assert_eq!(inserts(runtime).len(), 1, "{}", ui.get_feedback());
+    ui.invoke_mixer_action(0, "insert-set".into(), format!("{before}.0.-3").into());
+    assert_eq!(
+        inserts(runtime)[0].params,
+        vec![PluginParam { id: 0, value: -3.0 }],
+        "{}",
+        ui.get_feedback()
+    );
+    assert_eq!(
+        runtime.undo.borrow().len(),
+        depth + 5,
+        "apply, edit, reset, insert, insert setting"
+    );
+    while runtime.undo.borrow().len() > depth {
+        runtime.apply_history(ui, false)?;
+    }
+    runtime.redo.borrow_mut().clear();
+    assert!(entry(runtime).is_none());
+    super::plugins_ui::set_plugins(Vec::new());
+    ui.invoke_effect_search("".into());
+    ui.set_selected_clip_index(selected);
+    Ok(())
+}
+
 /// Your own presets in the Effects browser: one applies from the list and
 /// moves up, a vanished file is taken off with a message, and Remove from
 /// list forgets one without touching its file.

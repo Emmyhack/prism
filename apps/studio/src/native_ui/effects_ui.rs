@@ -134,6 +134,7 @@ pub(super) fn catalog_items(query: &str) -> Vec<EffectCatalogItem> {
         })
         .collect();
     items.extend(super::audio_effects_ui::catalog_items(query));
+    items.extend(super::plugins_ui::catalog_items(query));
     items
 }
 
@@ -565,17 +566,18 @@ impl NativeExportRuntime {
             .and_then(|(action, index)| Some((action, index.parse::<usize>().ok()?)))
             .ok_or("Unknown effect action")?;
         let audio = index.checked_sub(super::audio_effects_ui::AUDIO_CATALOG_OFFSET);
-        if action == "apply" {
-            return match audio {
-                Some(audio) => self.apply_audio_effect(ui, audio, None),
-                None => self.apply_effect(ui, index, None),
-            };
-        }
-        if let Some(target) = action.strip_prefix("drop.") {
-            let target = target.parse().map_err(|_| "Unknown effect drop target")?;
-            return match audio {
-                Some(audio) => self.apply_audio_effect(ui, audio, Some(target)),
-                None => self.apply_effect(ui, index, Some(target)),
+        let plugin = index.checked_sub(super::plugins_ui::PLUGIN_CATALOG_OFFSET);
+        let drop_target = match action.strip_prefix("drop.") {
+            Some(target) => Some(Some(
+                target.parse().map_err(|_| "Unknown effect drop target")?,
+            )),
+            None => (action == "apply").then_some(None),
+        };
+        if let Some(target) = drop_target {
+            return match (plugin, audio) {
+                (Some(plugin), _) => self.apply_plugin(ui, plugin, target),
+                (None, Some(audio)) => self.apply_audio_effect(ui, audio, target),
+                (None, None) => self.apply_effect(ui, index, target),
             };
         }
         if let Some(selected) = self.selected_audio_clip(ui) {

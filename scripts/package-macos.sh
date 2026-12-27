@@ -20,12 +20,15 @@ archive="$output_root/Prism-Studio-$version-macos.zip"
 icon_work=$(mktemp -d "${TMPDIR:-/tmp}/prism-icon.XXXXXX")
 trap 'rm -rf "$icon_work"' EXIT HUP INT TERM
 
-"$cargo_bin" build --release --locked -p prism-studio -p prism-cli
+"$cargo_bin" build --release --locked -p prism-studio -p prism-cli -p prism-clap
 
 rm -rf "$bundle"
 mkdir -p "$macos" "$resources/bin" "$resources/brand" "$resources/licenses"
 cp target/release/prism-studio "$macos/Prism Studio"
 cp target/release/prism-cli "$resources/bin/prism-cli"
+# The CLAP plugin host runs beside each program that mixes sound.
+cp target/release/prism-clap-host "$macos/prism-clap-host"
+cp target/release/prism-clap-host "$resources/bin/prism-clap-host"
 cp assets/brand/prism-icon.svg "$resources/brand/prism-icon.svg"
 iconset="$icon_work/PrismStudio.iconset"
 mkdir -p "$iconset"

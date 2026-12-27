@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 prism-audio = { path = "../../crates/prism-audio" }
+prism-clap = { path = "../../crates/prism-clap" }
 prism-audio-output = { path = "../../crates/prism-audio-output" }
 prism-cache = { path = "../../crates/prism-cache" }
 prism-color = { path = "../../crates/prism-color" }
