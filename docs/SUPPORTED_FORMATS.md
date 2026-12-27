@@ -83,8 +83,10 @@ them:
 
 - **Camera raw:** ARRIRAW, REDCODE, Blackmagic RAW, ProRes RAW and
   CinemaDNG; also Panasonic P2 card folders. FFmpeg can't write them, and only some can be decoded.
-- **Interlaced material.** DV and MPEG-2 decode, but Prism does not yet
-  deinterlace or honour field order.
+- **Overriding field order.** Interlaced sources are deinterlaced from the
+  field order the file declares (`docs/QUESTIONS.md`, "Interlaced
+  sources (#624)", tested by `crates/prism-export/tests/interlaced.rs`).
+  A file that declares the wrong order can't yet be corrected.
 - **HDR** (PQ and HLG) and wide-gamut sources.
 - **Alpha in sources:** ProRes 4444 and PNG sequences with transparency,
   beyond the image-sequence tests.

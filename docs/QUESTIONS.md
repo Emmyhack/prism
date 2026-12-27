@@ -4440,6 +4440,43 @@ grouping work?
     leaves it).
   - Group commands in scripts.
 
+## Interlaced sources (#624)
+
+**Question.** DV, MPEG-2 and broadcast HD are often interlaced: each frame
+holds two fields from different moments. Prism showed them woven, so
+anything moving combed in the preview and in exports. What should Prism
+do?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Inspection** reads FFmpeg's `field_order`. Upper field first is `tt`
+  or `bt` (the field shown first is what matters); lower field first is
+  `bb` or `tb`. `VideoMetadata::field_order` holds it, and inspecting a
+  file records it for the session.
+- **Preview and export** put a deinterlacer first in an interlaced clip's
+  filters:
+  `bwdif=mode=send_frame:parity=tff|bff:deint=all`.
+  - It runs in the stream, in stills, in the filter-graph export, in
+    frame export and in the GPU export's decoders.
+  - One frame comes out per frame, so the rate and timing are unchanged.
+  - `bwdif` is motion-adaptive: still parts keep their full detail, and
+    moving parts are interpolated from the field shown first.
+  - It is LGPL-2.1, so ADR-012 allows it.
+- **Progressive files and files that say nothing** are left as they are.
+- **How it works.** The export graph is rewritten once: every interlaced
+  input's `[N:v:0]` gets the deinterlacer. Each place that builds clip
+  chains needs no change of its own.
+- **Tests.**
+  - Unit tests cover reading the order, and the graph rewrite.
+  - Real-media tests use a bar that moves between fields, so its woven
+    edges comb (17 on average). The export and the preview stream and
+    still all come out under 2. A progressive source of fine lines keeps
+    them.
+  - Each test fails with the change taken out.
+- **Not yet.**
+  - Overriding a clip's field order (Interpret Footage).
+  - Field-rate (double-rate) deinterlacing.
+  - Interlaced export.
+
 ## Camera card ingest (#595)
 
 **Question.** Footage arrives on camera cards whose folders hold more than

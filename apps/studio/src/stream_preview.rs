@@ -264,10 +264,12 @@ pub(crate) struct StreamPreview {
 /// moving look its layer as PAM images that carry their own size.
 fn picture_arguments(
     command: &mut Command,
-    look: &ClipLook,
+    (path, look): (&Path, &ClipLook),
     rate: &str,
     (width, height): (u32, u32),
 ) -> Result<(), String> {
+    // An interlaced source becomes whole frames first (#624).
+    let rate = &format!("{}{rate}", prism_media::deinterlace_filter(path));
     if look.pin.is_some() {
         // Ends before the padding, which Prism adds after the pin; PAM
         // images say the fitted size.
@@ -386,7 +388,7 @@ fn still_from(
         rate
     };
     command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
-    picture_arguments(&mut command, look, &rate, (width, height))?;
+    picture_arguments(&mut command, (path, look), &rate, (width, height))?;
     if !from_end {
         command.args(["-frames:v", "1"]);
     }
@@ -507,7 +509,7 @@ impl StreamPreview {
         let hardware = !prism_media::hardware_decode_arguments(path).is_empty();
         open_input(&mut command, path, seek);
         command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
-        picture_arguments(&mut command, &look, &rate, (width, height))?;
+        picture_arguments(&mut command, (path, &look), &rate, (width, height))?;
         let mut child = command
             .args(["-pix_fmt", "rgba", "pipe:1"])
             .stdin(Stdio::null())
@@ -906,6 +908,76 @@ mod tests {
         }
         assert_eq!(control.pid(), Some(pid), "one decoder for the whole clip");
         drop(preview);
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
+
+    /// An interlaced source plays as whole frames (#624): a bar moving
+    /// between fields, which combs its edges when woven, shows clean edges
+    /// in the stream and in a still.
+    #[test]
+    #[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+    fn an_interlaced_source_plays_without_combing() -> Result<(), Box<dyn std::error::Error>> {
+        let (Some(ffmpeg), Some(ffprobe)) = (
+            std::env::var_os("PRISM_FFMPEG").map(PathBuf::from),
+            std::env::var_os("PRISM_FFPROBE").map(PathBuf::from),
+        ) else {
+            return Err("PRISM_FFMPEG and PRISM_FFPROBE are required".into());
+        };
+        let folder =
+            std::env::temp_dir().join(format!("prism-interlaced-preview-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder)?;
+        let path = folder.join("bar.mpg");
+        let status = Command::new(&ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+            .arg(
+                "color=c=black:s=720x288:r=50:d=2,format=yuv420p,\
+                 geq=lum='if(between(X\\,mod(24*N\\,480)\\,mod(24*N\\,480)+200)\\,235\\,16)':cb=128:cr=128,\
+                 weave=first_field=top,setfield=tff",
+            )
+            .args(["-c:v", "mpeg2video", "-b:v", "12M", "-flags", "+ilme+ildct"])
+            .arg(&path)
+            .status()?;
+        if !status.success() {
+            return Err("could not generate the source".into());
+        }
+        // Mean difference between vertically neighbouring pixels' red.
+        let comb = |frame: &DecodedVideoFrame| {
+            let (width, height) = (frame.width as usize, frame.height as usize);
+            let red = |x: usize, y: usize| i32::from(frame.rgba[(y * width + x) * 4]);
+            let total: i64 = (0..height - 1)
+                .flat_map(|y| (0..width).map(move |x| (x, y)))
+                .map(|(x, y)| i64::from((red(x, y) - red(x, y + 1)).abs()))
+                .sum();
+            total / i64::try_from(width * (height - 1)).unwrap_or(1)
+        };
+        let control = StreamControl::default();
+        control.activate();
+        let canvas = prism_project::SequenceCanvas::new(720, 576)?;
+        let rate = RationalTime::from_integer(25);
+        let mut preview = StreamPreview::open(
+            &path,
+            RationalTime::from_integer(1),
+            rate,
+            prism_project::ClipTransform::default(),
+            canvas,
+            &ffmpeg,
+            &ffprobe,
+            control.clone(),
+            &control.request_token(),
+        )?;
+        let (frame, _) = preview.frame(RationalTime::from_integer(1))?;
+        assert!(comb(&frame) < 2, "the stream combs: {}", comb(&frame));
+        drop(preview);
+        let still = still_frame(
+            &path,
+            (RationalTime::from_integer(1), rate),
+            &prism_project::ClipTransform::default().into(),
+            canvas,
+            &ffmpeg,
+        )?;
+        assert!(comb(&still) < 2, "the still combs: {}", comb(&still));
         std::fs::remove_dir_all(folder)?;
         Ok(())
     }

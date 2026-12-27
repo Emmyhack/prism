@@ -784,6 +784,8 @@ pub struct VideoMetadata {
     pub rotation_degrees: Option<i32>,
     /// Embedded source timecode when present.
     pub timecode: Option<String>,
+    /// How the fields are ordered, when the file says.
+    pub field_order: Option<crate::FieldOrder>,
 }
 
 /// Audio stream metadata.

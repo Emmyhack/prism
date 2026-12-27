@@ -357,6 +357,7 @@ mod tests {
                     color_space: None,
                     rotation_degrees: None,
                     timecode: None,
+                    field_order: None,
                 }),
             }],
             camera: prism_media::CameraMetadata::default(),
@@ -403,6 +404,7 @@ mod tests {
                         color_space: None,
                         rotation_degrees: None,
                         timecode: Some("01:00:00:00".to_owned()),
+                        field_order: None,
                     }),
                 },
                 StreamMetadata {

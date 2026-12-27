@@ -23,11 +23,17 @@ struct Stream {
 
 impl Stream {
     fn open(ffmpeg: &Path, decoder: &Decoder) -> Result<Self, ExportError> {
+        let mut inputs = decoder.input.clone();
+        inputs.extend([
+            OsString::from("-filter_complex"),
+            OsString::from(&decoder.filter),
+        ]);
+        // An interlaced source is deinterlaced first (#624).
+        super::deinterlace::deinterlace_arguments(None, &mut inputs);
         let mut command = Command::new(ffmpeg);
         command
             .args(["-v", "error", "-nostdin"])
-            .args(&decoder.input)
-            .args(["-filter_complex", &decoder.filter])
+            .args(&inputs)
             .args([
                 "-map",
                 "[out]",
