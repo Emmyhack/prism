@@ -1287,6 +1287,57 @@ fn media_browser_lists_a_camera_card_and_imports_and_ingests_it() -> TestResult 
 }
 
 #[test]
+fn project_manager_opens_from_the_file_menu_command_and_collects() -> TestResult {
+    let studio = studio()?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let folder =
+        std::env::temp_dir().join(format!("prism-manager-ui-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let path = folder.join("Kept.prism");
+    *studio.runtime.project_path.borrow_mut() = Some(path.clone());
+    *studio.runtime.project.borrow_mut() = Some(prism_project::Project::new("Kept"));
+    studio.ui.set_active_workspace("EDIT".into());
+    studio
+        .runtime
+        .project_manager_command("project.manager", &studio.ui)?;
+    assert!(studio.runtime.manager_open.get());
+    let mut screen = Offscreen::new(1440, 900, 2.0)?;
+    settle(&mut screen, &studio, 2)?;
+    let options = studio
+        .runtime
+        .manager_options
+        .borrow()
+        .clone()
+        .ok_or("no options")?;
+    assert_eq!(options.destination.as_deref(), Some(folder.as_path()));
+    assert!(!options.trim && options.exclude_unused);
+    studio
+        .runtime
+        .project_manager_command("project.manager_start", &studio.ui)?;
+    assert!(!studio.runtime.manager_open.get());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while studio.runtime.manager_job.borrow().is_some() {
+        studio.runtime.poll_project_manager(&studio.ui);
+        if std::time::Instant::now() > deadline {
+            return Err("Project Manager took too long".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let collected = folder.join("Kept (Collected)/Kept.prism");
+    assert!(collected.is_file(), "{}", studio.ui.get_feedback());
+    assert!(studio.ui.get_feedback().starts_with("Collected Kept into"));
+    let again = studio
+        .runtime
+        .project_manager_command("project.manager_start", &studio.ui);
+    assert!(again.is_err_and(|error| error.contains("already exists")));
+    drop(studio);
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
+}
+
+#[test]
 fn the_project_group_selects_media_switches_tabs_and_applies_effects() -> TestResult {
     let studio = studio()?;
     let commands = recorded_commands(&studio.ui);

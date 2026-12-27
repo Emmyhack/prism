@@ -177,6 +177,8 @@ impl Studio {
                 self.ui.get_clip_count() > 0,
                 C("program.export_frame"),
             ),
+            S,
+            item("Project Manager…", project, C("project.manager")),
         ]
     }
 

@@ -1104,7 +1104,7 @@ fn utc_stamp(seconds: u64) -> String {
     )
 }
 
-fn hash_file(path: &Path, cancelled: &AtomicBool) -> Result<String, MediaError> {
+pub(crate) fn hash_file(path: &Path, cancelled: &AtomicBool) -> Result<String, MediaError> {
     let mut file = fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut block = vec![0; COPY_BLOCK];
@@ -1121,7 +1121,7 @@ fn hash_file(path: &Path, cancelled: &AtomicBool) -> Result<String, MediaError> 
     Ok(hex(&hasher.finalize()))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut text, byte| {
         let _ = write!(text, "{byte:02x}");
         text

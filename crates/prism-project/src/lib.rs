@@ -18,6 +18,7 @@ mod luts;
 mod marker_colors;
 mod media_bins;
 mod media_log;
+mod media_removal;
 mod stabilise;
 mod transcript;
 mod transition_settings;

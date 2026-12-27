@@ -180,6 +180,12 @@ pub enum MediaError {
         /// Why.
         reason: String,
     },
+    /// Project Manager could not copy or trim a media file.
+    #[error("trimming failed: {reason}")]
+    Trim {
+        /// Why.
+        reason: String,
+    },
 }
 
 const MAX_REFERENCE_FRAME_BYTES: usize = 512 * 1024 * 1024;
@@ -246,6 +252,7 @@ pub fn is_still_image(path: &Path) -> bool {
 
 mod camera_card;
 mod catalog;
+mod collect;
 mod conform;
 mod encoder_listing;
 mod h264;
@@ -268,6 +275,7 @@ pub use catalog::{
     StreamKind, StreamMetadata, VideoMetadata, decode_stereo_waveform_artifact,
     decode_thumbnail_artifact, decode_waveform_artifact,
 };
+pub use collect::{TrimRequest, copy_file_verified, trim_media};
 pub use conform::{ConformRequest, FfmpegConformer, conform_rate, nearest_standard_rate};
 pub use encoder_listing::{ffmpeg_encoder_listing, lists_encoder};
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};

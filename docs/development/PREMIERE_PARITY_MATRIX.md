@@ -92,7 +92,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Preview/output agreement | Partial | Must verify every supported effect, transition, transform, track and source-time mapping in exported pixels/audio. |
 | Captions, metadata, timecode and multiple deliverables | Missing | Round-trip metadata, embedded/sidecar outputs and batch validation. |
 | Smart rendering, preview reuse and background render | Partial | Sequence › Render In to Out keeps rendered Program frames by content identity and playback shows them (`docs/QUESTIONS.md`, "Preview render cache"); the timeline render bar, background rendering and export reuse remain. |
-| Project Manager / collect and consolidate | Missing | Portable media collection, trimmed handles and missing-file reports. |
+| Project Manager / collect and consolidate | Partial | File › Project Manager collects the project with its media, proxies and LUTs into one folder: whole copies checked by SHA-256, or trimmed to used ranges with handles (ProRes 422 HQ, frame-exact, clips moved to match); unused media left out; missing files reported (`docs/QUESTIONS.md`, "Project Manager (#599)"). Keeping timecode in trimmed copies and a codec choice remain open. |
 | XML, AAF, EDL, OMF and project interchange | Integration | Versioned supported subsets and real round-trip fixtures; no .prproj compatibility claim. |
 | After Effects / Dynamic Link / template integration | Integration | Separate compatible integration; no proprietary-host compatibility claim. |
 | VST/third-party video effects and extension panels | Integration | Manifest foundation exists; actual plugin hosts, lifecycle and compatibility pending. |

@@ -420,6 +420,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             ui.get_has_project(),
         ),
         (
+            "project.manager",
+            "Project Manager…",
+            "Copy the project with the media it uses into one folder, whole or trimmed",
+            "",
+            ui.get_has_project(),
+        ),
+        (
             "media.import_sequence_cancel",
             "Cancel image sequence import",
             "Stop the image sequence import in progress",
