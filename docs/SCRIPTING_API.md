@@ -196,8 +196,9 @@ and `setCaptionTrackStyle` (`sequenceId`, `index`, `style` or null to use
 the sequence's). A style is `{size (0.02 to 0.12 of the picture height),
 bold, italic, allCaps, fill, outline: {color, width (0.01 to 0.3 of the
 text size)}, background, shadow, alignment ("left" | "center" | "right"),
-placement ("bottom" | "middle" | "top")}`; settings left out take the
-Standard preset's value, null turns an outline, box or shadow off, and
+placement ("bottom" | "middle" | "top"), font ("Inter" | "Montserrat" |
+"Oswald" | "Merriweather" | "JetBrains Mono"; `docs/QUESTIONS.md`, "Caption
+and title fonts")}`; settings left out take the Standard preset's value, null turns an outline, box or shadow off, and
 unknown settings are refused. Snapshots add `captionStyle` per sequence and
 `style` per caption track. A caption may carry its own `style` in
 `addCaption`, `updateCaption` and the caption lists (`docs/QUESTIONS.md`,

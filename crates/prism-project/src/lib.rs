@@ -10,6 +10,7 @@ mod captions;
 mod clip_pitch;
 mod effect_library;
 mod effects;
+mod fonts;
 mod frame_sampling;
 mod holds;
 mod links;
@@ -59,6 +60,7 @@ pub use effects::{
     MAX_CLIP_EFFECTS, SecondaryKey, ToneCurve, UNPINNED_CORNERS, VIDEO_EFFECTS, VideoEffect,
     VideoEffectKind, WHEEL_NAMES,
 };
+pub use fonts::FontFamily;
 pub use frame_sampling::FrameSampling;
 pub use links::{ClipLink, ClipLinkViolation};
 pub use marker_colors::{MarkerColor, is_valid_marker_comment};

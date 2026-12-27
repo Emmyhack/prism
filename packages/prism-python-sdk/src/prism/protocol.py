@@ -1660,13 +1660,18 @@ class CaptionOutline:
         return {"color": self.color.as_dict(), "width": _within(self.width, 0.01, 0.3, "outline width")}
 
 
+FONT_FAMILIES: tuple[str, ...] = ("Inter", "Montserrat", "Oswald", "Merriweather", "JetBrains Mono")
+"""The font families Prism packages for captions and titles (docs/QUESTIONS.md,
+"Caption and title fonts")."""
+
+
 @dataclass(frozen=True)
 class CaptionStyle:
     """How captions look (docs/QUESTIONS.md, "Caption style scripting"). The
     defaults are the Standard preset: size is the text height as a fraction
     of the picture (0.02 to 0.12); outline, background (a box) and shadow are
     None for off; alignment is left, center or right; placement is bottom,
-    middle or top."""
+    middle or top; font is one of FONT_FAMILIES."""
 
     size: float = 0.05
     bold: bool = True
@@ -1678,10 +1683,13 @@ class CaptionStyle:
     shadow: RgbaColor | None = None
     alignment: str = "center"
     placement: str = "bottom"
+    font: str = "Inter"
 
     def as_dict(self) -> dict[str, Any]:
         if self.alignment not in ("left", "center", "right"):
             raise ValueError("caption alignment is left, center or right")
+        if self.font not in FONT_FAMILIES:
+            raise ValueError(f"caption font is one of {', '.join(FONT_FAMILIES)}")
         if self.placement not in ("bottom", "middle", "top"):
             raise ValueError("caption placement is bottom, middle or top")
         return {
@@ -1691,7 +1699,7 @@ class CaptionStyle:
             "outline": None if self.outline is None else self.outline.as_dict(),
             "background": None if self.background is None else self.background.as_dict(),
             "shadow": None if self.shadow is None else self.shadow.as_dict(),
-            "alignment": self.alignment, "placement": self.placement,
+            "alignment": self.alignment, "placement": self.placement, "font": self.font,
         }
 
 

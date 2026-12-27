@@ -61,7 +61,7 @@ binary without the decisions below.
 | `r-efi` | MIT OR Apache-2.0 OR LGPL-2.1-or-later | Use under MIT/Apache-2.0. |
 | `clipboard-win`, `error-code` | BSL-1.0 | Notices. |
 | Remaining crates | MIT, Apache-2.0, BSD, ISC, Zlib, CC0 | Notices via `tools/license-inventory` from `Cargo.lock`. |
-| Inter font (`assets/fonts`, embedded in the title renderer) | SIL OFL-1.1 | Ship `OFL-Inter.txt`; font is unmodified, so no Reserved Font Name issue. Text rendered into exported video is not restricted by the OFL. |
+| Inter, Montserrat, Oswald, Merriweather and JetBrains Mono fonts (`assets/fonts`, regular and bold, embedded in the title renderer; Merriweather added in #578 with the others) | SIL OFL-1.1 | Ship each family's `OFL-<family>.txt`; the fonts are unmodified, so Merriweather's Reserved Font Name is not affected. Text rendered into exported video is not restricted by the OFL. |
 | UI icons (`assets/icons`) | Original Prism artwork | Confirm no third-party (including Adobe) artwork or trade dress is copied; the README cites Premiere screenshots as visual references only. |
 | Brand logo (`assets/brand`) | Supplied by the project owner | Confirm ownership and trademark clearance. |
 | Recipe runtimes (Python, Node) if shipped in a runtime bundle | PSF-2.0; Node MIT plus bundled OpenSSL (Apache-2.0), ICU (Unicode-3.0), libuv (MIT) and others | Notices for exactly the bundled runtime versions. |
@@ -139,7 +139,7 @@ Rust and assets:
 - [x] Slint removed (ADR-015); no UI-toolkit attribution is required.
 - [ ] Third-party notices regenerated from the release `Cargo.lock`
       (`cargo run --locked -p prism-license-inventory -- <notices file>`) and shipped.
-- [ ] Unicode-3.0, OFL-1.1 (Inter), BSL-1.0 and Zlib texts included.
+- [ ] Unicode-3.0, OFL-1.1 (Inter, Montserrat, Oswald, Merriweather, JetBrains Mono), BSL-1.0 and Zlib texts included.
 - [ ] Icons and brand assets confirmed original or licensed.
 - [ ] Bundled Python/Node runtime licences included (if a runtime bundle ships).
 - [ ] SBOM produced for the exact artifact.

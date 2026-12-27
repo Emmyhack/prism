@@ -10,7 +10,8 @@ use crate::CpuFrame;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use prism_compositor::{BlendMode, Rgba, composite_over};
 use prism_project::{
-    RgbaColor, Title, TitleAlignment, TitleAnimationState, TitleFontWeight, TitleMotion, TitleStyle,
+    FontFamily, RgbaColor, Title, TitleAlignment, TitleAnimationState, TitleFontWeight,
+    TitleMotion, TitleStyle,
 };
 use prism_timeline::RationalTime;
 use thiserror::Error;
@@ -19,14 +20,50 @@ use thiserror::Error;
 pub const TITLE_SAFE_INSET: f32 = 0.05;
 const SAFE_INSET: f32 = TITLE_SAFE_INSET;
 const BACKGROUND_PADDING_EM: f32 = 0.25;
-const REGULAR_FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
-const BOLD_FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
+
+/// A packaged font file.
+macro_rules! font_file {
+    ($name:literal) => {
+        include_bytes!(concat!("../../../assets/fonts/", $name, ".ttf")).as_slice()
+    };
+}
+
+/// The packaged regular and bold files of a family.
+const fn font_files(family: FontFamily) -> [&'static [u8]; 2] {
+    match family {
+        FontFamily::Inter => [font_file!("Inter-Regular"), font_file!("Inter-Bold")],
+        FontFamily::Montserrat => [
+            font_file!("Montserrat-Regular"),
+            font_file!("Montserrat-Bold"),
+        ],
+        FontFamily::Oswald => [font_file!("Oswald-Regular"), font_file!("Oswald-Bold")],
+        FontFamily::Merriweather => [
+            font_file!("Merriweather-Regular"),
+            font_file!("Merriweather-Bold"),
+        ],
+        FontFamily::JetBrainsMono => [
+            font_file!("JetBrainsMono-Regular"),
+            font_file!("JetBrainsMono-Bold"),
+        ],
+    }
+}
+
+/// The packaged face a title draws in: its family when Prism packages it,
+/// otherwise Inter, in its weight.
+fn title_font(title: &Title) -> Result<FontRef<'static>, TitleRenderError> {
+    let [regular, bold] = font_files(FontFamily::resolve(&title.font_family));
+    let bytes = match title.font_weight {
+        TitleFontWeight::Regular => regular,
+        TitleFontWeight::Bold => bold,
+    };
+    FontRef::try_from_slice(bytes).map_err(|_| TitleRenderError::InvalidFallbackFont)
+}
 
 /// Failures produced while laying out or rasterizing a title.
 #[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
 pub enum TitleRenderError {
-    /// A packaged fallback font could not be parsed.
-    #[error("packaged Inter fallback font is invalid")]
+    /// A packaged font could not be parsed.
+    #[error("a packaged font is invalid")]
     InvalidFallbackFont,
     /// Exact title end-time arithmetic overflowed.
     #[error("title timing exceeds the supported exact time range")]
@@ -40,9 +77,9 @@ pub enum TitleRenderError {
 ///
 /// The authoritative alpha layout uses a 5% title-safe inset, bottom vertical
 /// placement, alignment within that safe rectangle, explicit newlines without
-/// wrapping, and background padding of `0.25 * font_size`. Requested font
-/// families currently resolve to the packaged Inter fallback so results do not
-/// depend on platform font discovery.
+/// wrapping, and background padding of `0.25 * font_size`. A title draws in
+/// its font family when Prism packages it ([`FontFamily`]) and in Inter
+/// otherwise, so results never depend on platform font discovery.
 ///
 /// # Errors
 ///
@@ -170,11 +207,7 @@ pub fn render_styled_titles_rgba8(
 /// Returns [`TitleRenderError`] when the fallback font is malformed or the
 /// size and leading give no usable line height.
 pub fn title_text_height(title: &Title, style: &TitleStyle) -> Result<f32, TitleRenderError> {
-    let bytes = match title.font_weight {
-        TitleFontWeight::Regular => REGULAR_FONT,
-        TitleFontWeight::Bold => BOLD_FONT,
-    };
-    let font = FontRef::try_from_slice(bytes).map_err(|_| TitleRenderError::InvalidFallbackFont)?;
+    let font = title_font(title)?;
     let scaled = font.as_scaled(PxScale::from(title.font_size));
     let line_height = (scaled.height() + scaled.line_gap()) * style.leading;
     if !line_height.is_finite() || line_height <= 0.0 {
@@ -282,11 +315,7 @@ fn draw_title(
     style: &TitleStyle,
     state: &TitleAnimationState,
 ) -> Result<[f32; 2], TitleRenderError> {
-    let bytes = match title.font_weight {
-        TitleFontWeight::Regular => REGULAR_FONT,
-        TitleFontWeight::Bold => BOLD_FONT,
-    };
-    let font = FontRef::try_from_slice(bytes).map_err(|_| TitleRenderError::InvalidFallbackFont)?;
+    let font = title_font(title)?;
     let scale = PxScale::from(title.font_size);
     let scaled = font.as_scaled(scale);
     let line_height = (scaled.height() + scaled.line_gap()) * style.leading;
@@ -686,6 +715,48 @@ mod tests {
             }
         }
         Ok(bounds)
+    }
+
+    /// A plain title's pixels in `family` and `weight`.
+    fn drawn_in(
+        family: &str,
+        weight: TitleFontWeight,
+    ) -> Result<Vec<Rgba>, Box<dyn std::error::Error>> {
+        let plain = Title {
+            text: "Wide Prism 0".to_owned(),
+            font_family: family.to_owned(),
+            font_weight: weight,
+            stroke: None,
+            background: None,
+            ..title()
+        };
+        let mut frame = transparent_frame(320, 180)?;
+        render_styled_titles(
+            &mut frame,
+            &[(&plain, TitleStyle::DEFAULT)],
+            RationalTime::from_integer(2),
+        )?;
+        Ok(frame.pixels.into_vec())
+    }
+
+    #[test]
+    fn titles_draw_in_their_packaged_family_and_others_in_inter()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for weight in [TitleFontWeight::Regular, TitleFontWeight::Bold] {
+            let drawn = FontFamily::ALL
+                .into_iter()
+                .map(|family| drawn_in(family.name(), weight))
+                .collect::<Result<Vec<_>, _>>()?;
+            for (index, pixels) in drawn.iter().enumerate() {
+                assert!(pixels.iter().any(|pixel| pixel.alpha > 0.0));
+                for other in &drawn[index + 1..] {
+                    assert_ne!(pixels, other, "each family draws its own letters");
+                }
+            }
+            assert_eq!(drawn_in("Unavailable Family", weight)?, drawn[0]);
+            assert_eq!(drawn_in("jetbrains mono", weight)?, drawn[4]);
+        }
+        Ok(())
     }
 
     #[test]
