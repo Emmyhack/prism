@@ -306,6 +306,50 @@ pub(super) fn sampling_command(
 }
 
 /// The inspector's Speed line: "200% · 2 s on the timeline".
+/// The audio clips whose pitch clip `index`'s Maintain Audio Pitch sets
+/// (#572): an audio clip itself, or a video clip's linked audio.
+fn pitch_targets(project: &Project, index: i32) -> Result<Vec<(TrackId, &Clip)>, String> {
+    let target = selected(project, index)?;
+    if !target.video {
+        return Ok(vec![(target.track_id, target.clip)]);
+    }
+    let sequence = project
+        .sequences
+        .get(&target.sequence_id)
+        .ok_or("Open a sequence first")?;
+    Ok(
+        super::link_edits::linked_peers(project, sequence, target.clip.id)
+            .into_iter()
+            .filter(|(track_id, _)| {
+                sequence
+                    .tracks
+                    .iter()
+                    .any(|track| track.id == *track_id && track.kind == TrackKind::Audio)
+            })
+            .collect(),
+    )
+}
+
+/// The commands that set Maintain Audio Pitch on clip `index`'s audio, for
+/// each clip it changes.
+pub(super) fn pitch_commands(
+    project: &Project,
+    index: i32,
+    maintain: bool,
+) -> Result<Vec<Command>, String> {
+    let sequence_id = selected(project, index)?.sequence_id;
+    Ok(pitch_targets(project, index)?
+        .into_iter()
+        .filter(|(_, clip)| project.clip_maintains_pitch(clip.id) != maintain)
+        .map(|(track_id, clip)| Command::SetClipMaintainPitch {
+            sequence_id,
+            track_id,
+            clip_id: clip.id,
+            maintain,
+        })
+        .collect())
+}
+
 pub(super) fn speed_summary(clip: &Clip) -> String {
     let length = clip.timeline_duration().map_or_else(
         |_| "?".to_owned(),
@@ -334,6 +378,13 @@ impl NativeExportRuntime {
         let length = clip.timeline_duration().map_err(|e| e.to_string())?;
         ui.set_speed_dialog_video(target.video);
         ui.set_speed_dialog_sampling(project.clip_frame_sampling(clip.id).name().into());
+        let audio = pitch_targets(project, ui.get_selected_clip_index())?;
+        ui.set_speed_dialog_audio(!audio.is_empty());
+        ui.set_speed_dialog_pitch(
+            audio
+                .iter()
+                .all(|(_, clip)| project.clip_maintains_pitch(clip.id)),
+        );
         ui.set_speed_dialog_speed(percent_text(clip.speed).into());
         ui.set_speed_dialog_duration(super::timing_text(length));
         ui.set_speed_dialog_by_duration(false);
@@ -374,6 +425,7 @@ impl NativeExportRuntime {
             // One edit: the speed and how its frames are made.
             let mut commands = speed_commands(project, index, speed, ui.get_speed_dialog_ripple())?;
             commands.extend(sampling_command(project, index, sampling)?);
+            commands.extend(pitch_commands(project, index, ui.get_speed_dialog_pitch())?);
             commands
         };
         if !commands.is_empty() {
@@ -441,3 +493,7 @@ mod tests {
         assert_eq!(timeline_length(r(3, 1), NORMAL_SPEED), Ok(r(3, 1)));
     }
 }
+
+#[cfg(test)]
+#[path = "clip_pitch_tests.rs"]
+mod pitch_tests;

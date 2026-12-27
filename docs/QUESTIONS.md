@@ -4201,6 +4201,50 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Maintain Audio Pitch (#572)
+
+**Question.** A re-timed clip's sound always keeps its pitch (`atempo`;
+clip speed, step 2). Editors also offer the tape-style alternative, where
+the pitch follows the speed: 50% sounds an octave lower. It is used for
+effect, for slowed music, and to match overcranked picture. Should Prism
+offer it, and where?
+
+**Answer (approved 2026-12-26).**
+- **The setting.** Each audio clip has Maintain Audio Pitch. It is on by
+  default, which is the behaviour so far, and only clips where it is off
+  are stored (schema v63).
+  - It is a checkbox in Clip › Speed/Duration, applied with the speed as
+    one undoable edit. It shows for an audio clip, and for a video clip
+    with linked audio, where it sets the linked audio (as speed does).
+  - Splits, duplicates, copy and paste, and Paste Attributes' Speed carry
+    it. Scripts set it with `setClipMaintainPitch`.
+  - At 100% it changes nothing.
+- **The filter.** Off, the samples are relabelled at 48 kHz × speed with
+  `asetrate`, then resampled back to 48 kHz with `aresample`. Both are
+  LGPL, so ADR-012 is unaffected.
+  - `asetrate` takes only whole rates, and 48 kHz × 33.33% is 15,998.4 Hz.
+    So the nearest whole rate is used, and a pitch-kept `atempo` finishes
+    the remainder (1.000025 here, under 0.01% from 10% up). The pitch is
+    off by far less than anyone hears, and the length stays exact, so
+    sound stays in sync with picture.
+- **Where it applies.** Export and playback share the one audio decoder
+  (`decode_mix_audio_with_control`), so both follow. Each clip's stream is
+  cached by speed and by this setting.
+- **Found along the way (#574).** The mixer sliced past the end of a short
+  end-of-stream chunk and panicked. A 2× tape clip reached it in export. It
+  now treats what is past the chunk's end as silence.
+- **Tests.**
+  - `crates/prism-export/tests/clip_speed.rs` exports a 440 Hz tone with
+    pitch off at 2× (880 Hz), 50% (220 Hz) and 33.33% (146.7 Hz). Each
+    lasts the right length, with picture and sound changing together.
+  - Unit tests check the filter strings, the mix keys and the short-chunk
+    read.
+  - `clip_pitch_tests.rs` checks that the dialog sets the linked audio with
+    the speed in one undoable step, and that one undo restores both.
+  - Save and reload, and migration from v62, are tested, as are the
+    protocol and the Python and JavaScript helpers.
+- **Not yet.** A person listening to it in Studio on each platform.
+
 ## Scene-cut detection (#568)
 
 **Question.** A long recording (a screen capture, event footage, phone

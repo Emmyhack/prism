@@ -23,6 +23,7 @@ fn source(sha: &str) -> AudioSourceKey {
         byte_length: 1_000,
         audio_ordinal: 0,
         speed: prism_timeline::RationalTime::from_integer(1),
+        maintain_pitch: true,
     }
 }
 

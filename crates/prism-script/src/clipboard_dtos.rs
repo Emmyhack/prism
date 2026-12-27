@@ -73,6 +73,12 @@ pub struct ClipboardClipDto {
     /// How a retimed video clip makes frames; absent means nearest.
     #[serde(default, skip_serializing_if = "super::FrameSamplingDto::is_nearest")]
     pub frame_sampling: super::FrameSamplingDto,
+    /// Whether a re-timed audio clip keeps its pitch; absent means it does.
+    #[serde(
+        default = "super::pitch_dtos::keeps_pitch",
+        skip_serializing_if = "super::pitch_dtos::is_kept"
+    )]
+    pub maintain_pitch: bool,
     /// What an audio clip holds; absent when untyped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_type: Option<super::AudioTypeDto>,
@@ -215,6 +221,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                     .transpose()?,
                 blend_mode: clip.blend_mode.into(),
                 frame_sampling: clip.frame_sampling.into(),
+                maintain_pitch: clip.maintain_pitch,
                 audio_type: clip.audio_type.map(Into::into),
                 effects: clip.effects.iter().cloned().map(Into::into).collect(),
                 audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
@@ -289,6 +296,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                         .map(super::time_remap_dtos::to_dtos),
                     blend_mode: clip.blend_mode.into(),
                     frame_sampling: clip.frame_sampling.into(),
+                    maintain_pitch: clip.maintain_pitch,
                     audio_type: clip.audio_type.map(Into::into),
                     effects: clip.effects.iter().copied().map(Into::into).collect(),
                     audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),

@@ -173,6 +173,7 @@ fn sources(project: &Project, ffprobe: &Path) -> TestResult<BTreeMap<MediaAssetI
                     byte_length: fingerprint.byte_length,
                     audio_ordinal: 0,
                     speed: prism_timeline::RationalTime::from_integer(1),
+                    maintain_pitch: true,
                 },
                 channels,
             },
@@ -427,6 +428,7 @@ fn playback_mix_matches_the_exported_mix() -> TestResult {
             frames,
             preroll_frames: 0,
             speed: prism_timeline::RationalTime::from_integer(1),
+            maintain_pitch: true,
         },
         MediaProcessControl {
             timeout: Duration::from_secs(60),

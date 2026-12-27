@@ -398,6 +398,8 @@
     "Nearest Frame": "Image la plus proche",
     "Frame Blend": "Fondu d’images",
     "Optical Flow": "Flux optique",
+    "Maintain Audio Pitch": "Conserver la hauteur du son",
+    "Off: the sound plays like tape, its pitch rising and falling with the speed": "Désactivé : le son se lit comme une bande, sa hauteur monte et descend avec la vitesse",
     "How frames between the source's own are made when the clip is slowed or sped up: repeated, blended, or drawn along the motion (slower to export)": "Comment les images situées entre celles de la source sont créées quand le clip est ralenti ou accéléré : répétées, fondues ou dessinées le long du mouvement (exportation plus lente)",
     "Split a clip at the clicked frame": "Scinder un clip à l’image cliquée",
     "Split aligned audio and video": "Scinder l’audio et la vidéo alignés",

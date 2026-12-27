@@ -507,6 +507,7 @@ fn alpha_scenario_runs_end_to_end_on_real_media() -> TestResult {
             frames,
             preroll_frames: 0,
             speed: prism_timeline::RationalTime::from_integer(1),
+            maintain_pitch: true,
         },
         MediaProcessControl {
             timeout: Duration::from_secs(60),
@@ -579,6 +580,7 @@ fn play_two_seconds(project: &Project, sequence_id: SequenceId, media: &Media) -
                     byte_length: fingerprint.byte_length,
                     audio_ordinal: 0,
                     speed: prism_timeline::RationalTime::from_integer(1),
+                    maintain_pitch: true,
                 },
                 channels,
             },

@@ -38,6 +38,9 @@ pub struct MixAudioRequest<'a> {
     /// 1, `start_frame`, `frames` and `preroll_frames` count frames of the
     /// re-timed stream, whose frame `n` plays source frame `n * speed`.
     pub speed: RationalTime,
+    /// Whether a re-timed stream keeps its pitch (`atempo`) or lets it
+    /// follow the speed like tape (#572). Ignored at normal speed.
+    pub maintain_pitch: bool,
 }
 
 /// The `atempo` chain that plays audio at `speed` with its pitch kept, or
@@ -64,6 +67,31 @@ pub fn atempo_filter(speed: RationalTime) -> String {
         .map(|stage| format!("atempo={stage:.9}"))
         .collect::<Vec<_>>()
         .join(",")
+}
+
+/// The chain that plays mix-format audio at `speed`: with its pitch kept
+/// ([`atempo_filter`]), or with its pitch following the speed like tape.
+/// Empty at normal speed.
+///
+/// Tape relabels the samples at `MIX_SAMPLE_RATE × speed` and resamples
+/// back. `asetrate` takes whole rates only, so it uses the nearest one and
+/// a pitch-kept `atempo` finishes the remainder (under 0.01% from 10% speed
+/// up), which keeps the length exact.
+#[must_use]
+pub fn retime_audio_filter(speed: RationalTime, maintain_pitch: bool) -> String {
+    if maintain_pitch || speed == RationalTime::from_integer(1) || !speed.is_positive() {
+        return atempo_filter(speed);
+    }
+    let wanted = f64::from(MIX_SAMPLE_RATE) * speed.as_seconds_f64();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let rate = (wanted.round() as u32).max(1);
+    let remainder = wanted / f64::from(rate);
+    let tape = format!("asetrate={rate},aresample={MIX_SAMPLE_RATE}");
+    if (remainder - 1.0).abs() > 1e-12 {
+        format!("{tape},atempo={remainder:.12}")
+    } else {
+        tape
+    }
 }
 
 /// `frame * numerator / denominator`, rounded to the nearest frame.
@@ -120,7 +148,7 @@ impl FfmpegReferenceDecoder {
         } else {
             ""
         };
-        let tempo = atempo_filter(request.speed);
+        let tempo = retime_audio_filter(request.speed, request.maintain_pitch);
         let (seek_frame, filter) = if tempo.is_empty() {
             let filter = format!(
                 "{mapping}aresample={MIX_SAMPLE_RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=start={},asetpts=PTS-STARTPTS,atrim=end_sample={}",
@@ -129,7 +157,7 @@ impl FfmpegReferenceDecoder {
             );
             (request.start_frame.saturating_sub(preroll), filter)
         } else {
-            // Stretch from the preroll point so `atempo` is warm at the
+            // Stretch from the preroll point so the stretch is warm at the
             // window start, then cut the stretched preroll away.
             let numerator = request.speed.value().unsigned_abs();
             let denominator = u64::from(request.speed.timescale());
@@ -181,8 +209,34 @@ impl FfmpegReferenceDecoder {
 
 #[cfg(test)]
 mod tests {
-    use super::{atempo_filter, frame_timestamp};
+    use super::{atempo_filter, frame_timestamp, retime_audio_filter};
     use prism_timeline::RationalTime;
+
+    #[test]
+    fn tape_speed_relabels_the_rate_and_finishes_the_remainder()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let speed = |value, scale| prism_timeline::RationalTime::new(value, scale);
+        assert_eq!(
+            retime_audio_filter(speed(1, 2)?, false),
+            "asetrate=24000,aresample=48000"
+        );
+        assert_eq!(
+            retime_audio_filter(speed(2, 1)?, false),
+            "asetrate=96000,aresample=48000"
+        );
+        // 33.33% is 15,998.4 Hz: 15,998 and a pitch-kept remainder.
+        assert_eq!(
+            retime_audio_filter(speed(3333, 10_000)?, false),
+            "asetrate=15998,aresample=48000,atempo=1.000025003125"
+        );
+        // Kept pitch, and normal speed, are as before.
+        assert_eq!(
+            retime_audio_filter(speed(1, 2)?, true),
+            atempo_filter(speed(1, 2)?)
+        );
+        assert_eq!(retime_audio_filter(speed(1, 1)?, false), "");
+        Ok(())
+    }
 
     #[test]
     fn atempo_chains_keep_each_stage_between_half_and_double()
