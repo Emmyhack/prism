@@ -5522,3 +5522,22 @@ Resolved 2026-12-27 (#622):
 - **Tests.** Unit tests cover targeted, untargeted and any-track stepping
   and the key bindings in both keyboard presets; the offscreen Studio test
   presses Shift+Down and Shift+Up and checks the playhead.
+
+## Reverse Match Frame across sequences
+
+Resolved 2026-12-27 (#626):
+
+- **Every sequence.** Reverse Match Frame (Playback menu, Source monitor right-click menu)
+  finds the Source monitor's current frame wherever the project uses it.
+  It starts with the open sequence: if the selected clip is a use, it goes
+  to the next use, else to the open sequence's first. After the open
+  sequence's last use it goes on to the other sequences in tab order (by
+  name), opening each one, and after the last use anywhere it starts
+  again. A sequence that does not use the frame is skipped.
+- **Feedback** names the sequence and the count, as in "Matched source frame
+  in Interview Copy · occurrence 3 of 4". Opening another sequence works as
+  clicking its tab does: playback stops and In/Out marks are cleared. No
+  edit is made.
+- **Tests.** A unit test covers the cycling order; the offscreen Studio test
+  duplicates a sequence, matches until the copy opens with the clip
+  selected, and undoes the duplicate.
