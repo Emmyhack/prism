@@ -118,6 +118,9 @@ pub struct ClipboardPayloadDto {
     /// LUT files used by copied effects.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub luts: Vec<super::LutDto>,
+    /// Plugins and settings of copied plugin effects.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_plugins: Vec<super::AudioPluginDto>,
 }
 
 /// Paste mode on the wire.
@@ -245,6 +248,11 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 .into_iter()
                 .map(|lut| (prism_core::LutId::from_uuid(lut.id), lut.source_path))
                 .collect(),
+            audio_plugins: value
+                .audio_plugins
+                .into_iter()
+                .map(super::AudioPluginDto::into_entry)
+                .collect(),
         })
     }
 }
@@ -267,6 +275,11 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     id: id.as_uuid(),
                     source_path: path.clone(),
                 })
+                .collect(),
+            audio_plugins: value
+                .audio_plugins
+                .iter()
+                .map(|(id, plugin)| super::AudioPluginDto::new(*id, plugin))
                 .collect(),
             clips: value
                 .clips

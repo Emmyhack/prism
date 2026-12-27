@@ -322,8 +322,17 @@ the order the effects apply; `[]` removes them. Each effect is
 60, default 30), `deEsser` (`frequencyHz` 3000 to 10000, default 6000;
 `thresholdDb` -60 to 0, default -30; `reductionDb` 0 to 24, default 8),
 `reverb` (`size` 0 to 1, default 0.5; `damping` 0 to 1, default 0.5; `mix`
-0 to 100 %, default 20) and `enhanceSpeech` (`amount` 0 to 100 %, default
-70: less rumble, noise and room on a voice, and a speech tone). A clip carries at most 8; video clips, locked tracks and
+0 to 100 %, default 20), `enhanceSpeech` (`amount` 0 to 100 %, default
+70: less rumble, noise and room on a voice, and a speech tone) and `plugin`
+(`plugin`: the id of an entry `setAudioPlugin` lists; `docs/QUESTIONS.md`,
+"CLAP audio plugins"). `setAudioPlugin` (`id`, `path`, `pluginId`, optional
+`name` and `params`, a list of `{id, value}` in the plugin's own ids and
+units) lists or changes a plugin entry; each plugin effect needs an entry of
+its own, set in the same transaction, and entries no effect uses are dropped.
+Snapshots and clipboard payloads list `audioPlugins`. Python:
+`AudioEffect("plugin", plugin=id)` and `SetAudioPlugin`; JavaScript:
+`audioEffect("plugin", { plugin })` and `setAudioPlugin`; TypeScript:
+`AudioPlugin` and `setAudioPlugin`. A clip carries at most 8; video clips, locked tracks and
 out-of-range settings are refused. Snapshot clips report `audioEffects` and
 clipboard clips carry an optional `audioEffects`. Python: `AudioEffect`,
 `SetClipAudioEffects`; JavaScript: `audioEffect`, `setClipAudioEffects`;

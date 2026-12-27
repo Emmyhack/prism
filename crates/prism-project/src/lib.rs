@@ -2,6 +2,7 @@
 
 mod audio;
 mod audio_effects;
+mod audio_plugins;
 mod audio_types;
 mod blend_modes;
 mod caption_style;
@@ -47,6 +48,7 @@ pub use audio::{
     TrackAudio, TrackAutomationMode, TrackGainKeyframe, is_valid_gain,
 };
 pub use audio_effects::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind, MAX_CLIP_AUDIO_EFFECTS};
+pub use audio_plugins::{AudioPlugin, PluginParam, copied_plugin_id};
 pub use audio_types::AudioClipType;
 pub use blend_modes::ClipBlendMode;
 pub use caption_style::{CaptionOutline, CaptionPlacement, CaptionStyle};
@@ -245,6 +247,7 @@ pub struct Project {
     marker_durations: BTreeMap<MarkerId, RationalTime>,
     marker_comments: BTreeMap<MarkerId, String>,
     luts: BTreeMap<LutId, String>,
+    audio_plugins: BTreeMap<prism_core::AudioPluginId, AudioPlugin>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
     stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     multicam_sources: BTreeMap<prism_core::MulticamId, MulticamSource>,
@@ -287,6 +290,7 @@ impl Project {
             marker_durations: BTreeMap::new(),
             marker_comments: BTreeMap::new(),
             luts: BTreeMap::new(),
+            audio_plugins: BTreeMap::new(),
             media_logs: BTreeMap::new(),
             stabilisation_analyses: BTreeMap::new(),
             multicam_sources: BTreeMap::new(),
@@ -339,6 +343,7 @@ impl Project {
             marker_durations: state.marker_durations,
             marker_comments: state.marker_comments,
             luts: state.luts,
+            audio_plugins: state.audio_plugins,
             media_logs: state.media_logs,
             stabilisation_analyses: state.stabilisation_analyses,
             multicam_sources: state.multicam_sources,
@@ -627,6 +632,7 @@ impl Project {
         self.validate_clip_effects()?;
         self.validate_luts()?;
         self.validate_clip_audio_effects()?;
+        self.validate_audio_plugins()?;
         if self
             .media_logs
             .keys()
@@ -934,6 +940,8 @@ pub struct RestoredProject {
     pub marker_comments: BTreeMap<MarkerId, String>,
     /// LUT files used by LUT effects, keyed by identifier (schema v23).
     pub luts: BTreeMap<LutId, String>,
+    /// Plugin effects' plugins and settings, one entry per effect (#585).
+    pub audio_plugins: BTreeMap<prism_core::AudioPluginId, AudioPlugin>,
     /// Logging fields keyed by source media.
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
     /// Stabilise analyses keyed by source media (schema v59).

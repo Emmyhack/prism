@@ -110,6 +110,8 @@ pub enum CaptionTag {}
 pub enum LutTag {}
 /// Marker for a multicam source identifier.
 pub enum MulticamTag {}
+/// Marker for an audio plugin instance identifier.
+pub enum AudioPluginTag {}
 
 /// Project identifier.
 pub type ProjectId = Id<ProjectTag>;
@@ -135,3 +137,5 @@ pub type CaptionId = Id<CaptionTag>;
 pub type LutId = Id<LutTag>;
 /// Stable identifier for a multicam source.
 pub type MulticamId = Id<MulticamTag>;
+/// Stable identifier for one audio plugin effect's plugin and settings.
+pub type AudioPluginId = Id<AudioPluginTag>;

@@ -721,6 +721,7 @@ fn clipboard_payload_round_trips_through_paste_clips() -> Result<(), Box<dyn std
     };
     let payload = ClipboardPayload {
         luts: std::collections::BTreeMap::new(),
+        audio_plugins: std::collections::BTreeMap::new(),
         version: prism_commands::CLIPBOARD_VERSION,
         clips: vec![ClipboardClip {
             speed: prism_project::NORMAL_SPEED,

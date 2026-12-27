@@ -3,7 +3,7 @@
 //! and `c`.
 
 use super::{PersistenceError, Project, Transaction, parse_uuid};
-use prism_core::{ClipId, TrackId};
+use prism_core::{AudioPluginId, ClipId, TrackId};
 use prism_project::{AUDIO_EFFECTS, AudioEffect, AudioEffectKind};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
@@ -17,6 +17,7 @@ pub(super) const TABLE: &str = "CREATE TABLE IF NOT EXISTS clip_audio_effect (
      a REAL NOT NULL DEFAULT 0,
      b REAL NOT NULL DEFAULT 0,
      c REAL NOT NULL DEFAULT 0,
+     plugin TEXT,
      PRIMARY KEY(clip_id, position)
  );";
 
@@ -29,6 +30,7 @@ pub(super) const TRACK_TABLE: &str = "CREATE TABLE IF NOT EXISTS track_audio_eff
      a REAL NOT NULL DEFAULT 0,
      b REAL NOT NULL DEFAULT 0,
      c REAL NOT NULL DEFAULT 0,
+     plugin TEXT,
      PRIMARY KEY(track_id, position)
  );";
 
@@ -42,6 +44,7 @@ const fn kind_name(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::DeEsser { .. } => "de_esser",
         AudioEffectKind::Reverb { .. } => "reverb",
         AudioEffectKind::EnhanceSpeech { .. } => "enhance_speech",
+        AudioEffectKind::Plugin { .. } => "plugin",
     }
 }
 
@@ -85,8 +88,8 @@ fn write_stack(
         }
         transaction.execute(
             &format!(
-                "INSERT INTO {table}({column}, position, kind, enabled, a, b, c)
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+                "INSERT INTO {table}({column}, position, kind, enabled, a, b, c, plugin)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
             ),
             params![
                 owner.to_string(),
@@ -96,6 +99,10 @@ fn write_stack(
                 f64::from(columns[0]),
                 f64::from(columns[1]),
                 f64::from(columns[2]),
+                match effect.kind {
+                    AudioEffectKind::Plugin { plugin } => Some(plugin.as_uuid().to_string()),
+                    _ => None,
+                },
             ],
         )?;
     }
@@ -128,7 +135,7 @@ fn read_stacks(
     column: &'static str,
 ) -> Result<BTreeMap<uuid::Uuid, Vec<AudioEffect>>, PersistenceError> {
     let mut statement = connection.prepare(&format!(
-        "SELECT {column}, kind, enabled, a, b, c FROM {table} ORDER BY {column}, position"
+        "SELECT {column}, kind, enabled, a, b, c, plugin FROM {table} ORDER BY {column}, position"
     ))?;
     let rows = statement.query_map([], |row| {
         Ok((
@@ -140,11 +147,27 @@ fn read_stacks(
                 row.get::<_, f64>(4)?,
                 row.get::<_, f64>(5)?,
             ],
+            row.get::<_, Option<String>>(6)?,
         ))
     })?;
     let mut stacks: BTreeMap<uuid::Uuid, Vec<AudioEffect>> = BTreeMap::new();
     for row in rows {
-        let (raw_owner, name, enabled, columns) = row?;
+        let (raw_owner, name, enabled, columns, plugin) = row?;
+        if name == "plugin" {
+            let plugin = plugin.ok_or_else(|| PersistenceError::InvalidEnum {
+                field: "audio_effect.plugin",
+                value: String::new(),
+            })?;
+            let plugin = AudioPluginId::from_uuid(parse_uuid("audio_effect.plugin", &plugin)?);
+            stacks
+                .entry(parse_uuid(column, &raw_owner)?)
+                .or_default()
+                .push(AudioEffect {
+                    enabled,
+                    kind: AudioEffectKind::Plugin { plugin },
+                });
+            continue;
+        }
         let template = AUDIO_EFFECTS
             .iter()
             .find(|kind| kind_name(kind) == name)

@@ -198,7 +198,8 @@ impl Project {
             for point in self.track_gain_keyframes(track.id).to_vec() {
                 self.set_track_gain_keyframe(new, point);
             }
-            let inserts = self.track_audio_effects(track.id).to_vec();
+            let mut inserts = self.track_audio_effects(track.id).to_vec();
+            self.copy_audio_plugins(new.as_uuid(), &mut inserts);
             self.set_track_audio_effects(new, inserts);
             let locked = self.is_sync_locked(track.id);
             self.set_sync_locked(new, locked);
@@ -282,9 +283,6 @@ impl Project {
         }
         if let Some(kind) = self.clip_audio_types.get(&from).copied() {
             self.clip_audio_types.insert(to, kind);
-        }
-        if let Some(effects) = self.clip_audio_effects.get(&from).cloned() {
-            self.clip_audio_effects.insert(to, effects);
         }
     }
 }

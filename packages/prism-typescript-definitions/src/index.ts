@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | CreateMulticamSourceOperation | RemoveMulticamSourceOperation | SetMulticamSoundOperation | SetClipAngleOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipFrameSamplingOperation | SetClipMaintainPitchOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | SetAudioPluginOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation;
 export interface AddMarkerOperation { readonly type: "addMarker"; readonly sequenceId: string; readonly id: string; readonly time: RationalTime; readonly label: string; }
@@ -30,6 +30,12 @@ export interface DeleteClipMarkerOperation { readonly type: "deleteClipMarker"; 
 export type MarkerColor = "amber" | "red" | "rose" | "violet" | "blue" | "cyan" | "green" | "yellow";
 /** Lists a LUT file for `lut` effects; add it with the setClipEffects that uses it. */
 export interface AddLutOperation { readonly type: "addLut"; readonly id: string; readonly sourcePath: string; }
+/** One CLAP plugin parameter value, by the plugin's own id and units. */
+export interface PluginParam { readonly id: number; readonly value: number; }
+/** A CLAP plugin effect's plugin and settings, which a `plugin` audio effect names (docs/QUESTIONS.md, "CLAP audio plugins"). */
+export interface AudioPlugin { readonly id: string; readonly path: string; readonly pluginId: string; readonly name?: string; readonly params?: readonly PluginParam[]; }
+/** Lists or changes a plugin entry; set it in the same transaction as the effect stack that uses it. */
+export interface SetAudioPluginOperation extends AudioPlugin { readonly type: "setAudioPlugin"; }
 /** Points a listed LUT at another file. */
 export interface RelinkLutOperation { readonly type: "relinkLut"; readonly id: string; readonly sourcePath: string; }
 export interface SetMarkerCommentOperation { readonly type: "setMarkerComment"; readonly markerId: string; readonly comment: string; }
@@ -94,7 +100,7 @@ export interface ClipboardKeyframe { readonly property: string; readonly time: R
 export interface ClipboardClip { readonly sourceId: string; readonly trackOffset: number; readonly trackKind: "video" | "audio"; readonly offset: RationalTime; readonly mediaId: string; readonly sourceStart: RationalTime; readonly sourceDuration: RationalTime; readonly transform: Record<string, number>; readonly speed?: RationalTime; readonly keyframes?: readonly ClipboardKeyframe[]; readonly fadeIn?: RationalTime; readonly fadeOut?: RationalTime; readonly hold?: RationalTime; readonly blendMode?: BlendMode; readonly frameSampling?: FrameSampling; readonly maintainPitch?: boolean; readonly audioType?: AudioType; readonly effects?: readonly VideoEffect[]; }
 export interface ClipboardLink { readonly sourceId: string; readonly clipIds: readonly string[]; }
 /** A versioned clipboard payload produced by a host copy. */
-export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[]; }
+export interface ClipboardPayload { readonly version: number; readonly clips: readonly ClipboardClip[]; readonly links?: readonly ClipboardLink[]; readonly luts?: readonly { readonly id: string; readonly sourcePath: string }[]; readonly audioPlugins?: readonly AudioPlugin[]; }
 export interface PasteClipsOperation { readonly type: "pasteClips"; readonly sequenceId: string; readonly payload: ClipboardPayload; readonly time: RationalTime; readonly baseTrackId: string; readonly mode: "insert" | "overwrite"; readonly clipIds: readonly LinkedClipId[]; readonly linkIds: readonly SplitLinkId[]; readonly splitIds: readonly LinkedClipId[]; readonly splitLinkIds: readonly SplitLinkId[]; }
 export interface RippleTrimOperation { readonly type: "rippleTrim"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly edge: "start" | "end"; readonly delta: RationalTime; }
 /** Dissolves a link group; its clips stay on the timeline. */
@@ -198,6 +204,7 @@ export type AudioEffect = { readonly enabled?: boolean } & (
   | { readonly type: "deEsser"; readonly frequencyHz?: number; readonly thresholdDb?: number; readonly reductionDb?: number }
   | { readonly type: "reverb"; readonly size?: number; readonly damping?: number; readonly mix?: number }
   | { readonly type: "enhanceSpeech"; readonly amount?: number }
+  | { readonly type: "plugin"; readonly plugin: string }
 );
 /** Replaces an audio clip's effects, in the order they apply; `[]` removes them. */
 export interface SetClipAudioEffectsOperation { readonly type: "setClipAudioEffects"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly effects: readonly AudioEffect[]; }
@@ -424,6 +431,7 @@ export function renameClipMarker(markerId: string, label: string): RenameClipMar
 export function deleteClipMarker(markerId: string): DeleteClipMarkerOperation { return { type: "deleteClipMarker", markerId }; }
 /** Colours a sequence or clip marker. */
 export function addLut(id: string, sourcePath: string): AddLutOperation { return { type: "addLut", id, sourcePath }; }
+export function setAudioPlugin(plugin: AudioPlugin): SetAudioPluginOperation { return { type: "setAudioPlugin", ...plugin }; }
 export function relinkLut(id: string, sourcePath: string): RelinkLutOperation { return { type: "relinkLut", id, sourcePath }; }
 export function setMarkerComment(markerId: string, comment: string): SetMarkerCommentOperation {
   if (comment.includes("\0") || new TextEncoder().encode(comment).length > 4096) {

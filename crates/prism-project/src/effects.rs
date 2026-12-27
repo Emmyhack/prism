@@ -1074,7 +1074,8 @@ impl Project {
     pub fn copy_clip_effects(&mut self, from: ClipId, to: ClipId) {
         let effects = self.clip_effects(from).to_vec();
         self.set_clip_effects(to, effects);
-        let audio = self.clip_audio_effects(from).to_vec();
+        let mut audio = self.clip_audio_effects(from).to_vec();
+        self.copy_audio_plugins(to.as_uuid(), &mut audio);
         self.set_clip_audio_effects(to, audio);
         let mode = self.clip_blend_mode(from);
         self.set_clip_blend_mode(to, mode);
@@ -1102,6 +1103,7 @@ impl Project {
         self.retain_live_clip_audio_types(&live);
         self.retain_matching_effect_keyframes();
         self.retain_used_luts();
+        self.retain_used_audio_plugins();
     }
 
     pub(super) fn validate_clip_effects(&self) -> Result<(), ProjectError> {

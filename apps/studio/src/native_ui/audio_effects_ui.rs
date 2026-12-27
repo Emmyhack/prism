@@ -33,6 +33,7 @@ pub(super) fn detail(kind: &AudioEffectKind) -> &'static str {
         AudioEffectKind::EnhanceSpeech { .. } => {
             "Audio · less noise, room and rumble on a voice, and a clearer speech tone"
         }
+        AudioEffectKind::Plugin { .. } => "Audio · a CLAP plugin",
     }
 }
 

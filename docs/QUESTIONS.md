@@ -5038,8 +5038,8 @@ Resolved 2026-12-27 (#584):
 
 ## CLAP audio plugins
 
-Parts 1 and 2 resolved 2026-12-27 (#585; plugin effects in projects and the
-Effects browser follow):
+Parts 1 to 3 resolved 2026-12-27 (#585; the Effects browser and Effect
+Controls follow):
 
 - **Out of process.** Plugins never run inside Prism. The
   `prism-clap-host` program (crate `prism-clap`) loads one plugin and
@@ -5085,6 +5085,27 @@ Effects browser follow):
   talk over pipes, so a mix that uses one belongs on a render thread that
   works ahead of the device, as playback's does; the realtime callback
   never runs it.
+- **In projects.** A clip effect or track insert of kind `plugin` names
+  an entry in the project's list of plugins: the plugin's file and id as
+  the scan found them, its name (shown while the file is missing), and
+  the parameters set away from their defaults, by the plugin's own ids.
+  Each effect has an entry of its own, so changing one clip's plugin
+  never changes another's. Split, duplicate, a sequence copy and paste
+  give the copies entries of their own, copies of the original's settings
+  under ids derived from the copy and the original (so replaying an edit
+  gives the same ids). The clipboard carries the entries, so a paste
+  works after the original clip is gone. `SetAudioPlugin` sets or removes
+  an entry; one no effect uses is dropped when the edit commits, so it is
+  set in the same transaction as the effect. An effect naming no entry,
+  two effects sharing one, an entry without a file or id, a parameter set
+  twice and a value that is not a number are refused. Projects save the
+  list (storage schema v65: tables `audio_plugin` and
+  `audio_plugin_param`, and a `plugin` column on both effect tables);
+  older projects open with none. A project whose plugin file is missing
+  still opens: the plugin is bypassed in the mix and reported. Scripts
+  set entries with `setAudioPlugin` and name them with `{"type":
+  "plugin", "plugin": id}`; snapshots and clipboard payloads list
+  `audioPlugins`.
 - **Limits.** Only audio effects with one main input port and one main
   output port of the same channel count as the audio are hosted, in 32-bit
   float. Parameter changes apply from the next block. Plugin
@@ -5103,4 +5124,14 @@ Effects browser follow):
   identical samples rendered whole, in 1024- and 997-frame blocks, and from
   a seek part way through; its gain matches the dry mix times the factor;
   saved-less parameters are at their defaults; and a missing or crashing
-  plugin passes the sound through unchanged and is reported.
+  plugin passes the sound through unchanged and is reported. In projects,
+  tests check that effects need an entry of their own, that unused
+  entries are dropped and undo restores them, that split, duplicate,
+  paste after the original is deleted and a sequence copy give distinct
+  entries with the same settings, that a payload missing an entry is
+  refused, that entries and both effect tables round trip through
+  storage (also with a missing plugin file and saved twice), that a v64
+  project opens and saves plugins after migrating, that an effect whose
+  entry is gone is refused on load, that the mix plan carries plugins
+  with their settings and leaves out one without an entry, and the
+  scripting round trip.

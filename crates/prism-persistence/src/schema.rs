@@ -160,6 +160,8 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::caption_styles::TRACK_TABLE)?;
     connection.execute_batch(super::caption_styles::CAPTION_TABLE)?;
     super::caption_styles::add_font_columns(connection)?;
+    connection.execute_batch(super::audio_plugins::TABLES)?;
+    super::audio_plugins::add_plugin_columns(connection)?;
     connection.execute_batch(super::transition_settings::TABLE)?;
     connection.execute_batch(super::title_animations::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
@@ -650,6 +652,14 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Caption fonts (#578): existing caption styles draw in Inter.
         super::caption_styles::add_font_columns(connection)?;
         connection.execute_batch("PRAGMA user_version = 64;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 64 {
+        // CLAP plugin effects (#585): audio effects may name a plugin entry;
+        // older projects have none.
+        connection.execute_batch(super::audio_plugins::TABLES)?;
+        super::audio_plugins::add_plugin_columns(connection)?;
+        connection.execute_batch("PRAGMA user_version = 65;")?;
     }
     Ok(())
 }
