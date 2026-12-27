@@ -267,7 +267,9 @@ fn every_transition_matches_the_cpu() -> TestResult {
                         settings: TransitionSettings {
                             direction,
                             softness,
-                        },
+                            colour: [200, 40, 90],
+                        }
+                        .for_kind(kind),
                     }));
                     let plan = FramePlan {
                         adjustments: Vec::new(),

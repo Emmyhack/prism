@@ -288,11 +288,26 @@ fn moving_transitions_show_in_the_program_monitor_as_in_export() -> TestResult {
     let towards = |direction, softness| TransitionSettings {
         direction,
         softness,
+        ..TransitionSettings::default()
+    };
+    let soft = |softness| TransitionSettings {
+        softness,
+        ..TransitionSettings::default()
     };
     for (index, style) in [
         (TransitionKind::Wipe, towards(TransitionDirection::Down, 20)),
         (TransitionKind::Push, towards(TransitionDirection::Left, 0)),
         (TransitionKind::Slide, towards(TransitionDirection::Up, 0)),
+        (TransitionKind::IrisRound, soft(20)),
+        (TransitionKind::IrisBox, soft(0)),
+        (TransitionKind::ClockWipe, soft(10)),
+        (
+            TransitionKind::DipToColour,
+            TransitionSettings {
+                colour: [20, 140, 200],
+                ..TransitionSettings::default()
+            },
+        ),
     ]
     .into_iter()
     .enumerate()

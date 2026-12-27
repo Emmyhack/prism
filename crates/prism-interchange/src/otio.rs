@@ -587,13 +587,17 @@ const fn is_audio_kind(kind: TransitionKind) -> bool {
     )
 }
 
-const TRANSITION_NAMES: [(TransitionKind, &str); 9] = [
+const TRANSITION_NAMES: [(TransitionKind, &str); 13] = [
     (TransitionKind::Dissolve, "dissolve"),
     (TransitionKind::DipToBlack, "dip_to_black"),
     (TransitionKind::DipToWhite, "dip_to_white"),
     (TransitionKind::Wipe, "wipe"),
     (TransitionKind::Push, "push"),
     (TransitionKind::Slide, "slide"),
+    (TransitionKind::DipToColour, "dip_to_color"),
+    (TransitionKind::IrisRound, "iris_round"),
+    (TransitionKind::IrisBox, "iris_box"),
+    (TransitionKind::ClockWipe, "clock_wipe"),
     (TransitionKind::ConstantPower, "constant_power"),
     (TransitionKind::ConstantGain, "constant_gain"),
     (TransitionKind::ExponentialFade, "exponential_fade"),

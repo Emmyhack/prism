@@ -801,13 +801,17 @@ fn kinds(project: &Project) -> Vec<prism_project::TransitionKind> {
 
 /// Rewrites the saved transition table to allow only `kinds` and marks the
 /// file as `version`, as an older Prism would have written it.
-fn downgrade_transitions(connection: &Connection, kinds: &str, version: u32) -> TestResult {
+pub(crate) fn downgrade_transitions(
+    connection: &Connection,
+    kinds: &str,
+    version: u32,
+) -> TestResult {
     let sql: String = connection.query_row(
         "SELECT sql FROM sqlite_master WHERE name = 'transition'",
         [],
         |row| row.get(0),
     )?;
-    let current = "'dissolve', 'dip_to_black', 'dip_to_white', 'wipe', 'push', 'slide', 'constant_power', 'constant_gain', 'exponential_fade'";
+    let current = crate::schema::TRANSITION_KINDS;
     let old = sql.replace(current, kinds);
     assert_ne!(old, sql, "{sql}");
     let create = old

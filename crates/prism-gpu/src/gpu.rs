@@ -655,19 +655,33 @@ impl GpuRenderer {
             canvas,
         )?;
         let incoming = self.placed_on_clear(encoder, &incoming, canvas)?;
-        let (mode, shares, colour) =
-            match prism_render::mix_shares(transition.kind, transition.progress) {
-                Some((shares, colour)) => (0, shares, colour),
-                None if transition.kind == crate::TransitionKind::Wipe => (1, [0; 3], [0; 4]),
-                None if transition.kind == crate::TransitionKind::Push => (2, [0; 3], [0; 4]),
-                None => (3, [0; 3], [0; 4]),
-            };
+        let (mode, shares, colour) = match prism_render::mix_shares(
+            transition.kind,
+            transition.settings,
+            transition.progress,
+        ) {
+            Some((shares, colour)) => (0, shares, colour),
+            None if transition.kind.shaped() => (4, [0; 3], [0; 4]),
+            None if transition.kind == crate::TransitionKind::Wipe => (1, [0; 3], [0; 4]),
+            None if transition.kind == crate::TransitionKind::Push => (2, [0; 3], [0; 4]),
+            None => (3, [0; 3], [0; 4]),
+        };
         #[allow(clippy::cast_possible_truncation)]
         let weights: Vec<u8> = if mode == 1 {
             prism_render::wipe_weights(canvas, transition.progress, transition.settings)
                 .into_iter()
                 .flat_map(|weight| (weight as f32).to_le_bytes())
                 .collect()
+        } else if mode == 4 {
+            prism_render::shape_weights(
+                canvas,
+                transition.progress,
+                transition.kind,
+                transition.settings.softness,
+            )
+            .into_iter()
+            .flat_map(|weight| (weight as f32).to_le_bytes())
+            .collect()
         } else {
             0.0_f32.to_le_bytes().to_vec()
         };

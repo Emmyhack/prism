@@ -1,7 +1,8 @@
-//! Wipe, Push and Slide export as the Program monitor draws them: each
-//! frame matches `prism_render::apply_video_transition` run on the same
-//! source pictures (`docs/QUESTIONS.md`, "Wipe, push and slide
-//! transitions"). Opt-in: needs `PRISM_FFMPEG` and `PRISM_FFPROBE`.
+//! Wipe, Push, Slide, Iris, Clock Wipe and Dip to Colour export as the
+//! Program monitor draws them: each frame matches
+//! `prism_render::mix_transition` run on the same source pictures
+//! (`docs/QUESTIONS.md`, "Wipe, push and slide transitions" and "Iris and
+//! clock wipes"). Opt-in: needs `PRISM_FFMPEG` and `PRISM_FFPROBE`.
 
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId, TransitionId};
 use prism_export::{BasicMp4Exporter, SequenceMp4ExportRequest};
@@ -115,7 +116,7 @@ fn project(
 
 #[test]
 #[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
-fn wipes_pushes_and_slides_export_as_the_preview_draws_them() -> TestResult {
+fn moving_shaped_and_colour_dip_transitions_export_as_the_preview_draws_them() -> TestResult {
     let ffmpeg = PathBuf::from(std::env::var_os("PRISM_FFMPEG").ok_or("PRISM_FFMPEG is not set")?);
     let ffprobe =
         PathBuf::from(std::env::var_os("PRISM_FFPROBE").ok_or("PRISM_FFPROBE is not set")?);
@@ -133,6 +134,11 @@ fn wipes_pushes_and_slides_export_as_the_preview_draws_them() -> TestResult {
     let towards = |direction, softness| TransitionSettings {
         direction,
         softness,
+        ..TransitionSettings::default()
+    };
+    let soft = |softness| TransitionSettings {
+        softness,
+        ..TransitionSettings::default()
     };
     let styles = [
         (TransitionKind::Wipe, towards(TransitionDirection::Left, 0)),
@@ -141,6 +147,19 @@ fn wipes_pushes_and_slides_export_as_the_preview_draws_them() -> TestResult {
         (TransitionKind::Push, towards(TransitionDirection::Up, 0)),
         (TransitionKind::Slide, towards(TransitionDirection::Left, 0)),
         (TransitionKind::Slide, towards(TransitionDirection::Down, 0)),
+        (TransitionKind::IrisRound, soft(0)),
+        (TransitionKind::IrisRound, soft(25)),
+        (TransitionKind::IrisBox, soft(0)),
+        (TransitionKind::IrisBox, soft(40)),
+        (TransitionKind::ClockWipe, soft(0)),
+        (TransitionKind::ClockWipe, soft(10)),
+        (
+            TransitionKind::DipToColour,
+            TransitionSettings {
+                colour: [20, 140, 200],
+                ..TransitionSettings::default()
+            },
+        ),
     ];
     for (index, style) in styles.into_iter().enumerate() {
         let (project, sequence_id) = project([&gradient, &bars], style)?;
@@ -161,7 +180,7 @@ fn wipes_pushes_and_slides_export_as_the_preview_draws_them() -> TestResult {
         for (number, progress) in [(54, 0.3_f32), (66, 0.7)] {
             let exported = frame(&ffmpeg, &output, number)?;
             let mut expected = outgoing.clone();
-            prism_render::apply_video_transition(
+            prism_render::mix_transition(
                 &mut expected,
                 &incoming,
                 SIZE,

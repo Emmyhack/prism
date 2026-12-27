@@ -596,15 +596,18 @@ export function setClipFrameSampling({ sequenceId, trackId, clipId, sampling = "
   return { type: "setClipFrameSampling", sequenceId, trackId, clipId, sampling };
 }
 
-export const VIDEO_TRANSITION_KINDS = Object.freeze(["dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide"]);
+export const VIDEO_TRANSITION_KINDS = Object.freeze(["dissolve", "dipToBlack", "dipToWhite", "dipToColor", "wipe", "push", "slide", "irisRound", "irisBox", "clockWipe"]);
+const SOFT_EDGED_TRANSITION_KINDS = Object.freeze(["wipe", "irisRound", "irisBox", "clockWipe"]);
 export const TRANSITION_DIRECTIONS = Object.freeze(["left", "right", "up", "down"]);
 
 /**
  * Changes a video transition to another video kind, keeping its duration.
  * `direction` applies to wipe, push and slide (Prism defaults to left);
- * `softness`, 0 to 50 percent, to wipe only (default 0, a hard edge).
+ * `softness`, 0 to 50 percent, to wipe, irisRound, irisBox and clockWipe
+ * (default 0, a hard edge); `color`, `#rrggbb`, to dipToColor only (default
+ * black).
  */
-export function setTransitionStyle({ sequenceId, transitionId, kind = "dissolve", direction, softness }) {
+export function setTransitionStyle({ sequenceId, transitionId, kind = "dissolve", direction, softness, color }) {
   if (!VIDEO_TRANSITION_KINDS.includes(kind)) throw new TypeError(`kind must be one of ${VIDEO_TRANSITION_KINDS.join(", ")}`);
   const operation = { type: "setTransitionStyle", sequenceId, transitionId, kind };
   if (direction !== undefined) {
@@ -613,9 +616,14 @@ export function setTransitionStyle({ sequenceId, transitionId, kind = "dissolve"
     operation.direction = direction;
   }
   if (softness !== undefined) {
-    if (kind !== "wipe") throw new TypeError("softness applies to wipe");
+    if (!SOFT_EDGED_TRANSITION_KINDS.includes(kind)) throw new TypeError("softness applies to wipe, irisRound, irisBox and clockWipe");
     if (!Number.isInteger(softness) || softness < 0 || softness > 50) throw new TypeError("softness must be a whole number from 0 to 50");
     operation.softness = softness;
+  }
+  if (color !== undefined) {
+    if (kind !== "dipToColor") throw new TypeError("color applies to dipToColor");
+    if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) throw new TypeError("color must be #rrggbb");
+    operation.color = color.toLowerCase();
   }
   return operation;
 }
@@ -1077,7 +1085,7 @@ export function unlinkClips({ sequenceId, linkId }) {
 export function addTransition({ sequenceId, id, outgoingClip, incomingClip, duration, alignment = "centered", kind = "dissolve" }) {
   if (!(duration instanceof RationalTime)) throw new TypeError("duration must be RationalTime");
   if (!["startAtCut", "centered", "endAtCut"].includes(alignment)) throw new TypeError("invalid transition alignment");
-  if (!["dissolve", "dipToBlack", "dipToWhite", "wipe", "push", "slide", "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError("kind must be dissolve, dipToBlack, dipToWhite, wipe, push, slide, constantPower, constantGain or exponentialFade");
+  if (![...VIDEO_TRANSITION_KINDS, "constantPower", "constantGain", "exponentialFade"].includes(kind)) throw new TypeError(`kind must be one of ${VIDEO_TRANSITION_KINDS.join(", ")}, constantPower, constantGain or exponentialFade`);
   return { type: "addTransition", sequenceId, id, outgoingClip, incomingClip, duration: duration.toJSON(), alignment, kind };
 }
 

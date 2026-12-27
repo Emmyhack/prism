@@ -261,24 +261,7 @@ fn note_left_out(project: &Project, sequence: &Sequence, report: &mut Report) {
         "clips' time remapping was",
         "left out: it plays at its average speed",
     );
-    report.count(
-        sequence
-            .transitions
-            .iter()
-            .filter(|transition| {
-                !matches!(
-                    transition.kind,
-                    TransitionKind::Dissolve
-                        | TransitionKind::ConstantPower
-                        | TransitionKind::ConstantGain
-                        | TransitionKind::ExponentialFade
-                )
-            })
-            .count(),
-        "dip, wipe, push or slide was",
-        "dips, wipes, pushes and slides were",
-        "written as a dissolve",
-    );
+    note_transitions_left_out(project, sequence, report);
     report.count(
         sequence.titles.len(),
         "title was",
@@ -302,6 +285,42 @@ fn note_left_out(project: &Project, sequence: &Sequence, report: &mut Report) {
             .count(),
         "audio track's level and pan were",
         "audio tracks' levels and pans were",
+        "left out",
+    );
+}
+
+/// Transitions other formats cannot show as they are: dips and the moving
+/// and shaped kinds, which become dissolves, and their settings.
+fn note_transitions_left_out(project: &Project, sequence: &Sequence, report: &mut Report) {
+    report.count(
+        sequence
+            .transitions
+            .iter()
+            .filter(|transition| {
+                !matches!(
+                    transition.kind,
+                    TransitionKind::Dissolve
+                        | TransitionKind::ConstantPower
+                        | TransitionKind::ConstantGain
+                        | TransitionKind::ExponentialFade
+                )
+            })
+            .count(),
+        "dip, wipe, push, slide, iris or clock wipe was",
+        "dips, wipes, pushes, slides, irises and clock wipes were",
+        "written as a dissolve",
+    );
+    report.count(
+        sequence
+            .transitions
+            .iter()
+            .filter(|transition| {
+                project.transition_settings(transition.id)
+                    != prism_project::TransitionSettings::default()
+            })
+            .count(),
+        "transition's direction, softness or colour was",
+        "transitions' directions, softness or colours were",
         "left out",
     );
 }

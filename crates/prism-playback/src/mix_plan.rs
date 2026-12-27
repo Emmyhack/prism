@@ -109,7 +109,11 @@ const fn crossfade_curve(kind: prism_project::TransitionKind) -> Option<Crossfad
         | prism_project::TransitionKind::DipToWhite
         | prism_project::TransitionKind::Wipe
         | prism_project::TransitionKind::Push
-        | prism_project::TransitionKind::Slide => None,
+        | prism_project::TransitionKind::Slide
+        | prism_project::TransitionKind::DipToColour
+        | prism_project::TransitionKind::IrisRound
+        | prism_project::TransitionKind::IrisBox
+        | prism_project::TransitionKind::ClockWipe => None,
         prism_project::TransitionKind::ConstantPower => Some(CrossfadeCurve::ConstantPower),
         prism_project::TransitionKind::ConstantGain => Some(CrossfadeCurve::ConstantGain),
         prism_project::TransitionKind::ExponentialFade => Some(CrossfadeCurve::Exponential),

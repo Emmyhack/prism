@@ -109,7 +109,7 @@ export interface UnlinkClipsOperation { readonly type: "unlinkClips"; readonly s
 export type TransitionAlignment = "startAtCut" | "centered" | "endAtCut";
 /** `dissolve` joins video clips; the other three crossfade audio clips. */
 export type TransitionKind =
-  | "dissolve" | "dipToBlack" | "dipToWhite" | "wipe" | "push" | "slide" | "constantPower" | "constantGain" | "exponentialFade";
+  | "dissolve" | "dipToBlack" | "dipToWhite" | "dipToColor" | "wipe" | "push" | "slide" | "irisRound" | "irisBox" | "clockWipe" | "constantPower" | "constantGain" | "exponentialFade";
 export interface AddTransitionOperation { readonly type: "addTransition"; readonly sequenceId: string; readonly id: string; readonly outgoingClip: string; readonly incomingClip: string; readonly duration: RationalTime; readonly alignment: TransitionAlignment; readonly kind: TransitionKind; }
 export interface DeleteTransitionOperation { readonly type: "deleteTransition"; readonly sequenceId: string; readonly transitionId: string; }
 export interface ImportMediaOperation { readonly type: "importMedia"; readonly id: string; readonly sourcePath: string; }
@@ -232,11 +232,11 @@ export function setClipMaintainPitch(sequenceId: string, trackId: string, clipId
 export type FrameSampling = "nearest" | "blend" | "opticalFlow";
 /** Sets a video clip's blend mode. */
 /** A video transition kind. */
-export type VideoTransitionKind = "dissolve" | "dipToBlack" | "dipToWhite" | "wipe" | "push" | "slide";
+export type VideoTransitionKind = "dissolve" | "dipToBlack" | "dipToWhite" | "dipToColor" | "wipe" | "push" | "slide" | "irisRound" | "irisBox" | "clockWipe";
 /** The way a wipe's edge or a pushed or sliding picture moves. */
 export type TransitionDirection = "left" | "right" | "up" | "down";
-/** `direction` applies to wipe, push and slide; `softness` (0-50 percent) to wipe only. */
-export interface SetTransitionStyleOperation { readonly type: "setTransitionStyle"; readonly sequenceId: string; readonly transitionId: string; readonly kind: VideoTransitionKind; readonly direction?: TransitionDirection; readonly softness?: number; }
+/** `direction` applies to wipe, push and slide; `softness` (0-50 percent) to wipe, irisRound, irisBox and clockWipe; `color` (`#rrggbb`) to dipToColor. */
+export interface SetTransitionStyleOperation { readonly type: "setTransitionStyle"; readonly sequenceId: string; readonly transitionId: string; readonly kind: VideoTransitionKind; readonly direction?: TransitionDirection; readonly softness?: number; readonly color?: string; }
 export interface SetClipBlendModeOperation { readonly type: "setClipBlendMode"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly mode: BlendMode; }
 export interface SetClipFrameSamplingOperation { readonly type: "setClipFrameSampling"; readonly sequenceId: string; readonly trackId: string; readonly clipId: string; readonly sampling: FrameSampling; }
 export interface TimeRemapPoint { readonly time: RationalTime; readonly source: RationalTime; }
@@ -389,12 +389,14 @@ export function setClipBlendMode(sequenceId: string, trackId: string, clipId: st
 export function setClipFrameSampling(sequenceId: string, trackId: string, clipId: string, sampling: FrameSampling): SetClipFrameSamplingOperation {
   return { type: "setClipFrameSampling", sequenceId, trackId, clipId, sampling };
 }
-/** Changes a video transition to another video kind, keeping its duration. Throws for a direction or softness the kind does not take. */
-export function setTransitionStyle(sequenceId: string, transitionId: string, kind: VideoTransitionKind, options: { readonly direction?: TransitionDirection; readonly softness?: number } = {}): SetTransitionStyleOperation {
-  const { direction, softness } = options;
+/** Changes a video transition to another video kind, keeping its duration. Throws for a direction, softness or colour the kind does not take. */
+export function setTransitionStyle(sequenceId: string, transitionId: string, kind: VideoTransitionKind, options: { readonly direction?: TransitionDirection; readonly softness?: number; readonly color?: string } = {}): SetTransitionStyleOperation {
+  const { direction, softness, color } = options;
   if (direction !== undefined && kind !== "wipe" && kind !== "push" && kind !== "slide") throw new TypeError("direction applies to wipe, push and slide");
-  if (softness !== undefined && (kind !== "wipe" || !Number.isInteger(softness) || softness < 0 || softness > 50)) throw new TypeError("softness applies to wipe and must be a whole number from 0 to 50");
-  return { type: "setTransitionStyle", sequenceId, transitionId, kind, ...(direction === undefined ? {} : { direction }), ...(softness === undefined ? {} : { softness }) };
+  const softEdged = kind === "wipe" || kind === "irisRound" || kind === "irisBox" || kind === "clockWipe";
+  if (softness !== undefined && (!softEdged || !Number.isInteger(softness) || softness < 0 || softness > 50)) throw new TypeError("softness applies to wipe, irisRound, irisBox and clockWipe and must be a whole number from 0 to 50");
+  if (color !== undefined && (kind !== "dipToColor" || !/^#[0-9A-Fa-f]{6}$/.test(color))) throw new TypeError("color applies to dipToColor and must be #rrggbb");
+  return { type: "setTransitionStyle", sequenceId, transitionId, kind, ...(direction === undefined ? {} : { direction }), ...(softness === undefined ? {} : { softness }), ...(color === undefined ? {} : { color: color.toLowerCase() }) };
 }
 export function setTrackLocked(sequenceId: string, trackId: string, locked: boolean): SetTrackLockedOperation {
   if (typeof locked !== "boolean") throw new TypeError("locked must be a boolean");

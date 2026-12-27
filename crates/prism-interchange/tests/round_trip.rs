@@ -205,7 +205,7 @@ fn a_sequence_comes_back_from_otio_unchanged() -> TestResult {
     let (timeline, report) = timeline_from_project(&project, sequence_id)?;
     assert_eq!(
         report.lines(),
-        ["1 dip, wipe, push or slide was written as a dissolve"]
+        ["1 dip, wipe, push, slide, iris or clock wipe was written as a dissolve"]
     );
     let text = write_otio(&timeline);
     let (read, report) = read_otio(&text)?;
@@ -610,5 +610,77 @@ fn an_imports_report_starts_with_what_the_file_held() -> TestResult {
         ]
     );
     std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// The edited sequence's dip and dissolve restyled as an iris and a dip to
+/// colour.
+fn reshaped(
+    project: &mut Project,
+    sequence_id: SequenceId,
+    kinds: [TransitionKind; 2],
+) -> TestResult {
+    let transitions: Vec<TransitionId> = project.sequences[&sequence_id]
+        .transitions
+        .iter()
+        .map(|transition| transition.id)
+        .collect();
+    let settings = |kind: TransitionKind| {
+        prism_project::TransitionSettings {
+            softness: 10,
+            colour: [0, 128, 128],
+            ..prism_project::TransitionSettings::default()
+        }
+        .for_kind(kind)
+    };
+    let commands = transitions
+        .into_iter()
+        .zip(kinds)
+        .map(|(transition_id, kind)| Command::SetTransitionStyle {
+            sequence_id,
+            transition_id,
+            kind,
+            settings: settings(kind),
+        })
+        .collect();
+    CommandEngine::execute_transaction(project, "Restyle", commands)?;
+    Ok(())
+}
+
+#[test]
+fn irises_clock_wipes_and_colour_dips_keep_their_kind_in_every_format() -> TestResult {
+    for kinds in [
+        [TransitionKind::IrisRound, TransitionKind::DipToColour],
+        [TransitionKind::IrisBox, TransitionKind::ClockWipe],
+    ] {
+        let (mut project, sequence_id) = edited()?;
+        reshaped(&mut project, sequence_id, kinds)?;
+        let (timeline, report) = timeline_from_project(&project, sequence_id)?;
+        assert!(
+            report.lines().contains(
+                &"2 transitions' directions, softness or colours were left out".to_owned()
+            ),
+            "{:?}",
+            report.lines()
+        );
+        let read_kinds = |timeline: &prism_interchange::Timeline| -> Vec<TransitionKind> {
+            timeline
+                .tracks
+                .iter()
+                .flat_map(|track| &track.items)
+                .filter_map(|item| match item {
+                    prism_interchange::Item::Transition(transition) => Some(transition.kind),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(read_kinds(&timeline), kinds);
+        let (otio, _) = read_otio(&write_otio(&timeline))?;
+        assert_eq!(read_kinds(&otio), kinds, "OTIO");
+        let (fcpxml, _) = read_fcpxml(&write_fcpxml(&timeline).0)?;
+        assert_eq!(read_kinds(&fcpxml), kinds, "FCPXML");
+        let (xmeml, _) = read_xmeml(&write_xmeml(&timeline).0)?;
+        assert_eq!(read_kinds(&xmeml), kinds, "xmeml");
+    }
     Ok(())
 }
