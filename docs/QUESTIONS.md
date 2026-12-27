@@ -3503,6 +3503,29 @@ Resolved 2026-12-22:
   `prores-lt`, `prores-proxy`, `vp9`, `wav` or `mp3`; the output must end in
   that format's extension. Left out, H.264 MP4 as before.
 
+## AV1 and ProRes 4444 export (#638)
+
+Resolved 2026-12-27 (the recommended design):
+
+- **AV1 (MP4).** AV1 video with AAC audio in MP4, `av1` for scripts and
+  the command line, listed after H.265.
+  - Encoders are picked at run time: `libsvtav1` (SVT-AV1, BSD, preset 8),
+    then `libaom-av1` (BSD). A build with neither refuses the format
+    before any work, naming both.
+  - It uses 8-bit 4:2:0 at the preset's bitrate. Embedded captions are
+    `mov_text`.
+- **ProRes 4444 XQ and ProRes 4444 (MOV).** 10-bit 4:4:4 with 24-bit PCM,
+  listed above ProRes 422 HQ, as `prores-4444xq` and `prores-4444`.
+  - They use `prores_ks` only. Prism drives VideoToolbox for the 4:2:2
+    flavours.
+  - `ffprobe` reports their profiles as "XQ" and "4444", and FFmpeg's
+    decoder reads the picture as 12-bit 4:4:4.
+- **Tests.** The real-media format test exports both, checking codec,
+  profile, pixel format, size, rate, duration, embedded captions and
+  loudness. Unit tests cover the encoder fallbacks.
+- **Not yet:** transparency in ProRes 4444 (the renderer composites onto
+  black) and MXF wrapping.
+
 ## DNxHR export
 
 Resolved 2026-12-27 (#581):
