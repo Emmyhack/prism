@@ -153,6 +153,7 @@ struct Properties {
     timeline_clips: RefCell<ModelRc<TimelineClipItem>>,
     selected_clips: RefCell<SharedString>,
     extend_selection: RefCell<bool>,
+    select_single_clip: RefCell<bool>,
     tracks: RefCell<ModelRc<TrackItem>>,
     video_track_count: RefCell<i32>,
     track_targets: RefCell<SharedString>,
@@ -534,6 +535,7 @@ impl PrismStudio {
                 timeline_clips: RefCell::new(Default::default()),
                 selected_clips: RefCell::new(Default::default()),
                 extend_selection: RefCell::new(Default::default()),
+                select_single_clip: RefCell::new(false),
                 tracks: RefCell::new(Default::default()),
                 video_track_count: RefCell::new(Default::default()),
                 track_targets: RefCell::new(Default::default()),
@@ -1012,6 +1014,9 @@ impl PrismStudio {
     pub fn get_selected_clips(&self) -> SharedString { self.0.properties.selected_clips.borrow().clone() }
     pub fn set_selected_clips(&self, value: SharedString) { *self.0.properties.selected_clips.borrow_mut() = value; }
     pub fn get_extend_selection(&self) -> bool { self.0.properties.extend_selection.borrow().clone() }
+    /// Whether the clip click in progress selects one clip of a group (Alt).
+    pub fn get_select_single_clip(&self) -> bool { *self.0.properties.select_single_clip.borrow() }
+    pub fn set_select_single_clip(&self, value: bool) { *self.0.properties.select_single_clip.borrow_mut() = value; }
     pub fn set_extend_selection(&self, value: bool) { *self.0.properties.extend_selection.borrow_mut() = value; }
     pub fn get_tracks(&self) -> ModelRc<TrackItem> { self.0.properties.tracks.borrow().clone() }
     pub fn set_tracks(&self, value: ModelRc<TrackItem>) { *self.0.properties.tracks.borrow_mut() = value; }

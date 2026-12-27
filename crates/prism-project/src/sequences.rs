@@ -124,6 +124,7 @@ impl Project {
                 .map(|c| c.id.as_uuid().as_u128()),
         );
         used.extend(self.clip_links.keys().map(|id| id.as_uuid().as_u128()));
+        used.extend(self.clip_groups.keys().map(|id| id.as_uuid().as_u128()));
         used
     }
 
@@ -165,7 +166,13 @@ impl Project {
             .iter()
             .flat_map(|track| track.captions.iter().cloned())
             .collect();
-        let fresh = derived_ids(&original, &captions, &links, key);
+        let groups = self.groups_of(from);
+        let mut fresh = derived_ids(&original, &captions, &links, key);
+        fresh.extend(
+            groups
+                .iter()
+                .map(|g| derived(g.id, key).as_uuid().as_u128()),
+        );
         if fresh.iter().any(|value| used.contains(value)) {
             return Err(DuplicateSequenceError::IdTaken);
         }
@@ -223,6 +230,7 @@ impl Project {
         if let Some(style) = self.caption_styles.get(&from).copied() {
             self.caption_styles.insert(id, style);
         }
+        self.copy_groups(groups, id, key);
         for link in links {
             let new = derived(link.id, key);
             self.clip_links.insert(
@@ -236,6 +244,30 @@ impl Project {
         }
         self.sequences.insert(id, copy);
         Ok(clips)
+    }
+
+    /// The groups of sequence `from`.
+    fn groups_of(&self, from: SequenceId) -> Vec<super::ClipGroup> {
+        self.clip_groups
+            .values()
+            .filter(|group| group.sequence_id == from)
+            .cloned()
+            .collect()
+    }
+
+    /// Adds copies of `groups` to sequence `to`, every ID derived with `key`.
+    fn copy_groups(&mut self, groups: Vec<super::ClipGroup>, to: SequenceId, key: Uuid) {
+        for group in groups {
+            let new = derived(group.id, key);
+            self.clip_groups.insert(
+                new,
+                super::ClipGroup {
+                    id: new,
+                    sequence_id: to,
+                    clips: group.clips.iter().map(|clip| derived(*clip, key)).collect(),
+                },
+            );
+        }
     }
 
     fn copy_sequence_settings(&mut self, from: SequenceId, to: SequenceId) {

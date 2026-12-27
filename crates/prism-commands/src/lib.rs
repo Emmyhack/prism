@@ -774,6 +774,23 @@ pub enum Command {
         /// Group to dissolve.
         link_id: LinkId,
     },
+    /// Groups two or more clips, on any tracks, so they select and edit
+    /// together (`docs/QUESTIONS.md`, "Clip groups").
+    GroupClips {
+        /// Sequence that owns every member clip.
+        sequence_id: SequenceId,
+        /// Stable ID assigned to the new group.
+        group_id: prism_core::GroupId,
+        /// Distinct member clips, none already in a group.
+        clip_ids: Vec<ClipId>,
+    },
+    /// Dissolves a clip group; its clips stay on the timeline unchanged.
+    UngroupClips {
+        /// Sequence that owns the group.
+        sequence_id: SequenceId,
+        /// Group to dissolve.
+        group_id: prism_core::GroupId,
+    },
     /// Moves a multiselection, plus linked partners, by one exact delta on
     /// their own tracks, validated against the final layout.
     MoveClips {
@@ -1533,6 +1550,15 @@ impl CommandEngine {
                 sequence_id,
                 link_id,
             } => unlink_clips(project, sequence_id, link_id),
+            Command::GroupClips {
+                sequence_id,
+                group_id,
+                clip_ids,
+            } => clip_groups::group_clips(project, sequence_id, group_id, &clip_ids),
+            Command::UngroupClips {
+                sequence_id,
+                group_id,
+            } => clip_groups::ungroup_clips(project, sequence_id, group_id),
             Command::MoveClips {
                 sequence_id,
                 clips,
@@ -1646,6 +1672,7 @@ impl CommandEngine {
 
 mod audio;
 mod captions;
+mod clip_groups;
 mod clipboard;
 mod edits;
 mod effects;

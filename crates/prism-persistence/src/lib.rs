@@ -28,6 +28,7 @@ mod blend_modes;
 mod caption_styles;
 mod caption_tracks;
 mod captions;
+mod clip_groups;
 mod clip_pitch;
 mod drop_frame;
 mod effect_keyframes;
@@ -59,7 +60,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 67;
+const STORAGE_SCHEMA_VERSION: u32 = 68;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -179,6 +180,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     effect_keyframes::read_into(connection, &mut clip_keyframes)?;
     keyframe_ease::apply(connection, &mut clip_keyframes)?;
     let clip_links = links::read_links(connection)?;
+    let clip_groups = clip_groups::read(connection)?;
     let mut audio = audio::read_audio(connection)?;
     audio.track_effects = audio_effects::read_tracks(connection)?;
     let sync_off_tracks = sync_lock::read_sync_off(connection)?;
@@ -213,6 +215,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         drop_frame_sequences,
         clip_keyframes,
         clip_links,
+        clip_groups,
         audio,
         sync_off_tracks,
         source_markers,
@@ -352,6 +355,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM track_submix;
          DELETE FROM audio_submix;
          DELETE FROM sequence_audio;
+         DELETE FROM clip_group;
          DELETE FROM clip_link;
          DELETE FROM clip_keyframe;
          DELETE FROM title_shape;
@@ -452,6 +456,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     blend_modes::write(transaction, project)?;
     frame_sampling::write(transaction, project)?;
     clip_pitch::write(transaction, project)?;
+    clip_groups::write(transaction, project)?;
     transition_settings::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;

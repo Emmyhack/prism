@@ -325,6 +325,22 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
             "One atomic cut across crossing clips",
         ),
         binding(
+            "g",
+            true,
+            false,
+            "Group",
+            C("clip.group"),
+            "Group the selected clips so they select, move and delete together",
+        ),
+        binding(
+            "g",
+            true,
+            true,
+            "Ungroup",
+            C("clip.ungroup"),
+            "Ungroup the selected clips",
+        ),
+        binding(
             "l",
             true,
             false,

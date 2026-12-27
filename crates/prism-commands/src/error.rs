@@ -148,6 +148,13 @@ pub enum CommandError {
     /// The link group does not exist in the sequence.
     #[error("link not found")]
     LinkNotFound,
+    /// The clip group does not exist in the sequence.
+    #[error("group not found")]
+    GroupNotFound,
+    /// A clip group would have fewer than two clips, or a clip in two
+    /// groups.
+    #[error("invalid clip group: {0}")]
+    InvalidGroup(&'static str),
     /// A linked split or duplicate did not name exactly one new clip ID per
     /// affected member, or a new link ID was missing or unexpected.
     #[error(

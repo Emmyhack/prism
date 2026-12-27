@@ -104,6 +104,8 @@ pub enum TransitionTag {}
 pub enum TitleTag {}
 /// Marker for a linked-clip group identifier.
 pub enum LinkTag {}
+/// Marker for a clip group identifier.
+pub enum GroupTag {}
 /// Marker for a caption identifier.
 pub enum CaptionTag {}
 /// Marker for a look-up table (LUT) identifier.
@@ -131,6 +133,8 @@ pub type TransitionId = Id<TransitionTag>;
 pub type TitleId = Id<TitleTag>;
 /// Stable identifier for a persisted linked-clip group.
 pub type LinkId = Id<LinkTag>;
+/// Stable identifier for a clip group.
+pub type GroupId = Id<GroupTag>;
 /// Stable identifier for a caption.
 pub type CaptionId = Id<CaptionTag>;
 /// Stable identifier for a project LUT.

@@ -5,6 +5,10 @@
 //! primary `selected-clip-index` still drives the inspector. Group edits go
 //! through the engine's `MoveClips` and `DeleteClips`, which add linked
 //! partners and validate the final layout.
+//!
+//! Clicking a grouped clip selects its whole group (`docs/QUESTIONS.md`,
+//! "Clip groups"), so every selection edit acts on the group; Alt-click
+//! selects the one clip.
 
 use super::PrismStudio;
 use super::runtime::NativeExportRuntime;
@@ -102,13 +106,24 @@ pub(super) fn refresh(ui: &PrismStudio, project: Option<&Project>) {
     }
 }
 
-/// A plain click: the selection becomes just the clip at `index`.
+/// `clip_id` and, unless the click asked for one clip, the other clips of
+/// its group.
+fn with_group(ui: &PrismStudio, project: &Project, clip_id: ClipId) -> BTreeSet<String> {
+    match project.group_of_clip(clip_id) {
+        Some(group) if !ui.get_select_single_clip() => {
+            group.clips.iter().copied().map(key).collect()
+        }
+        _ => BTreeSet::from([key(clip_id)]),
+    }
+}
+
+/// A plain click: the selection becomes just the clip at `index`, with its
+/// group.
 pub(super) fn select_only(ui: &PrismStudio, project: Option<&Project>, index: i32) {
-    let text = project
-        .and_then(|project| clip_at(project, index))
-        .map(|clip| key(clip.clip_id))
+    let selected = project
+        .and_then(|project| Some(with_group(ui, project, clip_at(project, index)?.clip_id)))
         .unwrap_or_default();
-    ui.set_selected_clips(text.into());
+    ui.set_selected_clips(format(&selected).into());
     refresh(ui, project);
 }
 
@@ -119,10 +134,14 @@ pub(super) fn toggle(ui: &PrismStudio, project: Option<&Project>, index: i32) ->
         return false;
     };
     let mut selected = parse(&ui.get_selected_clips());
-    let id = key(clip.clip_id);
-    let added = !selected.remove(&id);
+    let added = !selected.contains(&key(clip.clip_id));
+    let members = project.map_or_else(BTreeSet::new, |project| {
+        with_group(ui, project, clip.clip_id)
+    });
     if added {
-        selected.insert(id);
+        selected.extend(members);
+    } else {
+        selected.retain(|id| !members.contains(id));
     }
     ui.set_selected_clips(format(&selected).into());
     refresh(ui, project);
@@ -209,12 +228,9 @@ pub(super) fn select_indices(
     } else {
         BTreeSet::new()
     };
-    selected.extend(
-        indices
-            .iter()
-            .filter_map(|index| all.get(*index))
-            .map(|clip| key(clip.clip_id)),
-    );
+    for clip in indices.iter().filter_map(|index| all.get(*index)) {
+        selected.extend(with_group(ui, project, clip.clip_id));
+    }
     let count = selected.len();
     ui.set_selected_clips(format(&selected).into());
     refresh(ui, Some(project));

@@ -754,6 +754,7 @@ impl NativeExportRuntime {
             "clip.link" => self.set_linked(ui, Some(true)),
             "clip.unlink" => self.set_linked(ui, Some(false)),
             "clip.toggle_link" => self.set_linked(ui, None),
+            "clip.group" | "clip.ungroup" => self.clip_group_command(command, ui),
             "help.crash_reports" => {
                 let folder = crate::crash_reports::default_folder()
                     .ok_or("No settings folder for crash reports")?;
