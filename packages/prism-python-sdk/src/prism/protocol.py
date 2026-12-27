@@ -742,6 +742,23 @@ class RippleDeleteClips:
 
 
 @dataclass(frozen=True)
+class RippleDeleteGap:
+    """Close the empty range [start, end) on a track; other sync-locked tracks
+    close the same range, or the edit is refused."""
+
+    sequence_id: str
+    track_id: str
+    start: "RationalTime"
+    end: "RationalTime"
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.start.value * self.end.timescale >= self.end.value * self.start.timescale:
+            raise ValueError("gap start must be before its end")
+        return {"type": "rippleDeleteGap", "sequenceId": self.sequence_id, "trackId": self.track_id,
+                "start": self.start.as_dict(), "end": self.end.as_dict()}
+
+
+@dataclass(frozen=True)
 class RippleTrim:
     """Move one clip edge and ripple later material on unlocked tracks."""
 

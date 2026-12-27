@@ -1351,5 +1351,19 @@ fn sync_lock_and_ripple_delete_clips_run_through_the_engine()
         time(1),
         "not synced"
     );
+
+    // The guest's clip now starts after a one-second gap; closing it moves
+    // the clip to the start.
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "requestId": "gap", "apiVersion": API_VERSION,
+        "operation": {"type": "rippleDeleteGap", "sequenceId": sequence, "trackId": guest,
+                      "start": time(0), "end": time(1)}
+    }))?;
+    CommandEngine::execute_transaction(&mut project, "Gap", vec![request.into_command()?])?;
+    let snapshot = serde_json::to_value(super::ProjectSnapshotDto::from(&project))?;
+    assert_eq!(
+        snapshot["sequences"][0]["tracks"][1]["clips"][0]["timelineStart"],
+        time(0)
+    );
     Ok(())
 }

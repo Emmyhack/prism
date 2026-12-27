@@ -17,7 +17,7 @@ export interface RecipeRequest {
 export interface RationalTime { readonly value: number; readonly timescale: number; }
 export type Operation =
   | ImportMediaOperation | SetMediaProxyOperation | CreateSequenceOperation | RenameSequenceOperation | DuplicateSequenceOperation | NestSequenceOperation | AddAdjustmentLayerOperation | DeleteSequenceOperation | SetSequenceCanvasOperation | CreateTrackOperation | DeleteTrackOperation | MoveClipToTrackOperation | SetClipSpeedOperation | SetClipHoldOperation | CreateMulticamSourceOperation | RemoveMulticamSourceOperation | SetMulticamSoundOperation | SetClipAngleOperation | SetClipTimeRemapOperation | SetClipBlendModeOperation | SetClipFrameSamplingOperation | SetClipMaintainPitchOperation | SetTransitionStyleOperation | SetClipAudioTypeOperation | SetClipEffectsOperation | SetClipAudioEffectsOperation | SetClipSourceOperation | CaptionOperation | SetTrackLockedOperation | SetTrackSyncLockOperation | SetTrackVisibleOperation | SetTrackMutedOperation | ReorderTrackOperation | InsertClipOperation
-  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | SetAudioPluginOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
+  | MoveClipOperation | SlipClipOperation | RollEditOperation | SlideEditOperation | TrimClipOperation | SetClipTransformOperation | SetClipKeyframeOperation | DeleteClipKeyframeOperation | SplitClipOperation | DeleteClipOperation | AddMarkerOperation | DeleteMarkerOperation | AddClipMarkerOperation | RenameClipMarkerOperation | DeleteClipMarkerOperation | SetMarkerColorOperation | SetMarkerDurationOperation | SetMarkerCommentOperation | AddLutOperation | SetAudioPluginOperation | RelinkLutOperation | AddTitleOperation | UpdateTitleOperation | SetTitleStyleOperation | SetTitleAnimationOperation | DeleteTitleOperation | DuplicateClipOperation | RippleDeleteOperation | AddTransitionOperation | DeleteTransitionOperation | LinkClipsOperation | UnlinkClipsOperation | MoveClipsOperation | DeleteClipsOperation | RippleDeleteClipsOperation | RippleDeleteGapOperation | RippleTrimOperation | InsertEditOperation | OverwriteEditOperation | RangeOperation | PasteClipsOperation
   | SetTrackGainOperation | SetTrackPanOperation | SetTrackSoloOperation | SetTrackEffectsOperation | SetTrackAudioEffectsOperation | SetTrackLimiterOperation | SetTrackDuckingOperation | SetClipFadesOperation | SetMasterGainOperation
   | SetSequenceFrameRateOperation
   | SetSequenceTimecodeOperation;
@@ -84,6 +84,8 @@ export interface ClipRef { readonly trackId: string; readonly clipId: string; }
 export interface MoveClipsOperation { readonly type: "moveClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; readonly delta: RationalTime; }
 /** Deletes a multiselection (and linked partners), leaving gaps. */
 export interface DeleteClipsOperation { readonly type: "deleteClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; }
+/** Closes the empty range [start, end) on a track; other sync-locked tracks close the same range. */
+export interface RippleDeleteGapOperation { readonly type: "rippleDeleteGap"; readonly sequenceId: string; readonly trackId: string; readonly start: RationalTime; readonly end: RationalTime; }
 /** Ripple-deletes a selection plus linked partners in one step; other sync-locked tracks close the same range. */
 export interface RippleDeleteClipsOperation { readonly type: "rippleDeleteClips"; readonly sequenceId: string; readonly clips: readonly ClipRef[]; }
 /** Moves one clip edge and ripples later material on unlocked tracks. */
@@ -556,6 +558,10 @@ export function moveClips(sequenceId: string, clips: readonly ClipRef[], delta: 
 }
 export function deleteClips(sequenceId: string, clips: readonly ClipRef[]): DeleteClipsOperation {
   return { type: "deleteClips", sequenceId, clips: clipRefs(clips) };
+}
+export function rippleDeleteGap(sequenceId: string, trackId: string, start: RationalTime, end: RationalTime): RippleDeleteGapOperation {
+  if (start.value * end.timescale >= end.value * start.timescale) throw new RangeError("gap start must be before its end");
+  return { type: "rippleDeleteGap", sequenceId, trackId, start, end };
 }
 export function rippleDeleteClips(sequenceId: string, clips: readonly ClipRef[]): RippleDeleteClipsOperation {
   return { type: "rippleDeleteClips", sequenceId, clips: clipRefs(clips) };

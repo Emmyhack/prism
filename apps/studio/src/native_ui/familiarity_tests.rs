@@ -968,6 +968,7 @@ pub(super) fn exercise(
     hand_tool(ui, runtime, window)?;
     super::speed_tests::exercise(ui, runtime, window)?;
     super::marquee_tests::exercise(ui, runtime, window)?;
+    super::gap_selection::tests::exercise(ui, runtime, window)?;
     super::paste_attributes_tests::exercise(ui, runtime, window)?;
     super::sync_lock_tests::exercise(ui, runtime, window)?;
     super::trim_mode_tests::exercise(ui, runtime, window)?;

@@ -822,6 +822,11 @@ off that track's sync-lock or delete that clip too). `rippleDeleteClips` does
 the same for a whole selection (`clips`, a non-empty list of
 `{trackId, clipId}`) in one step, so the same range cut from two speakers'
 tracks stays in sync. Markers and titles do not move.
+`rippleDeleteGap` (`sequenceId`, `trackId`, `start`, `end`) closes an empty
+range on a track: clips from `end` onward move back by its length there and on
+every other unlocked, sync-locked track. It is rejected when the track is
+locked, a clip overlaps the range, nothing follows it, or another sync-locked
+track has a clip in it (`docs/QUESTIONS.md`, "Ripple deleting gaps").
 
 Transitions use `addTransition` and `deleteTransition`. `dissolve`,
 `dipToBlack`, `dipToWhite`, `dipToColor`, `wipe`, `push`, `slide`,
