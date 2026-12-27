@@ -4974,3 +4974,49 @@ Resolved 2026-12-27 (#584):
   Clean Cache removes rendered frames, in the background, with the other
   derived files; the cache status counts them.
 
+
+## CLAP audio plugins
+
+Part 1 resolved 2026-12-27 (#585; effects in projects, playback and export,
+and the Effects browser follow):
+
+- **Out of process.** Plugins never run inside Prism. The
+  `prism-clap-host` program (crate `prism-clap`) loads one plugin and
+  processes audio for it over its standard input and output:
+  length-prefixed JSON requests and replies, with audio as planar
+  little-endian `f32` frames. Prism starts one host process per open
+  plugin, and one per plugin file it describes. Plugins may print freely:
+  the host moves its replies off standard output first (Unix).
+- **Unsafe code.** Prism forbids unsafe code everywhere. Calling a
+  plugin's C functions needs it, so the host program alone allows it, in
+  one module (`src/bin/prism-clap-host/clap.rs`), with a safety note on
+  each block. The in-repository test plugin is the other exception. The
+  `prism-clap` library Prism links is safe.
+- **Crashes and hangs.** A plugin whose process ends while working is
+  reported as crashed. One that does not answer within the timeout (10 s
+  by default) is stopped and reported as not responding. Either way it is
+  bypassed from then on, and `process_or_bypass` leaves the audio exactly
+  as it was, never half processed.
+- **Scanning.** Plugins are looked for in every folder in `CLAP_PATH`,
+  then the standard folders: on macOS `~/Library/Audio/Plug-Ins/CLAP` and
+  `/Library/Audio/Plug-Ins/CLAP`; on Windows
+  `%LOCALAPPDATA%\Programs\Common\CLAP` and `%COMMONPROGRAMFILES%\CLAP`;
+  elsewhere `~/.clap` and `/usr/lib/clap`. A plugin is a `.clap` file, or
+  on macOS a `.clap` bundle whose library is in `Contents/MacOS`. Folders
+  are searched up to eight levels deep, never inside a bundle. Describing
+  a file lists each plugin's id, name, vendor, version, CLAP features and
+  visible parameters (id, name, range, default, whether stepped).
+- **Limits.** Only audio effects with one main input port and one main
+  output port of the same channel count as the audio are hosted, in 32-bit
+  float. Parameter changes apply from the next block. Plugin
+  windows, state chunks (presets saved by the plugin), latency
+  compensation, tails, MIDI and note events, and parameter changes inside
+  a block are not supported. Calls a plugin makes to its host are
+  accepted and ignored. VST3 and Audio Units are later steps.
+- **Tests.** The repository builds a CLAP plugin of its own
+  (`crates/prism-clap/examples/test_plugin.rs`): a stereo gain with Crash
+  and Hang switches. Tests find and describe it, process audio through it
+  in blocks and compare bit for bit, crash it and hang it and see it
+  bypassed with the audio untouched, and are refused cleanly for a missing
+  plugin id, a channel layout it does not take, a missing file, a file
+  that is not a plugin, and a missing host program.
