@@ -28,6 +28,9 @@ pub(crate) struct Segment {
     pub ring_start: u64,
     /// Timeline frame of that first frame.
     pub timeline_start: i64,
+    /// Timeline frames each ring frame advances: 1 for normal play,
+    /// negative backward, 2 or more faster (a J/L shuttle).
+    pub rate: i64,
 }
 
 /// State shared by the output thread, the device callback and readers.
@@ -45,6 +48,7 @@ pub(crate) struct Shared {
     published_at: AtomicU64,
     latency_frames: AtomicU64,
     block_frames: AtomicU64,
+    rate: AtomicI64,
     advancing: AtomicBool,
     underrun_frames: AtomicU64,
     callbacks: AtomicU64,
@@ -57,6 +61,7 @@ impl Shared {
             pending_segment: Mutex::new(Some(Segment {
                 ring_start: 0,
                 timeline_start: start_frame,
+                rate: 1,
             })),
             segment_start: AtomicU64::new(0),
             playing: AtomicBool::new(false),
@@ -66,6 +71,7 @@ impl Shared {
             published_at: AtomicU64::new(0),
             latency_frames: AtomicU64::new(0),
             block_frames: AtomicU64::new(0),
+            rate: AtomicI64::new(1),
             advancing: AtomicBool::new(false),
             underrun_frames: AtomicU64::new(0),
             callbacks: AtomicU64::new(0),
@@ -97,6 +103,7 @@ impl Shared {
             .store(sample.latency_frames, Ordering::Release);
         self.block_frames
             .store(sample.block_frames, Ordering::Release);
+        self.rate.store(sample.rate, Ordering::Release);
         self.advancing.store(sample.advancing, Ordering::Release);
         self.sequence.store(sequence + 2, Ordering::Release);
     }
@@ -109,6 +116,7 @@ impl Shared {
                 at_nanos: self.published_at.load(Ordering::Acquire),
                 latency_frames: self.latency_frames.load(Ordering::Acquire),
                 block_frames: self.block_frames.load(Ordering::Acquire),
+                rate: self.rate.load(Ordering::Acquire),
                 advancing: self.advancing.load(Ordering::Acquire),
             };
             if before.is_multiple_of(2) && self.sequence.load(Ordering::Acquire) == before {
@@ -131,6 +139,9 @@ pub struct ClockSample {
     pub latency_frames: u64,
     /// Frames in that callback.
     pub block_frames: u64,
+    /// Timeline frames each of those frames advanced (see the segment's
+    /// rate); 0 in a default sample is read as 1.
+    pub rate: i64,
     /// Whether the callback consumed rendered audio (playing, no underrun).
     pub advancing: bool,
 }
@@ -154,6 +165,7 @@ impl OutputConsumer {
             segment: Segment {
                 ring_start: 0,
                 timeline_start: 0,
+                rate: 1,
             },
             gain: 0,
             scratch: vec![0.0; max_block_frames * 2],
@@ -181,8 +193,11 @@ impl OutputConsumer {
         }
         self.was_playing = playing;
         let position = shared.ring.consumed();
-        let timeline_frame = self.segment.timeline_start
-            + i64::try_from(position.saturating_sub(self.segment.ring_start)).unwrap_or(i64::MAX);
+        let timeline_frame = self.segment.timeline_start.saturating_add(
+            i64::try_from(position.saturating_sub(self.segment.ring_start))
+                .unwrap_or(i64::MAX)
+                .saturating_mul(self.segment.rate),
+        );
         let mut consumed = 0;
         if playing || self.gain > 0 {
             // While ramping out after a pause, only the ramp's frames are read.
@@ -227,6 +242,7 @@ impl OutputConsumer {
             at_nanos: now_nanos,
             latency_frames,
             block_frames: consumed as u64,
+            rate: self.segment.rate,
             advancing: playing && consumed == frames,
         });
     }
@@ -260,23 +276,28 @@ impl AudioMasterClock {
     /// while audio is advancing (at most one callback's worth, so a stalled
     /// device stops the clock instead of letting it run ahead). When audio
     /// is not advancing (paused, or an underrun) the clock holds at the end
-    /// of what the last callback played.
+    /// of what the last callback played. Each output frame counts as the
+    /// segment's rate in timeline frames, so a shuttle's clock runs
+    /// backward or faster.
     #[must_use]
     pub fn position_frames_at(&self, now_nanos: u64) -> i64 {
         let sample = self.sample();
+        let rate = if sample.rate == 0 { 1 } else { sample.rate };
         let latency = i64::try_from(sample.latency_frames).unwrap_or(i64::MAX);
-        let mut frame = sample.timeline_frame - latency;
+        let mut output_frames = -latency;
         if sample.advancing {
             let elapsed = now_nanos.saturating_sub(sample.at_nanos);
             let frames = u128::from(elapsed) * u128::from(MIX_SAMPLE_RATE) / 1_000_000_000;
             let frames = u64::try_from(frames)
                 .unwrap_or(u64::MAX)
                 .min(sample.block_frames);
-            frame += i64::try_from(frames).unwrap_or(0);
+            output_frames += i64::try_from(frames).unwrap_or(0);
         } else {
-            frame += i64::try_from(sample.block_frames).unwrap_or(0);
+            output_frames += i64::try_from(sample.block_frames).unwrap_or(0);
         }
-        frame
+        sample
+            .timeline_frame
+            .saturating_add(output_frames.saturating_mul(rate))
     }
 
     /// The timeline frame audible now.
