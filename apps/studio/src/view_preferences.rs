@@ -78,6 +78,8 @@ pub(crate) struct ViewPreferences {
     pub inspector_section: String,
     pub browser_tab: String,
     pub snapping: bool,
+    /// Linked Selection: linked clips select and edit together (#636).
+    pub linked_selection: bool,
     pub show_work_area: bool,
     pub show_program_captions: bool,
     pub caption_size: u8,
@@ -124,6 +126,7 @@ impl Default for ViewPreferences {
             inspector_section: "Clip".into(),
             browser_tab: "Media".into(),
             snapping: true,
+            linked_selection: true,
             show_work_area: true,
             show_program_captions: true,
             caption_size: prism_export::CaptionSize::Standard as u8,

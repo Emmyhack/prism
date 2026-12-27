@@ -450,6 +450,12 @@ impl Studio {
                 true,
                 C("timeline.toggle_snap"),
             ),
+            check(
+                "Linked Selection",
+                self.ui.get_linked_selection(),
+                true,
+                C("timeline.toggle_linked_selection"),
+            ),
             item("Zoom In", true, C("view.zoom_in")),
             item("Zoom Out", true, C("view.zoom_out")),
             item("Zoom to Sequence", true, C("timeline.fit")),

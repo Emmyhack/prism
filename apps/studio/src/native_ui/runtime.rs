@@ -365,6 +365,7 @@ impl NativeExportRuntime {
 
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle(&self, command: &str, ui: &PrismStudio) -> Result<(), String> {
+        super::one_side::sync(ui);
         match command {
             "view.markers" => {
                 ui.set_active_workspace("EDIT".into());
@@ -781,6 +782,21 @@ impl NativeExportRuntime {
             "timeline.track_down" => self.change_track(ui, ui.get_selected_track_index(), "lower"),
             "timeline.toggle_work_area" => {
                 ui.set_show_work_area(!ui.show_work_area());
+                Ok(())
+            }
+            "timeline.toggle_linked_selection" => {
+                ui.set_linked_selection(!ui.get_linked_selection());
+                ui.set_select_single_clip(false);
+                super::one_side::sync(ui);
+                Self::update_companion_selection(ui, self.project.borrow().as_ref());
+                ui.set_feedback(
+                    if ui.get_linked_selection() {
+                        "Linked Selection on: linked clips edit together"
+                    } else {
+                        "Linked Selection off: clips edit on their own"
+                    }
+                    .into(),
+                );
                 Ok(())
             }
             "timeline.toggle_snap" => {

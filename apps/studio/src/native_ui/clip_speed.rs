@@ -202,7 +202,10 @@ fn trailing_clips(project: &Project, target: &Selected<'_>, end: RationalTime) -
         return Vec::new();
     };
     let mut own: BTreeSet<ClipId> = target.refs().iter().map(|r| r.clip_id).collect();
-    if let Some(link) = project.link_of_clip(target.clip.id) {
+    if let Some(link) = project
+        .link_of_clip(target.clip.id)
+        .filter(|_| !super::one_side::active())
+    {
         own.extend(link.clips.iter().copied());
     }
     let edited: BTreeSet<TrackId> = sequence
