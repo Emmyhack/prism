@@ -9,6 +9,7 @@ license.workspace = true
 prism-audio = { path = "../prism-audio" }
 prism-cache = { path = "../prism-cache" }
 prism-timeline = { path = "../prism-timeline" }
+roxmltree = "0.21.2"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

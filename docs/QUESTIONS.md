@@ -4221,6 +4221,67 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Camera card ingest (#595)
+
+**Question.** Footage arrives on camera cards whose folders hold more than
+the recordings (metadata, thumbnails, playlists), and long takes are split
+across several files. How should Prism browse, import and copy a card?
+
+**Answer (approved 2026-12-27).**
+- **Card view.** Opening a camera card, or any folder inside one, in the
+  Media Browser lists the card by recording instead of by file. The layouts
+  read are Sony XAVC (`PRIVATE/M4ROOT/CLIP`), Sony XDCAM (`XDROOT/Clip`),
+  AVCHD (`PRIVATE/AVCHD/BDMV/STREAM` and its shorter forms), Canon XF
+  (`CONTENTS/CLIPS001`), GoPro (`DCIM/100GOPRO`) and any other `DCIM`
+  folder (DJI, phones, most cameras). Each row shows the recording's name,
+  its parts, its length, and the camera model and date from the camera's
+  XML sidecar, or else from the file's own tags. Show Files goes back to
+  the file list. `.mts`, `.m2ts` and `.mxf` are media types now.
+- **Split recordings.** GoPro chapters (`GX010042`, `GX020042`…; older
+  `GOPR0042`, `GP010042`…) and Canon XF parts (`AA000101.MXF`,
+  `AA000102.MXF`…) belong together by name. Consecutive AVCHD files join
+  when their timing runs on: one part's start plus its length is the next
+  part's start within 0.1 s. Named parts with timecode must also run on by
+  timecode. A split recording imports as one clip, joined in order without
+  re-encoding (FFmpeg's concat demuxer, stream copy, into a QuickTime movie
+  tagged with the camera's make, model and date). Import puts the joined
+  movie in the project cache (`cards/<card name>/`) and Ingest puts it
+  beside the copy (`<card name>/Joined/`). A movie already joined is
+  reused.
+- **Ingest….** Copies the selected recordings with their sidecars, or the
+  whole card when none are selected (hidden files and system folders left
+  out), to `<chosen folder>/<card name>/`, keeping the card's layout. Each
+  file is written beside its place, flushed, read back and compared with
+  the card's SHA-256 before it takes its name, and keeps the card's
+  modified time. A file already there with the same contents counts as
+  copied, so an interrupted ingest can be run again; a different file
+  already there is left alone and reported. An `Ingest report <UTC
+  time>.txt` lists every file with its SHA-256 and size, and every
+  recording as OK or INCOMPLETE. Then the copies are imported. Progress
+  shows in the status line; Cancel Import (and the Commands palette) stops
+  it.
+- **Partial or offline recordings.** A recording with a missing part
+  (chapter or part numbers with a gap, or not starting at the first) or a
+  file FFprobe cannot read is shown in red as Incomplete, with why, and
+  cannot be selected. Import and Ingest skip it and name it in the status
+  line. A copy that does not match the card is removed, the failure is in
+  the report, and its recording is not imported.
+- **Undo.** Everything one Import or Ingest brings in is one undoable
+  step; media already in the project is not added twice.
+- **Tests.** Unit tests read a card with every layout (sidecars, chapters,
+  missing parts), find the card from a folder inside it, check
+  continuity by timecode and by packet times, read Sony and Canon XML,
+  copy with a check and remove a copy that does not match, and ingest
+  chosen recordings and a whole card with a report. A real-media test
+  splits a take into GoPro chapters and AVCHD transport-stream parts beside
+  a separate take and an unreadable file, and checks the grouping, that
+  each join is one 3-second movie with picture, sound and the camera tag,
+  and a verified ingest. An offscreen Studio test opens a card in the
+  Media Browser, clicks a recording and Import, then ingests the whole
+  card and checks the joined copy, the report and the skipped file.
+- **Not yet.** Panasonic P2 (picture and sound in separate files) and
+  camera RAW formats; a second copy to another drive at the same time.
+
 ## Audio scrubbing (#591)
 
 **Question.** Dragging the playhead while paused, and stepping a frame,

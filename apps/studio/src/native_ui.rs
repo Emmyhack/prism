@@ -1196,6 +1196,7 @@ mod effect_presets;
 mod effects_ui;
 #[cfg(test)]
 pub(crate) use effects_ui::core_labels;
+mod card_ingest;
 mod egui_ui;
 mod frame_export;
 mod frame_hold;

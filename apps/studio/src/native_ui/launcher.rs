@@ -427,6 +427,20 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "media.card_ingest",
+            "Ingest camera card…",
+            "Copy the Media Browser's camera card to a folder, check every file, then import it",
+            "",
+            ui.get_has_project(),
+        ),
+        (
+            "media.card_cancel",
+            "Cancel camera card import",
+            "Stop the camera card import or ingest in progress",
+            "",
+            true,
+        ),
+        (
             "multicam.new",
             "New multicam source…",
             "Line up 2 to 9 camera files by timecode, In points or sound as one switchable source",

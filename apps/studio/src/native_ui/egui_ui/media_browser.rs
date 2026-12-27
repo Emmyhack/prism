@@ -2,10 +2,12 @@ use super::{Studio, theme};
 use crate::i18n::tr;
 use crate::native_ui::media_browser::{Entry, MediaBrowser};
 use egui::{Key, Rect, Ui};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 impl Studio {
     pub(super) fn media_browser(&self, ui: &mut Ui, body: Rect) {
+        let mut card = None;
         let paths = {
             let mut browser = self.runtime.media_browser.borrow_mut();
             browser.poll();
@@ -36,20 +38,51 @@ impl Studio {
             if let Some(error) = &browser.error {
                 panel.colored_label(theme::ERROR, error);
             }
-            let (action, item) = browser_entries(&mut panel, &mut browser);
-            self.probe.borrow_mut().media_browser_file = item;
+            let busy = self.runtime.card_job.borrow().is_some();
+            let action = if browser.card.is_some() && browser.card_view {
+                let (action, row, import) = card_panel(&mut panel, &mut browser, busy);
+                let mut probe = self.probe.borrow_mut();
+                probe.card_recording = row;
+                probe.card_import = import;
+                action
+            } else {
+                if browser.card.is_some() && panel.button(tr("Show Camera Card")).clicked() {
+                    browser.card_view = true;
+                }
+                let (action, item) = browser_entries(&mut panel, &mut browser);
+                self.probe.borrow_mut().media_browser_file = item;
+                action
+            };
             match action {
                 BrowserAction::Open(path) => {
                     browser.open(path);
                     Vec::new()
                 }
                 BrowserAction::Import(path) => vec![path],
+                BrowserAction::Card(command) => {
+                    card = Some(command);
+                    Vec::new()
+                }
                 BrowserAction::None if import.clicked() => {
                     browser.selected.iter().cloned().collect()
                 }
                 BrowserAction::None => Vec::new(),
             }
         };
+        if let Some(command) = card {
+            let result = match command {
+                CardCommand::Import(chosen) => {
+                    let found = self.runtime.media_browser.borrow().card.clone();
+                    found.map_or(Ok(()), |found| {
+                        self.runtime.import_card(&self.ui, &found, &chosen)
+                    })
+                }
+                CardCommand::Run(command) => self.runtime.card_command(command, &self.ui),
+            };
+            if let Err(error) = result {
+                self.ui.set_feedback(error.into());
+            }
+        }
         if !paths.is_empty() {
             self.ui.set_focused_panel("lower".into());
             if let Err(error) = self.runtime.import_selected_paths(&self.ui, &paths) {
@@ -91,9 +124,8 @@ fn browser_location(ui: &mut Ui, browser: &mut MediaBrowser) {
                 egui::Button::new(tr("Refresh")),
             )
             .clicked()
-            && let Some(path) = browser.directory.clone()
         {
-            browser.open(path);
+            browser.refresh();
         }
     });
     let field = ui.add_enabled(
@@ -138,6 +170,103 @@ enum BrowserAction {
     None,
     Open(PathBuf),
     Import(PathBuf),
+    Card(CardCommand),
+}
+
+enum CardCommand {
+    /// Import these recordings (by index) where they are.
+    Import(Vec<usize>),
+    /// A `media.card_*` command.
+    Run(&'static str),
+}
+
+/// A recording's row text: name, parts, length, camera and date.
+fn recording_text(recording: &prism_media::Recording) -> String {
+    let mut text = recording.name.clone();
+    if recording.spanned() {
+        let _ = write!(text, " · {} {}", recording.parts.len(), tr("parts"));
+    }
+    if let Some(seconds) = recording.duration {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let seconds = seconds.round().max(0.0) as u64;
+        let _ = write!(text, " · {}:{:02}", seconds / 60, seconds % 60);
+    }
+    let details = &recording.details;
+    if let Some(model) = details.model.as_ref().or(details.make.as_ref()) {
+        let _ = write!(text, " · {model}");
+    }
+    if let Some(recorded) = &details.recorded {
+        let _ = write!(text, " · {}", recorded.get(..10).unwrap_or(recorded));
+    }
+    text
+}
+
+/// The camera card view: one row per recording, with Import and Ingest….
+/// Returns the action, the first recording's row and the Import button.
+fn card_panel(
+    ui: &mut Ui,
+    browser: &mut MediaBrowser,
+    busy: bool,
+) -> (BrowserAction, Option<Rect>, Option<Rect>) {
+    let mut action = BrowserAction::None;
+    let Some(card) = browser.card.as_ref() else {
+        return (action, None, None);
+    };
+    let layouts: Vec<&str> = card.layouts.iter().map(|layout| layout.label()).collect();
+    ui.label(
+        egui::RichText::new(format!(
+            "{}: {} · {}",
+            tr("Camera card"),
+            card.name,
+            layouts.join(", ")
+        ))
+        .strong(),
+    );
+    let selected = &mut browser.card_selected;
+    let mut import_rect = None;
+    let mut show_files = false;
+    ui.horizontal_wrapped(|ui| {
+        if busy {
+            if ui.button(tr("Cancel Import")).clicked() {
+                action = BrowserAction::Card(CardCommand::Run("media.card_cancel"));
+            }
+            ui.spinner();
+            return;
+        }
+        let import = ui.add_enabled(
+            !selected.is_empty(),
+            egui::Button::new(tr("Import Selected")),
+        );
+        import_rect = Some(import.rect);
+        if import.clicked() {
+            action = BrowserAction::Card(CardCommand::Import(selected.iter().copied().collect()));
+        }
+        let ingest = if selected.is_empty() {
+            tr("Ingest Card…")
+        } else {
+            tr("Ingest Selected…")
+        };
+        if ui
+            .button(ingest)
+            .on_hover_text(tr(
+                "Copy to a folder you choose, check every file against the card, then import",
+            ))
+            .clicked()
+        {
+            action = BrowserAction::Card(CardCommand::Run("media.card_ingest"));
+        }
+        show_files = ui.button(tr("Show Files")).clicked();
+    });
+    if show_files {
+        browser.card_view = false;
+        return (action, None, import_rect);
+    }
+    if card.recordings.is_empty() {
+        ui.label(tr("No recordings on this card."));
+        return (action, None, import_rect);
+    }
+    let first = card_rows(ui, card, selected, busy, &mut action);
+    (action, first, import_rect)
 }
 
 fn browser_entries(ui: &mut Ui, browser: &mut MediaBrowser) -> (BrowserAction, Option<Rect>) {
@@ -210,4 +339,68 @@ fn entry_button(ui: &mut Ui, entry: &Entry, width: f32, selected: bool) -> egui:
         egui::Button::selectable(selected, label).truncate(),
     )
     .on_hover_text(entry.path.to_string_lossy())
+}
+
+/// One row per recording: complete ones select on click and import on
+/// double-click; incomplete ones say why. Returns the first row.
+fn card_rows(
+    ui: &mut Ui,
+    card: &prism_media::CameraCard,
+    selected: &mut std::collections::BTreeSet<usize>,
+    busy: bool,
+    action: &mut BrowserAction,
+) -> Option<Rect> {
+    let mut first = None;
+    egui::ScrollArea::vertical()
+        .id_salt("media-browser-card")
+        .show_rows(ui, 25.0, card.recordings.len(), |ui, range| {
+            for index in range {
+                let recording = &card.recordings[index];
+                let width = ui.available_width().max(24.0);
+                let Some(problem) = &recording.problem else {
+                    let response = ui
+                        .add_sized(
+                            [width, 25.0],
+                            egui::Button::selectable(
+                                selected.contains(&index),
+                                recording_text(recording),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(
+                            recording
+                                .parts
+                                .iter()
+                                .map(|part| part.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        );
+                    if first.is_none() {
+                        first = Some(response.rect);
+                    }
+                    if busy {
+                        continue;
+                    }
+                    if response.double_clicked() {
+                        *action = BrowserAction::Card(CardCommand::Import(vec![index]));
+                    } else if response.clicked() && !selected.remove(&index) {
+                        selected.insert(index);
+                    }
+                    continue;
+                };
+                ui.add_sized(
+                    [width, 25.0],
+                    egui::Label::new(
+                        egui::RichText::new(format!(
+                            "{} · {}: {problem}",
+                            recording.name,
+                            tr("Incomplete")
+                        ))
+                        .color(theme::ERROR),
+                    )
+                    .truncate(),
+                );
+            }
+        });
+    first
 }

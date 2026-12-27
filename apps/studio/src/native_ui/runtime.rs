@@ -106,6 +106,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
     pub(super) media_conform: RefCell<Option<super::media_conform::ConformJob>>,
     pub(super) sequence_import: RefCell<Option<super::image_sequence_import::SequenceImportJob>>,
+    /// A camera card import or ingest in progress.
+    pub(super) card_job: RefCell<Option<super::card_ingest::CardJob>>,
     /// New Multicam Source's dialog, its background sync and the In
     /// points it lines angles up by.
     pub(super) multicam: super::multicam_ui::MulticamState,
@@ -264,6 +266,7 @@ impl NativeExportRuntime {
             clip_reverse: RefCell::new(None),
             media_conform: RefCell::new(None),
             sequence_import: RefCell::new(None),
+            card_job: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
             render_pass: Cell::new(None),
@@ -668,6 +671,7 @@ impl NativeExportRuntime {
             images if images.starts_with("media.import_sequence") => {
                 self.sequence_import_command(images, ui)
             }
+            card if card.starts_with("media.card_") => self.card_command(card, ui),
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
             "view.gpu_rendering" => {
                 self.toggle_gpu_rendering(ui);

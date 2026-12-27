@@ -18,6 +18,11 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(super) program_compare: Option<Rect>,
     pub(super) media_browser_file: Option<Rect>,
     pub(super) media_browser_import: Option<Rect>,
+    /// The Media Browser's first camera card recording and its Import button.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) card_recording: Option<Rect>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) card_import: Option<Rect>,
     #[cfg(test)]
     pub(super) program_button_editor: Option<Rect>,
     #[cfg(test)]
