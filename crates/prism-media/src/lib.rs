@@ -242,6 +242,7 @@ mod catalog;
 mod conform;
 mod encoder_listing;
 mod h264;
+mod hardware_decode;
 mod image_sequence;
 mod insight;
 mod multicam_sync;
@@ -259,6 +260,11 @@ pub use catalog::{
 pub use conform::{ConformRequest, FfmpegConformer, conform_rate, nearest_standard_rate};
 pub use encoder_listing::{ffmpeg_encoder_listing, lists_encoder};
 pub use h264::{H264Encoder, detect_h264_encoder, select_h264_encoder};
+pub use hardware_decode::{
+    HARDWARE_DECODE_VARIABLE, HardwareDecode, choose_method, configure_hardware_decode,
+    decode_in_software, effective_choice, hardware_decode_arguments, hardware_decode_method,
+    parse_hwaccels, platform_methods,
+};
 pub use image_sequence::{
     FfmpegImageSequenceRenderer, ImageSequence, ImageSequenceRequest, find_image_sequence,
 };
