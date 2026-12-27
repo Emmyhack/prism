@@ -66,7 +66,11 @@
     "gbrap",
     "lrint",
     "Merriweather",
-    "jetbrainsmono"
+    "jetbrainsmono",
+    "getcontentlength",
+    "propfind",
+    "resourcetype",
+    "rsplit"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"

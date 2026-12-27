@@ -772,6 +772,11 @@ impl Studio {
             keyed("Source Panel", "Shift 2", true, C("panel.focus_source")),
             keyed("Timeline Panel", "Shift 3", true, C("panel.focus_timeline")),
             keyed("Program Panel", "Shift 4", true, C("panel.focus_program")),
+            item(
+                "Dock All Panels",
+                !self.ui.get_floating_panels().is_empty(),
+                C("window.dock_all"),
+            ),
             S,
         ];
         for (label, id) in [
@@ -816,7 +821,10 @@ impl Studio {
         ];
         entries.extend(panels.into_iter().map(|(label, shows)| {
             let (shown, act) = match shows {
-                Shows::P(tab) => (panel(tab), Act::Panel(tab)),
+                Shows::P(tab) => (
+                    panel(tab) || crate::native_ui::floating_panels::is_floating(&self.ui, tab),
+                    Act::Panel(tab),
+                ),
                 Shows::B(tab) => (browser.as_str() == tab, Act::Browser(tab)),
                 Shows::Scopes => (panel(ident("Scopes")), Act::Scopes),
             };
@@ -929,7 +937,20 @@ impl Studio {
                     };
                     let button = egui::Button::new(text).shortcut_text(tr(shortcut));
                     if ui.add_enabled(enabled, button).clicked() {
-                        self.act(act);
+                        match act {
+                            // A floating panel's window comes to the front.
+                            Act::Panel(tab)
+                                if crate::native_ui::floating_panels::is_floating(
+                                    &self.ui, tab,
+                                ) =>
+                            {
+                                ui.ctx().send_viewport_cmd_to(
+                                    super::floating::viewport(tab),
+                                    egui::ViewportCommand::Focus,
+                                );
+                            }
+                            act => self.act(act),
+                        }
                         ui.close();
                     }
                 }

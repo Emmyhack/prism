@@ -4366,6 +4366,40 @@ open it?
 - On macOS, Option turns V into √. egui-winit falls back to the key's
   position for characters it has no key for, so the shortcut arrives as V.
 - Remove Attributes keeps no shortcut, as in Premiere.
+## Floating panels (#640)
+
+**Question.** Every panel sat in a fixed group. How should an editor put
+a panel such as the Audio Track Mixer or Scopes on a second display or
+beside the Timeline?
+
+**Answer (the recommended design, chosen 2026-12-27; part 1 of panel
+docking).**
+- **Undock Panel.** Right-click a Source group tab (Effect Controls,
+  Properties, Audio Track Mixer, Audio Clip Mixer, Colour, Scopes, Sound,
+  Timecode, Reference Monitor) and choose Undock Panel.
+  - The panel opens in its own operating-system window (egui viewports),
+    over the group's place, and leaves the group's tabs.
+  - Each new window steps down and to the right, so none hides another.
+  - The Source monitor stays docked.
+- **Docking it back.** Close the window, press its Dock button, or use
+  Window › Dock All Panels (also in the launcher). Dock All Panels also
+  recovers windows that are out of reach.
+- **Window menu.** A floating panel shows as checked there, and choosing
+  it brings its window to the front.
+- **Keyboard.** Shortcuts work while a floating window has the focus.
+- **Saving.**
+  - Floating panels, with each window's place and size, are saved with
+    the workspace (`floatingPanels`; one window per panel, 160 to 8192
+    points a side).
+  - A window whose title bar would be off screen (for example on a
+    display that is no longer connected) is centred on the screen when
+    shown.
+- **Where only one window is possible** (and in the offscreen tests),
+  floating panels are windows inside Studio's own.
+- **Accessibility, fixed along the way.** Panel group tabs had no
+  screen-reader name. They are now named, with which tab is in front.
+- **Not yet (later parts):** dragging tabs between groups, splitting
+  groups, and floating the Project group's panels.
 
 ## Remove Attributes (#610)
 

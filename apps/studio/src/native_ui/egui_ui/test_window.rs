@@ -75,6 +75,14 @@ impl TestWindow {
         *self.studio.markers.borrow_mut() = filter;
     }
 
+    /// The centre of the first control a screen reader names `name`, as
+    /// a fresh frame lays it out (turning the accessibility tree on).
+    pub(in crate::native_ui) fn named(&self, name: &str) -> Option<Pos2> {
+        self.screen.borrow_mut().enable_accessibility();
+        self.frame(Vec::new()).ok()?;
+        self.screen.borrow().accessible_centre(name)
+    }
+
     /// Where the last frame put the panels.
     pub(in crate::native_ui) fn probe(&self) -> LayoutProbe {
         self.studio.probe.borrow().clone()

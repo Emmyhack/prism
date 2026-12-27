@@ -82,9 +82,10 @@ fn maximized_timeline(full: Rect) -> (Rect, Rect, Rect) {
     (tools, timeline, meters)
 }
 
-/// Which panel the Source group shows in front.
-fn upper_panel(inspector_open: bool, inspector_tab: &str) -> &str {
+/// Which panel the Source group shows in front: never a floating one.
+fn upper_panel<'a>(inspector_open: bool, inspector_tab: &'a str, floating: &[String]) -> &'a str {
     if inspector_open
+        && !floating.iter().any(|id| id == inspector_tab)
         && matches!(
             inspector_tab,
             "Properties"
@@ -248,9 +249,21 @@ impl Studio {
     }
 
     fn source_group(&self, ui: &mut Ui, rect: Rect) {
-        let upper =
-            upper_panel(self.ui.get_inspector_open(), &self.ui.get_inspector_tab()).to_owned();
-        let tabs = self.source_tabs(&upper);
+        let floating: Vec<String> = self
+            .ui
+            .get_floating_panels()
+            .into_iter()
+            .map(|panel| panel.id)
+            .collect();
+        let upper = upper_panel(
+            self.ui.get_inspector_open(),
+            &self.ui.get_inspector_tab(),
+            &floating,
+        )
+        .to_owned();
+        let mut tabs = self.source_tabs(&upper);
+        // A floating panel leaves its group (#640).
+        tabs.retain(|tab| !floating.iter().any(|id| id == tab.id));
         let (clicked, body) = panel_group(
             ui,
             rect,
@@ -258,6 +271,14 @@ impl Studio {
             &upper,
             self.ui.get_focused_panel().as_str() == "upper",
         );
+        if let Some(id) = super::floating::take_undock(ui.ctx()) {
+            // The window opens over the group, in screen coordinates.
+            let at = ui
+                .ctx()
+                .input(|input| input.viewport().outer_rect)
+                .map_or(body.min, |outer| outer.min + body.min.to_vec2());
+            crate::native_ui::floating_panels::undock(&self.ui, &id, at.x, at.y);
+        }
         if let Some(id) = clicked {
             self.ui.set_focused_panel("upper".into());
             match id.as_str() {
@@ -616,9 +637,14 @@ mod tests {
 
     #[test]
     fn the_source_group_shows_the_open_inspector_tab() {
-        assert_eq!(upper_panel(true, "Mixer"), "Mixer");
-        assert_eq!(upper_panel(false, "Mixer"), "Source");
-        assert_eq!(upper_panel(true, "History"), "Source");
-        assert_eq!(upper_panel(true, "Timecode"), "Timecode");
+        assert_eq!(upper_panel(true, "Mixer", &[]), "Mixer");
+        assert_eq!(
+            upper_panel(true, "Mixer", &["Mixer".to_owned()]),
+            "Source",
+            "a floating panel is not in front of its group"
+        );
+        assert_eq!(upper_panel(false, "Mixer", &[]), "Source");
+        assert_eq!(upper_panel(true, "History", &[]), "Source");
+        assert_eq!(upper_panel(true, "Timecode", &[]), "Timecode");
     }
 }
