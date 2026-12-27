@@ -281,6 +281,7 @@ struct Properties {
     speed_dialog_by_duration: RefCell<bool>,
     speed_dialog_detail: RefCell<SharedString>,
     paste_attributes_open: RefCell<bool>,
+    paste_attributes_removing: RefCell<bool>,
     paste_attributes_motion: RefCell<bool>,
     paste_attributes_keyframes: RefCell<bool>,
     paste_attributes_speed: RefCell<bool>,
@@ -659,6 +660,7 @@ impl PrismStudio {
                 speed_dialog_by_duration: RefCell::new(false),
                 speed_dialog_detail: RefCell::new(Default::default()),
                 paste_attributes_open: RefCell::new(false),
+                paste_attributes_removing: RefCell::new(false),
                 paste_attributes_motion: RefCell::new(true),
                 paste_attributes_keyframes: RefCell::new(true),
                 paste_attributes_speed: RefCell::new(true),
@@ -1314,6 +1316,9 @@ impl PrismStudio {
     pub fn set_speed_dialog_detail(&self, value: SharedString) { *self.0.properties.speed_dialog_detail.borrow_mut() = value; }
     pub fn get_paste_attributes_open(&self) -> bool { self.0.properties.paste_attributes_open.borrow().clone() }
     pub fn set_paste_attributes_open(&self, value: bool) { *self.0.properties.paste_attributes_open.borrow_mut() = value; }
+    /// Whether the Paste Attributes dialog is removing attributes instead.
+    pub fn get_paste_attributes_removing(&self) -> bool { *self.0.properties.paste_attributes_removing.borrow() }
+    pub fn set_paste_attributes_removing(&self, value: bool) { *self.0.properties.paste_attributes_removing.borrow_mut() = value; }
     pub fn get_paste_attributes_motion(&self) -> bool { self.0.properties.paste_attributes_motion.borrow().clone() }
     pub fn set_paste_attributes_motion(&self, value: bool) { *self.0.properties.paste_attributes_motion.borrow_mut() = value; }
     pub fn get_paste_attributes_keyframes(&self) -> bool { self.0.properties.paste_attributes_keyframes.borrow().clone() }

@@ -443,6 +443,19 @@ fn the_speed_and_paste_attributes_dialogs_apply_and_cancel() -> TestResult {
         "the backdrop cancels"
     );
 
+    // Remove Attributes is the same dialog; OK removes.
+    studio.ui.set_paste_attributes_removing(true);
+    studio.ui.set_paste_attributes_open(true);
+    let image = settle(&mut screen, &studio, 2)?;
+    snapshot(&image, "REMOVE_ATTRIBUTES");
+    click(&mut screen, &studio, 842.0, 341.0 - MENU)?;
+    assert_eq!(
+        commands.borrow().last().map(String::as_str),
+        Some("edit.remove_attributes_apply")
+    );
+    studio.ui.set_paste_attributes_open(false);
+    studio.ui.set_paste_attributes_removing(false);
+
     // Save as New Workspace: the name field has focus; Return saves it.
     studio.ui.set_workspace_save_open(true);
     studio.ui.set_workspace_save_name("Interviews".into());

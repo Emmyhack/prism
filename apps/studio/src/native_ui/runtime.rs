@@ -749,6 +749,8 @@ impl NativeExportRuntime {
             }
             "edit.paste_attributes" => self.open_paste_attributes(ui),
             "edit.paste_attributes_apply" => self.apply_paste_attributes(ui),
+            "edit.remove_attributes" => Self::open_remove_attributes(ui),
+            "edit.remove_attributes_apply" => self.apply_remove_attributes(ui),
             "clip.link" => self.set_linked(ui, Some(true)),
             "clip.unlink" => self.set_linked(ui, Some(false)),
             "clip.toggle_link" => self.set_linked(ui, None),

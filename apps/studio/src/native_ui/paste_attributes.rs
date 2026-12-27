@@ -3,6 +3,12 @@
 //! Maintain Audio Pitch, #572), video effects and audio
 //! fades onto the selected clips in one undoable step.
 //!
+//! Edit › Remove Attributes uses the same dialog and steps to return the
+//! chosen attributes to their defaults (`docs/QUESTIONS.md`, "Remove
+//! Attributes"): it pastes from a copy of each selected kind of clip with
+//! default motion, no keyframes, 100% speed (nearest-frame sampling,
+//! pitch kept), no fades and no effects.
+//!
 //! Each selected clip takes its attributes from the first copied clip of the
 //! same kind (video or audio); speed may come from either kind. Keyframes
 //! replace the clip's own and keep their clip-local times, so a keyframe at
@@ -12,7 +18,10 @@ use super::{NativeExportRuntime, PrismStudio, selection};
 use crate::native_ui::active_sequence::ActiveSequence as _;
 use prism_commands::{AudioCommand, ClipRef, ClipboardClip, ClipboardPayload, Command};
 use prism_core::SequenceId;
-use prism_project::{AnimatedProperty, Clip, ClipFades, Project, PropertyKeyframe, TrackKind};
+use prism_project::{
+    AnimatedProperty, Clip, ClipFades, ClipTransform, NORMAL_SPEED, Project, PropertyKeyframe,
+    TrackKind,
+};
 /// Which attributes to paste: one flag per independent dialog checkbox.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(clippy::struct_excessive_bools)]
@@ -85,6 +94,52 @@ pub(super) fn paste_attributes_commands(
         }),
     )?;
     Ok(luts.into_iter().chain(commands).collect())
+}
+
+/// The commands that return `chosen` attributes of `targets` to their
+/// defaults.
+pub(super) fn remove_attributes_commands(
+    project: &Project,
+    targets: &[ClipRef],
+    chosen: Attributes,
+) -> Result<Vec<Command>, String> {
+    let sequence = project.active_sequence().ok_or("Open a sequence first")?;
+    let kind_of = |target: &ClipRef| {
+        sequence
+            .tracks
+            .iter()
+            .find(|track| track.id == target.track_id)
+            .map(|track| track.kind)
+    };
+    let mut defaults: Option<ClipboardPayload> = None;
+    for kind in [TrackKind::Video, TrackKind::Audio] {
+        let Some(first) = targets.iter().find(|target| kind_of(target) == Some(kind)) else {
+            continue;
+        };
+        let mut payload = super::clipboard::copy_refs(project, &[*first])?;
+        for clip in &mut payload.clips {
+            clip.transform = ClipTransform::default();
+            clip.speed = NORMAL_SPEED;
+            clip.keyframes.clear();
+            clip.fades = ClipFades::default();
+            clip.effects.clear();
+            clip.frame_sampling = prism_project::FrameSampling::default();
+            clip.maintain_pitch = true;
+        }
+        payload.clips.retain(|clip| clip.track_kind == kind);
+        match defaults.as_mut() {
+            Some(all) => all.clips.append(&mut payload.clips),
+            None => defaults = Some(payload),
+        }
+    }
+    let defaults = defaults.ok_or("Select the clips to remove attributes from")?;
+    paste_attributes_commands(project, &defaults, targets, chosen).map_err(|error| {
+        if error.starts_with("Nothing to paste") {
+            "Nothing to remove: the selected clips have none of those attributes".to_owned()
+        } else {
+            error
+        }
+    })
 }
 
 struct Target<'a> {
@@ -238,6 +293,17 @@ fn clip_commands(
     Ok(commands)
 }
 
+/// The attributes ticked in the dialog.
+fn chosen_attributes(ui: &PrismStudio) -> Attributes {
+    Attributes {
+        motion: ui.get_paste_attributes_motion(),
+        keyframes: ui.get_paste_attributes_keyframes(),
+        speed: ui.get_paste_attributes_speed(),
+        fades: ui.get_paste_attributes_fades(),
+        effects: ui.get_paste_attributes_effects(),
+    }
+}
+
 impl NativeExportRuntime {
     /// Edit › Paste Attributes: opens the dialog when something is copied.
     pub(super) fn open_paste_attributes(&self, ui: &PrismStudio) -> Result<(), String> {
@@ -252,19 +318,55 @@ impl NativeExportRuntime {
         if ui.get_selected_clip_index() < 0 {
             return Err("Select the clips to paste attributes onto".into());
         }
+        ui.set_paste_attributes_removing(false);
         ui.set_paste_attributes_open(true);
+        Ok(())
+    }
+
+    /// Edit › Remove Attributes: opens the dialog for the selected clips.
+    pub(super) fn open_remove_attributes(ui: &PrismStudio) -> Result<(), String> {
+        if ui.get_selected_clip_index() < 0 {
+            return Err("Select the clips to remove attributes from".into());
+        }
+        ui.set_paste_attributes_removing(true);
+        ui.set_paste_attributes_open(true);
+        Ok(())
+    }
+
+    /// Applies the Remove Attributes dialog to the selected clips.
+    pub(super) fn apply_remove_attributes(&self, ui: &PrismStudio) -> Result<(), String> {
+        let chosen = chosen_attributes(ui);
+        let (commands, count) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            let targets = selection::group_or_clip(
+                project,
+                &ui.get_selected_clips(),
+                ui.get_selected_clip_index(),
+            )?;
+            let count = targets.len();
+            (
+                remove_attributes_commands(project, &targets, chosen)?,
+                count,
+            )
+        };
+        self.commit_commands(ui, commands, "Remove attributes")?;
+        ui.set_paste_attributes_open(false);
+        self.update_inspector(ui);
+        ui.set_feedback(
+            if count == 1 {
+                "Removed attributes from 1 clip".to_owned()
+            } else {
+                format!("Removed attributes from {count} clips")
+            }
+            .into(),
+        );
         Ok(())
     }
 
     /// Applies the Paste Attributes dialog to the selected clips.
     pub(super) fn apply_paste_attributes(&self, ui: &PrismStudio) -> Result<(), String> {
-        let chosen = Attributes {
-            motion: ui.get_paste_attributes_motion(),
-            keyframes: ui.get_paste_attributes_keyframes(),
-            speed: ui.get_paste_attributes_speed(),
-            fades: ui.get_paste_attributes_fades(),
-            effects: ui.get_paste_attributes_effects(),
-        };
+        let chosen = chosen_attributes(ui);
         let (commands, count) = {
             let project = self.project.borrow();
             let project = project.as_ref().ok_or("Open a project first")?;
@@ -537,6 +639,103 @@ mod tests {
         let commands = paste_attributes_commands(&project, &payload, &[clips[0]], ALL)?;
         run(&mut project, commands)?;
         assert!(project.clip_keyframes(clips[0].clip_id).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn remove_attributes_returns_the_chosen_ones_to_their_defaults()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use prism_project::{VideoEffect, VideoEffectKind};
+        let mut project = project()?;
+        let clips = refs(&project);
+        let sequence_id = *project.active_sequence_key().ok_or("sequence")?;
+        let scaled = ClipTransform {
+            scale_x: 0.5,
+            scale_y: 0.5,
+            ..ClipTransform::default()
+        };
+        let double = RationalTime::from_integer(2);
+        let mut edits = Vec::new();
+        for clip in [clips[0], clips[1]] {
+            edits.push(Command::SetClipTransform {
+                sequence_id,
+                track_id: clip.track_id,
+                clip_id: clip.clip_id,
+                transform: scaled,
+            });
+            edits.push(Command::SetClipKeyframe {
+                sequence_id,
+                track_id: clip.track_id,
+                clip_id: clip.clip_id,
+                property: AnimatedProperty::Opacity,
+                time: RationalTime::new(1, 2)?,
+                value: 0.25,
+                interpolation: KeyframeInterpolation::Linear,
+            });
+            edits.push(super::super::effects_ui::set(
+                sequence_id,
+                clip,
+                vec![VideoEffect::new(VideoEffectKind::BlackAndWhite)],
+            ));
+        }
+        edits.push(Command::Audio(AudioCommand::SetClipFades {
+            sequence_id,
+            track_id: clips[2].track_id,
+            clip_id: clips[2].clip_id,
+            fade_in: s(1),
+            fade_out: s(1),
+        }));
+        run(&mut project, edits)?;
+        run(
+            &mut project,
+            vec![Command::SetClipSpeed {
+                sequence_id,
+                track_id: clips[2].track_id,
+                clip_id: clips[2].clip_id,
+                speed: double,
+            }],
+        )?;
+        let clip = |project: &Project, at: ClipRef| -> Result<Clip, String> {
+            project
+                .active_sequence()
+                .and_then(|sequence| sequence.tracks.iter().find(|t| t.id == at.track_id))
+                .and_then(|track| track.clips.iter().find(|c| c.id == at.clip_id))
+                .cloned()
+                .ok_or_else(|| "missing clip".to_owned())
+        };
+        // Motion only, from the first video clip: the rest stays.
+        let motion = Attributes {
+            motion: true,
+            keyframes: false,
+            speed: false,
+            fades: false,
+            effects: false,
+        };
+        let commands = remove_attributes_commands(&project, &[clips[0]], motion)?;
+        run(&mut project, commands)?;
+        assert_eq!(
+            clip(&project, clips[0])?.transform,
+            ClipTransform::default()
+        );
+        assert_eq!(project.clip_keyframes(clips[0].clip_id).len(), 1);
+        assert_eq!(project.clip_effects(clips[0].clip_id).len(), 1);
+        // Everything, from the first video clip and the audio clip together.
+        let commands = remove_attributes_commands(&project, &[clips[0], clips[2]], ALL)?;
+        run(&mut project, commands)?;
+        assert!(project.clip_keyframes(clips[0].clip_id).is_empty());
+        assert!(project.clip_effects(clips[0].clip_id).is_empty());
+        assert_eq!(clip(&project, clips[2])?.speed, NORMAL_SPEED);
+        assert_eq!(project.clip_fades(clips[2].clip_id), ClipFades::default());
+        // The second video clip was not selected and keeps its own.
+        assert_eq!(clip(&project, clips[1])?.transform, scaled);
+        assert_eq!(project.clip_keyframes(clips[1].clip_id).len(), 1);
+        assert_eq!(project.clip_effects(clips[1].clip_id).len(), 1);
+        // Nothing left to remove says so.
+        let error = remove_attributes_commands(&project, &[clips[0], clips[2]], ALL)
+            .err()
+            .ok_or("nothing to remove")?;
+        assert!(error.starts_with("Nothing to remove"), "{error}");
         Ok(())
     }
 }

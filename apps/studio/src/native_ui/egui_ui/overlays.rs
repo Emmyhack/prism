@@ -13,9 +13,8 @@ use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 const BACKDROP: Color32 = Color32::from_rgba_premultiplied(0x06, 0x06, 0x09, 0xbb);
 const ITEM: f32 = 49.0;
 
-/// A Paste Attributes check box: label, getter and setter.
+/// A Paste Attributes check box's getter and setter.
 type Toggle = (
-    &'static str,
     fn(&crate::native_ui::PrismStudio) -> bool,
     fn(&crate::native_ui::PrismStudio, bool),
 );
@@ -601,14 +600,24 @@ impl Studio {
     }
 
     fn paste_attributes_dialog(&self, ui: &mut Ui) {
-        let Some(inner) = Self::dialog_box(ui, 360.0, 252.0, "Paste Attributes") else {
+        let removing = self.ui.get_paste_attributes_removing();
+        let title = if removing {
+            en("Remove Attributes")
+        } else {
+            en("Paste Attributes")
+        };
+        let Some(inner) = Self::dialog_box(ui, 360.0, 252.0, title) else {
             self.ui.set_paste_attributes_open(false);
             return;
         };
         ui.painter().text(
             pos2(inner.left(), inner.top() + 32.0),
             Align2::LEFT_CENTER,
-            tr("From the copied clip onto the selected clips:"),
+            tr(if removing {
+                en("Return to the defaults on the selected clips:")
+            } else {
+                en("From the copied clip onto the selected clips:")
+            }),
             theme::font(12.0),
             theme::TEXT,
         );
@@ -616,33 +625,49 @@ impl Studio {
             pos2(inner.left(), inner.top() + 46.0),
             pos2(inner.right(), inner.bottom() - 38.0),
         )));
-        let rows: [Toggle; 5] = [
-            (
+        let labels = if removing {
+            [
+                en("Motion (default position, scale, rotation, opacity)"),
+                en("Keyframes (remove them all)"),
+                en("Speed (back to 100%)"),
+                en("Audio fades (remove them)"),
+                en("Video effects (remove them all)"),
+            ]
+        } else {
+            [
                 en("Motion (position, scale, rotation, opacity)"),
+                en("Keyframes (replace the clip's own)"),
+                en("Speed"),
+                en("Audio fades"),
+                en("Video effects (replace the clip’s stack)"),
+            ]
+        };
+        let toggles: [Toggle; 5] = [
+            (
                 |s| s.get_paste_attributes_motion(),
                 |s, v| s.set_paste_attributes_motion(v),
             ),
             (
-                en("Keyframes (replace the clip's own)"),
                 |s| s.get_paste_attributes_keyframes(),
                 |s, v| s.set_paste_attributes_keyframes(v),
             ),
             (
-                en("Speed"),
                 |s| s.get_paste_attributes_speed(),
                 |s, v| s.set_paste_attributes_speed(v),
             ),
             (
-                en("Audio fades"),
                 |s| s.get_paste_attributes_fades(),
                 |s, v| s.set_paste_attributes_fades(v),
             ),
             (
-                en("Video effects (replace the clip’s stack)"),
                 |s| s.get_paste_attributes_effects(),
                 |s, v| s.set_paste_attributes_effects(v),
             ),
         ];
+        let rows = labels
+            .into_iter()
+            .zip(toggles)
+            .map(|(label, (get, set))| (label, get, set));
         let mut any = false;
         for (label, get, set) in rows {
             let mut value = get(&self.ui);
@@ -655,8 +680,14 @@ impl Studio {
         if cancel {
             self.ui.set_paste_attributes_open(false);
         } else if ok {
-            self.ui
-                .invoke_command_invoked("edit.paste_attributes_apply".into());
+            self.ui.invoke_command_invoked(
+                if removing {
+                    "edit.remove_attributes_apply"
+                } else {
+                    "edit.paste_attributes_apply"
+                }
+                .into(),
+            );
         }
     }
 }
