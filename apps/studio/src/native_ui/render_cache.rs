@@ -147,6 +147,30 @@ fn frame_identity_by(request: &PreviewRequest, renderer: &str) -> Option<CacheKe
     ))
 }
 
+/// Whether the frame `request` asks for has effects, layers or a
+/// transition a render would help with: anything but one clip streamed
+/// as it is (titles over it are cheap).
+pub(super) fn needs_render(request: &PreviewRequest) -> bool {
+    if let Some(gpu) = &request.gpu {
+        return gpu.layers.len() > 1
+            || !gpu.grades.is_empty()
+            || gpu.layers.iter().any(|layer| {
+                layer.transition.is_some()
+                    || layer.picture.still
+                    || layer.picture.look.motion.is_some()
+                    || layer.picture.look.pin.is_some()
+                    || layer.picture.look.sampling.is_some()
+                    || !layer.picture.look.effects.is_empty()
+            });
+    }
+    !request.layers.is_empty()
+        || !request.playback
+        || !request.effects.is_empty()
+        || request.blend.is_some()
+        || request.motion.is_some()
+        || request.sampling.is_some()
+}
+
 /// Rendered Program frames on disk, by identity.
 #[derive(Clone, Debug)]
 pub(super) struct RenderCache {
@@ -179,6 +203,11 @@ impl RenderCache {
             height: image.height(),
             rgba: image.into_raw(),
         })
+    }
+
+    /// Whether the frame `key` has been rendered.
+    pub(super) fn contains(&self, key: CacheKey) -> bool {
+        matches!(self.layout.lookup(key, "png"), Ok(Some(_)))
     }
 
     /// Keeps `frame` as the frame `key`. A frame already kept is left as
@@ -224,6 +253,24 @@ impl RenderCache {
                 max_age: None,
             })
             .map_or(0, |report| report.removed_bytes)
+    }
+
+    /// Removes every frame, and returns how many and how many bytes.
+    ///
+    /// # Errors
+    ///
+    /// When the folder cannot be read or a frame cannot be removed.
+    pub(super) fn clear(&self) -> Result<(usize, u64), String> {
+        if !self.layout.root_exists() {
+            return Ok((0, 0));
+        }
+        self.layout
+            .evict(CacheEvictionPolicy {
+                max_bytes: Some(0),
+                max_age: None,
+            })
+            .map(|report| (report.removed_files, report.removed_bytes))
+            .map_err(|error| error.to_string())
     }
 
     /// The number of frames kept and their size in bytes.

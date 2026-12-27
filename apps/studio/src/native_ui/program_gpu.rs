@@ -1008,21 +1008,44 @@ impl super::NativeExportRuntime {
         true
     }
 
-    /// While playing, requests the frame as several layers when it needs
-    /// them: every track on the GPU, else a transition the CPU path mixes.
-    /// Returns whether it did.
-    pub(super) fn request_playing_layers(
+    /// Requests the playing frame at `time` (a frame start), the way
+    /// playback and a render pass ask for it.
+    pub(super) fn request_playing_frame(
         &self,
-        project: Option<&Project>,
-        sequence: Option<&Sequence>,
-        target: &super::preview::ProgramPreviewTarget,
+        project: &Project,
+        sequence: &Sequence,
+        target: super::preview::ProgramPreviewTarget,
         time: RationalTime,
-    ) -> bool {
-        let (true, Some(project), Some(sequence)) = (self.playing.get(), project, sequence) else {
-            return false;
-        };
-        self.request_gpu_playback(project, sequence, target, time)
-            || self.request_dissolve_while_playing(project, sequence, target, time)
+    ) {
+        // With GPU rendering every track plays; frames it cannot draw as
+        // export does take the paths below.
+        if self.request_gpu_playback(project, sequence, &target, time)
+            || self.request_dissolve_while_playing(project, sequence, &target, time)
+        {
+            // Blended frames are requested one at a time above.
+        } else if super::preview::adjustment_at(project, sequence, time) {
+            // An adjustment layer changes the layers beneath it, so each
+            // frame is stacked like a paused frame (never the matte).
+            self.request_paused_program(project, sequence, target, time, false);
+        } else if target.held || target.animated_effects {
+            // A held frame, or effect settings that change each frame,
+            // decode like a paused frame (`docs/QUESTIONS.md`, "Keyframed
+            // visual motion during continuous playback").
+            self.request_held_frame(target);
+        } else {
+            // Keep the last completed frame visible while the next one
+            // decodes. A clip with transform keyframes streams its layer
+            // and each frame is finished with the transform at that frame.
+            self.program_preview.request_playback(
+                target.path.clone(),
+                target.source_time,
+                super::preview::source_frame_rate(self.frame_rate(), target.speed),
+                target.static_look(),
+                target.timeline_time,
+                target.titles,
+                target.canvas,
+            );
+        }
     }
 
     /// Notes that something needs the Program frame's pixels (the scopes),

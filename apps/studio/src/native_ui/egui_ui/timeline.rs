@@ -568,6 +568,7 @@ impl Studio {
         super::widgets::describe(&response, egui::WidgetType::Slider, "Timeline ruler");
         let painter = ui.painter().with_clip_rect(rect);
         painter.rect_filled(rect, 0.0, theme::PANEL);
+        self.render_bar(&painter, rect, view);
         let width = rect.width();
         for (index, label) in self.ui.get_ruler_labels().iter().enumerate() {
             let shown =
@@ -618,6 +619,26 @@ impl Studio {
                 view.ratio(pos.x)
             };
             self.ui.invoke_seek(ratio);
+        }
+    }
+
+    /// The render bar along the top of the ruler (`docs/QUESTIONS.md`,
+    /// "Preview render cache"): green over rendered frames, red over
+    /// frames whose effects need a render.
+    fn render_bar(&self, painter: &egui::Painter, rect: Rect, view: View) {
+        use crate::native_ui::render_bar::FrameRender;
+        for (from, to, status) in self.runtime.render_bar_runs() {
+            let colour = match status {
+                FrameRender::Rendered => theme::SUCCESS,
+                FrameRender::Needed => theme::ERROR,
+                FrameRender::Nothing => continue,
+            };
+            let (left, right) = (view.x(from), view.x(to).max(view.x(from) + 1.0));
+            painter.rect_filled(
+                Rect::from_min_max(pos2(left, rect.top() + 1.0), pos2(right, rect.top() + 4.0)),
+                0.0,
+                colour,
+            );
         }
     }
 

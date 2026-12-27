@@ -48,6 +48,34 @@ pub(super) struct PreviewRequest {
     pub(super) cancelled: Arc<AtomicBool>,
 }
 
+impl PreviewRequest {
+    /// A paused Program request for the frame of `path` at `time`, shown
+    /// at `timeline_time`, with nothing else set.
+    pub(super) fn new(path: PathBuf, time: RationalTime, timeline_time: RationalTime) -> Self {
+        Self {
+            generation: 0,
+            path,
+            time,
+            timeline_time,
+            cache_root: None,
+            playback: false,
+            frame_rate: RationalTime::from_integer(30),
+            transform: None,
+            effects: String::new(),
+            motion: None,
+            sampling: None,
+            titles: Vec::new(),
+            canvas: None,
+            resolution: PlaybackResolution::Full,
+            blend: None,
+            layers: Vec::new(),
+            matte: false,
+            gpu: None,
+            cancelled: Arc::default(),
+        }
+    }
+}
+
 /// One Program-monitor frame resolved from the authoritative timeline.
 #[derive(Debug)]
 pub(super) struct ProgramPreviewTarget {
@@ -326,6 +354,8 @@ pub(super) struct PreviewWorker {
     pub(super) render_cache: Arc<std::sync::Mutex<Option<super::render_cache::RenderCache>>>,
     /// While a render pass runs, every frame drawn is kept in the cache.
     pub(super) keep_frames: Arc<AtomicBool>,
+    /// Requests kept rather than sent while [`Self::capture`] runs.
+    pub(super) captured: RefCell<Option<Vec<PreviewRequest>>>,
 }
 
 #[derive(Debug)]
@@ -374,11 +404,14 @@ impl PreviewWorker {
                 if request.cancelled.load(Ordering::Acquire) {
                     continue;
                 }
-                // A playing frame already rendered is shown from the cache.
+                // A Program frame already rendered is shown from the cache:
+                // playing frames, and the paused-style frames playback asks
+                // for (held clips, adjustment layers, animated dissolves).
+                // Source and thumbnail requests have no canvas.
                 let render = worker_render.lock().ok().and_then(|cache| cache.clone());
                 let key = render
                     .as_ref()
-                    .filter(|_| request.playback || request.gpu.is_some())
+                    .filter(|_| request.canvas.is_some())
                     .and_then(|_| super::render_cache::frame_identity(&request));
                 if let (Some(cache), Some(key)) = (&render, key)
                     && let Some(frame) = cache.get(key)
@@ -608,6 +641,7 @@ impl PreviewWorker {
             on_gpu: Cell::new(false),
             render_cache,
             keep_frames,
+            captured: RefCell::new(None),
         }
     }
 
@@ -677,31 +711,15 @@ impl PreviewWorker {
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
         let look = transform.into();
-        self.invalidate();
-        self.busy.set(true);
-        self.requested_at.set(Some(Instant::now()));
-        *self.pending.borrow_mut() = Some(PreviewRequest {
-            generation: self.generation.get(),
-            path,
-            time,
-            timeline_time,
-            cache_root: None,
-            playback: false,
-            frame_rate: RationalTime::from_integer(30),
+        self.submit(PreviewRequest {
             transform: Some(look.transform),
             effects: look.effects,
-            motion: None,
             sampling: look.sampling,
             titles,
             canvas: Some(canvas),
-            resolution: PlaybackResolution::Full,
             blend,
-            layers: Vec::new(),
-            matte: false,
-            gpu: None,
-            cancelled: self.stream_control.request_token(),
+            ..PreviewRequest::new(path, time, timeline_time)
         });
-        self.flush();
     }
 
     /// A paused Program frame stacked from `layers`, bottom first.
@@ -737,31 +755,13 @@ impl PreviewWorker {
             return;
         };
         let (path, time) = (top.path.clone(), top.time);
-        self.invalidate();
-        self.busy.set(true);
-        self.requested_at.set(Some(Instant::now()));
-        *self.pending.borrow_mut() = Some(PreviewRequest {
-            generation: self.generation.get(),
-            path,
-            time,
-            timeline_time,
-            cache_root: None,
-            playback: false,
-            frame_rate: RationalTime::from_integer(30),
-            transform: None,
-            effects: String::new(),
-            motion: None,
-            sampling: None,
+        self.submit(PreviewRequest {
             titles,
             canvas: Some(canvas),
-            resolution: PlaybackResolution::Full,
-            blend: None,
             layers,
             matte,
-            gpu: None,
-            cancelled: self.stream_control.request_token(),
+            ..PreviewRequest::new(path, time, timeline_time)
         });
-        self.flush();
     }
 
     // Playback must let the active decode finish. Scrubbing still supersedes it.
@@ -802,35 +802,19 @@ impl PreviewWorker {
         canvas: prism_project::SequenceCanvas,
         blend: Option<super::preview_dissolve::PreviewBlend>,
     ) {
-        if !self.busy.get() {
-            let look = transform.into();
-            self.stream_control.activate();
-            self.generation.set(self.generation.get().wrapping_add(1));
-            self.busy.set(true);
-            self.requested_at.set(Some(Instant::now()));
-            *self.pending.borrow_mut() = Some(PreviewRequest {
-                generation: self.generation.get(),
-                path,
-                time,
-                timeline_time,
-                cache_root: None,
-                playback: true,
-                frame_rate,
-                transform: Some(look.transform),
-                effects: look.effects,
-                motion: look.motion,
-                sampling: look.sampling,
-                titles,
-                canvas: Some(canvas),
-                resolution: PlaybackResolution::Full,
-                blend,
-                layers: Vec::new(),
-                matte: false,
-                gpu: None,
-                cancelled: self.stream_control.request_token(),
-            });
-            self.flush();
-        }
+        let look = transform.into();
+        self.submit(PreviewRequest {
+            playback: true,
+            frame_rate,
+            transform: Some(look.transform),
+            effects: look.effects,
+            motion: look.motion,
+            sampling: look.sampling,
+            titles,
+            canvas: Some(canvas),
+            blend,
+            ..PreviewRequest::new(path, time, timeline_time)
+        });
     }
 
     /// Hands the window's GPU to the worker for GPU playback.
@@ -876,9 +860,6 @@ impl PreviewWorker {
     /// `prism-gpu`. Like other playback requests it lets the frame being
     /// drawn finish.
     pub(super) fn request_playback_layers(&self, frame: super::program_gpu::GpuFrame) {
-        if self.busy.get() {
-            return;
-        }
         let Some(first) = frame.layers.first().map(|layer| layer.picture.clone()) else {
             return self.request_gpu_frame(PathBuf::new(), RationalTime::ZERO, frame);
         };
@@ -891,32 +872,47 @@ impl PreviewWorker {
         time: RationalTime,
         frame: super::program_gpu::GpuFrame,
     ) {
-        self.stream_control.activate();
-        self.generation.set(self.generation.get().wrapping_add(1));
+        let (canvas, timeline_time) = (frame.canvas, frame.timeline_time);
+        self.submit(PreviewRequest {
+            playback: true,
+            canvas: Some(canvas),
+            gpu: Some(frame),
+            ..PreviewRequest::new(path, time, timeline_time)
+        });
+    }
+
+    /// Sends a Program request: a playing one only when the last has been
+    /// answered, a paused one in place of anything pending. While
+    /// [`Self::capture`] runs, the request is kept instead.
+    fn submit(&self, mut request: PreviewRequest) {
+        if let Some(captured) = self.captured.borrow_mut().as_mut() {
+            captured.push(request);
+            return;
+        }
+        if request.playback {
+            if self.busy.get() {
+                return;
+            }
+            self.stream_control.activate();
+            self.generation.set(self.generation.get().wrapping_add(1));
+        } else {
+            self.invalidate();
+        }
         self.busy.set(true);
         self.requested_at.set(Some(Instant::now()));
-        *self.pending.borrow_mut() = Some(PreviewRequest {
-            generation: self.generation.get(),
-            path,
-            time,
-            timeline_time: frame.timeline_time,
-            cache_root: None,
-            playback: true,
-            frame_rate: RationalTime::from_integer(30),
-            transform: None,
-            effects: String::new(),
-            motion: None,
-            sampling: None,
-            titles: Vec::new(),
-            canvas: Some(frame.canvas),
-            resolution: PlaybackResolution::Full,
-            blend: None,
-            layers: Vec::new(),
-            matte: false,
-            gpu: Some(frame),
-            cancelled: self.stream_control.request_token(),
-        });
+        request.generation = self.generation.get();
+        request.cancelled = self.stream_control.request_token();
+        *self.pending.borrow_mut() = Some(request);
         self.flush();
+    }
+
+    /// The Program requests `ask` would send, without sending them or
+    /// touching what is being decoded.
+    pub(super) fn capture(&self, ask: impl FnOnce()) -> Vec<PreviewRequest> {
+        let outer = self.captured.replace(Some(Vec::new()));
+        ask();
+        let captured = self.captured.replace(outer);
+        captured.unwrap_or_default()
     }
 
     pub(super) fn request_thumbnail(&self, path: PathBuf, cache_root: Option<PathBuf>) {

@@ -340,6 +340,11 @@ impl Studio {
             S,
             item("Render In to Out", has_sequence, C("sequence.render")),
             item(
+                "Render Selection",
+                has_sequence,
+                C("sequence.render_selection"),
+            ),
+            item(
                 "Delete Render Files",
                 has_sequence,
                 C("sequence.delete_renders"),

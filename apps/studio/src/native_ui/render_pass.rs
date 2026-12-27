@@ -12,6 +12,9 @@ use super::{NativeExportRuntime, PrismStudio};
 use prism_timeline::RationalTime;
 use std::time::Instant;
 
+/// Clean Cache removing every rendered frame: how many, and their bytes.
+pub(super) type RenderClean = std::thread::JoinHandle<Result<(usize, u64), String>>;
+
 /// A render in progress.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RenderPass {
@@ -46,25 +49,57 @@ impl NativeExportRuntime {
     /// Starts rendering In to Out, or the whole sequence when nothing is
     /// marked.
     pub(super) fn render_in_to_out(&self, ui: &PrismStudio) -> Result<(), String> {
-        let cache = self
-            .project_render_cache()
-            .ok_or("Save the project before rendering: rendered frames live beside it")?;
-        let length = self
+        let length = self.render_length()?;
+        let (start, end) = self.marked_range().unwrap_or((RationalTime::ZERO, length));
+        self.render_range(ui, start, end)
+    }
+
+    /// Sequence › Render Selection: renders from the start of the first
+    /// selected clip to the end of the last.
+    pub(super) fn render_selection(&self, ui: &PrismStudio) -> Result<(), String> {
+        let length = self.render_length()?;
+        let (start, end) = self
             .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| super::selection::selected_span(project, ui))
+            .ok_or("Select the clips to render first")?;
+        self.render_range(ui, start, end.min(length))
+    }
+
+    /// The active sequence's length, when it has any.
+    fn render_length(&self) -> Result<RationalTime, String> {
+        self.project
             .borrow()
             .as_ref()
             .and_then(|project| project.active_sequence()?.duration().ok())
             .filter(|length| length.is_positive())
-            .ok_or("Open a sequence with clips to render")?;
-        let (start, end) = self.marked_range().unwrap_or((RationalTime::ZERO, length));
+            .ok_or_else(|| "Open a sequence with clips to render".to_owned())
+    }
+
+    /// Renders from `start` to `end`.
+    fn render_range(
+        &self,
+        ui: &PrismStudio,
+        start: RationalTime,
+        end: RationalTime,
+    ) -> Result<(), String> {
+        let cache = self
+            .project_render_cache()
+            .ok_or("Save the project before rendering: rendered frames live beside it")?;
+        if end <= start {
+            return Err("Nothing to render between those points".to_owned());
+        }
         if self.playing.get() {
             self.stop_playback(ui);
         }
-        let frame = self.frame_duration();
+        // From the start of the frame `start` is in, so the frames drawn
+        // are the frames playback asks for, through the one `end` cuts.
+        let start = self.frame_floor(start);
         let span = end.checked_sub(start).unwrap_or(RationalTime::ZERO);
-        let total = (span.as_seconds_f64() / frame.as_seconds_f64()).ceil();
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let total = (total as u64).max(1);
+        let total = u64::try_from(super::render_bar::frame_count(span, self.frame_duration()))
+            .unwrap_or(u64::MAX)
+            .max(1);
         self.program_preview.set_render_cache(Some(cache));
         self.program_preview.set_keep_frames(true);
         self.render_pass.set(Some(RenderPass {
@@ -81,6 +116,9 @@ impl NativeExportRuntime {
         ui.set_feedback(
             crate::i18n::tr_with("Rendering · 0 of {} frames", &total.to_string()).into(),
         );
+        // A paused frame still decoding would hold back the first request,
+        // and its reply would be counted as the first frame.
+        self.program_preview.invalidate();
         self.seek_time(ui, start);
         Ok(())
     }
@@ -136,8 +174,42 @@ impl NativeExportRuntime {
                 &[&pass.done.to_string(), &pass.total.to_string()],
             )
         };
+        self.render_bar_changed();
         self.update_cache_state(ui);
         ui.set_feedback(message.into());
+    }
+
+    /// Starts removing every rendered frame in the background, for Clean
+    /// Cache.
+    pub(super) fn clean_render_files(&self) {
+        if self.render_clean.borrow().is_some() {
+            return;
+        }
+        if let Some(cache) = self.project_render_cache() {
+            *self.render_clean.borrow_mut() = Some(std::thread::spawn(move || cache.clear()));
+        }
+    }
+
+    /// Notices when Clean Cache has removed the rendered frames.
+    pub(super) fn poll_render_clean(&self, ui: &PrismStudio) {
+        if !self
+            .render_clean
+            .borrow()
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished)
+        {
+            return;
+        }
+        let Some(handle) = self.render_clean.borrow_mut().take() else {
+            return;
+        };
+        if let Ok(Err(error)) = handle.join() {
+            ui.set_feedback(
+                crate::i18n::tr_with("Could not remove the rendered frames: {}", &error).into(),
+            );
+        }
+        self.render_bar_changed();
+        self.update_cache_state(ui);
     }
 
     /// Sequence › Delete Render Files: empties the render cache.
@@ -151,6 +223,7 @@ impl NativeExportRuntime {
                 crate::i18n::tr_with("Could not delete the render files: {}", &error.to_string())
             })?;
         }
+        self.render_bar_changed();
         self.update_cache_state(ui);
         ui.set_feedback(
             crate::i18n::tr_args(

@@ -1258,6 +1258,7 @@ mod project_bins;
 mod project_edit;
 mod recent;
 mod recovery;
+mod render_bar;
 mod render_cache;
 mod render_pass;
 mod runtime;

@@ -4892,7 +4892,7 @@ Resolved 2026-12-27 (#583):
 
 ## Preview render cache
 
-Part 1 resolved 2026-12-27 (#584; the timeline render bar is part 2):
+Resolved 2026-12-27 (#584):
 
 - **Frame identity.** A Program frame is named by a SHA-256 of what its
   preview request says the picture is made of: every layer's media path,
@@ -4911,12 +4911,30 @@ Part 1 resolved 2026-12-27 (#584; the timeline render bar is part 2):
   named by identity. The feedback line counts frames; Stop (Space) ends it
   early and keeps what was drawn. Rendering a range again finds the frames
   already kept. The project must be saved, since the cache lives beside it.
+- **Render Selection.** Sequence › Render Selection renders from the start
+  of the first selected clip to the end of the last (the multiselection, or
+  else the selected clip). A range is rendered from the start of the frame
+  it begins in, through the frame its end cuts.
 - **Playback.** While Program plays, a frame whose identity is in the cache
   is shown from it instead of being decoded and composited. Playing frames
   are asked for at the start of their frame, so the same frame is always
-  the same request. Paused frames are always drawn fresh, and export never
-  reads the cache.
+  the same request. This covers the frames playback draws one at a time
+  (held clips, adjustment layers, dissolves with animated effects) as well
+  as streamed ones. A paused frame is found in the cache only when it is
+  exactly a frame that was rendered. Export never reads the cache.
+- **Render bar.** A strip along the top of the timeline ruler is green over
+  frames rendered and still current, red over frames whose effects,
+  stacked layers, transitions, keyframed motion or retiming a render would
+  help, and empty over gaps and plain clips. Each frame's status comes from
+  the request playback would send for it, built but not sent, and looked up
+  by identity, so an edit turns red (or empty) exactly the frames it
+  changes and leaves the rest green. Studio checks frames for at most 3 ms
+  each time it polls, and starts over when the project, the sequence, the
+  cache, or a setting that changes frames (proxies, GPU rendering, playback
+  resolution, Program captions) changes; while a render runs, it keeps
+  checking so frames turn green as they are drawn.
 - **Size.** The cache is trimmed to 4 GiB, oldest frames first, after each
   render. Sequence › Delete Render Files empties it, and the project's
-  Clean Cache removes it with the other derived files.
+  Clean Cache removes rendered frames, in the background, with the other
+  derived files; the cache status counts them.
 

@@ -1820,6 +1820,11 @@
     "Rendered {} frames in {} s · {} of rendered frames kept": "{} images rendues en {} s · {} d’images rendues conservées",
     "Render stopped after {} of {} frames · they are kept": "Rendu arrêté après {} images sur {} · elles sont conservées",
     "Deleted {} rendered frames ({})": "{} images rendues supprimées ({})",
-    "Could not delete the render files: {}": "Impossible de supprimer les fichiers de rendu : {}"
+    "Could not delete the render files: {}": "Impossible de supprimer les fichiers de rendu : {}",
+    "Render Selection": "Rendu de la sélection",
+    "Draw the selected clips' stretch of the sequence once so it plays back smoothly": "Calculer une fois la portion de séquence des clips sélectionnés pour une lecture fluide",
+    "Select the clips to render first": "Sélectionnez d’abord les clips à rendre",
+    "Nothing to render between those points": "Rien à rendre entre ces points",
+    "Could not remove the rendered frames: {}": "Impossible de supprimer les images rendues : {}"
   }
 }

@@ -144,6 +144,7 @@ fn playback_waits_for_decoder_but_scrubbing_supersedes_stale_frames() {
         on_gpu: Cell::new(false),
         render_cache: std::sync::Arc::default(),
         keep_frames: std::sync::Arc::default(),
+        captured: std::cell::RefCell::new(None),
     };
     let path = PathBuf::from("slow-video.mp4");
     worker.request_playback(
