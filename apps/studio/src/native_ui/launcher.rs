@@ -264,6 +264,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             project,
         ),
         (
+            "timeline.toggle_linked_selection",
+            "Linked Selection",
+            "Turn off to move, trim and delete one side of linked picture and sound; Alt-click does it for one click",
+            "",
+            ui.get_has_project(),
+        ),
+        (
             "timeline.toggle_snap",
             "Toggle timeline snapping",
             "Switch frame-grid snapping on or off",

@@ -199,18 +199,11 @@ impl Studio {
         self.timeline_scroll_bar(ui, scroll);
     }
 
-    fn track_headers(&self, ui: &mut Ui, rect: Rect, tracks: &[TrackItem]) {
-        let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, theme::PANEL);
-        painter.text(
-            rect.min + vec2(8.0, 14.0),
-            Align2::LEFT_CENTER,
-            self.ui.get_timecode().as_str(),
-            egui::FontId::monospace(18.0),
-            theme::ACCENT_TEXT,
-        );
+    /// The buttons under the timecode: Snap, Linked Selection, Add Marker,
+    /// Zoom to Sequence, Insert and Overwrite.
+    fn timeline_header_tools(&self, ui: &mut Ui, rect: Rect) {
         let standard = self.ui.get_keyboard_preset().as_str() == "Premiere";
-        let slot = |x: f32| Rect::from_min_size(rect.min + vec2(x, 24.0), vec2(22.0, 20.0));
+        let slot = |x: f32| Rect::from_min_size(rect.min + vec2(x, 24.0), vec2(21.0, 20.0));
         if Action::new("Snap in Timeline")
             .icon_only("magnet")
             .hint("Snap in Timeline · S")
@@ -222,12 +215,23 @@ impl Studio {
             self.ui
                 .invoke_command_invoked("timeline.toggle_snap".into());
         }
+        if Action::new("Linked Selection")
+            .icon_only("link")
+            .hint("Linked Selection: off edits one side of linked clips; Alt-click for one click")
+            .quiet()
+            .active(self.ui.get_linked_selection())
+            .show_at(ui, &self.icons, slot(29.0))
+            .clicked()
+        {
+            self.ui
+                .invoke_command_invoked("timeline.toggle_linked_selection".into());
+        }
         if Action::new("Add Marker")
             .icon_only("marker")
             .hint("Add Marker · M")
             .quiet()
             .enabled(self.ui.get_clip_count() > 0)
-            .show_at(ui, &self.icons, slot(30.0))
+            .show_at(ui, &self.icons, slot(52.0))
             .clicked()
         {
             self.ui.invoke_command_invoked("timeline.add_marker".into());
@@ -242,7 +246,7 @@ impl Studio {
             .hint(fit_hint)
             .quiet()
             .enabled(self.ui.get_timeline_zoom() > 1.0)
-            .show_at(ui, &self.icons, slot(54.0))
+            .show_at(ui, &self.icons, slot(75.0))
             .clicked()
         {
             self.ui.invoke_command_invoked("timeline.fit".into());
@@ -250,14 +254,14 @@ impl Studio {
         let source_ready = self.ui.get_has_project() && self.ui.get_source_ready();
         for (x, label, hint, icon, command) in [
             (
-                78.0,
+                98.0,
                 en("Insert"),
                 en("Insert marked source at the playhead. Right-click for video or audio only."),
                 "insert",
                 "source.insert",
             ),
             (
-                102.0,
+                121.0,
                 en("Overwrite"),
                 en("Overwrite marked source at the playhead. Right-click for video or audio only."),
                 "overwrite",
@@ -283,6 +287,19 @@ impl Studio {
                 self.source_edit_menu(&button, command);
             }
         }
+    }
+
+    fn track_headers(&self, ui: &mut Ui, rect: Rect, tracks: &[TrackItem]) {
+        let painter = ui.painter().clone();
+        painter.rect_filled(rect, 0.0, theme::PANEL);
+        painter.text(
+            rect.min + vec2(8.0, 14.0),
+            Align2::LEFT_CENTER,
+            self.ui.get_timecode().as_str(),
+            egui::FontId::monospace(18.0),
+            theme::ACCENT_TEXT,
+        );
+        self.timeline_header_tools(ui, rect);
         self.header_rows(ui, &painter, rect, tracks);
     }
 

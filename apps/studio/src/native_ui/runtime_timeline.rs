@@ -4,6 +4,7 @@ use super::*;
 
 impl NativeExportRuntime {
     pub(super) fn update_companion_selection(ui: &PrismStudio, project: Option<&Project>) {
+        super::one_side::sync(ui);
         ui.set_selected_companion_index(
             project
                 .and_then(|project| {

@@ -238,7 +238,7 @@ pub(super) fn select_indices(
 }
 
 /// The selected clips that still exist, in timeline order.
-fn selected_refs(project: &Project, text: &str) -> Vec<ClipRef> {
+pub(super) fn selected_refs(project: &Project, text: &str) -> Vec<ClipRef> {
     let selected = parse(text);
     clips(project)
         .into_iter()
