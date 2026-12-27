@@ -4304,6 +4304,39 @@ Prism do this?
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
 
+## Source format qualification (#620)
+
+**Question.** Prism decodes through FFmpeg. Which source formats are
+known to work from inspection through editing to export, and how is
+that kept true?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **The test.** A real-media test,
+  `crates/prism-export/tests/source_formats.rs`, covers 17 formats. For
+  each, it makes a two-second source of a known colour and a 1 kHz tone,
+  inspects it, edits it onto a sequence and exports to H.264. It checks:
+  - the inspected length and frame size;
+  - the export's length;
+  - the colour, within 12 per channel;
+  - the loudness: the source's, less the centre pan law's 3 dB, within
+    0.75 dB.
+- **The formats.** Camera and mastering codecs:
+  - H.264, H.265, ProRes 422 HQ, DNxHR HQ in MXF, MPEG-2 in TS, VP9,
+    AV1, Motion JPEG, DV, FFV1.
+  - Audio files: WAV, AIFF, FLAC, MP3, AAC, ALAC, Opus.
+- **Missing encoders.** A format whose encoder the configured FFmpeg
+  lacks is skipped and named. The test fails if most formats are
+  skipped.
+- **docs/SUPPORTED_FORMATS.md** lists the results and what is not
+  qualified: camera raw, interlaced field order, HDR, alpha sources and
+  long files.
+- **Findings.**
+  - Every format exported 3 dB below its source: the pan law, the same
+    for all.
+  - DNxHR's own coding shifts the test colour. FFmpeg alone reads it as
+    55, 124, 195, and Prism reads it within 2 of that.
+  - No format needed a fix.
+
 ## Camera card ingest (#595)
 
 **Question.** Footage arrives on camera cards whose folders hold more than
