@@ -2662,7 +2662,7 @@ Shapes already existed ("Shapes in titles"), so this adds what was missing:
   and an ease: Linear, Ease In, Ease Out or Ease In and Out. When the two
   together outlast the title, both shorten in proportion, so trimming a
   title never makes it invalid.
-- **Rolls and crawls.** A title's Motion is Still, Roll (the text starts
+- **Rolls and crawls.** A title's Motion is Still, Roll Up (the text starts
   just below the frame and ends just above it, as credits do) or Crawl
   (from just past the right edge to just past the left). The whole title
   is the journey, so its length sets the speed. Lines out of frame are not
