@@ -7,20 +7,23 @@ use std::path::PathBuf;
 
 /// Arguments opening `path` for `duration` from `source_start`. Still images
 /// are one frame with no duration, so they loop for the whole range instead
-/// of seeking (which would yield nothing past frame zero).
+/// of seeking (which would yield nothing past frame zero). Video is decoded
+/// in hardware when chosen (`docs/QUESTIONS.md`, "Hardware decoding");
+/// `FFmpeg` decodes a codec the hardware cannot in software.
 pub(super) fn media_input(
     path: PathBuf,
     source_start: RationalTime,
     duration: RationalTime,
 ) -> Result<Vec<OsString>, ExportError> {
-    let mut arguments = if prism_media::is_still_image(&path) {
-        vec![OsString::from("-loop"), OsString::from("1")]
+    let mut arguments = prism_media::hardware_decode_arguments(&path);
+    if prism_media::is_still_image(&path) {
+        arguments.extend([OsString::from("-loop"), OsString::from("1")]);
     } else {
-        vec![
+        arguments.extend([
             OsString::from("-ss"),
             OsString::from(format_timestamp(source_start)?),
-        ]
-    };
+        ]);
+    }
     arguments.extend([
         OsString::from("-t"),
         OsString::from(format_timestamp(duration)?),

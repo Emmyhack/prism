@@ -434,6 +434,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "view.hardware_decode",
+            "Hardware decoding",
+            "Decode video on the graphics card's video decoder where FFmpeg offers one; off decodes in software",
+            "",
+            true,
+        ),
+        (
             "multicam.toggle_grid",
             "Multicam angles in Program",
             "Show every angle of the multicam clip under the playhead beside the Program picture",

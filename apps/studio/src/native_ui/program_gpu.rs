@@ -1047,6 +1047,42 @@ impl super::NativeExportRuntime {
         }
     }
 
+    /// View › Hardware Decoding (`docs/QUESTIONS.md`, "Hardware decoding"):
+    /// turns it on or off, applies it to every later decode and keeps the
+    /// choice.
+    pub(super) fn toggle_hardware_decode(&self, ui: &super::PrismStudio) {
+        let on = !self.hardware_decode.get();
+        self.hardware_decode.set(on);
+        let method = apply_hardware_decode(on);
+        if let Some(store) = crate::gpu_setting::default_store() {
+            let saved = crate::gpu_setting::load(Some(&store));
+            let settings = crate::gpu_setting::GpuSettings {
+                hardware_decode: on,
+                ..saved
+            };
+            if let Err(error) = crate::gpu_setting::save(&store, settings) {
+                ui.set_feedback(
+                    crate::i18n::tr_with("Could not save the GPU setting: {}", &error.to_string())
+                        .into(),
+                );
+                return;
+            }
+        }
+        let message = match (on, method) {
+            (true, Some(method)) => {
+                crate::i18n::tr_with("Hardware decoding on · video decodes with {}", method)
+            }
+            (true, None) => crate::i18n::tr(
+                "Hardware decoding unavailable · FFmpeg offers no hardware decoder here, so video decodes in software",
+            )
+            .into_owned(),
+            (false, _) => {
+                crate::i18n::tr("Hardware decoding off · video decodes in software").into_owned()
+            }
+        };
+        ui.set_feedback(message.into());
+    }
+
     /// View › GPU Rendering: turns it on or off and keeps the choice.
     pub(super) fn toggle_gpu_rendering(&self, ui: &super::PrismStudio) {
         let on = !self.gpu_rendering.get();
@@ -1057,6 +1093,7 @@ impl super::NativeExportRuntime {
                 crate::gpu_setting::GpuSettings {
                     playback: on,
                     export: ui.export_render_on_gpu(),
+                    hardware_decode: self.hardware_decode.get(),
                 },
             )
         {
@@ -1083,4 +1120,17 @@ impl super::NativeExportRuntime {
             .program_gpu()
             .is_some_and(|gpu| gpu.working())
     }
+}
+
+/// Applies View › Hardware Decoding to every later decode (or
+/// `PRISM_HWACCEL` over it) and returns the decoder in use.
+pub(super) fn apply_hardware_decode(on: bool) -> Option<&'static str> {
+    prism_media::configure_hardware_decode(
+        &super::media_tool("ffmpeg"),
+        if on {
+            prism_media::HardwareDecode::Auto
+        } else {
+            prism_media::HardwareDecode::Off
+        },
+    )
 }

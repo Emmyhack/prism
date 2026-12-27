@@ -4796,3 +4796,28 @@ exports run it, 30 frames at 1080p take 0.38 s each against 0.93 s for the
 #539 version. A single frame, which is what a keyframed pin's one-frame
 segments and scrubbing decode, is no slower: 0.63–0.69 s against
 0.71–0.76 s.
+
+## Hardware decoding
+
+Resolved 2026-12-27 (#582):
+
+- **Choice.** View › Hardware Decoding (and "Hardware decoding" in the
+  command palette) is off by default and kept in `gpu.json` with the GPU
+  choices. On, Prism asks the configured FFmpeg's `-hwaccels` once and
+  uses the platform's method: VideoToolbox on macOS, D3D11VA then DXVA2 on
+  Windows, VA-API then CUDA on Linux. If FFmpeg offers none, Studio says
+  so and decodes in software. `PRISM_HWACCEL=off|auto` overrides the
+  choice in Studio and is the only way to turn it on for `export-sequence`.
+- **What is accelerated.** Program playback streams, paused and held
+  frames, and every clip a sequence export decodes. Thumbnails, proxies,
+  conforming, waveforms and analysis still decode in software.
+- **Same pictures.** Frames come back to system memory (no
+  `-hwaccel_output_format`), so every filter, effect and colour step works
+  unchanged. On a 2 s H.264 pattern, VideoToolbox frames matched the
+  software decode exactly, and at one decode thread (as playback runs)
+  1080p H.264 decoded 1.6 times and 4K HEVC 2.4 times as fast.
+- **Fallback.** FFmpeg itself decodes in software any codec the hardware
+  cannot (MPEG-4 Part 2, for example). If a hardware decode fails anyway,
+  the paused frame or the playback stream is tried again in software, and
+  that file is decoded in software for the rest of the session.
+

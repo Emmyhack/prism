@@ -161,8 +161,11 @@ pub(crate) struct StreamControl {
 }
 
 /// Seeks into `path` at `base`, or loops it when it is a still image (one
-/// frame with no duration, so seeking past it yields nothing).
+/// frame with no duration, so seeking past it yields nothing). Video is
+/// decoded in hardware when chosen (`docs/QUESTIONS.md`, "Hardware
+/// decoding").
 fn open_input(command: &mut Command, path: &Path, base: RationalTime) {
+    command.args(prism_media::hardware_decode_arguments(path));
     if prism_media::is_still_image(path) {
         command.args(["-loop", "1"]);
     } else {
@@ -249,6 +252,11 @@ pub(crate) struct StreamPreview {
     stdout: ChildStdout,
     pid: u32,
     control: StreamControl,
+    /// Whether the stream decodes in hardware (`docs/QUESTIONS.md`,
+    /// "Hardware decoding"), and the tools to reopen it in software if
+    /// that gives no frame.
+    hardware: bool,
+    tools: (PathBuf, PathBuf),
 }
 
 /// The filters and output format of a stream for `look` at `frame_rate` on
@@ -346,6 +354,14 @@ pub(crate) fn still_frame(
     ffmpeg: &Path,
 ) -> Result<DecodedVideoFrame, String> {
     still_from(path, (time, frame_rate), look, canvas, ffmpeg, false)
+        .or_else(|error| {
+            // A failed hardware decode is tried again in software.
+            if prism_media::decode_in_software(path) {
+                still_from(path, (time, frame_rate), look, canvas, ffmpeg, false)
+            } else {
+                Err(error)
+            }
+        })
         .or_else(|_| still_from(path, (time, frame_rate), look, canvas, ffmpeg, true))
 }
 
@@ -488,6 +504,7 @@ impl StreamPreview {
         let mut command = Command::new(ffmpeg);
         command.args(["-nostdin", "-v", "error"]);
         let (seek, rate) = stepping(&look, frame_rate, base);
+        let hardware = !prism_media::hardware_decode_arguments(path).is_empty();
         open_input(&mut command, path, seek);
         command.args(["-an", "-sn", "-dn", "-threads", "1", "-filter_threads", "1"]);
         picture_arguments(&mut command, &look, &rate, (width, height))?;
@@ -532,6 +549,8 @@ impl StreamPreview {
             stdout,
             pid,
             control,
+            hardware,
+            tools: (ffmpeg.to_path_buf(), ffprobe.to_path_buf()),
         })
     }
     fn index(&self, time: RationalTime) -> Option<usize> {
@@ -584,6 +603,38 @@ impl StreamPreview {
         if target >= self.next_index.saturating_add(self.catch_up_frames) {
             return Err("Video seek exceeds bounded preview window".into());
         }
+        match self.read_through(target) {
+            // A hardware decode that gives no frame at all is reopened in
+            // software, and the file stays in software from then on.
+            Err(_)
+                if self.hardware
+                    && self.last.is_none()
+                    && self.control.active()
+                    && prism_media::decode_in_software(&self.path) =>
+            {
+                let (ffmpeg, ffprobe) = self.tools.clone();
+                *self = Self::open(
+                    &self.path,
+                    self.base,
+                    self.frame_rate,
+                    self.look.clone(),
+                    prism_project::SequenceCanvas {
+                        width: self.width,
+                        height: self.height,
+                    },
+                    &ffmpeg,
+                    &ffprobe,
+                    self.control.clone(),
+                    &AtomicBool::new(false),
+                )?;
+                self.read_through(target)
+            }
+            result => result,
+        }
+    }
+
+    /// Reads the stream's frames up to and including frame `target`.
+    fn read_through(&mut self, target: usize) -> Result<(DecodedVideoFrame, RationalTime), String> {
         while self.next_index <= target {
             if !self.control.active() {
                 return Err("Video playback stopped".into());

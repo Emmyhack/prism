@@ -276,6 +276,9 @@ pub(super) fn checked_format(value: &str, output: &Path) -> Result<ExportFormat,
 pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome, CliError> {
     let parsed = parse_export_sequence(arguments)?;
     let project = load(&parsed.project)?;
+    // Software unless PRISM_HWACCEL=auto (`docs/QUESTIONS.md`, "Hardware
+    // decoding").
+    prism_media::configure_hardware_decode(&parsed.ffmpeg, prism_media::HardwareDecode::Off);
     let export = BasicMp4Exporter::new(&parsed.ffmpeg, &parsed.ffprobe)
         .export_sequence_with_options(
             &project,

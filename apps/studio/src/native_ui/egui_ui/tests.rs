@@ -791,6 +791,32 @@ fn gpu_playback_frames_show_from_the_gpu_texture() -> TestResult {
 }
 
 #[test]
+fn view_hardware_decoding_turns_on_and_off() -> TestResult {
+    let studio = studio()?;
+    assert!(!studio.runtime.hardware_decode.get(), "off by default");
+    studio
+        .ui
+        .invoke_command_invoked("view.hardware_decode".into());
+    assert!(studio.runtime.hardware_decode.get());
+    let said = studio.ui.get_feedback().to_string();
+    assert!(
+        said.starts_with("Hardware decoding on · video decodes with ")
+            || said.starts_with("Hardware decoding unavailable"),
+        "{said}"
+    );
+    studio
+        .ui
+        .invoke_command_invoked("view.hardware_decode".into());
+    assert!(!studio.runtime.hardware_decode.get());
+    assert_eq!(prism_media::hardware_decode_method(), None);
+    assert_eq!(
+        studio.ui.get_feedback().as_str(),
+        "Hardware decoding off · video decodes in software"
+    );
+    Ok(())
+}
+
+#[test]
 fn program_zoom_can_pan_and_return_to_fit() -> TestResult {
     let studio = studio()?;
     studio.ui.set_active_workspace("EDIT".into());

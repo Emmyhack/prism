@@ -421,6 +421,11 @@ cargo run -p prism-cli -- export-sequence \
   --ffmpeg /path/to/ffmpeg --ffprobe /path/to/ffprobe
 ```
 
+Clips decode in software unless `PRISM_HWACCEL=auto` is set, which decodes
+them with the platform's hardware decoder (VideoToolbox, D3D11VA or DXVA2,
+VA-API or CUDA) when the FFmpeg lists it; codecs the hardware cannot decode
+stay in software (`docs/QUESTIONS.md`, "Hardware decoding").
+
 `--render-on-gpu` composites the picture on the graphics card, as Studio's
 Export › Render on GPU does: FFmpeg still decodes and encodes, and the result
 matches the standard export within 1/255. A sequence with an adjustment layer,

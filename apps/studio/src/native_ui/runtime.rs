@@ -105,6 +105,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) multicam: super::multicam_ui::MulticamState,
     /// View › GPU Rendering.
     pub(super) gpu_rendering: Cell<bool>,
+    /// View › Hardware Decoding (`docs/QUESTIONS.md`, "Hardware decoding").
+    pub(super) hardware_decode: Cell<bool>,
     /// When something last needed the Program frame's pixels (the scopes),
     /// so GPU playback reads them back.
     pub(super) program_pixels_wanted: Cell<Option<std::time::Instant>>,
@@ -247,6 +249,7 @@ impl NativeExportRuntime {
             sequence_import: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
+            hardware_decode: Cell::new(false),
             program_pixels_wanted: Cell::new(None),
             gpu_failure_reported: Cell::new(false),
             nest_previews: RefCell::default(),
@@ -643,6 +646,10 @@ impl NativeExportRuntime {
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
             "view.gpu_rendering" => {
                 self.toggle_gpu_rendering(ui);
+                Ok(())
+            }
+            "view.hardware_decode" => {
+                self.toggle_hardware_decode(ui);
                 Ok(())
             }
             "caption.toggle_program" => {
