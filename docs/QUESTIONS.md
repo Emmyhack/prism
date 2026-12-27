@@ -4326,6 +4326,19 @@ Prism do this?
   - that the original sequence is unchanged.
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
+## Paste Attributes shortcut (#634)
+
+**Question.** Paste Attributes was only in menus. Which shortcut should
+open it?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- Premiere's Ctrl+Alt+V (⌘⌥V on macOS) opens the Paste Attributes
+  dialog in the Edit and Colour workspaces, in both keyboard presets.
+- The Edit menu and the command launcher show it as "Ctrl/⌘ Alt V".
+- On macOS, Option turns V into √. egui-winit falls back to the key's
+  position for characters it has no key for, so the shortcut arrives as V.
+- Remove Attributes keeps no shortcut, as in Premiere.
+
 ## Remove Attributes (#610)
 
 **Question.** Premiere's Edit › Remove Attributes returns chosen
@@ -4499,6 +4512,40 @@ do?
   - Overriding a clip's field order (Interpret Footage).
   - Field-rate (double-rate) deinterlacing.
   - Interlaced export.
+## Track names (#629)
+
+**Question.** Tracks could be added, deleted, moved, locked and hidden,
+but not named, and empty tracks piled up. What should naming and
+clearing tracks do?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Rename Track…** is on the track header's right-click menu, on the
+  Sequence menu (for the selected track) and in the command launcher.
+  - It opens the rename dialog with the current name.
+  - Names are trimmed and at most 64 characters, with no control
+    characters. A blank name clears it.
+  - Renaming is one undo step. It works on a locked track too, since a
+    name changes no media.
+- **Where the name shows.**
+  - The header keeps its V1/A1 code, which targeting, source patching,
+    shortcuts and messages use. The name is drawn along the header's
+    bottom edge.
+  - The header's screen-reader name becomes "V1 Interviews".
+  - The Audio Track Mixer shows "A1 · Name".
+- **Engine and storage.**
+  - The engine command is `RenameTrack`, also a script protocol op.
+  - Names are saved in the project: a `track_name` table, one row per
+    named track (schema step from the previous version; older projects
+    have none).
+  - Duplicate Sequence and Make Subsequence copy names to the new
+    tracks. Deleting a track drops its name.
+- **Sequence › Delete Empty Tracks** removes every unlocked track with
+  no clips in one undo step.
+  - The sequence keeps at least one track of each kind it has: V1 or A1
+    stays when all of that kind are empty.
+  - Locked tracks are never removed.
+- **Not yet:** track heights, and an Add Tracks dialog for several
+  tracks at a chosen position.
 
 ## Camera card ingest (#595)
 

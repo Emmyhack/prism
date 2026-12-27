@@ -1315,6 +1315,7 @@ mod source_playback;
 mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
+mod track_names_ui;
 mod transition_ui;
 mod trim_mode;
 mod xmp_sidecar;

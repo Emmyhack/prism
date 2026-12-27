@@ -164,6 +164,7 @@ pub(super) fn initialize(connection: &Connection) -> Result<(), PersistenceError
     connection.execute_batch(super::audio_plugins::TABLES)?;
     super::audio_plugins::add_plugin_columns(connection)?;
     connection.execute_batch(super::drop_frame::TABLE)?;
+    connection.execute_batch(super::track_names::TABLE)?;
     connection.execute_batch(super::transition_settings::TABLE)?;
     connection.execute_batch(super::title_animations::TABLE)?;
     connection.execute_batch("PRAGMA user_version = 41;")?;
@@ -682,6 +683,12 @@ pub(super) fn upgrade_storage_schema(connection: &Connection) -> Result<(), Pers
         // Clip groups (#613): older projects have none.
         connection.execute_batch(super::clip_groups::TABLE)?;
         connection.execute_batch("PRAGMA user_version = 68;")?;
+    }
+    let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 68 {
+        // Track names (#629): older tracks have none.
+        connection.execute_batch(super::track_names::TABLE)?;
+        connection.execute_batch("PRAGMA user_version = 69;")?;
     }
     Ok(())
 }
