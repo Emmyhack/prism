@@ -745,6 +745,7 @@ impl BasicMp4Exporter {
                 output,
                 cancellation,
             };
+            super::deinterlace::learn_field_orders(&self.ffprobe, project);
             let pieces = super::gpu_export::pieces(project, plan, request)?;
             return super::gpu_export_run::run(
                 &job,
@@ -776,7 +777,7 @@ impl BasicMp4Exporter {
     ) -> Result<(), ExportError> {
         let title_layers =
             TitleLayerFiles::render(&self.ffmpeg, plan, request, output, cancellation)?;
-        let arguments = build_arguments(
+        let mut arguments = build_arguments(
             project,
             plan,
             request,
@@ -785,6 +786,7 @@ impl BasicMp4Exporter {
             audio,
             (format, encoder),
         )?;
+        super::deinterlace::deinterlace_arguments(Some(&self.ffprobe), &mut arguments);
         let mut command = Command::new(&self.ffmpeg);
         command.args(arguments);
         let result = run_encoder(command, cancellation)?;
@@ -886,6 +888,7 @@ impl BasicMp4Exporter {
             None,
             (ExportFormat::H264Mp4, VideoEncoder::H264(self.h264()?)),
         )?;
+        super::deinterlace::deinterlace_arguments(Some(&self.ffprobe), &mut arguments);
         // Keep the inputs and the composited picture; replace the video
         // encoder with one PNG frame at `time`.
         let picture = arguments
