@@ -316,7 +316,7 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             "edit.paste_attributes",
             "Paste attributes",
             "Copy the copied clip's motion, keyframes, speed or fades onto the selection",
-            "",
+            "Ctrl/⌘ Alt V",
             ui.get_selected_clip_index() >= 0,
         ),
         (

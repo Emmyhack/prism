@@ -206,7 +206,12 @@ impl Studio {
                 C("timeline.paste"),
             ),
             item("Paste Insert", project, C("timeline.paste_insert")),
-            item("Paste Attributes…", clip, C("edit.paste_attributes")),
+            keyed(
+                "Paste Attributes…",
+                "Ctrl/⌘ Alt V",
+                clip,
+                C("edit.paste_attributes"),
+            ),
             item("Remove Attributes…", clip, C("edit.remove_attributes")),
             S,
             item("Clear", clip, C("timeline.delete")),

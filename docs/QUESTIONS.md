@@ -4303,6 +4303,19 @@ Prism do this?
   - that the original sequence is unchanged.
 - **Not yet.** A subsequence of only the selected clips' tracks, and
   dragging the range to the Project panel to make one.
+## Paste Attributes shortcut (#634)
+
+**Question.** Paste Attributes was only in menus. Which shortcut should
+open it?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- Premiere's Ctrl+Alt+V (⌘⌥V on macOS) opens the Paste Attributes
+  dialog in the Edit and Colour workspaces, in both keyboard presets.
+- The Edit menu and the command launcher show it as "Ctrl/⌘ Alt V".
+- On macOS, Option turns V into √. egui-winit falls back to the key's
+  position for characters it has no key for, so the shortcut arrives as V.
+- Remove Attributes keeps no shortcut, as in Premiere.
+
 ## Remove Attributes (#610)
 
 **Question.** Premiere's Edit › Remove Attributes returns chosen
