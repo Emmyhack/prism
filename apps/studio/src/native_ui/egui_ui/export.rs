@@ -62,6 +62,7 @@ impl Studio {
             ui.painter().rect_filled(panel, 0.0, theme::PANEL);
         }
         self.export_destinations(ui, destinations);
+        self.export_queue(ui, destinations);
         self.export_settings(ui, settings);
         self.export_preview(ui, preview);
     }
@@ -92,6 +93,104 @@ impl Studio {
             theme::font(12.0),
             theme::TEXT_STRONG,
         );
+    }
+
+    /// The export queue under the destinations (`docs/QUESTIONS.md`,
+    /// "Export queue"): each job's file, sequence and format, and status,
+    /// with Remove for jobs not running.
+    fn export_queue(&self, ui: &mut Ui, rect: Rect) {
+        let jobs = self.ui.export_batch();
+        let top = rect.top() + 86.0;
+        ui.painter().text(
+            pos2(rect.left() + 10.0, top),
+            Align2::LEFT_CENTER,
+            tr("Queue"),
+            theme::font(11.0),
+            theme::text_dim(),
+        );
+        if jobs.is_empty() {
+            ui.painter().text(
+                pos2(rect.left() + 10.0, top + 22.0),
+                Align2::LEFT_CENTER,
+                tr("Add to Queue keeps these settings as a job"),
+                theme::font(10.5),
+                theme::text_faint(),
+            );
+            return;
+        }
+        let mut row_top = top + 14.0;
+        for (index, job) in jobs.iter().enumerate() {
+            let row = Rect::from_min_size(
+                pos2(rect.left() + 10.0, row_top),
+                vec2(rect.width() - 20.0, 46.0),
+            );
+            if row.bottom() > rect.bottom() {
+                break;
+            }
+            row_top += 50.0;
+            let painter = ui.painter().clone();
+            painter.rect_filled(row, 3.0, theme::RAISED);
+            let text_width = row.width() - 36.0;
+            text_elided(
+                &painter,
+                row.left() + 8.0,
+                row.top() + 12.0,
+                &job.name,
+                theme::font(12.0),
+                theme::TEXT_STRONG,
+                text_width,
+            );
+            text_elided(
+                &painter,
+                row.left() + 8.0,
+                row.top() + 26.0,
+                &job.detail,
+                theme::font(10.5),
+                theme::text_dim(),
+                text_width,
+            );
+            let colour = match job.status.as_str() {
+                "Done" => theme::SUCCESS,
+                "Failed" => theme::ERROR,
+                "Exporting" => theme::ACCENT_TEXT,
+                _ => theme::text_dim(),
+            };
+            let status = match job.status.as_str() {
+                "Failed" if !job.why.is_empty() => tr_with("Failed: {}", &job.why),
+                "Waiting" => tr(en("Waiting")).into_owned(),
+                "Exporting" => tr(en("Exporting")).into_owned(),
+                "Done" => tr(en("Done")).into_owned(),
+                "Failed" => tr(en("Failed")).into_owned(),
+                _ => tr(en("Cancelled")).into_owned(),
+            };
+            text_elided(
+                &painter,
+                row.left() + 8.0,
+                row.top() + 39.0,
+                &status,
+                theme::font(10.5),
+                colour,
+                text_width,
+            );
+            if job.removable
+                && Action::new(en("Remove from Queue"))
+                    .icon_only("close")
+                    .hint(tr_with("Remove {}", &job.name))
+                    .quiet()
+                    .show_at(
+                        ui,
+                        &self.icons,
+                        Rect::from_min_size(
+                            pos2(row.right() - 26.0, row.top() + 4.0),
+                            vec2(22.0, 22.0),
+                        ),
+                    )
+                    .clicked()
+            {
+                self.ui
+                    .invoke_command_invoked(format!("export.batch_remove.{index}").into());
+            }
+        }
     }
 
     fn export_settings(&self, ui: &mut Ui, rect: Rect) {
@@ -634,6 +733,12 @@ impl Studio {
             right -= 8.0;
             slot
         };
+        let waiting = self
+            .ui
+            .export_batch()
+            .iter()
+            .filter(|job| job.status == "Waiting")
+            .count();
         let label = if busy {
             en("Exporting…")
         } else {
@@ -661,6 +766,12 @@ impl Studio {
                 "export.retry",
             ),
             (busy, 90.0, en("Cancel"), "export.cancel"),
+            (
+                !busy && waiting > 0,
+                110.0,
+                en("Start Queue"),
+                "export.batch_start",
+            ),
         ] {
             if shown
                 && Action::new(label)
@@ -669,6 +780,13 @@ impl Studio {
             {
                 self.ui.invoke_command_invoked(command.into());
             }
+        }
+        if Action::new(en("Add to Queue"))
+            .enabled(self.ui.get_can_export() && !busy)
+            .show_at(ui, &self.icons, place(116.0))
+            .clicked()
+        {
+            self.ui.invoke_command_invoked("export.batch_add".into());
         }
     }
 

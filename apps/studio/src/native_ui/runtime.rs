@@ -26,6 +26,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) worker: RefCell<Option<ExportWorker>>,
     pub(super) queued_export:
         RefCell<Option<(Project, ExportPreset, prism_export::SequenceExportOptions)>>,
+    /// The export queue (`docs/QUESTIONS.md`, "Export queue").
+    pub(super) export_batch: RefCell<super::export_batch::ExportBatch>,
     pub(super) program_preview: PreviewWorker,
     /// Where your metadata sets are kept, and the sets once read.
     pub(super) metadata_set_store: RefCell<Option<PathBuf>>,
@@ -201,6 +203,7 @@ impl NativeExportRuntime {
             controller: RefCell::new(ExportController::new()),
             worker: RefCell::new(None),
             queued_export: RefCell::new(None),
+            export_batch: RefCell::default(),
             program_preview: PreviewWorker::new(),
             trim: RefCell::new(None),
             program_title_draft: RefCell::new(None),
@@ -967,6 +970,7 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "export.queue" => self.queue(ui),
+            batch if batch.starts_with("export.batch_") => self.export_batch_command(batch, ui),
             "export.cancel" => {
                 if let Some(worker) = self.worker.borrow().as_ref() {
                     worker.cancel();
@@ -1040,15 +1044,54 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn queue(&self, ui: &PrismStudio) -> Result<(), String> {
+        if self.worker.borrow().is_some() {
+            return Err("An export is already running".to_owned());
+        }
+        let (project, preset, options, output) = self.prepare_export(ui)?;
+        if self
+            .export_batch
+            .borrow()
+            .jobs
+            .iter()
+            .any(|job| job.output == output)
+        {
+            return Err(format!(
+                "{} is queued; choose another name or start the queue",
+                output.display()
+            ));
+        }
+        *self.queued_export.borrow_mut() = Some((project.clone(), preset, options.clone()));
+        let mut controller = self.controller.borrow_mut();
+        controller.queue(output.clone());
+        launch_default_export(
+            &mut controller,
+            &mut self.worker.borrow_mut(),
+            &project,
+            output,
+            (preset, options),
+        )
+    }
+
+    /// Checks the Export panel's settings and destination, and returns the
+    /// project to export with them.
+    pub(super) fn prepare_export(
+        &self,
+        ui: &PrismStudio,
+    ) -> Result<
+        (
+            Project,
+            ExportPreset,
+            prism_export::SequenceExportOptions,
+            PathBuf,
+        ),
+        String,
+    > {
         media_runtime_status()?;
         let project = self
             .project
             .borrow()
             .clone()
             .ok_or_else(|| "open a project before exporting".to_owned())?;
-        if self.worker.borrow().is_some() {
-            return Err("An export is already running".to_owned());
-        }
         if ui.get_export_output().trim().is_empty() {
             return Err("Choose an output destination first".to_owned());
         }
@@ -1104,16 +1147,7 @@ impl NativeExportRuntime {
                 report.display()
             ));
         }
-        *self.queued_export.borrow_mut() = Some((project.clone(), preset, options.clone()));
-        let mut controller = self.controller.borrow_mut();
-        controller.queue(output.clone());
-        launch_default_export(
-            &mut controller,
-            &mut self.worker.borrow_mut(),
-            &project,
-            output,
-            (preset, options),
-        )
+        Ok((project, preset, options, output))
     }
 
     pub(super) fn retry(&self) -> Result<(), String> {

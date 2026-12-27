@@ -4222,6 +4222,49 @@ kept identical to what the CPU and export draw?
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
 
+## Export queue (#606)
+
+**Question.** Editors deliver several files from one cut, for example a
+ProRes master, an H.264 web file and a WAV mix. How should Prism export
+them without the editor waiting for each export before setting up the
+next?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Add to Queue,** next to Export, keeps the open sequence and the
+  Export panel's current settings as a job: preset, format, loudness,
+  limiter, captions, Render on GPU and destination. **Start Queue**
+  appears while jobs are waiting and exports them one after another.
+  Export still exports one file at once.
+- **A snapshot per job.** Each job keeps a copy of the project as it was
+  when it was added, so edits made afterwards, even while the queue
+  runs, do not change it (as in Adobe Media Encoder).
+- **The list** sits under Destinations. Each row shows the file name, the
+  sequence and format, and the status: Waiting, Exporting, Done,
+  Failed (with why) or Cancelled. Any job that is not running can be
+  removed.
+- **Failures and Cancel.** A job that fails, or whose destination has
+  appeared on disk since it was added, is marked Failed and the queue
+  goes on; Prism never replaces a file. Cancel stops the running job and
+  the queue; the jobs not yet run stay waiting for Start Queue. When the
+  queue ends, the status line says how many files were exported and how
+  many failed.
+- **One destination, one job.** Adding a destination that is already
+  queued is refused, and so is exporting to it with Export. The same
+  name in another format is a different file, so switching the Format
+  and adding again makes a second deliverable.
+- **Tests.**
+  - A real-media test queues H.264 MP4, WAV and a third MP4 and then
+    empties the sequence.
+    - It writes a file at the third destination before starting.
+    - It checks that the MP4 and WAV are exported from their snapshots
+      (picture and sound, and sound alone, each 2 s).
+    - It checks that the third job fails without touching the file, and
+      reads the closing message.
+  - A unit test covers the refusals and Remove.
+  - An egui test covers Add to Queue, Start Queue and Remove.
+- **Not yet.** Keeping the queue between sessions, running two jobs at
+  once, and per-job ranges (In to Out).
+
 ## Camera card ingest (#595)
 
 **Question.** Footage arrives on camera cards whose folders hold more than

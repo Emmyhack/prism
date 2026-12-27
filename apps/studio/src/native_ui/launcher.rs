@@ -771,19 +771,32 @@ pub(super) fn launch_default_export(
     worker: &mut Option<ExportWorker>,
     project: &Project,
     output: PathBuf,
-    (preset, options): (ExportPreset, prism_export::SequenceExportOptions),
+    settings: (ExportPreset, prism_export::SequenceExportOptions),
 ) -> Result<(), String> {
-    controller.start().map_err(|error| error.to_string())?;
     let target = project
         .active_sequence()
         .filter(|sequence| super::active_sequence::has_output(sequence))
         .map(|sequence| sequence.id);
     let Some(sequence_id) = target else {
+        controller.start().map_err(|error| error.to_string())?;
         controller
             .fail("the sequence has nothing to export")
             .map_err(|error| error.to_string())?;
         return Ok(());
     };
+    launch_sequence_export(controller, worker, project, sequence_id, output, settings)
+}
+
+/// Starts the controller's queued job exporting `sequence_id` of `project`.
+pub(super) fn launch_sequence_export(
+    controller: &mut ExportController,
+    worker: &mut Option<ExportWorker>,
+    project: &Project,
+    sequence_id: prism_core::SequenceId,
+    output: PathBuf,
+    (preset, options): (ExportPreset, prism_export::SequenceExportOptions),
+) -> Result<(), String> {
+    controller.start().map_err(|error| error.to_string())?;
     let (width, height, frame_rate, video_bitrate_kbps) = preset.settings();
     *worker = Some(ExportWorker::spawn_sequence(
         media_tool("ffmpeg"),
