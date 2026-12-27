@@ -155,6 +155,7 @@ struct Properties {
     extend_selection: RefCell<bool>,
     select_single_clip: RefCell<bool>,
     linked_selection: RefCell<bool>,
+    floating_panels: RefCell<Vec<crate::view_preferences::FloatingPanel>>,
     tracks: RefCell<ModelRc<TrackItem>>,
     video_track_count: RefCell<i32>,
     track_targets: RefCell<SharedString>,
@@ -540,6 +541,7 @@ impl PrismStudio {
                 extend_selection: RefCell::new(Default::default()),
                 select_single_clip: RefCell::new(false),
                 linked_selection: RefCell::new(true),
+                floating_panels: RefCell::new(Vec::new()),
                 tracks: RefCell::new(Default::default()),
                 video_track_count: RefCell::new(Default::default()),
                 track_targets: RefCell::new(Default::default()),
@@ -1025,6 +1027,8 @@ impl PrismStudio {
     pub fn set_select_single_clip(&self, value: bool) { *self.0.properties.select_single_clip.borrow_mut() = value; }
     pub fn get_linked_selection(&self) -> bool { *self.0.properties.linked_selection.borrow() }
     pub fn set_linked_selection(&self, value: bool) { *self.0.properties.linked_selection.borrow_mut() = value; }
+    pub fn get_floating_panels(&self) -> Vec<crate::view_preferences::FloatingPanel> { self.0.properties.floating_panels.borrow().clone() }
+    pub fn set_floating_panels(&self, value: Vec<crate::view_preferences::FloatingPanel>) { *self.0.properties.floating_panels.borrow_mut() = value; }
     pub fn set_extend_selection(&self, value: bool) { *self.0.properties.extend_selection.borrow_mut() = value; }
     pub fn get_tracks(&self) -> ModelRc<TrackItem> { self.0.properties.tracks.borrow().clone() }
     pub fn set_tracks(&self, value: ModelRc<TrackItem>) { *self.0.properties.tracks.borrow_mut() = value; }

@@ -3,6 +3,7 @@
 
 use super::theme;
 use super::widgets::{set_context_help, text_elided};
+use crate::i18n::tr;
 use egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 /// Height of a group's tab strip.
@@ -110,6 +111,18 @@ pub(super) fn draw_tab(
         ui.id().with(("tab", tab.id, tab_rect.min.x.to_bits())),
         Sense::click(),
     );
+    // Screen readers name each tab and say which is in front.
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, &tab.label)
+    });
+    if crate::native_ui::floating_panels::floatable(tab.id) {
+        response.context_menu(|ui| {
+            if ui.button(tr("Undock Panel")).clicked() {
+                super::floating::request_undock(ui.ctx(), tab.id);
+                ui.close();
+            }
+        });
+    }
     let colour = if active {
         if focused {
             theme::ACCENT_TEXT

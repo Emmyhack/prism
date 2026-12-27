@@ -11,6 +11,36 @@ use std::{
 
 const MAX_WORKSPACE_BYTES: usize = 4 * 1024 * 1024;
 
+/// A panel shown in its own window (#640), with the window's place and
+/// size in points.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FloatingPanel {
+    /// The panel, as the Source group names its tab (such as `Mixer`).
+    pub id: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl FloatingPanel {
+    /// The smallest and largest window side.
+    pub const SIDES: std::ops::RangeInclusive<f32> = 160.0..=8192.0;
+
+    fn valid(&self) -> bool {
+        crate::native_ui::floating_panels::FLOATABLE
+            .iter()
+            .any(|(id, _)| *id == self.id)
+            && [self.x, self.y]
+                .iter()
+                .all(|at| at.is_finite() && (-65_536.0..=65_536.0).contains(at))
+            && [self.width, self.height]
+                .iter()
+                .all(|side| side.is_finite() && Self::SIDES.contains(side))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum ProjectMediaView {
@@ -116,6 +146,8 @@ pub(crate) struct ViewPreferences {
     /// The sequence open in the Timeline, as a canonical UUID string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_sequence: Option<String>,
+    /// Panels shown in their own windows (#640).
+    pub floating_panels: Vec<FloatingPanel>,
 }
 
 impl Default for ViewPreferences {
@@ -153,6 +185,7 @@ impl Default for ViewPreferences {
             loudness_limiter: false,
             match_targets: DEFAULT_MATCH_TARGETS,
             open_sequence: None,
+            floating_panels: Vec::new(),
         }
     }
 }
@@ -173,6 +206,17 @@ fn is_canonical_uuid(text: &str) -> bool {
 }
 
 impl ViewPreferences {
+    /// At most one window per floatable panel, each a sensible size.
+    fn floating_panels_valid(&self) -> bool {
+        let ids: std::collections::BTreeSet<&str> = self
+            .floating_panels
+            .iter()
+            .map(|panel| panel.id.as_str())
+            .collect();
+        ids.len() == self.floating_panels.len()
+            && self.floating_panels.iter().all(FloatingPanel::valid)
+    }
+
     pub fn validate(&self) -> Result<(), io::Error> {
         if self.version != 1
             || self.caption_alignment > 2
@@ -241,6 +285,7 @@ impl ViewPreferences {
             || !self.track_heights.iter().all(|(id, height)| {
                 is_canonical_uuid(id) && crate::native_ui::track_heights::HEIGHTS.contains(height)
             })
+            || !self.floating_panels_valid()
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

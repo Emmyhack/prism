@@ -15,6 +15,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     /// The maximized panel group's area, when one fills the workspace.
     #[cfg(test)]
     pub(in crate::native_ui) maximized: Option<Rect>,
+    /// Each floating panel's window contents (#640).
+    #[cfg(test)]
+    pub(in crate::native_ui) floating: Vec<(String, Rect)>,
     pub(super) program_compare: Option<Rect>,
     pub(super) media_browser_file: Option<Rect>,
     pub(super) media_browser_import: Option<Rect>,
