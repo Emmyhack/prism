@@ -619,6 +619,7 @@ impl NativeExportRuntime {
             "target" => return self.change_track_routing(ui, index, false),
             "source-patch" => return self.change_track_routing(ui, index, true),
             "delete" => return self.delete_track(ui, index),
+            "rename" => return self.open_rename_track(ui, index),
             "add-video" => return self.add_track(ui, TrackKind::Video),
             "add-audio" => return self.add_track(ui, TrackKind::Audio),
             _ => {}

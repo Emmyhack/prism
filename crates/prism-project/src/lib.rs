@@ -10,6 +10,8 @@ mod caption_tracks;
 mod captions;
 mod clip_groups;
 mod clip_pitch;
+mod track_names;
+pub use track_names::TRACK_NAME_LIMIT;
 mod effect_library;
 mod effects;
 mod fonts;
@@ -241,6 +243,7 @@ pub struct Project {
     clip_blend_modes: BTreeMap<ClipId, ClipBlendMode>,
     clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     clip_pitch_follows_speed: BTreeSet<ClipId>,
+    track_names: BTreeMap<TrackId, String>,
     transition_settings: BTreeMap<TransitionId, TransitionSettings>,
     title_styles: BTreeMap<TitleId, TitleStyle>,
     clip_audio_types: BTreeMap<ClipId, AudioClipType>,
@@ -286,6 +289,7 @@ impl Project {
             clip_blend_modes: BTreeMap::new(),
             clip_frame_sampling: BTreeMap::new(),
             clip_pitch_follows_speed: BTreeSet::new(),
+            track_names: BTreeMap::new(),
             transition_settings: BTreeMap::new(),
             title_styles: BTreeMap::new(),
             clip_audio_types: BTreeMap::new(),
@@ -341,6 +345,7 @@ impl Project {
             clip_blend_modes: state.clip_blend_modes,
             clip_frame_sampling: state.clip_frame_sampling,
             clip_pitch_follows_speed: state.clip_pitch_follows_speed,
+            track_names: state.track_names,
             transition_settings: state.transition_settings,
             title_styles: state.title_styles,
             clip_audio_types: state.clip_audio_types,
@@ -981,6 +986,8 @@ pub struct RestoredProject {
     pub clip_frame_sampling: BTreeMap<ClipId, FrameSampling>,
     /// Audio clips whose pitch follows their speed (#572).
     pub clip_pitch_follows_speed: BTreeSet<ClipId>,
+    /// Names given to tracks (#629, schema v69).
+    pub track_names: BTreeMap<TrackId, String>,
     /// Direction and softness of moving transitions other than the
     /// defaults, keyed by transition (schema v57).
     pub transition_settings: BTreeMap<TransitionId, TransitionSettings>,
@@ -1633,6 +1640,12 @@ pub enum ProjectValidationError {
     #[error("invalid clip group: {reason}")]
     InvalidClipGroup {
         /// Which rule failed.
+        reason: &'static str,
+    },
+    /// A track name breaks the naming rules.
+    #[error("invalid track name: {reason}")]
+    InvalidTrackName {
+        /// What is wrong.
         reason: &'static str,
     },
     /// An audio mix control is orphaned or out of range.

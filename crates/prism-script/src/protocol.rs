@@ -83,6 +83,15 @@ pub enum Operation {
         /// New user-visible name.
         name: String,
     },
+    /// Name a track, or clear its name with a blank `name`.
+    RenameTrack {
+        /// Owning sequence.
+        sequence_id: Uuid,
+        /// Track to name.
+        track_id: Uuid,
+        /// The new name; blank for none.
+        name: String,
+    },
     /// Copy a sequence, with everything stored for it, as a new sequence.
     DuplicateSequence {
         /// Sequence to copy.
@@ -1019,6 +1028,15 @@ impl Operation {
             },
             Self::RenameSequence { sequence_id, name } => Command::RenameSequence {
                 sequence_id: SequenceId::from_uuid(sequence_id),
+                name,
+            },
+            Self::RenameTrack {
+                sequence_id,
+                track_id,
+                name,
+            } => Command::RenameTrack {
+                sequence_id: SequenceId::from_uuid(sequence_id),
+                track_id: TrackId::from_uuid(track_id),
                 name,
             },
             Self::DuplicateSequence {
