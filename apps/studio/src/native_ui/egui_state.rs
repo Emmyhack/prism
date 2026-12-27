@@ -26,6 +26,8 @@ use std::rc::{Rc, Weak as RcWeak};
 #[derive(Clone, Debug, Default, PartialEq)] pub struct CommandItem { pub id: SharedString, pub label: SharedString, pub detail: SharedString, pub shortcut: SharedString, pub enabled: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TimelineTransitionItem { pub ratio: f32, pub width_ratio: f32, pub row: i32, pub title: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct MediaCard { pub asset_id: Option<prism_core::MediaAssetId>, pub index: i32, pub name: SharedString, pub frame: Image, pub has_frame: bool, pub status: SharedString, pub offline: bool, pub file_size: SharedString, pub source_path: SharedString, pub proxy_assigned: bool, pub uses: i32, pub log: prism_project::MediaLog }
+/// One row of the Export panel's queue.
+#[derive(Clone, Debug, Default, PartialEq)] pub struct ExportBatchItem { pub name: SharedString, pub detail: SharedString, pub status: SharedString, pub why: SharedString, pub removable: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct HistoryItem { pub label: SharedString, pub applied: bool }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct RecentProjectItem { pub name: SharedString, pub path: SharedString, pub missing: bool, pub modified: SharedString }
 #[derive(Clone, Debug, Default, PartialEq)] pub struct TrackItem { pub name: SharedString, pub display_row: i32, pub audio: bool, pub locked: bool, pub muted: bool, pub visible: bool, pub targeted: bool, pub source_patched: bool, pub solo: bool, pub sync_locked: bool, pub level: f32, pub hold: f32 }
@@ -111,6 +113,7 @@ struct Properties {
     source_marker_ratios: RefCell<ModelRc<MarkerFlag>>,
     captions: RefCell<ModelRc<CaptionItem>>,
     caption_tracks: RefCell<(Vec<String>, usize)>,
+    export_batch: RefCell<Vec<ExportBatchItem>>,
     caption_lanes: RefCell<Vec<(usize, Vec<CaptionItem>)>>,
     caption_track_shown_with: RefCell<Option<usize>>,
     caption_track_language: RefCell<Option<String>>,
@@ -484,6 +487,7 @@ impl PrismStudio {
                 source_marker_ratios: RefCell::new(Default::default()),
                 captions: RefCell::new(Default::default()),
                 caption_tracks: RefCell::new((Vec::new(), 0)),
+                export_batch: RefCell::new(Vec::new()),
                 caption_lanes: RefCell::new(Vec::new()),
                 caption_track_shown_with: RefCell::new(None),
                 caption_track_language: RefCell::new(None),
@@ -900,6 +904,9 @@ impl PrismStudio {
     pub fn set_source_marker_ratios(&self, value: ModelRc<MarkerFlag>) { *self.0.properties.source_marker_ratios.borrow_mut() = value; }
     pub fn get_captions(&self) -> ModelRc<CaptionItem> { self.0.properties.captions.borrow().clone() }
     pub fn set_captions(&self, value: ModelRc<CaptionItem>) { *self.0.properties.captions.borrow_mut() = value; }
+    /// The export queue's rows.
+    pub fn export_batch(&self) -> Vec<ExportBatchItem> { self.0.properties.export_batch.borrow().clone() }
+    pub fn set_export_batch(&self, value: Vec<ExportBatchItem>) { *self.0.properties.export_batch.borrow_mut() = value; }
     /// The active sequence's caption track names and the active one's position.
     pub fn caption_tracks(&self) -> (Vec<String>, usize) { self.0.properties.caption_tracks.borrow().clone() }
     pub fn set_caption_tracks(&self, value: (Vec<String>, usize)) { *self.0.properties.caption_tracks.borrow_mut() = value; }
