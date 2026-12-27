@@ -2326,7 +2326,8 @@ asked for work to continue without choosing:
   normal speed, so forward 2× and faster, like backward play, moves the
   playhead on the clock and asks for each frame once the previous one has
   arrived, without sound. Pitch-corrected fast audio would be a separate
-  change in the mix engine.
+  change in the mix engine. (Since #586 the shuttle plays sound,
+  tape-style: see "Shuttle sound (#586)".)
 - **Ends.** A shuttle stops at the start or end of the sequence; starting
   one there is refused ("Already at the start" or "Already at the end").
 - **Tested** in the offscreen workspace journey: L, L reaches 2× and moves
@@ -4201,6 +4202,43 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## Shuttle sound (#586)
+
+**Question.** J (backward) and L at 2× or faster play the picture only,
+since the mix engine plays forward at normal speed (see "Faster
+shuttle"). Editors play sound while shuttling. How should Prism?
+
+**Answer (approved 2026-12-27).**
+- **Tape-style.** The playback session takes a rate with a seek
+  (`PlaybackSession::seek_at_rate`, from 8× backward to 8× forward). Each
+  output block then plays `|rate|` blocks of the mix: backward reverses
+  them, and faster speeds average each run of `|rate|` frames into one, so
+  the pitch rises with the speed as a tape's does (the averaging also
+  keeps most aliasing out). Keeping the pitch at 2× to 8× would need a
+  real-time time-stretch, which sounds choppy at those speeds; it was not
+  chosen.
+- **The clock follows the rate.** Each ring segment carries its rate, and
+  the audio master clock counts every output frame as that many timeline
+  frames, backward when negative. The shuttling playhead follows that
+  clock, so picture keeps to the sound, as in normal play. After a speed
+  change the playhead never steps back against the direction while the
+  device's latency still holds the old speed's sound.
+- **No stall.** A shuttle block waits at most 100 ms for its decoded
+  chunks, then plays what is missing as silence. Decoding reaches
+  `|rate|` times as far ahead, backward the nearest chunks first.
+  Speeding up or turning round keeps the session and what it decoded. If
+  the sound cannot start, or the device stops calling back, the shuttle
+  goes on without sound by the wall clock, as before, and says so.
+- **Unchanged.** Forward at normal speed is ordinary playback, export is
+  unaffected, and shuttled sound is not added to the loudness readings
+  (the level meters still move).
+- **Tests.** A session test plays a mix backward, checks the samples are
+  the reference mix reversed exactly and the clock runs down, checks 4×
+  averages each four frames and advances the clock four times as fast,
+  that rates past 8× play at 8×, and that a plain seek returns to normal
+  speed. The Studio journey checks that 2× and J play sound, and that the
+  sound's clock moves the playhead forward and backward.
 
 ## Caption and title fonts (#578)
 

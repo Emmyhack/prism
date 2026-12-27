@@ -8,6 +8,12 @@
 //! between blocks: the first block after a change crossfades from the old
 //! plan to the new one, so gain, pan and mute edits do not click. A seek
 //! starts a new ring segment that fades in.
+//!
+//! A seek may also set a rate for a J/L shuttle. Each block then plays
+//! `|rate|` blocks of the timeline: backward reverses them, and faster
+//! speeds average each run of `|rate|` frames into one, so the pitch rises
+//! with the speed as a tape's does. A shuttle waits only briefly for
+//! chunks, then plays what is missing as silence instead of stalling.
 
 use super::clock::{Segment, Shared, queue_segment};
 use super::meters::MAX_METERED_TRACKS;
@@ -40,6 +46,16 @@ const PREFETCH_FRAMES: i64 = 3 * CHUNK;
 
 /// How long a block waits for chunks before rendering with silence.
 const CHUNK_WAIT: Duration = Duration::from_secs(2);
+
+/// How long a shuttle block waits for chunks before rendering with silence.
+const SHUTTLE_WAIT: Duration = Duration::from_millis(100);
+
+/// The fastest shuttle rate, in either direction.
+pub const MAX_RATE: i64 = 8;
+
+/// [`MAX_RATE`] as a frame multiple.
+const MAX_SPEED: usize = 8;
+const _: () = assert!(MAX_RATE == 8);
 
 /// Frames over which audio fades in after a seek.
 const SEEK_FADE_FRAMES: usize = 256;
@@ -90,7 +106,7 @@ impl PlaybackPlan {
 /// Messages from the session to the output thread.
 pub(crate) enum Message {
     Plan(PlaybackPlan),
-    Seek(i64),
+    Seek { frame: i64, rate: i64 },
     ResetLoudness,
     Stop,
 }
@@ -105,6 +121,8 @@ pub(crate) struct Feeder {
     keys: Vec<AudioSourceKey>,
     previous: Option<(PlaybackPlan, Vec<AudioSourceKey>)>,
     position: i64,
+    /// Timeline frames each output frame advances: see [`MAX_RATE`].
+    rate: i64,
     generation: u64,
     fade_in_remaining: usize,
     waiting_since: Option<Instant>,
@@ -113,6 +131,8 @@ pub(crate) struct Feeder {
     crossfade_scratch: MixScratch,
     block: Vec<f32>,
     old_block: Vec<f32>,
+    /// The timeline a shuttle block reads, `|rate|` blocks long.
+    wide: Vec<f32>,
     levels: MixLevels,
     loudness: LiveLoudness,
     /// Each plan track's loudness, by track key, in plan order.
@@ -140,6 +160,7 @@ impl Feeder {
             keys,
             previous: None,
             position: start_frame,
+            rate: 1,
             generation: 1,
             fade_in_remaining: SEEK_FADE_FRAMES,
             waiting_since: None,
@@ -148,6 +169,7 @@ impl Feeder {
             crossfade_scratch: MixScratch::default(),
             block: vec![0.0; BLOCK_FRAMES * 2],
             old_block: vec![0.0; BLOCK_FRAMES * 2],
+            wide: vec![0.0; BLOCK_FRAMES * MAX_SPEED * 2],
             levels: MixLevels::default(),
             loudness: LiveLoudness::default(),
             track_loudness: Vec::new(),
@@ -198,7 +220,7 @@ impl Feeder {
             match message {
                 Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Message::Plan(plan)) => self.set_plan(plan),
-                Ok(Message::Seek(frame)) => self.seek(frame),
+                Ok(Message::Seek { frame, rate }) => self.seek(frame, rate),
                 Ok(Message::ResetLoudness) => {
                     self.reset_loudness();
                     self.meters.publish_loudness(
@@ -229,8 +251,9 @@ impl Feeder {
         self.match_track_meters();
     }
 
-    fn seek(&mut self, frame: i64) {
+    fn seek(&mut self, frame: i64, rate: i64) {
         self.position = frame;
+        self.rate = rate;
         self.generation += 1;
         self.previous = None;
         self.fade_in_remaining = SEEK_FADE_FRAMES;
@@ -242,6 +265,7 @@ impl Feeder {
             Segment {
                 ring_start: self.shared.ring.written(),
                 timeline_start: frame,
+                rate,
             },
         );
     }
@@ -273,13 +297,21 @@ impl Feeder {
             return;
         }
         self.last_prefetch = Some((self.generation, chunk));
-        let requests = self.requests(self.position, PREFETCH_FRAMES);
+        let reach = PREFETCH_FRAMES * self.rate.abs();
+        let requests = if self.rate < 0 {
+            // Backward, the nearest chunks are the latest ones.
+            let mut requests = self.requests(self.position + 1 - reach, reach);
+            requests.reverse();
+            requests
+        } else {
+            self.requests(self.position, reach)
+        };
         self.worker.prefetch(self.generation, requests);
     }
 
     /// Whether every chunk the next block reads is decoded (or failed, or
     /// the wait gave up).
-    fn ready(&mut self, needed: &[AudioChunkKey]) -> bool {
+    fn ready(&mut self, needed: &[AudioChunkKey], wait: Duration) -> bool {
         let failed: BTreeSet<AudioChunkKey> = self
             .worker
             .take_failures()
@@ -297,7 +329,7 @@ impl Feeder {
             return true;
         }
         let since = *self.waiting_since.get_or_insert_with(Instant::now);
-        since.elapsed() >= CHUNK_WAIT
+        since.elapsed() >= wait
     }
 
     /// Renders and queues one block. Returns false when it had to wait.
@@ -308,9 +340,12 @@ impl Feeder {
         if ring.capacity_frames() - ring.buffered_frames() < BLOCK_FRAMES as u64 {
             return false;
         }
+        if self.rate != 1 {
+            return self.render_shuttle_block();
+        }
         let frames = BLOCK;
         let needed = plan_mix_chunks(&self.plan.plan, &self.keys, self.position, frames);
-        if !self.ready(&needed) {
+        if !self.ready(&needed, CHUNK_WAIT) {
             return false;
         }
         self.waiting_since = None;
@@ -347,6 +382,55 @@ impl Feeder {
             }
         }
         drop(cache);
+        self.queue_block(frames, true);
+        true
+    }
+
+    /// Renders and queues one shuttle block: `|rate|` blocks of the
+    /// timeline, reversed when going backward, each run of `|rate|` frames
+    /// averaged into one. Returns false when it had to wait.
+    fn render_shuttle_block(&mut self) -> bool {
+        let speed = usize::try_from(self.rate.unsigned_abs())
+            .unwrap_or(MAX_SPEED)
+            .clamp(1, MAX_SPEED);
+        let span = BLOCK * i64::try_from(speed).unwrap_or(MAX_RATE);
+        // The timeline this block plays, earliest frame first.
+        let start = if self.rate < 0 {
+            self.position + 1 - span
+        } else {
+            self.position
+        };
+        let needed = plan_mix_chunks(&self.plan.plan, &self.keys, start, span);
+        if !self.ready(&needed, SHUTTLE_WAIT) {
+            return false;
+        }
+        self.waiting_since = None;
+        self.previous = None;
+        let wide = &mut self.wide[..BLOCK_FRAMES * speed * 2];
+        let cache = self.worker.cache();
+        let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let rendered = render_mix_metered(
+            &self.plan.plan,
+            &mut CachedMixSource::new(&self.keys, &mut cache),
+            start,
+            wide,
+            &mut self.scratch,
+            &mut self.levels,
+        );
+        drop(cache);
+        if rendered.is_err() {
+            wide.fill(0.0);
+        }
+        fold(wide, &mut self.block, speed, self.rate < 0);
+        // Shuttled sound is not loudness-measured.
+        self.queue_block(self.rate * BLOCK, false);
+        true
+    }
+
+    /// Fades in after a seek, queues the block, publishes the meters and
+    /// advances the position by `advance` timeline frames. `measure` adds
+    /// the block to the loudness readings.
+    fn queue_block(&mut self, advance: i64, measure: bool) {
         for frame in self.block.chunks_exact_mut(2) {
             if self.fade_in_remaining == 0 {
                 break;
@@ -357,9 +441,12 @@ impl Feeder {
             frame[1] *= gain;
             self.fade_in_remaining -= 1;
         }
-        // Only this thread writes, so the space checked above remains.
+        // Only this thread writes, so the space checked before rendering
+        // remains.
         let _ = self.shared.ring.push(&self.block);
-        self.loudness.push(&self.block);
+        if measure {
+            self.loudness.push(&self.block);
+        }
         self.meters.publish(
             &self.levels,
             (
@@ -368,8 +455,27 @@ impl Feeder {
             ),
             self.position,
         );
-        self.position += frames;
-        true
+        self.position += advance;
+    }
+}
+
+/// Folds `wide` (interleaved stereo, `speed` times as long as `out`) into
+/// `out`: each run of `speed` frames is averaged into one frame, in reverse
+/// order when `backward`.
+#[allow(clippy::cast_precision_loss)]
+fn fold(wide: &[f32], out: &mut [f32], speed: usize, backward: bool) {
+    let frames = out.len() / 2;
+    let scale = 1.0 / speed as f32;
+    for (index, frame) in out.chunks_exact_mut(2).enumerate() {
+        let run = if backward { frames - 1 - index } else { index };
+        let samples = &wide[run * speed * 2..(run + 1) * speed * 2];
+        let (left, right) = samples
+            .chunks_exact(2)
+            .fold((0.0, 0.0), |(left, right), pair| {
+                (left + pair[0], right + pair[1])
+            });
+        frame[0] = left * scale;
+        frame[1] = right * scale;
     }
 }
 

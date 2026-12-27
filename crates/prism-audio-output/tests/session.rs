@@ -414,3 +414,65 @@ fn each_track_has_its_own_loudness_which_follows_it_across_plans() -> TestResult
     );
     Ok(())
 }
+
+/// Steps until the device plays the segment a seek to `frame` started,
+/// returning that callback's samples and virtual time.
+fn step_until_segment(harness: &mut Harness, frame: i64) -> TestResult<(Vec<f32>, u64)> {
+    let clock = harness.session.clock();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let at = harness.now;
+        let out = harness.step()?;
+        if clock.sample().timeline_frame == frame {
+            return Ok((out, at));
+        }
+        if Instant::now() > deadline {
+            return Err("the shuttle never reached the device".into());
+        }
+    }
+}
+
+#[test]
+fn shuttle_plays_backward_reversed_and_faster_averaged_with_its_clock() -> TestResult {
+    let mut harness = Harness::start(plan(1.0))?;
+    let clock = harness.session.clock();
+    harness.session.play();
+    harness.step()?;
+
+    // Backward at normal speed: the mix, reversed; the clock runs down.
+    harness.session.seek_at_rate(240_000, -1);
+    let (out, at) = step_until_segment(&mut harness, 240_000)?;
+    assert_eq!(clock.position_frames_at(at), 240_000 + 960);
+    let forward = reference(&plan(1.0), 240_000 - 479, DEVICE_BLOCK)?;
+    let reversed: Vec<f32> = forward.chunks_exact(2).rev().flatten().copied().collect();
+    assert_eq!(bits(&out[FADE * 2..]), bits(&reversed[FADE * 2..]));
+    let at = harness.now;
+    harness.step()?;
+    assert_eq!(clock.sample().timeline_frame, 240_000 - 480);
+    assert_eq!(clock.position_frames_at(at), 240_000 - 480 + 960);
+
+    // 4× forward: each output frame is the mean of four timeline frames.
+    harness.session.seek_at_rate(96_000, 4);
+    let (out, _) = step_until_segment(&mut harness, 96_000)?;
+    let wide = reference(&plan(1.0), 96_000, DEVICE_BLOCK * 4)?;
+    for (index, frame) in out.chunks_exact(2).enumerate().skip(FADE) {
+        let run = &wide[index * 8..index * 8 + 8];
+        let left = (run[0] + run[2] + run[4] + run[6]) / 4.0;
+        let right = (run[1] + run[3] + run[5] + run[7]) / 4.0;
+        assert!((frame[0] - left).abs() < 1e-6, "left at {index}");
+        assert!((frame[1] - right).abs() < 1e-6, "right at {index}");
+    }
+    harness.step()?;
+    assert_eq!(clock.sample().timeline_frame, 96_000 + 4 * 480);
+
+    // Rates past 8× play at 8×; normal seeks play at normal speed again.
+    harness.session.seek_at_rate(48_000, 100);
+    step_until_segment(&mut harness, 48_000)?;
+    harness.step()?;
+    assert_eq!(clock.sample().timeline_frame, 48_000 + 8 * 480);
+    harness.session.seek(48_000);
+    step_until_segment(&mut harness, 48_000)?;
+    harness.step()?;
+    assert_eq!(clock.sample().timeline_frame, 48_000 + 480);
+    Ok(())
+}

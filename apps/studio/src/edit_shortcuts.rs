@@ -581,7 +581,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 "Play backward",
                 C("playback.reverse"),
-                "Picture only; faster speeds are not built",
+                "With the sound reversed; press again for 2×, 4× or 8×",
             ),
             binding(
                 "l",
@@ -589,7 +589,7 @@ pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
                 false,
                 "Play forward",
                 C("playback.forward"),
-                "Faster speeds are not built",
+                "Press again for 2×, 4× or 8×; faster sound plays higher",
             ),
             binding(
                 ",",

@@ -48,8 +48,7 @@ fonts, artwork or trademarked panel names: Prism's icons are its own
 These are features of the reference layout that Prism does not have yet, so
 the interface does not pretend to have them: panel menus (≡) and free docking,
 floating and maximised panels; a Media Browser (Import uses the system file
-picker); and the Pen tool. J/L shuttle plays
-picture only except forward at normal speed. They are tracked in `docs/FEATURE_STATUS.md`.
+picker); and the Pen tool. They are tracked in `docs/FEATURE_STATUS.md`.
 
 ## Evidence
 

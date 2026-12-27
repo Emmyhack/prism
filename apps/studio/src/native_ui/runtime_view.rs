@@ -13,6 +13,7 @@ impl NativeExportRuntime {
         self.stop_playback(ui);
         self.stop_source_playback(ui);
         self.shuttle.set(None);
+        self.shuttle_audio.borrow_mut().take();
         self.sequence_in.set(None);
         self.sequence_out.set(None);
         self.show_sequence_marks(ui);
