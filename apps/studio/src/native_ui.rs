@@ -1273,6 +1273,7 @@ mod paste_attributes;
 mod project_manager;
 mod scene_cuts_ui;
 mod selection;
+pub(crate) mod shortcut_editor;
 mod snapping;
 mod stabilise_ui;
 mod subsequence;

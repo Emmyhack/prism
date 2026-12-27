@@ -35,7 +35,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Editing/Assembly saved layouts | Available | Fixed layouts and panel sizing; not arbitrary workspace parity. |
 | Native application menu and complete context menus | Partial | Standard menu bar (native on macOS) and right-click menus on clips, track headers and the empty timeline; no central catalog with enabled state for every command. |
 | Searchable command launcher | Partial | Curated working commands; not complete command catalog. |
-| Premiere-oriented keyboard preset | Partial | Native Edit subset, visible Keys panel, retained Prism preset; no custom keymap editor/import or complete focus-aware bindings. |
+| Premiere-oriented keyboard preset | Partial | Native Edit subset, visible Keys panel, retained Prism preset. Keys can be changed, cleared, reset, exported and imported per layout, saved for every project (`docs/QUESTIONS.md`, "Custom keyboard shortcuts (#642)"). Complete focus-aware bindings and custom keys for the menus' Ctrl/⌘ shortcuts remain open. |
 | Shortcut persistence | Available | Stored with explicit Save workspace layout; legacy saved views default to Premiere preset. |
 | Selection, Razor, Slip, Slide, Rolling tools | Partial | Existing pointer/precision paths; complete modifier, selection and trim-monitor semantics need acceptance tests. |
 | Ripple Edit, Rate Stretch, Track Select, Hand tools | Partial | Built and tested offscreen (B, R, A, H); not yet tried by a person on each platform. |

@@ -495,10 +495,17 @@ pub(super) fn refresh_shortcuts(ui: &PrismStudio) {
             }
             modifiers.push(binding.key);
             ShortcutItem {
-                keys: modifiers.join("+").into(),
+                // A custom change can leave a binding without keys (#642).
+                keys: if binding.key.is_empty() {
+                    "—".into()
+                } else {
+                    modifiers.join("+").into()
+                },
                 name: binding.name.into(),
                 detail: binding.detail.into(),
                 available: !matches!(binding.target, crate::edit_shortcuts::Target::Missing(_)),
+                id: binding.default_keys().id().into(),
+                custom: binding.custom,
             }
         })
         .collect::<Vec<_>>();

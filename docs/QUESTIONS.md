@@ -4401,6 +4401,41 @@ docking).**
 - **Not yet (later parts):** dragging tabs between groups, splitting
   groups, and floating the Project group's panels.
 
+## Custom keyboard shortcuts (#642)
+
+**Question.** The Keyboard Shortcuts panel listed the Standard and Prism
+layouts, but no key could be changed. How should an editor rebind keys?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Change.** Each row of the Keyboard Shortcuts panel has Change. The
+  row then asks for the new keys:
+  - press them, with Ctrl/⌘ and/or Shift if wanted, to assign them;
+  - Esc cancels;
+  - Delete or Backspace on its own clears the binding, which then shows
+    "—";
+  - Alt combinations are refused, because the shortcut table does not
+    use Alt.
+- **Conflicts.** Keys already used by another binding move to the
+  changed one. The other is left without keys, and the status line
+  names it.
+- **Marking.** Changed rows say "Custom".
+- **Saving.** Changes are kept per layout (Standard and Prism) in
+  `Keyboard Shortcuts.json` beside the recent-projects list, so they
+  apply to every project.
+  - A change names the binding by its default keys, so it applies over
+    the built-in table.
+  - Dispatch and the panel both read the result.
+- **Reset to Defaults** clears the current layout's changes.
+- **Export and Import.** Export… writes all changes as a JSON file.
+  Import… replaces them with a file's. A file that is invalid as a whole
+  (unknown version, an empty or overlong key, two bindings with the same
+  keys) is refused and changes nothing.
+- **Not yet.**
+  - Plain Delete and Backspace cannot be assigned, since they clear.
+  - The Ctrl/⌘ shortcuts outside the table (Undo, Redo, Save, Save As,
+    New, Open, Import, Add Edit) and the menu shortcut labels keep their
+    keys.
+
 ## Remove Attributes (#610)
 
 **Question.** Premiere's Edit › Remove Attributes returns chosen

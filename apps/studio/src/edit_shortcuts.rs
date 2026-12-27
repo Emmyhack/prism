@@ -8,12 +8,62 @@ pub(crate) enum Target {
 }
 #[derive(Clone, Copy)]
 pub(crate) struct Binding {
+    /// The key in use: empty when a custom change cleared it (#642).
     pub key: &'static str,
     pub primary: bool,
     pub shift: bool,
     pub name: &'static str,
     pub detail: &'static str,
     pub target: Target,
+    /// The layout's own keys, which name the binding for custom changes.
+    pub default: (&'static str, bool, bool),
+    /// Whether the keys in use are a custom change.
+    pub custom: bool,
+}
+
+impl Binding {
+    /// The layout's own keys.
+    pub(crate) fn default_keys(&self) -> crate::custom_shortcuts::Keys {
+        crate::custom_shortcuts::Keys::new(self.default.0, self.default.1, self.default.2)
+    }
+}
+
+/// A key name that lives as long as the program, for custom keys. Key
+/// names are few, so each is kept once.
+fn intern(key: &str) -> &'static str {
+    static KEYS: std::sync::Mutex<std::collections::BTreeSet<&'static str>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let mut keys = KEYS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(known) = keys.get(key) {
+        return known;
+    }
+    let leaked: &'static str = Box::leak(key.to_owned().into_boxed_str());
+    keys.insert(leaked);
+    leaked
+}
+
+/// The layout's bindings with the custom changes (#642) applied.
+pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
+    let changes = crate::custom_shortcuts::current();
+    let mut rows = default_bindings(premiere);
+    for row in &mut rows {
+        let default = row.default_keys();
+        if !changes.changed(premiere, &default) {
+            continue;
+        }
+        row.custom = true;
+        match changes.keys_of(premiere, &default) {
+            Some(keys) => {
+                row.key = intern(&keys.key);
+                row.primary = keys.primary;
+                row.shift = keys.shift;
+            }
+            None => row.key = "",
+        }
+    }
+    rows
 }
 fn binding(
     key: &'static str,
@@ -30,10 +80,13 @@ fn binding(
         name,
         detail,
         target,
+        default: (key, primary, shift),
+        custom: false,
     }
 }
+/// The layout's own bindings, before custom changes.
 #[allow(clippy::too_many_lines)]
-pub(crate) fn bindings(premiere: bool) -> Vec<Binding> {
+pub(crate) fn default_bindings(premiere: bool) -> Vec<Binding> {
     use Target::{Command as C, Tool as T};
     let mut rows = vec![
         binding(
@@ -748,7 +801,10 @@ pub(crate) fn resolve(
     bindings(premiere)
         .into_iter()
         .find(|row| {
-            row.key.eq_ignore_ascii_case(key) && row.primary == primary && row.shift == shift
+            !row.key.is_empty()
+                && row.key.eq_ignore_ascii_case(key)
+                && row.primary == primary
+                && row.shift == shift
         })
         .map(|row| row.target)
 }
