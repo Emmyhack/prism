@@ -2,8 +2,8 @@
 //! replacing anything, or read into an import.
 
 use crate::{
-    ImportPlan, InterchangeError, Report, import_commands, read_fcpxml, read_otio,
-    timeline_from_project, write_edl, write_fcpxml, write_otio,
+    ImportPlan, InterchangeError, Report, import_commands, read_fcpxml, read_otio, read_xmeml,
+    timeline_from_project, write_edl, write_fcpxml, write_otio, write_xmeml,
 };
 use prism_core::SequenceId;
 use prism_project::Project;
@@ -17,6 +17,8 @@ pub enum Format {
     Otio,
     /// Final Cut Pro XML (`.fcpxml`).
     Fcpxml,
+    /// Final Cut Pro 7 XML (`.xml`), as Premiere Pro and Resolve exchange.
+    Xmeml,
     /// CMX 3600 (`.edl`), export only.
     Edl,
 }
@@ -29,6 +31,7 @@ impl Format {
         match extension.as_str() {
             "otio" => Some(Self::Otio),
             "fcpxml" => Some(Self::Fcpxml),
+            "xml" => Some(Self::Xmeml),
             "edl" => Some(Self::Edl),
             _ => None,
         }
@@ -40,13 +43,14 @@ impl Format {
         match self {
             Self::Otio => "OpenTimelineIO",
             Self::Fcpxml => "FCPXML",
+            Self::Xmeml => "Final Cut Pro 7 XML",
             Self::Edl => "EDL",
         }
     }
 }
 
 /// Writes `sequence_id` of `project` to `path` in the format its extension
-/// names (`.otio`, `.fcpxml` or `.edl`), and returns what was left out. An
+/// names (`.otio`, `.fcpxml`, `.xml` or `.edl`), and returns what was left out. An
 /// existing file is never replaced.
 ///
 /// # Errors
@@ -65,6 +69,7 @@ pub fn export_timeline(
     let (text, written) = match format {
         Format::Otio => (write_otio(&timeline), Report::default()),
         Format::Fcpxml => write_fcpxml(&timeline),
+        Format::Xmeml => write_xmeml(&timeline),
         Format::Edl => write_edl(&timeline)?,
     };
     report.extend(written);
@@ -88,7 +93,7 @@ pub fn export_timeline(
     Ok(report)
 }
 
-/// Reads the `.otio` or `.fcpxml` file at `path` into the commands that
+/// Reads the `.otio`, `.fcpxml` or `.xml` file at `path` into the commands that
 /// build it as a new sequence of `project`, with relative media paths
 /// resolved against the file's folder. The plan's report lists what the
 /// file held that was left out or changed.
@@ -107,6 +112,7 @@ pub fn import_timeline(project: &Project, path: &Path) -> Result<ImportPlan, Int
         std::fs::read_to_string(path).map_err(|error| InterchangeError::Io(error.to_string()))?;
     let (timeline, read) = match format {
         Format::Fcpxml => read_fcpxml(&text)?,
+        Format::Xmeml => read_xmeml(&text)?,
         _ => read_otio(&text)?,
     };
     let mut plan = import_commands(project, &timeline, path.parent())?;

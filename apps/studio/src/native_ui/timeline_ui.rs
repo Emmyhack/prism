@@ -1,7 +1,7 @@
 //! File › Export Timeline and Import Timeline (`docs/QUESTIONS.md`,
 //! "Timeline interchange (#506)"): the open sequence as `OpenTimelineIO`,
-//! FCPXML or an EDL, and an `.otio` or `.fcpxml` file as a new sequence in
-//! one undoable step. What a format leaves out is said on the feedback line.
+//! FCPXML, Premiere and Resolve XML (`xmeml`, #583) or an EDL, and an
+//! `.otio`, `.fcpxml` or `.xml` file as a new sequence in one undoable step. What a format leaves out is said on the feedback line.
 
 use super::active_sequence::{self, ActiveSequence as _};
 use super::{NativeExportRuntime, PrismStudio};
@@ -26,6 +26,7 @@ impl NativeExportRuntime {
             .set_file_name(format!("{}.otio", ui.get_sequence_name()))
             .add_filter("OpenTimelineIO", &["otio"])
             .add_filter("Final Cut Pro XML", &["fcpxml"])
+            .add_filter("Premiere Pro and Resolve XML (Final Cut Pro 7)", &["xml"])
             .add_filter("CMX 3600 EDL (one video track)", &["edl"])
             .save_file()
         else {
@@ -51,11 +52,11 @@ impl NativeExportRuntime {
         Ok(())
     }
 
-    /// Asks for an `.otio` or `.fcpxml` file to import.
+    /// Asks for an `.otio`, `.fcpxml` or `.xml` file to import.
     pub(super) fn import_timeline(&self, ui: &PrismStudio) -> Result<(), String> {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Import Timeline")
-            .add_filter("Timelines", &["otio", "fcpxml"])
+            .add_filter("Timelines", &["otio", "fcpxml", "xml"])
             .pick_file()
         else {
             return Ok(());

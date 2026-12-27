@@ -470,7 +470,9 @@ cargo run -p prism-cli -- export-video-audio \
 
 Write a sequence for another editor, colourist or mixer. The output's
 extension picks the format: `.otio` (OpenTimelineIO), `.fcpxml` (Final Cut
-Pro XML 1.10) or `.edl` (CMX 3600, the first video track only). An existing
+Pro XML 1.10), `.xml` (Final Cut Pro 7 XML, which Premiere Pro and DaVinci
+Resolve import; `docs/QUESTIONS.md`, "Premiere and Resolve XML") or `.edl`
+(CMX 3600, the first video track only). An existing
 file is never replaced. What the format cannot carry is printed beneath, one
 line each:
 
@@ -480,7 +482,7 @@ cargo run -p prism-cli -- export-timeline --project ./edit.prism \
   --output ./cut.fcpxml
 ```
 
-Add an `.otio` or `.fcpxml` timeline to a project as a new sequence, in one
+Add an `.otio`, `.fcpxml` or `.xml` timeline to a project as a new sequence, in one
 revision. Media already in the project is reused by path. Relative paths
 resolve against the file's folder, and files that are not found are added
 offline, to relink. The new sequence's ID is printed, then what was left out

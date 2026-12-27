@@ -61,7 +61,7 @@ fn imports_and_exports_timelines_by_extension() -> Result<(), Box<dyn std::error
     assert_eq!(json["sequences"][0]["name"], "Interview cut");
     assert_eq!(json["revision"], 1);
 
-    for name in ["again.otio", "again.fcpxml", "again.edl"] {
+    for name in ["again.otio", "again.fcpxml", "again.xml", "again.edl"] {
         let output = folder.join(name);
         let arguments = [
             "export-timeline".as_ref(),

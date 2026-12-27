@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE xmeml>
+<xmeml version="4">
+	<sequence id="sequence-2" TL.SQAudioVisibleBase="0" explodedTracks="true">
+		<uuid>6c1f7b2e-3a0d-4a1e-9e65-0a1b2c3d4e5f</uuid>
+		<duration>288</duration>
+		<rate>
+			<timebase>24</timebase>
+			<ntsc>TRUE</ntsc>
+		</rate>
+		<name>Interview &amp; B-roll</name>
+		<media>
+			<video>
+				<format>
+					<samplecharacteristics>
+						<rate>
+							<timebase>24</timebase>
+							<ntsc>TRUE</ntsc>
+						</rate>
+						<width>1920</width>
+						<height>1080</height>
+						<anamorphic>FALSE</anamorphic>
+						<pixelaspectratio>square</pixelaspectratio>
+					</samplecharacteristics>
+				</format>
+				<track TL.SQTrackShy="0" MZ.TrackTargeted="1">
+					<clipitem id="clipitem-1">
+						<masterclipid>masterclip-1</masterclipid>
+						<name>Interview A</name>
+						<enabled>TRUE</enabled>
+						<duration>1440</duration>
+						<rate>
+							<timebase>24</timebase>
+							<ntsc>TRUE</ntsc>
+						</rate>
+						<start>0</start>
+						<end>-1</end>
+						<in>240</in>
+						<out>336</out>
+						<pproTicksIn>2543823360000</pproTicksIn>
+						<file id="file-1">
+							<name>interview a.mov</name>
+							<pathurl>file://localhost/Volumes/Shoot/interview%20a.mov</pathurl>
+							<rate>
+								<timebase>24</timebase>
+								<ntsc>TRUE</ntsc>
+							</rate>
+							<duration>1440</duration>
+							<media>
+								<video>
+									<samplecharacteristics>
+										<width>1920</width>
+										<height>1080</height>
+									</samplecharacteristics>
+								</video>
+								<audio>
+									<channelcount>2</channelcount>
+								</audio>
+							</media>
+						</file>
+						<link>
+							<linkclipref>clipitem-1</linkclipref>
+							<mediatype>video</mediatype>
+							<trackindex>1</trackindex>
+							<clipindex>1</clipindex>
+						</link>
+						<link>
+							<linkclipref>clipitem-4</linkclipref>
+							<mediatype>audio</mediatype>
+							<trackindex>1</trackindex>
+							<clipindex>1</clipindex>
+							<groupindex>1</groupindex>
+						</link>
+						<marker>
+							<name>Good line</name>
+							<comment>use this &lt;one&gt;</comment>
+							<in>260</in>
+							<out>-1</out>
+						</marker>
+						<logginginfo>
+							<description></description>
+						</logginginfo>
+					</clipitem>
+					<transitionitem>
+						<start>84</start>
+						<end>108</end>
+						<alignment>center</alignment>
+						<cutPointTicks>2543823360000</cutPointTicks>
+						<rate>
+							<timebase>24</timebase>
+							<ntsc>TRUE</ntsc>
+						</rate>
+						<effect>
+							<name>Cross Dissolve</name>
+							<effectid>Cross Dissolve</effectid>
+							<effectcategory>Dissolve</effectcategory>
+							<effecttype>transition</effecttype>
+							<mediatype>video</mediatype>
+							<wipecode>0</wipecode>
+						</effect>
+					</transitionitem>
+					<clipitem id="clipitem-2">
+						<masterclipid>masterclip-2</masterclipid>
+						<name>Street</name>
+						<enabled>TRUE</enabled>
+						<duration>720</duration>
+						<rate>
+							<timebase>24</timebase>
+							<ntsc>TRUE</ntsc>
+						</rate>
+						<start>-1</start>
+						<end>192</end>
+						<in>48</in>
+						<out>240</out>
+						<file id="file-2">
+							<name>street.mp4</name>
+							<pathurl>file://localhost/Volumes/Shoot/street.mp4</pathurl>
+							<duration>720</duration>
+						</file>
+						<filter>
+							<effect>
+								<name>Time Remap</name>
+								<effectid>timeremap</effectid>
+								<effectcategory>motion</effectcategory>
+								<effecttype>motion</effecttype>
+								<mediatype>video</mediatype>
+								<parameter authoringApp="PremierePro">
+									<parameterid>variablespeed</parameterid>
+									<name>variablespeed</name>
+									<value>0</value>
+								</parameter>
+								<parameter authoringApp="PremierePro">
+									<parameterid>speed</parameterid>
+									<name>speed</name>
+									<valuemin>-100000</valuemin>
+									<valuemax>100000</valuemax>
+									<value>200</value>
+								</parameter>
+								<parameter authoringApp="PremierePro">
+									<parameterid>reverse</parameterid>
+									<name>reverse</name>
+									<value>FALSE</value>
+								</parameter>
+							</effect>
+						</filter>
+					</clipitem>
+					<generatoritem id="generatoritem-1">
+						<name>Color Matte</name>
+						<start>192</start>
+						<end>216</end>
+					</generatoritem>
+					<clipitem id="clipitem-3">
+						<name>Interview A</name>
+						<enabled>FALSE</enabled>
+						<start>216</start>
+						<end>288</end>
+						<in>600</in>
+						<out>672</out>
+						<file id="file-1"/>
+					</clipitem>
+					<enabled>TRUE</enabled>
+					<locked>FALSE</locked>
+				</track>
+				<track>
+					<enabled>FALSE</enabled>
+					<locked>TRUE</locked>
+				</track>
+			</video>
+			<audio>
+				<numOutputChannels>2</numOutputChannels>
+				<track>
+					<clipitem id="clipitem-4">
+						<name>interview a.mov</name>
+						<enabled>TRUE</enabled>
+						<start>0</start>
+						<end>96</end>
+						<in>240</in>
+						<out>336</out>
+						<file id="file-1"/>
+						<sourcetrack>
+							<mediatype>audio</mediatype>
+							<trackindex>1</trackindex>
+						</sourcetrack>
+						<link>
+							<linkclipref>clipitem-1</linkclipref>
+							<mediatype>video</mediatype>
+							<trackindex>1</trackindex>
+							<clipindex>1</clipindex>
+						</link>
+						<link>
+							<linkclipref>clipitem-4</linkclipref>
+							<mediatype>audio</mediatype>
+							<trackindex>1</trackindex>
+							<clipindex>1</clipindex>
+						</link>
+					</clipitem>
+					<enabled>TRUE</enabled>
+					<locked>FALSE</locked>
+				</track>
+			</audio>
+		</media>
+		<marker>
+			<name>Act two</name>
+			<comment></comment>
+			<in>192</in>
+			<out>216</out>
+		</marker>
+	</sequence>
+</xmeml>

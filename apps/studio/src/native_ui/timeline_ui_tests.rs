@@ -42,7 +42,7 @@ fn a_sequence_goes_out_and_comes_back_as_a_new_one() -> TestResult {
     ui.set_active_workspace("EDIT".into());
     let opened = ui.get_sequence_name().to_string();
 
-    for name in ["cut.otio", "cut.fcpxml", "cut.edl"] {
+    for name in ["cut.otio", "cut.fcpxml", "cut.xml", "cut.edl"] {
         let file = folder.join(name);
         runtime.export_timeline_to(&ui, &file)?;
         assert!(file.is_file(), "{name}");

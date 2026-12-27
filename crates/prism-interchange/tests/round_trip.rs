@@ -6,7 +6,7 @@ use prism_commands::{Command, CommandEngine, SourceMarkerCommand};
 use prism_core::{ClipId, LinkId, MarkerId, MediaAssetId, SequenceId, TrackId, TransitionId};
 use prism_interchange::{
     InterchangeError, export_timeline, import_commands, import_timeline, read_fcpxml, read_otio,
-    timeline_from_project, write_fcpxml, write_otio,
+    read_xmeml, timeline_from_project, write_fcpxml, write_otio, write_xmeml,
 };
 use prism_project::{MarkerColor, Project, TrackKind, TransitionAlignment, TransitionKind};
 use prism_timeline::RationalTime;
@@ -380,6 +380,90 @@ fn a_sequence_comes_back_from_fcpxml_less_locks_and_colours() -> TestResult {
 }
 
 #[test]
+fn a_sequence_comes_back_from_xmeml_on_whole_frames() -> TestResult {
+    let (mut project, sequence_id) = edited()?;
+    let (timeline, _) = timeline_from_project(&project, sequence_id)?;
+    let (text, report) = write_xmeml(&timeline);
+    assert_eq!(
+        report.lines(),
+        [
+            "5 times between frames were rounded to the nearest frame: xmeml counts whole frames",
+            "1 marker colour was left out: xmeml markers have no colour",
+            "1 held frame was written as 0% speed, which some editors do not read"
+        ]
+    );
+    let (read, report) = read_xmeml(&text)?;
+    assert!(report.is_empty(), "{:?}", report.lines());
+    let plan = import_commands(&project, &read, None)?;
+    // Rounding the dissolve's halves to frames leaves them a frame apart.
+    assert_eq!(
+        plan.report.lines(),
+        ["1 off-centre transition was centred on its cut"]
+    );
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let (again, _) = timeline_from_project(&project, imported)?;
+    // The same tracks, clips, links and transitions, on whole frames.
+    let shape = |timeline: &prism_interchange::Timeline| {
+        timeline
+            .tracks
+            .iter()
+            .map(|track| {
+                let kinds: Vec<&str> = track
+                    .items
+                    .iter()
+                    .map(|item| match item {
+                        prism_interchange::Item::Clip(clip) => {
+                            if clip.held {
+                                "held"
+                            } else {
+                                clip.path.as_str()
+                            }
+                        }
+                        prism_interchange::Item::Gap(_) => "gap",
+                        prism_interchange::Item::Transition(_) => "transition",
+                    })
+                    .collect();
+                (track.kind, track.locked, track.enabled, kinds.join(" "))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&again), shape(&timeline));
+    assert_eq!(again.markers.len(), timeline.markers.len());
+    assert_eq!(again.frame_rate, timeline.frame_rate);
+    Ok(())
+}
+
+#[test]
+fn a_premiere_timeline_imports_as_a_sequence() -> TestResult {
+    let text = include_str!("../../../fixtures/interchange/premiere.xml");
+    let (timeline, _) = read_xmeml(text)?;
+    let mut project = Project::new("From Premiere");
+    let plan = import_commands(&project, &timeline, None)?;
+    assert_eq!(
+        plan.report.lines(),
+        ["2 media files were not found and are offline: relink them"]
+    );
+    let imported = plan.sequence_id;
+    CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
+    let sequence = &project.sequences[&imported];
+    assert_eq!(sequence.tracks.len(), 3);
+    assert_eq!(sequence.transitions.len(), 1);
+    assert_eq!(
+        project.sequence_frame_rate(imported),
+        Some(RationalTime::new(24_000, 1001)?)
+    );
+    assert_eq!(
+        project
+            .clip_links()
+            .filter(|link| link.sequence_id == imported)
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
 fn a_final_cut_timeline_imports_as_a_sequence() -> TestResult {
     let text = include_str!("../../../fixtures/interchange/final_cut.fcpxml");
     let (timeline, _) = read_fcpxml(text)?;
@@ -467,6 +551,7 @@ fn timeline_files_are_written_by_extension_and_imported_back() -> TestResult {
         ("cut.otio", "\"OTIO_SCHEMA\": \"Timeline.1\""),
         ("cut.FCPXML", "<fcpxml version=\"1.10\">"),
         ("cut.edl", "FCM: NON-DROP FRAME"),
+        ("cut.xml", "<xmeml version=\"5\">"),
     ] {
         let path = folder.join(name);
         let report = export_timeline(&project, sequence_id, &path)?;
@@ -484,7 +569,7 @@ fn timeline_files_are_written_by_extension_and_imported_back() -> TestResult {
             Err(InterchangeError::Exists(path.clone()))
         );
     }
-    for name in ["cut.otio", "cut.FCPXML"] {
+    for name in ["cut.otio", "cut.FCPXML", "cut.xml"] {
         let plan = import_timeline(&project, &folder.join(name))?;
         let imported = plan.sequence_id;
         CommandEngine::execute_transaction(&mut project, "Import Timeline", plan.commands)?;
@@ -495,8 +580,8 @@ fn timeline_files_are_written_by_extension_and_imported_back() -> TestResult {
         Some(InterchangeError::ExportOnly)
     );
     assert_eq!(
-        export_timeline(&project, sequence_id, &folder.join("cut.xml")),
-        Err(InterchangeError::UnknownFormat("xml".to_owned()))
+        export_timeline(&project, sequence_id, &folder.join("cut.aaf")),
+        Err(InterchangeError::UnknownFormat("aaf".to_owned()))
     );
     assert!(matches!(
         import_timeline(&project, &folder.join("missing.otio")),
