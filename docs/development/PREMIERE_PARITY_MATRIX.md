@@ -91,7 +91,7 @@ and [playback acceptance](PLAYBACK_ACCEPTANCE.md).
 | Export workspace and queue | Partial | Typed 1080p/4K paths, preflight and job retries; complete preset/range/codec/audio/color controls pending. |
 | Preview/output agreement | Partial | Must verify every supported effect, transition, transform, track and source-time mapping in exported pixels/audio. |
 | Captions, metadata, timecode and multiple deliverables | Missing | Round-trip metadata, embedded/sidecar outputs and batch validation. |
-| Smart rendering, preview reuse and background render | Missing | Cache invalidation, frame identity and lossless reuse qualification. |
+| Smart rendering, preview reuse and background render | Partial | Sequence › Render In to Out keeps rendered Program frames by content identity and playback shows them (`docs/QUESTIONS.md`, "Preview render cache"); the timeline render bar, background rendering and export reuse remain. |
 | Project Manager / collect and consolidate | Missing | Portable media collection, trimmed handles and missing-file reports. |
 | XML, AAF, EDL, OMF and project interchange | Integration | Versioned supported subsets and real round-trip fixtures; no .prproj compatibility claim. |
 | After Effects / Dynamic Link / template integration | Integration | Separate compatible integration; no proprietary-host compatibility claim. |

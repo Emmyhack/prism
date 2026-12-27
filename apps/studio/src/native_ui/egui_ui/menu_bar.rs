@@ -312,6 +312,7 @@ impl Studio {
         (sequences, nests)
     }
 
+    #[allow(clippy::too_many_lines)]
     fn sequence_menu(&self) -> Vec<Entry> {
         let project = self.ui.get_has_project();
         let marked =
@@ -336,6 +337,13 @@ impl Studio {
             item("Delete Sequence…", has_sequence, C("sequence.delete_open")),
             Entry::Submenu("Open Sequence", sequences),
             Entry::Submenu("Insert Sequence at Playhead", nests),
+            S,
+            item("Render In to Out", has_sequence, C("sequence.render")),
+            item(
+                "Delete Render Files",
+                has_sequence,
+                C("sequence.delete_renders"),
+            ),
             S,
             keyed(
                 "Add Edit",

@@ -292,6 +292,19 @@ type PreviewPayload = (
 );
 type PreviewReply = Result<PreviewPayload, String>;
 
+/// Keeps a drawn frame in the render cache during a render pass. A GPU
+/// frame without its pixels, or one that failed, is not kept.
+fn keep_frame(
+    keep: Option<&(super::render_cache::RenderCache, prism_cache::CacheKey)>,
+    reply: &PreviewReply,
+) {
+    if let (Some((cache, key)), Ok((frame, ..))) = (keep, reply)
+        && !frame.rgba.is_empty()
+    {
+        let _ = cache.put(*key, frame);
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct PreviewWorker {
     pub(super) sender: SyncSender<PreviewRequest>,
@@ -307,6 +320,12 @@ pub(super) struct PreviewWorker {
     pub(super) gpu: Arc<std::sync::Mutex<Option<Arc<super::program_gpu::ProgramGpu>>>>,
     /// Whether the last frame polled is in the GPU's texture.
     pub(super) on_gpu: Cell<bool>,
+    /// Rendered Program frames (`docs/QUESTIONS.md`, "Preview render
+    /// cache"), shown in place of decoding when a playing frame's identity
+    /// is there.
+    pub(super) render_cache: Arc<std::sync::Mutex<Option<super::render_cache::RenderCache>>>,
+    /// While a render pass runs, every frame drawn is kept in the cache.
+    pub(super) keep_frames: Arc<AtomicBool>,
 }
 
 #[derive(Debug)]
@@ -337,6 +356,11 @@ impl PreviewWorker {
         let gpu: Arc<std::sync::Mutex<Option<Arc<super::program_gpu::ProgramGpu>>>> =
             Arc::default();
         let worker_gpu = Arc::clone(&gpu);
+        let render_cache: Arc<std::sync::Mutex<Option<super::render_cache::RenderCache>>> =
+            Arc::default();
+        let worker_render = Arc::clone(&render_cache);
+        let keep_frames = Arc::new(AtomicBool::new(false));
+        let worker_keep = Arc::clone(&keep_frames);
         std::thread::spawn(move || {
             // Every track's decoder during GPU playback.
             let mut layer_streams = super::program_gpu::Streams::default();
@@ -350,6 +374,24 @@ impl PreviewWorker {
                 if request.cancelled.load(Ordering::Acquire) {
                     continue;
                 }
+                // A playing frame already rendered is shown from the cache.
+                let render = worker_render.lock().ok().and_then(|cache| cache.clone());
+                let key = render
+                    .as_ref()
+                    .filter(|_| request.playback || request.gpu.is_some())
+                    .and_then(|_| super::render_cache::frame_identity(&request));
+                if let (Some(cache), Some(key)) = (&render, key)
+                    && let Some(frame) = cache.get(key)
+                {
+                    let reply = Ok((frame, RationalTime::ZERO, None, false));
+                    if replies.send((request.generation, reply, false)).is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                let keep = render
+                    .zip(key)
+                    .filter(|_| worker_keep.load(Ordering::Acquire));
                 if !request.playback {
                     stream.take();
                     incoming_stream.take();
@@ -378,6 +420,7 @@ impl PreviewWorker {
                         ),
                         Err(error) => (Err(error), false),
                     };
+                    keep_frame(keep.as_ref(), &reply);
                     if replies.send((request.generation, reply, on_gpu)).is_err() {
                         break;
                     }
@@ -546,6 +589,7 @@ impl PreviewWorker {
                     stream.take();
                     incoming_stream.take();
                 }
+                keep_frame(keep.as_ref(), &result);
                 if replies.send((request.generation, result, false)).is_err() {
                     break;
                 }
@@ -562,6 +606,8 @@ impl PreviewWorker {
             stream_control,
             gpu,
             on_gpu: Cell::new(false),
+            render_cache,
+            keep_frames,
         }
     }
 
@@ -788,6 +834,27 @@ impl PreviewWorker {
     }
 
     /// Hands the window's GPU to the worker for GPU playback.
+    /// Shows playing frames from `cache` when they were rendered (none
+    /// turns the cache off).
+    pub(super) fn set_render_cache(&self, cache: Option<super::render_cache::RenderCache>) {
+        if let Ok(mut held) = self.render_cache.lock() {
+            *held = cache;
+        }
+    }
+
+    /// The render cache in use, if any.
+    pub(super) fn render_cache(&self) -> Option<super::render_cache::RenderCache> {
+        self.render_cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.clone())
+    }
+
+    /// Keeps every frame drawn from now on in the render cache, or stops.
+    pub(super) fn set_keep_frames(&self, keep: bool) {
+        self.keep_frames.store(keep, Ordering::Release);
+    }
+
     pub(super) fn set_gpu(&self, gpu: Option<Arc<super::program_gpu::ProgramGpu>>) {
         if let Ok(mut current) = self.gpu.lock() {
             *current = gpu;

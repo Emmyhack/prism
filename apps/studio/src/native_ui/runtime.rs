@@ -107,6 +107,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) multicam: super::multicam_ui::MulticamState,
     /// View › GPU Rendering.
     pub(super) gpu_rendering: Cell<bool>,
+    /// Sequence › Render In to Out, while it runs.
+    pub(super) render_pass: Cell<Option<super::render_pass::RenderPass>>,
     /// View › Hardware Decoding (`docs/QUESTIONS.md`, "Hardware decoding").
     pub(super) hardware_decode: Cell<bool>,
     /// When something last needed the Program frame's pixels (the scopes),
@@ -253,6 +255,7 @@ impl NativeExportRuntime {
             sequence_import: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
+            render_pass: Cell::new(None),
             hardware_decode: Cell::new(false),
             program_pixels_wanted: Cell::new(None),
             gpu_failure_reported: Cell::new(false),
@@ -309,6 +312,11 @@ impl NativeExportRuntime {
         #[allow(clippy::cast_possible_truncation)]
         let count = (seconds.max(0.0) / frame.as_seconds_f64()).floor() as i64;
         frame.checked_mul_i64(count).unwrap_or(RationalTime::ZERO)
+    }
+
+    /// The start of the frame `time` falls in, exactly.
+    pub(super) fn frame_floor(&self, time: RationalTime) -> RationalTime {
+        floor_to_frame(time, self.frame_duration())
     }
 
     pub(super) fn display_timecode(&self, time: RationalTime) -> String {
@@ -757,6 +765,8 @@ impl NativeExportRuntime {
                 self.clear_sequence_marks(ui);
                 Ok(())
             }
+            "sequence.render" => self.render_in_to_out(ui),
+            "sequence.delete_renders" => self.delete_render_files(ui),
             "sequence.lift" | "sequence.extract" => {
                 self.lift_or_extract(ui, command == "sequence.extract")
             }
@@ -1402,6 +1412,13 @@ impl NativeExportRuntime {
         };
         ui.set_playhead_ratio(ratio);
         self.keep_playhead_visible(ui, ratio);
+        // Playing frames are asked for at their starts, so the same frame
+        // is always the same request (and the render cache finds it).
+        let time = if self.playing.get() {
+            self.frame_floor(time)
+        } else {
+            time
+        };
         let resolution = self.program_resolution(ui);
         let target = sequence.and_then(|s| {
             program_preview_target(
@@ -1490,6 +1507,9 @@ impl NativeExportRuntime {
     }
 
     pub(super) fn stop_playback(&self, ui: &PrismStudio) {
+        if self.rendering() {
+            self.finish_render(ui);
+        }
         self.program_preview.invalidate();
         self.playing.set(false);
         self.playback_started.set(None);
@@ -1573,4 +1593,19 @@ fn caption_style_command(command: &str) -> Option<CaptionStyleChange> {
         _ => return None,
     };
     Some(change)
+}
+
+/// The start of the frame of length `frame` that `time` falls in, by exact
+/// arithmetic; `time` itself when it cannot be worked out.
+pub(super) fn floor_to_frame(time: RationalTime, frame: RationalTime) -> RationalTime {
+    if !frame.is_positive() || time.is_negative() {
+        return time;
+    }
+    // time / frame = (tv / tt) / (fv / ft) = (tv * ft) / (tt * fv).
+    let numerator = i128::from(time.value()) * i128::from(frame.timescale());
+    let denominator = i128::from(time.timescale()) * i128::from(frame.value());
+    i64::try_from(numerator / denominator)
+        .ok()
+        .and_then(|count| frame.checked_mul_i64(count).ok())
+        .unwrap_or(time)
 }

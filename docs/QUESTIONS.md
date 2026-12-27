@@ -4890,3 +4890,33 @@ Resolved 2026-12-27 (#583):
   `export-timeline`/`import-timeline` in `prism-cli`, pick it by the `.xml`
   extension.
 
+## Preview render cache
+
+Part 1 resolved 2026-12-27 (#584; the timeline render bar is part 2):
+
+- **Frame identity.** A Program frame is named by a SHA-256 of what its
+  preview request says the picture is made of: every layer's media path,
+  source time, transform, compiled effects, blend mode and transition, the
+  adjustment grades and titles, the canvas and the playback resolution.
+  Each media file adds its size and modification time, and the running
+  Studio executable adds its own, so a replaced file or a new build never
+  shows an old picture. How the frame is delivered (generation,
+  cancellation, read-back, look-ahead) is left out, so an edit changes the
+  name of exactly the frames whose pictures it changes. Offline media is
+  never cached.
+- **Render In to Out.** Sequence › Render In to Out (and the command
+  palette) plays the marked range, or the whole sequence when nothing is
+  marked, one frame at a time with no sound, waiting for each frame, and
+  keeps every frame drawn as a PNG in `<project>.prism-cache/render`,
+  named by identity. The feedback line counts frames; Stop (Space) ends it
+  early and keeps what was drawn. Rendering a range again finds the frames
+  already kept. The project must be saved, since the cache lives beside it.
+- **Playback.** While Program plays, a frame whose identity is in the cache
+  is shown from it instead of being decoded and composited. Playing frames
+  are asked for at the start of their frame, so the same frame is always
+  the same request. Paused frames are always drawn fresh, and export never
+  reads the cache.
+- **Size.** The cache is trimmed to 4 GiB, oldest frames first, after each
+  render. Sequence › Delete Render Files empties it, and the project's
+  Clean Cache removes it with the other derived files.
+

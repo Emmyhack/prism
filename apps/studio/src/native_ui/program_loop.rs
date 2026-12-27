@@ -46,6 +46,9 @@ impl NativeExportRuntime {
     }
 
     fn start_program_clock(&self, ui: &PrismStudio) {
+        // Frames already rendered play from the render cache.
+        self.program_preview
+            .set_render_cache(self.project_render_cache());
         self.playback_origin.set(self.playhead.get());
         self.playback_started.set(Some(std::time::Instant::now()));
         if let Err(error) = self.start_audio_playback(ui) {

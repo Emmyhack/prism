@@ -1167,6 +1167,7 @@ impl NativeExportRuntime {
         if let Some(frame) = self.program_preview.poll_decoded() {
             if frame.as_ref().is_ok()
                 && self.playing.get()
+                && !self.rendering()
                 && let Some(elapsed) = self.program_preview.take_decode_elapsed()
             {
                 let frame_seconds = self.frame_duration().as_seconds_f64();
@@ -1194,6 +1195,7 @@ impl NativeExportRuntime {
                     self.report_gpu_failure(ui);
                     ui.set_has_program_frame(true);
                     ui.set_preview_status("Frame ready".into());
+                    self.continue_render(ui);
                 }
                 Err(error) => {
                     self.stop_playback(ui);

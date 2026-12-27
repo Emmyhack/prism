@@ -128,7 +128,7 @@ impl NativeExportRuntime {
     }
 
     /// The marked range: In to Out, In to the sequence end, or the start to Out.
-    fn marked_range(&self) -> Result<(RationalTime, RationalTime), String> {
+    pub(super) fn marked_range(&self) -> Result<(RationalTime, RationalTime), String> {
         let length = self
             .project
             .borrow()

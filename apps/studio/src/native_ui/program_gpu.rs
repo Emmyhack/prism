@@ -974,10 +974,12 @@ impl super::NativeExportRuntime {
         ) else {
             return false;
         };
-        let read_back = self
-            .program_pixels_wanted
-            .get()
-            .is_some_and(|asked| asked.elapsed() < std::time::Duration::from_millis(500));
+        // A render keeps each frame's pixels.
+        let read_back = self.rendering()
+            || self
+                .program_pixels_wanted
+                .get()
+                .is_some_and(|asked| asked.elapsed() < std::time::Duration::from_millis(500));
         let ahead = made_ahead(
             &stack,
             |later| {
