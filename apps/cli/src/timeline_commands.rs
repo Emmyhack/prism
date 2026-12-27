@@ -39,8 +39,8 @@ pub(super) fn run_export_timeline(arguments: &[OsString]) -> Result<CliOutcome, 
     })
 }
 
-/// `import-timeline --project P --input FILE`: adds the `.otio` or
-/// `.fcpxml` file's timeline to the project as a new sequence.
+/// `import-timeline --project P --input FILE`: adds the `.otio`,
+/// `.fcpxml` or `.xml` file's timeline to the project as a new sequence.
 pub(super) fn run_import_timeline(arguments: &[OsString]) -> Result<CliOutcome, CliError> {
     let [command, project_flag, project_path, input_flag, input] = arguments else {
         return Err(CliError::Usage);

@@ -18,6 +18,8 @@ mod otio;
 mod time;
 mod to_commands;
 mod url;
+mod xmeml;
+mod xmeml_read;
 
 pub use edl::write_edl;
 pub use fcpxml::write_fcpxml;
@@ -27,6 +29,8 @@ pub use from_project::timeline_from_project;
 pub use model::{Clip, Item, Marker, Timeline, Track, Transition};
 pub use otio::{read_otio, write_otio};
 pub use to_commands::{ImportPlan, import_commands};
+pub use xmeml::write_xmeml;
+pub use xmeml_read::read_xmeml;
 
 use thiserror::Error;
 
@@ -90,10 +94,12 @@ pub enum InterchangeError {
         reason: String,
     },
     /// The file's extension names no format Prism reads or writes.
-    #[error("Prism cannot read or write .{0} timelines: use .otio, .fcpxml or (export only) .edl")]
+    #[error(
+        "Prism cannot read or write .{0} timelines: use .otio, .fcpxml, .xml or (export only) .edl"
+    )]
     UnknownFormat(String),
     /// An EDL was given to import: Prism only writes them.
-    #[error("Prism writes EDLs but cannot import them: use .otio or .fcpxml")]
+    #[error("Prism writes EDLs but cannot import them: use .otio, .fcpxml or .xml")]
     ExportOnly,
     /// The file to write already exists.
     #[error("{} already exists", .0.display())]

@@ -4859,3 +4859,34 @@ Resolved 2026-12-27 (#582):
   the paused frame or the playback stream is tried again in software, and
   that file is decoded in software for the rest of the session.
 
+## Premiere and Resolve XML
+
+Resolved 2026-12-27 (#583):
+
+- **Format.** Final Cut Pro 7 XML (`xmeml` version 5, `.xml`), which
+  Premiere Pro and DaVinci Resolve both import and export. AAF and OMF are
+  binary containers with no open, maintained Rust reader; xmeml carries the
+  same cut for picture and sound editors, so it comes first.
+- **Written.** The sequence's name, frame rate (timebase and NTSC flag),
+  canvas, tracks (enabled and locked), clips with record `start`/`end` and
+  source `in`/`out`, each media file once and by ID after, transitions as
+  `transitionitem`s with their alignment, speed as a Time Remap filter (0%
+  for a held frame), link groups as `link` elements naming each member,
+  and markers (sequence markers at sequence frames, clip markers at source
+  frames).
+- **Whole frames.** xmeml counts frames, so times between frames are
+  rounded and counted in the report, and a rate it cannot name (12.5 fps)
+  is written as the nearest whole rate. Marker colours and track names are
+  left out and reported; held frames are reported because some editors do
+  not read a 0% speed.
+- **Read.** The first sequence in the file. A clip whose `start` or `end`
+  is -1 meets a transition there, and the cut is placed by the transition's
+  alignment, as Premiere writes it. Clips joined by `link` become one link
+  group. Generators (colour mattes, titles) and nested sequences become
+  gaps, reversed clips play forwards, disabled clips are imported enabled,
+  overlapping clips and transitions from or to nothing are left out, and
+  unknown transitions become a dissolve or crossfade, each reported.
+- **Where.** Studio's File › Export Timeline… and Import Timeline…, and
+  `export-timeline`/`import-timeline` in `prism-cli`, pick it by the `.xml`
+  extension.
+
