@@ -4552,6 +4552,37 @@ clearing tracks do?
 - **Not yet:** track heights, and an Add Tracks dialog for several
   tracks at a chosen position.
 
+## Track heights (#631)
+
+**Question.** Every Timeline track was 40 points tall. How should tracks
+be made taller, to see waveforms and thumbnails, or shorter, to fit many
+tracks?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **One track.** Drag a track header's bottom edge (the pointer becomes
+  a vertical resize arrow) to set that track's height, from 28 to 160
+  points (default 40). The edge's screen-reader name is "Height of V1".
+- **Everything follows each track's own height:** headers, lanes, clips,
+  transitions, the drop highlight, the selected gap, marquee selection
+  and dragging a clip to another track (which moves it to the row its
+  middle is dragged into).
+- **All tracks.** Sequence › Expand Tracks (Shift+=) and Shrink Tracks
+  (Shift+-), also in the command launcher, step every track through 28,
+  40, 64, 96 and 160 points. A dragged height steps to the next size.
+  - Both keys go by where they sit on the keyboard, as digits do,
+    because Shift turns them into + and _.
+  - They are in both keyboard presets.
+- **Saving.** Heights are view state, like track targets. They are kept
+  by canonical track UUID and saved with the project's workspace (Save
+  Workspace), so there is no schema change and they are not on the undo
+  stack. Default heights are not stored.
+- **Bug found along the way (#632).** egui names the Minus key with the
+  minus sign U+2212, so the Premiere preset's Minus (Zoom Out) never
+  matched the shortcut table's "-". The key is now named "-", and a test
+  presses it.
+- **Not yet:** a separate height for each kind of track, and a minimised
+  header layout.
+
 ## Camera card ingest (#595)
 
 **Question.** Footage arrives on camera cards whose folders hold more than

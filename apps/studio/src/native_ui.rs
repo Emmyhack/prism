@@ -1149,6 +1149,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         targeted_tracks: targeting::parse(&ui.get_track_targets())
             .into_iter()
             .collect(),
+        track_heights: ui.get_track_heights(),
         ..Default::default()
     };
     loudness_ui::capture_view(ui, &mut view);
@@ -1203,6 +1204,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_show_monitor_scope(view.monitor_scope);
     ui.set_keyboard_preset(view.keyboard_preset.clone().into());
     ui.set_track_targets(view.targeted_tracks.join(",").into());
+    ui.set_track_heights(view.track_heights.clone());
     loudness_ui::apply_view(ui, view);
     ui.set_precision_open(false);
     ui.set_media_tools_open(false);
@@ -1323,6 +1325,7 @@ mod source_playback;
 mod text_tools;
 mod timeline_keyframes;
 mod track_edit;
+pub(crate) mod track_heights;
 mod track_names_ui;
 mod transition_ui;
 mod trim_mode;

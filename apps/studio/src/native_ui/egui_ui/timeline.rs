@@ -14,7 +14,81 @@ use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 pub(super) const HEADER_W: f32 = 144.0;
 pub(super) const RULER_H: f32 = 46.0;
-pub(super) const ROW_H: f32 = 40.0;
+pub(super) const ROW_H: f32 = crate::native_ui::track_heights::DEFAULT_HEIGHT;
+
+/// Where each track row sits, top to bottom, with each track's own height
+/// (#631). Positions are from the top of the first row; past the last
+/// row, rows of the default height follow.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Rows {
+    heights: Vec<f32>,
+}
+
+impl Rows {
+    pub(super) fn of(tracks: &[TrackItem]) -> Self {
+        let mut heights = vec![ROW_H; tracks.len()];
+        for track in tracks {
+            if let Some(height) = usize::try_from(track.display_row)
+                .ok()
+                .and_then(|row| heights.get_mut(row))
+            {
+                *height = if track.height > 0.0 {
+                    track.height
+                } else {
+                    ROW_H
+                };
+            }
+        }
+        Self { heights }
+    }
+
+    /// The top of display row `row`.
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn top(&self, row: i32) -> f32 {
+        let Ok(row) = usize::try_from(row) else {
+            return row as f32 * ROW_H;
+        };
+        let inside = row.min(self.heights.len());
+        self.heights[..inside].iter().sum::<f32>() + (row - inside) as f32 * ROW_H
+    }
+
+    /// Display row `row`'s height.
+    pub(super) fn height(&self, row: i32) -> f32 {
+        usize::try_from(row)
+            .ok()
+            .and_then(|row| self.heights.get(row))
+            .copied()
+            .unwrap_or(ROW_H)
+    }
+
+    /// The height of every row together.
+    pub(super) fn total(&self) -> f32 {
+        self.heights.iter().sum()
+    }
+
+    /// The row at `y` below the first row's top, with the fraction of the
+    /// way down it: 1.5 is halfway down the second row.
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn at(&self, y: f32) -> f32 {
+        if y < 0.0 {
+            return y / ROW_H;
+        }
+        let mut top = 0.0;
+        for (row, height) in self.heights.iter().enumerate() {
+            if y < top + height {
+                return row as f32 + (y - top) / height;
+            }
+            top += height;
+        }
+        self.heights.len() as f32 + (y - top) / ROW_H
+    }
+
+    /// The row at `y`, as `at` without the fraction.
+    #[allow(clippy::cast_possible_truncation)]
+    pub(super) fn row_at(&self, y: f32) -> i32 {
+        self.at(y).floor() as i32
+    }
+}
 const SCROLL_H: f32 = 18.0;
 
 /// Maps between sequence ratios (0 to 1) and x in the lanes, with zoom and
@@ -40,6 +114,11 @@ impl View {
 impl Studio {
     /// Where the first track starts below the lanes' top: under the ruler
     /// and, once there are captions, the caption lane.
+    /// The open sequence's track rows, with each track's height.
+    pub(super) fn rows(&self) -> Rows {
+        Rows::of(&self.ui.get_tracks().iter().collect::<Vec<_>>())
+    }
+
     pub(super) fn tracks_top(&self) -> f32 {
         RULER_H + self.caption_lane_height()
     }
@@ -85,8 +164,7 @@ impl Studio {
         let scroll = Rect::from_min_max(pos2(body.left(), body.bottom() - SCROLL_H), body.max);
         let area = Rect::from_min_max(body.min, pos2(body.right(), scroll.top()));
         let tracks: Vec<TrackItem> = self.ui.get_tracks().iter().collect();
-        #[allow(clippy::cast_precision_loss)]
-        let content = (self.tracks_top() + tracks.len() as f32 * ROW_H + 12.0)
+        let content = (self.tracks_top() + Rows::of(&tracks).total() + 12.0)
             .max(160.0)
             .max(area.height());
         let mut scroller = ui.new_child(egui::UiBuilder::new().max_rect(area));
@@ -222,17 +300,25 @@ impl Studio {
             theme::ACCENT_TEXT,
         );
         self.timeline_header_tools(ui, rect);
+        self.header_rows(ui, &painter, rect, tracks);
+    }
+
+    /// Each track's header at its own height, and the gutter between the
+    /// video and audio tracks.
+    fn header_rows(&self, ui: &mut Ui, painter: &egui::Painter, rect: Rect, tracks: &[TrackItem]) {
+        let rows = Rows::of(tracks);
         for (index, track) in tracks.iter().enumerate() {
-            #[allow(clippy::cast_precision_loss)]
-            let top = rect.top() + self.tracks_top() + track.display_row as f32 * ROW_H;
-            let row = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), ROW_H - 1.0));
+            let top = rect.top() + self.tracks_top() + rows.top(track.display_row);
+            let row = Rect::from_min_size(
+                pos2(rect.left(), top),
+                vec2(rect.width(), rows.height(track.display_row) - 1.0),
+            );
             self.probe.borrow_mut().track_header(index, row);
             self.track_header(ui, row, i32::try_from(index).unwrap_or(-1), track);
         }
         let videos = self.ui.get_video_track_count();
         if videos > 0 && usize::try_from(videos).unwrap_or(0) < tracks.len() {
-            #[allow(clippy::cast_precision_loss)]
-            let y = rect.top() + self.tracks_top() + videos as f32 * ROW_H - 3.0;
+            let y = rect.top() + self.tracks_top() + rows.top(videos) - 3.0;
             painter.rect_filled(
                 Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 4.0)),
                 0.0,
@@ -326,6 +412,46 @@ impl Studio {
             );
         }
         response.context_menu(|ui| self.track_menu(ui, index, track));
+        self.track_height_grip(ui, row, index, track);
+    }
+
+    /// The header's bottom edge: drag it to change the track's height
+    /// (#631).
+    fn track_height_grip(&self, ui: &mut Ui, row: Rect, index: i32, track: &TrackItem) {
+        let edge = Rect::from_min_max(
+            pos2(row.left(), row.bottom() - 3.0),
+            pos2(row.right(), row.bottom() + 2.0),
+        );
+        let grip = ui.interact(edge, ui.id().with(("track-height", index)), Sense::drag());
+        super::widgets::describe_as(
+            &grip,
+            egui::WidgetType::Other,
+            &tr_with("Height of {}", &track.name),
+        );
+        #[cfg(test)]
+        {
+            let mut probe = self.probe.borrow_mut();
+            let at = usize::try_from(index).unwrap_or(usize::MAX);
+            if probe.track_height_grips.len() <= at {
+                probe.track_height_grips.resize(at + 1, None);
+            }
+            probe.track_height_grips[at] = Some(edge);
+        }
+        if grip.hovered() || grip.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        let moved = grip.drag_delta().y;
+        if grip.dragged() && moved != 0.0 {
+            let height = if track.height > 0.0 {
+                track.height
+            } else {
+                ROW_H
+            };
+            if let Ok(index) = usize::try_from(index) {
+                self.runtime
+                    .set_track_height(&self.ui, index, height + moved);
+            }
+        }
     }
 
     /// Mute, solo and the level meter of an audio track, or a video track's

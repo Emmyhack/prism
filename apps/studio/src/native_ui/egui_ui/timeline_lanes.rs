@@ -3,7 +3,7 @@
 //! the edit tools' drags, edge trims, the Hand tool, the clip and lane
 //! right-click menus, and dropping media dragged from the Project panel.
 
-use super::timeline::{ROW_H, RULER_H, View};
+use super::timeline::{ROW_H, RULER_H, Rows, View};
 use super::{Studio, theme};
 use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::toolkit::Model;
@@ -134,14 +134,14 @@ impl Studio {
     pub(super) fn lanes(&self, ui: &mut Ui, lanes: Rect, view: View, tracks: &[TrackItem]) {
         let painter = ui.painter().with_clip_rect(lanes);
         painter.rect_filled(lanes, 0.0, Color32::from_rgb(0x1c, 0x1c, 0x23));
+        let rows = Rows::of(tracks);
         for track in tracks {
-            #[allow(clippy::cast_precision_loss)]
             let row = Rect::from_min_size(
                 pos2(
                     lanes.left(),
-                    lanes.top() + self.tracks_top() + track.display_row as f32 * ROW_H,
+                    lanes.top() + self.tracks_top() + rows.top(track.display_row),
                 ),
-                vec2(lanes.width(), ROW_H - 1.0),
+                vec2(lanes.width(), rows.height(track.display_row) - 1.0),
             );
             painter.rect_filled(
                 row,
@@ -161,8 +161,7 @@ impl Studio {
         }
         let videos = self.ui.get_video_track_count();
         if videos > 0 && usize::try_from(videos).unwrap_or(0) < tracks.len() {
-            #[allow(clippy::cast_precision_loss)]
-            let y = lanes.top() + self.tracks_top() + videos as f32 * ROW_H - 3.0;
+            let y = lanes.top() + self.tracks_top() + rows.top(videos) - 3.0;
             painter.rect_filled(
                 Rect::from_min_size(pos2(lanes.left(), y), vec2(lanes.width(), 4.0)),
                 0.0,
@@ -183,11 +182,13 @@ impl Studio {
             else {
                 continue;
             };
-            #[allow(clippy::cast_precision_loss)]
-            let top = area.top() + track.display_row as f32 * ROW_H + 1.0;
+            let top = area.top() + rows.top(track.display_row) + 1.0;
             let left = view.x(clip.start_ratio);
             let width = (view.width * clip.width_ratio * view.zoom - 1.0).max(3.0);
-            let rect = Rect::from_min_size(pos2(left, top), vec2(width, ROW_H - 3.0));
+            let rect = Rect::from_min_size(
+                pos2(left, top),
+                vec2(width, rows.height(track.display_row) - 3.0),
+            );
             if rect.right() < lanes.left() || rect.left() > lanes.right() {
                 continue;
             }
@@ -231,11 +232,10 @@ impl Studio {
                 continue;
             };
             let width = (view.width * transition.width_ratio * view.zoom).max(14.0);
-            #[allow(clippy::cast_precision_loss)]
             let rect = Rect::from_min_size(
                 pos2(
                     view.x(transition.ratio - transition.width_ratio / 2.0),
-                    area.top() + track.display_row as f32 * ROW_H + 2.0,
+                    area.top() + Rows::of(tracks).top(track.display_row) + 2.0,
                 ),
                 vec2(width, 12.0),
             );
@@ -361,8 +361,10 @@ impl Studio {
                 }
                 self.ui.invoke_seek(view.ratio(pos.x));
                 if tool.as_str() == "V" {
-                    self.ui
-                        .invoke_timeline_gap_clicked(view.ratio(pos.x), lane_row(area, pos));
+                    self.ui.invoke_timeline_gap_clicked(
+                        view.ratio(pos.x),
+                        lane_row(&self.rows(), area, pos),
+                    );
                 }
             }
         }
@@ -370,7 +372,7 @@ impl Studio {
             && let Some(pos) = response.interact_pointer_pos()
         {
             self.ui
-                .invoke_timeline_gap_clicked(view.ratio(pos.x), lane_row(area, pos));
+                .invoke_timeline_gap_clicked(view.ratio(pos.x), lane_row(&self.rows(), area, pos));
         }
         self.selected_gap(ui, area, view);
         let origin = if response.dragged() || response.drag_stopped() || response.drag_started() {
@@ -391,10 +393,9 @@ impl Studio {
                         let extend = ui.input(|input| {
                             input.modifiers.shift || input.modifiers.command || input.modifiers.ctrl
                         });
-                        let (top, bottom) = (
-                            (origin.y - area.top()) / ROW_H,
-                            (pos.y - area.top()) / ROW_H,
-                        );
+                        let rows = self.rows();
+                        let (top, bottom) =
+                            (rows.at(origin.y - area.top()), rows.at(pos.y - area.top()));
                         self.ui.invoke_timeline_marquee(
                             view.ratio(origin.x),
                             view.ratio(pos.x),
@@ -459,9 +460,11 @@ impl Studio {
             view.x(self.ui.get_selected_gap_start()),
             view.x(self.ui.get_selected_gap_end()),
         );
+        let rows = self.rows();
+        let row = i32::from(row);
         let rect = Rect::from_min_max(
-            pos2(left, area.top() + f32::from(row) * ROW_H + 1.0),
-            pos2(right, area.top() + f32::from(row) * ROW_H + ROW_H - 2.0),
+            pos2(left, area.top() + rows.top(row) + 1.0),
+            pos2(right, area.top() + rows.top(row) + rows.height(row) - 2.0),
         );
         #[cfg(test)]
         {
@@ -844,13 +847,27 @@ impl Studio {
             return;
         };
         let moving = matches!(tool.as_str(), "V" | "A");
+        // Rows have their own heights: the move is to the row the clip's
+        // middle is dragged into.
+        let layout = self.rows();
+        let from = usize::try_from(clip.row)
+            .ok()
+            .and_then(|row| self.ui.get_tracks().row_data(row))
+            .map_or(0, |track| track.display_row);
+        let to = layout.row_at(layout.top(from) + rect.height() / 2.0 + delta.y);
+        #[allow(clippy::cast_precision_loss)]
         let rows = if tool.as_str() == "V" && delta.y.abs() > ROW_H / 2.0 {
-            (delta.y / ROW_H).round()
+            (to - from) as f32
         } else {
             0.0
         };
         if response.dragged() && moving && (delta.x != 0.0 || rows != 0.0) {
-            let ghost = rect.translate(vec2(delta.x, rows * ROW_H));
+            let lift = if rows == 0.0 {
+                0.0
+            } else {
+                layout.top(to) - layout.top(from)
+            };
+            let ghost = rect.translate(vec2(delta.x, lift));
             ui.painter().rect_filled(
                 ghost,
                 2.0,
@@ -973,15 +990,13 @@ impl Studio {
             return;
         };
         let over = area.contains(pos);
-        #[allow(clippy::cast_possible_truncation)]
-        let row = ((pos.y - area.top()) / ROW_H).floor() as i32;
-        #[allow(clippy::cast_precision_loss)]
-        let on_track = over && row >= 0 && (row as f32) < track_count as f32;
+        let rows = self.rows();
+        let row = rows.row_at(pos.y - area.top());
+        let on_track = over && row >= 0 && usize::try_from(row).is_ok_and(|row| row < track_count);
         if on_track {
-            #[allow(clippy::cast_precision_loss)]
             let band = Rect::from_min_size(
-                pos2(area.left(), area.top() + row as f32 * ROW_H),
-                vec2(area.width(), ROW_H - 1.0),
+                pos2(area.left(), area.top() + rows.top(row)),
+                vec2(area.width(), rows.height(row) - 1.0),
             );
             let painter = ui.painter().with_clip_rect(area);
             painter.rect_filled(
@@ -1017,9 +1032,8 @@ fn zoom_at(ui: &crate::native_ui::PrismStudio, view: View, x: f32) {
 }
 
 /// The track row under `pos` in the lanes `area`.
-#[allow(clippy::cast_possible_truncation)]
-fn lane_row(area: Rect, pos: egui::Pos2) -> i32 {
-    ((pos.y - area.top()) / ROW_H).floor() as i32
+fn lane_row(rows: &Rows, area: Rect, pos: egui::Pos2) -> i32 {
+    rows.row_at(pos.y - area.top())
 }
 
 #[cfg(test)]
