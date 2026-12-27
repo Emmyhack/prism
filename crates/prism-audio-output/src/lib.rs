@@ -22,7 +22,7 @@ mod wav;
 pub use clock::{AudioMasterClock, ClockSample, OutputConsumer, RAMP_FRAMES};
 pub use cpal_device::{CpalOutput, DeviceError};
 pub use device::SimulatedDevice;
-pub use feeder::{BLOCK_FRAMES, PlaybackPlan};
+pub use feeder::{BLOCK_FRAMES, MAX_RATE, PlaybackPlan};
 pub use input::{CpalInput, InputTap, SimulatedInput, to_stereo};
 pub use meters::{MAX_METERED_TRACKS, MeterBank, MeterSnapshot, PEAK_HOLD, PeakHold};
 pub use ring::OutputRing;

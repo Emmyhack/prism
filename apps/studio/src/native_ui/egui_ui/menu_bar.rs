@@ -569,6 +569,12 @@ impl Studio {
                 C("view.gpu_rendering"),
             ),
             check(
+                "Hardware Decoding",
+                prism_media::hardware_decode_method().is_some(),
+                true,
+                C("view.hardware_decode"),
+            ),
+            check(
                 "Use Proxies",
                 self.ui.get_proxy_active(),
                 self.ui.get_proxy_status().as_str() == "AVAILABLE",

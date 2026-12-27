@@ -1,7 +1,7 @@
 //! A playback session: the output thread, the shared ring and the clock.
 
 use super::clock::{AudioMasterClock, OutputConsumer, Shared};
-use super::feeder::{Feeder, Message, PlaybackPlan};
+use super::feeder::{Feeder, MAX_RATE, Message, PlaybackPlan};
 use super::meters::MeterBank;
 use prism_playback::{AudioBufferWorker, AudioChunkDecoder};
 use std::sync::Arc;
@@ -95,9 +95,24 @@ impl PlaybackSession {
         let _ = self.messages.send(Message::Plan(plan));
     }
 
-    /// Moves playback to timeline frame `frame`, discarding buffered audio.
+    /// Moves playback to timeline frame `frame` at normal speed,
+    /// discarding buffered audio.
     pub fn seek(&self, frame: i64) {
-        let _ = self.messages.send(Message::Seek(frame));
+        self.seek_at_rate(frame, 1);
+    }
+
+    /// Moves playback to timeline frame `frame` and plays on at `rate`
+    /// timeline frames per output frame, for a J/L shuttle: negative plays
+    /// backward (reversed), and 2 or more plays faster with the pitch
+    /// rising. The rate is limited to [`MAX_RATE`] either way; 0 is 1. The
+    /// clock follows the rate.
+    pub fn seek_at_rate(&self, frame: i64, rate: i64) {
+        let rate = if rate == 0 {
+            1
+        } else {
+            rate.clamp(-MAX_RATE, MAX_RATE)
+        };
+        let _ = self.messages.send(Message::Seek { frame, rate });
     }
 
     /// Starts the loudness readings again from silence.

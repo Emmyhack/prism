@@ -1802,6 +1802,13 @@
     "Ease out handle": "Poignée de lissage de sortie",
     "Wipe divider": "Séparateur du volet",
     "{} fader": "Fader {}",
-    "Roll Up": "Défilement vertical"
+    "Roll Up": "Défilement vertical",
+    "24-bit PCM audio · for Avid and broadcast finishing": "Audio PCM 24 bits · pour finaliser dans Avid ou en diffusion",
+    "Hardware Decoding": "Décodage matériel",
+    "Hardware decoding": "Décodage matériel",
+    "Decode video on the graphics card's video decoder where FFmpeg offers one; off decodes in software": "Décoder la vidéo avec le décodeur vidéo de la carte graphique quand FFmpeg en propose un ; désactivé, décode par logiciel",
+    "Hardware decoding on · video decodes with {}": "Décodage matériel activé · la vidéo est décodée avec {}",
+    "Hardware decoding unavailable · FFmpeg offers no hardware decoder here, so video decodes in software": "Décodage matériel indisponible · FFmpeg ne propose ici aucun décodeur matériel, la vidéo est donc décodée par logiciel",
+    "Hardware decoding off · video decodes in software": "Décodage matériel désactivé · la vidéo est décodée par logiciel"
   }
 }

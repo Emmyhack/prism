@@ -21,7 +21,7 @@ mod format;
 mod gpu_export;
 mod gpu_export_run;
 mod gpu_grades;
-pub use format::{ExportFormat, ProResFlavour};
+pub use format::{DnxhrProfile, ExportFormat, ProResFlavour};
 pub use gpu_export::{NO_GPU, PictureRenderer};
 pub use gpu_grades::{
     AdjustmentGrade, GradeBuilds, MaskKey, adjustment_colour_table, adjustment_grade,

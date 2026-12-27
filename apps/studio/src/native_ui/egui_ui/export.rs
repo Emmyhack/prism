@@ -33,6 +33,7 @@ const fn format_detail(format: prism_export::ExportFormat) -> &'static str {
         ExportFormat::H264Mp4 => en("AAC audio · plays almost everywhere"),
         ExportFormat::H265Mp4 => en("AAC audio · smaller files at the same quality"),
         ExportFormat::ProRes(_) => en("24-bit PCM audio · for finishing in other editors"),
+        ExportFormat::Dnxhr(_) => en("24-bit PCM audio · for Avid and broadcast finishing"),
         ExportFormat::Vp9WebM => en("Opus audio · for the web"),
         ExportFormat::Wav => en("24-bit PCM · the mix alone"),
         ExportFormat::Mp3 => en("320 kb/s · the mix alone"),
@@ -214,8 +215,10 @@ impl Studio {
         let current = self.ui.export_format();
         let mut chosen = current;
         ui.add_enabled_ui(!busy, |ui| {
+            // Every format shows at once, without scrolling.
             egui::ComboBox::from_id_salt("export-format")
                 .width(width)
+                .height(f32::INFINITY)
                 .selected_text(current.label())
                 .show_ui(ui, |ui| {
                     for format in prism_export::ExportFormat::ALL {

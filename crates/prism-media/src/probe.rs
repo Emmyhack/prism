@@ -304,46 +304,15 @@ impl FfmpegReferenceDecoder {
         height: u32,
         control: MediaProcessControl<'_>,
     ) -> Result<DecodedVideoFrame, MediaError> {
-        let expected = checked_rgba_length(width, height)?;
-        // A still image has only frame zero, which every time shows.
-        let seek = format_seek_timestamp(if super::is_still_image(path) {
-            RationalTime::ZERO
-        } else {
-            timestamp
-        })?;
         let selection = format!("0:v:{video_ordinal}");
-        let mut command = Command::new(&self.executable);
-        command
-            .args(["-v", "error", "-ss", &seek, "-i"])
-            .arg(path)
-            .args([
-                "-map",
-                &selection,
-                "-frames:v",
-                "1",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgba",
-                "pipe:1",
-            ]);
-        let output = supervised_process::capture(&mut command, expected, 65_536, control)?;
-        if !output.status.success() {
-            return Err(MediaError::Decoder {
-                status: output.status.code().unwrap_or(-1),
-                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-            });
-        }
-        if output.stdout.len() != expected {
-            return Err(MediaError::InvalidFrameLength {
-                expected,
-                actual: output.stdout.len(),
-            });
-        }
+        let rgba =
+            self.decode_rgba_frame(path, timestamp, (width, height), control, |command| {
+                command.args(["-map", &selection]);
+            })?;
         Ok(DecodedVideoFrame {
             width,
             height,
-            rgba: output.stdout,
+            rgba,
         })
     }
 
@@ -366,6 +335,31 @@ impl FfmpegReferenceDecoder {
         output_label: &str,
         control: MediaProcessControl<'_>,
     ) -> Result<DecodedVideoFrame, MediaError> {
+        let selection = format!("[{output_label}]");
+        let rgba =
+            self.decode_rgba_frame(path, timestamp, (width, height), control, |command| {
+                command.args(["-filter_complex", filter_graph, "-map", &selection]);
+            })?;
+        Ok(DecodedVideoFrame {
+            width,
+            height,
+            rgba,
+        })
+    }
+
+    /// One RGBA frame of `path` at `timestamp`: the input is opened (in
+    /// hardware when chosen, see [`crate::hardware_decode_arguments`]),
+    /// `pictures` adds the stream selection or filters, and one frame is
+    /// read. A failed hardware decode is retried once in software, and the
+    /// file is decoded in software from then on.
+    fn decode_rgba_frame(
+        &self,
+        path: &Path,
+        timestamp: RationalTime,
+        (width, height): (u32, u32),
+        control: MediaProcessControl<'_>,
+        pictures: impl Fn(&mut Command),
+    ) -> Result<Vec<u8>, MediaError> {
         let expected = checked_rgba_length(width, height)?;
         // A still image has only frame zero, which every time shows.
         let seek = format_seek_timestamp(if super::is_still_image(path) {
@@ -373,13 +367,15 @@ impl FfmpegReferenceDecoder {
         } else {
             timestamp
         })?;
-        let selection = format!("[{output_label}]");
-        let mut command = Command::new(&self.executable);
-        command
-            .args(["-v", "error", "-ss", &seek, "-i"])
-            .arg(path)
-            .args(["-filter_complex", filter_graph, "-map", &selection])
-            .args([
+        let decode = || {
+            let mut command = Command::new(&self.executable);
+            command
+                .args(["-v", "error"])
+                .args(crate::hardware_decode_arguments(path))
+                .args(["-ss", &seek, "-i"])
+                .arg(path);
+            pictures(&mut command);
+            command.args([
                 "-frames:v",
                 "1",
                 "-f",
@@ -388,24 +384,29 @@ impl FfmpegReferenceDecoder {
                 "rgba",
                 "pipe:1",
             ]);
-        let output = supervised_process::capture(&mut command, expected, 65_536, control)?;
-        if !output.status.success() {
-            return Err(MediaError::Decoder {
-                status: output.status.code().unwrap_or(-1),
-                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-            });
+            let output = supervised_process::capture(&mut command, expected, 65_536, control)?;
+            if !output.status.success() {
+                return Err(MediaError::Decoder {
+                    status: output.status.code().unwrap_or(-1),
+                    stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+                });
+            }
+            if output.stdout.len() != expected {
+                return Err(MediaError::InvalidFrameLength {
+                    expected,
+                    actual: output.stdout.len(),
+                });
+            }
+            Ok(output.stdout)
+        };
+        match decode() {
+            Err(MediaError::Decoder { .. } | MediaError::InvalidFrameLength { .. })
+                if crate::decode_in_software(path) =>
+            {
+                decode()
+            }
+            result => result,
         }
-        if output.stdout.len() != expected {
-            return Err(MediaError::InvalidFrameLength {
-                expected,
-                actual: output.stdout.len(),
-            });
-        }
-        Ok(DecodedVideoFrame {
-            width,
-            height,
-            rgba: output.stdout,
-        })
     }
 
     /// Decodes a bounded mono `f32` sample window from the start of an audio stream.

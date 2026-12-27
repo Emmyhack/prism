@@ -93,8 +93,10 @@ pub(super) struct NativeExportRuntime {
     /// Sequence In and Out marks (view state, not saved).
     pub(super) sequence_in: Cell<Option<RationalTime>>,
     pub(super) sequence_out: Cell<Option<RationalTime>>,
-    /// A picture-only J/L shuttle: backward, or forward at 2× or faster.
+    /// A J/L shuttle: backward, or forward at 2× or faster.
     pub(super) shuttle: Cell<Option<shuttle::Shuttle>>,
+    /// The running shuttle's sound, whose clock moves the playhead.
+    pub(super) shuttle_audio: RefCell<Option<super::mix_playback::MixPlayback>>,
     /// A frame export rendering in the background.
     pub(super) frame_export: RefCell<Option<super::frame_export::FrameExport>>,
     pub(super) clip_reverse: RefCell<Option<super::clip_reverse::ReverseJob>>,
@@ -105,6 +107,8 @@ pub(super) struct NativeExportRuntime {
     pub(super) multicam: super::multicam_ui::MulticamState,
     /// View › GPU Rendering.
     pub(super) gpu_rendering: Cell<bool>,
+    /// View › Hardware Decoding (`docs/QUESTIONS.md`, "Hardware decoding").
+    pub(super) hardware_decode: Cell<bool>,
     /// When something last needed the Program frame's pixels (the scopes),
     /// so GPU playback reads them back.
     pub(super) program_pixels_wanted: Cell<Option<std::time::Instant>>,
@@ -142,6 +146,7 @@ impl Drop for NativeExportRuntime {
             generation.cancelled.store(true, Ordering::Release);
         }
         self.mix_playback.get_mut().take();
+        self.shuttle_audio.get_mut().take();
     }
 }
 
@@ -241,12 +246,14 @@ impl NativeExportRuntime {
             sequence_in: Cell::new(None),
             sequence_out: Cell::new(None),
             shuttle: Cell::new(None),
+            shuttle_audio: RefCell::new(None),
             frame_export: RefCell::new(None),
             clip_reverse: RefCell::new(None),
             media_conform: RefCell::new(None),
             sequence_import: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
+            hardware_decode: Cell::new(false),
             program_pixels_wanted: Cell::new(None),
             gpu_failure_reported: Cell::new(false),
             nest_previews: RefCell::default(),
@@ -643,6 +650,10 @@ impl NativeExportRuntime {
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
             "view.gpu_rendering" => {
                 self.toggle_gpu_rendering(ui);
+                Ok(())
+            }
+            "view.hardware_decode" => {
+                self.toggle_hardware_decode(ui);
                 Ok(())
             }
             "caption.toggle_program" => {

@@ -630,7 +630,7 @@ fn sequence_in_out_lift_extract(
     Ok(())
 }
 
-/// J plays backward (picture only), K stops, L plays forward and faster.
+/// J plays backward, K stops, L plays forward and faster.
 fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     let start = prism_timeline::RationalTime::new(4, 5)?;
     runtime.seek_time(ui, start);
@@ -661,7 +661,7 @@ fn jkl_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     Ok(())
 }
 
-/// Pressing L again doubles the speed, picture only, up to 8×; J turns
+/// Pressing L again doubles the speed, with sound, up to 8×; J turns
 /// round and J again doubles backward.
 fn faster_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult {
     assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
@@ -669,24 +669,41 @@ fn faster_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult
     for _ in 0..2 {
         assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
     }
-    assert_eq!(ui.get_feedback(), "Playing forward 2× · picture only");
+    assert_eq!(ui.get_feedback(), "Playing forward 2×");
     assert_eq!(runtime.shuttle.get().map(|shuttle| shuttle.rate), Some(2));
+    assert!(runtime.shuttle_audio.borrow().is_some(), "2× plays sound");
     let from = runtime.playhead.get();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let step = prism_timeline::RationalTime::new(1, 5)?;
+    // The sequence is a second long, so the shuttle may reach its end (and
+    // stop its sound) between checks: note where the sound was each time.
+    let mut heard = None;
     while runtime.playhead.get() < from.checked_add(step)? {
+        heard = runtime
+            .shuttle_audio
+            .borrow()
+            .as_ref()
+            .and_then(super::mix_playback::MixPlayback::position)
+            .or(heard);
         runtime.poll(ui);
         if std::time::Instant::now() > deadline {
             return Err(format!("2× never moved the playhead: {}", ui.get_timecode()).into());
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    // The sound's clock moved it: the sound ran on from the start.
+    let heard = heard.ok_or("the shuttle's sound never started")?;
+    assert!(heard > from, "{heard:?}");
     assert!(ui.invoke_edit_shortcut("k".into(), false, false, false));
+    assert!(
+        runtime.shuttle_audio.borrow().is_none(),
+        "K stops the sound"
+    );
     runtime.seek_time(ui, prism_timeline::RationalTime::ZERO);
     for _ in 0..4 {
         assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
     }
-    assert_eq!(ui.get_feedback(), "Playing forward 8× · picture only");
+    assert_eq!(ui.get_feedback(), "Playing forward 8×");
     assert!(ui.invoke_edit_shortcut("l".into(), false, false, false));
     assert!(
         ui.get_feedback().contains("fastest"),
@@ -695,11 +712,22 @@ fn faster_shuttle(ui: &PrismStudio, runtime: &NativeExportRuntime) -> TestResult
     );
     runtime.seek_time(ui, prism_timeline::RationalTime::new(4, 5)?);
     assert!(ui.invoke_edit_shortcut("j".into(), false, false, false));
-    assert_eq!(ui.get_feedback(), "Playing backward · picture only");
+    assert_eq!(ui.get_feedback(), "Playing backward");
     assert!(ui.invoke_edit_shortcut("j".into(), false, false, false));
-    assert_eq!(ui.get_feedback(), "Playing backward 2× · picture only");
+    assert_eq!(ui.get_feedback(), "Playing backward 2×");
     assert_eq!(runtime.shuttle.get().map(|shuttle| shuttle.rate), Some(-2));
     assert!(ui.get_playing());
+    // Backward, the same sound runs down and takes the playhead with it.
+    assert!(runtime.shuttle_audio.borrow().is_some(), "J plays sound");
+    let from = runtime.playhead.get();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while runtime.playhead.get().checked_add(step)? > from {
+        runtime.poll(ui);
+        if std::time::Instant::now() > deadline {
+            return Err(format!("J never moved the playhead: {}", ui.get_timecode()).into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     Ok(())
 }
 

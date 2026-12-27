@@ -120,7 +120,8 @@ export function probe(path) {
  * each writes. */
 export const EXPORT_FORMATS = Object.freeze({
   h264: "mp4", h265: "mp4", "prores-hq": "mov", prores: "mov", "prores-lt": "mov",
-  "prores-proxy": "mov", vp9: "webm", wav: "wav", mp3: "mp3",
+  "prores-proxy": "mov", "dnxhr-hqx": "mov", "dnxhr-hq": "mov", "dnxhr-sq": "mov",
+  "dnxhr-lb": "mov", "dnxhr-444": "mov", vp9: "webm", wav: "wav", mp3: "mp3",
 });
 
 /** One export for `emit`. `loudness` normalises the mix: "web" (-14 LUFS),

@@ -1,8 +1,9 @@
 //! View › GPU Rendering (`docs/QUESTIONS.md`, "GPU rendering (#509)") and
 //! Export › Render on GPU (#554): both on by default. When on and the
 //! machine has a GPU, Program playback stacks every visible track on the
-//! GPU, and exports composite on it. The choices are kept in `gpu.json`
-//! beside the recent-projects list.
+//! GPU, and exports composite on it. View › Hardware Decoding (#582) is
+//! off by default; on, video decodes on the platform's hardware decoder.
+//! The choices are kept in `gpu.json` beside the recent-projects list.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -14,6 +15,9 @@ struct Stored {
     /// Missing from files written before #554: on.
     #[serde(default = "on")]
     export_on_gpu: bool,
+    /// Missing from files written before #582: off.
+    #[serde(default)]
+    hardware_decode: bool,
 }
 
 const fn on() -> bool {
@@ -27,6 +31,8 @@ pub(crate) struct GpuSettings {
     pub(crate) playback: bool,
     /// Export › Render on GPU.
     pub(crate) export: bool,
+    /// View › Hardware Decoding (`docs/QUESTIONS.md`, "Hardware decoding").
+    pub(crate) hardware_decode: bool,
 }
 
 impl Default for GpuSettings {
@@ -34,6 +40,7 @@ impl Default for GpuSettings {
         Self {
             playback: true,
             export: true,
+            hardware_decode: false,
         }
     }
 }
@@ -47,7 +54,8 @@ pub(crate) fn default_store() -> Option<PathBuf> {
     Some(crate::recent_projects::default_store()?.with_file_name("gpu.json"))
 }
 
-/// The saved choices; both on when nothing readable is saved.
+/// The saved choices; both GPU choices on and hardware decoding off when
+/// nothing readable is saved.
 pub(crate) fn load(store: Option<&Path>) -> GpuSettings {
     store
         .and_then(|store| std::fs::read(store).ok())
@@ -56,6 +64,7 @@ pub(crate) fn load(store: Option<&Path>) -> GpuSettings {
         .map_or_else(GpuSettings::default, |stored| GpuSettings {
             playback: stored.gpu_rendering,
             export: stored.export_on_gpu,
+            hardware_decode: stored.hardware_decode,
         })
 }
 
@@ -72,6 +81,7 @@ pub(crate) fn save(store: &Path, settings: GpuSettings) -> std::io::Result<()> {
         version: 1,
         gpu_rendering: settings.playback,
         export_on_gpu: settings.export,
+        hardware_decode: settings.hardware_decode,
     };
     let bytes = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
     std::fs::write(store, bytes)
@@ -89,20 +99,26 @@ mod tests {
         assert_eq!(load(Some(&store)), both, "nothing saved is on");
         assert_eq!(load(None), both);
         let export_off = GpuSettings {
-            playback: true,
             export: false,
+            ..both
         };
         save(&store, export_off)?;
         assert_eq!(load(Some(&store)), export_off);
         let playback_off = GpuSettings {
             playback: false,
-            export: true,
+            ..both
         };
         save(&store, playback_off)?;
         assert_eq!(load(Some(&store)), playback_off);
         // A file from before Render on GPU was saved keeps it on.
         std::fs::write(&store, br#"{"version": 1, "gpu_rendering": false}"#)?;
         assert_eq!(load(Some(&store)), playback_off);
+        let hardware = GpuSettings {
+            hardware_decode: true,
+            ..both
+        };
+        save(&store, hardware)?;
+        assert_eq!(load(Some(&store)), hardware);
         std::fs::write(&store, b"not json")?;
         assert_eq!(load(Some(&store)), both, "an unreadable file is on");
         std::fs::remove_dir_all(&folder)?;
