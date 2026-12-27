@@ -31,8 +31,7 @@ impl ProResFlavour {
     }
 }
 
-/// An Avid `DNxHR` profile, lowest data rate first (`docs/QUESTIONS.md`,
-/// "DNxHR export").
+/// An Avid `DNxHR` profile (`docs/QUESTIONS.md`, #581).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum DnxhrProfile {
     /// `DNxHR` LB (low bandwidth, offline quality), 8-bit 4:2:2.

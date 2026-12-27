@@ -150,17 +150,16 @@ fn loudness(ffmpeg: &Path, file: &Path) -> TestResult<f64> {
     Ok(measure_integrated_loudness(&stereo, 48_000)?.lufs)
 }
 
-#[test]
-#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
-fn every_video_format_exports_picture_sound_and_captions() -> TestResult {
-    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
-    let folder = std::env::temp_dir().join(format!("prism-formats-{}", Uuid::new_v4()));
-    fs::create_dir(&folder)?;
-    let fixture = folder.join("tone.mov");
-    make_fixture(&ffmpeg, &fixture)?;
-    let (project, sequence_id) = project(&fixture)?;
-    let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
-    let cases = [
+/// Each video format with the codec, profile and pixel format `ffprobe`
+/// reports, and its embedded caption codec.
+fn video_cases() -> [(
+    ExportFormat,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+); 9] {
+    [
         (ExportFormat::H265Mp4, "hevc", "Main", "yuv420p", "mov_text"),
         (
             ExportFormat::ProRes(ProResFlavour::Hq),
@@ -218,8 +217,20 @@ fn every_video_format_exports_picture_sound_and_captions() -> TestResult {
             "yuv420p",
             "webvtt",
         ),
-    ];
-    for (format, video_codec, profile, pixels, subtitle_codec) in cases {
+    ]
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn every_video_format_exports_picture_sound_and_captions() -> TestResult {
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-formats-{}", Uuid::new_v4()));
+    fs::create_dir(&folder)?;
+    let fixture = folder.join("tone.mov");
+    make_fixture(&ffmpeg, &fixture)?;
+    let (project, sequence_id) = project(&fixture)?;
+    let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
+    for (format, video_codec, profile, pixels, subtitle_codec) in video_cases() {
         let output = folder.join(format!("film-{}.{}", format.id(), format.extension()));
         let export = exporter.export_sequence_with_options(
             &project,
