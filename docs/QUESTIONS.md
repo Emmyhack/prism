@@ -3500,6 +3500,24 @@ Resolved 2026-12-22:
   `prores-lt`, `prores-proxy`, `vp9`, `wav` or `mp3`; the output must end in
   that format's extension. Left out, H.264 MP4 as before.
 
+## DNxHR export
+
+Resolved 2026-12-27 (#581):
+
+- **Profiles.** Export adds Avid DNxHR HQX (10-bit 4:2:2), HQ, SQ and LB
+  (8-bit 4:2:2) and 444 (10-bit 4:4:4), each with 24-bit PCM in MOV,
+  listed after ProRes. They are `dnxhr-hqx`, `dnxhr-hq`, `dnxhr-sq`,
+  `dnxhr-lb` and `dnxhr-444` for scripts and the command line.
+- **No separate DNxHD.** DNxHR codes any frame size at a data rate set by
+  its profile; DNxHD only allows fixed sizes, frame rates and bitrates, so
+  it is not offered.
+- **Encoder.** FFmpeg's own `dnxhd` encoder (LGPL), with the profile's
+  pixel format. A build without it refuses the format before any work,
+  naming `dnxhd`.
+- **MXF.** Op-Atom and OP1a MXF wrapping, which Avid Media Composer
+  prefers for direct linking, come later; Media Composer, Resolve and
+  Premiere import DNxHR in MOV.
+
 ## Compositing (#505)
 
 Resolved 2026-12-23. Four parts, each its own pull request.

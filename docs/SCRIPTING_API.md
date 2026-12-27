@@ -116,7 +116,8 @@ export"); an empty list or a repeated track is refused before the transaction
 applies, and a track the sequence does not have before the export renders.
 `"format"` chooses what to write (`docs/QUESTIONS.md`, "Export formats"):
 `"h264"` (the default), `"h265"`, `"prores-hq"`, `"prores"`, `"prores-lt"`,
-`"prores-proxy"`, `"vp9"`, `"wav"` or `"mp3"`, as `export-sequence --format`
+`"prores-proxy"`, `"dnxhr-hqx"`, `"dnxhr-hq"`, `"dnxhr-sq"`, `"dnxhr-lb"`,
+`"dnxhr-444"`, `"vp9"`, `"wav"` or `"mp3"`, as `export-sequence --format`
 in `docs/CLI.md`; the output must end in the format's extension, and an
 unknown format or a mismatched extension is refused before the transaction
 applies. Python `EXPORT_FORMATS` and JavaScript/TypeScript `EXPORT_FORMATS`

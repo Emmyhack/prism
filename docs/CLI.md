@@ -401,11 +401,13 @@ have, before the export renders.
 `--format` chooses what to write (`docs/QUESTIONS.md`, "Export formats"):
 `h264` (the default, H.264 and AAC in MP4), `h265` (H.265 and AAC in MP4),
 `prores-hq`, `prores`, `prores-lt` or `prores-proxy` (ProRes 422 and 24-bit PCM
-in MOV), `vp9` (VP9 and Opus in WebM), `wav` (the mix alone as 24-bit PCM) or
+in MOV), `dnxhr-hqx`, `dnxhr-hq`, `dnxhr-sq`, `dnxhr-lb` or `dnxhr-444`
+(Avid DNxHR and 24-bit PCM in MOV; `docs/QUESTIONS.md`, "DNxHR export"),
+`vp9` (VP9 and Opus in WebM), `wav` (the mix alone as 24-bit PCM) or
 `mp3` (the mix alone at 320 kb/s). With `--format` the output must end in the
 format's extension (`.mp4`, `.mov`, `.webm`, `.wav` or `.mp3`). Each encoder is
 picked from what the configured FFmpeg offers (H.265: `libx265`, then
-VideoToolbox; ProRes: `prores_ks`, then VideoToolbox); a format whose encoders
+VideoToolbox; ProRes: `prores_ks`, then VideoToolbox; DNxHR: `dnxhd`); a format whose encoders
 are all missing is refused before any work, naming them. `wav` and `mp3`
 refuse `--burn-captions` and `--embed-captions` but write caption files, and a
 sequence with nothing audible is refused.

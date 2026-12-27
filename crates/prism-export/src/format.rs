@@ -31,6 +31,44 @@ impl ProResFlavour {
     }
 }
 
+/// An Avid `DNxHR` profile, lowest data rate first (`docs/QUESTIONS.md`,
+/// "DNxHR export").
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum DnxhrProfile {
+    /// `DNxHR` LB (low bandwidth, offline quality), 8-bit 4:2:2.
+    Lb,
+    /// `DNxHR` SQ (standard quality), 8-bit 4:2:2.
+    Sq,
+    /// `DNxHR` HQ (high quality), 8-bit 4:2:2.
+    Hq,
+    /// `DNxHR` HQX (high quality, 10-bit 4:2:2).
+    Hqx,
+    /// `DNxHR` 444 (10-bit 4:4:4).
+    Dnx444,
+}
+
+impl DnxhrProfile {
+    /// The `-profile:v` value `FFmpeg`'s `dnxhd` encoder takes.
+    const fn profile(self) -> &'static str {
+        match self {
+            Self::Lb => "dnxhr_lb",
+            Self::Sq => "dnxhr_sq",
+            Self::Hq => "dnxhr_hq",
+            Self::Hqx => "dnxhr_hqx",
+            Self::Dnx444 => "dnxhr_444",
+        }
+    }
+
+    /// The pixel format the profile codes.
+    const fn pixel_format(self) -> &'static str {
+        match self {
+            Self::Lb | Self::Sq | Self::Hq => "yuv422p",
+            Self::Hqx => "yuv422p10le",
+            Self::Dnx444 => "yuv444p10le",
+        }
+    }
+}
+
 /// What a sequence export writes. H.264 in MP4 is the default.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum ExportFormat {
@@ -41,6 +79,8 @@ pub enum ExportFormat {
     H265Mp4,
     /// `ProRes` 422 video and 24-bit PCM audio in `QuickTime` MOV.
     ProRes(ProResFlavour),
+    /// Avid `DNxHR` video and 24-bit PCM audio in `QuickTime` MOV.
+    Dnxhr(DnxhrProfile),
     /// VP9 video and Opus audio in `WebM`.
     Vp9WebM,
     /// The mix alone as 24-bit PCM WAV.
@@ -51,13 +91,18 @@ pub enum ExportFormat {
 
 impl ExportFormat {
     /// Every format, in the order Studio lists them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 14] = [
         Self::H264Mp4,
         Self::H265Mp4,
         Self::ProRes(ProResFlavour::Hq),
         Self::ProRes(ProResFlavour::Standard),
         Self::ProRes(ProResFlavour::Lt),
         Self::ProRes(ProResFlavour::Proxy),
+        Self::Dnxhr(DnxhrProfile::Hqx),
+        Self::Dnxhr(DnxhrProfile::Hq),
+        Self::Dnxhr(DnxhrProfile::Sq),
+        Self::Dnxhr(DnxhrProfile::Lb),
+        Self::Dnxhr(DnxhrProfile::Dnx444),
         Self::Vp9WebM,
         Self::Wav,
         Self::Mp3,
@@ -73,6 +118,11 @@ impl ExportFormat {
             Self::ProRes(ProResFlavour::Standard) => "prores",
             Self::ProRes(ProResFlavour::Lt) => "prores-lt",
             Self::ProRes(ProResFlavour::Proxy) => "prores-proxy",
+            Self::Dnxhr(DnxhrProfile::Lb) => "dnxhr-lb",
+            Self::Dnxhr(DnxhrProfile::Sq) => "dnxhr-sq",
+            Self::Dnxhr(DnxhrProfile::Hq) => "dnxhr-hq",
+            Self::Dnxhr(DnxhrProfile::Hqx) => "dnxhr-hqx",
+            Self::Dnxhr(DnxhrProfile::Dnx444) => "dnxhr-444",
             Self::Vp9WebM => "vp9",
             Self::Wav => "wav",
             Self::Mp3 => "mp3",
@@ -97,6 +147,11 @@ impl ExportFormat {
             Self::ProRes(ProResFlavour::Standard) => "ProRes 422 (MOV)",
             Self::ProRes(ProResFlavour::Lt) => "ProRes 422 LT (MOV)",
             Self::ProRes(ProResFlavour::Proxy) => "ProRes 422 Proxy (MOV)",
+            Self::Dnxhr(DnxhrProfile::Lb) => "DNxHR LB (MOV)",
+            Self::Dnxhr(DnxhrProfile::Sq) => "DNxHR SQ (MOV)",
+            Self::Dnxhr(DnxhrProfile::Hq) => "DNxHR HQ (MOV)",
+            Self::Dnxhr(DnxhrProfile::Hqx) => "DNxHR HQX 10-bit (MOV)",
+            Self::Dnxhr(DnxhrProfile::Dnx444) => "DNxHR 444 10-bit (MOV)",
             Self::Vp9WebM => "VP9 (WebM)",
             Self::Wav => "WAV audio",
             Self::Mp3 => "MP3 audio",
@@ -108,7 +163,7 @@ impl ExportFormat {
     pub const fn extension(self) -> &'static str {
         match self {
             Self::H264Mp4 | Self::H265Mp4 => "mp4",
-            Self::ProRes(_) => "mov",
+            Self::ProRes(_) | Self::Dnxhr(_) => "mov",
             Self::Vp9WebM => "webm",
             Self::Wav => "wav",
             Self::Mp3 => "mp3",
@@ -125,7 +180,7 @@ impl ExportFormat {
     pub(crate) const fn muxer(self) -> &'static str {
         match self {
             Self::H264Mp4 | Self::H265Mp4 => "mp4",
-            Self::ProRes(_) => "mov",
+            Self::ProRes(_) | Self::Dnxhr(_) => "mov",
             Self::Vp9WebM => "webm",
             Self::Wav => "wav",
             Self::Mp3 => "mp3",
@@ -135,14 +190,17 @@ impl ExportFormat {
     /// Whether the container is `QuickTime`-style, taking `+faststart`, the
     /// `mov_text` subtitle codec and stream names as handler names.
     pub(crate) const fn is_quicktime(self) -> bool {
-        matches!(self, Self::H264Mp4 | Self::H265Mp4 | Self::ProRes(_))
+        matches!(
+            self,
+            Self::H264Mp4 | Self::H265Mp4 | Self::ProRes(_) | Self::Dnxhr(_)
+        )
     }
 
     /// The audio encoder arguments; `kbps` applies to AAC and Opus.
     pub(crate) fn audio_arguments(self, kbps: u32) -> Vec<String> {
         let (codec, bitrate) = match self {
             Self::H264Mp4 | Self::H265Mp4 => ("aac", Some(kbps)),
-            Self::ProRes(_) | Self::Wav => ("pcm_s24le", None),
+            Self::ProRes(_) | Self::Dnxhr(_) | Self::Wav => ("pcm_s24le", None),
             Self::Vp9WebM => ("libopus", Some(kbps)),
             Self::Mp3 => ("libmp3lame", Some(320)),
         };
@@ -157,7 +215,7 @@ impl ExportFormat {
     const fn audio_encoder(self) -> &'static str {
         match self {
             Self::H264Mp4 | Self::H265Mp4 => "aac",
-            Self::ProRes(_) | Self::Wav => "pcm_s24le",
+            Self::ProRes(_) | Self::Dnxhr(_) | Self::Wav => "pcm_s24le",
             Self::Vp9WebM => "libopus",
             Self::Mp3 => "libmp3lame",
         }
@@ -196,6 +254,7 @@ impl ExportFormat {
                 VideoEncoder::ProResKs(flavour),
                 VideoEncoder::ProResVideoToolbox(flavour),
             ],
+            Self::Dnxhr(profile) => &[VideoEncoder::Dnxhd(profile)],
             Self::Vp9WebM => &[VideoEncoder::Vp9],
         };
         candidates
@@ -227,6 +286,8 @@ pub(crate) enum VideoEncoder {
     ProResKs(ProResFlavour),
     /// Apple `VideoToolbox` `ProRes`.
     ProResVideoToolbox(ProResFlavour),
+    /// `FFmpeg`'s own VC-3 encoder (`dnxhd`, LGPL) in a `DNxHR` profile.
+    Dnxhd(DnxhrProfile),
     /// `libvpx-vp9` (BSD-3-Clause).
     Vp9,
 }
@@ -239,12 +300,13 @@ impl VideoEncoder {
             Self::HevcVideoToolbox => "hevc_videotoolbox",
             Self::ProResKs(_) => "prores_ks",
             Self::ProResVideoToolbox(_) => "prores_videotoolbox",
+            Self::Dnxhd(_) => "dnxhd",
             Self::Vp9 => "libvpx-vp9",
         }
     }
 
-    /// Encoder arguments at an average `kbps`; `ProRes` has a fixed data
-    /// rate per flavour and ignores it.
+    /// Encoder arguments at an average `kbps`; `ProRes` and `DNxHR` have a
+    /// fixed data rate per flavour and ignore it.
     pub(crate) fn arguments(self, kbps: u32) -> Vec<String> {
         let bitrate = format!("{kbps}k");
         let name = self.ffmpeg_name();
@@ -297,6 +359,14 @@ impl VideoEncoder {
                 "-pix_fmt",
                 "p210le",
             ],
+            Self::Dnxhd(profile) => vec![
+                "-c:v",
+                name,
+                "-profile:v",
+                profile.profile(),
+                "-pix_fmt",
+                profile.pixel_format(),
+            ],
             Self::Vp9 => vec![
                 "-c:v",
                 name,
@@ -318,12 +388,12 @@ impl VideoEncoder {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExportFormat, ProResFlavour, VideoEncoder};
+    use super::{DnxhrProfile, ExportFormat, ProResFlavour, VideoEncoder};
     use crate::ExportError;
     use prism_media::H264Encoder;
 
     const EVERYTHING: &str = " V....D libx264  x\n V....D libx265  x\n V....D hevc_videotoolbox x\n \
-        VFS... prores_ks x\n V....D prores_videotoolbox x\n V....D libvpx-vp9 x\n \
+        VFS... prores_ks x\n V....D prores_videotoolbox x\n V....D libvpx-vp9 x\n VFS..D dnxhd x\n \
         A....D aac x\n A....D pcm_s24le x\n A....D libopus x\n A....D libmp3lame x\n";
 
     fn pick(format: ExportFormat, listing: &str) -> Result<Option<VideoEncoder>, ExportError> {
@@ -339,6 +409,11 @@ mod tests {
             ExportFormat::from_id(" ProRes-HQ "),
             Some(ExportFormat::ProRes(ProResFlavour::Hq))
         );
+        assert_eq!(
+            ExportFormat::from_id("DNxHR-HQX"),
+            Some(ExportFormat::Dnxhr(DnxhrProfile::Hqx))
+        );
+        assert_eq!(ExportFormat::from_id("dnxhd"), None);
         assert_eq!(ExportFormat::from_id("avi"), None);
         assert_eq!(ExportFormat::default(), ExportFormat::H264Mp4);
     }
@@ -358,6 +433,16 @@ mod tests {
         assert_eq!(
             pick(prores, EVERYTHING)?,
             Some(VideoEncoder::ProResKs(ProResFlavour::Lt))
+        );
+        let dnxhr = ExportFormat::Dnxhr(DnxhrProfile::Sq);
+        assert_eq!(
+            pick(dnxhr, EVERYTHING)?,
+            Some(VideoEncoder::Dnxhd(DnxhrProfile::Sq))
+        );
+        let refused = pick(dnxhr, &EVERYTHING.replace("dnxhd", "gone"));
+        assert!(
+            matches!(&refused, Err(ExportError::NoEncoder { wanted, .. }) if wanted == "dnxhd"),
+            "{refused:?}"
         );
         assert_eq!(pick(ExportFormat::Wav, EVERYTHING)?, None);
         // H.264 keeps its own detection; only AAC must be listed.
@@ -394,6 +479,25 @@ mod tests {
         assert_eq!(
             joined(VideoEncoder::ProResKs(ProResFlavour::Hq).arguments(9)),
             "-c:v prores_ks -profile:v hq -pix_fmt yuv422p10le -vendor apl0"
+        );
+        assert_eq!(
+            joined(VideoEncoder::Dnxhd(DnxhrProfile::Lb).arguments(9)),
+            "-c:v dnxhd -profile:v dnxhr_lb -pix_fmt yuv422p"
+        );
+        assert_eq!(
+            joined(VideoEncoder::Dnxhd(DnxhrProfile::Hqx).arguments(9)),
+            "-c:v dnxhd -profile:v dnxhr_hqx -pix_fmt yuv422p10le"
+        );
+        assert_eq!(
+            joined(VideoEncoder::Dnxhd(DnxhrProfile::Dnx444).arguments(9)),
+            "-c:v dnxhd -profile:v dnxhr_444 -pix_fmt yuv444p10le"
+        );
+        let dnxhr = ExportFormat::Dnxhr(DnxhrProfile::Hq);
+        assert_eq!(dnxhr.extension(), "mov");
+        assert_eq!(joined(dnxhr.audio_arguments(192)), "-c:a pcm_s24le");
+        assert_eq!(
+            joined(dnxhr.container_arguments()),
+            "-movflags +faststart -f mov"
         );
         assert!(
             joined(VideoEncoder::X265.arguments(8000))
