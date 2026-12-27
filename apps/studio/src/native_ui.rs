@@ -1277,6 +1277,7 @@ pub(crate) mod shortcut_editor;
 mod snapping;
 mod stabilise_ui;
 mod subsequence;
+mod sync_badges;
 mod targeting;
 mod text_panel;
 mod time_remap_ui;
