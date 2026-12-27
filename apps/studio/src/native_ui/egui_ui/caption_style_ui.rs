@@ -1,5 +1,5 @@
 //! The Captions panel's Style editor (`docs/QUESTIONS.md`, "Caption
-//! styles"): presets, size, weight, colour, outline, box, shadow, alignment
+//! styles"): presets, font, size, weight, colour, outline, box, shadow, alignment
 //! and placement for the active sequence's captions. A change is saved with
 //! the sequence as one undoable step once the pointer is released, so a
 //! drag on a slider is one step, not many.
@@ -10,7 +10,9 @@ use crate::i18n::{en, tr, tr_with};
 use crate::native_ui::captions_ui::StyleScope;
 use crate::native_ui::toolkit::Model as _;
 use egui::{Grid, Id, Slider, Ui};
-use prism_project::{CaptionOutline, CaptionPlacement, CaptionStyle, RgbaColor, TitleAlignment};
+use prism_project::{
+    CaptionOutline, CaptionPlacement, CaptionStyle, FontFamily, RgbaColor, TitleAlignment,
+};
 
 /// The colours a caption's text, outline and box can take; each keeps the
 /// opacity it had.
@@ -103,6 +105,11 @@ impl Studio {
         let scope = self.caption_style_scope(ui);
         ui.horizontal(|ui| {
             for (name, preset) in CaptionStyle::PRESETS {
+                // A preset changes the look but keeps the chosen font.
+                let preset = CaptionStyle {
+                    font: style.font,
+                    ..preset
+                };
                 let button = Action::new(name)
                     .quiet()
                     .active(style == preset)
@@ -125,7 +132,12 @@ impl Studio {
             .num_columns(2)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                caption_text_rows(ui, &mut style);
+                #[cfg_attr(not(test), allow(unused_variables))]
+                let fonts = caption_text_rows(ui, &mut style);
+                #[cfg(test)]
+                {
+                    self.probe.borrow_mut().caption_fonts = fonts;
+                }
                 caption_look_rows(ui, &mut style);
                 caption_place_rows(ui, &mut style);
             });
@@ -236,8 +248,24 @@ impl Studio {
     }
 }
 
-/// Size, weight and text colour.
-fn caption_text_rows(ui: &mut Ui, style: &mut CaptionStyle) {
+/// Font, size, weight and text colour.
+fn caption_text_rows(ui: &mut Ui, style: &mut CaptionStyle) -> Vec<(FontFamily, egui::Rect)> {
+    // Two rows of buttons, as one wrapped row would overlap the next.
+    let mut rects = Vec::new();
+    for (row, families) in FontFamily::ALL.chunks(3).enumerate() {
+        if row == 0 {
+            ui.label(tr("Font"));
+        } else {
+            ui.label("");
+        }
+        ui.horizontal(|ui| {
+            for &family in families {
+                let button = ui.selectable_value(&mut style.font, family, family.name());
+                rects.push((family, button.rect));
+            }
+        });
+        ui.end_row();
+    }
     ui.label(tr("Size"));
     percent(ui, &mut style.size, 2.0..=12.0);
     ui.end_row();
@@ -251,6 +279,7 @@ fn caption_text_rows(ui: &mut Ui, style: &mut CaptionStyle) {
     ui.label(tr("Colour"));
     colour_row(ui, &mut style.fill);
     ui.end_row();
+    rects
 }
 
 /// Outline, box and shadow.

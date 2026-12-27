@@ -3030,7 +3030,8 @@ Resolved 2026-12-17:
   Use Standard clears the sequence's style. The older size, box and
   alignment commands now change the sequence's style.
 - **Not yet.** Styles for single captions, a choice of font (only the
-  bundled Inter is drawn) and saving your own named styles. Script access
+  bundled Inter is drawn; fonts came later, see "Caption and title fonts")
+  and saving your own named styles. Script access
   came later; see "Caption style scripting".
 
 ## Single-word captions
@@ -3323,7 +3324,7 @@ Resolved 2026-12-17:
   TypeScript the `CaptionStyle` type and both builders. Python and
   JavaScript check the ranges before sending.
 - **Not yet.** Styles for single captions and fonts other than Inter, as
-  in Studio.
+  in Studio. (Both came later; see "Caption and title fonts".)
 
 ## Caption lane
 
@@ -4200,6 +4201,44 @@ kept identical to what the CPU and export draw?
   and within 0.27 in ProRes HQ. At 4K the export takes 9.7 s on the GPU and
   28.2 s with the graph (`PERFORMANCE_BASELINES.md`). The standard export
   stays the default; whether it should change is a later decision.
+
+## Caption and title fonts (#578)
+
+**Question.** Captions and titles are always drawn in the bundled Inter,
+and a title's saved font family is ignored. Asking the system for fonts
+would make a project look different on each computer (see "Task 6 title
+rasterizer dependency"). How should people choose a font?
+
+**Answer (approved 2026-12-27).**
+- **Packaged families.** Prism packages four more families, in regular and
+  bold, beside Inter: Montserrat (a wide geometric sans serif), Oswald
+  (condensed), Merriweather (serif) and JetBrains Mono (fixed width). All
+  are unmodified and under the SIL Open Font License 1.1, with their
+  licences in `assets/fonts` (ADR-012). They add about 2.2 MB, and a
+  project draws the same on every computer.
+- **Captions.** A caption style has a font (`FontFamily`). It is saved
+  with the sequence's, a track's or a caption's style (schema v64 adds a
+  `font` column to all three style tables; older rows draw in Inter). The
+  Captions panel's Style popup lists the five families as buttons, since a
+  dropdown inside the popup would close it. Picking a preset keeps the
+  chosen font, and Use Standard goes back to Inter.
+- **Titles.** The renderer draws a title in its font family when Prism
+  packages it, ignoring case and spaces, and in Inter otherwise. Effect
+  Controls' Font box is now a dropdown of the five families. A title saved
+  with another name shows as Inter, which is how it draws.
+- **Scripts.** A caption style takes `font`, one of "Inter", "Montserrat",
+  "Oswald", "Merriweather" and "JetBrains Mono"; other names are refused.
+  Python and JavaScript export the list as `FONT_FAMILIES`, and TypeScript
+  as the `FontFamily` type.
+- **Tests.** The renderer draws each family differently in both weights,
+  and draws an unknown family exactly as Inter. Storage round-trips the
+  font on all three tables and opens v63 projects in Inter. Studio sets
+  Merriweather from the Style popup as one undoable step, a preset keeps
+  it, and Program draws the caption in it. A real export burns the same
+  caption in three fonts: 76 px wide in Inter, 53 in Oswald and 87 in
+  JetBrains Mono.
+- **Not yet.** Fonts installed on the computer or chosen from a file, and
+  italic faces (italic stays the renderer's slant).
 
 ## Maintain Audio Pitch (#572)
 

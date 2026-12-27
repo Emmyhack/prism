@@ -7,6 +7,7 @@ use super::{Studio, theme};
 use crate::i18n::{en, tr, tr_args, tr_with};
 use crate::native_ui::toolkit::Model;
 use egui::{Sense, Ui, vec2};
+use prism_project::FontFamily;
 
 impl Studio {
     pub(super) fn title_controls(&self, ui: &mut Ui) {
@@ -52,14 +53,10 @@ impl Studio {
         if section(ui, &self.icons, "Text", &Open::Local(true), true, None).0 {
             self.title_text_editor(ui, selected);
             row(ui, "Font", |ui| {
-                bind!(
-                    self,
-                    ui,
-                    get_title_font_family,
-                    set_title_font_family,
-                    true,
-                    ""
-                );
+                let shown = FontFamily::resolve(self.ui.get_title_font_family().as_str());
+                if let Some(family) = font_menu(ui, "title-font", shown) {
+                    self.ui.set_title_font_family(family.name().into());
+                }
             });
             row(ui, "Size", |ui| {
                 bind!(self, ui, get_title_font_size, set_title_font_size, true, "");
@@ -458,4 +455,26 @@ impl Studio {
             self.ui.invoke_command_invoked("media.toggle_proxy".into());
         }
     }
+}
+
+/// A dropdown of the packaged font families showing `shown`: the family
+/// chosen, if any. (The caption Style popup lists them as buttons instead,
+/// since a dropdown inside a popup would close it.)
+fn font_menu(ui: &mut Ui, salt: &str, shown: FontFamily) -> Option<FontFamily> {
+    let mut chosen = None;
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(shown.name())
+        .width(ui.available_width().min(180.0))
+        .show_ui(ui, |ui| {
+            for family in FontFamily::ALL {
+                if ui
+                    .selectable_label(family == shown, family.name())
+                    .clicked()
+                    && family != shown
+                {
+                    chosen = Some(family);
+                }
+            }
+        });
+    chosen
 }

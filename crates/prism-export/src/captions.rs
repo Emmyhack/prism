@@ -290,7 +290,7 @@ pub fn caption_overlay(
     let title = Title {
         id: TitleId::new(),
         text: caption.text.clone(),
-        font_family: "Inter".to_owned(),
+        font_family: style.font.name().to_owned(),
         font_size,
         font_weight: if style.bold {
             TitleFontWeight::Bold

@@ -298,3 +298,98 @@ fn caption_tracks_embed_as_subtitle_streams() -> TestResult {
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }
+
+/// The leftmost and rightmost columns of white text in the caption strip
+/// at 1.5 s.
+fn text_span(ffmpeg: &Path, file: &Path) -> TestResult<(usize, usize)> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-ss", "1.5", "-i"])
+        .arg(file)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "crop=iw:ih*0.4:0:ih*0.55,format=gray",
+        ])
+        .args(["-f", "rawvideo", "-"])
+        .output()?;
+    let columns = output
+        .stdout
+        .iter()
+        .enumerate()
+        .filter(|(_, value)| **value > 200)
+        .map(|(index, _)| index % 320);
+    let left = columns.clone().min().ok_or("no caption text")?;
+    let right = columns.max().ok_or("no caption text")?;
+    Ok((left, right))
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn burned_in_captions_draw_in_the_chosen_font() -> TestResult {
+    use prism_project::{CaptionStyle, FontFamily};
+    let (ffmpeg, ffprobe) = (tool("PRISM_FFMPEG")?, tool("PRISM_FFPROBE")?);
+    let folder = std::env::temp_dir().join(format!("prism-caption-fonts-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let media = folder.join("blue.mp4");
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("color=c=blue:s=320x180:r=30:d=3")
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&media)
+        .status()?;
+    if !status.success() {
+        return Err("could not generate the source".into());
+    }
+    let exporter = BasicMp4Exporter::new(&ffmpeg, &ffprobe);
+    let mut widths = Vec::new();
+    for font in [
+        FontFamily::Inter,
+        FontFamily::Oswald,
+        FontFamily::JetBrainsMono,
+    ] {
+        let (mut project, sequence_id) = project(&media)?;
+        project.set_caption_style(
+            sequence_id,
+            Some(CaptionStyle {
+                size: 0.1,
+                background: None,
+                font,
+                ..CaptionStyle::STANDARD
+            }),
+        );
+        project.validate()?;
+        let output = folder.join(format!("{}.mp4", font.name().replace(' ', "")));
+        let request = SequenceMp4ExportRequest {
+            width: 320,
+            height: 180,
+            frame_rate: RationalTime::new(30, 1)?,
+            video_bitrate_kbps: 1_000,
+            audio_bitrate_kbps: 192,
+            output: output.clone(),
+        };
+        let burn = CaptionExport {
+            burn_in: true,
+            ..CaptionExport::default()
+        };
+        exporter.export_sequence_with_captions(
+            &project,
+            sequence_id,
+            &request,
+            burn,
+            None,
+            |_| {},
+        )?;
+        let (left, right) = text_span(&ffmpeg, &output)?;
+        widths.push(right - left);
+    }
+    // "Hello there" is narrower in condensed Oswald and wider in fixed-width
+    // JetBrains Mono than in Inter.
+    let [inter, oswald, mono] = widths[..] else {
+        return Err("three exports".into());
+    };
+    assert!(oswald + 15 < inter, "Oswald {oswald} vs Inter {inter}");
+    assert!(mono > inter + 5, "JetBrains Mono {mono} vs Inter {inter}");
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}

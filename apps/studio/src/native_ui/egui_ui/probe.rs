@@ -120,6 +120,9 @@ pub(in crate::native_ui) struct LayoutProbe {
     pub(in crate::native_ui) caption_word_items: Vec<Rect>,
     #[cfg(test)]
     pub(in crate::native_ui) caption_presets: Vec<(&'static str, Rect)>,
+    /// The caption Style popup's font buttons.
+    #[cfg(test)]
+    pub(in crate::native_ui) caption_fonts: Vec<(prism_project::FontFamily, Rect)>,
     /// The Captions panel's track button, and its menu's items: each track,
     /// then New Track, the name field, Rename and Delete Track.
     #[cfg(test)]
