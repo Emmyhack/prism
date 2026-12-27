@@ -109,6 +109,10 @@ pub(super) struct NativeExportRuntime {
     pub(super) gpu_rendering: Cell<bool>,
     /// Sequence › Render In to Out, while it runs.
     pub(super) render_pass: Cell<Option<super::render_pass::RenderPass>>,
+    /// The render bar over the timeline ruler.
+    pub(super) render_bar: RefCell<super::render_bar::RenderBar>,
+    /// Clean Cache removing rendered frames, in the background.
+    pub(super) render_clean: RefCell<Option<super::render_pass::RenderClean>>,
     /// View › Hardware Decoding (`docs/QUESTIONS.md`, "Hardware decoding").
     pub(super) hardware_decode: Cell<bool>,
     /// When something last needed the Program frame's pixels (the scopes),
@@ -256,6 +260,8 @@ impl NativeExportRuntime {
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
             render_pass: Cell::new(None),
+            render_bar: RefCell::default(),
+            render_clean: RefCell::new(None),
             hardware_decode: Cell::new(false),
             program_pixels_wanted: Cell::new(None),
             gpu_failure_reported: Cell::new(false),
@@ -766,6 +772,7 @@ impl NativeExportRuntime {
                 Ok(())
             }
             "sequence.render" => self.render_in_to_out(ui),
+            "sequence.render_selection" => self.render_selection(ui),
             "sequence.delete_renders" => self.delete_render_files(ui),
             "sequence.lift" | "sequence.extract" => {
                 self.lift_or_extract(ui, command == "sequence.extract")
@@ -1395,6 +1402,25 @@ impl NativeExportRuntime {
         }
     }
 
+    /// What Program shows of `sequence` at `time`, decoded at `resolution`.
+    pub(super) fn program_target(
+        &self,
+        ui: &PrismStudio,
+        project: &Project,
+        sequence: &prism_project::Sequence,
+        time: RationalTime,
+        resolution: super::playback_resolution::PlaybackResolution,
+    ) -> Option<super::preview::ProgramPreviewTarget> {
+        program_preview_target(
+            project,
+            sequence,
+            time,
+            resolution,
+            ui.show_program_captions().then(|| ui.caption_style()),
+            |asset| self.program_media_path(project, asset),
+        )
+    }
+
     pub(super) fn seek_time(&self, ui: &PrismStudio, time: RationalTime) {
         let project = self.project.borrow();
         let sequence = project.as_ref().and_then(|p| p.active_sequence());
@@ -1420,21 +1446,12 @@ impl NativeExportRuntime {
             time
         };
         let resolution = self.program_resolution(ui);
-        let target = sequence.and_then(|s| {
-            program_preview_target(
-                project.as_ref()?,
-                s,
-                time,
-                resolution,
-                ui.show_program_captions().then(|| ui.caption_style()),
-                |asset| {
-                    project.as_ref().map_or_else(
-                        || PathBuf::from(&asset.source_path),
-                        |project| self.program_media_path(project, asset),
-                    )
-                },
-            )
-        });
+        let target = project
+            .as_ref()
+            .zip(sequence)
+            .and_then(|(project, sequence)| {
+                self.program_target(ui, project, sequence, time, resolution)
+            });
         if let Some(mut target) = target {
             if super::nest_ui::is_nest_path(&target.path.to_string_lossy()) {
                 ui.set_has_program_frame(false);
@@ -1451,35 +1468,10 @@ impl NativeExportRuntime {
                     .is_some_and(|(project, sequence)| {
                         self.preview_title_draft(project.id, sequence.id, time, &mut target.titles)
                     });
-            // With GPU rendering every track plays; frames it cannot draw
-            // as export does take the paths below.
-            if self.request_playing_layers(project.as_ref(), sequence, &target, time) {
-                // Blended frames are requested one at a time above.
-            } else if self.playing.get()
+            if self.playing.get()
                 && let (Some(project), Some(sequence)) = (project.as_ref(), sequence)
-                && super::preview::adjustment_at(project, sequence, time)
             {
-                // An adjustment layer changes the layers beneath it, so each
-                // frame is stacked like a paused frame (never the matte).
-                self.request_paused_program(project, sequence, target, time, false);
-            } else if self.playing.get() && (target.held || target.animated_effects) {
-                // A held frame, or effect settings that change each frame,
-                // decode like a paused frame (`docs/QUESTIONS.md`,
-                // "Keyframed visual motion during continuous playback").
-                self.request_held_frame(target);
-            } else if self.playing.get() {
-                // Keep the last completed frame visible while the next one
-                // decodes. A clip with transform keyframes streams its layer
-                // and each frame is finished with the transform at that frame.
-                self.program_preview.request_playback(
-                    target.path.clone(),
-                    target.source_time,
-                    super::preview::source_frame_rate(self.frame_rate(), target.speed),
-                    target.static_look(),
-                    target.timeline_time,
-                    target.titles,
-                    target.canvas,
-                );
+                self.request_playing_frame(project, sequence, target, time);
             } else {
                 if !draft_preview || !same_position {
                     ui.set_has_program_frame(false);

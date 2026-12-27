@@ -148,7 +148,8 @@ impl NativeExportRuntime {
             .cache_eviction
             .borrow()
             .as_ref()
-            .is_some_and(|worker| worker.pending_evictions() > 0);
+            .is_some_and(|worker| worker.pending_evictions() > 0)
+            || self.render_clean.borrow().is_some();
         ui.set_cache_cleaning(pending);
         let Some(root) = self.cache_root() else {
             ui.set_cache_status("UNAVAILABLE".into());
@@ -157,12 +158,16 @@ impl NativeExportRuntime {
         };
         match CacheLayout::new(root).inventory() {
             Ok(inventory) => {
+                // Rendered frames are kept in a folder of their own.
+                let (frames, frame_bytes) = self
+                    .project_render_cache()
+                    .map_or((0, 0), |cache| cache.size());
                 ui.set_cache_status(if pending { "CLEANING" } else { "READY" }.into());
                 ui.set_cache_detail(
                     format!(
                         "{} artifacts · {}",
-                        inventory.artifact_count,
-                        format_bytes(inventory.total_bytes)
+                        inventory.artifact_count + frames,
+                        format_bytes(inventory.total_bytes + frame_bytes)
                     )
                     .into(),
                 );
@@ -194,6 +199,8 @@ impl NativeExportRuntime {
             })
             .map_err(|error| error.to_string())?;
         *self.cache_eviction.borrow_mut() = Some(worker);
+        // Rendered frames live in a folder of their own.
+        self.clean_render_files();
         ui.set_cache_cleaning(true);
         ui.set_cache_status("CLEANING".into());
         ui.set_feedback("Cleaning project derived cache in the background…".into());

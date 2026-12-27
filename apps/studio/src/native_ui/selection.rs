@@ -51,6 +51,34 @@ pub(super) fn clip_at(project: &Project, index: i32) -> Option<ClipRef> {
     clips(project).get(usize::try_from(index).ok()?).copied()
 }
 
+/// From the start of the first selected clip to the end of the last: the
+/// multiselection, or else the primary selected clip.
+pub(super) fn selected_span(
+    project: &Project,
+    ui: &PrismStudio,
+) -> Option<(RationalTime, RationalTime)> {
+    let selected = parse(&ui.get_selected_clips());
+    let primary = clip_at(project, ui.get_selected_clip_index()).map(|clip| clip.clip_id);
+    let mut span: Option<(RationalTime, RationalTime)> = None;
+    for clip in project
+        .active_sequence()?
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .filter(|clip| {
+            if selected.is_empty() {
+                Some(clip.id) == primary
+            } else {
+                selected.contains(&key(clip.id))
+            }
+        })
+    {
+        let (start, end) = (clip.timeline_start, clip.timeline_end().ok()?);
+        span = Some(span.map_or((start, end), |(from, to)| (from.min(start), to.max(end))));
+    }
+    span
+}
+
 /// Whether `clip_id` is in the selection, for building timeline rows.
 pub(super) fn is_selected(ui: &PrismStudio, clip_id: ClipId) -> bool {
     parse(&ui.get_selected_clips()).contains(&key(clip_id))

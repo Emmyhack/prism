@@ -904,6 +904,8 @@ impl NativeExportRuntime {
     #[allow(clippy::collapsible_if, clippy::too_many_lines)]
     pub(super) fn poll(&self, ui: &PrismStudio) {
         self.update_meters(ui);
+        self.poll_render_clean(ui);
+        self.scan_render_bar(ui);
         self.drain_input_recording(ui);
         self.poll_metadata(ui);
         self.poll_mask_tracking(ui);

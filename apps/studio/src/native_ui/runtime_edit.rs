@@ -284,6 +284,7 @@ impl NativeExportRuntime {
         *self.project.borrow_mut() = Some(updated);
         self.refresh_source_markers(ui);
         self.refresh_cards(ui, media_changed);
+        self.render_bar_changed();
         if let Some(project) = self.project.borrow().as_ref() {
             self.queue_autosave(ui, project);
         }
@@ -1104,6 +1105,7 @@ impl NativeExportRuntime {
         *self.project.borrow_mut() = Some(updated);
         self.refresh_source_markers(ui);
         self.refresh_cards(ui, media_changed);
+        self.render_bar_changed();
         if let Some(project) = self.project.borrow().as_ref() {
             self.queue_autosave(ui, project);
         }
