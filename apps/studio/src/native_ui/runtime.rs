@@ -108,6 +108,12 @@ pub(super) struct NativeExportRuntime {
     pub(super) sequence_import: RefCell<Option<super::image_sequence_import::SequenceImportJob>>,
     /// A camera card import or ingest in progress.
     pub(super) card_job: RefCell<Option<super::card_ingest::CardJob>>,
+    /// File › Project Manager: its dialog, its choices, a run in progress,
+    /// and the last collected project.
+    pub(super) manager_open: Cell<bool>,
+    pub(super) manager_options: RefCell<Option<super::project_manager::ManagerOptions>>,
+    pub(super) manager_job: RefCell<Option<super::project_manager::ManagerJob>>,
+    pub(super) manager_last: RefCell<Option<PathBuf>>,
     /// New Multicam Source's dialog, its background sync and the In
     /// points it lines angles up by.
     pub(super) multicam: super::multicam_ui::MulticamState,
@@ -267,6 +273,10 @@ impl NativeExportRuntime {
             media_conform: RefCell::new(None),
             sequence_import: RefCell::new(None),
             card_job: RefCell::new(None),
+            manager_open: Cell::new(false),
+            manager_options: RefCell::new(None),
+            manager_job: RefCell::new(None),
+            manager_last: RefCell::new(None),
             multicam: super::multicam_ui::MulticamState::default(),
             gpu_rendering: Cell::new(true),
             render_pass: Cell::new(None),
@@ -672,6 +682,9 @@ impl NativeExportRuntime {
                 self.sequence_import_command(images, ui)
             }
             card if card.starts_with("media.card_") => self.card_command(card, ui),
+            manager if manager.starts_with("project.manager") => {
+                self.project_manager_command(manager, ui)
+            }
             multicam if multicam.starts_with("multicam.") => self.multicam_command(multicam, ui),
             "view.gpu_rendering" => {
                 self.toggle_gpu_rendering(ui);

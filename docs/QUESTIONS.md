@@ -4281,6 +4281,54 @@ across several files. How should Prism browse, import and copy a card?
   card and checks the joined copy, the report and the skipped file.
 - **Not yet.** Panasonic P2 (picture and sound in separate files) and
   camera RAW formats; a second copy to another drive at the same time.
+## Project Manager (#599)
+
+**Question.** How does a project, with everything it uses, get moved to
+another drive, archived or handed to someone else?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Where.** File › Project Manager… (also the Commands palette) opens a
+  dialog. The collection goes in `<chosen folder>/<project> (Collected)/`
+  with `Media/`, `Proxies/` and `LUTs/`, the new `<project>.prism` and
+  `Project Manager report.txt`. The open project is never changed, and a
+  folder that already exists is never written into.
+- **Collect files and copy** (the default) copies every media file whole.
+  Each copy is written under a hidden name, read back and compared with
+  the original by SHA-256, then given its name, keeping the original's
+  modified time. Two files with the same name become `name.mov` and
+  `name (2).mov`.
+- **Trim to used ranges** keeps, for each file, the span from the first
+  to the last source frame the timeline uses, widened by handles (1 s by
+  default, up to 10 s) and by any transition on a clip. The kept part
+  starts on the frame at or before that point. It is re-encoded to ProRes
+  422 HQ with 24-bit PCM sound in a QuickTime movie, or a 24-bit WAV for
+  sound-only files, so it starts exactly where asked (a stream copy could
+  only start on a keyframe). Clips on it move back by the same amount.
+  Media whose timing depends on the whole file is copied whole: multicam
+  angles, time-remapped or frame-held clips, stabilised media, media with
+  source markers, and stills. So are files where trimming would keep 90 %
+  or more. The report says which and why.
+- **Options.** Leave out unused media (on by default) drops media that no
+  clip or multicam angle uses, with its log, bin place and source markers.
+  Include proxies (off by default) copies proxies of files copied whole.
+  Without it, proxies are not part of the collection. LUT files are always
+  copied.
+- **Missing files** are listed in the report, and the collected project
+  keeps pointing at their old paths.
+- **Progress.** The run happens in the background, with each file shown in
+  the status line. Cancelling or failing removes the half-made folder.
+- **Tests.** Unit tests: unique names, rounding to frames (29.97 fps
+  included), used ranges with handles, the copied-whole reasons, unused
+  media left out with what is kept about it, missing files, and clips
+  moved on trimmed media. A real-media test collects a 20-second 29.97 fps
+  movie whose clip starts between frames, plus a sound file. The frame at
+  the clip's new in-point in the trimmed copy matches the original's frame
+  (and not two frames later), the movie keeps 4 s and the sound 3 s, and
+  whole copies are byte-identical. An offscreen test opens the dialog,
+  checks its defaults, collects, and is refused a second time into the
+  same folder.
+- **Not yet.** Keeping the original timecode in trimmed copies, one file
+  per separate used range of a long file, and a choice of codec.
 
 ## Audio scrubbing (#591)
 

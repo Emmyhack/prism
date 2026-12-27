@@ -63,6 +63,7 @@ mod program_titles;
 mod program_trim;
 mod program_view;
 mod project_bins;
+mod project_manager;
 mod project_panel;
 mod project_panel_more;
 mod property_list;

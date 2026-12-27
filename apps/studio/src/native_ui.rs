@@ -1221,6 +1221,7 @@ mod nest_preview;
 mod nest_ui;
 mod panel_focus;
 mod paste_attributes;
+mod project_manager;
 mod scene_cuts_ui;
 mod selection;
 mod snapping;
