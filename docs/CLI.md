@@ -447,7 +447,11 @@ in the master, and `--stems submixes` one per submix bus (plus `Master`
 for tracks routed straight to the master), beside the output as
 `<output name> <stem name>.wav`. Stems are taken before loudness
 normalisation, and an existing stem file is refused before any work
-(`docs/QUESTIONS.md`, "Audio stems (#674)").
+(`docs/QUESTIONS.md`, "Audio stems (#674)"). With `--stems-in-file` the
+stems go inside the export instead, as audio streams after the mix, in
+the format's audio codec and titled with their names; WAV and MP3 hold one
+mix, so they refuse it (`docs/QUESTIONS.md`, "Stems inside the export
+(#676)").
 
 To check a sequence's loudness without exporting it, `measure-loudness`
 renders the same full mix, measures it and prints one line. With

@@ -34,6 +34,9 @@ fn main() -> ExitCode {
             for stem in &export.stems {
                 println!("Stem: {}", stem.display());
             }
+            for (index, stem) in export.embedded_stems.iter().enumerate() {
+                println!("Stem in file: audio stream {} · {stem}", index + 2);
+            }
             if let Some(path) = &export.loudness_report {
                 println!("Loudness report: {}", path.display());
             }

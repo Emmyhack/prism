@@ -178,6 +178,10 @@ pub struct SequenceExportOptions {
     /// Stems to write beside the output (`docs/QUESTIONS.md`, "Audio
     /// stems (#674)"); none by default.
     pub stems: super::StemSet,
+    /// Put the stems in the export as audio streams after the mix, rather
+    /// than beside it as WAV files (`docs/QUESTIONS.md`, "Stems inside the
+    /// export (#676)"); video formats only.
+    pub stems_in_file: bool,
 }
 
 /// A finished sequence export.
@@ -193,6 +197,9 @@ pub struct SequenceExport {
     pub picture: super::PictureRenderer,
     /// The stems written beside the output (#674), if any were asked for.
     pub stems: Vec<std::path::PathBuf>,
+    /// The stems carried in the output after the mix (#676), by name, in
+    /// stream order.
+    pub embedded_stems: Vec<String>,
 }
 
 /// Where the loudness report for `output` goes: the same name with
