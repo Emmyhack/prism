@@ -449,6 +449,15 @@ pub enum Command {
         /// Replacement logging fields.
         log: prism_project::MediaLog,
     },
+    /// Sets how a source's fields are read, or `None` to read them from the
+    /// file (Interpret Footage; `docs/QUESTIONS.md`, "Interpret Footage:
+    /// field order (#652)").
+    SetMediaFieldOrder {
+        /// Source asset to interpret.
+        media_id: MediaAssetId,
+        /// Its field order, or `None` for what the file says.
+        field_order: Option<prism_project::MediaFieldOrder>,
+    },
     /// Stores, or with `None` forgets, a source's Stabilise analysis
     /// (`docs/QUESTIONS.md`, "Stabilise"). A nested sequence has no source
     /// to analyse.
@@ -1311,6 +1320,19 @@ impl CommandEngine {
             ),
             Command::SetStabilisationAnalysis { media_id, analysis } => {
                 operations::set_stabilisation_analysis(project, media_id, analysis)
+            }
+            Command::SetMediaFieldOrder {
+                media_id,
+                field_order,
+            } => {
+                if !project.media.contains_key(&media_id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                project.set_media_field_order(media_id, field_order);
+                Ok(Event::MediaFieldOrderChanged {
+                    id: media_id,
+                    field_order,
+                })
             }
             Command::SetMediaLog { id, log } => {
                 if !project.media.contains_key(&id) {

@@ -33,6 +33,7 @@ mod clip_pitch;
 mod drop_frame;
 mod effect_keyframes;
 mod effects;
+mod field_orders;
 mod frame_sampling;
 mod holds;
 mod keyframe_ease;
@@ -61,7 +62,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 69;
+const STORAGE_SCHEMA_VERSION: u32 = 70;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -199,6 +200,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_frame_sampling = frame_sampling::read(connection)?;
     let clip_pitch_follows_speed = clip_pitch::read(connection)?;
     let track_names = track_names::read(connection)?;
+    let media_field_orders = field_orders::read(connection)?;
     let transition_settings = transition_settings::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
@@ -231,6 +233,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         luts,
         audio_plugins,
         media_logs: media_log::read(connection)?,
+        media_field_orders,
         stabilisation_analyses: stabilisation::read(connection)?,
         multicam_sources: multicam::read_sources(connection)?,
         clip_angles: multicam::read_clip_angles(connection)?,
@@ -356,6 +359,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM track_gain_keyframe;
          DELETE FROM track_audio_automation_mode;
          DELETE FROM track_name;
+         DELETE FROM media_field_order;
          DELETE FROM track_submix;
          DELETE FROM audio_submix;
          DELETE FROM sequence_audio;
@@ -462,6 +466,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     clip_pitch::write(transaction, project)?;
     clip_groups::write(transaction, project)?;
     track_names::write(transaction, project)?;
+    field_orders::write(transaction, project)?;
     transition_settings::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;

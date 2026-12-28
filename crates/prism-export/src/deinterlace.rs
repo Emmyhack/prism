@@ -62,3 +62,37 @@ pub(crate) fn learn_field_orders(ffprobe: &Path, project: &prism_project::Projec
         }
     }
 }
+
+/// Puts `project`'s hand-set field orders (Interpret Footage, #652) ahead
+/// of what each file says, for the export about to run.
+pub(crate) fn apply_field_orders(project: &prism_project::Project) {
+    prism_media::set_field_order_overrides(field_orders(project));
+}
+
+/// Every source file of `project` with its hand-set field order, or
+/// `None` where the file's own is used.
+#[must_use]
+pub fn field_orders(
+    project: &prism_project::Project,
+) -> Vec<(PathBuf, Option<prism_media::FieldOrder>)> {
+    project
+        .media
+        .iter()
+        .map(|(media_id, asset)| {
+            let order = project
+                .media_field_order(*media_id)
+                .map(|order| match order {
+                    prism_project::MediaFieldOrder::Progressive => {
+                        prism_media::FieldOrder::Progressive
+                    }
+                    prism_project::MediaFieldOrder::UpperFirst => {
+                        prism_media::FieldOrder::UpperFirst
+                    }
+                    prism_project::MediaFieldOrder::LowerFirst => {
+                        prism_media::FieldOrder::LowerFirst
+                    }
+                });
+            (PathBuf::from(&asset.source_path), order)
+        })
+        .collect()
+}

@@ -24,6 +24,7 @@ mod gpu_export;
 mod gpu_export_run;
 mod gpu_grades;
 pub use alpha_export::supports_alpha;
+pub use deinterlace::field_orders;
 pub use format::{DnxhrProfile, ExportFormat, ProResFlavour};
 pub use gpu_export::{NO_GPU, PictureRenderer};
 pub use gpu_grades::{

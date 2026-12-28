@@ -698,6 +698,9 @@ impl NativeExportRuntime {
             blend if blend.starts_with("clip.blend.") => self.blend_command(blend, ui),
             reverse if reverse.starts_with("clip.reverse") => self.reverse_command(reverse, ui),
             conform if conform.starts_with("media.conform") => self.conform_command(conform, ui),
+            interpret if interpret.starts_with("media.interpret") => {
+                self.interpret_command(ui, interpret)
+            }
             images if images.starts_with("media.import_sequence") => {
                 self.sequence_import_command(images, ui)
             }

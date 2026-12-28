@@ -178,6 +178,13 @@ pub enum Event {
         /// The source.
         id: prism_core::MediaAssetId,
     },
+    /// A source's field order was set by hand, or returned to the file's.
+    MediaFieldOrderChanged {
+        /// Interpreted source asset.
+        id: prism_core::MediaAssetId,
+        /// Its field order, or `None` for what the file says.
+        field_order: Option<prism_project::MediaFieldOrder>,
+    },
     /// Logging fields changed for a source asset.
     MediaLogChanged {
         /// Updated source asset.

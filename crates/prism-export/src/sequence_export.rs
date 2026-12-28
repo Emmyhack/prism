@@ -615,6 +615,8 @@ impl BasicMp4Exporter {
             return Err(ExportError::InvalidLoudnessTarget);
         }
         progress(0);
+        // Interpret Footage (#652) before any picture is read.
+        super::deinterlace::apply_field_orders(project);
         validate_sequence_request(request)?;
         validate_output_path(&request.output)?;
         super::captions::check_sidecar(captions, project, sequence_id, &request.output)?;
@@ -864,6 +866,7 @@ impl BasicMp4Exporter {
         output: &Path,
     ) -> Result<(), ExportError> {
         validate_output_path(output)?;
+        super::deinterlace::apply_field_orders(project);
         let analysed = self.with_stabilise_analyses(project, None)?;
         let project = analysed.as_ref().unwrap_or(project);
         let mut plan = plan_sequence_export(project, sequence_id)?;

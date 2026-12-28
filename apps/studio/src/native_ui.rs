@@ -1248,6 +1248,7 @@ mod frame_hold;
 mod gap_selection;
 mod graphic_templates;
 mod image_sequence_import;
+pub(crate) mod interpret_footage;
 mod launcher;
 mod link_edits;
 mod lut_ui;

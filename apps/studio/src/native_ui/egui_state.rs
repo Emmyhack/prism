@@ -190,6 +190,8 @@ struct Properties {
     export_loudness_limiter: Cell<bool>,
     export_render_on_gpu: Cell<bool>,
     export_alpha: Cell<bool>,
+    interpret_open: Cell<bool>,
+    interpret_choice: Cell<i32>,
     preferences_open: Cell<bool>,
     preferences_section: RefCell<SharedString>,
     sound_match_targets: Cell<[f32; 5]>,
@@ -580,6 +582,8 @@ impl PrismStudio {
                 export_loudness_limiter: Cell::new(false),
                 export_render_on_gpu: Cell::new(true),
                 export_alpha: Cell::new(false),
+                interpret_open: Cell::new(false),
+                interpret_choice: Cell::new(0),
                 preferences_open: Cell::new(false),
                 preferences_section: RefCell::new(SharedString::from("general")),
                 sound_match_targets: Cell::new(super::sound_ui::match_loudness::DEFAULT_TARGETS),
@@ -1127,6 +1131,11 @@ impl PrismStudio {
     /// Keep Transparency for `ProRes` 4444 exports (#648); off by default.
     pub(super) fn export_alpha(&self) -> bool { self.0.properties.export_alpha.get() }
     pub(super) fn set_export_alpha(&self, value: bool) { self.0.properties.export_alpha.set(value); }
+    /// Interpret Footage (#652): the dialog and its chosen field order.
+    pub(super) fn get_interpret_open(&self) -> bool { self.0.properties.interpret_open.get() }
+    pub(super) fn set_interpret_open(&self, value: bool) { self.0.properties.interpret_open.set(value); }
+    pub(super) fn get_interpret_choice(&self) -> i32 { self.0.properties.interpret_choice.get() }
+    pub(super) fn set_interpret_choice(&self, value: i32) { self.0.properties.interpret_choice.set(value); }
     /// Edit › Preferences… (#650) and its section.
     pub(super) fn get_preferences_open(&self) -> bool { self.0.properties.preferences_open.get() }
     pub(super) fn set_preferences_open(&self, value: bool) { self.0.properties.preferences_open.set(value); }
