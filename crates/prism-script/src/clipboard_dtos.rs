@@ -79,6 +79,12 @@ pub struct ClipboardClipDto {
         skip_serializing_if = "super::pitch_dtos::is_kept"
     )]
     pub maintain_pitch: bool,
+    /// Whether the clip is shown and heard (#682); absent means it is.
+    #[serde(
+        default = "super::clip_enable_dtos::enabled",
+        skip_serializing_if = "super::clip_enable_dtos::is_enabled"
+    )]
+    pub enabled: bool,
     /// What an audio clip holds; absent when untyped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_type: Option<super::AudioTypeDto>,
@@ -225,6 +231,7 @@ impl TryFrom<ClipboardPayloadDto> for ClipboardPayload {
                 blend_mode: clip.blend_mode.into(),
                 frame_sampling: clip.frame_sampling.into(),
                 maintain_pitch: clip.maintain_pitch,
+                enabled: clip.enabled,
                 audio_type: clip.audio_type.map(Into::into),
                 effects: clip.effects.iter().cloned().map(Into::into).collect(),
                 audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),
@@ -310,6 +317,7 @@ impl From<&ClipboardPayload> for ClipboardPayloadDto {
                     blend_mode: clip.blend_mode.into(),
                     frame_sampling: clip.frame_sampling.into(),
                     maintain_pitch: clip.maintain_pitch,
+                    enabled: clip.enabled,
                     audio_type: clip.audio_type.map(Into::into),
                     effects: clip.effects.iter().copied().map(Into::into).collect(),
                     audio_effects: clip.audio_effects.iter().copied().map(Into::into).collect(),

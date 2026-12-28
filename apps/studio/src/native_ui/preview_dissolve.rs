@@ -81,8 +81,10 @@ pub(super) fn dissolve_at(
         .filter(|track| track.visible && track.kind == TrackKind::Video)
         .find(|track| {
             track.clips.iter().any(|clip| {
-                clip.timeline_end()
-                    .is_ok_and(|end| clip.timeline_start <= time && time < end)
+                project.clip_enabled(clip.id)
+                    && clip
+                        .timeline_end()
+                        .is_ok_and(|end| clip.timeline_start <= time && time < end)
             })
         })?;
     dissolve_on_track(
@@ -110,6 +112,12 @@ pub(super) fn dissolve_on_track(
     scale: PreviewScale,
 ) -> Option<DissolveFrame> {
     sequence.transitions.iter().find_map(|transition| {
+        // A transition touching a disabled clip is left out with it (#682).
+        if !project.clip_enabled(transition.outgoing_clip)
+            || !project.clip_enabled(transition.incoming_clip)
+        {
+            return None;
+        }
         let outgoing = track
             .clips
             .iter()

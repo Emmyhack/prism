@@ -6444,3 +6444,61 @@ guarantee, and how is it shown?
   - A save removes a stale leftover of its own, keeping a recent one and
     another project's.
   - The disk-full mapping is unit tested.
+
+## Clip Enable (#682)
+
+**Question.** Premiere's Clip › Enable (Shift+E) and Resolve's Disable Clip
+keep a clip on the timeline but leave it out of the picture and the mix,
+so an editor can try a cut without an alternative take or a sound effect
+and bring it back in one keystroke. Prism had track visibility and mute,
+but nothing per clip. How should it work?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Command.** Clip › Enable is a checked menu item with Shift+E in both
+  keyboard presets. It is also on the clip's right-click menu and in
+  Commands. It toggles the selection (the group, or the clip) and every
+  linked partner in one undoable step: the clips are disabled when all are
+  enabled, and enabled otherwise. It is `Command::SetClipsEnabled
+  { clip_ids, enabled }`, refused on locked tracks, and scriptable as
+  `setClipsEnabled`; snapshots show `"enabled": false`.
+- **What disabled means.**
+  - A disabled clip stays where it is and keeps every setting, and edits
+    move it like any clip.
+  - It is left out of the Program monitor (CPU, GPU and dissolves),
+    playback sound, loudness measurement, transcription and every export,
+    picture and mix, as if its track were hidden or muted for its span.
+  - A transition touching a disabled clip is left out with it, so the cut
+    to or from it is plain.
+- **One place for output.** `Project::for_output` gives what output sees:
+  sources at their file rates (#668) and disabled clips taken off their
+  tracks with the transitions touching them. Export, the playback mix,
+  `render_sequence_audio`, `measure_sequence_loudness` and
+  `render_sequence_speech_wav` all read it. The Program picture paths skip
+  disabled clips where they already skip hidden tracks.
+- **Timeline.** A disabled clip is veiled, with its name struck through.
+- **Storage.** Disabled clips are stored in schema 73 (`clip_disabled`, one
+  row per clip). Older projects open with every clip enabled. Split,
+  duplicate, overwrite tails, copy and paste keep the setting.
+- **Fixed along the way.**
+  - A split's right half, a duplicate and an overwrite tail lost the clip's
+    frame sampling (#565) and Maintain Audio Pitch (#572);
+    `copy_clip_effects` now carries them.
+  - Loudness measurement, the mix `render_sequence_audio` returns, and the
+    audio transcription hears did not read interpreted frame rates (#668)
+    as export does; they now read `for_output` too.
+- **Out of scope:** carrying the setting through XML and EDL interchange.
+- **Tests.**
+  - The real-media test puts a dark clip with a 440 Hz tone under a bright
+    clip with a 1 kHz tone. With the bright clips disabled, the export
+    shows the dark picture and holds 440 Hz alone, and so does
+    `render_sequence_audio`. Enabled again, the bright picture and both
+    tones return. The test fails when export ignores disabled clips.
+  - Command tests cover undo, a missing clip, a locked track refusing the
+    whole step, and split, duplicate, paste and delete.
+  - A test confirms a split keeps frame sampling and pitch; it failed
+    before the fix.
+  - Persistence round-trips and migrates from schema 72, and the script
+    operation and snapshot are tested.
+  - A Studio test selects a clip and runs Enable twice. The linked partner
+    follows, the timeline marks both, Program shows nothing at that time,
+    and undo and redo work.

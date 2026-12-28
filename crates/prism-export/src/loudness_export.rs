@@ -490,6 +490,9 @@ pub fn measure_sequence_loudness(
     limiter: bool,
     cancellation: Option<&ExportCancellation>,
 ) -> Result<Option<LoudnessReport>, ExportError> {
+    // As export hears it: interpreted sources, no disabled clips (#682).
+    let conformed = super::frame_rates::conform(project)?;
+    let project = conformed.as_ref().unwrap_or(project);
     let duration = project
         .sequences
         .get(&sequence_id)

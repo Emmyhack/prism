@@ -231,7 +231,20 @@ impl Studio {
         let clip = self.ui.get_selected_clip_index() >= 0;
         let video = clip && !self.ui.get_selected_is_audio();
         let av = self.ui.get_can_edit_av();
+        // Checked while the selected clip is shown and heard (#682).
+        let enabled = usize::try_from(self.ui.get_selected_clip_index())
+            .ok()
+            .and_then(|index| self.ui.get_timeline_clips().row_data(index))
+            .is_none_or(|item| !item.disabled);
         vec![
+            Entry::Item {
+                label: en("Enable").to_owned(),
+                shortcut: en("Shift E"),
+                enabled: clip,
+                checked: Some(enabled),
+                act: C("clip.enable"),
+            },
+            S,
             item("Match Frame", clip, C("source.match_frame")),
             item(
                 "Move Clip to Track Above",

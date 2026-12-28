@@ -278,6 +278,13 @@ pub enum Event {
         /// Its name; `None` when cleared.
         name: Option<String>,
     },
+    /// Clips were enabled or disabled (#682).
+    ClipsEnabledChanged {
+        /// Updated clips.
+        ids: Vec<ClipId>,
+        /// Whether they are shown and heard.
+        enabled: bool,
+    },
     /// Whether an audio clip keeps its pitch when re-timed changed.
     ClipMaintainPitchChanged {
         /// Updated clip.

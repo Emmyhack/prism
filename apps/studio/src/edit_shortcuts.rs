@@ -378,6 +378,14 @@ pub(crate) fn default_bindings(premiere: bool) -> Vec<Binding> {
             "One atomic cut across crossing clips",
         ),
         binding(
+            "e",
+            false,
+            true,
+            "Enable",
+            C("clip.enable"),
+            "Leave the selected clips out of the picture and the mix, or bring them back",
+        ),
+        binding(
             "g",
             true,
             false,

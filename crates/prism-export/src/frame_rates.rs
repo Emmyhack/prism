@@ -9,7 +9,8 @@ use super::ExportError;
 use prism_project::Project;
 
 /// `project` with every clip of an interpreted source scaled to file
-/// time, or `None` when no source is interpreted.
+/// time and disabled clips left out (#682), or `None` when neither
+/// applies ([`Project::for_output`]).
 pub(super) fn conform(project: &Project) -> Result<Option<Project>, ExportError> {
-    Ok(project.at_file_rates()?)
+    Ok(project.for_output()?)
 }
