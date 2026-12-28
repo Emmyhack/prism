@@ -6352,6 +6352,44 @@ should an export provide them?
   - A Studio test clicks each choice in the Export panel, and CLI tests
     parse `--stems`.
 
+## Stems inside the export (#676)
+
+**Question.** Stems (#674) are WAV files beside the export. Broadcast and
+archive deliveries often want one file instead: the mix followed by each
+stem as its own audio track. How should Prism offer that?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Option.** "Carry stems as audio tracks in the export" appears under
+  Export › Stems once stems are chosen; from the CLI it is
+  `--stems-in-file`, which needs `--stems`.
+- **Stream order.** The first audio stream stays the mix and the default.
+  The stems follow in the order their files would have had, one stereo
+  stream each, not default, titled with the stem's name (`title` and
+  `handler_name`, so QuickTime and FFmpeg-based tools both show it).
+- **Codec.** Each stem uses the format's own audio codec and bitrate:
+  24-bit PCM in ProRes and DNxHR, AAC in MP4, Opus in WebM. Stems are
+  taken before loudness normalisation, as stem files are.
+- **Rendering.** Stems render through the shared mix exactly as stem files
+  do, then are remuxed into the finished file; the picture and mix are
+  copied, not re-encoded. Nothing is written beside the export, so the
+  stem-file clash check does not apply.
+- **Audio-only formats.** WAV and MP3 hold one mix: the CLI refuses
+  `--stems-in-file` with them, the export refuses with
+  `StemsNeedVideo`, and Studio does not offer the checkbox.
+- **Out of scope:** surround channel layouts.
+- **Fixed along the way.** Each stem's temporary mix needs its own file
+  name: the mix file replaces the path's extension, so three stems
+  sharing a stem name would have read one file. The real-media test
+  caught it.
+- **Tests.**
+  - The real-media test exports three tones per track to ProRes 422. The
+    file holds the mix (all three tones) and then streams titled
+    `A1 Dialogue`, `A2` and `A3`, each 24-bit 48 kHz stereo holding only
+    its own tone. No stem or temporary file is left beside it.
+  - A WAV export with stems inside is refused.
+  - The Studio test ticks the checkbox and finds it gone for WAV.
+  - CLI tests parse `--stems-in-file` and refuse it without `--stems`.
+
 ## Project integrity (#678)
 
 **Question.** Saving was atomic, but interruption, a full disk and

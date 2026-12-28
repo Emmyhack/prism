@@ -431,6 +431,10 @@ pub enum ExportError {
     /// Shared title layout or rasterization failed.
     #[error("title rendering failed: {0}")]
     TitleRender(#[from] prism_render::TitleRenderError),
+    /// Stems were asked to go inside an audio-only file (WAV or MP3), which
+    /// holds one mix (#676).
+    #[error("WAV and MP3 hold one mix; write stems as files beside it instead")]
+    StemsNeedVideo,
     /// The caption sidecar or loudness report would replace an existing file.
     #[error("{0} already exists; Prism does not replace files")]
     SidecarExists(PathBuf),

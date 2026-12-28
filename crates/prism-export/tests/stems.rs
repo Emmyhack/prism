@@ -2,12 +2,15 @@
 //! (#674)"): three tracks carry tones at 440 Hz, 1 kHz and 3 kHz. Stems
 //! per track hold only their own tone; stems per submix hold their bus's
 //! tracks together; a muted track makes no stem; and an export refuses to
-//! replace a stem file before doing any work.
+//! replace a stem file before doing any work. Stems can instead ride in
+//! the export as audio streams after the mix ("Stems inside the export
+//! (#676)").
 
 use prism_commands::{Command, CommandEngine};
 use prism_core::{ClipId, MediaAssetId, SequenceId, TrackId};
 use prism_export::{
-    BasicMp4Exporter, ExportError, SequenceExportOptions, SequenceMp4ExportRequest, StemSet,
+    BasicMp4Exporter, ExportError, ExportFormat, ProResFlavour, SequenceExportOptions,
+    SequenceMp4ExportRequest, StemSet,
 };
 use prism_project::{AudioSubmix, Project, SequenceCanvas, TrackKind};
 use prism_timeline::RationalTime;
@@ -104,6 +107,23 @@ fn export(
     output: &Path,
     stems: StemSet,
 ) -> Result<prism_export::SequenceExport, ExportError> {
+    export_with(
+        tools,
+        (project, sequence_id),
+        output,
+        &SequenceExportOptions {
+            stems,
+            ..SequenceExportOptions::default()
+        },
+    )
+}
+
+fn export_with(
+    tools: (&Path, &Path),
+    (project, sequence_id): (&Project, SequenceId),
+    output: &Path,
+    options: &SequenceExportOptions,
+) -> Result<prism_export::SequenceExport, ExportError> {
     BasicMp4Exporter::new(tools.0, tools.1).export_sequence_with_options(
         project,
         sequence_id,
@@ -115,21 +135,23 @@ fn export(
             audio_bitrate_kbps: 192,
             output: output.to_path_buf(),
         },
-        &SequenceExportOptions {
-            stems,
-            ..SequenceExportOptions::default()
-        },
+        options,
         None,
         |_| {},
     )
 }
 
-/// The left channel of a WAV stem, with its format checked.
-fn samples(ffmpeg: &Path, ffprobe: &Path, file: &Path) -> TestResult<Vec<f32>> {
+/// The left channel of `file`'s audio stream `stream`, checked to be 24-bit
+/// 48 kHz stereo.
+fn stream_samples(tools: (&Path, &Path), file: &Path, stream: usize) -> TestResult<Vec<f32>> {
+    let (ffmpeg, ffprobe) = tools;
+    let selected = format!("a:{stream}");
     let probe = Process::new(ffprobe)
         .args([
             "-v",
             "error",
+            "-select_streams",
+            &selected,
             "-show_entries",
             "stream=codec_name,sample_rate,channels",
             "-of",
@@ -146,6 +168,7 @@ fn samples(ffmpeg: &Path, ffprobe: &Path, file: &Path) -> TestResult<Vec<f32>> {
     let output = Process::new(ffmpeg)
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(file)
+        .args(["-map", &format!("0:{selected}")])
         .args(["-af", "pan=mono|c0=c0", "-f", "f32le", "-"])
         .output()?;
     Ok(output
@@ -174,7 +197,12 @@ fn strength(samples: &[f32], frequency: u32) -> f64 {
 
 /// Which of [`TONES`] sound in `file`.
 fn tones_in(tools: (&Path, &Path), file: &Path) -> TestResult<Vec<u32>> {
-    let samples = samples(tools.0, tools.1, file)?;
+    tones_in_stream(tools, file, 0)
+}
+
+/// Which of [`TONES`] sound in `file`'s audio stream `stream`.
+fn tones_in_stream(tools: (&Path, &Path), file: &Path, stream: usize) -> TestResult<Vec<u32>> {
+    let samples = stream_samples(tools, file, stream)?;
     #[allow(clippy::cast_precision_loss)]
     let seconds = samples.len() as f64 / 48_000.0;
     assert!(
@@ -245,6 +273,92 @@ fn stems_hold_each_track_or_bus_and_never_replace_a_file() -> TestResult {
     assert_eq!(done.stems.len(), 2);
     assert_eq!(tones_in(tools, &folder.join("mix Music.wav"))?, [1000]);
     assert_eq!(tones_in(tools, &folder.join("mix Master.wav"))?, [440]);
+    fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// The stream titles of `file`'s audio streams, in order.
+fn audio_titles(ffprobe: &Path, file: &Path) -> TestResult<Vec<String>> {
+    let probe = Process::new(ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream_tags=handler_name,title",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(file)
+        .output()?;
+    Ok(String::from_utf8(probe.stdout)?
+        .lines()
+        .map(|line| {
+            line.split(',')
+                .next_back()
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        })
+        .collect())
+}
+
+#[test]
+#[ignore = "requires PRISM_FFMPEG and PRISM_FFPROBE"]
+fn stems_in_the_file_follow_the_mix_as_named_audio_streams() -> TestResult {
+    let ffmpeg = tool("PRISM_FFMPEG")?;
+    let ffprobe = tool("PRISM_FFPROBE")?;
+    let tools = (ffmpeg.as_path(), ffprobe.as_path());
+    let folder = std::env::temp_dir().join(format!("prism-stems-in-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder)?;
+    let mut sources = Vec::new();
+    for frequency in TONES {
+        let source = folder.join(format!("tone-{frequency}.mov"));
+        tone(&ffmpeg, frequency, &source)?;
+        sources.push(source);
+    }
+    let (project, sequence_id, _) = project(&sources)?;
+    let options = |format| SequenceExportOptions {
+        format,
+        stems: StemSet::Tracks,
+        stems_in_file: true,
+        ..SequenceExportOptions::default()
+    };
+
+    // The mix first, then one stream per track, each holding its own tone.
+    let film = folder.join("film.mov");
+    let done = export_with(
+        tools,
+        (&project, sequence_id),
+        &film,
+        &options(ExportFormat::ProRes(ProResFlavour::Standard)),
+    )?;
+    assert!(done.stems.is_empty(), "no files beside it");
+    assert_eq!(done.embedded_stems, ["A1 Dialogue", "A2", "A3"]);
+    let written: Vec<_> = fs::read_dir(&folder)?
+        .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
+        .filter(|name| name.starts_with("film"))
+        .collect();
+    assert_eq!(written, ["film.mov"], "no temporary files are left");
+    assert_eq!(tones_in_stream(tools, &film, 0)?, TONES);
+    for (index, tone) in TONES.into_iter().enumerate() {
+        assert_eq!(tones_in_stream(tools, &film, index + 1)?, [tone]);
+    }
+    let titles = audio_titles(&ffprobe, &film)?;
+    assert_eq!(titles[1..], ["A1 Dialogue", "A2", "A3"]);
+
+    // WAV and MP3 hold one mix, so stems cannot go inside them.
+    assert!(matches!(
+        export_with(
+            tools,
+            (&project, sequence_id),
+            &folder.join("mix.wav"),
+            &options(ExportFormat::Wav),
+        ),
+        Err(ExportError::StemsNeedVideo)
+    ));
     fs::remove_dir_all(&folder)?;
     Ok(())
 }

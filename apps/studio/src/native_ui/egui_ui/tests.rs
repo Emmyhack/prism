@@ -374,6 +374,24 @@ fn export_offers_stems_per_track_or_submix() -> TestResult {
         click(&mut screen, &studio, choice.x, choice.y - MENU)?;
         assert_eq!(studio.ui.export_stems(), set, "{label}");
     }
+    // With stems chosen, they can ride in the export as audio tracks (#676).
+    let tracks = screen.accessible_centre("Per Track").ok_or("Per Track")?;
+    click(&mut screen, &studio, tracks.x, tracks.y - MENU)?;
+    settle(&mut screen, &studio, 2)?;
+    let label = "Carry stems as audio tracks in the export";
+    let carry = screen.accessible_centre(label).ok_or(label)?;
+    click(&mut screen, &studio, carry.x, carry.y - MENU)?;
+    assert!(studio.ui.export_stems_in_file());
+    // WAV holds one mix, so the choice is not offered.
+    studio.ui.set_export_format_index(
+        prism_export::ExportFormat::ALL
+            .iter()
+            .position(|format| *format == prism_export::ExportFormat::Wav)
+            .and_then(|index| i32::try_from(index).ok())
+            .ok_or("no WAV")?,
+    );
+    settle(&mut screen, &studio, 2)?;
+    assert!(screen.accessible_centre(label).is_none());
     Ok(())
 }
 

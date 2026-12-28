@@ -43,6 +43,9 @@ pub struct ExportSequenceArgs {
     /// Stems beside the output (`--stems tracks|submixes`;
     /// `docs/QUESTIONS.md`, "Audio stems (#674)"); none unless given.
     pub stems: prism_export::StemSet,
+    /// Carry the stems in the export after the mix (`--stems-in-file`;
+    /// `docs/QUESTIONS.md`, "Stems inside the export (#676)").
+    pub stems_in_file: bool,
     /// Captions: `--burn-captions`, `--caption-file srt|vtt`,
     /// `--embed-captions` and `--caption-tracks 0,2` (`docs/QUESTIONS.md`,
     /// "Captions on scripted exports" and "Caption tracks on export").
@@ -182,6 +185,7 @@ pub fn parse_export_sequence(
     let (mut loudness_report, mut limiter) = (false, false);
     let (mut burn_captions, mut embed_captions) = (false, false);
     let (mut render_on_gpu, mut alpha) = (false, false);
+    let mut stems_in_file = false;
     while let Some(flag) = arguments.next() {
         let flag = flag.to_str().ok_or(CliError::NonUtf8Value("option"))?;
         // The options without a value.
@@ -192,6 +196,7 @@ pub fn parse_export_sequence(
             "--embed-captions" => Some(&mut embed_captions),
             "--render-on-gpu" => Some(&mut render_on_gpu),
             "--alpha" => Some(&mut alpha),
+            "--stems-in-file" => Some(&mut stems_in_file),
             _ => None,
         };
         if let Some(switch) = switch {
@@ -244,9 +249,10 @@ pub fn parse_export_sequence(
             value: "only --format prores-4444 and prores-4444xq keep transparency".to_owned(),
         });
     }
-    let stems = stem_set(values.stems.take())?;
+    let stems = stem_set(values.stems.take(), (stems_in_file, format))?;
     Ok(ExportSequenceArgs {
         stems,
+        stems_in_file,
         project: PathBuf::from(required(values.project, "--project")?),
         sequence_id: SequenceId::from_uuid(parse_uuid(
             required(values.sequence, "--sequence")?,
@@ -270,10 +276,24 @@ pub fn parse_export_sequence(
 }
 
 /// The stems `--stems` asks for: `tracks` or `submixes`, none when absent.
-fn stem_set(value: Option<OsString>) -> Result<prism_export::StemSet, CliError> {
+/// `--stems-in-file` (`in_file`) needs `--stems` and a format with a
+/// picture (#676).
+fn stem_set(
+    value: Option<OsString>,
+    (in_file, format): (bool, ExportFormat),
+) -> Result<prism_export::StemSet, CliError> {
     let Some(value) = value.map(|value| text(value, "--stems")).transpose()? else {
+        if in_file {
+            return Err(CliError::MissingOption("--stems"));
+        }
         return Ok(prism_export::StemSet::None);
     };
+    if in_file && format.is_audio_only() {
+        return Err(CliError::InvalidValue {
+            option: "--stems-in-file",
+            value: "WAV and MP3 hold one mix; leave it out to write stems as files".to_owned(),
+        });
+    }
     match value.as_str() {
         "tracks" => Ok(prism_export::StemSet::Tracks),
         "submixes" => Ok(prism_export::StemSet::Submixes),
@@ -327,6 +347,7 @@ pub(super) fn run_export_sequence(arguments: Vec<OsString>) -> Result<CliOutcome
                 render_on_gpu: parsed.render_on_gpu,
                 alpha: parsed.alpha,
                 stems: parsed.stems,
+                stems_in_file: parsed.stems_in_file,
             },
             None,
             |_| {},
@@ -422,6 +443,8 @@ mod tests {
             prism_export::StemSet::Submixes
         );
         assert!(parse_all(&["--stems", "channels"]).is_err());
+        assert!(parse_all(&["--stems", "tracks", "--stems-in-file"])?.stems_in_file);
+        assert!(parse_all(&["--stems-in-file"]).is_err(), "needs --stems");
         let prores = |extra: &[&str]| {
             let mut arguments: Vec<OsString> = [
                 "export-sequence",

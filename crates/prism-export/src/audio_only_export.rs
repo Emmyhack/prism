@@ -90,6 +90,7 @@ impl BasicMp4Exporter {
             loudness_report,
             picture: super::PictureRenderer::Ffmpeg,
             stems,
+            embedded_stems: Vec::new(),
         })
     }
 }

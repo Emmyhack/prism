@@ -194,6 +194,7 @@ struct Properties {
     export_render_on_gpu: Cell<bool>,
     export_alpha: Cell<bool>,
     export_stems: Cell<prism_export::StemSet>,
+    export_stems_in_file: Cell<bool>,
     interpret_open: Cell<bool>,
     interpret_choice: Cell<i32>,
     interpret_aspect_choice: Cell<i32>,
@@ -594,6 +595,7 @@ impl PrismStudio {
                 export_render_on_gpu: Cell::new(true),
                 export_alpha: Cell::new(false),
                 export_stems: Cell::new(prism_export::StemSet::None),
+                export_stems_in_file: Cell::new(false),
                 interpret_open: Cell::new(false),
                 interpret_choice: Cell::new(0),
                 interpret_aspect_choice: Cell::new(0),
@@ -1159,6 +1161,9 @@ impl PrismStudio {
     /// Stems written beside the export (#674).
     pub(super) fn export_stems(&self) -> prism_export::StemSet { self.0.properties.export_stems.get() }
     pub(super) fn set_export_stems(&self, value: prism_export::StemSet) { self.0.properties.export_stems.set(value); }
+    /// Stems carried in the export after the mix (#676).
+    pub(super) fn export_stems_in_file(&self) -> bool { self.0.properties.export_stems_in_file.get() }
+    pub(super) fn set_export_stems_in_file(&self, value: bool) { self.0.properties.export_stems_in_file.set(value); }
     /// Interpret Footage (#652): the dialog and its chosen field order.
     pub(super) fn get_interpret_open(&self) -> bool { self.0.properties.interpret_open.get() }
     pub(super) fn set_interpret_open(&self, value: bool) { self.0.properties.interpret_open.set(value); }
