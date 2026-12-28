@@ -223,6 +223,7 @@ impl Studio {
             item("Duplicate", clip, C("timeline.duplicate")),
             S,
             item("Keyboard Shortcuts…", true, Act::Shortcuts),
+            keyed("Preferences…", "Ctrl/⌘ ,", true, C("edit.preferences")),
         ]
     }
 
@@ -890,22 +891,9 @@ impl Studio {
             Act::ScopeOverlay => self
                 .ui
                 .set_show_monitor_scope(!self.ui.get_show_monitor_scope()),
-            Act::Language(language) => {
-                crate::i18n::set_language(language);
-                // Kept for later sessions; tests never write the user's
-                // settings.
-                #[cfg(not(test))]
-                if let Some(store) = crate::i18n::default_store() {
-                    let _ = crate::i18n::save(&store, language);
-                }
-            }
+            Act::Language(language) => crate::native_ui::preferences::set_language(language),
             Act::HighContrast => {
-                let high = !crate::contrast::high_contrast();
-                crate::contrast::set_high_contrast(high);
-                #[cfg(not(test))]
-                if let Some(store) = crate::contrast::default_store() {
-                    let _ = crate::contrast::save(&store, high);
-                }
+                crate::native_ui::preferences::set_high_contrast(!crate::contrast::high_contrast());
             }
         }
     }
