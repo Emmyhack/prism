@@ -152,18 +152,122 @@ pub fn stems(project: &Project, sequence_id: SequenceId, output: &Path, set: Ste
     made
 }
 
-/// Refuses before any work when a stem would replace a file.
+/// Refuses before any work when a stem would replace a file, or when
+/// stems are to go inside an audio-only file, which holds one mix (#676).
 pub(super) fn check(
     project: &Project,
     sequence_id: SequenceId,
     output: &Path,
-    set: StemSet,
+    (set, in_file, format): (StemSet, bool, super::ExportFormat),
 ) -> Result<(), ExportError> {
+    if in_file {
+        if set != StemSet::None && format.is_audio_only() {
+            return Err(ExportError::StemsNeedVideo);
+        }
+        return Ok(());
+    }
     let planned = stems(project, sequence_id, output, set);
     if let Some(stem) = planned.iter().find(|stem| stem.path.exists()) {
         return Err(ExportError::SidecarExists(stem.path.clone()));
     }
     Ok(())
+}
+
+/// Adds `set`'s stems of `sequence_id` over `duration` to the finished
+/// `video` as audio streams after its `existing` ones (the mix, or none
+/// when it is silent) (#676), each in `format`'s audio codec at `kbps` and
+/// titled with its name. The stems are named as if written beside
+/// `output`. Returns their names, in stream order.
+pub(super) fn embed(
+    tools: (&Path, &Path),
+    project: &Project,
+    (sequence_id, duration): (SequenceId, RationalTime),
+    (video, output, set, existing): (&Path, &Path, StemSet, usize),
+    (format, kbps): (super::ExportFormat, u32),
+    cancellation: Option<&ExportCancellation>,
+) -> Result<Vec<String>, ExportError> {
+    let planned = stems(project, sequence_id, output, set);
+    if planned.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut mixes = Vec::new();
+    let mut command = Command::new(tools.0);
+    command
+        .args(["-v", "error", "-nostdin", "-y", "-i"])
+        .arg(video);
+    for (index, stem) in planned.iter().enumerate() {
+        if cancellation.is_some_and(ExportCancellation::is_cancelled) {
+            return Err(ExportError::Cancelled);
+        }
+        let mix = MixAudioFile::render_tracks(
+            tools,
+            project,
+            (sequence_id, &stem.tracks),
+            duration,
+            // A file name of its own: the mix replaces the extension.
+            &video.with_file_name(format!(
+                "{}.stem-{index}.tmp",
+                video.file_stem().unwrap_or_default().to_string_lossy()
+            )),
+            cancellation,
+        )?;
+        stem_input(&mut command, mix.as_ref(), duration);
+        mixes.push(mix);
+    }
+    command.args(["-map", "0"]);
+    for input in 1..=planned.len() {
+        command.arg("-map").arg(format!("{input}:a:0"));
+    }
+    command.args(["-c", "copy"]);
+    let codec = format.audio_arguments(kbps);
+    for (offset, stem) in planned.iter().enumerate() {
+        let stream = existing + offset;
+        for pair in codec.chunks(2) {
+            if let [flag, value] = pair {
+                command.arg(format!("{flag}:{stream}")).arg(value);
+            }
+        }
+        for key in ["title", "handler_name"] {
+            command
+                .arg(format!("-metadata:s:a:{stream}"))
+                .arg(format!("{key}={}", stem.name));
+        }
+        command.arg(format!("-disposition:a:{stream}")).arg("0");
+    }
+    let muxed = video.with_extension(format!("stems.{}", format.extension()));
+    command.args(format.container_arguments()).arg(&muxed);
+    let result = run_encoder(command, cancellation)?;
+    drop(mixes);
+    if !result.status.success() {
+        let _ = std::fs::remove_file(&muxed);
+        return Err(ExportError::Encoder {
+            status: result.status.code().unwrap_or(-1),
+            stderr: String::from_utf8_lossy(&result.stderr).into_owned(),
+        });
+    }
+    std::fs::rename(&muxed, video).map_err(ExportError::Io)?;
+    Ok(planned.into_iter().map(|stem| stem.name).collect())
+}
+
+/// Adds one stem's sound as an input: its rendered mix, or silence over
+/// `duration` when nothing in it is audible.
+fn stem_input(command: &mut Command, mix: Option<&MixAudioFile>, duration: RationalTime) {
+    match mix {
+        Some(mix) => {
+            command
+                .args(["-f", "f32le", "-ar"])
+                .arg(MIX_SAMPLE_RATE.to_string())
+                .args(["-ac", "2", "-i"])
+                .arg(mix.path());
+        }
+        None => {
+            command
+                .args(["-f", "lavfi", "-t"])
+                .arg(format!("{:.6}", duration.as_seconds_f64()))
+                .args(["-i"])
+                .arg(format!("anullsrc=r={MIX_SAMPLE_RATE}:cl=stereo"));
+        }
+    }
 }
 
 /// Writes `set`'s stems of `sequence_id` over `duration` beside `output`;
@@ -192,22 +296,7 @@ pub(super) fn write(
         )?;
         let mut command = Command::new(tools.0);
         command.args(["-v", "error", "-nostdin", "-y"]);
-        match &mix {
-            Some(mix) => {
-                command
-                    .args(["-f", "f32le", "-ar"])
-                    .arg(MIX_SAMPLE_RATE.to_string())
-                    .args(["-ac", "2", "-i"])
-                    .arg(mix.path());
-            }
-            None => {
-                command
-                    .args(["-f", "lavfi", "-t"])
-                    .arg(format!("{:.6}", duration.as_seconds_f64()))
-                    .args(["-i"])
-                    .arg(format!("anullsrc=r={MIX_SAMPLE_RATE}:cl=stereo"));
-            }
-        }
+        stem_input(&mut command, mix.as_ref(), duration);
         command
             .args(["-c:a", "pcm_s24le", "-f", "wav"])
             .arg(guard.path());

@@ -538,16 +538,31 @@ impl Studio {
         if chosen != self.ui.export_stems() {
             self.ui.set_export_stems(chosen);
         }
-        if chosen != StemSet::None {
-            text(
-                ui,
-                &tr(
-                    "Each stem is a 24-bit WAV beside the export, named after it, taken before loudness normalisation.",
-                ),
-                theme::font(11.0),
-                theme::text_faint(),
-            );
+        if chosen == StemSet::None {
+            return;
         }
+        // In the file, for formats with a picture (#676).
+        let in_file = !self.ui.export_format().is_audio_only() && {
+            let mut in_file = self.ui.export_stems_in_file();
+            let label = tr("Carry stems as audio tracks in the export").into_owned();
+            if ui
+                .add_enabled(!busy, egui::Checkbox::new(&mut in_file, label))
+                .changed()
+            {
+                self.ui.set_export_stems_in_file(in_file);
+            }
+            in_file
+        };
+        let hint = if in_file {
+            en(
+                "Each stem follows the mix as its own audio track, named after it, taken before loudness normalisation.",
+            )
+        } else {
+            en(
+                "Each stem is a 24-bit WAV beside the export, named after it, taken before loudness normalisation.",
+            )
+        };
+        text(ui, &tr(hint), theme::font(11.0), theme::text_faint());
     }
 
     fn export_loudness(&self, ui: &mut Ui, busy: bool) {

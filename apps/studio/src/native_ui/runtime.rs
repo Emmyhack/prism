@@ -1207,13 +1207,18 @@ impl NativeExportRuntime {
             alpha: ui.export_alpha() && prism_export::supports_alpha(format),
             format,
             stems: ui.export_stems(),
+            stems_in_file: ui.export_stems_in_file() && !format.is_audio_only(),
         };
         // No stem may replace a file (#674).
-        if let Some(stem) = project.active_sequence().and_then(|sequence| {
-            prism_export::stems(&project, sequence.id, &output, options.stems)
-                .into_iter()
-                .find(|stem| stem.path.exists())
-        }) {
+        if let Some(stem) = project
+            .active_sequence()
+            .filter(|_| !options.stems_in_file)
+            .and_then(|sequence| {
+                prism_export::stems(&project, sequence.id, &output, options.stems)
+                    .into_iter()
+                    .find(|stem| stem.path.exists())
+            })
+        {
             return Err(format!(
                 "{} already exists; choose a new output name",
                 stem.path.display()

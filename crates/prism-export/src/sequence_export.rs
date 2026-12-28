@@ -674,15 +674,14 @@ impl BasicMp4Exporter {
             cancellation,
             &progress,
         )?;
-        if captions.embed {
-            super::embedded_captions::embed(
-                &self.ffmpeg,
-                (project, sequence_id),
-                captions,
-                format,
-                guard.path(),
-            )?;
-        }
+        // Caption tracks, then stems after the mix (#676), in the file.
+        let embedded_stems = self.embed_tracks(
+            (project, sequence_id, plan.duration),
+            (guard.path(), &request.output),
+            (options, format, request.audio_bitrate_kbps),
+            mix_audio.is_some(),
+            cancellation,
+        )?;
         progress(90);
         let report = if mix_audio.is_none() {
             validate_temporary_output(&self.ffprobe, guard.path(), &request.output)?
@@ -696,11 +695,13 @@ impl BasicMp4Exporter {
         let loudness_report =
             super::loudness_export::write_report(options, loudness, &request.output)?;
         drop(mix_audio);
+        // Stems carried in the file are not written beside it.
+        let beside = (!options.stems_in_file).then_some(options.stems);
         let stems = super::stems::write(
             (&self.ffmpeg, &self.ffprobe),
             project,
             (sequence_id, plan.duration),
-            (&request.output, options.stems),
+            (&request.output, beside.unwrap_or_default()),
             cancellation,
         )?;
         progress(100);
@@ -710,6 +711,7 @@ impl BasicMp4Exporter {
             loudness_report,
             picture,
             stems,
+            embedded_stems,
         })
     }
 }
@@ -726,10 +728,48 @@ fn check_outputs(
     validate_output_path(&request.output)?;
     super::captions::check_sidecar(&options.captions, project, sequence_id, &request.output)?;
     super::loudness_export::check_report(options, &request.output)?;
-    super::stems::check(project, sequence_id, &request.output, options.stems)
+    super::stems::check(
+        project,
+        sequence_id,
+        &request.output,
+        (options.stems, options.stems_in_file, options.format),
+    )
 }
 
 impl BasicMp4Exporter {
+    /// Adds the caption tracks `options` embeds to the finished `video`,
+    /// then the stems as audio streams after the mix when `options` asks
+    /// for them in the file (#676); returns the stems' names.
+    fn embed_tracks(
+        &self,
+        (project, sequence_id, duration): (&Project, SequenceId, RationalTime),
+        (video, output): (&Path, &Path),
+        (options, format, kbps): (&super::SequenceExportOptions, ExportFormat, u32),
+        has_mix: bool,
+        cancellation: Option<&ExportCancellation>,
+    ) -> Result<Vec<String>, ExportError> {
+        if options.captions.embed {
+            super::embedded_captions::embed(
+                &self.ffmpeg,
+                (project, sequence_id),
+                &options.captions,
+                format,
+                video,
+            )?;
+        }
+        if !options.stems_in_file {
+            return Ok(Vec::new());
+        }
+        super::stems::embed(
+            (&self.ffmpeg, &self.ffprobe),
+            project,
+            (sequence_id, duration),
+            (video, output, options.stems, usize::from(has_mix)),
+            (format, kbps),
+            cancellation,
+        )
+    }
+
     /// Composites and encodes the picture: on the GPU when asked and the
     /// GPU path draws the plan, otherwise with `FFmpeg`'s filter graph.
     fn encode_picture(
