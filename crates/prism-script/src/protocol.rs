@@ -100,6 +100,19 @@ pub enum Operation {
         #[serde(default)]
         pixel_aspect: Option<String>,
     },
+    /// Read a source at a frame rate (Interpret Footage, #668): the rate
+    /// to read it at and the rate its file states, each 1 to 240 fps; with
+    /// `frameRate` absent, at its own rate.
+    SetMediaFrameRate {
+        /// Source asset to interpret.
+        media_id: Uuid,
+        /// The rate to read it at, or absent for the file's own.
+        #[serde(default)]
+        frame_rate: Option<RationalTimeDto>,
+        /// The rate the file states; needed with `frameRate`.
+        #[serde(default)]
+        native_frame_rate: Option<RationalTimeDto>,
+    },
     /// Name a track, or clear its name with a blank `name`.
     RenameTrack {
         /// Owning sequence.
@@ -927,6 +940,9 @@ pub enum ProtocolError {
     /// A pixel aspect that is not `num/den` within 1:4 to 4:1.
     #[error("unknown pixel aspect {0}: use num/den, such as 4/3")]
     InvalidPixelAspect(String),
+    /// A frame rate out of range, or one given without the file's own.
+    #[error("frame rates must be from 1 to 240 fps, with nativeFrameRate given")]
+    InvalidFrameRate,
 }
 
 impl RecipeRequest {
@@ -1074,6 +1090,24 @@ impl Operation {
                     .map(|name| {
                         prism_project::MediaPixelAspect::from_name(&name)
                             .ok_or(ProtocolError::InvalidPixelAspect(name))
+                    })
+                    .transpose()?,
+            },
+            Self::SetMediaFrameRate {
+                media_id,
+                frame_rate,
+                native_frame_rate,
+            } => Command::SetMediaFrameRate {
+                media_id: MediaAssetId::from_uuid(media_id),
+                frame_rate: frame_rate
+                    .map(|assumed| {
+                        let rate = |dto: RationalTimeDto| {
+                            RationalTime::new(dto.value, dto.timescale)
+                                .map_err(|_| ProtocolError::InvalidFrameRate)
+                        };
+                        let native = native_frame_rate.ok_or(ProtocolError::InvalidFrameRate)?;
+                        prism_project::MediaFrameRate::new(rate(assumed)?, rate(native)?)
+                            .ok_or(ProtocolError::InvalidFrameRate)
                     })
                     .transpose()?,
             },

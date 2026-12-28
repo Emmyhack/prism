@@ -467,6 +467,15 @@ pub enum Command {
         /// Its pixel aspect, or `None` for what the file says.
         pixel_aspect: Option<prism_project::MediaPixelAspect>,
     },
+    /// Reads a source at a frame rate set by hand, or `None` for its own
+    /// (Interpret Footage; `docs/QUESTIONS.md`, "Interpret Footage: frame
+    /// rate (#668)"). Clips of it keep their first frame and length.
+    SetMediaFrameRate {
+        /// Source asset to interpret.
+        media_id: MediaAssetId,
+        /// The rate to read it at, with the rate its file states.
+        frame_rate: Option<prism_project::MediaFrameRate>,
+    },
     /// Stores, or with `None` forgets, a source's Stabilise analysis
     /// (`docs/QUESTIONS.md`, "Stabilise"). A nested sequence has no source
     /// to analyse.
@@ -1341,6 +1350,24 @@ impl CommandEngine {
                 Ok(Event::MediaFieldOrderChanged {
                     id: media_id,
                     field_order,
+                })
+            }
+            Command::SetMediaFrameRate {
+                media_id,
+                frame_rate,
+            } => {
+                if !project.media.contains_key(&media_id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                project
+                    .reinterpret_media_frame_rate(media_id, frame_rate)
+                    .map_err(|_| CommandError::InvalidTime {
+                        field: "frame rate",
+                        constraint: "one that keeps every clip's times representable",
+                    })?;
+                Ok(Event::MediaFrameRateChanged {
+                    id: media_id,
+                    frame_rate,
                 })
             }
             Command::SetMediaPixelAspect {

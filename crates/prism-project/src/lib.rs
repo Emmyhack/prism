@@ -16,6 +16,7 @@ mod effect_library;
 mod effects;
 mod field_orders;
 mod fonts;
+mod frame_rates;
 mod frame_sampling;
 mod holds;
 mod links;
@@ -29,6 +30,7 @@ mod stabilise;
 mod transcript;
 mod transition_settings;
 pub use field_orders::MediaFieldOrder;
+pub use frame_rates::MediaFrameRate;
 pub use media_log::MediaLog;
 pub use pixel_aspects::MediaPixelAspect;
 mod adjustment;
@@ -263,6 +265,7 @@ pub struct Project {
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
     media_field_orders: BTreeMap<MediaAssetId, MediaFieldOrder>,
     media_pixel_aspects: BTreeMap<MediaAssetId, MediaPixelAspect>,
+    media_frame_rates: BTreeMap<MediaAssetId, MediaFrameRate>,
     stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     multicam_sources: BTreeMap<prism_core::MulticamId, MulticamSource>,
     clip_angles: BTreeMap<ClipId, ClipAngle>,
@@ -311,6 +314,7 @@ impl Project {
             media_logs: BTreeMap::new(),
             media_field_orders: BTreeMap::new(),
             media_pixel_aspects: BTreeMap::new(),
+            media_frame_rates: BTreeMap::new(),
             stabilisation_analyses: BTreeMap::new(),
             multicam_sources: BTreeMap::new(),
             clip_angles: BTreeMap::new(),
@@ -369,6 +373,7 @@ impl Project {
             media_logs: state.media_logs,
             media_field_orders: state.media_field_orders,
             media_pixel_aspects: state.media_pixel_aspects,
+            media_frame_rates: state.media_frame_rates,
             stabilisation_analyses: state.stabilisation_analyses,
             multicam_sources: state.multicam_sources,
             clip_angles: state.clip_angles,
@@ -709,6 +714,7 @@ impl Project {
         self.validate_clip_audio_effects()?;
         self.validate_audio_plugins()?;
         self.validate_media_records()?;
+        self.validate_media_frame_rates()?;
         self.validate_stabilisation()?;
         self.validate_multicam()?;
         self.validate_captions()?;
@@ -1023,6 +1029,8 @@ pub struct RestoredProject {
     pub media_field_orders: BTreeMap<MediaAssetId, MediaFieldOrder>,
     /// Pixel aspects set by hand (Interpret Footage, #656, schema v71).
     pub media_pixel_aspects: BTreeMap<MediaAssetId, MediaPixelAspect>,
+    /// Frame rates set by hand (Interpret Footage, #668, schema v72).
+    pub media_frame_rates: BTreeMap<MediaAssetId, MediaFrameRate>,
     /// Stabilise analyses keyed by source media (schema v59).
     pub stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     /// Multicam sources (schema v61).
@@ -1701,6 +1709,9 @@ pub enum ProjectValidationError {
     /// A pixel aspect set by hand refers to absent media (#656).
     #[error("a pixel aspect refers to unknown source media")]
     OrphanMediaPixelAspect,
+    /// A frame rate set by hand refers to absent media (#668).
+    #[error("a frame rate refers to unknown source media")]
+    OrphanMediaFrameRate,
     /// A Stabilise analysis is for media the project does not hold, or is
     /// malformed.
     #[error("a stabilisation analysis is invalid or its media is missing")]

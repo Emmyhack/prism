@@ -49,11 +49,37 @@ fn scripts_interpret_field_order_and_pixel_aspect() -> Result<(), Box<dyn std::e
     assert_eq!(project.media_field_order(media), None);
     assert_eq!(project.media_pixel_aspect(media), None);
 
-    // Names that are not orders or num/den aspects are refused.
+    // A frame rate (#668): 59.94 fps read at 23.976, then its own again.
+    let transaction = request(&serde_json::json!([
+        {"type": "setMediaFrameRate", "mediaId": MEDIA,
+         "frameRate": {"value": 24_000, "timescale": 1001},
+         "nativeFrameRate": {"value": 60_000, "timescale": 1001}}
+    ]))?
+    .into_transaction()?;
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    let rate = project.media_frame_rate(media).ok_or("no frame rate")?;
+    assert_eq!(
+        rate.assumed(),
+        prism_timeline::RationalTime::new(24_000, 1001)?
+    );
+    let transaction = request(&serde_json::json!([
+        {"type": "setMediaFrameRate", "mediaId": MEDIA}
+    ]))?
+    .into_transaction()?;
+    CommandEngine::execute_transaction(&mut project, transaction.label, transaction.commands)?;
+    assert_eq!(project.media_frame_rate(media), None);
+
+    // Names that are not orders or num/den aspects are refused, as are
+    // rates out of range or without the file's own.
     for bad in [
         serde_json::json!({"type": "setMediaFieldOrder", "mediaId": MEDIA, "fieldOrder": "sideways"}),
         serde_json::json!({"type": "setMediaPixelAspect", "mediaId": MEDIA, "pixelAspect": "wide"}),
         serde_json::json!({"type": "setMediaPixelAspect", "mediaId": MEDIA, "pixelAspect": "9/1"}),
+        serde_json::json!({"type": "setMediaFrameRate", "mediaId": MEDIA,
+            "frameRate": {"value": 24, "timescale": 1}}),
+        serde_json::json!({"type": "setMediaFrameRate", "mediaId": MEDIA,
+            "frameRate": {"value": 500, "timescale": 1},
+            "nativeFrameRate": {"value": 60, "timescale": 1}}),
     ] {
         assert!(
             request(&serde_json::json!([bad]))?

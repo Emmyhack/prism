@@ -14,6 +14,7 @@ mod clip_hum;
 mod clip_loudness;
 mod deinterlace;
 mod embedded_captions;
+mod frame_rates;
 pub use clip_audio_kind::detect_clip_audio_kind;
 pub use clip_hum::detect_clip_hum;
 pub use clip_loudness::measure_clip_loudness;

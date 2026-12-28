@@ -185,6 +185,13 @@ pub enum Event {
         /// Its field order, or `None` for what the file says.
         field_order: Option<prism_project::MediaFieldOrder>,
     },
+    /// A source's frame rate was set by hand, or returned to the file's.
+    MediaFrameRateChanged {
+        /// Interpreted source asset.
+        id: prism_core::MediaAssetId,
+        /// Its frame rate, or `None` for the file's own.
+        frame_rate: Option<prism_project::MediaFrameRate>,
+    },
     /// A source's pixel aspect was set by hand, or returned to the file's.
     MediaPixelAspectChanged {
         /// Interpreted source asset.

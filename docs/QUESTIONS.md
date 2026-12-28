@@ -6130,3 +6130,51 @@ between groups?
   - Reordering tabs within a group.
   - Splitting a group, or making new groups.
   - Floating the Project group's panels.
+
+## Interpret Footage: frame rate (#668)
+
+**Question.** Interpret Footage set a source's field order (#652) and
+pixel aspect (#656), but not the frame rate it is read at. Editors use
+that to conform high-frame-rate footage to slow motion (60 fps read as
+24), or to correct a file whose stated rate is wrong. How should a
+source's frame rate be overridden, and what happens to its sound and to
+clips already edited?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Model.** A source's frame rate can be set by hand: the rate it is read
+  at (assumed), stored with the rate its file states (native), each from 1
+  to 240 fps. Source time is then interpreted time: frame `i` sits at
+  `i / assumed`, which is file time `i / native`. So file time is source
+  time × assumed / native.
+- **Sound follows the picture.** It plays at the same rate change, so it
+  stays in sync. Its pitch follows the clip's Maintain Audio Pitch
+  setting, as for clip speed.
+- **Clips already edited keep their first frame and their length on the
+  timeline.** On a change, each clip of that source has its source start,
+  frame hold and time-remap source times moved so they read the same file
+  time as before. Nothing on the timeline moves or overlaps.
+- **Export** works on a copy of the project in which every clip of an
+  interpreted source has its source times and speed multiplied by assumed
+  / native. The existing clip speed path then plays it: picture
+  timestamps, frame sampling, and `atempo` or tape pitch. The copy is made
+  before planning, so the GPU export, nested sequences and the audio mix
+  all see it, and no new filter code is needed. Single-frame export does
+  the same.
+- **Storage.** `media_frame_rate` table (schema v72); v71 files open with
+  every source at its own rate. `Command::SetMediaFrameRate`. Script op
+  `setMediaFrameRate` with `mediaId`, `frameRate` and `nativeFrameRate`
+  (each `{value, timescale}`); `frameRate` absent returns the source to
+  its own rate.
+- **Stages.** This is stage 1. Stage 2 is preview and the Interpret
+  Footage dialog. Stage 3 is waveforms, thumbnails and the durations
+  shown in the interface. Until stage 2, a rate set by script shows in
+  export only.
+- **Tests.**
+  - The real-media test reads a 60 fps source, whose brightness counts
+    its frames and which has a tone for its first 0.8 s, at 24 fps. One
+    second in shows frame 24, not 60. The tone lasts the whole two
+    seconds, and the clip stays two seconds long.
+  - The test fails when export skips the conform step.
+  - Unit tests cover the time mapping and range, rebasing clip starts and
+    holds both ways, storage round trips and the v71 migration, and the
+    script op and the requests it refuses.
