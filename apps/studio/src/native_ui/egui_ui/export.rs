@@ -309,20 +309,7 @@ impl Studio {
                 .on_hover_text(crate::i18n::tr(GPU_EXPORT_HINT))
                 .changed()
             {
-                self.ui.set_export_render_on_gpu(on_gpu);
-                if let Some(store) = crate::gpu_setting::default_store() {
-                    let saved = crate::gpu_setting::load(Some(&store));
-                    let settings = crate::gpu_setting::GpuSettings {
-                        export: on_gpu,
-                        ..saved
-                    };
-                    if let Err(error) = crate::gpu_setting::save(&store, settings) {
-                        self.ui.set_feedback(
-                            tr_with("Could not save the GPU setting: {}", &error.to_string())
-                                .into(),
-                        );
-                    }
-                }
+                crate::native_ui::preferences::set_export_on_gpu(&self.ui, on_gpu);
             }
         }
     }

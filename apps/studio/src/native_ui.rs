@@ -1271,6 +1271,7 @@ mod one_side;
 mod one_side_tests;
 mod panel_focus;
 mod paste_attributes;
+pub(crate) mod preferences;
 mod project_manager;
 mod scene_cuts_ui;
 mod selection;

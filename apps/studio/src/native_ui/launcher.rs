@@ -609,6 +609,13 @@ pub(super) fn launcher_actions(ui: &PrismStudio) -> Vec<CommandItem> {
             true,
         ),
         (
+            "edit.preferences",
+            "Preferences",
+            "Language, contrast, playback, export, auto save and keyboard settings in one window",
+            "Ctrl/Cmd+,",
+            true,
+        ),
+        (
             "view.shortcuts",
             "Show keyboard shortcuts",
             "Choose a preset and inspect available or reserved mappings",

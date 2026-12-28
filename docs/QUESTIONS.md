@@ -5915,3 +5915,33 @@ editor correct them?
 - **Not yet.**
   - Overriding the frame rate or pixel aspect ratio.
   - Field-rate (double-rate) deinterlacing.
+
+## Preferences window (#650)
+
+**Question.** Studio's settings were spread over the View and Playback
+menus, the Export panel, the Project panel and Keyboard Shortcuts. Where
+should an editor find them?
+
+**Answer (the recommended design, chosen 2026-12-27).**
+- **Opening it.** Edit › Preferences… (Ctrl/⌘ ,) and the command launcher
+  open one window, with its sections on the left.
+- **General:** interface language and High Contrast.
+- **Playback:**
+  - GPU Rendering (unavailable, with a note, when there is no GPU);
+  - Hardware Decoding;
+  - Audio Scrubbing.
+- **Export:** Render on GPU, the default for new exports.
+- **Auto Save:** Save Automatically, and the revisions to keep (1, 5, 10
+  or 20).
+  - These settings belong to the project and are saved beside it.
+  - Without a saved project they are unavailable, and the section says
+    so.
+- **Keyboard:** the layout (Standard or Prism), and Open Keyboard
+  Shortcuts, where keys are changed.
+- **Behaviour.**
+  - Changes apply at once and are saved as before.
+  - The window, the menus and the panels call the same code (for example
+    `native_ui::preferences::set_high_contrast`, or the
+    `view.gpu_rendering` command), so they always agree.
+  - Close or Esc closes the window.
+- **Not yet.** New settings; this window gathers the existing ones.

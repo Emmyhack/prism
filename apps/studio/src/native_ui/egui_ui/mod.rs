@@ -50,6 +50,7 @@ mod overlays;
 #[cfg(test)]
 mod panel_focus_tests;
 mod panels;
+mod preferences;
 pub(super) mod probe;
 mod program;
 mod program_button_editor;
