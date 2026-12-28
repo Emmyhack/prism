@@ -9,7 +9,7 @@ use super::mix_playback::MixPlayback;
 use super::{NativeExportRuntime, PrismStudio, media_stream_summary};
 use prism_commands::{Command, CommandEngine};
 use prism_core::{ClipId, SequenceId, TrackId};
-use prism_project::{ClipTransform, Project, SequenceCanvas, TrackKind};
+use prism_project::{ClipTransform, MediaAsset, Project, SequenceCanvas, TrackKind};
 use prism_timeline::RationalTime;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -58,37 +58,7 @@ impl NativeExportRuntime {
             (asset, video, audio)
         };
         let audio = if has_audio {
-            let mut sound = Project::new("Source");
-            let (sequence_id, track_id) = (SequenceId::new(), TrackId::new());
-            CommandEngine::execute_transaction(
-                &mut sound,
-                "Source playback",
-                vec![
-                    Command::ImportMedia {
-                        id: asset.id,
-                        source_path: asset.source_path.clone(),
-                    },
-                    Command::CreateSequence {
-                        id: sequence_id,
-                        name: "Source".to_owned(),
-                    },
-                    Command::CreateTrack {
-                        sequence_id,
-                        id: track_id,
-                        kind: TrackKind::Audio,
-                    },
-                    Command::InsertClip {
-                        sequence_id,
-                        track_id,
-                        id: ClipId::new(),
-                        media_id: asset.id,
-                        timeline_start: RationalTime::ZERO,
-                        source_start: RationalTime::ZERO,
-                        source_duration: self.source_duration.get(),
-                    },
-                ],
-            )
-            .map_err(|error| error.to_string())?;
+            let sound = self.source_sound(&asset)?;
             self.stop_scrub_audio();
             let playback = MixPlayback::start(
                 &sound,
@@ -119,6 +89,52 @@ impl NativeExportRuntime {
         ui.set_dropped_source_frames(0);
         ui.set_source_playing(true);
         Ok(())
+    }
+
+    /// A one-clip project of `asset`'s sound, for Source playback's mix,
+    /// heard at the rate set in Interpret Footage (#668).
+    fn source_sound(&self, asset: &MediaAsset) -> Result<Project, String> {
+        let mut sound = Project::new("Source");
+        let (sequence_id, track_id) = (SequenceId::new(), TrackId::new());
+        CommandEngine::execute_transaction(
+            &mut sound,
+            "Source playback",
+            vec![
+                Command::ImportMedia {
+                    id: asset.id,
+                    source_path: asset.source_path.clone(),
+                },
+                Command::CreateSequence {
+                    id: sequence_id,
+                    name: "Source".to_owned(),
+                },
+                Command::CreateTrack {
+                    sequence_id,
+                    id: track_id,
+                    kind: TrackKind::Audio,
+                },
+                Command::InsertClip {
+                    sequence_id,
+                    track_id,
+                    id: ClipId::new(),
+                    media_id: asset.id,
+                    timeline_start: RationalTime::ZERO,
+                    source_start: RationalTime::ZERO,
+                    source_duration: self.source_duration.get(),
+                },
+                // Heard at the rate set in Interpret Footage (#668).
+                Command::SetMediaFrameRate {
+                    media_id: asset.id,
+                    frame_rate: self
+                        .project
+                        .borrow()
+                        .as_ref()
+                        .and_then(|project| project.media_frame_rate(asset.id)),
+                },
+            ],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(sound)
     }
 
     /// Stops Source playback, leaving the picture on the last frame shown.
@@ -168,10 +184,15 @@ impl NativeExportRuntime {
             let canvas = SequenceCanvas::new(1920, 1080)
                 .map(|canvas| ui.get_source_playback_resolution().canvas(canvas));
             if let Ok(canvas) = canvas {
+                // Stepping through the file at the rate it is read at (#668).
+                let file_rate = super::preview::source_frame_rate(
+                    self.frame_rate(),
+                    self.selected_file_speed(ui),
+                );
                 self.source_preview.request_playback(
                     path,
-                    position,
-                    self.frame_rate(),
+                    self.selected_file_time(ui, position),
+                    file_rate,
                     ClipTransform::default(),
                     position,
                     Vec::new(),

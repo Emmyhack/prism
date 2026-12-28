@@ -156,10 +156,7 @@ impl NativeExportRuntime {
         let playhead = self.playhead.get();
         // The new clip's source range starts at the held frame, kept inside
         // the file so releasing the hold plays media.
-        let length = project
-            .media
-            .get(&clip.media_id)
-            .and_then(|asset| self.source_length_cached(&asset.source_path));
+        let length = self.media_length(project, clip.media_id);
         let source_start = length
             .and_then(|length| length.checked_sub(SEGMENT).ok())
             .map_or(at, |latest| at.min(latest).max(RationalTime::ZERO));

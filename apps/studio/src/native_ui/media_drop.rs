@@ -80,8 +80,13 @@ impl NativeExportRuntime {
                 (self.source_in.get(), duration)
             } else {
                 // Stills are placed for five seconds, as on import.
-                let duration = source_length(std::path::Path::new(&asset.source_path))?
-                    .unwrap_or_else(|| RationalTime::from_integer(5));
+                // A file read at an assumed rate (#668) lasts as read.
+                let duration = match source_length(std::path::Path::new(&asset.source_path))? {
+                    Some(length) => project
+                        .source_time_of_file(asset.id, length)
+                        .map_err(|error| error.to_string())?,
+                    None => RationalTime::from_integer(5),
+                };
                 (RationalTime::ZERO, duration)
             };
             // The track under the pointer is the destination for its kind.

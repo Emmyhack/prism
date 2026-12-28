@@ -1461,7 +1461,7 @@ impl NativeExportRuntime {
             };
             self.source_preview.request(
                 PathBuf::from(path),
-                time,
+                self.media_file_time(asset.id, time),
                 ui.get_source_playback_resolution(),
             );
         }

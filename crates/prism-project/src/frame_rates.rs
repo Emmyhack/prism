@@ -164,6 +164,21 @@ impl Project {
         to_file(self.media_frame_rate(media_id), time)
     }
 
+    /// The source time of `media_id` at which file time `time` is read:
+    /// itself unless the source is read at an assumed rate. A file's
+    /// length becomes the source's length this way.
+    ///
+    /// # Errors
+    ///
+    /// When the result cannot be represented.
+    pub fn source_time_of_file(
+        &self,
+        media_id: MediaAssetId,
+        time: RationalTime,
+    ) -> Result<RationalTime, TimeError> {
+        from_file(self.media_frame_rate(media_id), time)
+    }
+
     /// The speed through its file of a clip of `media_id` playing at
     /// `speed` (#668): `speed × assumed / native`.
     #[must_use]
