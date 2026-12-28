@@ -37,6 +37,7 @@ mod field_orders;
 mod frame_rates;
 mod frame_sampling;
 mod holds;
+mod integrity;
 mod keyframe_ease;
 mod links;
 mod marker_colors;
@@ -118,6 +119,10 @@ pub enum PersistenceError {
         /// Maximum supported schema version.
         supported: u32,
     },
+    /// The disk filled while saving; the project on disk is unchanged
+    /// (`docs/QUESTIONS.md`, "Project integrity (#678)").
+    #[error("Not enough disk space to save; the project on disk is unchanged")]
+    DiskFull,
     /// Recovery backups never replace an existing artifact.
     #[error("backup already exists: {0}")]
     BackupExists(PathBuf),
@@ -155,6 +160,10 @@ pub fn save_to_connection(
     check_writable_storage_version(connection)?;
     upgrade_storage_schema(connection)?;
     initialize(connection)?;
+    // `initialize` stamps the schema it began from (41); the upgrades
+    // since then bring the stamp to the current one, so a file is never
+    // labelled older than it is (#678).
+    upgrade_storage_schema(connection)?;
     let transaction = connection.transaction()?;
     clear_project(&transaction)?;
     write_project(&transaction, project)?;
@@ -260,8 +269,12 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
 
 /// Writes a new database beside the destination and atomically renames it.
 ///
-/// On Unix this also syncs the file and parent directory. Replacement semantics
-/// for an existing destination on Windows require a future native adapter.
+/// On Unix this also syncs the file and parent directory; on Windows the
+/// rename replaces an existing destination (`MoveFileExW` with
+/// `MOVEFILE_REPLACE_EXISTING`). A save killed part-way leaves the
+/// destination as it was; its temporary is removed by a later save once an
+/// hour old. A full disk fails as [`PersistenceError::DiskFull`]
+/// (`docs/QUESTIONS.md`, "Project integrity (#678)").
 ///
 /// # Errors
 ///
@@ -272,8 +285,10 @@ pub fn save_atomic(project: &Project, path: &Path) -> Result<(), PersistenceErro
     let result = save_atomic_inner(project, path, &temporary);
     if result.is_err() {
         let _cleanup_result = std::fs::remove_file(&temporary);
+    } else {
+        integrity::remove_stale_temporaries(path);
     }
-    result
+    result.map_err(integrity::name_full_disk)
 }
 
 /// Writes a recovery backup without replacing an existing backup artifact.
@@ -292,14 +307,16 @@ pub fn save_backup(project: &Project, path: &Path) -> Result<(), PersistenceErro
     save_atomic(project, path)
 }
 
-/// Opens and loads a project database from disk.
+/// Opens and loads a project database from disk. The file is only read:
+/// it is copied into memory, where an older project is upgraded, so
+/// opening never changes it (`docs/QUESTIONS.md`, "Project integrity
+/// (#678)").
 ///
 /// # Errors
 ///
 /// Returns [`PersistenceError`] if the file cannot be opened or validated.
 pub fn load(path: &Path) -> Result<Project, PersistenceError> {
-    let connection = Connection::open(path)?;
-    load_from_connection(&connection)
+    load_from_connection(&integrity::open_copy(path)?)
 }
 
 fn save_atomic_inner(

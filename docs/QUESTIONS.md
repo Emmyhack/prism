@@ -6351,3 +6351,58 @@ should an export provide them?
   - Unit tests cover naming, unheard and empty tracks, and bus grouping.
   - A Studio test clicks each choice in the Export panel, and CLI tests
     parse `--stems`.
+
+## Project integrity (#678)
+
+**Question.** Saving was atomic, but interruption, a full disk and
+upgrades of older projects had never been tested. What should Prism
+guarantee, and how is it shown?
+
+**What checking found.**
+- **Opening wrote to the project.** `load` ran the schema upgrade on the
+  user's file in place, outside one transaction. Opening an older project
+  rewrote it before anything was saved, an interruption mid-upgrade could
+  leave it half-upgraded, and a read-only project needing an upgrade could
+  not be opened.
+- **Every saved file said schema 41.** `initialize` stamped the version it
+  was written for (41) after creating the whole current schema, so every
+  project on disk claimed 41. Opening upgraded the stamp in place, and the
+  next save set it back. The guard that refuses a project from a newer
+  Prism therefore never fired.
+- **Leftovers.** A save killed part-way left a hidden
+  `.name.UUID.tmp` beside the project for good.
+- **Full disk.** A full disk surfaced as a raw SQLite or OS error.
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Opening never writes.** `load` opens the file read-only and copies it
+  into memory with SQLite's backup API (rusqlite's `backup` feature), where
+  the upgrade and validation run. A missing path is an error and creates
+  nothing.
+- **True schema.** Saving runs the upgrades after `initialize`, so a file
+  carries the current schema (72).
+- **Leftover temporaries.** After a successful save, the project's own
+  leftover temporaries more than an hour old are removed. The hour keeps a
+  save under way in another window safe, and other projects' files are
+  never touched.
+- **Full disk.** SQLite's "disk full" and the OS's "no space" or "quota"
+  errors become `PersistenceError::DiskFull`: "Not enough disk space to
+  save; the project on disk is unchanged". Studio shows it as the save
+  error.
+- **Considered and dropped:** keeping a copy of an older project on its
+  first save. Because of the schema-41 stamp, every existing project would
+  have been copied once for nothing.
+- **Tests.**
+  - A child process saves two versions of a project (3,000 and 2,000
+    media) in turn and is killed at eight moments after it starts. Each
+    time the project opens as one whole version. Both versions are seen,
+    and at least one kill lands mid-save.
+  - On macOS (opt-in, `hdiutil`), a 4 MB disk image is filled to within
+    64 KiB. A large save fails with `DiskFull`, the project's bytes are
+    unchanged and it still opens, and no temporary is left.
+  - A schema-71, read-only project opens, with its bytes and stamp
+    unchanged and nothing written beside it.
+  - A save stamps the current schema, both new and over itself; it fails
+    without the fix (41).
+  - A save removes a stale leftover of its own, keeping a recent one and
+    another project's.
+  - The disk-full mapping is unit tested.
