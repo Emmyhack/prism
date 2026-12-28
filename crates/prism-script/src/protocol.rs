@@ -92,6 +92,14 @@ pub enum Operation {
         #[serde(default)]
         field_order: Option<String>,
     },
+    /// Set the shape of a source's pixels (Interpret Footage, #656).
+    SetMediaPixelAspect {
+        /// Source asset to interpret.
+        media_id: Uuid,
+        /// The pixel aspect as `num/den`, or absent for what the file says.
+        #[serde(default)]
+        pixel_aspect: Option<String>,
+    },
     /// Name a track, or clear its name with a blank `name`.
     RenameTrack {
         /// Owning sequence.
@@ -916,6 +924,9 @@ pub enum ProtocolError {
     /// A field order other than `progressive`, `upper` or `lower` (#652).
     #[error("invalid field order {0:?}: use progressive, upper or lower")]
     InvalidFieldOrder(String),
+    /// A pixel aspect that is not `num/den` within 1:4 to 4:1.
+    #[error("unknown pixel aspect {0}: use num/den, such as 4/3")]
+    InvalidPixelAspect(String),
 }
 
 impl RecipeRequest {
@@ -1051,6 +1062,18 @@ impl Operation {
                     .map(|name| {
                         prism_project::MediaFieldOrder::from_name(&name)
                             .ok_or(ProtocolError::InvalidFieldOrder(name))
+                    })
+                    .transpose()?,
+            },
+            Self::SetMediaPixelAspect {
+                media_id,
+                pixel_aspect,
+            } => Command::SetMediaPixelAspect {
+                media_id: MediaAssetId::from_uuid(media_id),
+                pixel_aspect: pixel_aspect
+                    .map(|name| {
+                        prism_project::MediaPixelAspect::from_name(&name)
+                            .ok_or(ProtocolError::InvalidPixelAspect(name))
                     })
                     .transpose()?,
             },

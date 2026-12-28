@@ -268,8 +268,9 @@ fn picture_arguments(
     rate: &str,
     (width, height): (u32, u32),
 ) -> Result<(), String> {
-    // An interlaced source becomes whole frames first (#624).
-    let rate = &format!("{}{rate}", prism_media::deinterlace_filter(path));
+    // An interlaced source becomes whole frames first (#624), and
+    // non-square pixels square ones (#656).
+    let rate = &format!("{}{rate}", prism_media::input_filter(path));
     if look.pin.is_some() {
         // Ends before the padding, which Prism adds after the pin; PAM
         // images say the fitted size.

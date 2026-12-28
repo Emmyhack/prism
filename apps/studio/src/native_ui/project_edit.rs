@@ -157,6 +157,7 @@ pub(super) fn insert_stream_media_into_project(
 pub(super) fn apply_project_summary(ui: &PrismStudio, project: &Project, project_path: &Path) {
     // Interpret Footage (#652): preview reads fields as the project says.
     prism_media::set_field_order_overrides(prism_export::field_orders(project));
+    prism_media::set_pixel_aspect_overrides(prism_export::pixel_aspects(project));
     let summary = prism_studio::project_summary(project);
     ui.set_has_project(true);
     ui.set_project_name(summary.name.into());

@@ -24,11 +24,13 @@ mod marker_colors;
 mod media_bins;
 mod media_log;
 mod media_removal;
+mod pixel_aspects;
 mod stabilise;
 mod transcript;
 mod transition_settings;
 pub use field_orders::MediaFieldOrder;
 pub use media_log::MediaLog;
+pub use pixel_aspects::MediaPixelAspect;
 mod adjustment;
 mod multicam_source;
 pub use stabilise::{
@@ -260,6 +262,7 @@ pub struct Project {
     audio_plugins: BTreeMap<prism_core::AudioPluginId, AudioPlugin>,
     media_logs: BTreeMap<MediaAssetId, MediaLog>,
     media_field_orders: BTreeMap<MediaAssetId, MediaFieldOrder>,
+    media_pixel_aspects: BTreeMap<MediaAssetId, MediaPixelAspect>,
     stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     multicam_sources: BTreeMap<prism_core::MulticamId, MulticamSource>,
     clip_angles: BTreeMap<ClipId, ClipAngle>,
@@ -307,6 +310,7 @@ impl Project {
             audio_plugins: BTreeMap::new(),
             media_logs: BTreeMap::new(),
             media_field_orders: BTreeMap::new(),
+            media_pixel_aspects: BTreeMap::new(),
             stabilisation_analyses: BTreeMap::new(),
             multicam_sources: BTreeMap::new(),
             clip_angles: BTreeMap::new(),
@@ -364,6 +368,7 @@ impl Project {
             audio_plugins: state.audio_plugins,
             media_logs: state.media_logs,
             media_field_orders: state.media_field_orders,
+            media_pixel_aspects: state.media_pixel_aspects,
             stabilisation_analyses: state.stabilisation_analyses,
             multicam_sources: state.multicam_sources,
             clip_angles: state.clip_angles,
@@ -1016,6 +1021,8 @@ pub struct RestoredProject {
     pub media_logs: BTreeMap<MediaAssetId, MediaLog>,
     /// Field orders set by hand (Interpret Footage, #652, schema v70).
     pub media_field_orders: BTreeMap<MediaAssetId, MediaFieldOrder>,
+    /// Pixel aspects set by hand (Interpret Footage, #656, schema v71).
+    pub media_pixel_aspects: BTreeMap<MediaAssetId, MediaPixelAspect>,
     /// Stabilise analyses keyed by source media (schema v59).
     pub stabilisation_analyses: BTreeMap<MediaAssetId, StabilisationAnalysis>,
     /// Multicam sources (schema v61).
@@ -1691,6 +1698,9 @@ pub enum ProjectValidationError {
     /// A field order set by hand refers to absent media (#652).
     #[error("a field order refers to unknown source media")]
     OrphanMediaFieldOrder,
+    /// A pixel aspect set by hand refers to absent media (#656).
+    #[error("a pixel aspect refers to unknown source media")]
+    OrphanMediaPixelAspect,
     /// A Stabilise analysis is for media the project does not hold, or is
     /// malformed.
     #[error("a stabilisation analysis is invalid or its media is missing")]

@@ -786,6 +786,8 @@ pub struct VideoMetadata {
     pub timecode: Option<String>,
     /// How the fields are ordered, when the file says.
     pub field_order: Option<crate::FieldOrder>,
+    /// The shape of the pixels, when the file says (#656).
+    pub pixel_aspect: Option<crate::PixelAspect>,
 }
 
 /// Audio stream metadata.

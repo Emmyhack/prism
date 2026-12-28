@@ -569,8 +569,10 @@ impl Studio {
     /// Save as New Workspace: a name for the current arrangement.
     /// Interpret Footage (#652): the field order for the selected source.
     fn interpret_dialog(&self, ui: &mut Ui) {
-        use crate::native_ui::interpret_footage::{CHOICES, file_label, label};
-        let Some(inner) = Self::dialog_box(ui, 360.0, 236.0, en("Interpret Footage")) else {
+        use crate::native_ui::interpret_footage::{
+            ASPECTS, CHOICES, file_aspect_label, file_label, label,
+        };
+        let Some(inner) = Self::dialog_box(ui, 600.0, 330.0, en("Interpret Footage")) else {
             self.ui.set_interpret_open(false);
             return;
         };
@@ -583,6 +585,8 @@ impl Studio {
         let file = path.as_deref().map_or(en("not stated"), |path| {
             file_label(std::path::Path::new(path))
         });
+        let column = (inner.width() - 20.0) / 2.0;
+        let aspects_left = inner.left() + column + 20.0;
         ui.painter().text(
             pos2(inner.left(), inner.top() + 30.0),
             Align2::LEFT_CENTER,
@@ -590,11 +594,18 @@ impl Studio {
             theme::font(12.0),
             theme::TEXT,
         );
+        ui.painter().text(
+            pos2(aspects_left, inner.top() + 30.0),
+            Align2::LEFT_CENTER,
+            tr("Pixel Aspect Ratio"),
+            theme::font(12.0),
+            theme::TEXT,
+        );
         let mut chosen = self.ui.get_interpret_choice();
         for ((index, row), order) in (0_i32..).zip(0_u8..).zip(CHOICES) {
             let slot = Rect::from_min_size(
                 pos2(inner.left(), inner.top() + 46.0 + 26.0 * f32::from(row)),
-                vec2(inner.width(), 24.0),
+                vec2(column, 24.0),
             );
             let text = if order.is_none() {
                 crate::i18n::tr_args("As in File ({})", &[&tr(file)])
@@ -607,12 +618,30 @@ impl Studio {
             }
         }
         self.ui.set_interpret_choice(chosen);
+        let file_aspect = path.as_deref().map_or_else(
+            || tr("not stated").into_owned(),
+            |path| file_aspect_label(std::path::Path::new(path)),
+        );
+        let mut aspect = self.ui.get_interpret_aspect_choice();
+        let labels = std::iter::once(crate::i18n::tr_args("As in File ({})", &[&file_aspect]))
+            .chain(ASPECTS.iter().map(|(_, _, name)| tr(name).into_owned()));
+        for ((index, row), text) in (0_i32..).zip(0_u8..).zip(labels) {
+            let slot = Rect::from_min_size(
+                pos2(aspects_left, inner.top() + 46.0 + 26.0 * f32::from(row)),
+                vec2(column, 24.0),
+            );
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+            if child.radio(aspect == index, text).clicked() {
+                aspect = index;
+            }
+        }
+        self.ui.set_interpret_aspect_choice(aspect);
         let (cancel, ok) = self.dialog_buttons(ui, inner, true);
         if cancel {
             self.ui.set_interpret_open(false);
         } else if ok || ui.input(|input| input.key_pressed(egui::Key::Enter)) {
             self.ui
-                .invoke_command_invoked(format!("media.interpret.{chosen}").into());
+                .invoke_command_invoked(format!("media.interpret.{chosen}.{aspect}").into());
         }
     }
 

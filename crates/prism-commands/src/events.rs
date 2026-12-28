@@ -185,6 +185,13 @@ pub enum Event {
         /// Its field order, or `None` for what the file says.
         field_order: Option<prism_project::MediaFieldOrder>,
     },
+    /// A source's pixel aspect was set by hand, or returned to the file's.
+    MediaPixelAspectChanged {
+        /// Interpreted source asset.
+        id: prism_core::MediaAssetId,
+        /// Its pixel aspect, or `None` for what the file says.
+        pixel_aspect: Option<prism_project::MediaPixelAspect>,
+    },
     /// Logging fields changed for a source asset.
     MediaLogChanged {
         /// Updated source asset.

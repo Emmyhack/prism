@@ -261,6 +261,7 @@ mod image_sequence;
 mod insight;
 mod interlace;
 mod multicam_sync;
+mod pixel_aspect;
 mod probe;
 mod proxy;
 mod reverse;
@@ -299,6 +300,10 @@ pub use interlace::{
 pub use multicam_sync::{
     MAX_SOUND_OFFSET_SECONDS, MulticamSyncError, delays_from_in_points, delays_from_sound,
     delays_from_starts, delays_from_timecode, timecode_time,
+};
+pub use pixel_aspect::{
+    PixelAspect, input_filter, inspected_pixel_aspect, known_pixel_aspect,
+    set_pixel_aspect_overrides,
 };
 pub use probe::{
     DecodedVideoFrame, FfmpegReferenceDecoder, FfprobeInspector, MIX_CHANNELS, MIX_SAMPLE_RATE,

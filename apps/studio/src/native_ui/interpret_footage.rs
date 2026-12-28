@@ -1,9 +1,67 @@
-//! Interpret Footage (#652): the Project panel's dialog for how a source's
-//! fields are read. The choice is `Command::SetMediaFieldOrder`, so it is
-//! saved with the project and undoable.
+//! Interpret Footage (#652, #656): the Project panel's dialog for how a
+//! source's fields and pixels are read. The choices are
+//! `Command::SetMediaFieldOrder` and `Command::SetMediaPixelAspect`, so
+//! they are saved with the project, and one OK is one undo step.
 
 use super::{NativeExportRuntime, PrismStudio};
-use prism_project::MediaFieldOrder;
+use prism_project::{MediaFieldOrder, MediaPixelAspect};
+
+/// The pixel aspects offered, in order after As in File: each with its
+/// interface label.
+pub(crate) const ASPECTS: [(u32, u32, &str); 7] = [
+    (1, 1, crate::i18n::en("Square Pixels (1.0)")),
+    (10, 11, crate::i18n::en("DV NTSC (0.9091)")),
+    (40, 33, crate::i18n::en("DV NTSC Widescreen (1.2121)")),
+    (59, 54, crate::i18n::en("DV PAL (1.0940)")),
+    (118, 81, crate::i18n::en("DV PAL Widescreen (1.4587)")),
+    (4, 3, crate::i18n::en("HD Anamorphic 1080 (1.3333)")),
+    (2, 1, crate::i18n::en("Anamorphic 2:1 (2.0)")),
+];
+
+/// Pixel aspect choice `index`: 0 is As in File (`None`), then
+/// [`ASPECTS`]; an error past the end.
+pub(crate) fn aspect_choice(index: usize) -> Result<Option<MediaPixelAspect>, String> {
+    if index == 0 {
+        return Ok(None);
+    }
+    ASPECTS
+        .get(index - 1)
+        .and_then(|(num, den, _)| MediaPixelAspect::new(*num, *den))
+        .map(Some)
+        .ok_or_else(|| "Unknown pixel aspect".to_owned())
+}
+
+/// Where `aspect` sits among the choices; `None` for one set by script
+/// that the dialog does not offer.
+pub(crate) fn aspect_index(aspect: Option<MediaPixelAspect>) -> Option<usize> {
+    (0..=ASPECTS.len()).find(|index| aspect_choice(*index) == Ok(aspect))
+}
+
+/// How a pixel aspect reads in feedback and the Metadata panel.
+pub(crate) fn aspect_label(aspect: Option<MediaPixelAspect>) -> String {
+    match aspect {
+        None => crate::i18n::tr("As in File").into_owned(),
+        Some(aspect) => aspect_index(Some(aspect))
+            .and_then(|index| ASPECTS.get(index.checked_sub(1)?))
+            .map_or_else(
+                || pixel_aspect_value(aspect.num(), aspect.den()),
+                |(_, _, label)| crate::i18n::tr(label).into_owned(),
+            ),
+    }
+}
+
+/// A pixel aspect as a number, such as `1.3333`.
+pub(crate) fn pixel_aspect_value(num: u32, den: u32) -> String {
+    format!("{:.4}", f64::from(num) / f64::from(den))
+}
+
+/// The pixel aspect the file itself declares, for "As in File (…)".
+pub(crate) fn file_aspect_label(path: &std::path::Path) -> String {
+    prism_media::inspected_pixel_aspect(path).map_or_else(
+        || crate::i18n::tr("not stated").into_owned(),
+        |aspect| pixel_aspect_value(aspect.num(), aspect.den()),
+    )
+}
 
 /// The dialog's choices, in order: As in File, then the three orders.
 pub(crate) const CHOICES: [Option<MediaFieldOrder>; 4] = [
@@ -35,44 +93,72 @@ pub(crate) fn file_label(path: &std::path::Path) -> &'static str {
 
 impl NativeExportRuntime {
     /// `media.interpret` opens the dialog for the selected source;
-    /// `media.interpret.N` sets choice N of [`CHOICES`] and closes it.
+    /// `media.interpret.F` sets field order choice F of [`CHOICES`], and
+    /// `media.interpret.F.A` also pixel aspect choice A (see
+    /// [`aspect_choice`]; a negative A keeps the current one). Either
+    /// closes the dialog, and the changes are one undo step.
     pub(super) fn interpret_command(&self, ui: &PrismStudio, command: &str) -> Result<(), String> {
         let media_id = self.selected_media_id(ui)?;
-        let current = self
-            .project
-            .borrow()
-            .as_ref()
-            .ok_or("Open a project first")?
-            .media_field_order(media_id);
+        let (current, current_aspect) = {
+            let project = self.project.borrow();
+            let project = project.as_ref().ok_or("Open a project first")?;
+            (
+                project.media_field_order(media_id),
+                project.media_pixel_aspect(media_id),
+            )
+        };
         let Some(choice) = command.strip_prefix("media.interpret.") else {
             let index = CHOICES
                 .iter()
                 .position(|choice| *choice == current)
                 .unwrap_or(0);
             ui.set_interpret_choice(i32::try_from(index).unwrap_or(0));
+            ui.set_interpret_aspect_choice(
+                aspect_index(current_aspect)
+                    .and_then(|index| i32::try_from(index).ok())
+                    .unwrap_or(-1),
+            );
             ui.set_interpret_open(true);
             return Ok(());
         };
-        let order = choice
+        let (field, aspect) = choice.split_once('.').unwrap_or((choice, "-1"));
+        let order = field
             .parse::<usize>()
             .ok()
             .and_then(|index| CHOICES.get(index).copied())
             .ok_or("Unknown field order")?;
+        let pixel_aspect = match aspect.parse::<i64>() {
+            Ok(index) if index < 0 => current_aspect,
+            Ok(index) => usize::try_from(index)
+                .map_err(|_| "Unknown pixel aspect".to_owned())
+                .and_then(aspect_choice)?,
+            Err(_) => return Err("Unknown pixel aspect".to_owned()),
+        };
         ui.set_interpret_open(false);
-        if order == current {
-            return Ok(());
-        }
-        self.commit_commands(
-            ui,
-            vec![prism_commands::Command::SetMediaFieldOrder {
+        let mut commands = Vec::new();
+        let mut said = Vec::new();
+        if order != current {
+            commands.push(prism_commands::Command::SetMediaFieldOrder {
                 media_id,
                 field_order: order,
-            }],
-            "Interpret footage",
-        )?;
-        ui.set_feedback(
-            crate::i18n::tr_with("Fields read as: {}", &crate::i18n::tr(label(order))).into(),
-        );
+            });
+            said.push(crate::i18n::tr_with(
+                "Fields read as: {}",
+                &crate::i18n::tr(label(order)),
+            ));
+        }
+        if pixel_aspect != current_aspect {
+            commands.push(prism_commands::Command::SetMediaPixelAspect {
+                media_id,
+                pixel_aspect,
+            });
+            said.push(format!("Pixel aspect: {}", aspect_label(pixel_aspect)));
+        }
+        if commands.is_empty() {
+            return Ok(());
+        }
+        self.commit_commands(ui, commands, "Interpret footage")?;
+        ui.set_feedback(said.join(" · ").into());
         Ok(())
     }
 }
@@ -85,11 +171,19 @@ mod tests {
     use crate::native_ui::{
         NativeExportRuntime, PrismStudio, apply_project_summary, bind_editor_callbacks,
     };
-    use prism_project::{MediaFieldOrder, Project};
+    use prism_project::{MediaFieldOrder, MediaPixelAspect, Project};
     use prism_timeline::RationalTime;
     use std::rc::Rc;
 
     type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    fn aspect(runtime: &NativeExportRuntime) -> Option<MediaPixelAspect> {
+        runtime
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.media_pixel_aspect(*project.media.keys().next()?))
+    }
 
     fn order(runtime: &NativeExportRuntime) -> Option<MediaFieldOrder> {
         runtime
@@ -144,6 +238,13 @@ mod tests {
                 .named("Lower Field First")
                 .ok_or("no Lower Field First")?,
         )?;
+        // And its pixels as HDV's (#656), in the same OK.
+        window.click(
+            window
+                .named("HD Anamorphic 1080 (1.3333)")
+                .ok_or("no HD Anamorphic 1080")?,
+        )?;
+        window.draw("INTERPRET_CHOSEN")?;
         window.click(window.named("OK").ok_or("no OK")?)?;
         assert!(!ui.get_interpret_open());
         assert_eq!(
@@ -164,11 +265,28 @@ mod tests {
             rows.first().map(|row| row.value.to_string()),
             Some("Lower field first · set in Interpret Footage".to_owned())
         );
+        assert_eq!(aspect(&runtime), MediaPixelAspect::new(4, 3));
+        assert_eq!(
+            prism_media::known_pixel_aspect(&media),
+            prism_media::PixelAspect::new(4, 3)
+        );
+        assert!(
+            prism_media::input_filter(&media).contains("scale=trunc(iw*4/3/2)*2:ih"),
+            "preview squares the pixels"
+        );
+        let mut rows = Vec::new();
+        crate::native_ui::metadata::pixel_aspect_row(&mut rows, &media, None);
+        assert_eq!(
+            rows.first().map(|row| row.value.to_string()),
+            Some("1.3333 · set in Interpret Footage".to_owned())
+        );
 
-        // Undo returns it to the file's own order, in preview too.
+        // One undo returns both to the file's own, in preview too.
         ui.invoke_command_invoked("edit.undo".into());
         assert_eq!(order(&runtime), None);
         assert_eq!(prism_media::known_field_order(&media), None);
+        assert_eq!(aspect(&runtime), None);
+        assert_eq!(prism_media::known_pixel_aspect(&media), None);
 
         // Opening again shows the current choice; Cancel changes nothing.
         ui.invoke_command_invoked("media.interpret".into());

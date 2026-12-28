@@ -114,6 +114,30 @@ pub(super) fn field_order_row(
     }
 }
 
+/// The pixel aspect in use (#656), and whether Interpret Footage set it by
+/// hand; nothing when the pixels are square as the file says, or neither
+/// the file nor the project says.
+pub(super) fn pixel_aspect_row(
+    rows: &mut Vec<MetadataRow>,
+    path: &Path,
+    file: Option<prism_media::PixelAspect>,
+) {
+    let in_use = prism_media::known_pixel_aspect(path).or(file);
+    let by_hand = in_use.is_some() && in_use != prism_media::inspected_pixel_aspect(path).or(file);
+    let Some(aspect) = in_use.filter(|aspect| by_hand || !aspect.is_square()) else {
+        return;
+    };
+    let value = super::interpret_footage::pixel_aspect_value(aspect.num(), aspect.den());
+    rows.push(row(
+        "Pixel aspect",
+        if by_hand {
+            format!("{value} · set in Interpret Footage")
+        } else {
+            value
+        },
+    ));
+}
+
 /// The rows the Metadata panel shows for a file at `path` of `size` bytes.
 pub(super) fn metadata_rows(
     path: &str,
@@ -153,6 +177,7 @@ pub(super) fn metadata_rows(
             StreamKind::Video(video) => {
                 video_rows(&mut rows, codec, video);
                 field_order_row(&mut rows, Path::new(path), video.field_order);
+                pixel_aspect_row(&mut rows, Path::new(path), video.pixel_aspect);
             }
             StreamKind::Audio(audio) => {
                 rows.push(heading("Audio"));
@@ -387,6 +412,7 @@ mod tests {
                     rotation_degrees: None,
                     timecode: None,
                     field_order: None,
+                    pixel_aspect: None,
                 }),
             }],
             camera: prism_media::CameraMetadata::default(),
@@ -434,6 +460,7 @@ mod tests {
                         rotation_degrees: None,
                         timecode: Some("01:00:00:00".to_owned()),
                         field_order: None,
+                        pixel_aspect: None,
                     }),
                 },
                 StreamMetadata {

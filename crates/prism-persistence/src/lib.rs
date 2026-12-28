@@ -42,6 +42,7 @@ mod marker_colors;
 mod media_bins;
 mod media_log;
 mod multicam;
+mod pixel_aspects;
 mod schema;
 mod source_markers;
 mod stabilisation;
@@ -62,7 +63,7 @@ use schema::{
     validate_database,
 };
 
-const STORAGE_SCHEMA_VERSION: u32 = 70;
+const STORAGE_SCHEMA_VERSION: u32 = 71;
 type StoredSequences = (
     BTreeMap<SequenceId, Sequence>,
     BTreeMap<SequenceId, RationalTime>,
@@ -201,6 +202,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
     let clip_pitch_follows_speed = clip_pitch::read(connection)?;
     let track_names = track_names::read(connection)?;
     let media_field_orders = field_orders::read(connection)?;
+    let media_pixel_aspects = pixel_aspects::read(connection)?;
     let transition_settings = transition_settings::read(connection)?;
     let clip_audio_types = audio_types::read(connection)?;
     let clip_time_remaps = time_remap::read(connection)?;
@@ -234,6 +236,7 @@ pub fn load_from_connection(connection: &Connection) -> Result<Project, Persiste
         audio_plugins,
         media_logs: media_log::read(connection)?,
         media_field_orders,
+        media_pixel_aspects,
         stabilisation_analyses: stabilisation::read(connection)?,
         multicam_sources: multicam::read_sources(connection)?,
         clip_angles: multicam::read_clip_angles(connection)?,
@@ -360,6 +363,7 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM track_audio_automation_mode;
          DELETE FROM track_name;
          DELETE FROM media_field_order;
+         DELETE FROM media_pixel_aspect;
          DELETE FROM track_submix;
          DELETE FROM audio_submix;
          DELETE FROM sequence_audio;
@@ -376,6 +380,16 @@ fn clear_project(transaction: &Transaction<'_>) -> Result<(), rusqlite::Error> {
          DELETE FROM media;
          DELETE FROM project;",
     )
+}
+
+/// Interpret Footage's hand-set field orders (#652) and pixel aspects
+/// (#656).
+fn write_interpretations(
+    transaction: &Transaction<'_>,
+    project: &Project,
+) -> Result<(), PersistenceError> {
+    field_orders::write(transaction, project)?;
+    pixel_aspects::write(transaction, project)
 }
 
 fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(), PersistenceError> {
@@ -466,7 +480,7 @@ fn write_project(transaction: &Transaction<'_>, project: &Project) -> Result<(),
     clip_pitch::write(transaction, project)?;
     clip_groups::write(transaction, project)?;
     track_names::write(transaction, project)?;
-    field_orders::write(transaction, project)?;
+    write_interpretations(transaction, project)?;
     transition_settings::write(transaction, project)?;
     audio_types::write(transaction, project)?;
     time_remap::write(transaction, project)?;

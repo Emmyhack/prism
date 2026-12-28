@@ -458,6 +458,15 @@ pub enum Command {
         /// Its field order, or `None` for what the file says.
         field_order: Option<prism_project::MediaFieldOrder>,
     },
+    /// Sets the shape of a source's pixels, or `None` to read it from the
+    /// file (Interpret Footage; `docs/QUESTIONS.md`, "Pixel aspect ratio
+    /// (#656)").
+    SetMediaPixelAspect {
+        /// Source asset to interpret.
+        media_id: MediaAssetId,
+        /// Its pixel aspect, or `None` for what the file says.
+        pixel_aspect: Option<prism_project::MediaPixelAspect>,
+    },
     /// Stores, or with `None` forgets, a source's Stabilise analysis
     /// (`docs/QUESTIONS.md`, "Stabilise"). A nested sequence has no source
     /// to analyse.
@@ -1332,6 +1341,19 @@ impl CommandEngine {
                 Ok(Event::MediaFieldOrderChanged {
                     id: media_id,
                     field_order,
+                })
+            }
+            Command::SetMediaPixelAspect {
+                media_id,
+                pixel_aspect,
+            } => {
+                if !project.media.contains_key(&media_id) {
+                    return Err(CommandError::MediaNotFound);
+                }
+                project.set_media_pixel_aspect(media_id, pixel_aspect);
+                Ok(Event::MediaPixelAspectChanged {
+                    id: media_id,
+                    pixel_aspect,
                 })
             }
             Command::SetMediaLog { id, log } => {
