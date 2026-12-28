@@ -1135,6 +1135,7 @@ fn capture_view(ui: &PrismStudio) -> ViewPreferences {
         linked_selection: ui.get_linked_selection(),
         floating_panels: ui.get_floating_panels(),
         moved_panels: ui.get_moved_panels(),
+        panel_order: ui.get_panel_order(),
         show_work_area: ui.show_work_area(),
         show_program_captions: ui.show_program_captions(),
         caption_size: ui.caption_size() as u8,
@@ -1195,6 +1196,7 @@ fn apply_view(ui: &PrismStudio, view: &ViewPreferences) {
     ui.set_linked_selection(view.linked_selection);
     ui.set_floating_panels(view.floating_panels.clone());
     ui.set_moved_panels(view.moved_panels.clone());
+    ui.set_panel_order(view.panel_order.clone());
     ui.set_show_work_area(view.show_work_area);
     ui.set_show_program_captions(view.show_program_captions);
     ui.set_caption_size(view.caption_size);

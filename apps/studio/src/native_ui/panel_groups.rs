@@ -123,22 +123,83 @@ pub(crate) fn move_panel(ui: &PrismStudio, id: &str, group: &str) -> bool {
     true
 }
 
-/// Moves the panel whose tab, labelled `label`, was dropped on `group`,
-/// and says so.
-pub(crate) fn dropped(ui: &PrismStudio, id: &str, label: &str, group: &str) {
-    if move_panel(ui, id, group) {
-        let name = if group == "upper" {
-            "Source"
-        } else {
-            "Project"
-        };
+/// The order panels are listed in within their groups, after each
+/// group's anchor (#666): as arranged, then any panel not yet placed in
+/// its default place.
+pub(crate) fn order(ui: &PrismStudio) -> Vec<String> {
+    let mut order: Vec<String> = Vec::new();
+    for id in ui.get_panel_order() {
+        if movable(&id) && !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    for id in UPPER.iter().chain(LOWER.iter()) {
+        if !order.iter().any(|placed| placed == id) {
+            order.push((*id).to_owned());
+        }
+    }
+    order
+}
+
+/// Whether a stored order is well formed: known panels, each once.
+pub(crate) fn valid_order(order: &[String]) -> bool {
+    let unique: std::collections::BTreeSet<&String> = order.iter().collect();
+    order.len() <= UPPER.len() + LOWER.len()
+        && unique.len() == order.len()
+        && order.iter().all(|id| movable(id))
+}
+
+/// Puts `id` just before panel `before` among `group`'s tabs, or after
+/// the group's last panel when `before` is `None` (or not a movable
+/// panel). Returns whether the order changed.
+pub(crate) fn place(ui: &PrismStudio, id: &str, group: &str, before: Option<&str>) -> bool {
+    if !movable(id) {
+        return false;
+    }
+    let previous = order(ui);
+    let mut order = previous.clone();
+    order.retain(|placed| placed != id);
+    let at = before
+        .filter(|before| movable(before) && *before != id)
+        .and_then(|before| order.iter().position(|placed| placed == before))
+        .unwrap_or_else(|| {
+            order
+                .iter()
+                .rposition(|placed| group_of(ui, placed) == group)
+                .map_or(order.len(), |last| last + 1)
+        });
+    order.insert(at, id.to_owned());
+    if order == previous {
+        return false;
+    }
+    ui.set_panel_order(order);
+    true
+}
+
+/// Acts on the tab labelled `label` of panel `id`, dropped on `group`
+/// just before tab `before` (or on the group's body, or past its last
+/// tab, for `None`): moves it there and puts it in that place, and says
+/// so.
+pub(crate) fn dropped(ui: &PrismStudio, id: &str, label: &str, group: &str, before: Option<&str>) {
+    let moved = move_panel(ui, id, group);
+    let placed = place(ui, id, group, before);
+    let name = if group == "upper" {
+        "Source"
+    } else {
+        "Project"
+    };
+    if moved {
         ui.set_feedback(format!("{label} moved to the {name} group").into());
+    } else if placed {
+        bring_forward(ui, id);
+        ui.set_feedback(format!("{label} moved along the {name} group's tabs").into());
     }
 }
 
-/// Returns every panel to its home group.
+/// Returns every panel to its home group, in the default order.
 pub(crate) fn reset(ui: &PrismStudio) {
     ui.set_moved_panels(BTreeMap::new());
+    ui.set_panel_order(Vec::new());
     follow(ui);
 }
 
@@ -162,7 +223,53 @@ pub(crate) fn follow(ui: &PrismStudio) {
 
 #[cfg(test)]
 mod tests {
-    use super::{follow, group_of, move_panel, reset, valid};
+    use super::{follow, group_of, move_panel, order, place, reset, valid, valid_order};
+
+    /// `group`'s panels in order.
+    fn listed(ui: &crate::native_ui::PrismStudio, group: &str) -> Vec<String> {
+        order(ui)
+            .into_iter()
+            .filter(|id| group_of(ui, id) == group)
+            .collect()
+    }
+
+    #[test]
+    fn panels_take_their_place_and_reset_restores_the_default()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let ui = PrismStudio::new()?;
+        assert_eq!(listed(&ui, "upper")[..3], ["Properties", "Mixer", "Colour"]);
+        assert!(
+            !place(&ui, "Properties", "upper", Some("Mixer")),
+            "already there"
+        );
+        assert!(
+            ui.get_panel_order().is_empty(),
+            "nothing stored for no change"
+        );
+        assert!(place(&ui, "Timecode", "upper", Some("Properties")));
+        assert_eq!(
+            listed(&ui, "upper")[..3],
+            ["Timecode", "Properties", "Mixer"]
+        );
+        // To the end of its group.
+        assert!(place(&ui, "Timecode", "upper", None));
+        assert_eq!(
+            listed(&ui, "upper").last().map(String::as_str),
+            Some("Timecode")
+        );
+        // A panel moved in takes the place it was dropped on.
+        assert!(move_panel(&ui, "Effects", "upper"));
+        assert!(place(&ui, "Effects", "upper", Some("Colour")));
+        assert_eq!(
+            listed(&ui, "upper")[..4],
+            ["Properties", "Mixer", "Effects", "Colour"]
+        );
+        assert!(valid_order(&ui.get_panel_order()));
+        reset(&ui);
+        assert!(ui.get_panel_order().is_empty());
+        assert_eq!(listed(&ui, "upper")[..3], ["Properties", "Mixer", "Colour"]);
+        Ok(())
+    }
     use crate::native_ui::PrismStudio;
 
     #[test]

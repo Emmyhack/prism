@@ -216,13 +216,19 @@ impl Studio {
         self.draw_panel(ui, &upper, body);
     }
 
-    /// Moves a panel whose tab was dropped on `group`, drawn in `rect`
-    /// (#662).
+    /// Moves or reorders a panel whose tab was dropped on `group`, drawn
+    /// in `rect` (#662, #666).
     pub(super) fn take_panel_drop(&self, ui: &Ui, rect: Rect, group: &str) {
-        let Some((id, label)) = super::panels::take_drop(ui.ctx(), rect) else {
+        let Some(dropped) = super::panels::take_drop(ui.ctx(), rect) else {
             return;
         };
-        crate::native_ui::panel_groups::dropped(&self.ui, &id, &label, group);
+        crate::native_ui::panel_groups::dropped(
+            &self.ui,
+            &dropped.id,
+            &dropped.label,
+            group,
+            dropped.before.as_deref(),
+        );
     }
 
     pub(super) fn source_monitor(&self, ui: &mut Ui, body: Rect) {

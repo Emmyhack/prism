@@ -6,56 +6,94 @@ use super::widgets::{set_context_help, text_elided};
 use crate::i18n::tr;
 use egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-/// A tab being dragged to another group (#662): its panel and label.
+/// A tab being dragged (#662, #666): its panel and label.
 #[derive(Clone, Debug)]
 pub(super) struct TabDrag {
     pub(super) id: String,
     pub(super) label: String,
 }
 
-/// Where a dragged tab was let go over a group other than its own, for
-/// that group to act on after drawing.
+/// Where a dragged tab was let go: on another group, or along its own
+/// group's tabs; for that group to act on after drawing.
 #[derive(Clone, Debug)]
 struct TabDrop {
     id: String,
     label: String,
     group: Rect,
+    before: Option<String>,
 }
 
-/// The panel (ID and label) whose tab was dropped on the group drawn in
-/// `group` this frame, if any.
-pub(super) fn take_drop(ctx: &egui::Context, group: Rect) -> Option<(String, String)> {
+/// A tab dropped on the group drawn in `group` this frame: the panel,
+/// its label, and the tab it was let go before (`None` for the end).
+pub(super) struct Dropped {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) before: Option<String>,
+}
+
+/// The tab dropped on the group drawn in `group` this frame, if any.
+pub(super) fn take_drop(ctx: &egui::Context, group: Rect) -> Option<Dropped> {
     let key = egui::Id::new("prism-tab-drop");
     let dropped = ctx.data(|data| data.get_temp::<TabDrop>(key))?;
     if dropped.group != group {
         return None;
     }
     ctx.data_mut(|data| data.remove::<TabDrop>(key));
-    Some((dropped.id, dropped.label))
+    Some(Dropped {
+        id: dropped.id,
+        label: dropped.label,
+        before: dropped.before,
+    })
 }
 
-/// While a tab is dragged over this group from another: a violet outline,
-/// and on release the drop for [`take_drop`].
-fn drop_target(ui: &Ui, rect: Rect, tabs: &[Tab<'_>]) {
+/// Where along a strip of `placed` tabs (the anchor first) a tab dragged
+/// to `x` lands: before the first other tab whose middle is past `x`, or
+/// at the end; with the x of the bar that shows it.
+fn insertion(placed: &[(&str, Rect)], dragged: &str, x: f32) -> (Option<String>, f32) {
+    placed
+        .iter()
+        .skip(1)
+        .find(|(id, rect)| *id != dragged && rect.center().x > x)
+        .map_or_else(
+            || (None, placed.last().map_or(x, |(_, rect)| rect.right())),
+            |(id, rect)| (Some((*id).to_owned()), rect.left()),
+        )
+}
+
+/// While a tab is dragged: over another group, a violet outline; over a
+/// tab strip, a violet bar where it would land. On release, the drop for
+/// [`take_drop`].
+fn drop_target(ui: &Ui, rect: Rect, strip: Rect, tabs: &[Tab<'_>], placed: &[(&str, Rect)]) {
     let Some(dragged) = egui::DragAndDrop::payload::<TabDrag>(ui.ctx()) else {
         return;
     };
-    if tabs.iter().any(|tab| tab.id == dragged.id) {
+    let Some(pointer) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    let own = tabs.iter().any(|tab| tab.id == dragged.id);
+    let on_strip = strip.contains(pointer);
+    if !rect.contains(pointer) || (own && !on_strip) {
         return;
     }
-    let over = ui
-        .ctx()
-        .pointer_latest_pos()
-        .is_some_and(|pointer| rect.contains(pointer));
-    if !over {
-        return;
+    if !own {
+        ui.painter().rect_stroke(
+            rect.shrink(1.0),
+            3.0,
+            Stroke::new(2.0, theme::ACCENT),
+            StrokeKind::Inside,
+        );
     }
-    ui.painter().rect_stroke(
-        rect.shrink(1.0),
-        3.0,
-        Stroke::new(2.0, theme::ACCENT),
-        StrokeKind::Inside,
-    );
+    let before = if on_strip {
+        let (before, x) = insertion(placed, &dragged.id, pointer.x);
+        ui.painter().vline(
+            x,
+            strip.y_range().shrink(4.0),
+            Stroke::new(2.0, theme::ACCENT),
+        );
+        before
+    } else {
+        None
+    };
     if ui.input(|input| input.pointer.any_released()) {
         ui.ctx().data_mut(|data| {
             data.insert_temp(
@@ -64,6 +102,7 @@ fn drop_target(ui: &Ui, rect: Rect, tabs: &[Tab<'_>]) {
                     id: dragged.id.clone(),
                     label: dragged.label.clone(),
                     group: rect,
+                    before,
                 },
             );
         });
@@ -162,6 +201,7 @@ pub(super) fn panel_group(
         })
         .collect();
     let shown = shown_tabs(&widths, tabs.iter().position(|tab| tab.id == current), room);
+    let mut placed: Vec<(&str, Rect)> = Vec::with_capacity(tabs.len());
     for ((tab, width), shown) in tabs.iter().zip(widths).zip(shown) {
         if !shown {
             continue;
@@ -174,6 +214,7 @@ pub(super) fn panel_group(
             continue;
         }
         let tab_rect = tab_rect.intersect(strip);
+        placed.push((tab.id, tab_rect));
         if draw_tab(
             ui,
             &painter.with_clip_rect(strip),
@@ -193,7 +234,7 @@ pub(super) fn panel_group(
             StrokeKind::Inside,
         );
     }
-    drop_target(ui, rect, tabs);
+    drop_target(ui, rect, strip, tabs, &placed);
     let body = Rect::from_min_max(pos2(rect.left(), strip.bottom()), rect.max);
     (clicked, body)
 }

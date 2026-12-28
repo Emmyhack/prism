@@ -138,7 +138,16 @@ impl Studio {
         } else {
             (self.lower_candidates(), self.upper_candidates())
         };
-        home.into_iter()
+        // The anchor first, then the panels in their arranged order (#666).
+        let order = panel_groups::order(&self.ui);
+        let rank = |id: &str| {
+            order
+                .iter()
+                .position(|placed| placed == id)
+                .map_or(0, |at| at + 1)
+        };
+        let mut tabs: Vec<Tab<'static>> = home
+            .into_iter()
             .chain(other)
             .filter(|(tab, only_in_front)| {
                 panel_groups::group_of(&self.ui, tab.id) == group
@@ -146,7 +155,9 @@ impl Studio {
                     && !floating.iter().any(|id| id == tab.id)
             })
             .map(|(tab, _)| tab)
-            .collect()
+            .collect();
+        tabs.sort_by_key(|tab| rank(tab.id));
+        tabs
     }
 
     /// The Project group's front panel: the browser tab while it sits in
