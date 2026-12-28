@@ -55,7 +55,7 @@ impl NativeExportRuntime {
             let Some(asset) = after.media.get(&media_id) else {
                 continue;
             };
-            let Some(length) = self.source_length_cached(&asset.source_path) else {
+            let Some(length) = self.media_length(after, media_id) else {
                 continue;
             };
             let end = start
@@ -81,6 +81,19 @@ impl NativeExportRuntime {
             }
         }
         Ok(())
+    }
+
+    /// How long `media_id` lasts in source time: its file's length, read at
+    /// the rate set in Interpret Footage (#668). `None` as for
+    /// [`Self::source_length_cached`].
+    pub(super) fn media_length(
+        &self,
+        project: &Project,
+        media_id: MediaAssetId,
+    ) -> Option<RationalTime> {
+        let asset = project.media.get(&media_id)?;
+        let length = self.source_length_cached(&asset.source_path)?;
+        project.source_time_of_file(media_id, length).ok()
     }
 
     /// The probed length of a source file; `None` for a still (any length)

@@ -4,29 +4,146 @@
 use super::*;
 
 impl NativeExportRuntime {
+    /// The selected source in the Project panel, if any.
+    fn selected_media(&self, ui: &PrismStudio) -> Option<MediaAssetId> {
+        let index = usize::try_from(ui.get_selected_media_index()).ok()?;
+        self.project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.media.keys().nth(index).copied())
+    }
+
+    /// The file time read for source time `time` of `media_id`: the
+    /// Source monitor works in source time, which a rate set in Interpret
+    /// Footage stretches (#668).
+    pub(super) fn media_file_time(
+        &self,
+        media_id: MediaAssetId,
+        time: RationalTime,
+    ) -> RationalTime {
+        self.project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.file_time(media_id, time).ok())
+            .unwrap_or(time)
+    }
+
+    /// The selected source's source time at file time `time` (#668).
+    pub(super) fn selected_source_time_of_file(
+        &self,
+        ui: &PrismStudio,
+        time: RationalTime,
+    ) -> RationalTime {
+        self.selected_media(ui)
+            .and_then(|media_id| {
+                self.project
+                    .borrow()
+                    .as_ref()
+                    .and_then(|project| project.source_time_of_file(media_id, time).ok())
+            })
+            .unwrap_or(time)
+    }
+
+    /// The rate the selected source's file is stepped through when it
+    /// plays at normal speed: the Interpret Footage ratio (#668).
+    pub(super) fn selected_file_speed(&self, ui: &PrismStudio) -> RationalTime {
+        let speed = prism_project::NORMAL_SPEED;
+        self.selected_media(ui)
+            .and_then(|media_id| {
+                self.project
+                    .borrow()
+                    .as_ref()
+                    .map(|project| project.file_speed(media_id, speed))
+            })
+            .unwrap_or(speed)
+    }
+
+    /// The selected source and the rate it is read at, for
+    /// [`Self::follow_source_rate`] after the project changes.
+    pub(super) fn selected_source_rate(
+        &self,
+        ui: &PrismStudio,
+    ) -> Option<(MediaAssetId, Option<prism_project::MediaFrameRate>)> {
+        let media_id = self.selected_media(ui)?;
+        let rate = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| project.media_frame_rate(media_id));
+        Some((media_id, rate))
+    }
+
+    /// Keeps the Source monitor on the same file frames when an edit, undo
+    /// or redo changed the selected source's rate from `before`.
+    pub(super) fn follow_source_rate(
+        &self,
+        ui: &PrismStudio,
+        before: Option<(MediaAssetId, Option<prism_project::MediaFrameRate>)>,
+    ) {
+        if let Some((media_id, rate)) = before
+            && self.selected_source_rate(ui) != Some((media_id, rate))
+        {
+            self.rebase_source_monitor(ui, media_id, rate);
+        }
+    }
+
+    /// After `media_id`'s rate changed from `before`, keeps the Source
+    /// monitor on the same file frames: its position, marks and length are
+    /// moved to the new source time, as clips are (#668).
+    fn rebase_source_monitor(
+        &self,
+        ui: &PrismStudio,
+        media_id: MediaAssetId,
+        before: Option<prism_project::MediaFrameRate>,
+    ) {
+        if self.selected_media(ui) != Some(media_id) {
+            return;
+        }
+        let rebase = |time: RationalTime| {
+            let file = before.map_or(Ok(time), |rate| rate.file_time(time));
+            file.map_or(time, |file| self.selected_source_time_of_file(ui, file))
+        };
+        self.source_in.set(rebase(self.source_in.get()));
+        self.source_out.set(rebase(self.source_out.get()));
+        self.source_duration.set(rebase(self.source_duration.get()));
+        self.seek_source_time(ui, rebase(self.source_position.get()));
+    }
+
+    /// The selected source's file time at source time `time` (#668).
+    pub(super) fn selected_file_time(&self, ui: &PrismStudio, time: RationalTime) -> RationalTime {
+        self.selected_media(ui)
+            .map_or(time, |media_id| self.media_file_time(media_id, time))
+    }
+
     pub(super) fn update_ganged_source(
         &self,
         ui: &PrismStudio,
         target: &super::preview::ProgramPreviewTarget,
     ) {
-        self.source_position.set(target.source_time);
         let target_path = target.path.to_string_lossy().into_owned();
-        let duration = self.project.borrow().as_ref().and_then(|project| {
-            project
-                .media
-                .values()
-                .find(|asset| {
+        // The target reads file time; the monitor shows source time (#668).
+        let (position, duration) = self
+            .project
+            .borrow()
+            .as_ref()
+            .and_then(|project| {
+                let asset = project.media.values().find(|asset| {
                     asset.source_path == target_path
                         || asset.proxy_path.as_deref() == Some(target_path.as_str())
-                })
-                .and_then(|asset| media_stream_summary(project, asset.id).2)
-        });
+                })?;
+                let position = project
+                    .source_time_of_file(asset.id, target.source_time)
+                    .unwrap_or(target.source_time);
+                Some((position, media_stream_summary(project, asset.id).2))
+            })
+            .unwrap_or((target.source_time, None));
+        self.source_position.set(position);
         if let Some(duration) = duration {
             self.source_duration.set(duration);
             ui.set_source_duration_label(self.display_timecode(duration).into());
             #[allow(clippy::cast_possible_truncation)]
             let ratio = if duration.is_positive() {
-                (target.source_time.as_seconds_f64() / duration.as_seconds_f64()) as f32
+                (position.as_seconds_f64() / duration.as_seconds_f64()) as f32
             } else {
                 0.0
             };
@@ -35,7 +152,7 @@ impl NativeExportRuntime {
             ui.set_source_out_ratio(1.0);
             ui.set_source_range_label("—".into());
         }
-        ui.set_source_timecode(self.display_timecode(target.source_time).into());
+        ui.set_source_timecode(self.display_timecode(position).into());
         ui.set_source_detail(
             format!(
                 "Ganged Source · {}",
@@ -181,7 +298,7 @@ impl NativeExportRuntime {
                 };
                 self.source_preview.request(
                     PathBuf::from(path),
-                    time,
+                    self.media_file_time(asset.id, time),
                     ui.get_source_playback_resolution(),
                 );
             }

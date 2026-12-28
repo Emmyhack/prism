@@ -6254,3 +6254,52 @@ dialog offer it, and which parts of preview read it?
   - The test fails when the Program picture skips the mapping.
   - The always-run dialog test checks the "not stated" case.
   - Unit tests check typed rates.
+
+## Interpret Footage: frame rate in the Source monitor and source lengths (#672)
+
+**Question.** After #668 and #670, the Program monitor, playback and
+export read a source at its assumed rate. But the Source monitor, the
+limit that stops an edit reaching past a source's end, and the waveforms
+still used the file's own timing. How should the rest of Studio treat an
+interpreted source?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **One rule.** A source's length is its file's length read at the
+  assumed rate: file length × native / assumed
+  (`Project::source_time_of_file`). Positions are in that source time,
+  and every decode converts to file time.
+- **Source monitor.**
+  - Its length, position and In/Out marks are in source time.
+  - Seeking, match frame and Source playback decode at file time.
+    Playback steps through the file at the interpreted rate, and its sound
+    plays at the same rate.
+  - A clip inserted from its marks is in source time, like every other
+    clip.
+  - The length the decoder reports, which is the file's, is converted
+    before the monitor shows it.
+  - When an edit, undo or redo changes the selected source's rate, the
+    monitor's position, marks and length move so they stay on the same
+    file frames, as clips do.
+- **Lengths used by edits** come from the interpreted length
+  (`media_length`):
+  - the check that an edit does not reach past the end of the media;
+  - frame holds;
+  - transition handles;
+  - dropping a whole file on the timeline;
+  - the stream summary for sources not yet on the timeline.
+
+  Dissolve previews keep clamping in file time, after the mapping from
+  #670.
+- **Waveforms** read the file up to each clip's end in file time. Their
+  placement ratios are unchanged, since the mapping is linear.
+- **Thumbnails** show a source's first frame, which no rate moves.
+- **Tests.** A real-media Studio test uses a two-second, 60 fps source
+  marked from one second.
+  - Read at 24 fps, the Source monitor's length is five seconds, its marks
+    and position move to 2.5 s and 5 s, and 2.5 s decodes file time 1 s.
+  - A decode's report of the file's length leaves the monitor at five
+    seconds.
+  - Edits may reach four seconds but not six.
+  - Undo brings back two seconds and the mark at one second.
+  - Mutations that skip the length conversion in the decode reply, or in
+    edit limits, each fail it.

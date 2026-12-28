@@ -817,7 +817,10 @@ fn media_stream_summary(
                     .streams
                     .iter()
                     .any(|stream| matches!(stream.kind, StreamKind::Audio(_)));
-                source_end = metadata.duration;
+                // As read in Interpret Footage (#668).
+                source_end = metadata
+                    .duration
+                    .and_then(|length| project.source_time_of_file(media_id, length).ok());
             }
         }
     }

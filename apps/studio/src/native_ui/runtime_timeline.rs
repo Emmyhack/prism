@@ -1239,6 +1239,9 @@ impl NativeExportRuntime {
             }
             match frame {
                 Ok((frame, duration)) => {
+                    // The decoder reports the file's length; the monitor
+                    // shows the source's, as read (#668).
+                    let duration = self.selected_source_time_of_file(ui, duration);
                     let size = frame.size();
                     ui.set_source_preview_size(
                         format!(

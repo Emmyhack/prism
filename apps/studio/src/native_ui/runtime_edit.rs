@@ -287,7 +287,9 @@ impl NativeExportRuntime {
             .as_ref()
             .map(|project| project.media.len())
             != Some(updated.media.len());
+        let source_rate = self.selected_source_rate(ui);
         *self.project.borrow_mut() = Some(updated);
+        self.follow_source_rate(ui, source_rate);
         self.refresh_source_markers(ui);
         self.refresh_cards(ui, media_changed);
         self.render_bar_changed();
@@ -977,7 +979,12 @@ impl NativeExportRuntime {
                     .filter(|track| track.kind == TrackKind::Audio)
                     .flat_map(|track| &track.clips)
                 {
-                    let Ok(source_end) = clip.source_start.checked_add(clip.source_duration) else {
+                    // How far into the file the clip reaches (#668).
+                    let Ok(source_end) = clip
+                        .source_start
+                        .checked_add(clip.source_duration)
+                        .and_then(|end| project.file_time(clip.media_id, end))
+                    else {
                         continue;
                     };
                     audio_media
@@ -1109,7 +1116,9 @@ impl NativeExportRuntime {
             .as_ref()
             .map(|project| project.media.len())
             != Some(updated.media.len());
+        let source_rate = self.selected_source_rate(ui);
         *self.project.borrow_mut() = Some(updated);
+        self.follow_source_rate(ui, source_rate);
         self.refresh_source_markers(ui);
         self.refresh_cards(ui, media_changed);
         self.render_bar_changed();

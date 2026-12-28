@@ -288,10 +288,8 @@ impl NativeExportRuntime {
                     .map_err(|error| error.to_string())?,
             );
         let head = super::clip_speed::timeline_length(incoming.source_start, incoming.speed)?;
-        let tail = project
-            .media
-            .get(&outgoing.media_id)
-            .and_then(|asset| self.source_length_cached(&asset.source_path))
+        let tail = self
+            .media_length(project, outgoing.media_id)
             .map(|length: RationalTime| {
                 outgoing
                     .source_start
