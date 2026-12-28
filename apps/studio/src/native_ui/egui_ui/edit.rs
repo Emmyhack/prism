@@ -133,7 +133,7 @@ impl Studio {
     /// keeps its tools and meters. Returns whether a group is maximized.
     fn maximized(&self, ui: &mut Ui, rect: Rect) -> bool {
         let full = rect.shrink(GAP);
-        match self.ui.get_maximized_panel().as_str() {
+        match crate::native_ui::panel_focus::maximized_in(&self.ui, "EDIT").as_str() {
             "upper" => self.source_group(ui, full),
             "program" => {
                 self.probe.borrow_mut().program = Some(full);

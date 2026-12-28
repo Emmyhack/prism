@@ -766,7 +766,10 @@ impl Studio {
                 label: en("Maximize Frame").to_owned(),
                 shortcut: "`",
                 enabled: true,
-                checked: Some(!self.ui.get_maximized_panel().is_empty()),
+                checked: Some(
+                    !crate::native_ui::panel_focus::maximized_in(&self.ui, workspace.as_str())
+                        .is_empty(),
+                ),
                 act: C("panel.maximize"),
             },
             keyed("Project Panel", "Shift 1", true, C("panel.focus_project")),

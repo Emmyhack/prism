@@ -5945,3 +5945,34 @@ should an editor find them?
     `view.gpu_rendering` command), so they always agree.
   - Close or Esc closes the window.
 - **Not yet.** New settings; this window gathers the existing ones.
+
+## Maximize Frame in Colour (#654)
+
+**Question.** The backquote key (Window › Maximize Frame) maximized only
+Edit's panel groups, and pressing it in Colour jumped to Edit. How should
+it behave in the other workspaces?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Colour.** ` fills the Colour workspace with its focused group: Clip
+  Grid, Colour Monitor, Colour controls or Timeline. Pressing ` again
+  restores the layout.
+  - Clicking a group's tab focuses it, with the focused tab highlighted as
+    in Edit.
+  - When focus is in none of Colour's groups (for example, left in Edit's
+    Project group), the Colour Monitor is maximized.
+- **Per workspace.** A maximize belongs to the workspace it was made in.
+  Switching to the other workspace shows that workspace's own layout, and
+  coming back shows the group maximized again.
+  - Shift+1 to Shift+9 still go to Edit, and only an Edit maximize follows
+    them.
+  - The Window › Maximize Frame check mark describes the workspace on
+    screen.
+- **Import and Export** are single screens without panel groups, so ` there
+  still goes to Edit and maximizes its focused group, as before.
+- **Tests.** The offscreen test drives the real keys:
+  - Colour's monitor fills the workspace, Edit stays normal, and the
+    maximize returns with Colour.
+  - ` restores the layout.
+  - A tab click focuses the Clip Grid, which ` then maximizes.
+  - A focus key goes to an unmaximized Edit.
+  - The test fails when the maximize is not tied to its workspace.

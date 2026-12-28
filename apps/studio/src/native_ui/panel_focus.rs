@@ -3,7 +3,9 @@
 //! workspace and focus its group, in Premiere's order (Project, Source,
 //! Timeline, Program, Effect Controls, Audio Track Mixer, Effects, Media
 //! Browser, Audio Clip Mixer), and the backquote key fills the workspace
-//! with the focused group until it is pressed again.
+//! with the focused group until it is pressed again. In Colour it fills
+//! the workspace with Colour's focused group instead (#654); a maximize
+//! belongs to the workspace it was made in.
 
 use super::PrismStudio;
 
@@ -74,18 +76,54 @@ fn group_name(panel: &str) -> &'static str {
         .map_or("Timeline", |(_, name, _, _)| *name)
 }
 
+/// Colour's panel groups (#654), with the names feedback gives them.
+pub(super) const COLOUR_GROUPS: [(&str, &str); 4] = [
+    ("clip_grid", "Clip Grid"),
+    ("program", "Colour Monitor"),
+    ("colour_controls", "Colour"),
+    ("timeline", "Timeline"),
+];
+
+/// The group maximized in `workspace`, or nothing: a maximized group
+/// belongs to the workspace it was maximized in.
+pub(super) fn maximized_in(ui: &PrismStudio, workspace: &str) -> String {
+    if ui.get_maximized_workspace().as_str() == workspace {
+        ui.get_maximized_panel().to_string()
+    } else {
+        String::new()
+    }
+}
+
 /// Runs `panel.maximize` or one of the `panel.focus_*` commands.
 pub(super) fn panel_command(command: &str, ui: &PrismStudio) -> Result<(), String> {
     if command == "panel.maximize" {
-        if !ui.get_maximized_panel().is_empty() {
+        let colour = ui.get_active_workspace().as_str() == "COLOUR";
+        let workspace = if colour { "COLOUR" } else { "EDIT" };
+        if !maximized_in(ui, workspace).is_empty() {
             ui.set_maximized_panel("".into());
+            ui.set_maximized_workspace("".into());
             ui.set_feedback("Panels restored".into());
             return Ok(());
         }
-        ui.set_active_workspace("EDIT".into());
-        let panel = ui.get_focused_panel();
-        ui.set_feedback(format!("{} maximized · press ` to restore", group_name(&panel)).into());
-        ui.set_maximized_panel(panel);
+        ui.set_active_workspace(workspace.into());
+        let focused = ui.get_focused_panel();
+        let (panel, name) = if colour {
+            COLOUR_GROUPS
+                .iter()
+                .find(|(group, _)| *group == focused.as_str())
+                .copied()
+                .unwrap_or(("program", "Colour Monitor"))
+        } else if FOCUS
+            .iter()
+            .any(|(_, _, group, _)| *group == focused.as_str())
+        {
+            (focused.as_str(), group_name(&focused))
+        } else {
+            ("timeline", "Timeline")
+        };
+        ui.set_feedback(format!("{name} maximized · press ` to restore").into());
+        ui.set_maximized_panel(panel.into());
+        ui.set_maximized_workspace(workspace.into());
         return Ok(());
     }
     let (_, name, group, front) = FOCUS
@@ -106,8 +144,8 @@ pub(super) fn panel_command(command: &str, ui: &PrismStudio) -> Result<(), Strin
         Front::Browser(tab) => ui.set_browser_tab(tab.into()),
     }
     ui.set_focused_panel((*group).into());
-    // A maximized workspace shows the newly focused group instead.
-    if !ui.get_maximized_panel().is_empty() {
+    // A maximized Edit workspace shows the newly focused group instead.
+    if !maximized_in(ui, "EDIT").is_empty() {
         ui.set_maximized_panel((*group).into());
     }
     ui.set_feedback(format!("{name} focused").into());
