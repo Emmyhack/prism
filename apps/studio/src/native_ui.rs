@@ -1253,6 +1253,8 @@ mod gap_selection;
 mod graphic_templates;
 mod image_sequence_import;
 pub(crate) mod interpret_footage;
+#[cfg(test)]
+mod interpret_rate_tests;
 mod launcher;
 mod link_edits;
 mod lut_ui;

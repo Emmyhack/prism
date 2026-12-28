@@ -150,6 +150,67 @@ impl Project {
         Ok(())
     }
 
+    /// The file time that source time `time` of `media_id` reads: itself
+    /// unless the source is read at an assumed rate.
+    ///
+    /// # Errors
+    ///
+    /// When the result cannot be represented.
+    pub fn file_time(
+        &self,
+        media_id: MediaAssetId,
+        time: RationalTime,
+    ) -> Result<RationalTime, TimeError> {
+        to_file(self.media_frame_rate(media_id), time)
+    }
+
+    /// The speed through its file of a clip of `media_id` playing at
+    /// `speed` (#668): `speed × assumed / native`.
+    #[must_use]
+    pub fn file_speed(&self, media_id: MediaAssetId, speed: RationalTime) -> RationalTime {
+        to_file(self.media_frame_rate(media_id), speed).unwrap_or(speed)
+    }
+
+    /// This project with every clip of a source read at an assumed rate
+    /// scaled to file time: source times and speed multiplied by `assumed
+    /// / native`, so it plays as speed and keeps its length on the
+    /// timeline. `None` when no source is interpreted. Export and playback
+    /// read clips through it.
+    ///
+    /// # Errors
+    ///
+    /// When a time cannot be represented.
+    pub fn at_file_rates(&self) -> Result<Option<Self>, TimeError> {
+        if self.media_frame_rates.is_empty() {
+            return Ok(None);
+        }
+        let mut conformed = self.clone();
+        for clip in conformed
+            .sequences
+            .values_mut()
+            .flat_map(|sequence| &mut sequence.tracks)
+            .flat_map(|track| &mut track.clips)
+        {
+            let Some(rate) = self.media_frame_rates.get(&clip.media_id).copied() else {
+                continue;
+            };
+            clip.source_start = rate.file_time(clip.source_start)?;
+            clip.source_duration = rate.file_time(clip.source_duration)?;
+            clip.speed = rate.file_time(clip.speed)?;
+            if let Some(hold) = self.clip_holds.get(&clip.id) {
+                conformed.clip_holds.insert(clip.id, rate.file_time(*hold)?);
+            }
+            if let Some(points) = self.clip_time_remaps.get(&clip.id) {
+                let mut scaled = points.clone();
+                for point in &mut scaled {
+                    point.source_time = rate.file_time(point.source_time)?;
+                }
+                conformed.clip_time_remaps.insert(clip.id, scaled);
+            }
+        }
+        Ok(Some(conformed))
+    }
+
     /// Frame rates set by hand refer only to media the project holds.
     pub(super) fn validate_media_frame_rates(&self) -> Result<(), ProjectError> {
         if self
