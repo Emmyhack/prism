@@ -165,7 +165,9 @@
     "XDCAM",
     "XDROOT",
     "xmeml",
-    "yuva"
+    "yuva",
+    "Nextcloud",
+    "CUDA"
   ],
   "ignorePaths": [
     "apps/studio/locales/**"
