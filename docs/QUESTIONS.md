@@ -6178,3 +6178,45 @@ clips already edited?
   - Unit tests cover the time mapping and range, rebasing clip starts and
     holds both ways, storage round trips and the v71 migration, and the
     script op and the requests it refuses.
+
+## Interpret Footage: frame rate in preview (#670)
+
+**Question.** Stage 1 (#668) stored an assumed frame rate and exported
+it, but only scripts could set it and preview ignored it. How should the
+dialog offer it, and which parts of preview read it?
+
+**Answer (the recommended design, chosen 2026-12-28).**
+- **Dialog.** Under the field orders, a Frame Rate section offers "Use
+  Frame Rate from File (60)", naming the rate the file states, or "Assume
+  this frame rate:" with a field.
+  - Typing in the field chooses it.
+  - Rates are typed as `24`, `25` or `12.5` (up to three decimals). The
+    NTSC decimals `23.976`, `29.97`, `47.952`, `59.94` and `119.88` read as
+    exact /1001 rates.
+  - The file's own rate is read from the file when the dialog opens. A
+    source already interpreted keeps the native rate recorded with it.
+  - A rate that is out of range, or a file whose rate cannot be read,
+    leaves the dialog open with the reason.
+  - Field order, pixel aspect and frame rate changed in one OK are one
+    undo step. The feedback says "Frame rate: 24 fps" or "Frame rate:
+    from the file".
+- **Program monitor.** Every picture path maps the clip's source time to
+  file time, and its speed to speed through the file: the single picture,
+  stacked layers, GPU playback layers, and both sides of a dissolve. The
+  dissolve clamps to the file's length after mapping. Each sequence frame
+  then shows the nearest file frame, as export does.
+- **Playback sound** is planned from the project scaled to file time
+  (`Project::at_file_rates`, which export now uses too). So it plays at
+  the same rate as the picture and keeps the clip's pitch setting.
+- **Stage 3**, still to come: the Source monitor (its duration, marks and
+  stepping, and clips inserted from it in interpreted time), media length
+  limits when trimming, waveforms, thumbnails and the durations shown in
+  the interface.
+- **Tests.**
+  - A real-media Studio test makes a 60 fps source with sound and sets 24
+    fps through the dialog with the real pointer and keyboard. The Program
+    target one second in reads file time 0.4 s at 0.4× speed, and the
+    playback sound reads its source at 0.4×. Undo returns it.
+  - The test fails when the Program picture skips the mapping.
+  - The always-run dialog test checks the "not stated" case.
+  - Unit tests check typed rates.

@@ -6,7 +6,7 @@
 
 use super::widgets::{Action, empty_state, field, text_elided};
 use super::{Studio, theme};
-use crate::i18n::{en, tr, tr_args};
+use crate::i18n::{en, ident, tr, tr_args};
 use crate::native_ui::toolkit::Model;
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -572,7 +572,7 @@ impl Studio {
         use crate::native_ui::interpret_footage::{
             ASPECTS, CHOICES, file_aspect_label, file_label, label,
         };
-        let Some(inner) = Self::dialog_box(ui, 600.0, 330.0, en("Interpret Footage")) else {
+        let Some(inner) = Self::dialog_box(ui, 600.0, 340.0, en("Interpret Footage")) else {
             self.ui.set_interpret_open(false);
             return;
         };
@@ -618,6 +618,7 @@ impl Studio {
             }
         }
         self.ui.set_interpret_choice(chosen);
+        let assume = self.interpret_rate_section(ui, inner, column);
         let file_aspect = path.as_deref().map_or_else(
             || tr("not stated").into_owned(),
             |path| file_aspect_label(std::path::Path::new(path)),
@@ -640,9 +641,70 @@ impl Studio {
         if cancel {
             self.ui.set_interpret_open(false);
         } else if ok || ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            let rate = if assume {
+                self.ui.get_interpret_rate()
+            } else {
+                ident("file").to_owned()
+            };
             self.ui
-                .invoke_command_invoked(format!("media.interpret.{chosen}.{aspect}").into());
+                .invoke_command_invoked(format!("media.interpret.{chosen}.{aspect}.{rate}").into());
         }
+    }
+
+    /// Interpret Footage's frame rate (#668), under the field orders: the
+    /// file's own, or a rate typed to assume. Returns whether to assume.
+    fn interpret_rate_section(&self, ui: &mut Ui, inner: Rect, column: f32) -> bool {
+        let top = inner.top() + 46.0 + 26.0 * 4.0 + 14.0;
+        ui.painter().text(
+            pos2(inner.left(), top),
+            Align2::LEFT_CENTER,
+            tr("Frame Rate"),
+            theme::font(12.0),
+            theme::TEXT,
+        );
+        let file_rate = self.ui.get_interpret_file_rate();
+        let file_rate = if file_rate.is_empty() {
+            tr("not stated").into_owned()
+        } else {
+            file_rate
+        };
+        let mut assume = self.ui.get_interpret_assume_rate();
+        let from_file = Rect::from_min_size(pos2(inner.left(), top + 16.0), vec2(column, 24.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(from_file));
+        if child
+            .radio(
+                !assume,
+                crate::i18n::tr_args("Use Frame Rate from File ({})", &[&file_rate]),
+            )
+            .clicked()
+        {
+            assume = false;
+        }
+        let assumed = Rect::from_min_size(pos2(inner.left(), top + 42.0), vec2(170.0, 24.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(assumed));
+        if child.radio(assume, tr("Assume this frame rate:")).clicked() {
+            assume = true;
+        }
+        let slot = Rect::from_min_size(pos2(inner.left() + 176.0, top + 40.0), vec2(80.0, 26.0));
+        let mut text = self.ui.get_interpret_rate();
+        let response = field(
+            &mut ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("prism-interpret-rate")
+                    .max_rect(slot),
+            ),
+            &self.icons,
+            &mut text,
+            en("fps"),
+            false,
+            slot.width(),
+        );
+        if response.changed() {
+            self.ui.set_interpret_rate(text);
+            assume = true;
+        }
+        self.ui.set_interpret_assume_rate(assume);
+        assume
     }
 
     fn workspace_save_dialog(&self, ui: &mut Ui) {

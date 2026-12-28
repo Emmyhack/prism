@@ -101,6 +101,10 @@ pub(super) fn layers_at(
                 None => continue,
             },
         };
+        // Read at the source's rate as interpreted (#668).
+        let Ok(source_time) = project.file_time(clip.media_id, source_time) else {
+            continue;
+        };
         layers.push(PreviewLayer {
             path: media_path(asset),
             time: source_time,

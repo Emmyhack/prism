@@ -128,7 +128,7 @@ pub(super) fn dissolve_on_track(
         let outgoing_asset = project.media.get(&outgoing.media_id)?;
         let incoming_asset = project.media.get(&incoming.media_id)?;
         // Source times, held on the last or first frame past the media.
-        let mut outgoing_time = outgoing
+        let outgoing_time = outgoing
             .source_start
             .checked_add(
                 outgoing
@@ -136,6 +136,8 @@ pub(super) fn dissolve_on_track(
                     .ok()?,
             )
             .ok()?;
+        // Both read at their sources' rates as interpreted (#668).
+        let mut outgoing_time = project.file_time(outgoing.media_id, outgoing_time).ok()?;
         if let Some(length) = length(outgoing_asset) {
             let last = length.checked_sub(frame).ok()?.max(RationalTime::ZERO);
             outgoing_time = outgoing_time.min(last);
@@ -145,12 +147,16 @@ pub(super) fn dissolve_on_track(
             .checked_add(incoming.source_span(time.checked_sub(cut).ok()?).ok()?)
             .ok()?
             .max(RationalTime::ZERO);
+        let incoming_time = project.file_time(incoming.media_id, incoming_time).ok()?;
         // The sequence rate, then each clip's rate through its source.
         let sequence_rate = prism_project::NORMAL_SPEED
             .checked_mul_ratio(prism_project::NORMAL_SPEED, frame)
             .ok()?;
         let rate = |clip: &prism_project::Clip| {
-            super::preview::source_frame_rate(sequence_rate, clip.speed)
+            super::preview::source_frame_rate(
+                sequence_rate,
+                project.file_speed(clip.media_id, clip.speed),
+            )
         };
         let clip_local = |clip: &prism_project::Clip| {
             time.checked_sub(clip.timeline_start)

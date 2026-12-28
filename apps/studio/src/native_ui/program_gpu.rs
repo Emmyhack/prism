@@ -465,7 +465,8 @@ fn clip_layer(
 ) -> Option<PlaybackLayer> {
     let asset = project.media.get(&clip.media_id)?;
     let local = time.checked_sub(clip.timeline_start).ok()?;
-    let speed = project.clip_speed_at(clip, local);
+    // Through the file at its rate as read (#668).
+    let speed = project.file_speed(clip.media_id, project.clip_speed_at(clip, local));
     if project.is_adjustment_media(clip.media_id) {
         return None;
     }
@@ -485,6 +486,7 @@ fn clip_layer(
             .checked_add(project.clip_source_offset(clip, local)?)
             .ok()?,
     };
+    let source_time = project.file_time(clip.media_id, source_time).ok()?;
     let frame_rate = if held {
         sequence_rate
     } else {

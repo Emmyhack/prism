@@ -254,7 +254,8 @@ pub(super) fn program_preview_target(
             let hold = project.clip_hold(clip.id);
             // A remapped clip plays each stretch at its own speed; a freeze
             // in the remap plays like a frame hold.
-            let speed = project.clip_speed_at(clip, local_time);
+            // Through the file at its rate as read (#668).
+            let speed = project.file_speed(clip.media_id, project.clip_speed_at(clip, local_time));
             let source_time = match hold {
                 Some(frame) => frame,
                 None => clip
@@ -262,6 +263,7 @@ pub(super) fn program_preview_target(
                     .checked_add(project.clip_source_offset(clip, local_time)?)
                     .ok()?,
             };
+            let source_time = project.file_time(clip.media_id, source_time).ok()?;
             let still = hold.is_some() || speed.is_zero();
             Some(ProgramPreviewTarget {
                 path: media_path(asset),
